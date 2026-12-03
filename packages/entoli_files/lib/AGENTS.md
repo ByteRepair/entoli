@@ -56,13 +56,12 @@ is the point: a class that answered both would carry an
   reaches both: `reveal` opens the current folder (the bar's button) and
   `open` opens a file, which is the same call on a different path. It needs no
   chooser of its own — the file manager is already pointed at the workspace —
-  and it has no share sheet, so an entry there is only ever deleted. Linux
-  asks its file manager first, over the session bus
-  (`org.freedesktop.FileManager1.ShowFolders`): opening a folder by its type
-  goes to whatever is registered for folders, which inside a toolbox is
-  nothing, and the click opened the folder in a browser. No file manager on
-  the bus falls back to `url_launcher`, and a launch it refuses throws, so the
-  page says so.
+  and it has no share sheet, so an entry there is only ever deleted. A launch
+  `url_launcher` refuses throws, so the page says so. `LinuxFileHandoff`
+  shows a folder by asking the file manager itself over the session bus
+  (`org.freedesktop.FileManager1.ShowFolders`), and launches only where none
+  answers: opening a folder by its type goes to whatever is registered for
+  folders, which inside a toolbox is nothing, and the click opened a browser.
 - **iOS** opens a file as a desktop does, and its file manager is the Files app:
   `IosFileHandoff` sends `reveal` to the Runner, which opens Files at the folder
   through a File Provider. `fileManager` names it on the button, and is null on

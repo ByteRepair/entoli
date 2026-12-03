@@ -3,20 +3,25 @@ import "dart:async";
 import "package:dbus/dbus.dart";
 import "package:entoli_core/model/log.dart";
 
-/// The file manager itself, asked over the session bus to show a folder
-/// (`org.freedesktop.FileManager1`, which Nautilus, Dolphin, Nemo and Thunar
-/// own). Opening the folder by its type instead goes to whatever the
-/// environment registered for folders, which inside a container (a toolbox,
-/// a sandbox) is nothing, or a browser.
-class FreedesktopFileManager {
-  const FreedesktopFileManager();
+import "desktop_file_handoff.dart";
 
-  /// No answer by then is no file manager on the bus.
-  static const _timeout = Duration(seconds: 3);
+/// A desktop whose folders are shown by asking the file manager itself, over
+/// the session bus (`org.freedesktop.FileManager1`), rather than by what the
+/// folder's type opens with; with no file manager on the bus, a desktop's
+/// launch. See "Desktop" in this package's `AGENTS.md`.
+class LinuxFileHandoff extends DesktopFileHandoff {
+  const LinuxFileHandoff();
 
-  /// Whether a file manager took [dir]; false sends the caller to its
-  /// fallback.
-  Future<bool> showFolder(String dir) async {
+  /// The bus's own limit: a file manager started by activation may be slow
+  /// to answer, and giving up early opens a second window by the fallback.
+  static const _timeout = Duration(seconds: 25);
+
+  @override
+  Future<void> reveal(String dir) async {
+    if (!await _showFolder(dir)) await super.reveal(dir);
+  }
+
+  Future<bool> _showFolder(String dir) async {
     final client = DBusClient.session();
     try {
       await client
@@ -27,7 +32,6 @@ class FreedesktopFileManager {
             name: "ShowFolders",
             values: [
               DBusArray.string([Uri.directory(dir).toString()]),
-              // No startup id: the file manager raises its own window.
               const DBusString(""),
             ],
             replySignature: DBusSignature(""),
