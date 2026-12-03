@@ -243,6 +243,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
                     onNotText: _notText,
                     leading: narrow ? PageLeading.back : PageLeading.none,
                     onBack: narrow ? _closeFile : null,
+                    spreadMenu: !narrow,
                   ),
           ),
         );

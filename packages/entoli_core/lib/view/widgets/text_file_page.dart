@@ -90,6 +90,7 @@ class TextFileView extends ConsumerStatefulWidget {
     this.onNotText,
     this.leading = PageLeading.back,
     this.onBack,
+    this.spreadMenu = false,
   });
 
   final String path;
@@ -111,6 +112,10 @@ class TextFileView extends ConsumerStatefulWidget {
   /// The bar's way out, as `PageBar` takes it.
   final PageLeading leading;
   final VoidCallback? onBack;
+
+  /// Every entry of the More menu as a button of its own in the bar: where
+  /// the view has the width, beside a docked sidebar.
+  final bool spreadMenu;
 
   @override
   ConsumerState<TextFileView> createState() => _TextFileViewState();
@@ -261,7 +266,16 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
                     label: "Edit",
                     onPressed: () => setState(() => _editing = true),
                   ),
-                _menu(),
+                if (widget.spreadMenu)
+                  for (final item in _moreItems())
+                    PageAction.icon(
+                      icon: item.icon!,
+                      label: item.label,
+                      selected: item.checked,
+                      onPressed: item.onSelected,
+                    )
+                else
+                  PageAction.menu(label: "More", items: _moreItems()),
               ],
       ),
       body: Column(
@@ -273,33 +287,32 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     );
   }
 
-  PageAction _menu() => PageAction.menu(
-    label: "More",
-    items: [
-      if (_showsEditor)
-        PageMenuItem(
-          label: "Wrap lines",
-          checked: DocumentReading.wrap.value,
-          onSelected: () =>
-              DocumentReading.wrap.value = !DocumentReading.wrap.value,
-        ),
+  /// Each with an icon, for when they are spread over the bar.
+  List<PageMenuItem> _moreItems() => [
+    if (_showsEditor)
       PageMenuItem(
-        label: "Text size",
-        icon: Icons.format_size,
-        onSelected: _pickTextSize,
+        label: "Wrap lines",
+        icon: Icons.wrap_text,
+        checked: DocumentReading.wrap.value,
+        onSelected: () =>
+            DocumentReading.wrap.value = !DocumentReading.wrap.value,
       ),
-      PageMenuItem(
-        label: "Copy",
-        icon: Icons.copy_all_outlined,
-        onSelected: _copy,
-      ),
-      PageMenuItem(
-        label: "Open in another app",
-        icon: Icons.open_in_new,
-        onSelected: _handOff,
-      ),
-    ],
-  );
+    PageMenuItem(
+      label: "Text size",
+      icon: Icons.format_size,
+      onSelected: _pickTextSize,
+    ),
+    PageMenuItem(
+      label: "Copy",
+      icon: Icons.copy_all_outlined,
+      onSelected: _copy,
+    ),
+    PageMenuItem(
+      label: "Open in another app",
+      icon: Icons.open_in_new,
+      onSelected: _handOff,
+    ),
+  ];
 
   /// A slider rather than two menu entries, since a menu closes on every step.
   void _pickTextSize() => showModalBottomSheet<void>(

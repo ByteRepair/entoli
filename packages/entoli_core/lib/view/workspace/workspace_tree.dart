@@ -26,29 +26,6 @@ class WorkspaceNode {
   bool get isDirectory => entry.isDirectory;
 }
 
-/// A line of the tree on screen: an entry, or what an open folder says while
-/// it has nothing to show yet.
-sealed class WorkspaceRow {
-  const WorkspaceRow();
-}
-
-final class EntryRow extends WorkspaceRow {
-  const EntryRow(this.node);
-  final WorkspaceNode node;
-}
-
-/// An open folder being read.
-final class PendingRow extends WorkspaceRow {
-  const PendingRow(this.folder);
-  final WorkspaceNode folder;
-}
-
-/// An open folder whose read failed.
-final class FailedRow extends WorkspaceRow {
-  const FailedRow(this.folder);
-  final WorkspaceNode folder;
-}
-
 /// The workspace explorer's state: the tree read so far, which folders are
 /// open, which file is open in the main view, and what is selected. Folders
 /// are read when first opened, never ahead.
@@ -81,32 +58,12 @@ class WorkspaceTree extends ChangeNotifier {
     _changed();
   }
 
-  /// Every line on screen, depth first: an open folder's children follow it.
-  List<WorkspaceRow> get rows {
-    final rows = <WorkspaceRow>[];
-    void walk(WorkspaceNode folder) {
-      for (final node in folder.children ?? const <WorkspaceNode>[]) {
-        rows.add(EntryRow(node));
-        if (!node.isDirectory || !node.expanded) continue;
-        if (node.error != null) {
-          rows.add(FailedRow(node));
-        } else if (node.children == null) {
-          rows.add(PendingRow(node));
-        } else {
-          walk(node);
-        }
-      }
-    }
-
-    walk(root);
-    return rows;
-  }
-
-  /// Opens a closed folder, reading it the first time, and closes an open one.
+  /// Opens a closed folder and closes an open one. The first time, it opens
+  /// once read, so it unfolds whole rather than over a spinner.
   Future<void> toggle(WorkspaceNode folder) async {
+    if (!folder.expanded && folder.children == null) await read(folder);
     folder.expanded = !folder.expanded;
     _changed();
-    if (folder.expanded && folder.children == null) await read(folder);
   }
 
   /// Reads [folder] again, keeping what its children had: an entry still

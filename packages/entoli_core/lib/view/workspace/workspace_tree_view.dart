@@ -32,8 +32,9 @@ abstract interface class WorkspaceActions {
 typedef WorkspaceEmpty = ({String title, String detail});
 
 /// The explorer's sidebar: a header saying whose workspace this is, with the
-/// way out and what can be done at the root, over the tree. Clear, so it
-/// lies on the desk beneath it.
+/// way out and the selection toggle and nothing else, over the tree, and a
+/// footer for what acts on the root or, while selecting, on the selection.
+/// Clear, so it lies on the desk beneath it.
 class WorkspaceTreePanel extends StatelessWidget {
   const WorkspaceTreePanel({
     super.key,
@@ -50,6 +51,9 @@ class WorkspaceTreePanel extends StatelessWidget {
   final ValueNotifier<bool> busy;
   final WorkspaceEmpty? whenEmpty;
 
+  /// Whether the root is listed, which what acts on the listing waits for.
+  bool get _read => tree.root.children != null && tree.root.error == null;
+
   @override
   Widget build(BuildContext context) => Material(
     type: MaterialType.transparency,
@@ -58,9 +62,17 @@ class WorkspaceTreePanel extends StatelessWidget {
         listenable: tree,
         builder: (context, _) => Column(
           children: [
-            _TreeHeader(tree: tree, title: title, actions: actions),
+            _TreeHeader(
+              title: title,
+              tree: tree,
+              canSelect: _read && actions.canChange,
+            ),
             BusyBar(busy),
             Expanded(child: _body(context)),
+            if (tree.selecting)
+              _SelectionFooter(tree: tree, actions: actions)
+            else if (_read)
+              _RootFooter(root: tree.root.path, actions: actions),
           ],
         ),
       ),
@@ -80,11 +92,10 @@ class WorkspaceTreePanel extends StatelessWidget {
         ),
       );
     }
-    if (root.children == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final rows = tree.rows;
-    if (rows.isEmpty) {
+    // A local read is quicker than a spinner would be worth.
+    final children = root.children;
+    if (children == null) return const SizedBox.shrink();
+    if (children.isEmpty) {
       return EmptyPane(
         icon: Icons.folder_open,
         title: whenEmpty?.title ?? "Nothing here yet",
@@ -94,104 +105,257 @@ class WorkspaceTreePanel extends StatelessWidget {
                 "${actions.canShare ? " Share files to Entoli to add your own." : ""}",
       );
     }
-    return ListView.builder(
+    return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      itemCount: rows.length,
-      itemBuilder: (context, i) => switch (rows[i]) {
-        EntryRow(:final node) => WorkspaceEntryTile(
-          node: node,
-          tree: tree,
-          actions: actions,
-        ),
-        PendingRow(:final folder) => _FolderNote.pending(folder),
-        FailedRow(:final folder) => _FolderNote.failed(folder, tree),
-      },
+      children: [
+        for (final node in children)
+          WorkspaceBranch(
+            key: ValueKey(node.path),
+            node: node,
+            tree: tree,
+            actions: actions,
+          ),
+      ],
     );
   }
 }
 
-/// Whose workspace this is and the way out of it, or, while selecting, how
-/// many are picked and what can be done with them.
+/// Whose workspace this is, the way out of it, and the one action the
+/// header has: starting and ending a selection.
 class _TreeHeader extends StatelessWidget {
   const _TreeHeader({
-    required this.tree,
     required this.title,
-    required this.actions,
+    required this.tree,
+    required this.canSelect,
   });
 
-  final WorkspaceTree tree;
   final String title;
+  final WorkspaceTree tree;
+  final bool canSelect;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+    child: Row(
+      children: [
+        const BackButton(),
+        Expanded(
+          child: Text(
+            title,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ),
+        if (tree.selecting)
+          IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: "Cancel selection",
+            onPressed: tree.clearSelection,
+          )
+        else if (canSelect)
+          IconButton(
+            icon: const Icon(Icons.checklist),
+            tooltip: "Select",
+            onPressed: tree.startSelecting,
+          ),
+      ],
+    ),
+  );
+}
+
+/// The foot of the sidebar: a row of small text buttons under a hairline.
+class _Footer extends StatelessWidget {
+  const _Footer({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(
+        top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(children: children),
+    ),
+  );
+}
+
+/// What acts on the root, which has no row of its own to carry it. Absent
+/// where neither leads anywhere.
+class _RootFooter extends StatelessWidget {
+  const _RootFooter({required this.root, required this.actions});
+
+  final String root;
   final WorkspaceActions actions;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final selected = tree.selected.toList();
-    final read = tree.root.children != null && tree.root.error == null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-      child: Row(
-        children: [
-          const BackButton(),
-          Expanded(
-            child: Text(
-              tree.selecting && selected.isNotEmpty
-                  ? "${selected.length} selected"
-                  : title,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+    final fileManager = actions.fileManager;
+    if (!actions.canChange && fileManager == null) {
+      return const SizedBox.shrink();
+    }
+    return _Footer(
+      children: [
+        if (actions.canChange)
+          TextButton.icon(
+            icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+            label: const Text("New folder"),
+            onPressed: () => actions.newFolder(root),
           ),
-          if (tree.selecting) ...[
-            if (selected.isNotEmpty && actions.canShare)
-              IconButton(
-                icon: const Icon(Icons.ios_share),
-                tooltip: "Share",
-                onPressed: () => actions.share(selected),
-              ),
-            if (selected.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: "Delete",
-                onPressed: () => actions.delete(selected),
-              ),
-            IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: "Cancel selection",
-              onPressed: tree.clearSelection,
-            ),
-          ] else ...[
-            if (actions.fileManager case final fileManager?)
-              IconButton(
-                icon: const Icon(Icons.open_in_new),
-                tooltip: "Show in $fileManager",
-                onPressed: () => actions.showInFileManager(tree.root.path),
-              ),
-            // What they act on is the listing, not there until it is read.
-            if (read && actions.canChange) ...[
-              IconButton(
-                icon: const Icon(Icons.create_new_folder_outlined),
-                tooltip: "New folder",
-                onPressed: () => actions.newFolder(tree.root.path),
-              ),
-              IconButton(
-                icon: const Icon(Icons.checklist),
-                tooltip: "Select",
-                onPressed: tree.startSelecting,
-              ),
-            ],
-          ],
-        ],
-      ),
+        const Spacer(),
+        if (fileManager != null)
+          IconButton(
+            icon: const Icon(Icons.open_in_new, size: 18),
+            tooltip: "Show in $fileManager",
+            onPressed: () => actions.showInFileManager(root),
+          ),
+      ],
+    );
+  }
+}
+
+/// How many are picked, and what can be done with them.
+class _SelectionFooter extends StatelessWidget {
+  const _SelectionFooter({required this.tree, required this.actions});
+
+  final WorkspaceTree tree;
+  final WorkspaceActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = tree.selected.toList();
+    return _Footer(
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 8),
+          child: Text(
+            selected.isEmpty ? "Pick entries" : "${selected.length} selected",
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+        ),
+        const Spacer(),
+        if (actions.canShare)
+          IconButton(
+            icon: const Icon(Icons.ios_share),
+            tooltip: "Share",
+            onPressed: selected.isEmpty ? null : () => actions.share(selected),
+          ),
+        IconButton(
+          icon: const Icon(Icons.delete_outline),
+          tooltip: "Delete",
+          onPressed: selected.isEmpty ? null : () => actions.delete(selected),
+        ),
+      ],
+    );
+  }
+}
+
+/// An entry and, for a folder, what it holds, which unfolds beneath it as
+/// it opens and folds away as it closes. Its own animation, so a folder
+/// opening deep in the tree moves only what is below it.
+class WorkspaceBranch extends StatefulWidget {
+  const WorkspaceBranch({
+    super.key,
+    required this.node,
+    required this.tree,
+    required this.actions,
+  });
+
+  final WorkspaceNode node;
+  final WorkspaceTree tree;
+  final WorkspaceActions actions;
+
+  static const duration = Duration(milliseconds: 200);
+
+  @override
+  State<WorkspaceBranch> createState() => _WorkspaceBranchState();
+}
+
+class _WorkspaceBranchState extends State<WorkspaceBranch>
+    with SingleTickerProviderStateMixin {
+  late final _unfold = AnimationController(
+    vsync: this,
+    duration: WorkspaceBranch.duration,
+    value: widget.node.expanded ? 1 : 0,
+  )..addStatusListener((_) => setState(() {}));
+
+  late final _height = CurvedAnimation(
+    parent: _unfold,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+
+  // The node is the tree's and changes in place: the tree's notifier
+  // rebuilds the panel, and each rebuild lands here.
+  @override
+  void didUpdateWidget(WorkspaceBranch old) {
+    super.didUpdateWidget(old);
+    if (widget.node.expanded) {
+      _unfold.forward();
+    } else {
+      _unfold.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _height.dispose();
+    _unfold.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final node = widget.node;
+    final tile = WorkspaceEntryTile(
+      node: node,
+      tree: widget.tree,
+      actions: widget.actions,
+    );
+    if (!node.isDirectory) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tile,
+        // Folded away, what it holds is not built at all.
+        if (!_unfold.isDismissed)
+          SizeTransition(
+            sizeFactor: _height,
+            axisAlignment: -1,
+            child: _contents(node),
+          ),
+      ],
+    );
+  }
+
+  Widget _contents(WorkspaceNode folder) {
+    if (folder.error != null) {
+      return _FolderFailed(folder: folder, tree: widget.tree);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final node in folder.children ?? const <WorkspaceNode>[])
+          WorkspaceBranch(
+            key: ValueKey(node.path),
+            node: node,
+            tree: widget.tree,
+            actions: widget.actions,
+          ),
+      ],
     );
   }
 }
 
 /// One entry of the tree, indented by its depth. A folder's tap opens or
 /// closes it and leaves the main view alone; a file's opens it there, and
-/// the open file is a slip of paper laid on the desk.
+/// the open file is a slip of paper laid on the desk. Its icons stay while
+/// selecting, so the tree still reads; the checkbox takes the menu's place.
 class WorkspaceEntryTile extends StatelessWidget {
   const WorkspaceEntryTile({
     super.key,
@@ -235,34 +399,23 @@ class WorkspaceEntryTile extends StatelessWidget {
         leading: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (tree.canSelect(node))
-              Checkbox(
-                value: tree.selected.contains(node.path),
-                onChanged: (_) => tree.toggleSelected(node),
-              )
-            else ...[
-              SizedBox.square(
-                dimension: 20,
-                child: node.isDirectory
-                    ? AnimatedRotation(
-                        turns: node.expanded ? 0.25 : 0,
-                        duration: const Duration(milliseconds: 150),
-                        child: Icon(
-                          Icons.chevron_right,
-                          size: 20,
-                          color: faint,
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                node.isDirectory
-                    ? (node.expanded ? Icons.folder_open : Icons.folder)
-                    : Icons.insert_drive_file_outlined,
-                size: 20,
-              ),
-            ],
+            SizedBox.square(
+              dimension: 20,
+              child: node.isDirectory
+                  ? AnimatedRotation(
+                      turns: node.expanded ? 0.25 : 0,
+                      duration: WorkspaceBranch.duration,
+                      child: Icon(Icons.chevron_right, size: 20, color: faint),
+                    )
+                  : null,
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              node.isDirectory
+                  ? (node.expanded ? Icons.folder_open : Icons.folder)
+                  : Icons.insert_drive_file_outlined,
+              size: 20,
+            ),
           ],
         ),
         title: Text(node.name, overflow: TextOverflow.ellipsis),
@@ -274,7 +427,7 @@ class WorkspaceEntryTile extends StatelessWidget {
                 formatSize(node.entry.size),
                 style: theme.textTheme.bodySmall?.copyWith(color: faint),
               ),
-            if (!tree.selecting) _EntryMenu(node: node, actions: actions),
+            ..._end(),
           ],
         ),
         onTap: _tap,
@@ -283,6 +436,35 @@ class WorkspaceEntryTile extends StatelessWidget {
             : null,
       ),
     );
+  }
+
+  /// The row's end: the checkbox while selecting, where this entry can join
+  /// the selection; otherwise a folder's way to the file manager and the
+  /// entry's menu.
+  List<Widget> _end() {
+    if (tree.selecting) {
+      return [
+        if (tree.canSelect(node))
+          Checkbox(
+            value: tree.selected.contains(node.path),
+            onChanged: (_) => tree.toggleSelected(node),
+          )
+        else
+          const SizedBox(width: 48),
+      ];
+    }
+    return [
+      if (node.isDirectory)
+        if (actions.fileManager case final fileManager?)
+          IconButton(
+            icon: const Icon(Icons.open_in_new),
+            iconSize: 18,
+            visualDensity: VisualDensity.compact,
+            tooltip: "Show in $fileManager",
+            onPressed: () => actions.showInFileManager(node.path),
+          ),
+      _EntryMenu(node: node, actions: actions),
+    ];
   }
 }
 
@@ -316,51 +498,37 @@ class _EntryMenu extends StatelessWidget {
   }
 }
 
-/// What an open folder says in place of its children: still being read, or
-/// why it could not be, with Try again.
-class _FolderNote extends StatelessWidget {
-  const _FolderNote.pending(this.folder) : tree = null;
-  const _FolderNote.failed(this.folder, WorkspaceTree this.tree);
+/// What an open folder whose read failed says in place of its children,
+/// with Try again.
+class _FolderFailed extends StatelessWidget {
+  const _FolderFailed({required this.folder, required this.tree});
 
   final WorkspaceNode folder;
-
-  /// Set for a failed read, which it is retried through.
-  final WorkspaceTree? tree;
+  final WorkspaceTree tree;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tree = this.tree;
     return Padding(
       padding: EdgeInsetsDirectional.only(
         start: 4 + (folder.depth + 1) * WorkspaceEntryTile.indent + 24,
-        top: 4,
-        bottom: 4,
       ),
-      child: tree == null
-          ? const Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              "Could not be read",
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
               ),
-            )
-          : Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    "Could not be read",
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => tree.read(folder),
-                  child: const Text("Try again"),
-                ),
-              ],
             ),
+          ),
+          TextButton(
+            onPressed: () => tree.read(folder),
+            child: const Text("Try again"),
+          ),
+        ],
+      ),
     );
   }
 }

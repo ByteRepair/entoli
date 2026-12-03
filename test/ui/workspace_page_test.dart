@@ -87,7 +87,10 @@ void main() {
     await tester.tap(find.byType(BackButton).first);
     await settleIo(tester);
 
-    await tap(tester, "src");
+    await tester.tap(find.text("src"));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await settleIo(tester);
     expect(find.text("main.dart"), findsOneWidget);
     expect(find.byType(TextFileView), findsNothing);
 
@@ -110,6 +113,22 @@ void main() {
     expect(find.byType(TextFileView), findsOneWidget);
   });
 
+  testWidgets("beside a docked sidebar the editor's menu is spread over its "
+      "bar", (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    start();
+    seed(files: ["a.txt"]);
+    await open(tester);
+    await tap(tester, "a.txt");
+
+    expect(find.byTooltip("Copy"), findsOneWidget);
+    expect(find.byTooltip("Text size"), findsOneWidget);
+    expect(find.byTooltip("Open in another app"), findsOneWidget);
+    expect(find.byTooltip("Wrap lines"), findsOneWidget);
+  });
+
   testWidgets("on a phone the file is in front, and back returns to the tree", (
     tester,
   ) async {
@@ -119,6 +138,8 @@ void main() {
 
     await tap(tester, "a.txt");
     expect(find.byType(TextFileView), findsOneWidget);
+    // The editor keeps its menu where there is no room to spread it.
+    expect(find.byTooltip("Copy"), findsNothing);
     await tester.binding.handlePopRoute();
     await settleIo(tester);
     expect(find.byType(WorkspacePage), findsOneWidget);
@@ -189,6 +210,9 @@ void main() {
     await tester.pump();
     expect(find.text("2 selected"), findsOneWidget);
     expect(find.byType(Checkbox), findsNWidgets(3));
+    // The checkboxes take the menus' place; the icons stay.
+    expect(find.byTooltip("More"), findsNothing);
+    expect(find.byIcon(Icons.insert_drive_file_outlined), findsNWidgets(3));
 
     await tester.tap(find.byTooltip("Delete"));
     await tester.pumpAndSettle();
@@ -241,9 +265,12 @@ void main() {
     seed(folders: ["src"]);
     await open(tester);
 
-    await tester.tap(find.byTooltip("Show in File Manager"));
+    // The root's, in the footer, and each folder's own.
+    await tester.tap(find.byTooltip("Show in File Manager").last);
     await settleIo(tester);
-    expect(handoff.revealed, [root]);
+    await tester.tap(find.byTooltip("Show in File Manager").first);
+    await settleIo(tester);
+    expect(handoff.revealed, [root, "$root/src"]);
     expect(find.text("Share…"), findsNothing);
   });
 
@@ -277,12 +304,12 @@ void main() {
     addTearDown(() => Process.runSync("chmod", ["755", root]));
     await open(tester);
     expect(find.text("That folder could not be read"), findsOneWidget);
-    expect(find.byTooltip("New folder"), findsNothing);
+    expect(find.text("New folder"), findsNothing);
 
     Process.runSync("chmod", ["755", root]);
     await tester.tap(find.text("Try again"));
     await settleIo(tester);
     expect(find.text("Nothing here yet"), findsOneWidget);
-    expect(find.byTooltip("New folder"), findsOneWidget);
+    expect(find.text("New folder"), findsOneWidget);
   });
 }

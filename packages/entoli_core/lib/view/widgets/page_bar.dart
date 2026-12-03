@@ -75,10 +75,12 @@ sealed class PageAction {
   const PageAction();
 
   /// A button drawn as its [icon], named by [label].
+  /// [selected] marks one that turns something on and off.
   const factory PageAction.icon({
     required IconData icon,
     required String label,
     required VoidCallback? onPressed,
+    bool? selected,
   }) = PageIconAction;
 
   /// The page's tick: what keeps what was done on it.
@@ -135,15 +137,21 @@ class PageIconAction extends PageAction {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.selected,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
+  final bool? selected;
 
   @override
-  Widget _button(BuildContext context) =>
-      IconButton(icon: Icon(icon), tooltip: label, onPressed: onPressed);
+  Widget _button(BuildContext context) => IconButton(
+    icon: Icon(icon),
+    tooltip: label,
+    isSelected: selected,
+    onPressed: onPressed,
+  );
 }
 
 class PageConfirmAction extends PageAction {

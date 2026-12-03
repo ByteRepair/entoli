@@ -10,24 +10,34 @@ main view alone; only a file changes what the main view shows. Wide, the tree
 is docked beside the file. Narrow, the tree is the page and a file opens in
 front of it, back returning to the tree (`SidePanelNarrow.page`, as settings
 has it). Leaving a file with unsaved edits asks first: for another file, for
-the tree, or out of the page.
+the tree, or out of the page. Beside the docked tree the editor has the width
+to spread its More menu over its bar as buttons (`TextFileView.spreadMenu`);
+narrow, it keeps the menu.
+
+The sidebar's header is the way out, the title and the selection toggle, and
+nothing else. What acts on the root, which has no row of its own, is in a
+footer: New folder, and Show in the file manager where there is one. Each
+folder's row has its own Show in the file manager beside its menu.
 
 The pieces each own one thing. `WorkspaceTree` (`workspace_tree.dart`, a
 `ChangeNotifier` with no widget in it) is the explorer's state: each folder's
 `WorkspaceNode`, read the first time it is opened and never ahead; which
-folders are open; the open file; the selection; and the lines on screen as a
-sealed `WorkspaceRow` (an entry, a folder being read, a folder whose read
-failed), which the view switches over exhaustively. A re-read after a delete
+folders are open; the open file; and the selection. A folder opens once its
+read has landed, so it unfolds whole and no spinner shows: a local read is
+quicker than one would be worth. A re-read after a delete
 or a new folder keeps every entry still there as it was, open with what it
-held. `WorkspaceTreePanel` and its rows (`workspace_tree_view.dart`) draw it
-and ask for anything that touches the disk or leaves the app through
+held. `WorkspaceTreePanel` (`workspace_tree_view.dart`) draws it as nested
+`WorkspaceBranch`es, each an entry and, for a folder, what it holds, under a
+`SizeTransition` of its own, so a folder unfolds its children and folds them
+away, and nothing is built for a folder folded shut. The rows ask for anything that touches the disk or leaves the app through
 `WorkspaceActions`, which the page implements. That is also where they learn
 what to offer: whether anything may change, whether there is a share sheet,
 and the file manager's name.
 
-Long-press, or Select in the sidebar's header, starts a selection: checkboxes
-on the rows, "N selected" as the header, and Delete, Share where there is a
-share sheet, and Cancel in place of the browsing actions. A selection is one
+Long-press, or Select in the sidebar's header, starts a selection. A checkbox
+takes the place of each row's end (its menu), the icons staying so the tree
+still reads; the footer says how many are picked and holds Delete, and Share
+where there is a share sheet; the header's toggle cancels. A selection is one
 folder's, since the share sheet is handed a flat staging directory where two
 files of one name would collide, so only the first pick's siblings take a
 checkbox. New folder and Select are offered once the root has been read. A
