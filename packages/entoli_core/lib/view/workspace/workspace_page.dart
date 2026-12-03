@@ -211,16 +211,11 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     );
     if (name == null || name == node.name || !mounted) return;
     await _guard(() async {
-      final to = await ref.read(workspaceProvider).rename(node.path, name);
-      // The open file goes with it, under its new name, edits and all.
-      if (_tree.opened case final opened?) {
-        if (opened == node.path) {
-          _tree.opened = to;
-        } else if (p.isWithin(node.path, opened)) {
-          _tree.opened = p.join(to, p.relative(opened, from: node.path));
-        }
-      }
-      await _tree.reread([node.path]);
+      final from = node.path;
+      final to = await ref.read(workspaceProvider).rename(from, name);
+      // The open file goes with it, edits and all: its view is keyed per open.
+      _tree.moved(from, to);
+      await _tree.reread([to]);
     });
   }
 

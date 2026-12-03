@@ -4,7 +4,8 @@
 laid out as a newspaper's pages. Each page is a `DeskScaffold`: the bar, the
 tabs (left-set sections, the selected one in the accent) and the filter bar
 lie on the desk, and a `ReadingColumn` lies on the sheet, held to a measure
-a line can be read at (`ReadingColumn.measure`) and centred on a wide one.
+a line can be read at (the conversation's `readableWidth`) and centred on a
+wide one.
 The pieces are `lib/ui/marketplace/marketplace_layout.dart`'s and
 `marketplace_rows.dart`'s, each owning its own look:
 
@@ -60,15 +61,15 @@ it is filed. **The front page's tags filter its own entries only**, and their
 section stays while a tick is set even if a search empties it. A tag every
 entry of a list carries narrows nothing and is not offered (`tagsOf`), which
 is what keeps `external` off a collection of remote entries; a list no tag
-narrows has no filter icon in its bar. The search box searches — name and description alike, over the entries the fetch already
+narrows has no filter button beside its search box. The search box searches — name and description alike, over the entries the fetch already
 holds, nothing re-read off disk; the needle is the sidebar's
 `searchNeedle` (`model/chat_search.dart`), the one shared rule for what a typed query compares as, and
 the lowercased name and description the match reads are `late final` on the
-entry, once per entry rather than once per keystroke — and the filter icon
-opens the tab's tag picker. Both filter the list in the order it is drawn
+entry, once per entry rather than once per keystroke — and the filter button
+beside it opens the tab's tag picker. Both filter the list in the order it is drawn
 rather than re-ordering it — a description-only match keeps the alphabetical
 row it belongs in. The ticks are a **per-tab** notifier the page owns — the
-picker page (`MarketplaceTagPickerPage`, a checkbox per tag) ticks into it, so going back is
+picker page (`MarketplaceTagPickerPage`, a chip per tag) ticks into it, so going back is
 already filtered — and passing means carrying **every** tag ticked: the
 intersection, where an empty set filters nothing. Search and tags hold
 together, and a no-match result says "Nothing matches here.", distinct from
@@ -216,10 +217,10 @@ does not, so an agent installed over another does not keep the face of the
 one it replaced. The library reload after it is what refreshes the face:
 `agentPictureProvider` watches the project's library.
 
-The destination is the page's last row, `Global` default
+The destination is beside Install in the entry's masthead, `Global` default
 (`InstallDestination`), shown only where there is something to install. `PromptInstall` is the
 install every route shares — this preview, a shared link's, a drafted
 skill's (`SkillInstallPreviewPage`) — so each offers the same list, asks the
-same replace question and lands the same way. Install is the `InstallBar`
-under the page, dead and spinning while it runs (`runInstall`, which asks
+same replace question and lands the same way. Install is an
+`InstallButton` in the masthead, dead and spinning while it runs (`runInstall`, which asks
 the replace question first and says what landed once the page is gone).

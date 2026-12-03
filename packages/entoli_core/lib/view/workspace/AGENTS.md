@@ -49,15 +49,21 @@ it, and a folder's chevron is a target of its own that still opens and
 closes it. Any entry anywhere can be picked. A folder picked is everything
 in it picked, unpicking it unpicks everything in it, and its checkbox is a
 dash while only some of what it holds is. The selection is kept as the
-smallest set of paths that says this — a folder stands for what is in it,
-and a folder whose children are all picked becomes the folder — so a folder
-folded shut and opened again shows what was picked in it, and Delete and
-Share get no path inside another. Android's share staging numbers a name
+smallest set of paths that says this — a folder picked stands for what is
+in it, nothing inside it listed too — so a folder folded shut and opened
+again shows what was picked in it, and Delete and Share get no path inside
+another. A folder whose entries were all picked one by one shows as picked
+but stays those entries: the tree only knows what it last read, and a Delete
+must not take a file written into the folder since. Android's share staging numbers a name
 that two picks from different folders share. New folder and Select are
 offered once the root has been read; a re-read of the root that fails keeps
 the listing it had, the failure above it.
 
-Rename asks for the new name and refuses one already taken in that folder.
+Rename asks for the new name and refuses one already taken in that folder,
+or one with a slash, which would be a move; a change of case alone goes
+through, since on a disk that ignores case the new name finds the entry
+itself. `WorkspaceTree.moved` carries everything held by path across — the
+node, open with what it held, the open file, the selection.
 The open file goes with it: the editor is keyed per open rather than per
 path, so a rename moves it to the new path with what was typed in it.
 

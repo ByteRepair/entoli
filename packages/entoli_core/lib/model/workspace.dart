@@ -106,11 +106,18 @@ class Workspace {
   }
 
   /// [path] under [name] in the folder it is in, returning where it went. A
-  /// name already taken there is refused rather than written over.
+  /// name already taken there is refused rather than written over, and so is
+  /// one with a separator, which would move it rather than rename it. A
+  /// change of case alone is let through: on a disk that ignores case the
+  /// new name finds the entry itself.
   Future<String> rename(String path, String name) async {
+    if (name.contains("/") || name.contains(r"\")) {
+      throw FileSystemException("A name cannot hold a slash", name);
+    }
     final to = p.join(p.dirname(path), safeRelativePath(name));
     if (to == path) return path;
-    if (await fs.type(to) != FileSystemEntityType.notFound) {
+    if (to.toLowerCase() != path.toLowerCase() &&
+        await fs.type(to) != FileSystemEntityType.notFound) {
       throw FileSystemException("\"$name\" is already there", to);
     }
     if (await fs.type(path) == FileSystemEntityType.directory) {

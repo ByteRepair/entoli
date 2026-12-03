@@ -91,7 +91,10 @@ class ChatSettingsEditor {
       await repo.saveMeta(chatId, draft.meta);
       // Anchored again at once, so the countdown shows without waiting for a
       // turn; the write decides the anchor, so the bar is told what it wrote.
-      if (draft.state case final state?) {
+      if (draft.state case final read?) {
+        // Read again rather than the copy the page opened with: the page
+        // stays up across saves, and a pin or a title may have landed since.
+        final state = await repo.loadState(chatId) ?? read;
         final written = await repo.saveState(state, reanchor: true);
         // A mirror's controller hears it from the home device.
         if (!_ref.read(isMirroredChatProvider(chatId))) {

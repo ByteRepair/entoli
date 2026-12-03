@@ -79,10 +79,7 @@ class MarketplaceFilterBar extends StatelessWidget {
                     label: Text(tag),
                     visualDensity: VisualDensity.compact,
                     deleteButtonTooltipMessage: "Remove $tag",
-                    onDeleted: () => ticked.value = {
-                      for (final t in ticks)
-                        if (t != tag) t,
-                    },
+                    onDeleted: () => ticked.value = ticks.difference({tag}),
                   ),
               ],
             ),
@@ -175,11 +172,9 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
                     tag: tag,
                     count: count,
                     ticked: ticks.contains(tag),
-                    onChanged: (on) => widget.ticked.value = {
-                      for (final t in ticks)
-                        if (t != tag) t,
-                      if (on) tag,
-                    },
+                    onChanged: (on) => widget.ticked.value = on
+                        ? {...ticks, tag}
+                        : ticks.difference({tag}),
                   ),
               ],
             ),

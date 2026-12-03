@@ -193,7 +193,7 @@ class _InstallRow extends StatelessWidget {
 
 /// The entry as a page of the paper: its masthead, with Install, then what
 /// is known of it, its README and its files.
-class _Body extends StatelessWidget {
+class _Body extends ConsumerWidget {
   const _Body({
     required this.kind,
     required this.entry,
@@ -207,7 +207,7 @@ class _Body extends StatelessWidget {
   final Widget? install;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final files = [
       for (final file in [...?preview.package?.entries])
@@ -219,7 +219,7 @@ class _Body extends StatelessWidget {
             ? "This agent cannot be installed: there is no prompt in it."
             : null);
     final readme = preview.readme;
-    final facts = _facts(context);
+    final facts = _facts(context, ref);
     return ReadingColumn(
       slivers: [
         SliverToBoxAdapter(
@@ -279,7 +279,7 @@ class _Body extends StatelessWidget {
   }
 
   /// What is known of the entry; an entry a link carried knows little.
-  List<Fact> _facts(BuildContext context) {
+  List<Fact> _facts(BuildContext context, WidgetRef ref) {
     final authors = entry.authors;
     return [
       if (authors.isNotEmpty)
@@ -290,10 +290,7 @@ class _Body extends StatelessWidget {
         Fact.link(
           "Source",
           "${location.repo}/${location.dir}",
-          () => ProviderScope.containerOf(
-            context,
-            listen: false,
-          ).read(linkOpenerProvider).open(context, location.page),
+          () => ref.read(linkOpenerProvider).open(context, location.page),
         ),
     ];
   }

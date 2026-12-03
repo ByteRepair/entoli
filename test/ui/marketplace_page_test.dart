@@ -204,7 +204,7 @@ Frame it, from upstream.
   }
 
   /// A section's heading, by its title and its count.
-  Finder heading(String title, String count) => find.byWidgetPredicate(
+  Finder heading(String title, int count) => find.byWidgetPredicate(
     (w) => w is MarketplaceHeading && w.title == title && w.count == count,
   );
 
@@ -238,12 +238,12 @@ Frame it, from upstream.
   testWidgets("collections first, then every entry in none", (tester) async {
     await pumpMarket(tester);
 
-    expect(heading("Collections", "1"), findsOneWidget);
+    expect(heading("Collections", 1), findsOneWidget);
     expect(find.text("Upstream"), findsOneWidget);
     expect(find.text("1 skill"), findsOneWidget);
     // Every member is another repository's, and the card says so.
     expect(find.text("External"), findsOneWidget);
-    expect(heading("Skills", "1"), findsOneWidget);
+    expect(heading("Skills", 1), findsOneWidget);
     expect(find.text("letterbox"), findsOneWidget);
     // A collection's member is not on the front page.
     expect(find.text("red-letter"), findsNothing);
@@ -274,7 +274,7 @@ Frame it, from upstream.
     expect(find.text("by Entoli Team · v1.0.0"), findsOneWidget);
     expect(find.text("by The Upstream Authors · v2.0.0"), findsOneWidget);
     expect(find.text("External"), findsOneWidget);
-    expect(heading("Collections", "1"), findsNothing);
+    expect(heading("Collections", 1), findsNothing);
   });
 
   testWidgets("rows wear a still face of their key", (tester) async {
@@ -296,8 +296,8 @@ Frame it, from upstream.
     // A member matching where its collection does not is still found.
     await tester.enterText(find.byType(TextField), "red");
     await settleIo(tester);
-    expect(heading("Collections", "1"), findsNothing);
-    expect(heading("Upstream", "1"), findsOneWidget);
+    expect(heading("Collections", 1), findsNothing);
+    expect(heading("Upstream", 1), findsOneWidget);
     expect(find.text("red-letter"), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), "nothing like it");

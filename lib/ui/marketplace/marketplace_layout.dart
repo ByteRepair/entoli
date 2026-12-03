@@ -1,6 +1,8 @@
 import "dart:math" as math;
 
 import "package:flutter/material.dart";
+import "package:entoli_core/view/chat/widgets/transcript_row.dart"
+    show readableWidth;
 
 /// The marketplace's sheet as a newspaper's column: [slivers] at a measure
 /// a line can be read at, centred on a wide sheet and edge to edge, less a
@@ -10,24 +12,20 @@ class ReadingColumn extends StatelessWidget {
 
   final List<Widget> slivers;
 
-  /// The widest a line of the column runs.
-  static const measure = 760.0;
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            math.max(16, (box.maxWidth - measure) / 2),
-            8,
-            math.max(16, (box.maxWidth - measure) / 2),
-            24,
+    builder: (context, box) {
+      // The conversation's measure, so the app reads at one width.
+      final side = math.max(16.0, (box.maxWidth - readableWidth) / 2);
+      return CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 24),
+            sliver: SliverMainAxisGroup(slivers: slivers),
           ),
-          sliver: SliverMainAxisGroup(slivers: slivers),
-        ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 }
 
@@ -38,8 +36,8 @@ class MarketplaceHeading extends StatelessWidget {
 
   final String title;
 
-  /// Said as the caller says it ("3", "2 skills"); none is no count.
-  final String? count;
+  /// How many the section holds; none is no count.
+  final int? count;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +65,7 @@ class MarketplaceHeading extends StatelessWidget {
               ),
               if (count case final count?)
                 Text(
-                  count,
+                  "$count",
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

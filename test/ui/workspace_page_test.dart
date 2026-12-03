@@ -280,24 +280,23 @@ void main() {
     await settleIo(tester);
     expect(boxOf("b.txt").value, isTrue);
 
-    // Picking the last of src's is src picked, one entry.
+    // Picking the last of src's shows src picked, but the selection is still
+    // the two files: a Delete takes nothing written into src since.
     await tester.tap(find.text("c.txt"));
     await tester.pump();
     expect(boxOf("src").value, isTrue);
-    expect(find.text("1 selected"), findsOneWidget);
+    expect(find.text("2 selected"), findsOneWidget);
 
-    // Unpicking src unpicks all it holds; a.txt beside it joins on its own.
+    // Unpicking src unpicks all it holds; picking it picks it whole.
     await tester.tap(find.text("src"));
     await tester.pump();
     expect(boxOf("b.txt").value, isFalse);
+    await tester.tap(find.text("src"));
     await tester.tap(find.text("a.txt"));
-    await tester.tap(find.text("b.txt"));
     await tester.pump();
     expect(find.text("2 selected"), findsOneWidget);
 
     // Unpicking one file of a picked folder keeps the rest picked.
-    await tester.tap(find.text("c.txt"));
-    await tester.pump();
     await tester.tap(find.text("b.txt"));
     await tester.pump();
     expect(boxOf("src").value, isNull);
@@ -325,6 +324,24 @@ void main() {
     await settleIo(tester);
     expect(File("$root/c.txt").existsSync(), isTrue);
     expect(File("$root/b.txt").readAsStringSync(), "contents of b.txt");
+  });
+
+  testWidgets("a folder renamed open stays open, with what it held", (
+    tester,
+  ) async {
+    start();
+    seed(files: ["src/b.txt"], folders: ["src"]);
+    await open(tester);
+    await tap(tester, "src");
+    expect(find.text("b.txt"), findsOneWidget);
+
+    await menu(tester, "src", "Rename…");
+    await tester.enterText(find.byType(TextField).last, "lib");
+    await tester.tap(find.widgetWithText(FilledButton, "Rename"));
+    await settleIo(tester);
+    expect(find.text("lib"), findsOneWidget);
+    expect(find.text("b.txt"), findsOneWidget);
+    expect(File("$root/lib/b.txt").existsSync(), isTrue);
   });
 
   testWidgets("a file's menu opens it in another app", (tester) async {

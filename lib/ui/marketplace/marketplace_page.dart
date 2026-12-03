@@ -171,8 +171,7 @@ class _FrontPage extends StatelessWidget {
           if (collections.isNotEmpty) ..._collections(context, collections),
           if (front.isNotEmpty) ...[
             // A heading that separates nothing is no heading at all.
-            if (collections.isNotEmpty)
-              _heading(kind.label, "${shownFront.length}"),
+            if (collections.isNotEmpty) _heading(kind.label, shownFront.length),
             EntryRows(kind: kind, entries: shownFront),
           ],
         ],
@@ -193,11 +192,11 @@ class _FrontPage extends StatelessWidget {
         if (matched.isNotEmpty) ..._collections(context, matched),
         // Kept while a tag is ticked, so the ticks can be undone.
         if (shownFront.isNotEmpty || tagged.isNotEmpty) ...[
-          _heading(kind.label, "${shownFront.length}"),
+          _heading(kind.label, shownFront.length),
           EntryRows(kind: kind, entries: shownFront),
         ],
         for (final (collection, hits) in members) ...[
-          _heading(collection.name, "${hits.length}"),
+          _heading(collection.name, hits.length),
           EntryRows(kind: kind, entries: hits),
         ],
       ],
@@ -208,7 +207,7 @@ class _FrontPage extends StatelessWidget {
     BuildContext context,
     List<MarketplaceCollection> shown,
   ) => [
-    _heading("Collections", "${shown.length}"),
+    _heading("Collections", shown.length),
     SliverToBoxAdapter(
       child: CollectionCards(
         kind: kind,
@@ -256,7 +255,7 @@ class EntryRows extends StatelessWidget {
   }
 }
 
-Widget _heading(String title, String count) =>
+Widget _heading(String title, int count) =>
     SliverToBoxAdapter(child: MarketplaceHeading(title, count: count));
 
 /// One collection's members, searched and filtered by tag on their own.
@@ -304,34 +303,34 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([_search, _tagged]),
-        builder: (context, _) => ReadingColumn(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Masthead(
-                face: MarketplaceFace(
-                  slug: collection.slug,
-                  icon: Icons.folder_outlined,
-                  size: 56,
+        builder: (context, _) {
+          final shown = entriesMatching(
+            collection.members,
+            _search.text,
+            _tagged.value,
+          );
+          return ReadingColumn(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Masthead(
+                  face: MarketplaceFace(
+                    slug: collection.slug,
+                    icon: Icons.folder_outlined,
+                    size: 56,
+                  ),
+                  title: collection.name,
+                  byline: countOf(kind, collection.members.length),
+                  badge: collection.external
+                      ? const MarketplaceBadge(externalBadge)
+                      : null,
+                  standfirst: collection.summary,
                 ),
-                title: collection.name,
-                byline: countOf(kind, collection.members.length),
-                badge: collection.external
-                    ? const MarketplaceBadge(externalBadge)
-                    : null,
-                standfirst: collection.summary,
               ),
-            ),
-            _heading(kind.label, "${collection.members.length}"),
-            EntryRows(
-              kind: kind,
-              entries: entriesMatching(
-                collection.members,
-                _search.text,
-                _tagged.value,
-              ),
-            ),
-          ],
-        ),
+              _heading(kind.label, shown.length),
+              EntryRows(kind: kind, entries: shown),
+            ],
+          );
+        },
       ),
     );
   }

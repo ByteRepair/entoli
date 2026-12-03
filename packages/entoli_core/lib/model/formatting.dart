@@ -1,3 +1,10 @@
+import "package:path/path.dart" as p;
+
+/// [name] the [n]th time it is taken: `notes (2).md`. The browser's
+/// downloads and Android's share staging number a clash the same way.
+String numberedName(String name, int n) =>
+    "${p.basenameWithoutExtension(name)} ($n)${p.extension(name)}";
+
 /// A size as the workspace explorer shows it, and as the backup section says
 /// how big one came out. Rounded hard on purpose: it is there to tell an empty
 /// file from a big one, not to be added up.

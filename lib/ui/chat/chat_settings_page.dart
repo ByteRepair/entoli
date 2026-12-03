@@ -124,7 +124,8 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
       was,
       now,
     ) {
-      if (was == false && now == true) _load();
+      // Unsaved edits are not thrown away for a fresh read.
+      if (was == false && now == true && !(_draft?.edited ?? false)) _load();
     });
     final draft = _draft;
     return DiscardGuard(

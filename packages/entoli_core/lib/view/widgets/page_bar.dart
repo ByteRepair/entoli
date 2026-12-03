@@ -81,7 +81,6 @@ sealed class PageAction {
     required VoidCallback? onPressed,
   }) = PageIconAction;
 
-  /// The page's tick: what keeps what was done on it.
   /// A button that says what it does; [prominent] is the page's one
   /// action, in the accent's fill.
   const factory PageAction.text({
