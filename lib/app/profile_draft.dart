@@ -65,6 +65,9 @@ class ProfileDraft {
 
   bool get edited => _snapshot() != _opened;
 
+  /// What is in the draft is what is on disk now.
+  void saved() => _opened = _snapshot();
+
   /// What a project's page switches: the general instructions where they
   /// are a file, then the linked ones.
   List<String> get instructionFiles => [

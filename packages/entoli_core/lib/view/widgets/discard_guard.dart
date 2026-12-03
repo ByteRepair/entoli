@@ -11,6 +11,19 @@ import "dialogs.dart" show confirm;
 ///
 /// Save leaves by `Navigator.pop`, which a `PopScope` does not stop, so a page
 /// needs nothing else to tell saving from discarding.
+/// Whether the user agrees to throw away what they edited.
+Future<bool> confirmDiscard(
+  BuildContext context, {
+  String title = "Discard changes",
+  String message = "Throw away these edits?",
+}) => confirm(
+  context,
+  title: title,
+  message: message,
+  confirmLabel: "Discard",
+  destructive: true,
+);
+
 class DiscardGuard extends StatelessWidget {
   const DiscardGuard({
     super.key,
@@ -32,13 +45,7 @@ class DiscardGuard extends StatelessWidget {
       if (didPop) return;
       final leave =
           !edited() ||
-          await confirm(
-            context,
-            title: title,
-            message: message,
-            confirmLabel: "Discard",
-            destructive: true,
-          );
+          await confirmDiscard(context, title: title, message: message);
       if (leave && context.mounted) Navigator.of(context).pop();
     },
     child: child,

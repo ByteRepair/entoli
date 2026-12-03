@@ -57,7 +57,6 @@ enum AppAction implements AppItem {
 enum Destination implements AppItem {
   about("About Entoli", anywhere: true),
   settings("Settings…", key: AppKey(","), anywhere: true),
-  profile("Profile…", anywhere: true),
   marketplace("Marketplace…", anywhere: true),
   backUp("Back Up…", anywhere: true),
   welcome("Welcome Tour", anywhere: true),
@@ -87,7 +86,6 @@ enum Destination implements AppItem {
 const List<AppItem> appItems = [
   Destination.about,
   Destination.settings,
-  Destination.profile,
   Destination.marketplace,
   Destination.backUp,
   Destination.welcome,
@@ -199,7 +197,7 @@ class AppMenu {
 const List<AppMenu> appMenus = [
   AppMenu("Entoli", MenuBarRole.app, [
     [Destination.about],
-    [Destination.settings, Destination.profile, Destination.marketplace],
+    [Destination.settings, Destination.marketplace],
   ]),
   AppMenu("File", MenuBarRole.file, [
     [AppAction.newChat, AppAction.newAnonymousChat, AppAction.newOmadaChat],
