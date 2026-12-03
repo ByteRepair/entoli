@@ -188,12 +188,9 @@ project and leaves settings for it (`finishWelcomeTour`): its log is seeded with
 `/entoli-welcome-party` message, composed like any `/skill` message so the
 skill's instructions ride every later turn without a system record, and the
 skill's greeting as a finished assistant turn under it. **General** is the app itself:
-**Appearance** — the theme, the two colours the palette is seeded from, how
-round a corner is, and the switch that puts the new-chat screen's
-command chips on it, which are what the app looks like; where
-the system has a palette of its own a Material 3 Expressive switch takes the
-place of the colours, and what any of it reaches is "What the settings page can
-change about it" — the environment, and deleting every chat. **Update** is the app keeping itself current: one
+**Appearance** — Light, Dark or Auto, and the switch that puts the new-chat
+screen's command chips on it; the palette is the design rather than a setting
+(see "What the settings page can change about it") — the environment, and deleting every chat. **Update** is the app keeping itself current: one
 switch, shown exactly where the platform half exists — Linux, Windows, macOS —
 and absent everywhere else without a word, since a phone reaches its newest
 build by means the row would only stand in front of. What the

@@ -4,10 +4,7 @@ import "package:flutter_test/flutter_test.dart";
 
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_theme.dart";
-import "package:entoli_core/model/corner_radius.dart";
-import "package:entoli_core/model/theme_colour.dart";
-import "package:entoli_core/view/theme.dart";
-import "package:agent_chat/ui/widgets/resettable_field.dart";
+import "package:entoli_core/view/edition.dart";
 // Named, since the library's own `main` would otherwise be in scope beside the
 // test's.
 import "package:agent_chat/main.dart" show AgentChatApp;
@@ -26,33 +23,6 @@ void main() {
 
   /// What the page is drawing as chosen, rather than what the file says.
   AppTheme shown(WidgetTester tester) => field(tester).selected.single;
-
-  /// A swatch or a corner in the row labelled [row], and within it the
-  /// [group] of swatches where given. Scoped because bold and pastel share
-  /// some names.
-  Future<void> tapChoice(
-    WidgetTester tester,
-    String row,
-    String choice, {
-    String? group,
-  }) async {
-    var scope = find.ancestor(
-      of: find.text(row),
-      matching: find.byType(LabelledField),
-    );
-    if (group != null) {
-      scope = find
-          .ancestor(
-            of: find.descendant(of: scope, matching: find.text(group)),
-            matching: find.byType(Column),
-          )
-          .first;
-    }
-    final target = find.descendant(of: scope, matching: find.byTooltip(choice));
-    await scrollTo(tester, target);
-    await tester.tap(target);
-    await settleIo(tester);
-  }
 
   Future<MaterialApp> pumpApp(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -116,151 +86,40 @@ void main() {
     });
   });
 
-  group("the palette", () {
-    final appleBlue = ColorScheme.fromSeed(
-      seedColor: ThemeColour.apple.colour,
-      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-    );
-
-    testWidgets("the primary colour is what the scheme is seeded from", (
+  group("Morning Edition", () {
+    testWidgets("is the palette in both brightnesses, with nothing seeded", (
       tester,
     ) async {
-      app.seedSettings(AppSettings(primaryColour: ThemeColour.teal));
       final materialApp = await pumpApp(tester);
 
+      expect(materialApp.theme?.colorScheme, MorningEdition.light.scheme);
+      expect(materialApp.darkTheme?.colorScheme, MorningEdition.dark.scheme);
       expect(
-        materialApp.theme?.colorScheme.primary,
-        ColorScheme.fromSeed(seedColor: ThemeColour.teal.colour).primary,
+        materialApp.theme?.extension<Edition>(),
+        MorningEdition.light.edition,
       );
     });
 
-    testWidgets("the secondary colour brings its container with it", (
-      tester,
-    ) async {
-      app.seedSettings(AppSettings(secondaryColour: ThemeColour.amber));
-      final scheme = (await pumpApp(tester)).theme!.colorScheme;
-
-      final amber = ColorScheme.fromSeed(seedColor: ThemeColour.amber.colour);
-      expect(scheme.primary, appleBlue.primary);
-      expect(scheme.secondary, amber.secondary);
-      expect(scheme.secondaryContainer, amber.secondaryContainer);
-    });
-
-    testWidgets("the corner radius reaches the shapes the theme sets", (
-      tester,
-    ) async {
-      app.seedSettings(AppSettings(cornerRadius: CornerRadius.extraLarge));
-      final theme = (await pumpApp(tester)).theme!;
-
-      final corners = BorderRadius.circular(CornerRadius.extraLarge.radius);
-      expect(
-        (theme.dialogTheme.shape as RoundedRectangleBorder).borderRadius,
-        corners,
-      );
-      expect(
-        (theme.inputDecorationTheme.border as OutlineInputBorder).borderRadius,
-        corners,
-      );
-    });
-
-    testWidgets("picking a colour persists it to the seed the switch names", (
+    testWidgets("Appearance offers light, dark and auto, and no palette", (
       tester,
     ) async {
       await pumpAppearance(tester, app);
 
-      await tapChoice(
-        tester,
-        "Custom colours",
-        ThemeColour.green.label,
-        group: "Pastel colours",
-      );
-      await scrollTo(tester, find.text("Secondary"));
-      await tester.tap(find.text("Secondary"));
-      await tester.pumpAndSettle();
-      await tapChoice(
-        tester,
-        "Custom colours",
-        ThemeColour.boldGreen.label,
-        group: "Bold colours",
-      );
-
-      final saved = AppSettings.load(app.config);
-      expect(saved.primaryColour, ThemeColour.green);
-      expect(saved.secondaryColour, ThemeColour.boldGreen);
+      for (final theme in AppTheme.values) {
+        expect(find.text(theme.label), findsOneWidget);
+      }
+      expect(find.text("Auto"), findsOneWidget);
+      expect(find.text("Corners"), findsNothing);
+      expect(find.text("Custom colours"), findsNothing);
     });
 
-    testWidgets("picking a theme sets both colours", (tester) async {
-      await pumpAppearance(tester, app);
-
-      await tapChoice(tester, "Theme colours", ColourTheme.dracula.label);
-      var saved = AppSettings.load(app.config);
-      expect(saved.primaryColour, ThemeColour.draculaPurple);
-      expect(saved.secondaryColour, ThemeColour.draculaPink);
-
-      await tapChoice(tester, "Theme colours", ColourTheme.adwaita.label);
-      saved = AppSettings.load(app.config);
-      expect(saved.primaryColour, ThemeColour.adwaita);
-      expect(saved.secondaryColour, ThemeColour.adwaita);
-    });
-
-    testWidgets("a bold colour keeps its chroma, where a pastel is softened", (
-      tester,
-    ) async {
-      app.seedSettings(
-        AppSettings(
-          primaryColour: ThemeColour.boldRed,
-          secondaryColour: ThemeColour.red,
-        ),
+    test("a settings file holding the old palette still reads", () async {
+      await app.config.documents.write(
+        app.config.settingsFile,
+        '{"appTheme":"dark","primaryColour":"teal","cornerRadius":"large"}',
       );
-      final scheme = (await pumpApp(tester)).theme!.colorScheme;
 
-      final bold = ColorScheme.fromSeed(
-        seedColor: ThemeColour.boldRed.colour,
-        dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-      );
-      final pastel = ColorScheme.fromSeed(seedColor: ThemeColour.red.colour);
-      expect(scheme.primary, bold.primary);
-      expect(scheme.secondary, pastel.secondary);
-      expect(bold.primary, isNot(pastel.primary));
-    });
-
-    testWidgets(
-      "an operating system's theme keeps its accent on grey surfaces",
-      (tester) async {
-        app.seedSettings(
-          AppSettings(
-            primaryColour: ColourTheme.apple.primary,
-            secondaryColour: ColourTheme.apple.secondary,
-          ),
-        );
-        final scheme = (await pumpApp(tester)).theme!.colorScheme;
-
-        final apple = ColorScheme.fromSeed(
-          seedColor: ThemeColour.apple.colour,
-          dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-        );
-        expect(scheme.primary, apple.primary);
-        expect(scheme.surface, isNot(apple.surface));
-        for (final role in [
-          scheme.surface,
-          scheme.surfaceContainer,
-          scheme.outline,
-        ]) {
-          expect(role.r, role.g);
-          expect(role.g, role.b);
-        }
-      },
-    );
-
-    testWidgets("picking a corner persists it", (tester) async {
-      await pumpAppearance(tester, app);
-
-      await tapChoice(tester, "Corners", "20");
-
-      expect(
-        AppSettings.load(app.config).cornerRadius,
-        CornerRadius.largeIncreased,
-      );
+      expect(AppSettings.load(app.config).appTheme, AppTheme.dark);
     });
   });
 
@@ -284,77 +143,6 @@ void main() {
     });
   });
 
-  group("Material 3 Expressive", () {
-    testWidgets("a platform with no palette of its own is not offered it", (
-      tester,
-    ) async {
-      await pumpAppearance(tester, app);
-
-      expect(find.text("Material 3 Expressive"), findsNothing);
-      expect(find.text("Custom colours"), findsOneWidget);
-    });
-
-    group("on a phone that has one", () {
-      const accent = 0xFF7B5800;
-
-      setUp(() => app = TestApp.create(systemAccent: accent));
-
-      testWidgets("it is off until it is turned on, and then there is nothing "
-          "left to pick", (tester) async {
-        await pumpAppearance(tester, app);
-        expect(AppSettings.load(app.config).systemPalette, isFalse);
-
-        await scrollTo(tester, find.text("Material 3 Expressive"));
-        await tester.tap(find.text("Material 3 Expressive"));
-        await settleIo(tester);
-
-        expect(AppSettings.load(app.config).systemPalette, isTrue);
-        expect(find.text("Theme colours"), findsNothing);
-        expect(find.text("Custom colours"), findsNothing);
-      });
-
-      testWidgets("the palette is seeded from the system's accent", (
-        tester,
-      ) async {
-        app.seedSettings(
-          AppSettings(systemPalette: true, primaryColour: ThemeColour.red),
-        );
-        final materialApp = await pumpApp(tester);
-
-        expect(
-          materialApp.theme?.colorScheme.primary,
-          ColorScheme.fromSeed(seedColor: const Color(accent)).primary,
-        );
-      });
-
-      testWidgets("turning it off returns to the colour that was picked", (
-        tester,
-      ) async {
-        app.seedSettings(
-          AppSettings(systemPalette: true, primaryColour: ThemeColour.red),
-        );
-        await pumpApp(tester);
-
-        await io(
-          tester,
-          () => app.container
-              .read(appSettingsProvider.notifier)
-              .setSystemPalette(false),
-        );
-        await tester.pump();
-
-        expect(
-          tester
-              .widget<MaterialApp>(find.byType(MaterialApp))
-              .theme
-              ?.colorScheme
-              .primary,
-          ColorScheme.fromSeed(seedColor: ThemeColour.red.colour).primary,
-        );
-      });
-    });
-  });
-
   group("the stored name", () {
     test(
       "a file with no theme, or one this build cannot read, follows the system",
@@ -370,18 +158,6 @@ void main() {
           '{"appTheme":"sepia"}',
         );
         expect(AppSettings.load(app.config).appTheme, AppTheme.system);
-
-        // A colour or a radius this build does not offer falls back, and one it
-        // offers is kept; the fallback is per field.
-        await app.config.documents.write(
-          app.config.settingsFile,
-          '{"primaryColour":"chartreuse","secondaryColour":"teal","cornerRadius":"sharp"}',
-        );
-
-        final saved = AppSettings.load(app.config);
-        expect(saved.primaryColour, ThemeColour.apple);
-        expect(saved.secondaryColour, ThemeColour.teal);
-        expect(saved.cornerRadius, CornerRadius.medium);
       },
     );
   });

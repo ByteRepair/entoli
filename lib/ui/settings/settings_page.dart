@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../widgets/paper_slip.dart";
 import "../widgets/side_panel_frame.dart";
 import "settings_category.dart";
 import "settings_pages.dart";
@@ -98,17 +99,22 @@ class _Categories extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Material(
+    type: MaterialType.transparency,
     child: SafeArea(
       child: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         children: [
           for (final category in SettingsCategory.values)
             if (category.offered(ref)) ...[
               if (category.dividerAbove) const Divider(),
-              ListTile(
-                selected: category == selected,
-                leading: Icon(category.icon),
-                title: Text(category.label),
-                onTap: () => onSelect(category),
+              PaperSlip(
+                raised: category == selected,
+                child: ListTile(
+                  selected: category == selected,
+                  leading: Icon(category.icon),
+                  title: Text(category.label),
+                  onTap: () => onSelect(category),
+                ),
               ),
             ],
         ],

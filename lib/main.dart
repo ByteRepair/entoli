@@ -40,7 +40,6 @@ import "core/platform/background_work.dart";
 import "core/platform/form_factor.dart" show isApple, isPhone;
 import "core/platform/clipboard_files.dart";
 import "core/platform/platform.dart" as platform;
-import "core/platform/system_palette.dart";
 import "data/tls.dart";
 import "data/backup.dart" show recoverRestore;
 import "data/builtin/llm/providers/cli.dart" show CliProvider;
@@ -71,7 +70,6 @@ import "ui/incoming_links.dart";
 import "ui/share/incoming_shares.dart";
 import "ui/triggers/incoming_open.dart";
 import "ui/selection.dart";
-import "ui/app_look.dart";
 import "ui/app_routes.dart";
 
 /// The model host's entry point: Entoli's own executable launched again as
@@ -145,7 +143,6 @@ class AppSession {
     // cannot be asked for there. Null where there is nothing to ask, which
     // leaves the inherited PATH standing.
     final loginPath = platform.captureLoginPath();
-    final accent = systemAccent();
     final dataDir = await platform.dataDir();
     // Before anything reads the data directory: a restore leaves its swap's
     // last step to the launch after it.
@@ -342,7 +339,6 @@ class AppSession {
         promptLibraryProvider.overrideWith2(
           (project) => PromptLibraryNotifier(project, libraries[project]),
         ),
-        systemAccentProvider.overrideWithValue(await accent),
         linkLauncherProvider.overrideWithValue(launcher),
         linkOpenerProvider.overrideWithValue(
           PlatformLinkOpener(store, launcher, const PluginWebView(), syncHub),
@@ -653,15 +649,14 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
 
   @override
   Widget build(BuildContext context) {
-    // Both narrowed rather than the settings object: without the `select`,
+    // Narrowed rather than the settings object: without the `select`,
     // adding a provider or editing an environment variable would rebuild the
     // whole app under the user.
     final mode = ref.watch(appSettingsProvider.select((s) => s.appTheme.mode));
-    final look = ref.watch(appLookProvider);
     return MaterialApp(
       title: appTitle,
-      theme: entoliTheme(Brightness.light, look),
-      darkTheme: entoliTheme(Brightness.dark, look),
+      theme: entoliTheme(Brightness.light),
+      darkTheme: entoliTheme(Brightness.dark),
       themeMode: mode,
       onGenerateRoute: appRoute,
       navigatorObservers: [ref.read(appRoutesProvider)],

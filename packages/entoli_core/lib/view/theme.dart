@@ -2,14 +2,13 @@ import "package:flutter/material.dart";
 
 import "../model/brand.dart";
 import "../model/app_theme.dart";
-import "../model/theme_colour.dart";
+import "edition.dart";
 import "fonts.dart";
 
-/// The indigo the icon sits on, which is `ThemeColour.indigo` as a `Color`. The
-/// copies in `assets/icons/` and the Android drawable are
-/// this colour written again — there is no generator, so changing it here does
-/// not move them.
-const entoliIndigo = Color(entoliIndigoArgb);
+/// The indigo the icon sits on. The copies in `assets/icons/` and the Android
+/// drawable are this colour written again — there is no generator, so changing
+/// it here does not move them.
+const entoliIndigo = Color(0xFF4F46E5);
 
 /// The app's name, wherever it is shown from Dart. It has to agree with
 /// `@string/app_name`, which `src/debug/` overrides: `MaterialApp.title` is the
@@ -19,11 +18,8 @@ const appTitle = appBrand;
 
 /// The two voices on the voice screen, and the only colours in the app not
 /// taken from the scheme. A scheme's tones are picked to be *read on* a
-/// surface: `primary` in the dark is nearly white, which makes a pale smudge of
-/// something meant to be lit, and `tertiary` resolves an indigo seed to a rose
-/// that reads as a warning rather than as the other half of a conversation.
-/// Both are deeper in light mode, where an orb has to be a colour rather than a
-/// glow.
+/// surface, which makes a pale smudge of something meant to be lit. Both are
+/// deeper in light mode, where an orb has to be a colour rather than a glow.
 Color heardColour(Brightness brightness) =>
     brightness == Brightness.dark ? const Color(0xFF6C63FF) : entoliIndigo;
 
@@ -31,69 +27,93 @@ Color spokenColour(Brightness brightness) => brightness == Brightness.dark
     ? const Color(0xFF2DD4BF)
     : const Color(0xFF0E9384);
 
-/// A colour, how a scheme is built from it, and whether its surfaces are grey
-/// rather than tinted with it — which only a primary decides.
-typedef Seed = ({Color colour, DynamicSchemeVariant variant, bool grey});
-
-/// A seed, the seed of the accent group beside it, and how round a corner is.
-typedef AppLook = ({Seed primary, Seed? secondary, double radius});
-
-/// What `ThemeColour.apple.seed` resolves to, the default, spelled out because
-/// a getter cannot be const.
-const entoliLook = (
-  primary: (
-    colour: Color(appleBlueArgb),
-    variant: DynamicSchemeVariant.fidelity,
-    grey: true,
-  ),
-  secondary: null,
-  radius: 12.0,
-);
-
-/// The app's palette, in the brightness asked for. A null `secondary` derives
-/// it from the primary seed, which is what Material does with one seed.
-///
-/// Every field and dropdown is outlined, so the border is here rather than at
-/// each of them — see "The theme". A field passing its own still wins. The
-/// radius reaches the same set: fields, cards, dialogs, menus, sheets and
-/// buttons.
-ThemeData entoliTheme(Brightness brightness, [AppLook look = entoliLook]) {
-  final corners = BorderRadius.circular(look.radius);
-  final shape = RoundedRectangleBorder(borderRadius: corners);
-  final buttons = ButtonStyle(shape: WidgetStatePropertyAll(shape));
+/// Morning Edition in the brightness asked for: its scheme, its faces, and
+/// the shape of every component the theme reaches. A widget wanting the desk
+/// or the sheet's shadow reads them from [Edition.of].
+ThemeData entoliTheme(Brightness brightness) {
+  final MorningEdition(:scheme, :edition) = MorningEdition.of(brightness);
+  RoundedRectangleBorder rounded(double radius) =>
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
+  final control = rounded(Corners.control);
+  final buttons = ButtonStyle(shape: WidgetStatePropertyAll(control));
   return ThemeData(
-    colorScheme: _scheme(brightness, look.primary, look.secondary),
+    colorScheme: scheme,
     fontFamily: bodyFamily,
-    textTheme: _displayTiers,
-    inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(borderRadius: corners),
+    textTheme: _faces,
+    extensions: [edition],
+    scaffoldBackgroundColor: scheme.surface,
+    shadowColor: scheme.shadow,
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.surface,
+      foregroundColor: scheme.onSurface,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
     ),
-    cardTheme: CardThemeData(shape: shape),
-    dialogTheme: DialogThemeData(shape: shape),
-    popupMenuTheme: PopupMenuThemeData(shape: shape),
+    drawerTheme: DrawerThemeData(
+      backgroundColor: edition.desk,
+      surfaceTintColor: Colors.transparent,
+    ),
+    // Every field and dropdown is outlined, so the border is here rather than
+    // at each of them. A field passing its own still wins.
+    inputDecorationTheme: InputDecorationTheme(
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Corners.control),
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: scheme.surface,
+      elevation: 0,
+      shape: rounded(
+        Corners.card,
+      ).copyWith(side: BorderSide(color: scheme.outlineVariant)),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surface,
+      shape: rounded(Corners.sheet),
+    ),
+    popupMenuTheme: PopupMenuThemeData(color: scheme.surface, shape: control),
     menuTheme: MenuThemeData(
-      style: MenuStyle(shape: WidgetStatePropertyAll(shape)),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(scheme.surface),
+        shape: WidgetStatePropertyAll(control),
+      ),
     ),
     // Square against the edge it is anchored to.
     bottomSheetTheme: BottomSheetThemeData(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(look.radius)),
+      backgroundColor: scheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(Corners.sheet),
+        ),
       ),
     ),
+    listTileTheme: ListTileThemeData(
+      shape: rounded(Corners.row),
+      selectedTileColor: scheme.surfaceContainerHigh,
+    ),
+    chipTheme: ChipThemeData(
+      shape: StadiumBorder(side: BorderSide(color: scheme.outlineVariant)),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: control,
+    ),
+    dividerTheme: DividerThemeData(color: scheme.outlineVariant),
     filledButtonTheme: FilledButtonThemeData(style: buttons),
     outlinedButtonTheme: OutlinedButtonThemeData(style: buttons),
     textButtonTheme: TextButtonThemeData(style: buttons),
   );
 }
 
-/// The tiers that leave the body face for Playfair Display. Passed as a
-/// partial `textTheme:`, it merges over what `ThemeData` built with
-/// `fontFamily: bodyFamily` — only the family moves, and the geometry (sizes,
-/// weights, letter-spacing) stays whatever the constructor resolved for the
-/// platform and scheme. `titleMedium` (16pt) is the lowest tier on the
-/// display face; `titleSmall` (14pt) and below stay on the body face, where
-/// buttons and timestamps of a UI read as prose rather than as a poster.
-const _displayTiers = TextTheme(
+/// Which face each tier is set in, passed as a partial `textTheme:` so it
+/// merges over what `ThemeData` built with `fontFamily: bodyFamily`: only the
+/// family moves, the geometry stays the platform's.
+///
+/// Three faces, by what the text is for. Headlines and titles down to
+/// `titleMedium` are Playfair Display; prose is the body face; what is
+/// pressed or glanced at — `titleSmall`, the labels (buttons, chips, tabs)
+/// and `bodySmall` (captions, timestamps) — is Inter.
+const _faces = TextTheme(
   displayLarge: TextStyle(fontFamily: displayFamily),
   displayMedium: TextStyle(fontFamily: displayFamily),
   displaySmall: TextStyle(fontFamily: displayFamily),
@@ -102,65 +122,16 @@ const _displayTiers = TextTheme(
   headlineSmall: TextStyle(fontFamily: displayFamily),
   titleLarge: TextStyle(fontFamily: displayFamily),
   titleMedium: TextStyle(fontFamily: displayFamily),
+  titleSmall: TextStyle(fontFamily: uiFamily),
+  labelLarge: TextStyle(fontFamily: uiFamily),
+  labelMedium: TextStyle(fontFamily: uiFamily),
+  labelSmall: TextStyle(fontFamily: uiFamily),
+  bodySmall: TextStyle(fontFamily: uiFamily),
 );
 
-/// The secondary is grafted from a scheme seeded with it rather than passed to
-/// `fromSeed` flat: that names one role, leaving `secondaryContainer` a tone of
-/// the primary seed beside a colour that is not. The same colour twice would
-/// graft what is already there, so it skips a scheme instead.
-ColorScheme _scheme(Brightness brightness, Seed primary, Seed? secondary) {
-  var scheme = ColorScheme.fromSeed(
-    seedColor: primary.colour,
-    brightness: brightness,
-    dynamicSchemeVariant: primary.variant,
-  );
-  if (primary.grey) scheme = _greySurfaces(scheme, brightness);
-  if (secondary == null || secondary == primary) return scheme;
-  final accent = ColorScheme.fromSeed(
-    seedColor: secondary.colour,
-    brightness: brightness,
-    dynamicSchemeVariant: secondary.variant,
-  );
-  return scheme.copyWith(
-    secondary: accent.secondary,
-    onSecondary: accent.onSecondary,
-    secondaryContainer: accent.secondaryContainer,
-    onSecondaryContainer: accent.onSecondaryContainer,
-  );
-}
-
-/// [scheme] with every neutral role taken from a monochrome one, whose
-/// surfaces and outlines have no chroma at all. The accent roles are left as
-/// they were.
-ColorScheme _greySurfaces(ColorScheme scheme, Brightness brightness) {
-  final grey = ColorScheme.fromSeed(
-    seedColor: scheme.primary,
-    brightness: brightness,
-    dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
-  );
-  return scheme.copyWith(
-    surface: grey.surface,
-    onSurface: grey.onSurface,
-    onSurfaceVariant: grey.onSurfaceVariant,
-    surfaceDim: grey.surfaceDim,
-    surfaceBright: grey.surfaceBright,
-    surfaceContainerLowest: grey.surfaceContainerLowest,
-    surfaceContainerLow: grey.surfaceContainerLow,
-    surfaceContainer: grey.surfaceContainer,
-    surfaceContainerHigh: grey.surfaceContainerHigh,
-    surfaceContainerHighest: grey.surfaceContainerHighest,
-    outline: grey.outline,
-    outlineVariant: grey.outlineVariant,
-    inverseSurface: grey.inverseSurface,
-    onInverseSurface: grey.onInverseSurface,
-  );
-}
-
 /// The scheme's own foreground for [fill], paired the way Material pairs its
-/// roles, so text on it gets the contrast the scheme was built with whatever
-/// the seed — a bold seed's container is the seed itself, which `onSurface`
-/// can be unreadable on. A fill that is no role gets black or white by its
-/// brightness.
+/// roles, so text on it gets the contrast the scheme was built with. A fill
+/// that is no role gets black or white by its brightness.
 Color onFill(ColorScheme s, Color fill) {
   final pairs = {
     s.primary: s.onPrimary,
@@ -193,20 +164,6 @@ ThemeData onFillTheme(ThemeData theme, Color fill) {
   return theme.copyWith(
     textTheme: theme.textTheme.apply(bodyColor: fg, displayColor: fg),
     colorScheme: theme.colorScheme.copyWith(primary: fg),
-  );
-}
-
-extension ThemeColourValue on ThemeColour {
-  Color get colour => Color(argb);
-
-  /// Fidelity keeps the seed's chroma, so a bold colour stays bold; the
-  /// default softens it, which is what a pastel is.
-  Seed get seed => (
-    colour: colour,
-    variant: group.vivid
-        ? DynamicSchemeVariant.fidelity
-        : DynamicSchemeVariant.tonalSpot,
-    grey: greySurfaces,
   );
 }
 

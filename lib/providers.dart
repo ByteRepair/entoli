@@ -58,7 +58,6 @@ import "package:entoli_core/model/rootfs.dart" show LinuxHost, NoLinux;
 import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
-import "package:entoli_core/model/theme_colour.dart";
 import "package:entoli_core/model/tone.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
@@ -804,17 +803,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAppTheme(AppTheme theme) =>
       _update((s) => s.appTheme = theme);
 
-  Future<void> setColourTheme(ColourTheme theme) => _update(
-    (s) => s
-      ..primaryColour = theme.primary
-      ..secondaryColour = theme.secondary,
-  );
-
-  /// Whether the palette follows the system's. The two colours are left where
-  /// they were, so turning it off again returns to what was picked.
-  Future<void> setSystemPalette(bool follow) =>
-      _update((s) => s.systemPalette = follow);
-
   /// Whether the new-chat screen names the library's commands and agents as
   /// chips, or leaves the composer's menus as the only place they are named.
   Future<void> setShowCommandChips(bool value) =>
@@ -1111,21 +1099,6 @@ const List<ModelRoleKeys> _modelRoles = [
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
-);
-
-/// The system's own accent, read once in `main` and overridden with what it
-/// found. Null is a platform with none, which is what takes the Material 3
-/// Expressive switch off the settings page — so the default here is every
-/// platform but a recent Android.
-final systemAccentProvider = Provider<int?>((ref) => null);
-
-/// The accent the palette is actually built from: the system's, where it has
-/// one and the user asked for it. Null is the two colours the settings page
-/// offers instead, and is what draws them.
-final paletteAccentProvider = Provider<int?>(
-  (ref) => ref.watch(appSettingsProvider.select((s) => s.systemPalette))
-      ? ref.watch(systemAccentProvider)
-      : null,
 );
 
 /// Whether the start page names the library's commands and agents as chips.

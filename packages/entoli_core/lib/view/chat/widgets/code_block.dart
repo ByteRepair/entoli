@@ -6,6 +6,7 @@ import "package:re_highlight/styles/github-dark.dart";
 import "package:re_highlight/styles/github.dart";
 
 import "../../code_grammars.dart";
+import "../../edition.dart";
 import "../../fonts.dart";
 import "../../selection/copied_block_scope.dart";
 import "../../widgets/action_icon.dart";
@@ -172,7 +173,7 @@ TextStyle codeBlockStyle(ThemeData theme) =>
 /// sheet's `codeblockDecoration` whether or not a builder drew what is inside.
 BoxDecoration codeBlockDecoration(ThemeData theme) => BoxDecoration(
   color: theme.colorScheme.surfaceContainer,
-  borderRadius: BorderRadius.circular(8),
+  borderRadius: BorderRadius.circular(Corners.control),
   border: Border.all(color: theme.colorScheme.outlineVariant),
 );
 

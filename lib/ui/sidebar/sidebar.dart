@@ -17,6 +17,7 @@ import "../selection.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "../../app/chat_groups.dart";
+import "../widgets/paper_slip.dart";
 import "project_palette.dart";
 import "../../app/remote_projects.dart";
 
@@ -112,8 +113,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
       ],
     );
     // Material, not Scaffold: the shell's Scaffold owns the drawer, and an
-    // inner one would shadow it.
+    // inner one would shadow it. Clear, so the desk beneath shows.
     return Material(
+      type: MaterialType.transparency,
       child: SafeArea(
         child: Column(
           children: [
@@ -391,50 +393,48 @@ class _ChatTile extends ConsumerWidget {
         onSecondaryTapUp: !mutable
             ? null
             : (details) => _contextMenu(context, ref, details.globalPosition),
-        child: ListTile(
-          selected: selected,
-          selectedColor: theme.colorScheme.onSecondaryContainer,
-          selectedTileColor: theme.colorScheme.secondaryContainer,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(20)),
-          ),
-          contentPadding: const EdgeInsets.only(left: 12, right: 4),
-          minLeadingWidth: 16,
-          horizontalTitleGap: 8,
-          // The slot is there whether or not a turn is, so the title does not
-          // move each time one starts or ends.
-          leading: SizedBox.square(
-            dimension: 16,
-            child: ValueListenableBuilder<Set<String>>(
-              valueListenable: ref.watch(busyChatsProvider),
-              builder: (context, running, _) => running.contains(chat.id)
-                  ? const CircularProgressIndicator(strokeWidth: 2)
-                  : const SizedBox.shrink(),
+        child: PaperSlip(
+          raised: selected,
+          child: ListTile(
+            selected: selected,
+            contentPadding: const EdgeInsets.only(left: 12, right: 4),
+            minLeadingWidth: 16,
+            horizontalTitleGap: 8,
+            // The slot is there whether or not a turn is, so the title does not
+            // move each time one starts or ends.
+            leading: SizedBox.square(
+              dimension: 16,
+              child: ValueListenableBuilder<Set<String>>(
+                valueListenable: ref.watch(busyChatsProvider),
+                builder: (context, running, _) => running.contains(chat.id)
+                    ? const CircularProgressIndicator(strokeWidth: 2)
+                    : const SizedBox.shrink(),
+              ),
             ),
-          ),
-          // The heading above says when, so the row is the title and nothing else.
-          title: Text(chat.title.orUntitled, overflow: TextOverflow.ellipsis),
-          subtitle: subtitle,
-          onTap: () => openChat(context, ref, chat.id),
-          trailing: !mutable
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (chat.tempTtlExpiresAt != null)
-                      Icon(
-                        Icons.hourglass_empty,
-                        size: 14,
-                        color: theme.colorScheme.onSurfaceVariant,
+            // The heading above says when, so the row is the title and nothing else.
+            title: Text(chat.title.orUntitled, overflow: TextOverflow.ellipsis),
+            subtitle: subtitle,
+            onTap: () => openChat(context, ref, chat.id),
+            trailing: !mutable
+                ? null
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (chat.tempTtlExpiresAt != null)
+                        Icon(
+                          Icons.hourglass_empty,
+                          size: 14,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      PopupMenuButton<AppAction>(
+                        icon: const Icon(Icons.more_vert),
+                        onSelected: (command) =>
+                            runOnChat(context, ref, chat, command),
+                        itemBuilder: (_) => _items,
                       ),
-                    PopupMenuButton<AppAction>(
-                      icon: const Icon(Icons.more_vert),
-                      onSelected: (command) =>
-                          runOnChat(context, ref, chat, command),
-                      itemBuilder: (_) => _items,
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );

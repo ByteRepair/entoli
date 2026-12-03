@@ -105,7 +105,8 @@ named in a cross-reference is findable from this list.
   speak, Taking turns
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `lib/ui/share/AGENTS.md` — Sharing to Entoli
-- `lib/ui/AGENTS.md` — Opening a link, Links into Entoli, The theme, What the settings page can
+- `lib/ui/AGENTS.md` — Opening a link, Links into Entoli, The theme (Morning
+  Edition, the design rules every change follows), What the settings page can
   change about it, The keyboard and the caret, The app's commands, The menu
   bar, The composer and the page bars
 - `lib/ui/settings/AGENTS.md` — How Settings is built, Setting overrides,
@@ -295,8 +296,7 @@ a stray the embedded data does not name is deleted. It is beside `skills/`
 rather than in it, so deleting one's own skill does not reach the presets.
 `settings.json` holds the app-level model default, the
 title model, the classifier model, `approveMode`, `environment`,
-`appTheme`, what the palette is built from — `primaryColour`, `secondaryColour`,
- `cornerRadius` and `systemPalette` — and `llmProviders`, whose entries carry
+`appTheme` and `llmProviders`, whose entries carry
 no key: the provider API keys and the TURN password live in the secret store
 beside the sync identity (`AppSecrets`), which is what keeps them out of
 `settings.json` and out of a backup zip unless Settings > Data > Include

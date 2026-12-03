@@ -19,7 +19,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/model/quote.dart";
 import "package:entoli_core/model/reaction.dart";
-import "package:entoli_core/model/theme_colour.dart";
 import "package:entoli_core/view/theme.dart";
 import "package:entoli_core/view/chat/activity/card.dart"
     show ActivitySource, LiveMessage;
@@ -231,17 +230,12 @@ void main() {
     expect(rendered.style?.color, Theme.of(context).colorScheme.error);
   });
 
-  // A bold seed's container is the seed itself, which the page's own text
-  // colour can be unreadable on; the bubble takes the scheme's paired one.
+  // The bubble's text takes the scheme's partner for its fill, so a fill
+  // changed in the palette cannot leave the words unreadable on it.
   testWidgets("a user's words take the colour paired with the bubble's fill", (
     tester,
   ) async {
-    final seed = ThemeColour.boldBlue.seed;
-    final theme = entoliTheme(Brightness.light, (
-      primary: seed,
-      secondary: null,
-      radius: 12.0,
-    ));
+    final theme = entoliTheme(Brightness.dark);
     await app.pump(
       tester,
       Theme(
@@ -268,8 +262,7 @@ void main() {
       return colour == null;
     });
     final scheme = theme.colorScheme;
-    expect(colour, scheme.onPrimaryContainer);
-    expect(scheme.onPrimaryContainer, isNot(scheme.onSurface));
+    expect(colour, onFill(scheme, scheme.surfaceContainerHigh));
   });
 
   // A running turn shows a spinner while nothing is being written and a caret

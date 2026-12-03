@@ -9,6 +9,12 @@ and the core draws too: the `promptForText` / `promptForPair` / `confirm` /
 `AppBar` — `scrolling.dart` and `text_input.dart` — the sections below. The
 rest of the app's shared widgets are `lib/ui/widgets/` (see its `AGENTS.md`).
 
+`Paper` is Morning Edition's paper: a `Material` in the paper colour, with
+`Corners` and, while `lifted`, the edition's shadow. It is the one way
+anything is raised: the sheet a docked page lies on, the composer's card and
+a picked row on the desk. It is a `Material`, not a painted box, so ink lands
+on it rather than under its shadow. See "The theme" in `lib/ui/AGENTS.md`.
+
 `DiscardGuard` is every editor page's way out: a pop with something to lose
 asks, one with nothing leaves, and Save leaves by `Navigator.pop`, which the
 guard does not stop. It asks for `edited` when the pop comes rather than at

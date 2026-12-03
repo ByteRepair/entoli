@@ -83,7 +83,7 @@ ButtonStyle labelStyle(Color color, TextStyle? text) => TextButton.styleFrom(
   padding: const EdgeInsets.symmetric(horizontal: labelPadX, vertical: 7),
   minimumSize: const Size(0, 34),
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+  shape: const StadiumBorder(),
 );
 
 /// A run of consecutive activities none of which is important (see
