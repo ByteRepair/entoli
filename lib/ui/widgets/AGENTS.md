@@ -54,8 +54,11 @@ and out, pushing the page over.
 
 Wide, the frame is Morning Edition's desk and sheet: its Scaffold is the
 desk, and its bar with it, since the theme's bars are clear and show their
-Scaffold. The panel is clear over it, and the page lies on a `Paper` sheet
-raised off it, with no divider between them. Narrow, the same sheet is flat
+Scaffold. The panel is clear over it, and the page lies on a `Sheet` raised
+off it, with no divider between them. `Sheet` is in `desk.dart`, next to
+`DeskScaffold`, which gives a pushed page the same two depths with no panel.
+That page's `header` (a search box) lies on the desk above the sheet.
+Narrow, the same sheet is flat
 and square, so crossing the breakpoint rebuilds nothing below it. A panel in
 the frame is therefore a clear `Material`. A row picked in it is a
 `PaperSlip`, which paints the selection itself: paper laid on the desk, not a

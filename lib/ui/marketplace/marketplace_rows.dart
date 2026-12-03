@@ -62,7 +62,7 @@ IconData kindIcon(CompletionKind kind) => switch (kind) {
   CompletionKind.agent => Icons.person_outline,
 };
 
-/// Who made it, in the accent.
+/// Who made it, quiet under the title: the accent is for what acts.
 class MarketplaceByline extends StatelessWidget {
   const MarketplaceByline(this.text, {super.key});
 
@@ -76,13 +76,14 @@ class MarketplaceByline extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: theme.textTheme.labelMedium?.copyWith(
-        color: theme.colorScheme.primary,
+        color: theme.colorScheme.onSurfaceVariant,
       ),
     );
   }
 }
 
-/// A pill in the corner: [externalBadge].
+/// A pill in the corner, [externalBadge]: a hairline, since it says what the
+/// entry is rather than doing anything.
 class MarketplaceBadge extends StatelessWidget {
   const MarketplaceBadge(this.label, {super.key});
 
@@ -91,16 +92,17 @@ class MarketplaceBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tone = theme.colorScheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: tone),
+      // The theme's chip outline, for a pill too small to be a chip.
+      decoration: ShapeDecoration(
+        shape: theme.chipTheme.shape ?? const StadiumBorder(),
       ),
       child: Text(
         label,
-        style: theme.textTheme.labelSmall?.copyWith(color: tone),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }
@@ -122,7 +124,6 @@ class EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final byline = [
       ?entry.byline,
       if (entry.version case final version?) "v$version",
@@ -139,9 +140,6 @@ class EntryTile extends StatelessWidget {
               _short(entry.description),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
             ),
         ],
       ),
@@ -262,7 +260,7 @@ class MarketplaceCard extends StatelessWidget {
                           words,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
+                          style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),

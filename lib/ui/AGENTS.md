@@ -109,8 +109,11 @@ one changes the rule here first.
    desk, `Edition.desk`. What is read or worked in lies on paper,
    `colorScheme.surface`. In a wide window the page is a sheet raised off the
    desk: a 10 px margin, `Corners.sheet` and `Edition.shadow`, drawn once by
-   `SidePanelFrame` (see `lib/ui/widgets/AGENTS.md`). In a narrow one the page
-   is the paper, edge to edge. What floats over the paper — the composer, a
+   `SidePanelFrame` (see `lib/ui/widgets/AGENTS.md`). A pushed page that is
+   navigation over something to read, like the marketplace, gets the same from
+   `DeskScaffold`: its bar and search box on the desk, its list on the sheet.
+   A form stays a plain page. In a narrow window the page is the paper, edge
+   to edge. What floats over the paper — the composer, a
    picked row on the desk — is `Paper` (`view/widgets/paper.dart`), lifted by
    the same shadow. Nothing else casts one, and there is no Material
    elevation tint: `surfaceTint` is transparent and no surface is tinted

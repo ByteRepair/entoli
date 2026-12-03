@@ -3,8 +3,8 @@ import "dart:math" as math;
 import "package:flutter/cupertino.dart" show CupertinoPageTransitionsBuilder;
 import "package:flutter/material.dart";
 import "package:entoli_core/view/edition.dart";
-import "package:entoli_core/view/widgets/paper.dart";
 
+import "desk.dart";
 import "nav_drawer.dart";
 
 /// Where a [SidePanelFrame]'s panel is.
@@ -155,7 +155,7 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
                 // rebuild it from nothing.
                 Expanded(
                   key: const ValueKey("content"),
-                  child: _Sheet(
+                  child: Sheet(
                     raised: wide,
                     besidePanel: mode == SidePanelMode.docked,
                     child: widget.narrow == SidePanelNarrow.drawer
@@ -373,15 +373,13 @@ class _DockedPanel extends StatelessWidget {
   final double width;
   final Widget child;
 
-  static const duration = Duration(milliseconds: 200);
-  static const curve = Curves.easeInOut;
-
   @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(end: open ? 1 : 0),
-      duration: duration,
-      curve: curve,
+      // In step with the sheet's margin beside it.
+      duration: Sheet.slide,
+      curve: Sheet.slideCurve,
       // Its own layer: only the clip moves while it slides, so the panel is
       // not repainted every frame.
       child: RepaintBoundary(
@@ -402,45 +400,6 @@ class _DockedPanel extends StatelessWidget {
             ),
     );
   }
-}
-
-/// The paper [child] is drawn on: raised off the desk by a margin, a shadow
-/// and [Corners.sheet], or flat and edge to edge. One shape in both, so
-/// crossing the breakpoint rebuilds nothing below it; the margin on the
-/// panel's side is the panel's own gap while it is [besidePanel].
-class _Sheet extends StatelessWidget {
-  const _Sheet({
-    required this.raised,
-    required this.besidePanel,
-    required this.child,
-  });
-
-  final bool raised;
-  final bool besidePanel;
-  final Widget child;
-
-  static const _margin = 10.0;
-
-  @override
-  Widget build(BuildContext context) => AnimatedPadding(
-    // In step with the docked panel, so the gap beside it does not jump.
-    duration: _DockedPanel.duration,
-    curve: _DockedPanel.curve,
-    padding: raised
-        ? EdgeInsetsDirectional.fromSTEB(
-            besidePanel ? 0 : _margin,
-            _margin,
-            _margin,
-            _margin,
-          )
-        : EdgeInsets.zero,
-    child: Paper(
-      radius: raised ? Corners.sheet : 0,
-      lifted: raised,
-      // The sheet's shadow repaints while the panel slides; the page need not.
-      child: RepaintBoundary(child: child),
-    ),
-  );
 }
 
 /// Where a [SidePanelFrame]'s panel is, for what is drawn beside it.
