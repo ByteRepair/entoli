@@ -1,8 +1,10 @@
+import "dart:async";
 import "dart:typed_data";
 import "dart:ui" as ui;
 
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
+import "package:flutter/rendering.dart" show RenderView;
 import "package:flutter/scheduler.dart";
 
 import "../../transcript/bot_avatar/actor.dart";
@@ -65,6 +67,161 @@ class _PointerWatch {
   }
 }
 
+/// Whether a live avatar can be seen, which decides how it waits when not.
+enum _Sight {
+  shown,
+
+  /// Left out of the paint: its undrawn frame is painted, and so woken, when
+  /// it is shown.
+  unpainted,
+
+  /// Painted, but outside a clip above it or the window: scrolled back, it is
+  /// not repainted, so nothing would wake it.
+  clipped;
+
+  /// Written over for each ancestor: the walk runs on every tick.
+  static final _transform = Matrix4.identity();
+
+  static _Sight of(RenderObject? object) {
+    if (object is! RenderBox || !object.attached || !object.hasSize) {
+      return unpainted;
+    }
+    var rect = Offset.zero & object.size;
+    RenderObject child = object;
+    var parent = child.parent;
+    while (parent != null && parent is! RenderView) {
+      if (!parent.paintsChild(child)) return unpainted;
+      parent.applyPaintTransform(child, _transform..setIdentity());
+      rect = MatrixUtils.transformRect(_transform, rect);
+      if (parent.describeApproximatePaintClip(child) case final clip?) {
+        rect = rect.intersect(clip);
+      }
+      if (rect.isEmpty) return clipped;
+      child = parent;
+      parent = child.parent;
+    }
+    // The root box is the window.
+    final inWindow =
+        child is! RenderBox || rect.overlaps(Offset.zero & child.size);
+    return inWindow ? shown : clipped;
+  }
+}
+
+/// The clipped avatars, looked at after each frame for one come into view.
+/// Coming into view takes a frame (a scroll, a page sliding in, a resize),
+/// and a post-frame callback asks for none, so an idle app does no work.
+class _ClippedWatch {
+  _ClippedWatch._();
+
+  static final instance = _ClippedWatch._();
+  final _waiting = <_BotAvatarViewState>{};
+  bool _armed = false;
+
+  void add(_BotAvatarViewState view) {
+    _waiting.add(view);
+    _arm();
+  }
+
+  void remove(_BotAvatarViewState view) => _waiting.remove(view);
+
+  void _arm() {
+    if (_armed || _waiting.isEmpty) return;
+    _armed = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) => _look());
+  }
+
+  void _look() {
+    _armed = false;
+    for (final view in [..._waiting]) {
+      if (_Sight.of(view.context.findRenderObject()) != _Sight.shown) continue;
+      remove(view);
+      view._shown();
+    }
+    _arm();
+  }
+}
+
+/// Holds idle avatars to about [fps] on one shared beat, so two on screen draw in
+/// the same frames rather than between each other's.
+class _IdlePacer {
+  static const fps = 30;
+  static const _beat = 1000000 ~/ fps;
+
+  /// How long before a beat the ticker restarts: under a 60 Hz frame, so the
+  /// vsync that follows is the one due.
+  static const _early = 6000;
+  Timer? _timer;
+
+  /// The frame the rest began in: the ticker's clock restarts from zero
+  /// after it, so the avatar's clock is owed the time between.
+  Duration? _restedAt;
+
+  /// Calls [resume] just before the next beat.
+  void rest(VoidCallback resume) {
+    cancel();
+    _restedAt = SchedulerBinding.instance.currentFrameTimeStamp;
+    final now =
+        SchedulerBinding.instance.currentSystemFrameTimeStamp.inMicroseconds;
+    var wait = _beat - now % _beat - _early;
+    if (wait <= 0) wait += _beat;
+    _timer = Timer(Duration(microseconds: wait), () {
+      _timer = null;
+      resume();
+    });
+  }
+
+  /// Between frames: asleep, but not for want of being drawn.
+  bool get resting => _timer != null;
+
+  /// Ends the rest unpaid: a sleep for another reason stops the clock.
+  void cancel() {
+    _timer?.cancel();
+    _timer = null;
+    _restedAt = null;
+  }
+
+  /// The time since the rest began, once, on the first tick after it.
+  Duration takeRest() {
+    final from = _restedAt;
+    _restedAt = null;
+    if (from == null) return Duration.zero;
+    return SchedulerBinding.instance.currentFrameTimeStamp - from;
+  }
+}
+
+/// Whether the app is in front of the user, and one lifecycle listener told
+/// to every live avatar while any is: unfocused or minimised, an avatar holds
+/// its pose.
+class _AppFocus {
+  _AppFocus._();
+
+  static final instance = _AppFocus._();
+  final _views = <_BotAvatarViewState>{};
+  AppLifecycleListener? _listener;
+
+  static bool get inFront => switch (SchedulerBinding.instance.lifecycleState) {
+    null || AppLifecycleState.resumed => true,
+    _ => false,
+  };
+
+  void add(_BotAvatarViewState view) {
+    _views.add(view);
+    _listener ??= AppLifecycleListener(
+      onStateChange: (_) {
+        for (final view in [..._views]) {
+          view._focusChanged();
+        }
+      },
+    );
+  }
+
+  void remove(_BotAvatarViewState view) {
+    if (!_views.remove(view) || _views.isNotEmpty) return;
+    _listener?.dispose();
+    _listener = null;
+  }
+}
+
 /// A Bot Avatar drawn with Flutter's canvas: a still, or a live one moving
 /// in its [mood] on a ticker. The volume is built once per shape and cached
 /// (see [PreparedBotAvatar]); a frame is a handful of projected polygons.
@@ -75,10 +232,16 @@ class _PointerWatch {
 /// avatar and not whatever it sits in. Under the platform's reduce-motion setting it holds a calm
 /// pose, as the reference does, and does not spin.
 ///
-/// A live avatar that is not painted does no work: a tick that finds the
-/// last frame was never drawn — a row a list keeps built beyond its
-/// viewport, an offstage page — stops the ticker, and the next paint, which
-/// the undrawn frame leaves pending, starts it again.
+/// A live avatar nobody can see does no work. A tick that finds the last
+/// frame was never drawn (a row a list keeps built beyond its viewport, an
+/// offstage page) stops the ticker, and the next paint, which the undrawn
+/// frame leaves pending, starts it again. One painted but clipped out of
+/// sight (a scroll view that paints every child, a page still sliding in)
+/// stops too, and [_ClippedWatch] looks again after each frame, since nothing
+/// repaints it when it comes into view. One whose app is not in front
+/// (unfocused, minimised) holds its pose until the app is. An idle avatar
+/// moves at about [_IdlePacer.fps]; a reaction or a drag at the display's
+/// rate.
 class BotAvatarView extends StatefulWidget {
   const BotAvatarView({
     super.key,
@@ -153,6 +316,8 @@ class _BotAvatarViewState extends State<BotAvatarView>
   /// ticker, and the next paint starts it again.
   bool _painted = true;
 
+  final _pacer = _IdlePacer();
+
   /// The touch this view last saw, and until when it looks at it.
   int _seenTouch = 0;
   Duration _glanceUntil = Duration.zero;
@@ -199,6 +364,7 @@ class _BotAvatarViewState extends State<BotAvatarView>
   @override
   void dispose() {
     _watch(false);
+    _stopWaiting();
     _ticker.dispose();
     _frame.dispose();
     super.dispose();
@@ -221,32 +387,59 @@ class _BotAvatarViewState extends State<BotAvatarView>
     _sync();
   });
 
+  /// The pointer and the app's focus, followed while live.
   void _watch(bool on) {
     if (on == _watching) return;
     _watching = on;
     if (on) {
       _PointerWatch.instance.attach();
       _seenTouch = _PointerWatch.instance.touches;
+      _AppFocus.instance.add(this);
     } else {
       _PointerWatch.instance.detach();
+      _AppFocus.instance.remove(this);
     }
   }
 
+  /// Moving again after a sleep, its last frame taken as drawn.
   void _wake() {
-    if (_ticker.isActive) return;
     _painted = true;
+    _start();
+  }
+
+  void _start() {
+    if (_ticker.isActive || !_AppFocus.inFront) return;
+    // Not the pacer's: its rest is paid on the first tick.
+    _ClippedWatch.instance.remove(this);
     _ticker.start();
   }
 
   void _sleep() {
+    _stopWaiting();
     if (!_ticker.isActive) return;
     _banked = _now;
     _ticker.stop();
   }
 
+  /// Whatever a sleeping avatar waits on to start again.
+  void _stopWaiting() {
+    _pacer.cancel();
+    _ClippedWatch.instance.remove(this);
+  }
+
+  void _focusChanged() {
+    if (!_AppFocus.inFront) return _sleep();
+    if (_live) _wake();
+  }
+
+  /// Scrolled back into view.
+  void _shown() {
+    if (_live) _wake();
+  }
+
   void _onPaint() {
     _painted = true;
-    if (_ticker.isActive) return;
+    if (_ticker.isActive || _pacer.resting) return;
     // Asleep. Not from inside paint: the ticker starts once the frame is out.
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted && _live) _wake();
@@ -268,11 +461,22 @@ class _BotAvatarViewState extends State<BotAvatarView>
       _sleep();
       return;
     }
+    _banked += _pacer.takeRest();
     _now = _banked + elapsed;
+    if (_Sight.of(context.findRenderObject()) == _Sight.clipped) {
+      _sleep();
+      return _ClippedWatch.instance.add(this);
+    }
     _painted = false;
     _frame.value = _render();
     // A reaction on a still has ended: a still again.
-    if (!_live) setState(_sync);
+    if (!_live) return setState(_sync);
+    // A reaction or a drag takes every frame the display gives.
+    if (_dragFrom != null || _actor.reactingAt(_now)) return;
+    _sleep();
+    _pacer.rest(() {
+      if (_live) _start();
+    });
   }
 
   BotAvatarFrame _render({bool look = true}) => _actor.frame(
@@ -343,13 +547,13 @@ class _BotAvatarViewState extends State<BotAvatarView>
             (_turnFrom.pitch - delta.dy * 0.009).clamp(-0.9, 0.9),
           );
           // A still, under reduce-motion, is redrawn turned.
-          if (!_ticker.isActive) _frame.value = _still();
+          if (!_live) _frame.value = _still();
         },
         onPanEnd: (_) => _dragFrom = null,
         onPanCancel: () => _dragFrom = null,
         onDoubleTap: () {
           _turn = ViewTurn.none;
-          if (!_ticker.isActive) _frame.value = _still();
+          if (!_live) _frame.value = _still();
         },
         child: child,
       );

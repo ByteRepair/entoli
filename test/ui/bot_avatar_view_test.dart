@@ -1,4 +1,7 @@
+import "dart:math";
+
 import "package:entoli_core/model/bot_avatar/definition.dart";
+import "package:entoli_core/model/bot_avatar/frame.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
 import "package:flutter/material.dart";
@@ -20,9 +23,33 @@ final _spec = BotAvatarSpec(
 
 Widget _app(Widget child) => MaterialApp(home: Scaffold(body: child));
 
-/// The avatar's ticker is the only one on screen, so a transient callback is
-/// its ticker running.
-bool _ticking(WidgetTester tester) => tester.binding.transientCallbackCount > 0;
+const _vsync = Duration(microseconds: 1000000 ~/ 60);
+
+BotAvatarFrame _frameOf(WidgetTester tester, Finder avatar) {
+  final paint = tester.widget<CustomPaint>(
+    find.descendant(
+      of: avatar,
+      matching: find.byType(CustomPaint, skipOffstage: false),
+    ),
+  );
+  return (paint.painter! as BotAvatarPainter).frame.value;
+}
+
+BotAvatarFrame _frame(WidgetTester tester) =>
+    _frameOf(tester, find.byType(BotAvatarView, skipOffstage: false));
+
+/// Pumps six 60 Hz frames, after a few for whatever was under way to settle,
+/// and says whether the avatar drew a new frame among them.
+Future<bool> _moving(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(_vsync);
+  }
+  final before = _frame(tester);
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(_vsync);
+  }
+  return !identical(_frame(tester), before);
+}
 
 void main() {
   group("BotAvatarView", () {
@@ -36,18 +63,17 @@ void main() {
         ),
       );
       await tester.pumpWidget(at(hidden: false));
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isTrue);
+      expect(await _moving(tester), isTrue);
 
       await tester.pumpWidget(at(hidden: true));
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isFalse, reason: "nothing drawn, nothing run");
+      expect(
+        await _moving(tester),
+        isFalse,
+        reason: "nothing drawn, nothing run",
+      );
 
       await tester.pumpWidget(at(hidden: false));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isTrue);
+      expect(await _moving(tester), isTrue);
     });
 
     testWidgets("a row built past the viewport sleeps until scrolled to", (
@@ -71,14 +97,102 @@ void main() {
         findsOneWidget,
         reason: "built, in the cache extent",
       );
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isFalse);
+      expect(await _moving(tester), isFalse);
 
       scroll.jumpTo(1200);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isTrue);
+      expect(await _moving(tester), isTrue);
+    });
+
+    testWidgets("one painted but clipped out of sight sleeps until shown", (
+      tester,
+    ) async {
+      final scroll = ScrollController();
+      await tester.pumpWidget(
+        _app(
+          SingleChildScrollView(
+            controller: scroll,
+            child: Column(
+              children: [
+                const SizedBox(height: 1500),
+                BotAvatarView(spec: _spec, size: 48),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(await _moving(tester), isFalse);
+
+      scroll.jumpTo(1200);
+      expect(await _moving(tester), isTrue);
+    });
+
+    testWidgets("it holds its pose while the app is not in front", (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
+      expect(await _moving(tester), isTrue);
+
+      final held = _frame(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(await _moving(tester), isFalse);
+      expect(_frame(tester), same(held), reason: "frozen, not reset");
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(await _moving(tester), isTrue);
+    });
+
+    testWidgets("idle, it draws at most 30 frames a second", (tester) async {
+      await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
+      await tester.pump(_vsync);
+      final seen = <BotAvatarFrame>{};
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(_vsync);
+        seen.add(_frame(tester));
+      }
+      expect(seen.length, inInclusiveRange(25, 31));
+    });
+
+    testWidgets("paced, its clock keeps the time between frames", (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
+      await tester.pump(_vsync);
+      final paced = <double>[];
+      for (var i = 0; i < 90; i++) {
+        await tester.pump(_vsync);
+        paced.add(_frame(tester).root.f);
+      }
+      // The idle sway, timed on a clock that runs: it moves through more
+      // than a hair over a second and a half.
+      final range = paced.reduce(max) - paced.reduce(min);
+      expect(range, greaterThan(0.5));
+    });
+
+    testWidgets("two idle avatars draw in the same frames", (tester) async {
+      Widget avatars(int count) => _app(
+        Column(
+          children: [
+            for (var key = 1; key <= count; key++)
+              BotAvatarView(key: ValueKey(key), spec: _spec, size: 48),
+          ],
+        ),
+      );
+      await tester.pumpWidget(avatars(1));
+      await tester.pump(_vsync);
+      // A frame later, out of step with the first until it finds the beat.
+      await tester.pumpWidget(avatars(2));
+      final changedIn = [<int>{}, <int>{}];
+      final last = <BotAvatarFrame?>[null, null];
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(_vsync);
+        for (final (n, key) in [(0, 1), (1, 2)]) {
+          final frame = _frameOf(tester, find.byKey(ValueKey(key)));
+          if (!identical(frame, last[n])) changedIn[n].add(i);
+          last[n] = frame;
+        }
+      }
+      final union = changedIn[0].union(changedIn[1]).where((i) => i > 4);
+      expect(union.length, lessThanOrEqualTo(15), reason: "one beat, not two");
     });
   });
 }
