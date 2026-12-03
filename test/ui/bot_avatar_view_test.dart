@@ -1,4 +1,5 @@
 import "package:entoli_core/model/bot_avatar/definition.dart";
+import "package:entoli_core/model/bot_avatar/frame.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
 import "package:flutter/material.dart";
@@ -20,9 +21,28 @@ final _spec = BotAvatarSpec(
 
 Widget _app(Widget child) => MaterialApp(home: Scaffold(body: child));
 
-/// The avatar's ticker is the only one on screen, so a transient callback is
-/// its ticker running.
-bool _ticking(WidgetTester tester) => tester.binding.transientCallbackCount > 0;
+BotAvatarFrame _frame(WidgetTester tester) {
+  final paint = tester.widget<CustomPaint>(
+    find.descendant(
+      of: find.byType(BotAvatarView, skipOffstage: false),
+      matching: find.byType(CustomPaint, skipOffstage: false),
+    ),
+  );
+  return (paint.painter! as BotAvatarPainter).frame.value;
+}
+
+/// Pumps [frames] 60 Hz frames, after a few for whatever was under way to
+/// settle, and says whether the avatar drew a new frame among them.
+Future<bool> _moving(WidgetTester tester, {int frames = 6}) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  final before = _frame(tester);
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  return !identical(_frame(tester), before);
+}
 
 void main() {
   group("BotAvatarView", () {
@@ -36,18 +56,17 @@ void main() {
         ),
       );
       await tester.pumpWidget(at(hidden: false));
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isTrue);
+      expect(await _moving(tester), isTrue);
 
       await tester.pumpWidget(at(hidden: true));
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isFalse, reason: "nothing drawn, nothing run");
+      expect(
+        await _moving(tester),
+        isFalse,
+        reason: "nothing drawn, nothing run",
+      );
 
       await tester.pumpWidget(at(hidden: false));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isTrue);
+      expect(await _moving(tester), isTrue);
     });
 
     testWidgets("a row built past the viewport sleeps until scrolled to", (
@@ -71,14 +90,60 @@ void main() {
         findsOneWidget,
         reason: "built, in the cache extent",
       );
-      await tester.pump(const Duration(milliseconds: 16));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isFalse);
+      expect(await _moving(tester), isFalse);
 
       scroll.jumpTo(1200);
-      await tester.pump();
+      expect(await _moving(tester), isTrue);
+    });
+
+    testWidgets("one painted but clipped out of sight sleeps until shown", (
+      tester,
+    ) async {
+      final scroll = ScrollController();
+      await tester.pumpWidget(
+        _app(
+          SingleChildScrollView(
+            controller: scroll,
+            child: Column(
+              children: [
+                const SizedBox(height: 1500),
+                BotAvatarView(spec: _spec, size: 48),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(await _moving(tester), isFalse);
+
+      scroll.jumpTo(1200);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(await _moving(tester), isTrue);
+    });
+
+    testWidgets("it holds its pose while the app is not in front", (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
+      expect(await _moving(tester), isTrue);
+
+      final held = _frame(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(await _moving(tester), isFalse);
+      expect(_frame(tester), same(held), reason: "frozen, not reset");
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(await _moving(tester), isTrue);
+    });
+
+    testWidgets("idle, it draws at most 30 frames a second", (tester) async {
+      await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
       await tester.pump(const Duration(milliseconds: 16));
-      expect(_ticking(tester), isTrue);
+      final seen = <BotAvatarFrame>{};
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(microseconds: 1000000 ~/ 60));
+        seen.add(_frame(tester));
+      }
+      expect(seen.length, inInclusiveRange(25, 31));
     });
   });
 }
