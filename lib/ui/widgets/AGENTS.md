@@ -36,9 +36,9 @@ log outlives the page and a writer needs no widget to write.
 
 `CompletionField` is the field a prompt is written in: the menu of `/skills` and
 `@agents` that matches what has been typed, the arrows and tab and return that
-take one, and escape. The menu rises out of the field's edge as it opens and
-sinks back as it closes (`Unfold`, anchored at the bottom), so in the
-composer it pushes the conversation up. It was the composer's, and it is here because the trigger
+take one, and escape. The menu grows out of the field's edge as it opens and
+folds back as it closes (`Unfold`, `menuAnchor` naming the edge the field is
+on), so in the composer it pushes the conversation up. It was the composer's, and it is here because the trigger
 editor writes a prompt too — one that is dispatched through the same library, so
 being offered them in a chat and not there was the tell. Where the menu goes is
 the caller's, through `layout`: the composer's spans the whole composer rather

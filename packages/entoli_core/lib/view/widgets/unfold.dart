@@ -1,26 +1,33 @@
 import "package:flutter/widgets.dart";
 
-/// [child], unfolding to its height as [open] turns true and folding away as
-/// it turns false. Folded shut, nothing is built.
+/// What [builder] builds, unfolding to its height as [open] turns true and
+/// folding away as it turns false. Shut, [builder] is not called at all.
 ///
-/// While folding away it keeps showing the child it last had open, so a
-/// caller may hand it an empty box the moment it closes and still see what it
-/// held fold away.
+/// While folding away it keeps showing what it last built open, untouchable,
+/// so a caller with nothing left to show the moment it closes still sees it
+/// fold, and nothing in it answers a tap meant for what replaced it.
 class Unfold extends StatefulWidget {
   const Unfold({
     super.key,
     required this.open,
-    required this.child,
+    required this.builder,
     this.anchor = UnfoldAnchor.top,
   });
 
   final bool open;
-  final Widget child;
+  final WidgetBuilder builder;
 
   /// The edge that stays put while the rest grows away from it.
   final UnfoldAnchor anchor;
 
-  static const duration = Duration(milliseconds: 200);
+  static const _duration = Duration(milliseconds: 200);
+
+  /// How long it takes here: none where the platform asks for no animation.
+  /// A chevron turning beside one turns over this.
+  static Duration durationOf(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false
+      ? Duration.zero
+      : _duration;
 
   @override
   State<Unfold> createState() => _UnfoldState();
@@ -40,7 +47,6 @@ enum UnfoldAnchor {
 class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
   late final _unfold = AnimationController(
     vsync: this,
-    duration: Unfold.duration,
     value: widget.open ? 1 : 0,
   )..addStatusListener((_) => setState(() {}));
 
@@ -50,13 +56,13 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
     reverseCurve: Curves.easeInCubic,
   );
 
-  late Widget _shown = widget.child;
+  Widget? _last;
 
   @override
   void didUpdateWidget(Unfold old) {
     super.didUpdateWidget(old);
+    _unfold.duration = Unfold.durationOf(context);
     if (widget.open) {
-      _shown = widget.child;
       _unfold.forward();
     } else {
       _unfold.reverse();
@@ -72,11 +78,18 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    if (_unfold.isDismissed) return const SizedBox.shrink();
+    if (_unfold.isDismissed) {
+      _last = null;
+      return const SizedBox.shrink();
+    }
+    if (widget.open) _last = widget.builder(context);
     return SizeTransition(
       sizeFactor: _height,
       axisAlignment: widget.anchor.axisAlignment,
-      child: _shown,
+      child: IgnorePointer(
+        ignoring: !widget.open,
+        child: ExcludeSemantics(excluding: !widget.open, child: _last),
+      ),
     );
   }
 }

@@ -139,6 +139,7 @@ class CompletionField extends ConsumerStatefulWidget {
     this.actions = const <Type, Action<Intent>>{},
     this.contentInsertionConfiguration,
     this.layout = _stacked,
+    this.menuAnchor = UnfoldAnchor.bottom,
   });
 
   final TextEditingController controller;
@@ -173,6 +174,10 @@ class CompletionField extends ConsumerStatefulWidget {
   final ContentInsertionConfiguration? contentInsertionConfiguration;
 
   final CompletionLayout layout;
+
+  /// The menu's edge against the field, which [layout] decides: the bottom
+  /// where the menu is over it, the top where it is under.
+  final UnfoldAnchor menuAnchor;
 
   @override
   ConsumerState<CompletionField> createState() => CompletionFieldState();
@@ -314,14 +319,13 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
       ),
     );
 
-    final menuOpen = token != null && matches.isNotEmpty;
     return widget.layout(
-      // Rising from the field's edge, it pushes what is above it up rather
-      // than appearing over it, and sinks back the same way.
+      // Growing out of the field's edge, it pushes the page aside rather than
+      // landing over it, and folds back the same way.
       Unfold(
-        open: menuOpen,
-        anchor: UnfoldAnchor.bottom,
-        child: menuOpen ? _menu(token.kind, matches) : const SizedBox.shrink(),
+        open: token != null && matches.isNotEmpty,
+        anchor: widget.menuAnchor,
+        builder: (_) => _menu(token!.kind, matches),
       ),
       // Strictly outside the bindings above, so Tab reaches the indent only
       // when the menu had nothing to take it for. A one-line field is left

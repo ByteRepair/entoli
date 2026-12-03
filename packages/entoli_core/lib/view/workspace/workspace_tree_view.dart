@@ -309,7 +309,7 @@ class WorkspaceBranch extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       WorkspaceEntryTile(node: folder, tree: tree, actions: actions),
-      Unfold(open: folder.expanded, child: _contents(folder)),
+      Unfold(open: folder.expanded, builder: (_) => _contents(folder)),
     ],
   );
 
@@ -382,7 +382,7 @@ class WorkspaceEntryTile extends StatelessWidget {
                       onTap: () => tree.toggle(node),
                       child: AnimatedRotation(
                         turns: node.expanded ? 0.25 : 0,
-                        duration: Unfold.duration,
+                        duration: Unfold.durationOf(context),
                         child: Icon(
                           Icons.chevron_right,
                           size: 20,

@@ -123,7 +123,7 @@ class _ActivityGroupState extends State<ActivityGroup> {
               onPressed: () => setState(() => _collapsed = !_collapsed),
               icon: AnimatedRotation(
                 turns: _collapsed ? 0 : 0.5,
-                duration: Unfold.duration,
+                duration: Unfold.durationOf(context),
                 child: const Icon(Icons.expand_more, size: 16),
               ),
               label: Text(
@@ -137,7 +137,7 @@ class _ActivityGroupState extends State<ActivityGroup> {
           ),
           Unfold(
             open: !_collapsed,
-            child: Column(
+            builder: (_) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: widget.children,
             ),
