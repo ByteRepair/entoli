@@ -7,6 +7,9 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/tone.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/profile/profile_page.dart";
+import "package:agent_chat/ui/settings/profile_card.dart";
+import "package:agent_chat/ui/settings/settings_category.dart";
+import "package:agent_chat/ui/settings/settings_page.dart";
 import "package:agent_chat/ui/widgets/prompt_field.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 
@@ -18,7 +21,8 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// The page pushed over a host, so Save has somewhere to go back to.
+  /// A project's page pushed over a host, so Save has somewhere to go back
+  /// to; the app's profile opened as Settings' category.
   Future<void> open(WidgetTester tester, {String? project}) async {
     // Tall enough for the whole page, the list being lazy.
     useWindow(tester, const Size(800, 2400));
@@ -27,7 +31,9 @@ void main() {
       Builder(
         builder: (context) => Scaffold(
           body: TextButton(
-            onPressed: () => openProfile(context, project: project),
+            onPressed: () => project == null
+                ? openSettings(context, category: SettingsCategory.profile)
+                : openProfile(context, project: project),
             child: const Text("host"),
           ),
         ),
@@ -43,11 +49,11 @@ void main() {
   );
 
   Future<void> save(WidgetTester tester) async {
-    await tester.tap(find.byTooltip("Save"));
+    await tester.tap(find.widgetWithText(FilledButton, "Save"));
     await settleIo(tester, least: 12);
   }
 
-  testWidgets("what is typed is saved whole, and the page goes", (
+  testWidgets("what is typed is saved whole, and Settings stays", (
     tester,
   ) async {
     await open(tester);
@@ -74,7 +80,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await save(tester);
-    expect(find.byType(ProfilePage), findsNothing);
+    expect(find.byType(ProfilePage), findsOneWidget);
+    expect(find.text("Profile saved."), findsOneWidget);
     final settings = app.container.read(appSettingsProvider);
     expect(settings.profile?.name, "Ada");
     expect(settings.tone, Tone.values.last);
@@ -82,6 +89,54 @@ void main() {
       File(app.config.globalInstructionsFile).readAsStringSync(),
       "Be brief.",
     );
+  });
+
+  testWidgets("Save is off until there is an edit, and once it is saved", (
+    tester,
+  ) async {
+    await open(tester);
+    FilledButton button() =>
+        tester.widget(find.widgetWithText(FilledButton, "Save"));
+    expect(button().onPressed, isNull);
+
+    await tester.enterText(field("Name").first, "Ada");
+    await tester.pumpAndSettle();
+    expect(button().onPressed, isNotNull);
+
+    await save(tester);
+    expect(button().onPressed, isNull);
+  });
+
+  testWidgets("Reset asks before it empties the fields", (tester) async {
+    await open(tester);
+    await tester.enterText(field("Name").first, "Ada");
+    await tester.tap(find.byTooltip("Reset"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Cancel"));
+    await tester.pumpAndSettle();
+    expect(find.text("Ada"), findsOneWidget);
+
+    await tester.tap(find.byTooltip("Reset"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Reset").last);
+    await tester.pumpAndSettle();
+    expect(find.text("Ada"), findsNothing);
+  });
+
+  testWidgets("in Settings, another category with an edit asks first", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1200, 800));
+    await app.pump(tester, const SettingsPage());
+    await tester.tap(find.byType(ProfileCard));
+    await settleIo(tester);
+    await tester.enterText(field("Name").first, "Ada");
+    await tester.tap(tile("Providers"));
+    await tester.pumpAndSettle();
+    expect(find.text("Discard changes"), findsOneWidget);
+    await tester.tap(find.text("Discard"));
+    await settleIo(tester);
+    expect(find.byType(ProfilePage), findsNothing);
   });
 
   testWidgets("leaving with an edit asks first", (tester) async {

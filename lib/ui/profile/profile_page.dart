@@ -11,22 +11,25 @@ import "package:entoli_core/view/widgets/text_file_page.dart";
 import "../../app/profile_draft.dart";
 import "../../core/platform/form_factor.dart";
 import "../../providers.dart";
+import "../settings/category_host.dart";
 import "../widgets/prompt_field.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "linked_instructions.dart";
 
-/// Open the profile: the app's with no [project] (the sidebar's tile and the
-/// app menu), else that project's instructions.
-Future<void> openProfile(BuildContext context, {String? project}) =>
+/// Open [project]'s instructions. The app's profile is a Settings category.
+Future<void> openProfile(BuildContext context, {required String project}) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => ProfilePage(project: project)),
     );
 
 /// Edits a [ProfileDraft]: what a turn knows about the user, or with a
-/// [project] that project's instructions. Saved whole by the bar's tick.
+/// [project] that project's instructions. Saved whole, by Save.
 class ProfilePage extends ConsumerStatefulWidget {
-  const ProfilePage({super.key, this.project});
+  const ProfilePage({super.key, required String this.project});
+
+  /// The app's profile, as Settings' Profile category: no bar of its own.
+  const ProfilePage.inSettings({super.key}) : project = null;
 
   final String? project;
 
@@ -43,6 +46,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   final _religion = TextEditingController();
   final _profession = TextEditingController();
 
+  SettingsCategoryHost? _settings;
+  ({bool loaded, bool edited})? _barState;
+
   @override
   void initState() {
     super.initState();
@@ -50,7 +56,18 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.project == null && _settings == null) {
+      _settings = SettingsCategoryHost.of(context)?..track(_edited);
+    }
+  }
+
+  bool _edited() => _draft?.edited ?? false;
+
+  @override
   void dispose() {
+    _settings?.track(null);
     _busy.dispose();
     _name.dispose();
     _dob.dispose();
@@ -85,10 +102,22 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final refusal = await ref.read(profileEditorProvider).save(_draft!);
     if (!mounted) return;
     if (refusal != null) return say(context, refusal);
-    Navigator.of(context).pop();
+    if (_settings == null) return Navigator.of(context).pop();
+    setState(() => _draft!.saved());
+    notify(context, "Profile saved.");
   });
 
-  void _clear() {
+  Future<void> _clear() async {
+    if (!await confirm(
+          context,
+          title: "Reset the profile?",
+          message: "Every field is emptied. Nothing is written until Save.",
+          confirmLabel: "Reset",
+          destructive: true,
+        ) ||
+        !mounted) {
+      return;
+    }
     _name.clear();
     _dob.clear();
     _religion.clear();
@@ -114,7 +143,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     if (picked == null || !mounted) return;
     String two(int n) => n.toString().padLeft(2, "0");
     _dob.text = "${picked.year}-${two(picked.month)}-${two(picked.day)}";
-    _draft!.dob = _dob.text;
+    _edit((d) => d.dob = _dob.text);
   }
 
   Future<void> _link() => whileBusy(context, _busy, () async {
@@ -130,58 +159,77 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   Widget build(BuildContext context) {
     final draft = _draft;
     final global = widget.project == null;
+    final body = Column(
+      children: [
+        BusyBar(_busy),
+        Expanded(
+          child: draft == null
+              ? Center(
+                  child: _failed == null
+                      ? const CircularProgressIndicator()
+                      : Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text("Could not read the profile: $_failed"),
+                              const SizedBox(height: 12),
+                              TextButton(
+                                onPressed: () {
+                                  setState(() => _failed = null);
+                                  _load();
+                                },
+                                child: const Text("Try again"),
+                              ),
+                            ],
+                          ),
+                        ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  children: [
+                    if (global) ..._about(draft),
+                    ..._style(draft),
+                    ..._instructions(draft),
+                    if (isDesktop) ..._files(draft),
+                  ],
+                ),
+        ),
+      ],
+    );
+    final actions = [
+      PageAction.icon(
+        icon: Icons.restart_alt,
+        label: "Reset",
+        onPressed: draft == null ? null : _clear,
+      ),
+      // Off until there is something to save, so an edit shows it is unsaved.
+      PageAction.text(
+        label: "Save",
+        prominent: true,
+        onPressed: draft?.edited ?? false ? _save : null,
+      ),
+    ];
+    // In Settings the bar is Settings', and so is asking before leaving.
+    if (_settings case final host?) {
+      // Pushed when they change, not every build.
+      final state = (loaded: draft != null, edited: draft?.edited ?? false);
+      if (_barState != state) {
+        _barState = state;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) host.actions.value = actions;
+        });
+      }
+      return Material(child: body);
+    }
     return DiscardGuard(
-      edited: () => _draft?.edited ?? false,
+      edited: _edited,
       child: Scaffold(
         appBar: PageBar(
           title: global ? "Profile" : "Project instructions",
-          actions: [
-            PageAction.icon(
-              icon: Icons.restart_alt,
-              label: "Clear",
-              onPressed: draft == null ? null : _clear,
-            ),
-            PageAction.confirm(onPressed: draft == null ? null : _save),
-          ],
+          actions: actions,
         ),
-        body: Column(
-          children: [
-            BusyBar(_busy),
-            Expanded(
-              child: draft == null
-                  ? Center(
-                      child: _failed == null
-                          ? const CircularProgressIndicator()
-                          : Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text("Could not read the profile: $_failed"),
-                                  const SizedBox(height: 12),
-                                  TextButton(
-                                    onPressed: () {
-                                      setState(() => _failed = null);
-                                      _load();
-                                    },
-                                    child: const Text("Try again"),
-                                  ),
-                                ],
-                              ),
-                            ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.only(bottom: 24),
-                      children: [
-                        if (global) ..._about(draft),
-                        ..._style(draft),
-                        ..._instructions(draft),
-                        if (isDesktop) ..._files(draft),
-                      ],
-                    ),
-            ),
-          ],
-        ),
+        body: body,
       ),
     );
   }
@@ -197,7 +245,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     child: TextField(
       controller: controller,
       decoration: InputDecoration(hintText: hint, suffixIcon: suffix),
-      onChanged: set,
+      onChanged: (text) => _edit((_) => set(text)),
     ),
   );
 

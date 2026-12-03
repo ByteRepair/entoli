@@ -266,7 +266,7 @@ void main() {
       await pumpMac(tester);
 
       expect(menus.shown, contains("Settings…"));
-      expect(menus.shown, contains("Profile…"));
+      expect(menus.shown, isNot(contains("Profile…")));
       expect(menus.shown, contains("Marketplace…"));
       expect(find.text("Marketplace"), findsNothing);
     }, variant: mac);

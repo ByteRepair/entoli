@@ -10,9 +10,12 @@ import "package:agent_chat/data/builtin/llm/providers/presets.dart"
     show CodexCliProvider;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:agent_chat/providers.dart";
 import "package:entoli_core/view/chat/widgets/code_block.dart" show CodeBlock;
+import "package:agent_chat/ui/profile/profile_page.dart";
+import "package:agent_chat/ui/settings/profile_card.dart";
 import "package:agent_chat/ui/settings/settings_page.dart";
 import "package:agent_chat/ui/widgets/resettable_field.dart";
 import "package:entoli_core/model/shell.dart" show ShellResult;
@@ -48,6 +51,38 @@ void main() {
       expect(tile("Providers"), findsOneWidget);
       // Beside the list, so the page opens on a category as well as on them.
       expect(find.text("Appearance"), findsOneWidget);
+    });
+
+    testWidgets("lead with the profile as a card, which opens it", (
+      tester,
+    ) async {
+      useWindow(tester, const Size(1200, 800));
+      await tester.runAsync(
+        () => app.container
+            .read(appSettingsProvider.notifier)
+            .setReplyStyle(
+              profile: const Profile(name: "Ada Lovelace", profession: "Poet"),
+            ),
+      );
+      await app.pump(tester, const SettingsPage());
+
+      final card = find.byType(ProfileCard);
+      for (final line in [
+        "Ada Lovelace",
+        "Age not set",
+        "Religion not set",
+        "Poet",
+      ]) {
+        expect(
+          find.descendant(of: card, matching: find.text(line)),
+          findsOneWidget,
+        );
+      }
+      expect(tile("Profile"), findsNothing);
+
+      await tester.tap(card);
+      await settleIo(tester);
+      expect(find.byType(ProfilePage), findsOneWidget);
     });
 
     testWidgets("and are the page itself where there is not", (tester) async {
