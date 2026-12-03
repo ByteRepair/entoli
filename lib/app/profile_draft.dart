@@ -65,8 +65,11 @@ class ProfileDraft {
 
   bool get edited => _snapshot() != _opened;
 
-  /// What is in the draft is what is on disk now.
-  void saved() => _opened = _snapshot();
+  /// What a save starting now writes, for [saved] once it lands: anything
+  /// typed meanwhile is still an edit.
+  Object checkpoint() => _snapshot();
+
+  void saved(Object checkpoint) => _opened = checkpoint as String;
 
   /// What a project's page switches: the general instructions where they
   /// are a file, then the linked ones.

@@ -99,11 +99,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       setState(() => change(_draft!));
 
   Future<void> _save() => whileBusy(context, _busy, () async {
+    final written = _draft!.checkpoint();
     final refusal = await ref.read(profileEditorProvider).save(_draft!);
     if (!mounted) return;
     if (refusal != null) return say(context, refusal);
     if (_settings == null) return Navigator.of(context).pop();
-    setState(() => _draft!.saved());
+    setState(() => _draft!.saved(written));
     notify(context, "Profile saved.");
   });
 
@@ -197,6 +198,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         ),
       ],
     );
+    // Serialises the whole draft, so once a build.
+    final edited = _edited();
     final actions = [
       PageAction.icon(
         icon: Icons.restart_alt,
@@ -207,13 +210,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       PageAction.text(
         label: "Save",
         prominent: true,
-        onPressed: draft?.edited ?? false ? _save : null,
+        onPressed: edited ? _save : null,
       ),
     ];
     // In Settings the bar is Settings', and so is asking before leaving.
     if (_settings case final host?) {
       // Pushed when they change, not every build.
-      final state = (loaded: draft != null, edited: draft?.edited ?? false);
+      final state = (loaded: draft != null, edited: edited);
       if (_barState != state) {
         _barState = state;
         WidgetsBinding.instance.addPostFrameCallback((_) {
