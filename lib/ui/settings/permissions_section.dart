@@ -25,12 +25,13 @@ class PermissionRulesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final rules = scope.own(SettingKeys.permissions) ?? const [];
+    final sandboxed = ref.watch(offersSandboxOnProvider(at.device));
     Future<void> save(List<PermissionRule> next) =>
         guarded(context, () => scope.write(SettingKeys.permissions, next));
     Future<void> edit({PermissionRule? rule, int? index}) async {
       final edited = await showDialog<PermissionRule>(
         context: context,
-        builder: (_) => PermissionRuleDialog(rule: rule),
+        builder: (_) => PermissionRuleDialog(rule: rule, sandboxed: sandboxed),
       );
       if (edited == null) return;
       final next = [...rules];
@@ -47,10 +48,7 @@ class PermissionRulesSection extends ConsumerWidget {
         for (final (index, rule) in rules.indexed)
           EditableRow(
             title: ruleTitle(rule),
-            subtitle: ruleSubtitle(
-              rule,
-              sandboxed: ref.watch(sandboxSupportedProvider),
-            ),
+            subtitle: ruleSubtitle(rule, sandboxed: sandboxed),
             removeLabel: "Remove rule",
             onTap: () => edit(rule: rule, index: index),
             onRemove: () => save([...rules]..removeAt(index)),
@@ -70,20 +68,22 @@ class PermissionRulesSection extends ConsumerWidget {
 /// One rule, asked as three questions. Each option names an outcome, and the
 /// line under it says what that means; Default is the rule leaving that
 /// question to everything else. Pops with the rule on Save.
-class PermissionRuleDialog extends ConsumerStatefulWidget {
-  const PermissionRuleDialog({super.key, this.rule});
+class PermissionRuleDialog extends StatefulWidget {
+  const PermissionRuleDialog({super.key, this.rule, required this.sandboxed});
 
   final PermissionRule? rule;
 
+  /// Whether the rule's level enforces the sandbox, so its question is asked.
+  final bool sandboxed;
+
   @override
-  ConsumerState<PermissionRuleDialog> createState() =>
-      _PermissionRuleDialogState();
+  State<PermissionRuleDialog> createState() => _PermissionRuleDialogState();
 }
 
-class _PermissionRuleDialogState extends ConsumerState<PermissionRuleDialog> {
+class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
   late final _draft = PermissionRuleDraft(
     widget.rule,
-    sandboxed: ref.read(sandboxSupportedProvider),
+    sandboxed: widget.sandboxed,
   );
   late final _pattern = TextEditingController(text: _draft.pattern);
   late final _folders = TextEditingController(text: _draft.folders);

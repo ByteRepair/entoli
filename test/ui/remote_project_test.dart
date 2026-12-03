@@ -104,6 +104,14 @@ void main() {
     expect(find.text("This project lives on Desktop."), findsOneWidget);
   });
 
+  testWidgets("its sandbox is the device's to enforce, so a host that "
+      "enforces none still offers it", (tester) async {
+    app = appWith(online: true);
+    await open(tester, "work");
+    expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsOneWidget);
+    expect(find.text("System temp folders"), findsOneWidget);
+  });
+
   testWidgets("its skills are the device's, shown and not changed", (
     tester,
   ) async {

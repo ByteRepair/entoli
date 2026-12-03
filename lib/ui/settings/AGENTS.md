@@ -218,8 +218,9 @@ environment and nothing more, and the switches elsewhere say only "Sandbox".
 It reads two things, the picked driver's `Confinement` and the default
 project's switch, and says one of three sentences — no support, supported but
 off, enforced — and it is drawn whatever the driver. Every other sandbox
-control is drawn only where `sandboxSupportedProvider` (the picked
-`Confinement`'s `enforcesSandbox`) says the driver enforces one: the switch
+control is drawn only where `offersSandboxOnProvider` says the driver enforces
+one — this device's picked `Confinement`, or always for a paired device's
+project, whose driver is not known here: the switch
 and its grants on the Terminal, project and chat pages, and a rule's "What it
 can write to" with what its row says of it. Windows, the phones and a Linux
 guest see none of them, since none would change anything; a rule synced from

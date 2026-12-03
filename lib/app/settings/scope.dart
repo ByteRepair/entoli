@@ -8,6 +8,9 @@ import "../../providers.dart";
 /// names when it asks for a scope.
 sealed class ScopeAddress {
   const ScopeAddress();
+
+  /// The paired device whose settings these are, null for this one.
+  String? get device => null;
 }
 
 final class AppAddress extends ScopeAddress {
@@ -22,6 +25,7 @@ final class ProjectAddress extends ScopeAddress {
 
   /// The paired device the project is on, null for this one: its settings
   /// are that device's, and so is the app's level above them.
+  @override
   final String? device;
 
   ProjectRef get ref => (device: device, project: project);

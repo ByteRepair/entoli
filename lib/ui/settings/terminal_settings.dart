@@ -160,8 +160,7 @@ class SandboxStatusCard extends ConsumerWidget {
 /// the workspaces that nobody named, where [at] holds them: a chat holds
 /// only the sandbox. The default project's are plain switches, the tier
 /// every project inherits; a project's or a chat's inherit what is above
-/// them until set. Nothing at all where the picked driver enforces no
-/// sandbox.
+/// them until set. Nothing at all where the driver enforces no sandbox.
 class SandboxSettings extends ConsumerWidget {
   const SandboxSettings({super.key, required this.at});
 
@@ -169,7 +168,9 @@ class SandboxSettings extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(sandboxSupportedProvider)) return const SizedBox.shrink();
+    if (!ref.watch(offersSandboxOnProvider(at.device))) {
+      return const SizedBox.shrink();
+    }
     final scope = scopeOf(ref, at);
     final base = scope is ProjectScope && scope.project == null;
     final sandboxed = scope.resolve(SettingKeys.sandbox) ?? true;
