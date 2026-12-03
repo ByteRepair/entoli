@@ -107,6 +107,23 @@ void main() {
     expect(button().onPressed, isNull);
   });
 
+  testWidgets("what is typed while a save runs is still an edit", (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.enterText(field("Name").first, "Ada");
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, "Save"));
+    await tester.enterText(field("Profession").first, "Poet");
+    await settleIo(tester, least: 12);
+
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, "Save"),
+    );
+    expect(app.container.read(appSettingsProvider).profile?.name, "Ada");
+    expect(button.onPressed, isNotNull);
+  });
+
   testWidgets("Reset asks before it empties the fields", (tester) async {
     await open(tester);
     await tester.enterText(field("Name").first, "Ada");

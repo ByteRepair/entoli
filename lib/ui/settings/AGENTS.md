@@ -10,7 +10,7 @@ the profession over two, held at two lines so the card's height does not move
 through `SettingsCategoryHost` (`category_host.dart`): its Save, filled in the
 accent, and Reset, which asks first, go in Settings' own bar, and its unsaved
 edits make Settings ask before another category, the list or leaving. Save
-stays on the page and says so. A project's page is the same widget pushed over
+is off until there is an edit, and stays on the page and says so. A project's page is the same widget pushed over
 the project's settings, the same two buttons in its own bar, and Save leaves.
 
 Every settings page is a plain widget. The layers under them:

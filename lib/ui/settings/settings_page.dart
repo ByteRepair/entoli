@@ -59,6 +59,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     });
   }
 
+  /// Checked before awaiting a confirm, so leaving with nothing unsaved
+  /// stays synchronous and a transition starts this frame.
   bool get _unsaved => _edited?.call() ?? false;
 
   /// Back from a category to the list, by the bar's button or the back key.

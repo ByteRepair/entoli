@@ -2,15 +2,6 @@ import "package:flutter/material.dart";
 
 import "dialogs.dart" show confirm;
 
-/// An editor page's way out that loses what was typed: every pop of the route
-/// under it — the back key, the bar's back arrow, [DiscardButton], a swipe —
-/// asks first where [edited] says there is something to lose, and leaves at
-/// once where there is not. The answer is asked for when the pop comes rather
-/// than held, since most of what a page edits is in controllers that change
-/// without a rebuild.
-///
-/// Save leaves by `Navigator.pop`, which a `PopScope` does not stop, so a page
-/// needs nothing else to tell saving from discarding.
 /// Whether the user agrees to throw away what they edited.
 Future<bool> confirmDiscard(
   BuildContext context, {
@@ -24,6 +15,15 @@ Future<bool> confirmDiscard(
   destructive: true,
 );
 
+/// An editor page's way out that loses what was typed: every pop of the route
+/// under it — the back key, the bar's back arrow, [DiscardButton], a swipe —
+/// asks first where [edited] says there is something to lose, and leaves at
+/// once where there is not. The answer is asked for when the pop comes rather
+/// than held, since most of what a page edits is in controllers that change
+/// without a rebuild.
+///
+/// Save leaves by `Navigator.pop`, which a `PopScope` does not stop, so a page
+/// needs nothing else to tell saving from discarding.
 class DiscardGuard extends StatelessWidget {
   const DiscardGuard({
     super.key,
