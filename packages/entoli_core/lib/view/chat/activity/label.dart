@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 
+import "../../widgets/unfold.dart";
+
 /// The icon of a label whose run is still going.
 Widget labelSpinner(BuildContext context) => Padding(
   padding: const EdgeInsets.all(1),
@@ -88,7 +90,8 @@ ButtonStyle labelStyle(Color color, TextStyle? text) => TextButton.styleFrom(
 
 /// A run of consecutive activities none of which is important (see
 /// `Activity.important`), gathered by `MessageBubble._rows` and shown behind a single
-/// centered toggle. Two or more such labels in a row are worth hiding behind it;
+/// centered toggle, under which they unfold the way a workspace folder does
+/// ([Unfold]). Two or more such labels in a row are worth hiding behind it;
 /// one on its own is not, and `_rows` leaves a lone label where it is.
 ///
 /// State is per-run and in-memory: a run is [ValueKey]ed on its first part's
@@ -118,9 +121,10 @@ class _ActivityGroupState extends State<ActivityGroup> {
             alignment: Alignment.center,
             child: TextButton.icon(
               onPressed: () => setState(() => _collapsed = !_collapsed),
-              icon: Icon(
-                _collapsed ? Icons.expand_more : Icons.expand_less,
-                size: 16,
+              icon: UnfoldTurn(
+                open: !_collapsed,
+                turns: 0.5,
+                child: const Icon(Icons.expand_more, size: 16),
               ),
               label: Text(
                 _collapsed ? "Expand activities" : "Collapse activities",
@@ -131,7 +135,13 @@ class _ActivityGroupState extends State<ActivityGroup> {
               ),
             ),
           ),
-          if (!_collapsed) ...widget.children,
+          Unfold(
+            open: !_collapsed,
+            builder: (_) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: widget.children,
+            ),
+          ),
         ],
       ),
     );

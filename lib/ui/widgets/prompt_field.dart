@@ -237,14 +237,16 @@ class _PromptPageState extends State<PromptPage> {
                   // The box is the page, so the menu goes under it — where
                   // the composer's is, which is against the edge the field
                   // is on.
-                  layout: (menu, field) => Column(
-                    children: [
-                      Expanded(child: field),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: menu,
-                      ),
-                    ],
+                  layout: CompletionLayout.menuUnder(
+                    (menu, field) => Column(
+                      children: [
+                        Expanded(child: field),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: menu,
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : TextField(

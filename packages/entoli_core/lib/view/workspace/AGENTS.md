@@ -34,9 +34,9 @@ quicker than one would be worth. A read a later one of the same folder
 overtook lands nothing, since it lists what was there before. A re-read after a delete
 or a new folder keeps every entry still there as it was, open with what it
 held. `WorkspaceTreePanel` (`workspace_tree_view.dart`) draws it as nested
-`WorkspaceBranch`es, each an entry and, for a folder, what it holds, under a
-`SizeTransition` of its own, so a folder unfolds its children and folds them
-away, and nothing is built for a folder folded shut. The rows ask for anything that touches the disk or leaves the app through
+`WorkspaceBranch`es, each an entry and, for a folder, what it holds, under an
+`Unfold` of its own (see "Shared UI (the core's widgets)"), so a folder unfolds
+its children and folds them away, and nothing is built for a folder folded shut. The rows ask for anything that touches the disk or leaves the app through
 `WorkspaceActions`, which the page implements. That is also where they learn
 what to offer: whether anything may change, whether there is a share sheet,
 and the file manager's name.

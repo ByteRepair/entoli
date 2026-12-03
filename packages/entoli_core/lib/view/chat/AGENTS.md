@@ -96,7 +96,9 @@ is over is the ordinary `ShellRunBubble`, which is why the block does not
 hand anything over — the part lands and the reply is no longer empty.
 
 A run of two or more non-important activities collapses behind a single centered
-"Expand activities" toggle (`ActivityGroup`), default collapsed. What is
+"Expand activities" toggle (`ActivityGroup`), default collapsed; the run
+unfolds beneath it and folds away the way a workspace folder does (`Unfold`),
+its chevron turning over. What is
 important and so stays visible, breaking a run, is what an activity's
 `important` says — an artifact or skill card, an `ask_user` question, the plan
 put to the user, a permission answered, an instruction read (the first reach of

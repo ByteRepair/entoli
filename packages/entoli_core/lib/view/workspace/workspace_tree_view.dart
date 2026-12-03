@@ -5,6 +5,7 @@ import "../widgets/busy.dart";
 import "../widgets/empty_pane.dart";
 import "../widgets/page_bar.dart";
 import "../widgets/paper_slip.dart";
+import "../widgets/unfold.dart";
 import "workspace_tree.dart";
 
 /// What the tree can ask the explorer for, and what the explorer lets it
@@ -289,7 +290,7 @@ List<Widget> _entries(
 /// A folder's row and what it holds, which unfolds beneath it as it opens
 /// and folds away as it closes. Its own animation, so a folder opening deep
 /// in the tree moves only what is below it.
-class WorkspaceBranch extends StatefulWidget {
+class WorkspaceBranch extends StatelessWidget {
   const WorkspaceBranch({
     super.key,
     required this.folder,
@@ -301,78 +302,22 @@ class WorkspaceBranch extends StatefulWidget {
   final WorkspaceTree tree;
   final WorkspaceActions actions;
 
-  static const duration = Duration(milliseconds: 200);
-
   @override
-  State<WorkspaceBranch> createState() => _WorkspaceBranchState();
-}
-
-class _WorkspaceBranchState extends State<WorkspaceBranch>
-    with SingleTickerProviderStateMixin {
-  late final _unfold = AnimationController(
-    vsync: this,
-    duration: WorkspaceBranch.duration,
-    value: widget.folder.expanded ? 1 : 0,
-  )..addStatusListener((_) => setState(() {}));
-
-  late final _height = CurvedAnimation(
-    parent: _unfold,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      WorkspaceEntryTile(node: folder, tree: tree, actions: actions),
+      Unfold(open: folder.expanded, builder: (_) => _contents()),
+    ],
   );
 
-  // The node is the tree's and changes in place: the tree's notifier
-  // rebuilds the panel, and each rebuild lands here.
-  @override
-  void didUpdateWidget(WorkspaceBranch old) {
-    super.didUpdateWidget(old);
-    if (widget.folder.expanded) {
-      _unfold.forward();
-    } else {
-      _unfold.reverse();
-    }
-  }
-
-  @override
-  void dispose() {
-    _height.dispose();
-    _unfold.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final folder = widget.folder;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        WorkspaceEntryTile(
-          node: folder,
-          tree: widget.tree,
-          actions: widget.actions,
-        ),
-        // Folded away, what it holds is not built at all.
-        if (!_unfold.isDismissed)
-          SizeTransition(
-            sizeFactor: _height,
-            axisAlignment: -1,
-            child: _contents(folder),
-          ),
-      ],
-    );
-  }
-
-  Widget _contents(WorkspaceNode folder) {
+  Widget _contents() {
     if (folder.error != null) {
-      return _FolderFailed(folder: folder, tree: widget.tree);
+      return _FolderFailed(folder: folder, tree: tree);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: _entries(
-        folder.children ?? const [],
-        widget.tree,
-        widget.actions,
-      ),
+      children: _entries(folder.children ?? const [], tree, actions),
     );
   }
 }
@@ -433,9 +378,9 @@ class WorkspaceEntryTile extends StatelessWidget {
                   ? GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => tree.toggle(node),
-                      child: AnimatedRotation(
-                        turns: node.expanded ? 0.25 : 0,
-                        duration: WorkspaceBranch.duration,
+                      child: UnfoldTurn(
+                        open: node.expanded,
+                        turns: 0.25,
                         child: Icon(
                           Icons.chevron_right,
                           size: 20,
