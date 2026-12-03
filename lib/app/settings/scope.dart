@@ -11,14 +11,11 @@ sealed class ScopeAddress {
 
   /// The project these settings belong to, on whichever device it is; the
   /// app's level is this device's default project's.
-  ProjectRef get ref;
+  ProjectRef get ref => (device: null, project: null);
 }
 
 final class AppAddress extends ScopeAddress {
   const AppAddress();
-
-  @override
-  ProjectRef get ref => (device: null, project: null);
 }
 
 final class ProjectAddress extends ScopeAddress {
@@ -45,6 +42,8 @@ final class ChatAddress extends ScopeAddress {
   final String? project;
   final void Function() onChange;
 
+  /// This device's, as the level it inherits from is: a mirrored chat's page
+  /// draws none of the rows that depend on whose device it is.
   @override
   ProjectRef get ref => (device: null, project: project);
 }

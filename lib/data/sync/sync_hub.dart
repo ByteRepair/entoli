@@ -139,6 +139,18 @@ class RemoteProject {
   /// Whether its device enforces the sandbox; null where the device did not
   /// say.
   final bool? sandboxed;
+
+  RemoteProject copyWith({
+    ProjectSettings? settings,
+    AppSettings? app,
+    PromptLibrary? library,
+    bool? sandboxed,
+  }) => RemoteProject(
+    settings ?? this.settings,
+    app ?? this.app,
+    library: library ?? this.library,
+    sandboxed: sandboxed ?? this.sandboxed,
+  );
 }
 
 /// A paired device's project's memories, asked for on every call and held
@@ -906,11 +918,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         final ProjectRef ref = (device: peer.deviceId, project: project);
         final held = _projects[ref];
         if (held != null && _followedProjects.contains(ref)) {
-          _projects[ref] = RemoteProject(
-            held.settings,
-            held.app,
+          _projects[ref] = held.copyWith(
             library: PromptLibrary(documents.map(PromptDocument.fromJson)),
-            sandboxed: held.sandboxed,
           );
           _projectUpdates.add(ref);
         }
