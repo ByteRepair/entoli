@@ -7,6 +7,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
+import "../widgets/desk.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "../widgets/section_header.dart";
@@ -72,7 +73,7 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage>
     final tags = listing == null
         ? const <(String, int)>[]
         : tagsOf(grouped(listing).$1);
-    return Scaffold(
+    return DeskScaffold(
       appBar: PageBar(
         title: "Marketplace",
         actions: [
@@ -90,22 +91,16 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage>
           tabs: [for (final kind in _tabs) Tab(text: kind.label)],
         ),
       ),
-      body: Column(
+      header: SearchField(
+        controller: _search,
+        hint: "Search",
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      ),
+      body: TabBarView(
+        controller: _tabController,
         children: [
-          SearchField(
-            controller: _search,
-            hint: "Search",
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                for (final kind in _tabs)
-                  _Tab(kind: kind, query: _query, tagged: _tagged[kind]!),
-              ],
-            ),
-          ),
+          for (final kind in _tabs)
+            _Tab(kind: kind, query: _query, tagged: _tagged[kind]!),
         ],
       ),
     );
@@ -279,7 +274,7 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
   Widget build(BuildContext context) {
     final kind = widget.kind;
     final collection = widget.collection;
-    return Scaffold(
+    return DeskScaffold(
       appBar: PageBar(
         title: collection.name,
         subtitle: "Marketplace · ${kind.label}",
@@ -292,42 +287,27 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
             ),
         ],
       ),
-      body: Column(
-        children: [
-          SearchField(
-            controller: _search,
-            hint: "Search",
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          ),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: Listenable.merge([_search, _tagged]),
-              builder: (context, _) => CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: CollectionCards(
-                      kind: kind,
-                      collections: [collection],
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: SectionHeader(
-                      countOf(kind, collection.members.length),
-                    ),
-                  ),
-                  ..._entries(
-                    kind,
-                    entriesMatching(
-                      collection.members,
-                      _search.text,
-                      _tagged.value,
-                    ),
-                  ),
-                ],
-              ),
+      header: SearchField(
+        controller: _search,
+        hint: "Search",
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      ),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([_search, _tagged]),
+        builder: (context, _) => CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: CollectionCards(kind: kind, collections: [collection]),
             ),
-          ),
-        ],
+            SliverToBoxAdapter(
+              child: SectionHeader(countOf(kind, collection.members.length)),
+            ),
+            ..._entries(
+              kind,
+              entriesMatching(collection.members, _search.text, _tagged.value),
+            ),
+          ],
+        ),
       ),
     );
   }

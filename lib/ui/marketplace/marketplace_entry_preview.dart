@@ -11,6 +11,7 @@ import "../../app/marketplace/install.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
 import "../../providers.dart";
+import "../widgets/desk.dart";
 import "../widgets/install_bar.dart";
 import "../widgets/install_destination.dart";
 import "../widgets/nothing.dart";
@@ -121,7 +122,7 @@ class _MarketplaceEntryPreviewPageState
     final preview = _preview;
     final installable =
         _failure == null && (preview?.installable(widget.kind) ?? false);
-    return Scaffold(
+    return DeskScaffold(
       appBar: PageBar(
         title: widget.entry.name,
         subtitle: "Marketplace · ${widget.kind.label}",

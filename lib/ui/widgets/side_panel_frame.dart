@@ -3,8 +3,8 @@ import "dart:math" as math;
 import "package:flutter/cupertino.dart" show CupertinoPageTransitionsBuilder;
 import "package:flutter/material.dart";
 import "package:entoli_core/view/edition.dart";
-import "package:entoli_core/view/widgets/paper.dart";
 
+import "desk.dart";
 import "nav_drawer.dart";
 
 /// Where a [SidePanelFrame]'s panel is.
@@ -137,7 +137,7 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
           child: Scaffold(
             key: _scaffold,
             backgroundColor: wide ? Edition.of(context).desk : null,
-            appBar: bar == null ? null : _DeskBar(onDesk: wide, bar: bar),
+            appBar: bar == null ? null : DeskBar(onDesk: wide, bar: bar),
             drawer: mode == SidePanelMode.drawer
                 ? NavDrawer(child: widget.panel)
                 : null,
@@ -155,7 +155,7 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
                 // rebuild it from nothing.
                 Expanded(
                   key: const ValueKey("content"),
-                  child: _Sheet(
+                  child: Sheet(
                     raised: wide,
                     besidePanel: mode == SidePanelMode.docked,
                     child: widget.narrow == SidePanelNarrow.drawer
@@ -393,68 +393,6 @@ class _DockedPanel extends StatelessWidget {
                 ),
               ),
             ),
-    );
-  }
-}
-
-/// The paper [child] is drawn on: raised off the desk by a margin, a shadow
-/// and [Corners.sheet], or flat and edge to edge. One shape in both, so
-/// crossing the breakpoint rebuilds nothing below it; the margin on the
-/// panel's side is the panel's own gap while it is [besidePanel].
-class _Sheet extends StatelessWidget {
-  const _Sheet({
-    required this.raised,
-    required this.besidePanel,
-    required this.child,
-  });
-
-  final bool raised;
-  final bool besidePanel;
-  final Widget child;
-
-  static const _margin = 10.0;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: raised
-        ? EdgeInsetsDirectional.fromSTEB(
-            besidePanel ? 0 : _margin,
-            _margin,
-            _margin,
-            _margin,
-          )
-        : EdgeInsets.zero,
-    child: Paper(
-      radius: raised ? Corners.sheet : 0,
-      lifted: raised,
-      child: child,
-    ),
-  );
-}
-
-/// The frame's bar, on the desk beside the sheet while [onDesk] and on the
-/// page's own surface otherwise.
-class _DeskBar extends StatelessWidget implements PreferredSizeWidget {
-  const _DeskBar({required this.onDesk, required this.bar});
-
-  final bool onDesk;
-  final PreferredSizeWidget bar;
-
-  @override
-  Size get preferredSize => bar.preferredSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Theme(
-      data: onDesk
-          ? theme.copyWith(
-              appBarTheme: theme.appBarTheme.copyWith(
-                backgroundColor: Edition.of(context).desk,
-              ),
-            )
-          : theme,
-      child: bar,
     );
   }
 }

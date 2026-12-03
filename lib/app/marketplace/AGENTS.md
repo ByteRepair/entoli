@@ -1,5 +1,13 @@
 # The marketplace page
 
+**How it looks** is Morning Edition's (see "The theme" in `lib/ui/AGENTS.md`).
+Each of its pages is a `DeskScaffold`: the bar, the tabs and the search box
+lie on the desk, and the list, the cards and a preview lie on the sheet. A
+row is read rather than pressed, so its description is in the body face and
+its byline and External pill are quiet: `onSurfaceVariant` and a hairline,
+never the accent. The accent is left for what acts: the selected tab and
+Install.
+
 `MarketplacePage` (`lib/ui/marketplace/marketplace_page.dart`) is what the
 sidebar's Marketplace tile opens: the site's entries over two tabs, Skills
 and Agents, each kept alive across a flip so its autoDispose list is not
