@@ -29,6 +29,8 @@ dependencies:
   image_picker_android: ^0.8.13
   image_picker_platform_interface: ^2.11.2
   url_launcher: ^6.3.2
+  # Linux's file manager, asked to show a folder over the session bus.
+  dbus: ^0.7.15
 
 dev_dependencies:
   flutter_test:
