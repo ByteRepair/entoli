@@ -39,7 +39,7 @@ void main() {
   );
 
   test("a removed provider's roles are filled by the next one added", () async {
-    final app = TestApp.create();
+    final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);
     final notifier = app.container.read(appSettingsProvider.notifier);
     AppSettings settings() => app.container.read(appSettingsProvider);
@@ -59,7 +59,7 @@ void main() {
   });
 
   test("a provider a sync replaced hands its roles and chats over", () async {
-    final app = TestApp.create();
+    final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);
     final notifier = app.container.read(appSettingsProvider.notifier);
     AppSettings settings() => app.container.read(appSettingsProvider);
@@ -78,7 +78,7 @@ void main() {
   test(
     "a removed provider's roles move to the one left's suggestions",
     () async {
-      final app = TestApp.create();
+      final app = TestApp.create(config: memoryConfig());
       addTearDown(app.dispose);
       final notifier = app.container.read(appSettingsProvider.notifier);
       AppSettings settings() => app.container.read(appSettingsProvider);
@@ -105,7 +105,7 @@ void main() {
   );
 
   test("a model its provider stops listing moves to its suggestion", () async {
-    final app = TestApp.create();
+    final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);
     final notifier = app.container.read(appSettingsProvider.notifier);
     AppSettings settings() => app.container.read(appSettingsProvider);
@@ -124,7 +124,7 @@ void main() {
   });
 
   test("a model only an endpoint's own list could name is left", () async {
-    final app = TestApp.create();
+    final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);
     final notifier = app.container.read(appSettingsProvider.notifier);
     AppSettings settings() => app.container.read(appSettingsProvider);
