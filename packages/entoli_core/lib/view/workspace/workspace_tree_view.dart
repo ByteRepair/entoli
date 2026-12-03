@@ -302,18 +302,16 @@ class WorkspaceBranch extends StatelessWidget {
   final WorkspaceTree tree;
   final WorkspaceActions actions;
 
-  // The node is the tree's and changes in place: the tree's notifier
-  // rebuilds the panel, and each rebuild lands here.
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       WorkspaceEntryTile(node: folder, tree: tree, actions: actions),
-      Unfold(open: folder.expanded, builder: (_) => _contents(folder)),
+      Unfold(open: folder.expanded, builder: (_) => _contents()),
     ],
   );
 
-  Widget _contents(WorkspaceNode folder) {
+  Widget _contents() {
     if (folder.error != null) {
       return _FolderFailed(folder: folder, tree: tree);
     }
@@ -380,9 +378,9 @@ class WorkspaceEntryTile extends StatelessWidget {
                   ? GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => tree.toggle(node),
-                      child: AnimatedRotation(
-                        turns: node.expanded ? 0.25 : 0,
-                        duration: Unfold.durationOf(context),
+                      child: UnfoldTurn(
+                        open: node.expanded,
+                        turns: 0.25,
                         child: Icon(
                           Icons.chevron_right,
                           size: 20,

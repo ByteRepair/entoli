@@ -20,17 +20,35 @@ class Unfold extends StatefulWidget {
   /// The edge that stays put while the rest grows away from it.
   final UnfoldAnchor anchor;
 
-  static const _duration = Duration(milliseconds: 200);
-
-  /// How long it takes here: none where the platform asks for no animation.
-  /// A chevron turning beside one turns over this.
-  static Duration durationOf(BuildContext context) =>
-      MediaQuery.maybeDisableAnimationsOf(context) ?? false
-      ? Duration.zero
-      : _duration;
-
   @override
   State<Unfold> createState() => _UnfoldState();
+}
+
+/// None where the platform asks for no animation.
+Duration _durationOf(BuildContext context) =>
+    MediaQuery.maybeDisableAnimationsOf(context) ?? false
+    ? Duration.zero
+    : const Duration(milliseconds: 200);
+
+/// A chevron beside an [Unfold], turning [turns] as it opens, in step.
+class UnfoldTurn extends StatelessWidget {
+  const UnfoldTurn({
+    super.key,
+    required this.open,
+    required this.turns,
+    required this.child,
+  });
+
+  final bool open;
+  final double turns;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedRotation(
+    turns: open ? turns : 0,
+    duration: _durationOf(context),
+    child: child,
+  );
 }
 
 enum UnfoldAnchor {
@@ -45,10 +63,15 @@ enum UnfoldAnchor {
 }
 
 class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
-  late final _unfold = AnimationController(
-    vsync: this,
-    value: widget.open ? 1 : 0,
-  )..addStatusListener((_) => setState(() {}));
+  late final _unfold =
+      AnimationController(
+        vsync: this,
+        value: widget.open ? 1 : 0,
+        // Only the end of a fold changes what is built; starting one comes
+        // with a rebuild already.
+      )..addStatusListener((status) {
+        if (status.isDismissed) setState(() {});
+      });
 
   late final _height = CurvedAnimation(
     parent: _unfold,
@@ -59,9 +82,14 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
   Widget? _last;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _unfold.duration = _durationOf(context);
+  }
+
+  @override
   void didUpdateWidget(Unfold old) {
     super.didUpdateWidget(old);
-    _unfold.duration = Unfold.durationOf(context);
     if (widget.open) {
       _unfold.forward();
     } else {

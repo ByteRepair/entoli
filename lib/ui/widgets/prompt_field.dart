@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
-import "package:entoli_core/view/widgets/unfold.dart";
 
 import "completion_field.dart";
 import "resettable_field.dart";
@@ -238,15 +237,16 @@ class _PromptPageState extends State<PromptPage> {
                   // The box is the page, so the menu goes under it — where
                   // the composer's is, which is against the edge the field
                   // is on.
-                  menuAnchor: UnfoldAnchor.top,
-                  layout: (menu, field) => Column(
-                    children: [
-                      Expanded(child: field),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: menu,
-                      ),
-                    ],
+                  layout: CompletionLayout.menuUnder(
+                    (menu, field) => Column(
+                      children: [
+                        Expanded(child: field),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: menu,
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : TextField(

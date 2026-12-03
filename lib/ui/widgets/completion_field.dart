@@ -106,9 +106,23 @@ List<PageMenuItem> completionInsertChoices(
 /// Where the menu goes relative to the field. The default stacks them, which is
 /// the composer's arrangement of one field with a menu over it; a caller with a
 /// row of buttons around the field passes its own.
-typedef CompletionLayout = Widget Function(Widget menu, Widget field);
+class CompletionLayout {
+  /// The menu over the field, growing up off it.
+  const CompletionLayout.menuOver(this.arrange)
+    : menuEdge = UnfoldAnchor.bottom;
 
-Widget _stacked(Widget menu, Widget field) =>
+  /// The menu under the field, growing down off it.
+  const CompletionLayout.menuUnder(this.arrange) : menuEdge = UnfoldAnchor.top;
+
+  final Widget Function(Widget menu, Widget field) arrange;
+
+  /// The menu's edge against the field, which stays put as it unfolds.
+  final UnfoldAnchor menuEdge;
+}
+
+const _stacked = CompletionLayout.menuOver(_stack);
+
+Widget _stack(Widget menu, Widget field) =>
     Column(mainAxisSize: MainAxisSize.min, children: [menu, field]);
 
 /// A text field that offers the app's `/skills` and `@agents` as they are
@@ -139,7 +153,6 @@ class CompletionField extends ConsumerStatefulWidget {
     this.actions = const <Type, Action<Intent>>{},
     this.contentInsertionConfiguration,
     this.layout = _stacked,
-    this.menuAnchor = UnfoldAnchor.bottom,
   });
 
   final TextEditingController controller;
@@ -174,10 +187,6 @@ class CompletionField extends ConsumerStatefulWidget {
   final ContentInsertionConfiguration? contentInsertionConfiguration;
 
   final CompletionLayout layout;
-
-  /// The menu's edge against the field, which [layout] decides: the bottom
-  /// where the menu is over it, the top where it is under.
-  final UnfoldAnchor menuAnchor;
 
   @override
   ConsumerState<CompletionField> createState() => CompletionFieldState();
@@ -319,12 +328,12 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
       ),
     );
 
-    return widget.layout(
+    return widget.layout.arrange(
       // Growing out of the field's edge, it pushes the page aside rather than
       // landing over it, and folds back the same way.
       Unfold(
         open: token != null && matches.isNotEmpty,
-        anchor: widget.menuAnchor,
+        anchor: widget.layout.menuEdge,
         builder: (_) => _menu(token!.kind, matches),
       ),
       // Strictly outside the bindings above, so Tab reaches the indent only

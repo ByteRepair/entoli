@@ -37,11 +37,13 @@ log outlives the page and a writer needs no widget to write.
 `CompletionField` is the field a prompt is written in: the menu of `/skills` and
 `@agents` that matches what has been typed, the arrows and tab and return that
 take one, and escape. The menu grows out of the field's edge as it opens and
-folds back as it closes (`Unfold`, `menuAnchor` naming the edge the field is
-on), so in the composer it pushes the conversation up. It was the composer's, and it is here because the trigger
+folds back as it closes (`Unfold`), so in the composer it pushes the
+conversation up. It was the composer's, and it is here because the trigger
 editor writes a prompt too — one that is dispatched through the same library, so
 being offered them in a chat and not there was the tell. Where the menu goes is
-the caller's, through `layout`: the composer's spans the whole composer rather
+the caller's, through `layout`, which says too whether the menu is over the
+field or under it (`CompletionLayout.menuOver`, `.menuUnder`), the edge it
+grows from: the composer's spans the whole composer rather
 than the field, since the `+` and Send are either side of it, and the trigger's
 prompt page puts it under a box that is the whole page. Where a trigger is typed
 from a menu is the core's (`triggerOpened` in `lib/app/composer.dart`), and

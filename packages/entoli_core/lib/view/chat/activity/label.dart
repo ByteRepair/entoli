@@ -121,9 +121,9 @@ class _ActivityGroupState extends State<ActivityGroup> {
             alignment: Alignment.center,
             child: TextButton.icon(
               onPressed: () => setState(() => _collapsed = !_collapsed),
-              icon: AnimatedRotation(
-                turns: _collapsed ? 0 : 0.5,
-                duration: Unfold.durationOf(context),
+              icon: UnfoldTurn(
+                open: !_collapsed,
+                turns: 0.5,
                 child: const Icon(Icons.expand_more, size: 16),
               ),
               label: Text(

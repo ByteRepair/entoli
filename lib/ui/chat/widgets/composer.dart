@@ -336,116 +336,120 @@ class ComposerState extends ConsumerState<Composer> {
             ),
             // The menu spans the composer rather than the field, so what it
             // offers is not squeezed by the buttons either side.
-            layout: (menu, field) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                menu,
-                if (shell) _cwdBar(theme),
-                if (_model.attachments.isNotEmpty)
-                  AttachmentStrip(
+            layout: CompletionLayout.menuOver(
+              (menu, field) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  menu,
+                  if (shell) _cwdBar(theme),
+                  if (_model.attachments.isNotEmpty)
+                    AttachmentStrip(
+                      children: [
+                        for (final (i, attachment)
+                            in _model.attachments.indexed)
+                          AttachmentChip.pending(
+                            attachment,
+                            onRemove: () => _model.unattach(i),
+                          ),
+                      ],
+                    ),
+                  Row(
                     children: [
-                      for (final (i, attachment) in _model.attachments.indexed)
-                        AttachmentChip.pending(
-                          attachment,
-                          onRemove: () => _model.unattach(i),
+                      // Each entry carries its action as its value, so it runs once
+                      // the menu has closed rather than under it.
+                      PopupMenuButton<ComposerAction>(
+                        icon: const Icon(Icons.add),
+                        tooltip: "Attach or insert",
+                        onSelected: _run,
+                        itemBuilder: _plusMenu,
+                      ),
+                      Expanded(child: field),
+                      // The voice button and the field share the row, so the field
+                      // gets the width back the moment there is a message in it:
+                      // something typed is something to send rather than to say.
+                      // `AnimatedSize` is the whole of the animation — the row is
+                      // laid out again on every frame of it, and `Expanded` above
+                      // takes whatever this gives up.
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _model.canSend,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(width: 4),
+                            IconButton(
+                              onPressed: () => _run(ComposerAction.voice),
+                              icon: const Icon(Icons.circle_outlined),
+                              tooltip: "Voice mode",
+                            ),
+                          ],
                         ),
+                        builder: (context, canSend, child) => AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOut,
+                          child:
+                              widget.binding.onVoice == null ||
+                                  widget.binding.agentSpeaking ||
+                                  canSend
+                              ? const SizedBox.shrink()
+                              : child,
+                        ),
+                      ),
+                      // The quieter of the two ways to say something over a
+                      // running turn, in the slot the voice button gives up:
+                      // outlined beside the filled Send, which steers.
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _model.queues,
+                        builder: (context, queues, _) => AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOut,
+                          child: queues
+                              ? Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: IconButton.outlined(
+                                    onPressed: () => _run(ComposerAction.queue),
+                                    icon: const Icon(Icons.schedule_send),
+                                    tooltip: "Send after this turn (Alt+Enter)",
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      // Empty field while the agent speaks is Stop; anything
+                      // typed is Send, which the turn reads at its next step —
+                      // the room's rule is the controller's, and the button
+                      // only names which of the two is on offer.
+                      ListenableBuilder(
+                        listenable: _sendState,
+                        builder: (context, _) =>
+                            widget.binding.agentSpeaking &&
+                                !_model.canSend.value
+                            ? IconButton.filled(
+                                onPressed: () => _run(ComposerAction.stop),
+                                icon: const Icon(Icons.stop),
+                                tooltip: "Stop",
+                              )
+                            : IconButton.filled(
+                                onPressed: _model.canSend.value
+                                    ? () => _run(ComposerAction.send)
+                                    : null,
+                                icon: Icon(
+                                  shell
+                                      ? Icons.play_arrow
+                                      : wired
+                                      ? Icons.auto_awesome
+                                      : Icons.send,
+                                ),
+                                tooltip: _model.mode.sendLabel(
+                                  queues: _model.queues.value,
+                                  callback: _model.callback,
+                                ),
+                              ),
+                      ),
                     ],
                   ),
-                Row(
-                  children: [
-                    // Each entry carries its action as its value, so it runs once
-                    // the menu has closed rather than under it.
-                    PopupMenuButton<ComposerAction>(
-                      icon: const Icon(Icons.add),
-                      tooltip: "Attach or insert",
-                      onSelected: _run,
-                      itemBuilder: _plusMenu,
-                    ),
-                    Expanded(child: field),
-                    // The voice button and the field share the row, so the field
-                    // gets the width back the moment there is a message in it:
-                    // something typed is something to send rather than to say.
-                    // `AnimatedSize` is the whole of the animation — the row is
-                    // laid out again on every frame of it, and `Expanded` above
-                    // takes whatever this gives up.
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _model.canSend,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(width: 4),
-                          IconButton(
-                            onPressed: () => _run(ComposerAction.voice),
-                            icon: const Icon(Icons.circle_outlined),
-                            tooltip: "Voice mode",
-                          ),
-                        ],
-                      ),
-                      builder: (context, canSend, child) => AnimatedSize(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOut,
-                        child:
-                            widget.binding.onVoice == null ||
-                                widget.binding.agentSpeaking ||
-                                canSend
-                            ? const SizedBox.shrink()
-                            : child,
-                      ),
-                    ),
-                    // The quieter of the two ways to say something over a
-                    // running turn, in the slot the voice button gives up:
-                    // outlined beside the filled Send, which steers.
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _model.queues,
-                      builder: (context, queues, _) => AnimatedSize(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOut,
-                        child: queues
-                            ? Padding(
-                                padding: const EdgeInsets.only(left: 4),
-                                child: IconButton.outlined(
-                                  onPressed: () => _run(ComposerAction.queue),
-                                  icon: const Icon(Icons.schedule_send),
-                                  tooltip: "Send after this turn (Alt+Enter)",
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // Empty field while the agent speaks is Stop; anything
-                    // typed is Send, which the turn reads at its next step —
-                    // the room's rule is the controller's, and the button
-                    // only names which of the two is on offer.
-                    ListenableBuilder(
-                      listenable: _sendState,
-                      builder: (context, _) =>
-                          widget.binding.agentSpeaking && !_model.canSend.value
-                          ? IconButton.filled(
-                              onPressed: () => _run(ComposerAction.stop),
-                              icon: const Icon(Icons.stop),
-                              tooltip: "Stop",
-                            )
-                          : IconButton.filled(
-                              onPressed: _model.canSend.value
-                                  ? () => _run(ComposerAction.send)
-                                  : null,
-                              icon: Icon(
-                                shell
-                                    ? Icons.play_arrow
-                                    : wired
-                                    ? Icons.auto_awesome
-                                    : Icons.send,
-                              ),
-                              tooltip: _model.mode.sendLabel(
-                                queues: _model.queues.value,
-                                callback: _model.callback,
-                              ),
-                            ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
