@@ -395,6 +395,20 @@ void main() {
     },
   );
 
+  testWidgets("the refresh button says when models.dev cannot be reached", (
+    tester,
+  ) async {
+    await pump(tester);
+    await openModelCatalog(tester);
+
+    // The binding answers every request with a 400.
+    await tester.tap(find.byTooltip("Refresh models"));
+    await settleIo(tester);
+    await tester.pump();
+
+    expect(find.text("Could not reach models.dev."), findsOneWidget);
+  });
+
   testWidgets("picking a model reports the pair", (tester) async {
     await pump(tester);
 
