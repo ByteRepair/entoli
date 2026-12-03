@@ -12,51 +12,29 @@ typedef ShareStatus = ({String text, bool alarming});
 /// Where a share goes, one per tab of the share dialog: what the tab says,
 /// what of the ticks it leaves out, and what Share makes of them. The ticks
 /// themselves are [ShareChoices], one for both tabs.
-sealed class ShareTarget {
-  const ShareTarget();
+enum ShareTarget {
+  /// A link anyone can open in the viewer, up to [appLinkMaxLength] long.
+  link("Link", exact: false),
 
-  static const all = [LinkTarget(), FileTarget()];
+  /// An `.entoli_chat` file, which has no length to keep under.
+  file("File", exact: true);
 
-  String get tab;
+  const ShareTarget(this.tab, {required this.exact});
 
-  /// The line over the list.
-  String get intro;
+  final String tab;
 
   /// Whether it needs every size measured whole.
-  bool get exact;
+  final bool exact;
 
-  ShareStatus status(ShareChoices choices);
-
-  /// The sections ticked but not going, drawn in red.
-  Set<ShareSection> leftOut(ShareChoices choices) => const {};
-
-  bool ready(ShareChoices choices);
-
-  /// What Share hands on, or null where the files changed under the measure.
-  Future<ShareResult?> make(ShareChoices choices);
-}
-
-/// A link anyone can open in the viewer, up to [appLinkMaxLength] long.
-final class LinkTarget extends ShareTarget {
-  const LinkTarget();
-
-  @override
-  String get tab => "Link";
-
-  @override
+  /// The line over the list.
   String get intro =>
       "The conversation and its sub-agents always go. "
-      "Anyone with the link can read all of it.";
+      "Anyone with the ${tab.toLowerCase()} can read all of it.";
 
-  @override
-  bool get exact => false;
-
-  @override
-  ShareStatus status(ShareChoices choices) {
-    final fit = choices.linkFit;
-    return switch (fit) {
+  ShareStatus status(ShareChoices choices) => switch (this) {
+    link => switch (choices.linkFit) {
       null => (text: "Measuring the link…", alarming: false),
-      ShareFit(fits: false) => (
+      final fit when !fit.fits => (
         text:
             "Too long to share as a link, even with no files: "
             "${formatSize(fit.length)} of ${formatSize(appLinkMaxLength)}.",
@@ -68,56 +46,38 @@ final class LinkTarget extends ShareTarget {
             "something to keep the rest.",
         alarming: true,
       ),
-      _ => (
+      final fit => (
         text:
             "${formatSize(fit.length)} of ${formatSize(appLinkMaxLength)} "
             "of link.",
         alarming: false,
       ),
-    };
-  }
-
-  @override
-  Set<ShareSection> leftOut(ShareChoices choices) =>
-      choices.linkFit?.dropped ?? const {};
-
-  @override
-  bool ready(ShareChoices choices) => choices.linkFit?.fits ?? false;
-
-  @override
-  Future<ShareResult?> make(ShareChoices choices) async {
-    final link = await choices.link();
-    return link == null ? null : SharedLink(link);
-  }
-}
-
-/// An `.entoli_chat` file, which has no length to keep under.
-final class FileTarget extends ShareTarget {
-  const FileTarget();
-
-  @override
-  String get tab => "File";
-
-  @override
-  String get intro =>
-      "The conversation and its sub-agents always go. "
-      "Anyone with the file can read all of it.";
-
-  @override
-  bool get exact => true;
-
-  @override
-  ShareStatus status(ShareChoices choices) => switch (choices.zipSize) {
-    null => (text: "Measuring the file…", alarming: false),
-    final size => (text: "${formatSize(size)} in all.", alarming: false),
+    },
+    file => switch (choices.zipSize) {
+      null => (text: "Measuring the file…", alarming: false),
+      final size => (text: "${formatSize(size)} in all.", alarming: false),
+    },
   };
 
-  @override
-  bool ready(ShareChoices choices) => choices.zipSize != null;
+  /// The sections ticked but not going, drawn in red.
+  Set<ShareSection> leftOut(ShareChoices choices) => switch (this) {
+    link => choices.linkFit?.dropped ?? const {},
+    file => const {},
+  };
 
-  @override
-  Future<ShareResult?> make(ShareChoices choices) async =>
-      SharedFile(chatFileName(choices.chat.title), await choices.zip());
+  bool ready(ShareChoices choices) => switch (this) {
+    link => choices.linkFit?.fits ?? false,
+    file => choices.zipSize != null,
+  };
+
+  /// What Share hands on, or null where the files changed under the measure.
+  Future<ShareResult?> make(ShareChoices choices) async => switch (this) {
+    link => switch (await choices.link()) {
+      final link? => SharedLink(link),
+      null => null,
+    },
+    file => SharedFile(chatFileName(choices.chat.title), await choices.zip()),
+  };
 }
 
 /// What the share dialog closes with.

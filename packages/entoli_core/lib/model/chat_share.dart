@@ -3,6 +3,7 @@ import "dart:typed_data";
 import "file_picker.dart" show FileTypes;
 import "link_bytes.dart";
 import "permission.dart" show globMatch;
+import "workspace.dart" show safeFileName;
 
 /// Where a shared chat's link points: the read-only viewer
 /// (packages/entoli_share_viewer), and the host the phones claim so the app
@@ -20,23 +21,9 @@ const chatFileTypes = FileTypes(
   uniformTypeIdentifiers: ["io.byterepair.entoli.chat"],
 );
 
-/// What a chat called [title] is saved as: the title, less what a
-/// filesystem refuses in a name, Windows' device names among it.
-String chatFileName(String title) {
-  var name = title
-      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), " ")
-      .replaceAll(RegExp(r"\s+"), " ")
-      .trim();
-  // By code point, so an emoji is never cut in half.
-  name = String.fromCharCodes(name.runes.take(80)).trim();
-  if (name.isEmpty || _deviceName.hasMatch(name)) name = "$name chat".trim();
-  return "$name.$chatFileExtension";
-}
-
-final _deviceName = RegExp(
-  r"^(con|prn|aux|nul|com\d|lpt\d)$",
-  caseSensitive: false,
-);
+/// What a chat called [title] is saved as.
+String chatFileName(String title) =>
+    "${safeFileName(title, empty: "chat")}.$chatFileExtension";
 
 /// What a share can carry besides the conversation, in the order the share
 /// dialog lists them.
@@ -53,6 +40,15 @@ enum ShareSection {
 /// What the user ticked, by section: resource names, artifact ids, and paths
 /// under the workspace.
 typedef SharePicks = Map<ShareSection, Set<String>>;
+
+/// One thing the dialog can tick: an id in its section.
+typedef SharePiece = (ShareSection, String);
+
+/// Every piece [picks] names.
+Iterable<SharePiece> piecesOf(SharePicks picks) => [
+  for (final MapEntry(key: section, value: ids) in picks.entries)
+    for (final id in ids) (section, id),
+];
 
 /// How a share with some picks comes out: how long its link is, and which
 /// sections are left out to bring it under [appLinkMaxLength]. [fits] is

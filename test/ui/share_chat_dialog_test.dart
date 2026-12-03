@@ -82,6 +82,12 @@ void main() {
     expect(done(), isTrue, reason: "never came to rest");
   }
 
+  /// 200 KiB no zip makes smaller: too big for any link.
+  List<int> noise() {
+    final random = Random(1);
+    return [for (var i = 0; i < 200 * 1024; i++) random.nextInt(256)];
+  }
+
   bool shows(Finder finder) => finder.evaluate().isNotEmpty;
 
   bool measured() =>
@@ -269,10 +275,7 @@ void main() {
     /// link.
     Future<ChatState> heavy(WidgetTester tester) async {
       final chat = await written(tester);
-      final random = Random(1);
-      put(p.join(app.config.workspaceDir(chat.id), "big.bin"), [
-        for (var i = 0; i < 200 * 1024; i++) random.nextInt(256),
-      ]);
+      put(p.join(app.config.workspaceDir(chat.id), "big.bin"), noise());
       return chat;
     }
 
@@ -315,11 +318,7 @@ void main() {
   });
 
   testWidgets("too long even bare says so and will not share", (tester) async {
-    final random = Random(1);
-    final noise = base64.encode([
-      for (var i = 0; i < 200 * 1024; i++) random.nextInt(256),
-    ]);
-    await open(tester, await written(tester, text: noise));
+    await open(tester, await written(tester, text: base64.encode(noise())));
     await tester.tap(find.text("Link"));
     await tester.pumpAndSettle();
 
@@ -344,10 +343,7 @@ void main() {
       tester,
     ) async {
       final chat = await written(tester);
-      final random = Random(1);
-      put(p.join(app.config.workspaceDir(chat.id), "big.bin"), [
-        for (var i = 0; i < 200 * 1024; i++) random.nextInt(256),
-      ]);
+      put(p.join(app.config.workspaceDir(chat.id), "big.bin"), noise());
       await open(tester, chat);
       await toFile(tester);
 
@@ -383,11 +379,10 @@ void main() {
     testWidgets("is where the dialog opens when no link could hold the chat", (
       tester,
     ) async {
-      final random = Random(1);
-      final noise = base64.encode([
-        for (var i = 0; i < 200 * 1024; i++) random.nextInt(256),
-      ]);
-      final closed = await open(tester, await written(tester, text: noise));
+      final closed = await open(
+        tester,
+        await written(tester, text: base64.encode(noise())),
+      );
       await tester.pumpAndSettle();
       await until(tester, measured);
 

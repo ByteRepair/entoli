@@ -296,17 +296,12 @@ final class ChatIntents {
           IntentArtifact(
             title,
             (await out
-                    .childFile("${_fileName(title)}-$id.zip")
+                    .childFile("${safeFileName(title)}-$id.zip")
                     .writeAsBytes(zip))
                 .path,
           ),
     ];
   }
-
-  /// [title] as one file name: a title is prose, and a slash in one is
-  /// not a folder.
-  static String _fileName(String title) =>
-      safeRelativePath(title.replaceAll(RegExp(r"[\\/]"), "-"));
 
   Future<void> rename(String chatId, String title) async {
     if (title.trim().isEmpty) throw const IntentRefused("Give it a title.");

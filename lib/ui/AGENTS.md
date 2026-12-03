@@ -104,10 +104,10 @@ else reads one:
   Windows' is a drive path, which `app_links` refuses as a link, so the
   ProgId's command wraps it as `entoli://open?path=%1`, raw, which
   `incomingLinks` reads as a string and `AppLink.uriOf` encodes. Android's
-  is a `content://` URI Dart cannot read: `FileHandoff.copyOpened` copies it
-  into the cache off the main thread, a provider being free to download it
-  first, and the copy is deleted once read, as is the one iOS puts in the
-  app's Inbox. Android's octet-stream filter matches by name, so a provider
+  is a `content://` URI Dart cannot read, which the files channel reads off
+  the main thread, a provider being free to download it first. Reading is
+  `FileHandoff.readOpened`, each platform's: iOS's deletes the copy it put
+  in the app's Inbox. Android's octet-stream filter matches by name, so a provider
   whose URI carries none is not offered Entoli.
 
 The desktops are single-instance for it: Linux's runner lets GLib emit

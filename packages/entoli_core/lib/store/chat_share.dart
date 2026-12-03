@@ -46,9 +46,6 @@ class ShareFile {
   final bool folder;
 }
 
-/// One thing the dialog can tick: an id in its section.
-typedef SharePiece = (ShareSection, String);
-
 /// One chat as something to share: what it could carry, what each piece
 /// costs in the link, and the link itself for the pieces picked.
 class ChatShareSource {
@@ -189,10 +186,7 @@ class ChatShareSource {
   /// carries, and what an exported file is. What was measured is not read or
   /// compressed again.
   Future<Uint8List> zip(SharePicks picks) async {
-    final pieces = [
-      for (final MapEntry(key: section, value: ids) in picks.entries)
-        for (final id in ids) (section, id),
-    ];
+    final pieces = piecesOf(picks).toList();
     await _zipPieces({
       for (final piece in pieces)
         if (!_zipped.containsKey(piece))

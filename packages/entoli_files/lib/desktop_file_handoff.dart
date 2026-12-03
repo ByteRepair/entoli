@@ -1,3 +1,6 @@
+import "dart:io";
+import "dart:typed_data";
+
 import "package:url_launcher/url_launcher.dart";
 import "package:entoli_core/model/file_handoff.dart";
 
@@ -42,8 +45,10 @@ class DesktopFileHandoff implements FileHandoff {
   Future<List<IncomingFile>> takeShare() async => const [];
 
   @override
-  Future<String> copyOpened(Uri content) =>
-      throw UnsupportedError("only Android opens a content URI");
+  Future<Uint8List> readOpened(OpenedFile file) => switch (file) {
+    OpenedPath(:final path) => File(path).readAsBytes(),
+    OpenedContent() => throw UnsupportedError("only Android opens a URI"),
+  };
 
   @override
   Stream<void> get shareArrived => const Stream.empty();

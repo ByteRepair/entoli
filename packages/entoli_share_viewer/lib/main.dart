@@ -35,7 +35,9 @@ Future<void> main() async {
       : await OpenedChat.open(zip, payload: payload);
   runApp(
     opened == null
-        ? const MaterialApp(home: _NotAShare())
+        ? const ViewerApp(
+            problem: "This link is incomplete or not a shared chat.",
+          )
         : ViewerApp(opened: opened),
   );
 }
@@ -43,10 +45,13 @@ Future<void> main() async {
 /// The page: the chat a link opened, or with none, the home page, which
 /// opens a chat file in its place.
 class ViewerApp extends StatefulWidget {
-  const ViewerApp({super.key, this.opened});
+  const ViewerApp({super.key, this.opened, this.problem});
 
   /// The chat the link opened, which the page stays on.
   final OpenedChat? opened;
+
+  /// Why the link opened no chat, where it did not.
+  final String? problem;
 
   @override
   State<ViewerApp> createState() => _ViewerAppState();
@@ -59,16 +64,14 @@ class _ViewerAppState extends State<ViewerApp> {
   static const _launcher = PluginLinkLauncher();
 
   late OpenedChat? _opened = widget.opened;
-  String? _problem;
+  late String? _problem = widget.problem;
 
   @override
   void initState() {
     super.initState();
     // Always listened for, so a drop never navigates the tab away; a chat a
     // link opened stays.
-    _files.listen((zip) {
-      if (widget.opened == null) _open(zip);
-    });
+    _files.listen(widget.opened == null ? _open : null);
   }
 
   /// [zip] in place of what is shown, or the home page saying why not.
@@ -123,13 +126,4 @@ class _ViewerAppState extends State<ViewerApp> {
       WebLinkOpener(opened.fs, opened.store, _launcher),
     ),
   ];
-}
-
-class _NotAShare extends StatelessWidget {
-  const _NotAShare();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(child: Text("This link is incomplete or not a shared chat.")),
-  );
 }

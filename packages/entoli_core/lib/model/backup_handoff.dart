@@ -14,13 +14,21 @@ abstract interface class BackupHandoff {
   /// Hand the user a file called [name], which [write] makes at the path it is
   /// given — where the user chose, on a platform with a save dialog, so
   /// nothing is written twice and nothing at all on a cancel. False is a
-  /// cancel. [types] filters a save dialog; null is a backup's zip.
+  /// cancel. [types] is what the save dialog offers it as.
   Future<bool> save(
     String name,
     Future<void> Function(String path) write, {
-    FileTypes? types,
+    required FileTypes types,
   });
 
   /// Where the file the user picked is, or null if they cancelled.
   Future<String?> pick();
 }
+
+/// A backup's zip, what [BackupHandoff.pick] offers to restore.
+const backupFileTypes = FileTypes(
+  label: "Entoli backup",
+  extensions: ["zip"],
+  mimeTypes: ["application/zip"],
+  uniformTypeIdentifiers: ["public.zip-archive"],
+);

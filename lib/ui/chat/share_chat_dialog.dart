@@ -124,40 +124,34 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
     with SingleTickerProviderStateMixin {
   final _search = TextEditingController();
   late final _choices = ShareChoices(ref.read(chatSharesProvider), widget.chat);
-  late final _tabs = TabController(length: ShareTarget.all.length, vsync: this);
-
-  /// Whether the tab is settled: by the user, or once the conversation is
-  /// measured, on File where it alone is too long for a link.
-  bool _tabChosen = false;
+  late final _tabs = TabController(
+    length: ShareTarget.values.length,
+    vsync: this,
+  );
 
   bool _attachmentsOpen = false;
   int _active = 0;
   bool _packing = false;
   String? _error;
 
-  ShareTarget get _target => ShareTarget.all[_tabs.index];
+  ShareTarget get _target => ShareTarget.values[_tabs.index];
 
   @override
   void initState() {
     super.initState();
     _search.addListener(() => setState(() => _active = 0));
-    _choices.addListener(_changed);
+    _choices.addListener(() => setState(() {}));
     _tabs.addListener(() {
-      _tabChosen = true;
       _choices.exact = _target.exact;
       setState(() => _error = null);
     });
-    _choices.load();
-  }
-
-  void _changed() {
-    if (!_tabChosen && _choices.loaded) {
-      _tabChosen = true;
-      if (_choices.linkPossible == false) {
-        _tabs.index = ShareTarget.all.indexWhere((t) => t is FileTarget);
+    // On File where no link could hold even the conversation, unless the
+    // user has picked a tab meanwhile.
+    _choices.load().then((_) {
+      if (mounted && _choices.linkPossible == false && _tabs.index == 0) {
+        _tabs.index = ShareTarget.file.index;
       }
-    }
-    setState(() {});
+    });
   }
 
   @override
@@ -249,13 +243,12 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final choices = _choices;
     final target = _target;
     final (items, lines) = _entries;
     final active = lines.isEmpty ? 0 : _active.clamp(0, lines.length - 1);
     final activeLine = lines.elementAtOrNull(active);
-    final leftOut = target.leftOut(choices);
-    final ready = target.ready(choices) && !_packing;
+    final leftOut = target.leftOut(_choices);
+    final ready = target.ready(_choices) && !_packing;
     final error = theme.colorScheme.error;
 
     /// What a line looks like left out: everything in it red.
@@ -265,11 +258,11 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
         : style;
 
     Widget fileLine(ShareRow r, {required bool selected}) {
-      final ticked = choices.isPicked(r);
+      final ticked = _choices.isPicked(r);
       return CheckboxListTile(
         dense: true,
         value: ticked,
-        onChanged: _packing ? null : (_) => choices.toggle(r),
+        onChanged: _packing ? null : (_) => _choices.toggle(r),
         selected: selected,
         controlAffinity: ListTileControlAffinity.leading,
         contentPadding: r.section == ShareSection.attachments
@@ -292,14 +285,14 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
     }
 
     Widget allAttachmentsLine({required bool selected}) {
-      final all = choices.rowsIn(ShareSection.attachments);
-      final ticked = choices.attachmentsTicked;
+      final all = _choices.rowsIn(ShareSection.attachments);
+      final ticked = _choices.attachmentsTicked;
       final size = all.fold(0, (sum, r) => sum + r.file.size);
       return CheckboxListTile(
         dense: true,
         tristate: true,
         value: ticked,
-        onChanged: _packing ? null : (_) => choices.toggleAttachments(),
+        onChanged: _packing ? null : (_) => _choices.toggleAttachments(),
         selected: selected,
         controlAffinity: ListTileControlAffinity.leading,
         title: Text(
@@ -341,13 +334,13 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
       ),
     };
     final noMatch =
-        (choices.rows?.values.any((r) => r.isNotEmpty) ?? false) &&
-        lines.isEmpty;
+        lines.isEmpty &&
+        ShareSection.values.any((s) => _choices.rowsIn(s).isNotEmpty);
 
-    final problem = _error ?? choices.error;
+    final problem = _error ?? _choices.error;
     final ShareStatus status = problem != null
         ? (text: problem, alarming: true)
-        : target.status(choices);
+        : target.status(_choices);
 
     return CallbackShortcuts(
       bindings: {
@@ -371,7 +364,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
               Expanded(
                 child: TabBar(
                   controller: _tabs,
-                  tabs: [for (final t in ShareTarget.all) Tab(text: t.tab)],
+                  tabs: [for (final t in ShareTarget.values) Tab(text: t.tab)],
                 ),
               ),
             ],
@@ -391,7 +384,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
           ),
           const Divider(height: 1),
           Expanded(
-            child: !choices.loaded
+            child: !_choices.loaded
                 ? const Center(child: CircularProgressIndicator())
                 : ListView.builder(
                     itemCount: items.length + (noMatch ? 2 : 1),

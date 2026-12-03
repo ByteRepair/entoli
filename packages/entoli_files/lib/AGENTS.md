@@ -99,7 +99,8 @@ rare.
 
 `BackupHandoff` is a save dialog and a chooser (see "Backing it all up" in
 `lib/ui/settings/AGENTS.md`). A save names its file type, `FileTypes` as a chooser
-does, for the dialog's filter; none is a backup's zip. `FileSelectorBackup` is the whole of it on the
+does, for the dialog's filter: `backupFileTypes`, a skill's or an agent's by
+extension, `chatFileTypes`. `FileSelectorBackup` is the whole of it on the
 desktops, `getSaveLocation` being a dialog there. Android is the exception and
 `SharedBackup` is why: `file_selector` implements no save dialog there, so a
 backup leaves through the share sheet, which is `FileHandoff`'s. An intent

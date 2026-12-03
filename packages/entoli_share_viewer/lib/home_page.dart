@@ -9,11 +9,12 @@ abstract interface class ChatFiles {
   /// Opens a chooser; [chosen] has the file's bytes, if one is chosen.
   void choose(void Function(Uint8List bytes) chosen);
 
-  /// [dropped] has the bytes of every file dropped on the page.
-  void listen(void Function(Uint8List bytes) dropped);
+  /// [dropped] has the bytes of every file dropped on the page; with none,
+  /// a drop is only kept from navigating away.
+  void listen(void Function(Uint8List bytes)? dropped);
 }
 
-/// The page with no link to read: a chat exported from Entoli, chosen or
+/// The page with no chat to read: a chat exported from Entoli, chosen or
 /// dropped, to read here.
 class HomePage extends StatelessWidget {
   const HomePage({

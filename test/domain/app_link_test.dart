@@ -4,6 +4,7 @@ import "dart:typed_data";
 import "package:entoli_core/model/app_link.dart";
 import "package:archive/archive.dart";
 import "package:entoli_core/model/bot_avatar/import.dart";
+import "package:entoli_core/model/file_handoff.dart";
 import "package:entoli_core/model/models.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -79,7 +80,8 @@ void main() {
   });
 
   test("an opened chat file is its path, however it was handed over", () {
-    String? pathOf(Uri? uri) => (AppLink.parse(uri!)! as ChatFileLink).path;
+    String pathOf(Uri? uri) =>
+        ((AppLink.parse(uri!)! as ChatFileLink).file as OpenedPath).path;
 
     expect(
       pathOf(Uri.parse("file:///home/me/A%20chat.entoli_chat")),
@@ -100,7 +102,8 @@ void main() {
 
   test("an Android content URI is the file behind it", () {
     final uri = Uri.parse("content://downloads/document/12");
-    expect((AppLink.parse(uri)! as ChatFileLink).content, uri);
+    final file = (AppLink.parse(uri)! as ChatFileLink).file;
+    expect((file as OpenedContent).uri, uri);
   });
 
   test("anything else is not a link", () {

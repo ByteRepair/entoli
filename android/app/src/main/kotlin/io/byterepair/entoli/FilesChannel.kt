@@ -49,7 +49,7 @@ object FilesChannel {
                     "open" -> result.wrap { open(appContext, call) }
                     "share" -> result.wrap { share(appContext, call) }
                     "takeShare" -> result.success(take(appContext))
-                    "copyOpened" -> copyOpened(appContext, call, result)
+                    "readOpened" -> readOpened(appContext, call, result)
                     else -> result.notImplemented()
                 }
             }
@@ -82,28 +82,24 @@ object FilesChannel {
         }
     }
 
-    // An exported chat another app opened Entoli with, copied out of its
-    // content URI for Dart, which cannot read one. Off the main thread, as a
-    // provider may download it first; a name of its own, as a second may open
-    // before Dart has read the first. Dart deletes the copy.
-    private fun copyOpened(context: Context, call: MethodCall, result: MethodChannel.Result) {
+    // The bytes of an exported chat another app opened Entoli with, read out
+    // of its content URI for Dart, which cannot read one. Off the main thread,
+    // as a provider may download it first.
+    private fun readOpened(context: Context, call: MethodCall, result: MethodChannel.Result) {
         val uri = Uri.parse(call.argument<String>("uri")!!)
         copier.execute {
-            try {
-                val dir = File(context.cacheDir, "opened").apply { mkdirs() }
-                val file = File(dir, "${System.nanoTime()}.entoli_chat")
-                val read = context.contentResolver.openInputStream(uri)?.use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
-                }
-                main.post {
-                    if (read == null) {
-                        result.error("copyOpened", "Nothing could be read from it", null)
-                    } else {
-                        result.success(file.absolutePath)
-                    }
-                }
+            val bytes = try {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             } catch (e: Exception) {
-                main.post { result.error("copyOpened", e.message, null) }
+                Log.w(TAG, "Opened file not read: $e")
+                null
+            }
+            main.post {
+                if (bytes == null) {
+                    result.error("readOpened", "Nothing could be read from it", null)
+                } else {
+                    result.success(bytes)
+                }
             }
         }
     }

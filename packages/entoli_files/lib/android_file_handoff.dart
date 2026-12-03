@@ -82,8 +82,13 @@ class AndroidFileHandoff implements FileHandoff {
   }
 
   @override
-  Future<String> copyOpened(Uri content) async => (await _channel
-      .invokeMethod<String>("copyOpened", {"uri": content.toString()}))!;
+  Future<Uint8List> readOpened(OpenedFile file) async => switch (file) {
+    OpenedPath(:final path) => await File(path).readAsBytes(),
+    OpenedContent(:final uri) => (await _channel.invokeMethod<Uint8List>(
+      "readOpened",
+      {"uri": uri.toString()},
+    ))!,
+  };
 
   /// The copies the share sheet and the viewer are handed. A folder becomes one
   /// zip, since an intent carries files; several files stay several, which is

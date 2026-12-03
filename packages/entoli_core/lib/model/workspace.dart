@@ -271,6 +271,21 @@ String safeRelativePath(String path) {
   return segments.isEmpty ? "file" : segments.join(p.separator);
 }
 
+/// [title], prose, as one file name: a slash in it is not a folder, it is
+/// cut at 80 characters, and a name Windows keeps for a device is not one.
+/// [empty] where nothing of it is left.
+String safeFileName(String title, {String empty = "file"}) {
+  final safe = title.replaceAll(_separator, "-").replaceAll(_unsafe, "_");
+  var name = String.fromCharCodes(safe.trim().runes.take(80)).trim();
+  if (_deviceName.hasMatch(name)) name = "${name}_";
+  return name.isEmpty ? empty : name;
+}
+
+final _deviceName = RegExp(
+  r"^(con|prn|aux|nul|com\d|lpt\d)$",
+  caseSensitive: false,
+);
+
 /// A drive letter or a colon is a path on Windows and a filename everywhere
 /// else, so it goes with the rest of what a filesystem will not take.
 String _safeSegment(String segment) {

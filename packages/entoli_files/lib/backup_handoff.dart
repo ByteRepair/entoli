@@ -4,13 +4,6 @@ import "package:entoli_core/model/file_picker.dart" show FileTypes;
 
 import "file_selector_picker.dart" show typeGroups;
 
-const _backups = XTypeGroup(
-  label: "Entoli backup",
-  extensions: ["zip"],
-  mimeTypes: ["application/zip"],
-  uniformTypeIdentifiers: ["public.zip-archive"],
-);
-
 /// A save dialog and a file chooser, through `file_selector`.
 class FileSelectorBackup implements BackupHandoff {
   const FileSelectorBackup();
@@ -19,11 +12,11 @@ class FileSelectorBackup implements BackupHandoff {
   Future<bool> save(
     String name,
     Future<void> Function(String path) write, {
-    FileTypes? types,
+    required FileTypes types,
   }) async {
     final location = await getSaveLocation(
       suggestedName: name,
-      acceptedTypeGroups: types == null ? const [_backups] : typeGroups(types),
+      acceptedTypeGroups: typeGroups(types),
     );
     if (location == null) return false;
     await write(location.path);
@@ -32,5 +25,5 @@ class FileSelectorBackup implements BackupHandoff {
 
   @override
   Future<String?> pick() async =>
-      (await openFile(acceptedTypeGroups: const [_backups]))?.path;
+      (await openFile(acceptedTypeGroups: typeGroups(backupFileTypes)))?.path;
 }

@@ -55,8 +55,8 @@ class WebFileHandoff implements FileHandoff {
   Future<List<IncomingFile>> takeShare() async => const [];
 
   @override
-  Future<String> copyOpened(Uri content) =>
-      throw UnsupportedError("only Android opens a content URI");
+  Future<Uint8List> readOpened(OpenedFile file) =>
+      throw UnsupportedError("a page is opened with no file");
 
   @override
   Stream<void> get shareArrived => const Stream.empty();
@@ -135,13 +135,13 @@ class WebChatFiles implements ChatFiles {
   }
 
   @override
-  void listen(void Function(Uint8List bytes) dropped) {
+  void listen(void Function(Uint8List bytes)? dropped) {
     // Without the dragover cancelled, a browser opens the file in place.
     void over(web.Event event) => event.preventDefault();
     void drop(web.DragEvent event) {
       event.preventDefault();
       final file = event.dataTransfer?.files.item(0);
-      if (file != null) _read(file).then(dropped);
+      if (file != null && dropped != null) _read(file).then(dropped);
     }
 
     web.window.addEventListener("dragover", over.toJS);

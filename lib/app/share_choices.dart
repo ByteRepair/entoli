@@ -7,7 +7,7 @@ import "package:entoli_core/model/link_bytes.dart" show appLinkMaxLength;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/chat_share.dart"
-    show ChatShareSource, ShareFile, SharePiece;
+    show ChatShareSource, ShareFile;
 
 import "chat_shares.dart";
 
@@ -51,9 +51,6 @@ class ShareChoices extends ChangeNotifier {
 
   /// Why the chat could not be read, where it could not.
   String? error;
-
-  /// Null until the files are listed.
-  Map<ShareSection, List<ShareRow>>? get rows => _rows;
 
   /// Whether the list is ready to draw: listed, and the bare zip measured
   /// or failed, so the dialog knows which tab to open on.
@@ -115,6 +112,7 @@ class ShareChoices extends ChangeNotifier {
     if (!exact || _exact) return;
     _exact = true;
     _measureBounds();
+    _notify();
   }
 
   bool isPicked(ShareRow row) => picks[row.section]!.contains(row.file.path);
@@ -141,28 +139,31 @@ class ShareChoices extends ChangeNotifier {
   }
 
   /// How the ticks fit a link, or null while something ticked is still
-  /// measured.
-  ShareFit? get linkFit {
+  /// measured. Worked out on each change, not each read.
+  ShareFit? get linkFit => _linkFit;
+  ShareFit? _linkFit;
+
+  /// How big the file of the ticks is, or null while it is measured.
+  int? get zipSize => _zipSize;
+  int? _zipSize;
+
+  void _total() {
     final base = _base;
-    if (base == null || !_allMeasured) return null;
-    return shareFit(
+    final source = _source;
+    final picked = piecesOf(picks);
+    if (base == null || source == null || !picked.every(_costs.containsKey)) {
+      _linkFit = null;
+      _zipSize = null;
+      return;
+    }
+    _linkFit = shareFit(
       base: base,
       picks: picks,
       cost: (section, id) => _costs[(section, id)]!,
     );
-  }
-
-  /// How big the file of the ticks is, or null while it is measured.
-  int? get zipSize {
-    final base = _base;
-    final source = _source;
-    if (base == null || source == null || !_allMeasured) return null;
-    var size = base;
-    for (final piece in _picked) {
-      if (!source.isExact(piece)) return null;
-      size += _costs[piece]!;
-    }
-    return size;
+    _zipSize = picked.every(source.isExact)
+        ? picked.fold<int>(base, (size, piece) => size + _costs[piece]!)
+        : null;
   }
 
   /// The link for the ticks, less what [linkFit] leaves out. Null where a
@@ -171,13 +172,6 @@ class ShareChoices extends ChangeNotifier {
 
   /// The file of the ticks, however big.
   Future<Uint8List> zip() => _source!.zip(picks);
-
-  Iterable<SharePiece> get _picked => [
-    for (final MapEntry(key: section, value: ids) in picks.entries)
-      for (final id in ids) (section, id),
-  ];
-
-  bool get _allMeasured => _picked.every(_costs.containsKey);
 
   /// Ticks [row], measuring it the first time it is ticked. The measure
   /// waits a microtask, so whatever else is ticked meanwhile goes with it.
@@ -196,13 +190,12 @@ class ShareChoices extends ChangeNotifier {
   void _measureBounds() {
     final source = _source;
     if (source == null) return;
-    for (final piece in _picked) {
+    for (final piece in piecesOf(picks)) {
       if (_costs.containsKey(piece) && !source.isExact(piece)) {
         _costs.remove(piece);
         _queue(piece);
       }
     }
-    _notify();
   }
 
   /// Measures everything ticked since the last measure, in one go.
@@ -236,7 +229,9 @@ class ShareChoices extends ChangeNotifier {
   }
 
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _total();
+    notifyListeners();
   }
 
   @override

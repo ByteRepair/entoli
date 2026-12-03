@@ -23,7 +23,7 @@ class SharedBackup extends FileSelectorBackup {
   Future<bool> save(
     String name,
     Future<void> Function(String path) write, {
-    FileTypes? types,
+    required FileTypes types,
   }) async {
     final dir = await Directory.systemTemp.createTemp("entoli-out");
     try {

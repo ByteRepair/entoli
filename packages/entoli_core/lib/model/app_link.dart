@@ -7,6 +7,7 @@ import "package:archive/archive.dart" show GZipDecoder, GZipEncoder, getCrc32;
 
 import "bot_avatar/import.dart";
 import "chat_share.dart";
+import "file_handoff.dart" show OpenedContent, OpenedFile, OpenedPath;
 import "link_bytes.dart";
 import "models.dart";
 
@@ -40,20 +41,16 @@ sealed class AppLink {
   static AppLink? parse(Uri uri) {
     switch (uri.scheme) {
       case "content":
-        return ChatFileLink.content(uri);
+        return ChatFileLink(OpenedContent(uri));
       case "file":
-        if (!uri.path.endsWith(".$chatFileExtension")) return null;
         try {
-          return ChatFileLink.path(uri.toFilePath());
+          return _chatFile(uri.toFilePath());
         } on UnsupportedError {
           // A host in it, `file://server/…`, names no path here.
           return null;
         }
-    }
-    if (uri.scheme == "https" && uri.host == shareHost) {
-      return uri.fragment.isEmpty
-          ? null
-          : SharedChatLink(shareZipOf(uri.fragment));
+      case "https" when uri.host == shareHost && uri.fragment.isNotEmpty:
+        return SharedChatLink(shareZipOf(uri.fragment));
     }
     if (uri.scheme != appLinkScheme) return null;
     final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
@@ -61,10 +58,7 @@ sealed class AppLink {
       case ("new", []):
         return NewChatLink(uri.queryParameters["prompt"] ?? "");
       case ("open", []):
-        final path = uri.queryParameters["path"] ?? "";
-        return path.endsWith(".$chatFileExtension")
-            ? ChatFileLink.path(path)
-            : null;
+        return _chatFile(uri.queryParameters["path"] ?? "");
       case ("share", []):
         final def = uri.queryParameters["def"];
         return def == null ? null : SharedChatLink(shareZipOf(def));
@@ -132,6 +126,11 @@ sealed class AppLink {
     ).toString();
   }
 
+  static ChatFileLink? _chatFile(String path) =>
+      path.endsWith(".$chatFileExtension")
+      ? ChatFileLink(OpenedPath(path))
+      : null;
+
   /// [raw], a link as the platform handed it, as a [Uri]; null where it is
   /// not one. Windows' ProgId puts a chat file's path after
   /// `entoli://open?path=` unencoded ([windows]), so a `%`, `+` or `#` in a
@@ -193,11 +192,9 @@ final class SharedChatLink extends AppLink {
   final Uint8List? zip;
 }
 
-/// An exported chat on this device: the same zip a [SharedChatLink] carries,
-/// in a file at [path], or behind Android's [content] URI.
+/// An exported chat on this device, [file]: the same zip a [SharedChatLink]
+/// carries.
 final class ChatFileLink extends AppLink {
-  const ChatFileLink.path(String this.path) : content = null;
-  const ChatFileLink.content(Uri this.content) : path = null;
-  final String? path;
-  final Uri? content;
+  const ChatFileLink(this.file);
+  final OpenedFile file;
 }
