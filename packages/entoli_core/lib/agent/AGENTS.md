@@ -689,7 +689,9 @@ the section is absent.
 
 In `auto` mode, a `PermissionClassifier` (the `LlmClassifier` impl, or
 `NoClassifier` when no classifier model is configured) is asked before each
-`bash` and `webfetch` call. `allow` runs silently, `deny` refuses with a
+`bash` and `webfetch` call. The classifier model is read with the mode, from
+the policy at every call, so one picked mid-turn judges the next call while a
+banner already up stays the user's to answer. `allow` runs silently, `deny` refuses with a
 message that says not to retry it, `ask` escalates to the same banner `ask`
 mode uses. `sandbox` (`ClassifierVerdict.sandbox`) answers only an
 unsandboxed call: the classifier judged the sandbox can run it, and the
@@ -715,7 +717,9 @@ asked for is the prompt that trips the circuit breaker below. A push, a delete
 outside the workspace, `sudo` and sending on the user's behalf ask however
 plainly they were requested. A circuit breaker pauses auto mode after 3
 consecutive or 20 total escalations in one turn, falling back to `ask` for the
-rest — emitted as an `InfoEvent` so the UI can say "auto mode paused."
+rest — emitted as an `InfoEvent` so the UI can say "auto mode paused." A
+model picked mid-turn closes it again, so one picked after `NoClassifier`
+paused auto mode is asked; the 20 still count per turn.
 `NoClassifier` always asks, which is why the default mode is `ask` and `auto` is
 disabled in the settings UI until a classifier model is picked. `never` is
 labeled "(DANGEROUS)" in the dropdown.
