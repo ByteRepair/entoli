@@ -201,6 +201,7 @@ class BuiltinAgent implements Turn {
     this.options = const BuiltinOptions(),
     this.approveMode,
     this.classifier,
+    this.classifierFor,
     this.temperature,
     this.reasoningEffort,
     this.outputLimit = const LlmOutputLimit(),
@@ -417,11 +418,11 @@ class BuiltinAgent implements Turn {
   /// [policy], so a change lands at the next call.
   final ApproveMode? approveMode;
 
-  /// Classifies a command as safe enough to run without asking, when
-  /// [approveMode] is [ApproveMode.auto]. Null falls back to asking for every
-  /// command — [NoClassifier] does the same, so the backend passes that when no
-  /// classifier model is configured.
+  /// Judges a command in [ApproveMode.auto]: [classifierFor] builds the judge
+  /// for the model [policy] names, which is what the backend passes, and
+  /// [classifier] is a fixed one, a test's. Neither asks for every command.
   final PermissionClassifier? classifier;
+  final PermissionClassifier? Function(ModelChoice model)? classifierFor;
 
   /// Asks the user whether a command may run. Called in [ApproveMode.ask], and
   /// in [ApproveMode.auto] when the classifier says [PermissionDecision.ask].
@@ -678,8 +679,7 @@ class BuiltinAgent implements Turn {
   Future<StandingPermissions> _grantedPolicy() async {
     final read = await policy();
     final home = shell.machineHome;
-    return StandingPermissions(
-      permissions: read.permissions,
+    return read.copyWith(
       writableDirs: [
         for (final dir in read.writableDirs)
           if (_grantable.putIfAbsent(
@@ -694,9 +694,6 @@ class BuiltinAgent implements Turn {
           ))
             dir,
       ],
-      sandboxed: read.sandboxed,
-      grants: read.grants,
-      approveMode: read.approveMode,
     );
   }
 
@@ -710,7 +707,7 @@ class BuiltinAgent implements Turn {
   late final ApprovalGate gate = ApprovalGate(
     policy: _grantedPolicy,
     approveMode: approveMode,
-    classifier: classifier,
+    classifierFor: classifierFor ?? (_) => classifier,
     approve: approve,
     workspace: workspace,
     projectWorkspace: projectWorkspace,

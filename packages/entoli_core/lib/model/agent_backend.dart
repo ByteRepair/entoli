@@ -421,11 +421,6 @@ class TurnSettings {
   /// chat's from [policy] at every call, so a change lands mid-turn.
   final ApproveMode? approveMode;
 
-  /// The model that classifies commands in auto mode. Null means auto mode
-  /// falls back to asking.
-  final String? classifierProvider;
-  final String? classifierModel;
-
   /// The model behind `image_generation`. Null provider means the tool is off.
   final String? imageProvider;
   final String? imageModel;
@@ -507,8 +502,6 @@ class TurnSettings {
     this.provider,
     this.project,
     this.approveMode,
-    this.classifierProvider,
-    this.classifierModel,
     this.imageProvider,
     this.imageModel,
     this.imageQuality = ImageQuality.auto,
@@ -547,7 +540,21 @@ class StandingPermissions {
     this.sandboxed = true,
     this.grants = const {...SandboxGrant.values},
     this.approveMode = ApproveMode.ask,
+    this.classifier = (providerId: null, modelId: null),
   });
+
+  /// These, with [permissions] and [writableDirs] in place of their own.
+  StandingPermissions copyWith({
+    List<PermissionRule>? permissions,
+    List<String>? writableDirs,
+  }) => StandingPermissions(
+    permissions: permissions ?? this.permissions,
+    writableDirs: writableDirs ?? this.writableDirs,
+    sandboxed: sandboxed,
+    grants: grants,
+    approveMode: approveMode,
+    classifier: classifier,
+  );
 
   /// The rules, merged chat first, then project, then app — consulted before
   /// the classifier and the banner in every mode.
@@ -567,6 +574,11 @@ class StandingPermissions {
   /// How a call the rules leave uncovered is decided: the chat's mode over
   /// the app's.
   final ApproveMode approveMode;
+
+  /// The model that judges a call in auto mode, read with [approveMode] so a
+  /// model picked mid-turn judges the next call. No provider asks for every
+  /// call.
+  final ModelChoice classifier;
 }
 
 /// What runs a turn, and the app's one route to a provider. `BuiltinBackend`

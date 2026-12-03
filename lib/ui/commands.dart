@@ -14,7 +14,6 @@ import "../app/chat_controller.dart";
 import "chat/chat_settings_page.dart";
 import "chat_actions.dart";
 import "marketplace/marketplace_page.dart";
-import "profile/profile_page.dart";
 import "project_actions.dart";
 import "selection.dart";
 import "settings/settings_category.dart";
@@ -148,8 +147,6 @@ class Commands {
         _settings(SettingsCategory.welcome);
       case Destination.keyboardShortcuts:
         _settings(SettingsCategory.shortcuts);
-      case Destination.profile:
-        openProfile(context);
       case Destination.marketplace:
         openMarketplace(context);
       case Destination.switchProject:

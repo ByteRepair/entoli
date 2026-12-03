@@ -2,6 +2,17 @@
 
 ## How Settings is built
 
+The profile heads the categories as a card, not a row: a figure drawn from
+circles beside five lines — name, age (from the date of birth), religion and
+the profession over two, held at two lines so the card's height does not move
+(`profile_card.dart`, the lines from `ProfileSummary`). It opens
+`ProfilePage.inSettings`, a draft only Save writes, so it reaches Settings
+through `SettingsCategoryHost` (`category_host.dart`): its Save, filled in the
+accent, and Reset, which asks first, go in Settings' own bar, and its unsaved
+edits make Settings ask before another category, the list or leaving. Save
+is off until there is an edit, and stays on the page and says so. A project's page is the same widget pushed over
+the project's settings, the same two buttons in its own bar, and Save leaves.
+
 Every settings page is a plain widget. The layers under them:
 
 - **The store** (`packages/entoli_core/lib/model/settings/`). `settings.json`,

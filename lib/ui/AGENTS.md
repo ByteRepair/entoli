@@ -235,7 +235,7 @@ Everything the app can be told to do by name — a new chat, Settings, pin the
 open chat, hide the sidebar — is an `AppItem` (`lib/app/app_items.dart`), and
 there are two kinds: an `AppAction` (new chat, pin, rename, move, delete,
 stop) changes what happens, asking first for what it needs — a name, a
-project, a yes — and a `Destination` (Settings, Profile, a chat's settings,
+project, a yes — and a `Destination` (Settings, a chat's settings,
 the sidebar, voice mode) changes what is on screen. Each item's title and
 keys are plain data (`AppKey`), and its availability and title
 (`availabilityOf`, `titleOf`) are pure functions of a few facts, so they are
@@ -299,7 +299,7 @@ menu holds the keys of every item in it**, as its own key equivalents, and
 `runKey` — the app's one key handler — stands down for those wherever there
 is a menu bar, so no key runs twice. Elsewhere Flutter's handler has every
 key. `menuBarAlwaysShown` says where the bar is always on screen,
-which is what takes the sidebar's Profile, Marketplace and Settings off it.
+which is what takes the sidebar's Marketplace and Settings off it.
 
 The sidebar can be hidden (`sidebarShownProvider`, the View menu, Ctrl+Alt+S).
 `AppShell` lays it out in a `SidePanelFrame` (see "The side panel frame" in

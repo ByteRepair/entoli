@@ -5,7 +5,8 @@ import "../../app/byte_repair.dart" show byteRepairRunProvider;
 import "../../providers.dart";
 
 /// The page's categories, in the order they are offered and the groups they
-/// are offered in. General, Providers, On-device, LLMs and Image Generation
+/// are offered in. Profile, drawn as a card, leads: the user before the app.
+/// General, Providers, On-device, LLMs and Image Generation
 /// are the app and the plumbing that answers a chat — everything an endpoint
 /// is, where a model can run without a network, and everything a model is
 /// asked to do; Memory, Voice
@@ -16,6 +17,7 @@ import "../../providers.dart";
 /// Welcome, Shortcuts and About are the app rather than anything it does,
 /// which is why they are last.
 enum SettingsCategory {
+  profile("Profile", Icons.person_outline),
   general("General", Icons.tune),
   providers("Providers", Icons.cloud_outlined),
   onDevice("On-device", Icons.memory),

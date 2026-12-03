@@ -316,6 +316,29 @@ void main() {
     });
 
     test(
+      "a turn's policy names the classifier the settings name now",
+      () async {
+        final settings = AppSettings();
+        final repo = repoWith(settings);
+        final chat = await savedChat(repo);
+        await repo
+            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+            .toList();
+        final policy = backend.prompts.last.settings.policy;
+        expect((await policy()).classifier, (providerId: null, modelId: null));
+
+        settings
+          ..classifierProviderId = "judge"
+          ..classifierModelId = "judge-model";
+
+        expect((await policy()).classifier, (
+          providerId: "judge",
+          modelId: "judge-model",
+        ));
+      },
+    );
+
+    test(
       "Landlock: the project's answer over the app's, unset is on",
       () async {
         expect(

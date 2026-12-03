@@ -280,20 +280,24 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     }
   }
 
+  /// Under a boundary of its own, as in a route: the zoom's snapshot paints
+  /// at the canvas origin, ignoring its offset.
   Widget _transition(
     Animation<double> animation,
     Animation<double> secondary,
     Widget child,
-  ) => switch (_route) {
-    final route? => Theme.of(context).pageTransitionsTheme.buildTransitions(
-      route,
-      context,
-      animation,
-      secondary,
-      child,
-    ),
-    null => child,
-  };
+  ) => RepaintBoundary(
+    child: switch (_route) {
+      final route? => Theme.of(context).pageTransitionsTheme.buildTransitions(
+        route,
+        context,
+        animation,
+        secondary,
+        child,
+      ),
+      null => child,
+    },
+  );
 
   // Rebuilt as the animation's status changes, not on its every tick: the
   // transitions listen to it themselves.

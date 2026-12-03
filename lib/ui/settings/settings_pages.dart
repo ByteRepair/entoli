@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../profile/profile_page.dart";
 import "about_settings.dart";
 import "agents_settings.dart";
 import "browser_settings.dart";
@@ -20,6 +21,7 @@ import "voice_settings.dart";
 /// What [category] draws, in either of Settings' layouts.
 Widget settingsCategoryBody(SettingsCategory category, {Key? key}) =>
     switch (category) {
+      SettingsCategory.profile => ProfilePage.inSettings(key: key),
       SettingsCategory.general => GeneralSettings(key: key),
       SettingsCategory.llms => LlmSettings(key: key),
       SettingsCategory.images => ImageSettings(key: key),
