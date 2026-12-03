@@ -8,6 +8,8 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
+import "package:entoli_core/view/widgets/busy.dart" show BusyBar;
+import "package:entoli_core/view/widgets/notice.dart" show say;
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
@@ -118,6 +120,11 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
 
   Future<void> _addModel() => _openModelPage(provider: _provider);
 
+  Future<void> _refreshCatalog() async {
+    final ok = await ref.read(modelCatalogRefresherProvider).refresh();
+    if (!ok && mounted) say(context, "Could not reach models.dev.");
+  }
+
   Future<void> _deleteModel(CatalogEntry entry) async {
     final settings = ref.read(appSettingsProvider.notifier);
     final ok = await confirm(
@@ -142,6 +149,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
     final listed =
         ref.watch(sortedModelsProvider).value ?? const <ModelOption>[];
     final serving = ref.watch(modelProvidersProvider);
+    final refreshing = ref.read(modelCatalogRefresherProvider).refreshing;
     return ValueListenableBuilder(
       valueListenable: ModelCatalog.notifier,
       builder: (context, catalog, _) {
@@ -168,64 +176,77 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
         return Scaffold(
           appBar: PageBar(
             title: pickerTitle(widget.role),
+            actions: [
+              PageIconAction(
+                icon: Icons.refresh,
+                label: "Refresh models",
+                onPressed: _refreshCatalog,
+              ),
+            ],
             bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(112),
-              child: _Readable(
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Column(
-                    children: [
-                      SearchBar(
-                        controller: _search,
-                        autoFocus: true,
-                        hintText: "Search ${all.length} models",
-                        leading: const Icon(Icons.search),
-                        trailing: [
-                          if (searching)
-                            IconButton(
-                              tooltip: "Clear",
-                              icon: const Icon(Icons.close),
-                              onPressed: () => setState(_search.clear),
-                            ),
-                        ],
-                        elevation: const WidgetStatePropertyAll(0),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 40,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            _Filter(
-                              "Reasoning",
-                              Icons.psychology_alt_outlined,
-                              _reasoning,
-                              (v) => setState(() => _reasoning = v),
-                            ),
-                            if (widget.role.chat)
-                              _Filter(
-                                "Sees images",
-                                Icons.image_search,
-                                _seesImages,
-                                (v) => setState(() => _seesImages = v),
-                              ),
-                            if (names.length > 1)
-                              for (final MapEntry(key: id, value: name)
-                                  in names.entries)
-                                _Filter(
-                                  name,
-                                  Icons.cloud_outlined,
-                                  _provider == id,
-                                  (v) =>
-                                      setState(() => _provider = v ? id : null),
+              preferredSize: const Size.fromHeight(114),
+              child: Column(
+                children: [
+                  _Readable(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Column(
+                        children: [
+                          SearchBar(
+                            controller: _search,
+                            autoFocus: true,
+                            hintText: "Search ${all.length} models",
+                            leading: const Icon(Icons.search),
+                            trailing: [
+                              if (searching)
+                                IconButton(
+                                  tooltip: "Clear",
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () => setState(_search.clear),
                                 ),
-                          ],
-                        ),
+                            ],
+                            elevation: const WidgetStatePropertyAll(0),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 40,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              children: [
+                                _Filter(
+                                  "Reasoning",
+                                  Icons.psychology_alt_outlined,
+                                  _reasoning,
+                                  (v) => setState(() => _reasoning = v),
+                                ),
+                                if (widget.role.chat)
+                                  _Filter(
+                                    "Sees images",
+                                    Icons.image_search,
+                                    _seesImages,
+                                    (v) => setState(() => _seesImages = v),
+                                  ),
+                                if (names.length > 1)
+                                  for (final MapEntry(key: id, value: name)
+                                      in names.entries)
+                                    _Filter(
+                                      name,
+                                      Icons.cloud_outlined,
+                                      _provider == id,
+                                      (v) => setState(
+                                        () => _provider = v ? id : null,
+                                      ),
+                                    ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  BusyBar(refreshing),
+                ],
               ),
             ),
           ),

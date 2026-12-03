@@ -46,7 +46,6 @@ import "data/builtin/llm/providers/cli.dart" show CliProvider;
 import "data/local/mlx_engine.dart" show mlxChannel;
 import "data/local/file_trigger_store.dart";
 import "data/model_host/model_host_server.dart";
-import "data/model_catalog.dart";
 import "data/prompts/bundled_skills.dart";
 import "data/sync/file_devices.dart";
 import "data/sync/sync_hub.dart";
@@ -440,27 +439,7 @@ class AppSession {
             ),
       );
     }
-    // The model catalog, read from its cache and refreshed once it is a day
-    // old: at launch, on the sweep's tick below, since an app can stay open
-    // for weeks, and when the first provider is added, which the welcome tour
-    // does. Only a hosted provider sends anything there: on-device models are
-    // described by the app itself.
-    Future<void> refreshCatalog() async {
-      if (!modelCatalogStale ||
-          container.read(appSettingsProvider).llmProviders.isEmpty) {
-        return;
-      }
-      final client = tlsClient();
-      await refreshModelCatalog(config, client).whenComplete(client.close);
-    }
-
-    unawaited(loadModelCatalog(config).then((_) => refreshCatalog()));
-    container.listen(
-      appSettingsProvider.select((s) => s.llmProviders.isNotEmpty),
-      (was, now) {
-        if (now && was == false) unawaited(refreshCatalog());
-      },
-    );
+    unawaited(container.read(modelCatalogRefresherProvider).start());
     // Sweep expired temporary chats on startup, then every 30 minutes. The
     // timer is in-process and dies with the session: a chat expiring while the
     // app is closed is caught at the next launch. Skips the currently-open
@@ -474,10 +453,7 @@ class AppSession {
     unawaited(container.read(triggerManagerProvider).start());
     return AppSession._(
       container,
-      Timer.periodic(const Duration(minutes: 30), (_) {
-        unawaited(sweep());
-        unawaited(refreshCatalog());
-      }),
+      Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),
     );
   }
 

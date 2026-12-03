@@ -10,7 +10,6 @@ import "../../providers.dart";
 import "../app_command.dart";
 import "../chat_actions.dart";
 import "../marketplace/marketplace_page.dart";
-import "../profile/profile_page.dart";
 import "../project_actions.dart";
 import "../settings/settings_category.dart";
 import "../selection.dart";
@@ -95,11 +94,6 @@ class _SidebarState extends ConsumerState<Sidebar> {
     final pages = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ListTile(
-          leading: const Icon(Icons.person_outline),
-          title: const Text("Profile"),
-          onTap: () => openProfile(context),
-        ),
         ListTile(
           leading: const Icon(Icons.storefront_outlined),
           title: const Text("Marketplace"),

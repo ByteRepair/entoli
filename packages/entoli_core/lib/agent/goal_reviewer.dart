@@ -27,6 +27,28 @@ abstract interface class GoalReviewer {
   Future<GoalVerdict?> review(String objective, List<LlmMessage> transcript);
 }
 
+/// A reviewer picked at each stop, so a model named mid-turn reviews.
+class DeferredGoalReviewer implements GoalReviewer {
+  DeferredGoalReviewer(this._pick);
+
+  final Future<GoalReviewer> Function() _pick;
+
+  @override
+  Future<GoalVerdict?> review(
+    String objective,
+    List<LlmMessage> transcript,
+  ) async {
+    final GoalReviewer reviewer;
+    try {
+      reviewer = await _pick();
+    } catch (e) {
+      logFailure("goal", "the goal reviewer could not be picked", e);
+      return null;
+    }
+    return reviewer.review(objective, transcript);
+  }
+}
+
 /// The reviewer as one model call: the classifier model where the settings
 /// name one, as Claude Code uses a small fast model, else the turn's own, as
 /// OpenCode does. No tools and no session — it reads a digest of the

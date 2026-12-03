@@ -1,6 +1,9 @@
+import "package:agent_chat/app/settings/model_roles.dart";
 import "package:agent_chat/data/local/apple_fm.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:agent_chat/providers.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -36,7 +39,7 @@ void main() {
   );
 
   test("a removed provider's roles are filled by the next one added", () async {
-    final app = TestApp.create();
+    final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);
     final notifier = app.container.read(appSettingsProvider.notifier);
     AppSettings settings() => app.container.read(appSettingsProvider);
@@ -56,7 +59,7 @@ void main() {
   });
 
   test("a provider a sync replaced hands its roles and chats over", () async {
-    final app = TestApp.create();
+    final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);
     final notifier = app.container.read(appSettingsProvider.notifier);
     AppSettings settings() => app.container.read(appSettingsProvider);
@@ -70,5 +73,140 @@ void main() {
     expect(settings().defaultModelId, model);
     expect(settings().providerNow(testProviderId), "other");
     expect(settings().providerNow("other"), "other");
+  });
+
+  test(
+    "a removed provider's roles move to the one left's suggestions",
+    () async {
+      final app = TestApp.create(config: memoryConfig());
+      addTearDown(app.dispose);
+      final notifier = app.container.read(appSettingsProvider.notifier);
+      AppSettings settings() => app.container.read(appSettingsProvider);
+      await notifier.upsertProvider(testProvider);
+      await notifier.upsertProvider(other);
+      await notifier.put(SettingKeys.defaultModelId, "claude-sonnet-4");
+      await notifier.put(SettingKeys.imageProviderId, testProviderId);
+      expect(settings().defaultProviderId, testProviderId);
+
+      await notifier.setProviders([other]);
+
+      for (final role in [
+        settings().defaultProviderId,
+        settings().titleProviderId,
+        settings().classifierProviderId,
+        settings().memoryProviderId,
+      ]) {
+        expect(role, other.id);
+      }
+      expect(settings().defaultModelId, isNull);
+      // Nothing left suggests an image model, so that role alone is Off.
+      expect(settings().imageProviderId, isNull);
+    },
+  );
+
+  test("a model its provider stops listing moves to its suggestion", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    AppSettings settings() => app.container.read(appSettingsProvider);
+    await notifier.upsertProvider(testProvider);
+    await notifier.put(SettingKeys.defaultModelId, "llama-3");
+
+    // models.dev drops llama-3.
+    seedCatalog([
+      for (final m in testProviderModels)
+        if (m.modelId != "llama-3") m,
+    ]);
+    await pumpEventQueue();
+
+    expect(settings().defaultProviderId, testProviderId);
+    expect(settings().defaultModelId, isNull);
+  });
+
+  test("a model only an endpoint's own list could name is left", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    AppSettings settings() => app.container.read(appSettingsProvider);
+    await notifier.upsertProvider(
+      testProvider.copyWith(modelsEndpoint: "https://test.example/v1/models"),
+    );
+    await notifier.put(SettingKeys.defaultModelId, "loaded-elsewhere");
+
+    seedCatalog(testProviderModels);
+    await pumpEventQueue();
+
+    expect(settings().defaultModelId, "loaded-elsewhere");
+  });
+
+  group("ModelRoleKeeper", () {
+    const chat = ModelSlot((
+      provider: SettingKeys.defaultProviderId,
+      model: SettingKeys.defaultModelId,
+    ), suggested: LlmProviderConfig.chatDefaultOf);
+    const keeper = ModelRoleKeeper([chat]);
+
+    AppSettings named(ModelChoice choice) {
+      final s = AppSettings(llmProviders: const [testProvider, other]);
+      chat.assign(s, choice);
+      return s;
+    }
+
+    test("a provider with no list in hand drops nothing", () {
+      final s = named((providerId: testProviderId, modelId: "anything"));
+      expect(keeper.keep(s), isFalse);
+      expect(chat.of(s).modelId, "anything");
+    });
+
+    test("an Off the user chose stays Off", () {
+      final s = named((providerId: null, modelId: null));
+      expect(keeper.keep(s, gone: {testProviderId}), isFalse);
+    });
+
+    test("a listed model stays; a dropped one goes to its provider's", () {
+      final s = named((providerId: other.id, modelId: "kept"));
+      expect(
+        keeper.keep(
+          s,
+          listed: {
+            other.id: {"kept"},
+          },
+        ),
+        isFalse,
+      );
+      keeper.keep(
+        s,
+        listed: {
+          other.id: {"something-else"},
+        },
+      );
+      expect(chat.of(s), (providerId: other.id, modelId: null));
+    });
+
+    test("a short ask goes to the device's own model first", () {
+      const title = ModelSlot(
+        (
+          provider: SettingKeys.titleProviderId,
+          model: SettingKeys.titleModelId,
+        ),
+        suggested: LlmProviderConfig.lightDefaultOf,
+        shortAsk: true,
+      );
+      final s = AppSettings(llmProviders: const [testProvider, other]);
+      title.assign(s, (providerId: testProviderId, modelId: null));
+      const device = (providerId: "device", modelId: "small");
+
+      const ModelRoleKeeper([
+        title,
+      ]).keep(s, gone: {testProviderId}, shortAsks: device);
+
+      expect(title.of(s), device);
+    });
+
+    test("with no provider suggesting one, it is Off", () {
+      final s = named((providerId: testProviderId, modelId: null));
+      keeper.keep(s, gone: {testProviderId, other.id});
+      expect(chat.of(s), (providerId: null, modelId: null));
+    });
   });
 }

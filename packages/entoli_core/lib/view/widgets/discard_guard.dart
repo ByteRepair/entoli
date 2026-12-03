@@ -2,6 +2,19 @@ import "package:flutter/material.dart";
 
 import "dialogs.dart" show confirm;
 
+/// Whether the user agrees to throw away what they edited.
+Future<bool> confirmDiscard(
+  BuildContext context, {
+  String title = "Discard changes",
+  String message = "Throw away these edits?",
+}) => confirm(
+  context,
+  title: title,
+  message: message,
+  confirmLabel: "Discard",
+  destructive: true,
+);
+
 /// An editor page's way out that loses what was typed: every pop of the route
 /// under it — the back key, the bar's back arrow, [DiscardButton], a swipe —
 /// asks first where [edited] says there is something to lose, and leaves at
@@ -32,13 +45,7 @@ class DiscardGuard extends StatelessWidget {
       if (didPop) return;
       final leave =
           !edited() ||
-          await confirm(
-            context,
-            title: title,
-            message: message,
-            confirmLabel: "Discard",
-            destructive: true,
-          );
+          await confirmDiscard(context, title: title, message: message);
       if (leave && context.mounted) Navigator.of(context).pop();
     },
     child: child,

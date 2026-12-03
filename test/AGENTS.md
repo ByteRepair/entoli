@@ -240,6 +240,11 @@ under a parallel test run is a test that flakes — twice, before they moved.
 Reach for it when a filesystem is incidental to what is being checked, not to
 avoid the pumping below.
 
+`memoryConfig` is the same answer for the documents: a data directory on a
+`MemoryFileSystem`, handed to `TestApp.create(config: …)`, for a test whose
+subject is what a setting became. A save a listener starts is awaited by
+nobody, and on a temp directory it can land after teardown has deleted it.
+
 `sub_agent_log_test.dart` seeds a killed sub-agent the way a kill leaves one:
 `recordsOf` a message with something in it and no `turnEnd` after it. The
 message is named after the call, since that is the only id a sub-agent

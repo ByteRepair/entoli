@@ -2097,12 +2097,13 @@ void main() {
         participant: "athena",
         userMessage(text, at: sentAt),
         history: history,
-        settings: const TurnSettings(
+        settings: TurnSettings(
           model: "fake-model",
           provider: "fake",
-          classifierProvider: "judge",
-          classifierModel: "judge-model",
           approveMode: ApproveMode.auto,
+          policy: () async => const StandingPermissions(
+            classifier: (providerId: "judge", modelId: "judge-model"),
+          ),
         ),
       );
 

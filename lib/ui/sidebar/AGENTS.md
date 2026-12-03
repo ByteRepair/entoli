@@ -75,13 +75,13 @@ and `off` is the honest answer for a chat that was just unpinned.
 
 ## The bottom block
 
-Profile, Marketplace and Settings are the tiles under the list: plain
-`ListTile`s that open their pages; see `lib/app/marketplace/AGENTS.md` for what
+Marketplace and Settings are the tiles under the list: plain `ListTile`s
+that open their pages, the profile being Settings' first category; see `lib/app/marketplace/AGENTS.md` for what
 Marketplace's opens onto. New chat is the round button beside the search field,
 above.
 
 Where the menu bar is always on screen — macOS, `menuBarAlwaysShown` — the
-app menu holds Profile, Marketplace and Settings and the tiles are not drawn,
+app menu holds Marketplace and Settings and the tiles are not drawn,
 so nothing is under the list. iPadOS keeps the tiles: its menu bar hides until
 asked for and is not there at all without a pointer. See "The app's commands"
 in `lib/ui/AGENTS.md`.

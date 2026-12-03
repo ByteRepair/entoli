@@ -70,8 +70,11 @@ As pages, the content is pushed over the panel and popped off it by the
 theme's own page transition — `pageTransitionsTheme.buildTransitions`, handed
 the route the frame is on and run for that route's durations — so it moves as
 any page pushed on this platform does, Cupertino's slide on the Apples and the
-fade forwards or zoom elsewhere. Where that slide is Cupertino's, the content
-is left by iOS's swipe from the leading edge too, the slide following the
+fade forwards or zoom elsewhere. Each page is under a `RepaintBoundary`
+of its own, as a route's page is, because a transition may paint from the
+canvas origin rather than its offset, as the zoom's snapshot does. Where that
+slide is Cupertino's, the content is left by iOS's swipe from the leading
+edge too, the slide following the
 finger and deciding at the end as a route's swipe does (past halfway, or a
 fling back). The route's own swipe cannot be it: the content's `PopScope`
 turns it off while the content is in front, and on it would pop settings
@@ -286,12 +289,14 @@ point at, so a rename moves nothing; the name is what the user calls it, unique
 among the providers, so a second account at one service is a second entry under
 a name of its own; the Provider ID is its models.dev key. An entry in
 `settings.json` with no `name` reads its id as all three.
-`data/model_catalog.dart` loads it at startup — the presets' default models
-built in (`lib/data/builtin_models.dart`, written by
-`tool/gen_builtin_models.dart` and committed, since it fetches), then the cached
-copy in `<dataDir>/models.json`, then a fetch when that is a day old — asked
-at launch, every half hour while the app runs, and when the first provider is
-added. So with no network and no cache the Defaults are still pickable. Run
+`ModelCatalogRefresher` (`data/model_catalog.dart`, started by `main`) loads it
+— the presets' default models built in (`lib/data/builtin_models.dart`,
+written by `tool/gen_builtin_models.dart` and committed, since it fetches),
+then the cached copy in `<dataDir>/models.json`, then a fetch when that is a
+day old — asked at launch, every half hour while the app runs, and when the
+first provider is added, and by the picker's refresh button whatever its
+age. So with no
+network and no cache the Defaults are still pickable. Run
 the generator when a preset's defaults change. A preset's Defaults are the
 preset's, not the entry's: an entry carries the ids it was added with, and
 the settings notifier's load puts the current preset's over them
@@ -305,6 +310,16 @@ starred — so one list serves every picker, and an image model starred there
 does not turn up among the chat models. A starred model whose provider has gone
 is simply not listed; the pair stays until it is unstarred, should the provider
 come back.
+
+A model setting is Off only where the user chose Off or no provider offers a
+model of its kind. One whose provider is removed, or whose provider no longer
+lists its model, moves to the device's own model where the role takes one
+(titles, command checks), else a provider's suggested model for the role, its
+own provider's first (`ModelRoleKeeper`, `app/settings/model_roles.dart`).
+"No longer lists" is read off models.dev's catalog alone, once fetched, and
+only for providers that list from it: an endpoint's own list can name just
+what is loaded, and a model added by hand is in the catalog's listing. Voice
+settings have no suggestion and are cleared with their provider.
 
 A model the catalog does not list is added through `ModelForm`, the core's form,
 onto the provider it is reached through (`LlmProviderConfig.customModels`, in
