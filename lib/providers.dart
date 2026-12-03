@@ -74,6 +74,7 @@ import "package:entoli_core/store/prompts/prompt_sources.dart" show promptTiers;
 import "package:entoli_core/agent/memory/store.dart" show Memories, MemoryStore;
 
 import "app/app_menus.dart";
+import "app/settings/model_roles.dart";
 import "../core/platform/platform.dart"
     show createFileWatches, createPromptSources, processEnv, setupComplete;
 import "data/builtin/llm/on_device_provider.dart" show OnDeviceProvider;
@@ -653,6 +654,9 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   AppSettings build() {
     _config = ref.watch(appConfigProvider);
     final loaded = AppSettings.load(_config);
+    void catalogChanged() => unawaited(_keepModelsListed());
+    ModelCatalog.notifier.addListener(catalogChanged);
+    ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
     // The device's own engines are the default where it has them — voice mode
     // works the moment the app is installed, with nothing to download. Each
     // side is defaulted on its own, so a phone with a synthesiser and no
@@ -684,7 +688,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     if (_shortAsks case final apple? when loaded.llmProviders.isEmpty) {
       for (final role in _shortAskRoles) {
         if (defaulted.doc.read(role.provider) == null) {
-          _assign(defaulted, role, apple);
+          assignRole(defaulted, role, apple);
         }
       }
     }
@@ -701,11 +705,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// What names chats and checks commands by default on this device, where
   /// it has a model for exactly that.
   ModelChoice? get _shortAsks => ref.read(appleFmProvider)?.shortAsks;
-
-  static void _assign(AppSettings s, ModelRoleKeys role, ModelChoice choice) =>
-      s.doc
-        ..set(role.provider, choice.providerId)
-        ..set(role.model, choice.modelId);
 
   /// Stars [model], or takes its star back.
   Future<void> toggleFavourite(ModelRef model) => _update((s) {
@@ -967,7 +966,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       if (isNew) {
         for (final role in _adoptedRoles) {
           if (s.doc.read(role.provider) == null) {
-            _assign(s, role, (providerId: provider.id, modelId: null));
+            assignRole(s, role, (providerId: provider.id, modelId: null));
           }
         }
       }
@@ -989,9 +988,9 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// stay on it: [providerId] takes new chats alone.
   void _answerWith(AppSettings s, String providerId, [String? modelId]) {
     final choice = (providerId: providerId, modelId: modelId);
-    _assign(s, _defaultRole, choice);
+    assignRole(s, _defaultRole, choice);
     for (final role in _shortAskRoles) {
-      _assign(s, role, _shortAsks ?? choice);
+      assignRole(s, role, _shortAsks ?? choice);
     }
   }
 
@@ -1022,28 +1021,45 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       await secrets.setProviderKey(provider.id, null);
       if (provider.api.isCli) await cliProgramOf(programs, provider).forget();
     }
-    // A role left naming a removed provider answers nothing, and would keep
-    // a provider added later from filling it: auto mode would ask for every
-    // command however many were added after.
     final gone = {for (final p in removed) p.id};
     await _update((s) {
       s.llmProviders = List.unmodifiable(providers);
       if (replacedBy.isNotEmpty) {
         s.providerAliases = {...s.providerAliases, ...replacedBy};
       }
-      for (final role in _modelRoles) {
-        final named = s.doc.read(role.provider);
-        if (replacedBy[named] case final standIn?) {
-          _assign(s, role, (
-            providerId: standIn,
-            modelId: s.doc.read(role.model),
-          ));
-        } else if (gone.contains(named)) {
-          _assign(s, role, (providerId: null, modelId: null));
+      for (final role in _modelRoles.slots) {
+        final choice = role.of(s);
+        if (replacedBy[choice.providerId] case final standIn?) {
+          role.assign(s, (providerId: standIn, modelId: choice.modelId));
         }
       }
+      _modelRoles.keep(s, gone: gone, shortAsks: _shortAsks);
     });
     ref.invalidate(availableModelsProvider);
+  }
+
+  /// Moves a setting off a model its provider no longer lists, as the
+  /// catalog changes.
+  Future<void> _keepModelsListed() async {
+    final listed = _listed(state);
+    bool keep(AppSettings s) =>
+        _modelRoles.keep(s, listed: listed, shortAsks: _shortAsks);
+    if (listed.isNotEmpty && keep(state.copy())) await _update(keep);
+  }
+
+  /// The whole of what each provider offers, for those that list from
+  /// models.dev: an endpoint's own list may name only what is loaded. None
+  /// before the catalog is fetched, the built-in one holding only the
+  /// presets' defaults.
+  static Map<String, Set<String>> _listed(AppSettings s) {
+    final catalog = ModelCatalog.current;
+    if (catalog.fetched == null) return const {};
+    return {
+      for (final config in s.llmProviders)
+        if (providerOf(config) case final provider
+            when provider.modelsUrl == null && catalog.entryOf(config) != null)
+          config.id: {for (final m in provider.models(catalog)) m.id},
+    };
   }
 
   /// Written by the tour's Done, and cleared by unticking the licence.
@@ -1073,9 +1089,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   }
 }
 
-/// A setting that names a model: the provider it is on, and its id there.
-typedef ModelRoleKeys = ({Setting<String> provider, Setting<String> model});
-
 const ModelRoleKeys _defaultRole = (
   provider: SettingKeys.defaultProviderId,
   model: SettingKeys.defaultModelId,
@@ -1097,19 +1110,29 @@ const List<ModelRoleKeys> _adoptedRoles = [
   (provider: SettingKeys.memoryProviderId, model: SettingKeys.memoryModelId),
 ];
 
-/// Every setting that names a model, cleared when its provider is removed.
-const List<ModelRoleKeys> _modelRoles = [
-  ..._adoptedRoles,
-  (provider: SettingKeys.imageProviderId, model: SettingKeys.imageModelId),
-  (
+/// Every setting that names a model, with what a provider suggests for it.
+final _modelRoles = ModelRoleKeeper([
+  for (final role in _adoptedRoles)
+    ModelSlot(
+      role,
+      suggested: role == _defaultRole
+          ? LlmProviderConfig.chatDefaultOf
+          : LlmProviderConfig.lightDefaultOf,
+      shortAsk: _shortAskRoles.contains(role),
+    ),
+  ModelSlot((
+    provider: SettingKeys.imageProviderId,
+    model: SettingKeys.imageModelId,
+  ), suggested: (config) => providerOf(config).imageModel),
+  const ModelSlot((
     provider: SettingKeys.voiceRecognitionProviderId,
     model: SettingKeys.voiceRecognitionModelId,
-  ),
-  (
+  )),
+  const ModelSlot((
     provider: SettingKeys.voiceSpeechProviderId,
     model: SettingKeys.voiceSpeechModelId,
-  ),
-];
+  )),
+]);
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
