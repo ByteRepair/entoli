@@ -32,18 +32,26 @@ class DiscardGuard extends StatelessWidget {
       if (didPop) return;
       final leave =
           !edited() ||
-          await confirm(
-            context,
-            title: title,
-            message: message,
-            confirmLabel: "Discard",
-            destructive: true,
-          );
+          await confirmDiscard(context, title: title, message: message);
       if (leave && context.mounted) Navigator.of(context).pop();
     },
     child: child,
   );
 }
+
+/// Whether the user lets edits go: the question [DiscardGuard] asks, for a
+/// view that is left without a pop.
+Future<bool> confirmDiscard(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) => confirm(
+  context,
+  title: title,
+  message: message,
+  confirmLabel: "Discard",
+  destructive: true,
+);
 
 /// The app bar's leading for a page under [DiscardGuard] whose way out is
 /// discarding rather than going back: a close, through the guard.

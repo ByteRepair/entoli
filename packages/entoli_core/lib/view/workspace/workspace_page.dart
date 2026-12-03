@@ -8,6 +8,7 @@ import "../../transcript/handoff.dart";
 import "../../transcript/storage.dart";
 import "../widgets/busy.dart";
 import "../widgets/dialogs.dart";
+import "../widgets/discard_guard.dart";
 import "../widgets/empty_pane.dart";
 import "../widgets/nav_drawer.dart" show navBreakpoint;
 import "../widgets/page_bar.dart";
@@ -99,13 +100,10 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   /// Whether the open file may be left: nothing unsaved, or the user says so.
   Future<bool> _mayLeaveFile() async =>
       !_edited.value ||
-      await confirm(
+      await confirmDiscard(
         context,
-        title: "Discard your changes?",
-        message:
-            "${p.basename(_tree.opened!)} has edits that have not been saved.",
-        confirmLabel: "Discard",
-        destructive: true,
+        title: TextFileView.discardTitle,
+        message: TextFileView.discardMessage(p.basename(_tree.opened!)),
       );
 
   void _show(String? path) {
@@ -199,55 +197,58 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
       _guard(() => _handoff.reveal(dir));
 
   @override
-  Widget build(BuildContext context) {
-    // The frame's own breakpoint: narrow, the open file is a page in front
-    // of the tree, and back returns to the tree through the frame.
-    final narrow = MediaQuery.sizeOf(context).width < navBreakpoint;
-    return ListenableBuilder(
-      listenable: Listenable.merge([_tree, _edited]),
-      builder: (context, _) {
-        final opened = _tree.opened;
-        final fileInFront = narrow && opened != null;
-        return PopScope(
-          canPop: !_tree.selecting && !_edited.value && !fileInFront,
-          onPopInvokedWithResult: (didPop, _) async {
-            if (didPop || fileInFront) return;
-            if (_tree.selecting) return _tree.clearSelection();
-            if (await _mayLeaveFile() && context.mounted) {
-              Navigator.of(context).pop();
-            }
-          },
-          child: SidePanelFrame(
-            narrow: SidePanelNarrow.page,
-            contentShown: opened != null,
-            onHideContent: _closeFile,
-            panel: WorkspaceTreePanel(
-              tree: _tree,
-              title: widget.title,
-              actions: this,
-              busy: _busy,
-              whenEmpty: widget.whenEmpty,
-            ),
-            child: opened == null
-                ? const EmptyPane(
-                    icon: Icons.description_outlined,
-                    title: "No file open",
-                    detail: "Pick a file in the sidebar to open it here.",
-                  )
-                : TextFileView(
-                    key: ValueKey(opened),
-                    path: opened,
-                    name: p.basename(opened),
-                    readOnly: widget.readOnly,
-                    edited: _edited,
-                    onNotText: _notText,
-                    leading: narrow ? PageLeading.back : PageLeading.none,
-                    onBack: narrow ? _closeFile : null,
-                    spreadMenu: !narrow,
-                  ),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => LayoutBuilder(
+    // Measured as the frame measures: narrow, the open file is a page in
+    // front of the tree, and back returns to the tree through the frame.
+    builder: (context, box) => _layout(box.maxWidth < navBreakpoint),
+  );
+
+  Widget _layout(bool narrow) => ListenableBuilder(
+    listenable: Listenable.merge([_tree, _edited]),
+    // Its own builder listens to the tree; this one need not rebuild it.
+    child: WorkspaceTreePanel(
+      tree: _tree,
+      title: widget.title,
+      actions: this,
+      busy: _busy,
+      whenEmpty: widget.whenEmpty,
+    ),
+    builder: (context, panel) {
+      final opened = _tree.opened;
+      final fileInFront = narrow && opened != null;
+      return PopScope(
+        canPop: !_tree.selecting && !_edited.value && !fileInFront,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop || fileInFront) return;
+          if (_tree.selecting) return _tree.clearSelection();
+          if (await _mayLeaveFile() && context.mounted) {
+            Navigator.of(context).pop();
+          }
+        },
+        child: SidePanelFrame(
+          narrow: SidePanelNarrow.page,
+          contentShown: opened != null,
+          onHideContent: _closeFile,
+          panel: panel!,
+          child: opened == null
+              ? const EmptyPane(
+                  icon: Icons.description_outlined,
+                  title: "No file open",
+                  detail: "Pick a file in the sidebar to open it here.",
+                )
+              : TextFileView(
+                  key: ValueKey(opened),
+                  path: opened,
+                  name: p.basename(opened),
+                  readOnly: widget.readOnly,
+                  edited: _edited,
+                  onNotText: _notText,
+                  leading: narrow ? PageLeading.back : PageLeading.none,
+                  onBack: narrow ? _closeFile : null,
+                  spreadMenu: !narrow,
+                ),
+        ),
+      );
+    },
+  );
 }

@@ -1,3 +1,4 @@
+import "package:collection/collection.dart";
 import "package:flutter/foundation.dart";
 import "package:path/path.dart" as p;
 
@@ -20,6 +21,9 @@ class WorkspaceNode {
 
   /// Why the last read failed, until one succeeds.
   Object? error;
+
+  /// Reads begun, so one that lands after a later one is dropped.
+  int _reads = 0;
 
   String get path => entry.path;
   String get name => entry.name;
@@ -59,18 +63,27 @@ class WorkspaceTree extends ChangeNotifier {
   }
 
   /// Opens a closed folder and closes an open one. The first time, it opens
-  /// once read, so it unfolds whole rather than over a spinner.
+  /// once read, so it unfolds whole rather than over a spinner; a second tap
+  /// before the read lands opens it all the same.
   Future<void> toggle(WorkspaceNode folder) async {
-    if (!folder.expanded && folder.children == null) await read(folder);
+    if (!folder.expanded && folder.children == null) {
+      // Opened as the read lands, so the one rebuild shows both.
+      await read(folder, then: () => folder.expanded = true);
+      return;
+    }
     folder.expanded = !folder.expanded;
     _changed();
   }
 
   /// Reads [folder] again, keeping what its children had: an entry still
-  /// there stays open, with what it held.
-  Future<void> read(WorkspaceNode folder) async {
+  /// there stays open, with what it held. [then] runs with what was read, in
+  /// the same rebuild. A read overtaken by a later one of the same folder
+  /// lands nothing, since it lists what was there before.
+  Future<void> read(WorkspaceNode folder, {VoidCallback? then}) async {
+    final ticket = ++folder._reads;
     try {
       final entries = await _workspace.list(folder.path);
+      if (ticket != folder._reads) return;
       final kept = {for (final c in folder.children ?? const []) c.path: c};
       folder
         ..children = [
@@ -80,8 +93,10 @@ class WorkspaceTree extends ChangeNotifier {
         ]
         ..error = null;
     } catch (e) {
+      if (ticket != folder._reads) return;
       folder.error = e;
     }
+    then?.call();
     _changed();
   }
 
@@ -120,15 +135,18 @@ class WorkspaceTree extends ChangeNotifier {
   var _selecting = false;
 
   /// Paths rather than nodes: a re-read makes new entries.
-  Set<String> get selected => Set.unmodifiable(_selected);
+  Set<String> get selected => UnmodifiableSetView(_selected);
   final _selected = <String>{};
 
+  bool isSelected(WorkspaceNode node) => _selected.contains(node.path);
+
   /// The folder the selection is in, once something is picked.
-  String? _selectionFolder;
+  String? get _selectionFolder =>
+      _selected.isEmpty ? null : p.dirname(_selected.first);
 
   void startSelecting([WorkspaceNode? first]) {
     _selecting = true;
-    if (first != null) _pick(first);
+    if (first != null) _selected.add(first.path);
     _changed();
   }
 
@@ -139,20 +157,13 @@ class WorkspaceTree extends ChangeNotifier {
 
   void toggleSelected(WorkspaceNode node) {
     if (!canSelect(node)) return;
-    if (!_selected.remove(node.path)) _pick(node);
-    if (_selected.isEmpty) _selectionFolder = null;
+    if (!_selected.remove(node.path)) _selected.add(node.path);
     _changed();
-  }
-
-  void _pick(WorkspaceNode node) {
-    _selected.add(node.path);
-    _selectionFolder = p.dirname(node.path);
   }
 
   void clearSelection() {
     _selecting = false;
     _selected.clear();
-    _selectionFolder = null;
     _changed();
   }
 

@@ -60,8 +60,8 @@ class _TextFilePageState extends State<TextFilePage> {
   @override
   Widget build(BuildContext context) => DiscardGuard(
     edited: () => _edited.value,
-    title: "Discard your changes?",
-    message: "${widget.name} has edits that have not been saved.",
+    title: TextFileView.discardTitle,
+    message: TextFileView.discardMessage(widget.name),
     child: TextFileView(
       path: widget.path,
       name: widget.name,
@@ -116,6 +116,11 @@ class TextFileView extends ConsumerStatefulWidget {
   /// Every entry of the More menu as a button of its own in the bar: where
   /// the view has the width, beside a docked sidebar.
   final bool spreadMenu;
+
+  /// What leaving a file with unsaved edits asks, wherever it is left from.
+  static const discardTitle = "Discard your changes?";
+  static String discardMessage(String name) =>
+      "$name has edits that have not been saved.";
 
   @override
   ConsumerState<TextFileView> createState() => _TextFileViewState();

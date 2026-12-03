@@ -24,7 +24,8 @@ The pieces each own one thing. `WorkspaceTree` (`workspace_tree.dart`, a
 `WorkspaceNode`, read the first time it is opened and never ahead; which
 folders are open; the open file; and the selection. A folder opens once its
 read has landed, so it unfolds whole and no spinner shows: a local read is
-quicker than one would be worth. A re-read after a delete
+quicker than one would be worth. A read a later one of the same folder
+overtook lands nothing, since it lists what was there before. A re-read after a delete
 or a new folder keeps every entry still there as it was, open with what it
 held. `WorkspaceTreePanel` (`workspace_tree_view.dart`) draws it as nested
 `WorkspaceBranch`es, each an entry and, for a folder, what it holds, under a
@@ -40,7 +41,10 @@ still reads; the footer says how many are picked and holds Delete, and Share
 where there is a share sheet; the header's toggle cancels. A selection is one
 folder's, since the share sheet is handed a flat staging directory where two
 files of one name would collide, so only the first pick's siblings take a
-checkbox. New folder and Select are offered once the root has been read. A
+checkbox; a folder that cannot join still opens on a tap, and any folder's
+chevron opens it, so files further in can be reached. New folder and Select
+are offered once the root has been read; a re-read of the root that fails
+keeps the listing it had, the failure above it. A
 folder's own row menu also makes a new folder in it.
 
 `readOnly` is the explorer for files that are someone else's: a chat shared

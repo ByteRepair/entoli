@@ -98,6 +98,33 @@ void main() {
     expect(find.text("main.dart"), findsNothing);
   });
 
+  testWidgets("a second tap before the first read lands still opens the "
+      "folder", (tester) async {
+    start();
+    seed(files: ["src/main.dart"], folders: ["src"]);
+    await open(tester);
+
+    await tester.tap(find.text("src"));
+    await tester.tap(find.text("src"));
+    await settleIo(tester);
+    expect(find.text("main.dart"), findsOneWidget);
+  });
+
+  testWidgets("while selecting, a folder's chevron still opens it", (
+    tester,
+  ) async {
+    start();
+    seed(files: ["a.txt", "src/b.txt"], folders: ["src"]);
+    await open(tester);
+
+    await tester.longPress(find.text("a.txt"));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await settleIo(tester);
+    expect(find.text("b.txt"), findsOneWidget);
+    expect(find.text("1 selected"), findsOneWidget);
+  });
+
   testWidgets("a text file opens in the main view, anything else is handed "
       "off", (tester) async {
     final handoff = FakeFileHandoff();

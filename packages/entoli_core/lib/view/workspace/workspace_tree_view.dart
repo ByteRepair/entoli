@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "../../model/formatting.dart";
 import "../widgets/busy.dart";
 import "../widgets/empty_pane.dart";
+import "../widgets/page_bar.dart";
 import "../widgets/paper_slip.dart";
 import "workspace_tree.dart";
 
@@ -81,7 +82,9 @@ class WorkspaceTreePanel extends StatelessWidget {
 
   Widget _body(BuildContext context) {
     final root = tree.root;
-    if (root.error case final error?) {
+    final children = root.children;
+    // A re-read that fails keeps the listing it had, the failure above it.
+    if ((root.error, children) case (final error?, null)) {
       return EmptyPane(
         icon: Icons.error_outline,
         title: "That folder could not be read",
@@ -93,7 +96,6 @@ class WorkspaceTreePanel extends StatelessWidget {
       );
     }
     // A local read is quicker than a spinner would be worth.
-    final children = root.children;
     if (children == null) return const SizedBox.shrink();
     if (children.isEmpty) {
       return EmptyPane(
@@ -108,13 +110,8 @@ class WorkspaceTreePanel extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       children: [
-        for (final node in children)
-          WorkspaceBranch(
-            key: ValueKey(node.path),
-            node: node,
-            tree: tree,
-            actions: actions,
-          ),
+        if (root.error != null) _FolderFailed(folder: root, tree: tree),
+        ..._entries(children, tree, actions),
       ],
     );
   }
@@ -209,11 +206,7 @@ class _RootFooter extends StatelessWidget {
           ),
         const Spacer(),
         if (fileManager != null)
-          IconButton(
-            icon: const Icon(Icons.open_in_new, size: 18),
-            tooltip: "Show in $fileManager",
-            onPressed: () => actions.showInFileManager(root),
-          ),
+          _RevealButton(dir: root, fileManager: fileManager, actions: actions),
       ],
     );
   }
@@ -255,18 +248,40 @@ class _SelectionFooter extends StatelessWidget {
   }
 }
 
-/// An entry and, for a folder, what it holds, which unfolds beneath it as
-/// it opens and folds away as it closes. Its own animation, so a folder
-/// opening deep in the tree moves only what is below it.
+/// [nodes] as the tree draws them: a file as its row, a folder as a branch.
+List<Widget> _entries(
+  List<WorkspaceNode> nodes,
+  WorkspaceTree tree,
+  WorkspaceActions actions,
+) => [
+  for (final node in nodes)
+    node.isDirectory
+        ? WorkspaceBranch(
+            key: ValueKey(node.path),
+            folder: node,
+            tree: tree,
+            actions: actions,
+          )
+        : WorkspaceEntryTile(
+            key: ValueKey(node.path),
+            node: node,
+            tree: tree,
+            actions: actions,
+          ),
+];
+
+/// A folder's row and what it holds, which unfolds beneath it as it opens
+/// and folds away as it closes. Its own animation, so a folder opening deep
+/// in the tree moves only what is below it.
 class WorkspaceBranch extends StatefulWidget {
   const WorkspaceBranch({
     super.key,
-    required this.node,
+    required this.folder,
     required this.tree,
     required this.actions,
   });
 
-  final WorkspaceNode node;
+  final WorkspaceNode folder;
   final WorkspaceTree tree;
   final WorkspaceActions actions;
 
@@ -281,7 +296,7 @@ class _WorkspaceBranchState extends State<WorkspaceBranch>
   late final _unfold = AnimationController(
     vsync: this,
     duration: WorkspaceBranch.duration,
-    value: widget.node.expanded ? 1 : 0,
+    value: widget.folder.expanded ? 1 : 0,
   )..addStatusListener((_) => setState(() {}));
 
   late final _height = CurvedAnimation(
@@ -295,7 +310,7 @@ class _WorkspaceBranchState extends State<WorkspaceBranch>
   @override
   void didUpdateWidget(WorkspaceBranch old) {
     super.didUpdateWidget(old);
-    if (widget.node.expanded) {
+    if (widget.folder.expanded) {
       _unfold.forward();
     } else {
       _unfold.reverse();
@@ -311,23 +326,21 @@ class _WorkspaceBranchState extends State<WorkspaceBranch>
 
   @override
   Widget build(BuildContext context) {
-    final node = widget.node;
-    final tile = WorkspaceEntryTile(
-      node: node,
-      tree: widget.tree,
-      actions: widget.actions,
-    );
-    if (!node.isDirectory) return tile;
+    final folder = widget.folder;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        tile,
+        WorkspaceEntryTile(
+          node: folder,
+          tree: widget.tree,
+          actions: widget.actions,
+        ),
         // Folded away, what it holds is not built at all.
         if (!_unfold.isDismissed)
           SizeTransition(
             sizeFactor: _height,
             axisAlignment: -1,
-            child: _contents(node),
+            child: _contents(folder),
           ),
       ],
     );
@@ -339,15 +352,11 @@ class _WorkspaceBranchState extends State<WorkspaceBranch>
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final node in folder.children ?? const <WorkspaceNode>[])
-          WorkspaceBranch(
-            key: ValueKey(node.path),
-            node: node,
-            tree: widget.tree,
-            actions: widget.actions,
-          ),
-      ],
+      children: _entries(
+        folder.children ?? const [],
+        widget.tree,
+        widget.actions,
+      ),
     );
   }
 }
@@ -371,11 +380,15 @@ class WorkspaceEntryTile extends StatelessWidget {
   /// How far a level steps in.
   static const indent = 16.0;
 
+  /// While selecting, a row that can join is picked, and a folder that
+  /// cannot still opens, so its files can be reached.
   void _tap() {
-    if (tree.selecting) return tree.toggleSelected(node);
+    if (tree.selecting && tree.canSelect(node)) {
+      return tree.toggleSelected(node);
+    }
     if (node.isDirectory) {
       tree.toggle(node);
-    } else {
+    } else if (!tree.selecting) {
       actions.openFile(node);
     }
   }
@@ -401,11 +414,20 @@ class WorkspaceEntryTile extends StatelessWidget {
           children: [
             SizedBox.square(
               dimension: 20,
+              // The chevron opens and closes even while the row's tap picks.
               child: node.isDirectory
-                  ? AnimatedRotation(
-                      turns: node.expanded ? 0.25 : 0,
-                      duration: WorkspaceBranch.duration,
-                      child: Icon(Icons.chevron_right, size: 20, color: faint),
+                  ? GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => tree.toggle(node),
+                      child: AnimatedRotation(
+                        turns: node.expanded ? 0.25 : 0,
+                        duration: WorkspaceBranch.duration,
+                        child: Icon(
+                          Icons.chevron_right,
+                          size: 20,
+                          color: faint,
+                        ),
+                      ),
                     )
                   : null,
             ),
@@ -446,7 +468,7 @@ class WorkspaceEntryTile extends StatelessWidget {
       return [
         if (tree.canSelect(node))
           Checkbox(
-            value: tree.selected.contains(node.path),
+            value: tree.isSelected(node),
             onChanged: (_) => tree.toggleSelected(node),
           )
         else
@@ -456,12 +478,10 @@ class WorkspaceEntryTile extends StatelessWidget {
     return [
       if (node.isDirectory)
         if (actions.fileManager case final fileManager?)
-          IconButton(
-            icon: const Icon(Icons.open_in_new),
-            iconSize: 18,
-            visualDensity: VisualDensity.compact,
-            tooltip: "Show in $fileManager",
-            onPressed: () => actions.showInFileManager(node.path),
+          _RevealButton(
+            dir: node.path,
+            fileManager: fileManager,
+            actions: actions,
           ),
       _EntryMenu(node: node, actions: actions),
     ];
@@ -478,24 +498,50 @@ class _EntryMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = <(String, VoidCallback)>[
+    final items = [
       if (node.isDirectory && actions.canChange)
-        ("New folder…", () => actions.newFolder(node.path)),
-      if (actions.canShare) ("Share…", () => actions.share([node.path])),
+        PageMenuItem(
+          label: "New folder…",
+          onSelected: () => actions.newFolder(node.path),
+        ),
+      if (actions.canShare)
+        PageMenuItem(
+          label: "Share…",
+          onSelected: () => actions.share([node.path]),
+        ),
       if (actions.canChange)
-        ("Delete", () => actions.delete([node.path], folder: node.isDirectory)),
+        PageMenuItem(
+          label: "Delete",
+          onSelected: () =>
+              actions.delete([node.path], folder: node.isDirectory),
+        ),
     ];
     if (items.isEmpty) return const SizedBox(width: 8);
-    return PopupMenuButton<VoidCallback>(
-      tooltip: "More",
-      iconSize: 18,
-      onSelected: (run) => run(),
-      itemBuilder: (_) => [
-        for (final (label, run) in items)
-          PopupMenuItem(value: run, child: Text(label)),
-      ],
-    );
+    return PageMenuButton(label: "More", items: items, iconSize: 18);
   }
+}
+
+/// A folder to the desktop's file manager: the root's, in the footer, and
+/// each folder's on its row.
+class _RevealButton extends StatelessWidget {
+  const _RevealButton({
+    required this.dir,
+    required this.fileManager,
+    required this.actions,
+  });
+
+  final String dir;
+  final String fileManager;
+  final WorkspaceActions actions;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    icon: const Icon(Icons.open_in_new),
+    iconSize: 18,
+    visualDensity: VisualDensity.compact,
+    tooltip: "Show in $fileManager",
+    onPressed: () => actions.showInFileManager(dir),
+  );
 }
 
 /// What an open folder whose read failed says in place of its children,

@@ -199,8 +199,29 @@ class PageMenuAction extends PageAction {
   final List<PageMenuItem> items;
 
   @override
-  Widget _button(BuildContext context) => PopupMenuButton<VoidCallback>(
+  Widget _button(BuildContext context) =>
+      PageMenuButton(icon: icon, label: label, items: items);
+}
+
+/// A button opening [items], named by [label]: a bar's menu, and a row's.
+class PageMenuButton extends StatelessWidget {
+  const PageMenuButton({
+    super.key,
+    this.icon,
+    required this.label,
+    required this.items,
+    this.iconSize,
+  });
+
+  final IconData? icon;
+  final String label;
+  final List<PageMenuItem> items;
+  final double? iconSize;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
     icon: icon == null ? null : Icon(icon),
+    iconSize: iconSize,
     tooltip: label,
     onSelected: (run) => run(),
     itemBuilder: (context) => [
