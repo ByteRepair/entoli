@@ -34,13 +34,21 @@ sealed class AppLink {
   ///   `entoli://share?def=…` is the same zip, for the viewer's Open in
   ///   Entoli on a desktop.
   /// - `file:///….entoli_chat` — an exported chat, opened from a file
-  ///   manager; `entoli://open?path=…` is the same, Windows' form, whose
-  ///   `app_links` takes no drive path for a link.
+  ///   manager. `entoli://open?path=…` is the same where `app_links` takes
+  ///   no file URL (macOS) or no drive path (Windows; see [uriOf]), and
+  ///   `content://…` is Android's, which only its `VIEW` filter hands here.
   static AppLink? parse(Uri uri) {
-    if (uri.scheme == "file") {
-      return uri.path.endsWith(".$chatFileExtension")
-          ? ChatFileLink(uri.toFilePath())
-          : null;
+    switch (uri.scheme) {
+      case "content":
+        return ChatFileLink.content(uri);
+      case "file":
+        if (!uri.path.endsWith(".$chatFileExtension")) return null;
+        try {
+          return ChatFileLink.path(uri.toFilePath());
+        } on UnsupportedError {
+          // A host in it, `file://server/…`, names no path here.
+          return null;
+        }
     }
     if (uri.scheme == "https" && uri.host == shareHost) {
       return uri.fragment.isEmpty
@@ -53,8 +61,10 @@ sealed class AppLink {
       case ("new", []):
         return NewChatLink(uri.queryParameters["prompt"] ?? "");
       case ("open", []):
-        final path = _openedPath(uri);
-        return path.endsWith(".$chatFileExtension") ? ChatFileLink(path) : null;
+        final path = uri.queryParameters["path"] ?? "";
+        return path.endsWith(".$chatFileExtension")
+            ? ChatFileLink.path(path)
+            : null;
       case ("share", []):
         final def = uri.queryParameters["def"];
         return def == null ? null : SharedChatLink(shareZipOf(def));
@@ -122,16 +132,20 @@ sealed class AppLink {
     ).toString();
   }
 
-  /// The path Windows put after `path=`, unencoded: `+` is a character in a
-  /// path, and a `#` in one began the fragment.
-  static String _openedPath(Uri uri) {
-    final query = uri.query;
-    final at = query.indexOf("path=");
-    if (at != 0) return "";
-    final path = Uri.decodeComponent(query.substring(5));
-    return uri.hasFragment
-        ? "$path#${Uri.decodeComponent(uri.fragment)}"
-        : path;
+  /// [raw], a link as the platform handed it, as a [Uri]; null where it is
+  /// not one. Windows' ProgId puts a chat file's path after
+  /// `entoli://open?path=` unencoded ([windows]), so a `%`, `+` or `#` in a
+  /// file name is a character of it, encoded here.
+  static Uri? uriOf(String raw, {required bool windows}) {
+    const open = "$appLinkScheme://open?path=";
+    if (windows && raw.startsWith(open)) {
+      return Uri(
+        scheme: appLinkScheme,
+        host: "open",
+        queryParameters: {"path": raw.substring(open.length)},
+      );
+    }
+    return Uri.tryParse(raw);
   }
 
   /// [def] as text: base64url JSON decoded, anything else as it came.
@@ -179,9 +193,11 @@ final class SharedChatLink extends AppLink {
   final Uint8List? zip;
 }
 
-/// An exported chat at [path] on this device: the same zip a
-/// [SharedChatLink] carries, read from the file.
+/// An exported chat on this device: the same zip a [SharedChatLink] carries,
+/// in a file at [path], or behind Android's [content] URI.
 final class ChatFileLink extends AppLink {
-  const ChatFileLink(this.path);
-  final String path;
+  const ChatFileLink.path(String this.path) : content = null;
+  const ChatFileLink.content(Uri this.content) : path = null;
+  final String? path;
+  final Uri? content;
 }

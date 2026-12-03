@@ -11,7 +11,6 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        FilesChannel.localizeOpened(this, intent)
         super.onCreate(savedInstanceState)
         AppEngine.noteActivityAttached()
         requestNotifications()
@@ -24,7 +23,6 @@ class MainActivity : FlutterActivity() {
     // up. onCreate above is the one that launched it; singleTop is what keeps
     // the two apart.
     override fun onNewIntent(intent: Intent) {
-        FilesChannel.localizeOpened(this, intent)
         super.onNewIntent(intent)
         receive(intent)
     }

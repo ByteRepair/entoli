@@ -49,6 +49,7 @@ object FilesChannel {
                     "open" -> result.wrap { open(appContext, call) }
                     "share" -> result.wrap { share(appContext, call) }
                     "takeShare" -> result.success(take(appContext))
+                    "copyOpened" -> copyOpened(appContext, call, result)
                     else -> result.notImplemented()
                 }
             }
@@ -81,26 +82,29 @@ object FilesChannel {
         }
     }
 
-    // An exported chat opened from another app arrives as a content URI, which
-    // Dart cannot read: copied into the cache and the intent pointed at the
-    // copy, so app_links hands Dart a file:// URL as every other platform does.
-    // Called before super.onCreate and super.onNewIntent, which is where
-    // app_links reads the intent, so on the main thread; a chat file is small.
-    fun localizeOpened(context: Context, intent: Intent?) {
-        val uri = intent?.data
-        if (intent?.action != Intent.ACTION_VIEW || uri?.scheme != "content") return
-        try {
-            val dir = File(context.cacheDir, "opened").apply {
-                deleteRecursively()
-                mkdirs()
+    // An exported chat another app opened Entoli with, copied out of its
+    // content URI for Dart, which cannot read one. Off the main thread, as a
+    // provider may download it first; a name of its own, as a second may open
+    // before Dart has read the first. Dart deletes the copy.
+    private fun copyOpened(context: Context, call: MethodCall, result: MethodChannel.Result) {
+        val uri = Uri.parse(call.argument<String>("uri")!!)
+        copier.execute {
+            try {
+                val dir = File(context.cacheDir, "opened").apply { mkdirs() }
+                val file = File(dir, "${System.nanoTime()}.entoli_chat")
+                val read = context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                }
+                main.post {
+                    if (read == null) {
+                        result.error("copyOpened", "Nothing could be read from it", null)
+                    } else {
+                        result.success(file.absolutePath)
+                    }
+                }
+            } catch (e: Exception) {
+                main.post { result.error("copyOpened", e.message, null) }
             }
-            val file = File(dir, "opened.entoli_chat")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                file.outputStream().use { output -> input.copyTo(output) }
-            } ?: return
-            intent.setDataAndType(Uri.fromFile(file), intent.type)
-        } catch (e: Exception) {
-            Log.w(TAG, "Opened file not read: $e")
         }
     }
 

@@ -39,5 +39,9 @@ class IosFileHandoff implements FileHandoff {
   Future<List<IncomingFile>> takeShare() async => const [];
 
   @override
+  Future<String> copyOpened(Uri content) =>
+      throw UnsupportedError("only Android opens a content URI");
+
+  @override
   Stream<void> get shareArrived => const Stream.empty();
 }

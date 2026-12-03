@@ -78,16 +78,29 @@ void main() {
     }
   });
 
-  test("an opened chat file is its path, from a file URL or Windows' link", () {
-    final file = _parse("file:///home/me/A%20chat.entoli_chat")!;
-    expect((file as ChatFileLink).path, "/home/me/A chat.entoli_chat");
-    final windows = Uri.parse(
-      r"entoli://open?path=C:\Users\me\a+b%c #1.entoli_chat",
-    );
+  test("an opened chat file is its path, however it was handed over", () {
+    String? pathOf(Uri? uri) => (AppLink.parse(uri!)! as ChatFileLink).path;
+
     expect(
-      (AppLink.parse(windows)! as ChatFileLink).path,
-      r"C:\Users\me\a+b%c #1.entoli_chat",
+      pathOf(Uri.parse("file:///home/me/A%20chat.entoli_chat")),
+      "/home/me/A chat.entoli_chat",
     );
+    const raw = r"C:\Users\me\a+b%20c #1.entoli_chat";
+    expect(
+      pathOf(AppLink.uriOf("entoli://open?path=$raw", windows: true)),
+      raw,
+    );
+    final mac = Uri(
+      scheme: "entoli",
+      host: "open",
+      queryParameters: {"path": "/Users/me/a+b%c.entoli_chat"},
+    );
+    expect(pathOf(mac), "/Users/me/a+b%c.entoli_chat");
+  });
+
+  test("an Android content URI is the file behind it", () {
+    final uri = Uri.parse("content://downloads/document/12");
+    expect((AppLink.parse(uri)! as ChatFileLink).content, uri);
   });
 
   test("anything else is not a link", () {
@@ -102,6 +115,7 @@ void main() {
       "file:///home/me/notes.txt",
       "entoli://open?path=C:\\notes.txt",
       "entoli://open",
+      "file://server/share/a.entoli_chat",
     ]) {
       expect(_parse(s), isNull, reason: s);
     }

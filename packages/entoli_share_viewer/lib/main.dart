@@ -64,14 +64,19 @@ class _ViewerAppState extends State<ViewerApp> {
   @override
   void initState() {
     super.initState();
-    if (widget.opened == null) _files.listen(_open);
+    // Always listened for, so a drop never navigates the tab away; a chat a
+    // link opened stays.
+    _files.listen((zip) {
+      if (widget.opened == null) _open(zip);
+    });
   }
 
+  /// [zip] in place of what is shown, or the home page saying why not.
   Future<void> _open(Uint8List zip) async {
     final opened = await OpenedChat.open(zip);
     if (!mounted) return;
     setState(() {
-      _opened = opened ?? _opened;
+      _opened = opened;
       _problem = opened == null
           ? "That file is incomplete or not a chat exported from Entoli."
           : null;

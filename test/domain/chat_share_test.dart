@@ -148,6 +148,8 @@ void main() {
       expect(chatFileName("Fix: a/b?"), "Fix a b.entoli_chat");
       expect(chatFileName("  "), "chat.entoli_chat");
       expect(chatFileName("x" * 200), "${"x" * 80}.entoli_chat");
+      expect(chatFileName("${"x" * 79}😀😀"), "${"x" * 79}😀.entoli_chat");
+      expect(chatFileName("CON"), "CON chat.entoli_chat");
     });
   });
 

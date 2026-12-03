@@ -55,6 +55,10 @@ class WebFileHandoff implements FileHandoff {
   Future<List<IncomingFile>> takeShare() async => const [];
 
   @override
+  Future<String> copyOpened(Uri content) =>
+      throw UnsupportedError("only Android opens a content URI");
+
+  @override
   Stream<void> get shareArrived => const Stream.empty();
 }
 
@@ -144,6 +148,13 @@ class WebChatFiles implements ChatFiles {
     web.window.addEventListener("drop", drop.toJS);
   }
 
-  static Future<Uint8List> _read(web.File file) async =>
-      (await file.arrayBuffer().toDart).toDart.asUint8List();
+  /// [file]'s bytes, or none where the browser could not read it: empty,
+  /// which is no chat, so the page says so.
+  static Future<Uint8List> _read(web.File file) async {
+    try {
+      return (await file.arrayBuffer().toDart).toDart.asUint8List();
+    } catch (_) {
+      return Uint8List(0);
+    }
+  }
 }

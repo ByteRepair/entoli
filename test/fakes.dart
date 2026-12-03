@@ -716,6 +716,10 @@ class FakeFileHandoff implements FileHandoff {
   Future<void> export(List<String> paths) async => exported.add(paths);
 
   @override
+  Future<String> copyOpened(Uri content) =>
+      throw UnsupportedError("no content URIs in a test");
+
+  @override
   Future<List<IncomingFile>> takeShare() async {
     final files = pendingShare;
     pendingShare = const [];

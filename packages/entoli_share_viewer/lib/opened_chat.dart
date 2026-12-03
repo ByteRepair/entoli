@@ -32,16 +32,20 @@ class OpenedChat {
   static Future<OpenedChat?> open(Uint8List zip, {String? payload}) async {
     if (!zipEnds(zip)) return null;
     final fs = MemoryFileSystem(style: FileSystemStyle.posix);
-    final unpacked = await unpackShare(zip, fs.directory(dataDir));
-    if (unpacked == null) return null;
-    final (:config, :chatId) = unpacked;
-    final store = FileChatStore(config);
+    final AppConfig config;
+    final FileChatStore store;
     final Chat chat;
     try {
-      chat = await store.load(chatId);
+      final unpacked = await unpackShare(zip, fs.directory(dataDir));
+      if (unpacked == null) return null;
+      config = unpacked.config;
+      store = FileChatStore(config);
+      chat = await store.load(unpacked.chatId);
     } catch (_) {
+      // A zip whose end is whole and whose members are not: the page says so.
       return null;
     }
+    final chatId = chat.state.id;
     // A chat shared without its workspace has none to unpack; an empty one
     // is what the explorer says that of.
     fs.directory(config.workspaceDir(chatId)).createSync(recursive: true);

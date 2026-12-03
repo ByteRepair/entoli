@@ -206,4 +206,22 @@ final class AppDelegate: FlutterAppDelegate {
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }
+
+  /// An exported chat opened from Finder. `app_links` passes on no file URL,
+  /// so it reaches Dart as `entoli://open?path=`, which `AppLink.parse` reads.
+  override func application(_ application: NSApplication, open urls: [URL]) {
+    super.application(application, open: urls.map(Self.link(for:)))
+  }
+
+  private static func link(for url: URL) -> URL {
+    guard url.isFileURL, url.pathExtension == "entoli_chat" else { return url }
+    var link = URLComponents()
+    link.scheme = "entoli"
+    link.host = "open"
+    link.queryItems = [URLQueryItem(name: "path", value: url.path)]
+    // Left as it is, a `+` in the path reads as a space in a query.
+    link.percentEncodedQuery = link.percentEncodedQuery?
+      .replacingOccurrences(of: "+", with: "%2B")
+    return link.url ?? url
+  }
 }

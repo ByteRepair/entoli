@@ -97,13 +97,18 @@ else reads one:
   (`chatFileTypes`): the `CFBundleDocumentTypes` and exported UTI in both
   Apple `Info.plist`s, a `MimeType=` in the Linux desktop entry with the
   AppImage's `usr/share/mime/packages/io.byterepair.entoli.xml`, two `VIEW`
-  filters on Android, and the `Entoli.Chat` ProgId in the MSI. Each hands
-  `app_links` a `file://` URL but two: Android's is a `content://` URI Dart
-  cannot read, which `FilesChannel.localizeOpened` copies into the cache and
-  points the intent at before `super.onCreate` hands it on; Windows' is a
-  drive path, which `app_links` refuses as a link, so the ProgId's command
-  wraps it as `entoli://open?path=%1`. Android's octet-stream filter matches
-  by name, so a provider whose URI carries none is not offered Entoli.
+  filters on Android, and the `Entoli.Chat` ProgId in the MSI. Linux and iOS
+  hand `app_links` a `file://` URL, which it passes on; the rest need help.
+  macOS's `app_links` passes on no file URL, so the `AppDelegate` turns one
+  into `entoli://open?path=`.
+  Windows' is a drive path, which `app_links` refuses as a link, so the
+  ProgId's command wraps it as `entoli://open?path=%1`, raw, which
+  `incomingLinks` reads as a string and `AppLink.uriOf` encodes. Android's
+  is a `content://` URI Dart cannot read: `FileHandoff.copyOpened` copies it
+  into the cache off the main thread, a provider being free to download it
+  first, and the copy is deleted once read, as is the one iOS puts in the
+  app's Inbox. Android's octet-stream filter matches by name, so a provider
+  whose URI carries none is not offered Entoli.
 
 The desktops are single-instance for it: Linux's runner lets GLib emit
 `command-line` (`G_APPLICATION_HANDLES_COMMAND_LINE`), here or in the running

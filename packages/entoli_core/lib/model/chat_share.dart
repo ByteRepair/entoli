@@ -21,15 +21,22 @@ const chatFileTypes = FileTypes(
 );
 
 /// What a chat called [title] is saved as: the title, less what a
-/// filesystem refuses in a name.
+/// filesystem refuses in a name, Windows' device names among it.
 String chatFileName(String title) {
   var name = title
       .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), " ")
       .replaceAll(RegExp(r"\s+"), " ")
       .trim();
-  if (name.length > 80) name = name.substring(0, 80).trim();
-  return "${name.isEmpty ? "chat" : name}.$chatFileExtension";
+  // By code point, so an emoji is never cut in half.
+  name = String.fromCharCodes(name.runes.take(80)).trim();
+  if (name.isEmpty || _deviceName.hasMatch(name)) name = "$name chat".trim();
+  return "$name.$chatFileExtension";
 }
+
+final _deviceName = RegExp(
+  r"^(con|prn|aux|nul|com\d|lpt\d)$",
+  caseSensitive: false,
+);
 
 /// What a share can carry besides the conversation, in the order the share
 /// dialog lists them.

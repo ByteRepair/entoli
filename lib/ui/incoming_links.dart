@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:typed_data";
 
+import "package:flutter/foundation.dart" show defaultTargetPlatform;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
@@ -84,11 +85,11 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
         }
         navigator.popUntil((r) => r.isFirst);
         await _importChat(zip, from: "link");
-      case ChatFileLink(:final path):
+      case ChatFileLink():
         navigator.popUntil((r) => r.isFirst);
         final Uint8List bytes;
         try {
-          bytes = await ref.read(fileSystemProvider).file(path).readAsBytes();
+          bytes = await _read(link);
         } catch (e) {
           logFailure("links", "an opened chat file could not be read", e);
           if (mounted) say(context, "Could not open this file: $e");
@@ -110,6 +111,29 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
         }
         unawaited(openMarketplaceEntry(context, kind: kind, entry: entry));
     }
+  }
+
+  /// The bytes of [link]'s file. A copy only Entoli has is deleted once
+  /// read: Android's of a content URI, and the one iOS puts in the app's
+  /// Inbox for a file opened with it.
+  Future<Uint8List> _read(ChatFileLink link) async {
+    final fs = ref.read(fileSystemProvider);
+    final path =
+        link.path ??
+        await ref.read(fileHandoffProvider).copyOpened(link.content!);
+    final file = fs.file(path);
+    final bytes = await file.readAsBytes();
+    final inbox =
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        path.contains("/Documents/Inbox/");
+    if (link.content != null || inbox) {
+      try {
+        await file.delete();
+      } catch (e) {
+        logFailure("links", "an opened chat file's copy stayed", e);
+      }
+    }
+    return bytes;
   }
 
   /// [zip] as a new chat, opened; [from] says what carried it.

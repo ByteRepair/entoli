@@ -86,6 +86,11 @@ abstract interface class FileHandoff {
   /// empties it, so one share is offered a workspace exactly once.
   Future<List<IncomingFile>> takeShare();
 
+  /// A copy of the file behind the `content://` URI an app opened Entoli
+  /// with, at the path answered, for the caller to delete. Android's alone:
+  /// everywhere else an opened file arrives as a path.
+  Future<String> copyOpened(Uri content);
+
   /// A share arrived while the app was already up. The one read at startup
   /// covers the other case, where the share is what launched the app and Dart
   /// was not listening yet.
