@@ -295,6 +295,16 @@ does not turn up among the chat models. A starred model whose provider has gone
 is simply not listed; the pair stays until it is unstarred, should the provider
 come back.
 
+A model setting is Off only where the user chose Off or no provider offers a
+model of its kind. One whose provider is removed, or whose provider no longer
+lists its model, moves to the device's own model where the role takes one
+(titles, command checks), else a provider's suggested model for the role, its
+own provider's first (`ModelRoleKeeper`, `app/settings/model_roles.dart`).
+"No longer lists" is read off models.dev's catalog alone, once fetched, and
+only for providers that list from it: an endpoint's own list can name just
+what is loaded, and a model added by hand is in the catalog's listing. Voice
+settings have no suggestion and are cleared with their provider.
+
 A model the catalog does not list is added through `ModelForm`, the core's form,
 onto the provider it is reached through (`LlmProviderConfig.customModels`, in
 the same shape), where it comes before the catalog's own entry of the same id.
