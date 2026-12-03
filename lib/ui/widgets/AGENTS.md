@@ -273,12 +273,14 @@ point at, so a rename moves nothing; the name is what the user calls it, unique
 among the providers, so a second account at one service is a second entry under
 a name of its own; the Provider ID is its models.dev key. An entry in
 `settings.json` with no `name` reads its id as all three.
-`data/model_catalog.dart` loads it at startup — the presets' default models
-built in (`lib/data/builtin_models.dart`, written by
-`tool/gen_builtin_models.dart` and committed, since it fetches), then the cached
-copy in `<dataDir>/models.json`, then a fetch when that is a day old — asked
-at launch, every half hour while the app runs, and when the first provider is
-added. So with no network and no cache the Defaults are still pickable. Run
+`ModelCatalogRefresher` (`data/model_catalog.dart`, started by `main`) loads it
+— the presets' default models built in (`lib/data/builtin_models.dart`,
+written by `tool/gen_builtin_models.dart` and committed, since it fetches),
+then the cached copy in `<dataDir>/models.json`, then a fetch when that is a
+day old — asked at launch, every half hour while the app runs, and when the
+first provider is added, and by the picker's refresh button whatever its
+age. So with no
+network and no cache the Defaults are still pickable. Run
 the generator when a preset's defaults change. A preset's Defaults are the
 preset's, not the entry's: an entry carries the ids it was added with, and
 the settings notifier's load puts the current preset's over them

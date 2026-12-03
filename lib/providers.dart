@@ -83,6 +83,8 @@ import "data/local/apple_fm.dart" show AppleFm;
 import "data/local/local_engine.dart";
 import "data/local/file_trigger_store.dart";
 import "data/bot_avatar_library.dart";
+import "data/model_catalog.dart" show ModelCatalogRefresher;
+import "data/tls.dart" show tlsClient;
 import "data/prompts/agent_pictures.dart";
 import "data/local/local_prefill.dart";
 import "data/local/byte_repair_store.dart";
@@ -1668,6 +1670,24 @@ final chatDeletionRefreshProvider = Provider<void>((ref) {
 final projectListProvider = FutureProvider(
   (ref) => ref.watch(chatRepositoryProvider).listProjects(),
 );
+
+/// What keeps models.dev's catalog fresh, started once by `main`. The first
+/// provider added fetches a stale one.
+final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {
+  final refresher = ModelCatalogRefresher(
+    ref.read(appConfigProvider),
+    hasProviders: () => ref.read(appSettingsProvider).llmProviders.isNotEmpty,
+    client: tlsClient,
+  );
+  ref.listen(appSettingsProvider.select((s) => s.llmProviders.isNotEmpty), (
+    was,
+    now,
+  ) {
+    if (now && was == false) unawaited(refresher.refreshIfStale());
+  });
+  ref.onDispose(refresher.dispose);
+  return refresher;
+});
 
 /// Asked again when models.dev's catalog arrives, since a provider with no
 /// models endpoint lists from it, and when an on-device model is downloaded or
