@@ -2,20 +2,15 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show plural;
 import "package:entoli_core/model/app_theme.dart";
-import "package:entoli_core/model/corner_radius.dart";
 import "package:entoli_core/model/omada_ordering.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
-import "package:entoli_core/model/theme_colour.dart";
-import "package:entoli_core/view/theme.dart" show ThemeColourValue;
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/selection.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
-import "../widgets/choice.dart";
-import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "scoped.dart";
 
@@ -51,287 +46,34 @@ class GeneralSettings extends StatelessWidget {
   );
 }
 
-class _AppearanceSection extends ConsumerWidget {
+class _AppearanceSection extends StatelessWidget {
   const _AppearanceSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scope = scopeOf(ref, _app);
-    final notifier = ref.read(appSettingsProvider.notifier);
-    final primary = scope.resolve(SettingKeys.primaryColour)!;
-    final secondary = scope.resolve(SettingKeys.secondaryColour)!;
-    final corner = scope.resolve(SettingKeys.cornerRadius)!;
-    void set(Future<void> Function() write) => guarded(context, write);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeader("Appearance", description: "How the app looks."),
-        ScopedChoice(
-          setting: SettingKeys.appTheme,
-          at: _app,
-          title: "Theme",
-          segmented: true,
-          options: {for (final theme in AppTheme.values) theme: theme.label},
-        ),
-        if (ref.watch(systemAccentProvider) != null)
-          const ScopedSwitch(
-            setting: SettingKeys.systemPalette,
-            at: _app,
-            title: "Material 3 Expressive",
-            subtitle:
-                "Build the palette from the colour the system is themed to, "
-                "so the app follows the wallpaper the way the rest of the "
-                "phone does.",
-          ),
-        // One accent is the seed of the whole palette, secondary included,
-        // so while the system is picking there is nothing here to pick.
-        if (ref.watch(paletteAccentProvider) == null) ...[
-          _ChoiceRow(
-            label: "Theme colours",
-            children: [
-              for (final theme in ColourTheme.values)
-                _ColourChoice(
-                  label: theme.label,
-                  colour: theme.primary,
-                  second: theme.secondary,
-                  selected:
-                      theme.primary == primary && theme.secondary == secondary,
-                  onTap: () => set(() => notifier.setColourTheme(theme)),
-                ),
-            ],
-          ),
-          _CustomColours(
-            primary: primary,
-            secondary: secondary,
-            onPrimary: (colour) =>
-                set(() => scope.write(SettingKeys.primaryColour, colour)),
-            onSecondary: (colour) =>
-                set(() => scope.write(SettingKeys.secondaryColour, colour)),
-          ),
-        ],
-        _ChoiceRow(
-          label: "Corners",
-          children: [
-            for (final option in CornerRadius.values)
-              _CornerChoice(
-                corner: option,
-                selected: option == corner,
-                onTap: () =>
-                    set(() => scope.write(SettingKeys.cornerRadius, option)),
-              ),
-          ],
-        ),
-        // Discovery rather than decoration: the chips are the one place a
-        // `/skill` or `@agent` is named before its trigger is typed.
-        const ScopedSwitch(
-          setting: SettingKeys.showCommandChips,
-          at: _app,
-          title: "Show command chips in start page",
-          subtitle:
-              "Names the commands and agents a new chat can start with, "
-              "under its question. Off, typing / or @ in the composer is "
-              "what shows them.",
-        ),
-      ],
-    );
-  }
-}
-
-/// A labelled row of choices, wrapping where the window is too narrow for all
-/// of them.
-class _ChoiceRow extends StatelessWidget {
-  const _ChoiceRow({required this.label, required this.children});
-
-  final String label;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => LabelledField(
-    label: label,
-    child: Wrap(spacing: 12, runSpacing: 12, children: children),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SectionHeader("Appearance", description: "How the app looks."),
+      ScopedChoice(
+        setting: SettingKeys.appTheme,
+        at: _app,
+        title: "Theme",
+        segmented: true,
+        options: {for (final theme in AppTheme.values) theme: theme.label},
+      ),
+      // Discovery rather than decoration: the chips are the one place a
+      // `/skill` or `@agent` is named before its trigger is typed.
+      const ScopedSwitch(
+        setting: SettingKeys.showCommandChips,
+        at: _app,
+        title: "Show command chips in start page",
+        subtitle:
+            "Names the commands and agents a new chat can start with, "
+            "under its question. Off, typing / or @ in the composer is "
+            "what shows them.",
+      ),
+    ],
   );
-}
-
-enum _Slot { primary, secondary }
-
-/// The two seeds picked one at a time from one set of swatches: a switch says
-/// which is being picked, and wears each one's current colour, so a theme's
-/// pair is visible here even though no swatch below is it.
-class _CustomColours extends StatefulWidget {
-  const _CustomColours({
-    required this.primary,
-    required this.secondary,
-    required this.onPrimary,
-    required this.onSecondary,
-  });
-
-  final ThemeColour primary;
-  final ThemeColour secondary;
-  final ValueChanged<ThemeColour> onPrimary;
-  final ValueChanged<ThemeColour> onSecondary;
-
-  @override
-  State<_CustomColours> createState() => _CustomColoursState();
-}
-
-class _CustomColoursState extends State<_CustomColours> {
-  var _slot = _Slot.primary;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final groupStyle = theme.textTheme.labelSmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final selected = _slot == _Slot.primary ? widget.primary : widget.secondary;
-    final onPick = _slot == _Slot.primary
-        ? widget.onPrimary
-        : widget.onSecondary;
-    Widget dot(ThemeColour colour) => Container(
-      width: 14,
-      height: 14,
-      decoration: BoxDecoration(
-        color: colour.colour,
-        shape: BoxShape.circle,
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-    );
-    Widget group(String name, ThemeColourGroup group) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(name, style: groupStyle),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final colour in ThemeColour.inGroup(group))
-              _ColourChoice(
-                label: colour.label,
-                colour: colour,
-                selected: colour == selected,
-                onTap: () => onPick(colour),
-              ),
-          ],
-        ),
-      ],
-    );
-    return LabelledField(
-      label: "Custom colours",
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SegmentedButton<_Slot>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(
-                value: _Slot.primary,
-                icon: dot(widget.primary),
-                label: const Text("Primary"),
-              ),
-              ButtonSegment(
-                value: _Slot.secondary,
-                icon: dot(widget.secondary),
-                label: const Text("Secondary"),
-              ),
-            ],
-            selected: {_slot},
-            onSelectionChanged: (picked) =>
-                setState(() => _slot = picked.first),
-          ),
-          const SizedBox(height: 16),
-          group("Bold colours", ThemeColourGroup.bold),
-          const SizedBox(height: 16),
-          group("Pastel colours", ThemeColourGroup.pastel),
-        ],
-      ),
-    );
-  }
-}
-
-/// The seeds as the colours themselves: a swatch says what it does and a name
-/// in a dropdown would not. A [second] colour splits it diagonally, a theme
-/// being its two seeds.
-class _ColourChoice extends StatelessWidget {
-  const _ColourChoice({
-    required this.label,
-    required this.colour,
-    this.second,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final ThemeColour colour;
-  final ThemeColour? second;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = colour.colour;
-    final b = (second ?? colour).colour;
-    return Choice(
-      tooltip: label,
-      label: label,
-      selected: selected,
-      onTap: onTap,
-      fill: a,
-      gradient: a == b
-          ? null
-          : LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [a, a, b, b],
-              stops: const [0, 0.5, 0.5, 1],
-            ),
-      width: 40,
-      height: 40,
-      // On the swatch rather than the surface, so it is read against the
-      // colour it marks; across a split, against the two mixed.
-      child: selected
-          ? Icon(
-              Icons.check,
-              size: 18,
-              color:
-                  ThemeData.estimateBrightnessForColor(
-                        Color.lerp(a, b, 0.5)!,
-                      ) ==
-                      Brightness.dark
-                  ? Colors.white
-                  : Colors.black,
-            )
-          : null,
-    );
-  }
-}
-
-/// A corner drawn at its own radius, which is the whole of what the choice is.
-class _CornerChoice extends StatelessWidget {
-  const _CornerChoice({
-    required this.corner,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final CornerRadius corner;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final pixels = "${corner.radius.round()}";
-    return Choice(
-      tooltip: pixels,
-      label: pixels,
-      selected: selected,
-      onTap: onTap,
-      corners: BorderRadius.circular(corner.radius),
-      fill: selected ? Theme.of(context).colorScheme.secondaryContainer : null,
-      width: 44,
-      height: 44,
-    );
-  }
 }
 
 /// What a new project starts as, how deep its agent rounds may go, and the

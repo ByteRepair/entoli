@@ -15,6 +15,7 @@ import "../../../transcript/transcript.dart"
 import "../../widgets/action_icon.dart";
 import "../../widgets/agent_picture.dart" show AgentPictureImage;
 import "../../widgets/attachment_chip.dart";
+import "../../edition.dart";
 import "../../theme.dart" show onFillTheme;
 import "../../widgets/dialogs.dart";
 import "../activity/activity.dart" show ActivityNodeView;
@@ -536,10 +537,10 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     return LayoutBuilder(
       builder: (context, constraints) => Container(
         constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.8),
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Corners.bubble),
         ),
         child: content,
       ),
@@ -591,7 +592,7 @@ class _Spinner extends StatelessWidget {
 /// The colour a tint fills with here: none for a reply, which is the page.
 Color? _fillOf(ThemeData theme, BubbleTint tint) => switch (tint) {
   BubbleTint.none => null,
-  BubbleTint.prompt => theme.colorScheme.primaryContainer,
+  BubbleTint.prompt => theme.colorScheme.surfaceContainerHigh,
   BubbleTint.command => theme.colorScheme.surfaceContainerHighest,
   BubbleTint.notice ||
   BubbleTint.tool ||

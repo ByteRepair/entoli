@@ -1,9 +1,8 @@
 import "package:flutter/material.dart";
 
-/// One of a row of things to pick: a swatch, a corner, an app icon, a Bot
-/// Avatar's colour. A [corners] of null is a circle. The ring the selected one
-/// wears is here rather than at each row, which is what keeps them the same
-/// ring.
+/// One of a row of round things to pick: a Bot Avatar's colour. The ring the
+/// selected one wears is here rather than at each row, which is what keeps
+/// them the same ring.
 class Choice extends StatelessWidget {
   const Choice({
     super.key,
@@ -11,13 +10,9 @@ class Choice extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.label,
-    this.corners,
     this.fill,
     this.gradient,
-    this.width,
-    this.height,
-    this.padding,
-    this.child,
+    this.size = 30,
   });
 
   final String tooltip;
@@ -26,15 +21,11 @@ class Choice extends StatelessWidget {
 
   /// What a reader is told, where the choice draws no text of its own.
   final String? label;
-  final BorderRadius? corners;
   final Color? fill;
 
   /// Painted over [fill] where given.
   final Gradient? gradient;
-  final double? width;
-  final double? height;
-  final EdgeInsets? padding;
-  final Widget? child;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -47,23 +38,19 @@ class Choice extends StatelessWidget {
         message: tooltip,
         child: InkWell(
           onTap: onTap,
-          borderRadius: corners,
-          customBorder: corners == null ? const CircleBorder() : null,
+          customBorder: const CircleBorder(),
           child: Container(
-            width: width,
-            height: height,
-            padding: padding,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
               color: fill,
               gradient: gradient,
-              shape: corners == null ? BoxShape.circle : BoxShape.rectangle,
-              borderRadius: corners,
+              shape: BoxShape.circle,
               border: Border.all(
                 color: selected ? scheme.primary : scheme.outlineVariant,
                 width: selected ? 2 : 1,
               ),
             ),
-            child: child,
           ),
         ),
       ),

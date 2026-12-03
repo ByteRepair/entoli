@@ -98,138 +98,102 @@ link to a running window (`SendAppLinkToInstance`) and exits.
 
 ## The theme
 
-One palette, seeded by default from the iOS / macOS theme (Apple's systemBlue
-as both seeds, on grey surfaces; see below) and built in each brightness by `entoliTheme`. `MaterialApp` gets both as `theme` and
-`darkTheme` whichever is in use, so a system that turns dark at sunset turns the
-app with it without anything being told. `AppTheme` — `system`, `light`, `dark`
-— says which, and is app-level with no per-chat override: a palette is the
-app's, not a conversation's.
+**The app has one look, Morning Edition, and these are its rules.** It was
+picked from eight candidates drawn side by side on a design canvas: the
+newspaper of the artifact stylesheet, made sleek rather than printed. A change
+to anything the user sees follows these rules. A change that needs to break
+one changes the rule here first.
 
-**The faces are the artifact stylesheet's.** Source Serif 4 on every tier of
-the text theme, and Playfair Display on the display and headline tiers plus
-`titleLarge` and `titleMedium` — the same two faces the stylesheet names, and
-the reason the artifacts are the best-looking thing in the app. The cut sits
-below `titleMedium`: at 14pt a serif reads as prose, and putting the buttons
-and timestamps of a UI in a display face is a poster rather than a screen.
-Both are bundled in `view/fonts.dart` beside Roboto Mono, as static instances of
-the Google Fonts variable fonts — the engine reads no `opsz` axis, and a
-variable `wght` makes every weight request synthetise or clamp. They reach the
-theme through `entoliTheme`'s `fontFamily: bodyFamily` plus a partial
-`textTheme:` of the display tiers: `ThemeData` applies the `fontFamily` to the
-default theme it builds and merges the passed tiers over it. The family has to
-sit on the theme's side of that merge — `Theme.of` re-merges the englishLike
-geometry *under* whatever the theme carries, so a family on the geometry side
-(`englishLike`) would lose to the default's own `Roboto`.
+1. **Desk and paper, two depths and no third.** What navigates — the sidebar,
+   settings' categories, a drawer, the bar over a docked panel — lies on the
+   desk, `Edition.desk`. What is read or worked in lies on paper,
+   `colorScheme.surface`. In a wide window the page is a sheet raised off the
+   desk: a 10 px margin, `Corners.sheet` and `Edition.shadow`, drawn once by
+   `SidePanelFrame` (see `lib/ui/widgets/AGENTS.md`). In a narrow one the page
+   is the paper, edge to edge. What floats over the paper — the composer, a
+   picked row on the desk — is `Paper` (`view/widgets/paper.dart`), lifted by
+   the same shadow. Nothing else casts one, and there is no Material
+   elevation tint: `surfaceTint` is transparent and no surface is tinted
+   with the accent.
+2. **One accent, for what acts.** Oxblood in light, rose in dark, as
+   `primary`: Send, a filled button, a link, the caret, a selected control.
+   It is never decoration. Things set apart *within* the paper — the user's
+   bubble, code, a field's fill — take the warm `surfaceContainer*` washes.
+   Separators are `outlineVariant` hairlines. `secondary` (sepia) and
+   `tertiary` (slate teal) are there for Material's components, the shell
+   composer and system notices, never as a second brand colour.
+3. **Three faces, by what the text is for.** Playfair Display for titles
+   (`display*`, `headline*`, `titleLarge`, `titleMedium`). Source Serif 4 for
+   what is read: the body tiers, list rows, the conversation. Inter for what
+   is pressed or glanced at: `titleSmall`, the `label*` tiers, `bodySmall`. A
+   widget picks the tier for the job and the theme gives the face. The only
+   family a widget names itself is `monoFamily`, for verbatim text.
+4. **The larger the thing, the rounder.** `Corners` is the scale: row 10,
+   control 12, card 14, composer 16, bubble 18, sheet 20. Chips and activity
+   pills are stadiums. A new radius comes from `Corners`, not a literal. Some
+   older widgets still carry tuned literals; move them onto the scale when you
+   touch them.
+5. **A line before a box, a box before a shadow.** Separate with space or a
+   hairline first, a wash or a border next. A shadow only ever means paper
+   lifted off what is under it.
+6. **Newspaper, not pen and paper.** The newspaper is in the faces and the
+   colours; the sleekness is in the surfaces. No textures, no ornamental
+   rules, no small caps or double rules: those belong to the artifacts' page,
+   not the app's chrome.
+7. **The app and its artifacts are one look.** `model/artifact_style.dart`
+   sets the same faces and the same cream, ink and red, so a change to one
+   weighs the other.
+
+**Every colour is a role.** `MorningEdition` (`view/edition.dart`) spells out
+the `ColorScheme` role by role for each brightness, not seeded: `fromSeed`
+tints every surface, and no seed lands on cream paper. What a scheme has no
+role for — the desk, the paper and the shadow — is `Edition`, a
+`ThemeExtension` that a widget reads with `Edition.of`. A new colour goes into
+one of the two, never into a widget as a literal. The two voice colours are
+the one exception, and "The screen" says why.
+
+**`entoliTheme` is the whole of the theming.** It takes a `Brightness` and
+nothing else, since light and dark differ by nothing else, and it sets every
+component theme the rules reach: the bars, the drawer, fields, cards,
+dialogs, menus, sheets, list tiles, chips, snack bars and buttons. A widget
+that sets its own colour or shape where the theme already answers is
+drifting from the look.
+
+The faces reach it through `fontFamily: bodyFamily` plus a partial `textTheme:`
+of the tiers that leave the body face: `ThemeData` applies the `fontFamily` to
+the default theme it builds and merges the passed tiers over it. The family
+has to sit on the theme's side of that merge. `Theme.of` re-merges the
+englishLike geometry *under* whatever the theme carries, so a family on the
+geometry side (`englishLike`) would lose to the default's own `Roboto`. All
+four families are bundled in `view/fonts.dart` as static instances of the
+Google Fonts variable fonts. The engine reads no `opsz` axis, and a variable
+`wght` makes every weight request synthesise or clamp.
+
+`inputDecorationTheme` is there because every field and every dropdown in the
+app is outlined. Spelled at each of them instead, it was the same literal
+twenty-odd times. A field that wants its own border still passes one and
+wins: the composer, which is borderless inside its card; the shell
+composer's teal outline; and the search box's hairline.
 
 ## What the settings page can change about it
 
-Three things, all app-level like the theme itself: a primary colour, a secondary
-one and a corner radius. The colours are a `ThemeColour`, eight of Tailwind's
-600 tones — which is what `entoliIndigo` already was, so the row looks like one
-set rather than one colour per family from wherever it happened to sit. Both
-default to `apple`, the iOS / macOS theme. `indigo` was the default before the
-themes; `settings.json` always writes both fields, so an install that saved
-its settings keeps it. Each of the two has one spelling, `entoliIndigoArgb`
-and `appleBlueArgb` beside the enum: a const `Color` cannot be built from an
-enum's field, so the layer with no `Color` in it holds the number.
-
-Those eight are the *pastel* row, and they keep their unprefixed enum names
-because `settings.json` stores them. Above them is a *bold* row (Material's 500
-tones, `bold*`). Both rows are drawn once, under a Primary | Secondary switch
-that says which field a tap writes and wears each one's current colour; two
-copies of every row was a wall of swatches. Above all of it sits one row of
-`ColourTheme`s — well-known schemes such as Adwaita or Dracula, each a pair of
-`ThemeColour`s from the `theme` group that one tap writes into both fields.
-A theme with one accent is that accent twice and draws as a solid swatch; a
-pair draws split diagonally. Nothing new is stored: a theme is selected while
-the two fields hold its pair.
-
-What separates the rows is the scheme variant, not only the hex. The pastels
-are strong colours that `fromSeed`'s default `tonalSpot` softens, and that
-softening is what makes them pastel; bold and theme seeds go through
-`fidelity`, which keeps the seed's chroma so the app looks like the swatch.
-That is also why there is no pastel brown or slate: `tonalSpot` lands
-them next to amber and a blue. The variant travels with the seed (`Seed` in
-`view/theme.dart`), since a bold primary can sit beside a pastel secondary.
-
-`fidelity` also tints every surface with the seed, which the operating systems'
-own themes do not: iOS/macOS, Windows, Adwaita, Breeze and Ubuntu paint their
-windows grey. Their primaries carry `greySurfaces`, and `_scheme` takes the
-neutral roles from a `monochrome` scheme for them. The editor themes and
-Material You keep the tint, since their own backgrounds are tinted.
-
-Text on a filled surface takes the scheme's paired foreground, not the page's.
-With `fidelity` a container *is* the seed, so `onSurface` on a bold yellow in
-dark mode is light grey on yellow. `onFill` looks the fill up among the
-scheme's roles and returns its `on*` partner, which Material builds to contrast
-with it; `onFillTheme` hands that to a subtree's text and to `primary`, so
-links and the caret follow. The message bubble wraps what was said in it. Code
-names `onSurface` on a surface of its own, so it is left alone.
-
-The primary is the seed. The secondary is grafted from a *second* scheme seeded
-with it: `fromSeed`'s `secondary:` names one role, which would leave
-`secondaryContainer` a tone of the primary seed beside a colour that is not.
-The same colour twice is the ungrafted scheme, so the default is byte-identical
-to what one seed gives.
-
-`CornerRadius` is named after Material's shape scale, which is where its eight
-numbers come from, and it reaches the shapes `entoliTheme` sets and no others:
-fields, cards, dialogs, menus, sheets and buttons. The `BorderRadius.circular` literals
-scattered through the widgets are deliberately not it — a bubble, a code block
-inside that bubble and a search box were each tuned against the ones around
-them, and collapsing them onto one number would flatten a hierarchy rather than
-follow a setting.
-
-**Material 3 Expressive** replaces both colours with the one the system is
-themed to. `ThemeChannel.kt` answers with `system_accent1_500`, the tone Android
-derives its own palette from, and Dart seeds a scheme with it rather than
-reading the system's whole palette out — Material generates the other roles from
-one colour, which is what Android did to arrive at that one in the first place.
-Below Android 12, and on every other platform, `systemAccent()` is null, and
-that null is the whole of what takes the switch off the settings page: nothing
-else has to ask which version of which platform this is. It is read once at
-startup, so a wallpaper changed under the app reaches it at the next launch. The
-two colours are left where they were while it is on, so turning it off returns
-to what was picked.
-
-Three providers, and the split is what each answers: `systemAccentProvider` is
-what the platform has, `paletteAccentProvider` is what the palette is using —
-the first, but only where the switch is on — and `appLookProvider` resolves the
-settings against it into the seeds and the radius `entoliTheme` takes. `main`
-watches the last of them and the theme mode beside it, so the rule that an
-accent replaces both colours is written once and the settings page draws its
-colour rows from the same answer.
-
-Android's splash has followed the system since `minSdk` went to 26 and the
-pre-Lollipop `launch_background.xml` could go. Until this landed the app did not
-agree with it: a dark phone showed a dark splash and then a white app.
-
-The exceptions are the two voice colours beside `entoliIndigo`, and why they
-are not seeded is in "The screen".
+Light, Dark or Auto (`AppTheme`, stored as `system`, `light` and `dark`),
+app-level with no per-chat override: a palette is the app's, not a
+conversation's. `MaterialApp` gets both themes, so a system that turns dark at
+sunset turns the app with it. The palette, the corners and the faces are the
+design, not settings.
 
 `AppTheme` mirrors material's `ThemeMode` rather than holding one. Nothing in
-`domain/` imports material — `model/config.dart` does reach `foundation`, so this
-is about the framework's UI half rather than about Flutter at all — and the name
-in `settings.json` should not be pinned to a framework enum's, which would make
-the file unreadable if that enum were ever renamed. `view/theme.dart` is the one
-place that maps between them, and the label the settings page draws is on the
-enum, the arrangement `ApproveMode` already has.
-
-The one other thing in it is `inputDecorationTheme`, and it is there because
-every field and every dropdown in the app is outlined. Spelled at each of them
-instead it was the same literal twenty-odd times, and three of them were left
-wearing Material's underline — the catalog pickers under Terminal, On-device and
-Voice, which then looked nothing like the model pickers beside them. A field
-that wants its own border still passes one and wins: the sidebar's rounded
-search box and the composer dressed as a shell command are both that.
-
-`entoliTheme` is a function rather than two `ThemeData` literals in `main`:
-light and dark differ by a `Brightness` and nothing else, and a second literal
-is a second thing to keep in step.
+`domain/` imports material, and the name in `settings.json` should not be
+pinned to a framework enum's. `view/theme.dart` is the one place that maps
+between them, and the label the settings page draws is on the enum.
 
 `main` watches the one field rather than the settings object. Without the
-`select`, adding a provider or editing an environment variable would rebuild the
-whole app under the user.
+`select`, adding a provider or editing an environment variable would rebuild
+the whole app under the user.
+
+Android's splash has followed the system since `minSdk` went to 26 and the
+pre-Lollipop `launch_background.xml` could go.
 
 ## The keyboard and the caret
 

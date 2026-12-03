@@ -333,8 +333,6 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
               label: s.name,
               selected: colour == s.rgb,
               fill: Color(0xff000000 | s.rgb),
-              width: 30,
-              height: 30,
               onTap: () => setState(() => _colours[current.definition] = s.rgb),
             ),
           Choice(
@@ -355,8 +353,6 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
                       Colors.red,
                     ],
                   ),
-            width: 30,
-            height: 30,
             onTap: () => _pickCustom(current),
           ),
           IconButton(

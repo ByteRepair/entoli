@@ -4,7 +4,6 @@ import "config.dart";
 import "agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "app_theme.dart";
 import "assistant_view.dart";
-import "corner_radius.dart";
 import "llm_provider.dart";
 import "model_capability.dart" show ModelRef;
 import "model_options.dart";
@@ -14,7 +13,6 @@ import "profile.dart";
 import "settings/keys.dart";
 import "settings/setting.dart";
 import "temp_chat_ttl.dart";
-import "theme_colour.dart";
 import "tone.dart";
 export "model_options.dart";
 
@@ -51,10 +49,6 @@ class AppSettings {
     Tone? tone,
     bool? citations,
     AppTheme? appTheme,
-    ThemeColour? primaryColour,
-    ThemeColour? secondaryColour,
-    CornerRadius? cornerRadius,
-    bool? systemPalette,
     bool? showCommandChips,
     TempChatTtl? tempChatTtl,
     String? voiceRecognitionModelId,
@@ -125,10 +119,6 @@ class AppSettings {
       ..set(SettingKeys.tone, tone)
       ..set(SettingKeys.citations, citations)
       ..set(SettingKeys.appTheme, appTheme)
-      ..set(SettingKeys.primaryColour, primaryColour)
-      ..set(SettingKeys.secondaryColour, secondaryColour)
-      ..set(SettingKeys.cornerRadius, cornerRadius)
-      ..set(SettingKeys.systemPalette, systemPalette)
       ..set(SettingKeys.showCommandChips, showCommandChips)
       ..set(SettingKeys.tempChatTtl, tempChatTtl)
       ..set(SettingKeys.voiceRecognitionModelId, voiceRecognitionModelId)
@@ -293,21 +283,6 @@ class AppSettings {
 
   AppTheme get appTheme => doc.of(SettingKeys.appTheme);
   set appTheme(AppTheme value) => doc.set(SettingKeys.appTheme, value);
-
-  ThemeColour get primaryColour => doc.of(SettingKeys.primaryColour);
-  set primaryColour(ThemeColour value) =>
-      doc.set(SettingKeys.primaryColour, value);
-
-  ThemeColour get secondaryColour => doc.of(SettingKeys.secondaryColour);
-  set secondaryColour(ThemeColour value) =>
-      doc.set(SettingKeys.secondaryColour, value);
-
-  CornerRadius get cornerRadius => doc.of(SettingKeys.cornerRadius);
-  set cornerRadius(CornerRadius value) =>
-      doc.set(SettingKeys.cornerRadius, value);
-
-  bool get systemPalette => doc.of(SettingKeys.systemPalette);
-  set systemPalette(bool value) => doc.set(SettingKeys.systemPalette, value);
 
   bool get showCommandChips => doc.of(SettingKeys.showCommandChips);
   set showCommandChips(bool value) =>

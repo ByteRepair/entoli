@@ -105,7 +105,8 @@ named in a cross-reference is findable from this list.
   speak, Taking turns
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `lib/ui/share/AGENTS.md` — Sharing to Entoli
-- `lib/ui/AGENTS.md` — Opening a link, Links into Entoli, The theme, What the settings page can
+- `lib/ui/AGENTS.md` — Opening a link, Links into Entoli, The theme (Morning
+  Edition, the design rules every change follows), What the settings page can
   change about it, The keyboard and the caret, The app's commands, The menu
   bar, The composer and the page bars
 - `lib/ui/settings/AGENTS.md` — How Settings is built, Setting overrides,
@@ -295,8 +296,7 @@ a stray the embedded data does not name is deleted. It is beside `skills/`
 rather than in it, so deleting one's own skill does not reach the presets.
 `settings.json` holds the app-level model default, the
 title model, the classifier model, `approveMode`, `environment`,
-`appTheme`, what the palette is built from — `primaryColour`, `secondaryColour`,
- `cornerRadius` and `systemPalette` — and `llmProviders`, whose entries carry
+`appTheme` and `llmProviders`, whose entries carry
 no key: the provider API keys and the TURN password live in the secret store
 beside the sync identity (`AppSecrets`), which is what keeps them out of
 `settings.json` and out of a backup zip unless Settings > Data > Include
@@ -444,7 +444,9 @@ had been holding: settings under the names they had before (`opencodeEnv`,
 entries from 7.0.0 or older, and triggers in the reminder shape. A command
 rule's old `writes` key, reset rather than carried over, it drops. 8.9.0's
 marks every paired device's name the user's (`renamed`), since a record from
-before could not say, except a phone's bare "localhost". Taking an old
+before could not say, except a phone's bare "localhost". 8.10.0's drops the
+palette keys (`primaryColour`, `secondaryColour`, `cornerRadius`,
+`systemPalette`) from `settings.json`, the palette being fixed. Taking an old
 name out of a reader is safe against sync only because every build on the
 current `SyncIdentity.protocolVersion` already writes today's name: a peer sends
 `toJson`, never a file, so the day one does not, the protocol is bumped with the

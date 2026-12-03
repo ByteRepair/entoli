@@ -11,8 +11,8 @@ import io.flutter.plugin.common.MethodChannel
 // 26, so the setting is always available. `Platform.localHostname` answers
 // "localhost" on Android, which is what the default was before this.
 //
-// Registered against the application context for the reason ThemeChannel is:
-// the engine outlives the activity.
+// Registered against the application context: the engine outlives the
+// activity.
 object DeviceChannel {
     fun register(context: Context, messenger: BinaryMessenger) {
         val appContext = context.applicationContext

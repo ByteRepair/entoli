@@ -24,7 +24,11 @@ const displayFamily = "$_fonts/PlayfairDisplay";
 
 const bodyFamily = "$_fonts/SourceSerif4";
 
-/// All three families are under the SIL Open Font Licence, which asks for the
+/// The face of what is pressed rather than read: buttons, chips, labels and
+/// captions. A serif at 12pt on a button reads as a sentence.
+const uiFamily = "$_fonts/Inter";
+
+/// All four families are under the SIL Open Font Licence, which asks for the
 /// licence to travel with the font. This puts them in front of a reader rather
 /// than only in the repository — the licence page the About category opens
 /// reads the registry, so the text is in front of whoever looks.
@@ -37,6 +41,7 @@ void registerBundledFontLicences() {
       ("RobotoMono", "$_fonts/assets/fonts/OFL.txt"),
       ("PlayfairDisplay", "$_fonts/assets/fonts/PlayfairDisplay-OFL.txt"),
       ("SourceSerif4", "$_fonts/assets/fonts/SourceSerif4-OFL.txt"),
+      ("Inter", "$_fonts/assets/fonts/Inter-OFL.txt"),
     ]) {
       yield LicenseEntryWithLineBreaks([
         family,

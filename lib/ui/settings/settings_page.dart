@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../widgets/paper_slip.dart";
 import "../widgets/side_panel_frame.dart";
 import "category_host.dart";
 import "profile_card.dart";
@@ -191,8 +192,10 @@ class _Categories extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Material(
+    type: MaterialType.transparency,
     child: SafeArea(
       child: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         children: [
           ProfileCard(
             selected: selected == SettingsCategory.profile,
@@ -202,11 +205,14 @@ class _Categories extends ConsumerWidget {
             if (category != SettingsCategory.profile &&
                 category.offered(ref)) ...[
               if (category.dividerAbove) const Divider(),
-              ListTile(
-                selected: category == selected,
-                leading: Icon(category.icon),
-                title: Text(category.label),
-                onTap: () => onSelect(category),
+              PaperSlip(
+                raised: category == selected,
+                child: ListTile(
+                  selected: category == selected,
+                  leading: Icon(category.icon),
+                  title: Text(category.label),
+                  onTap: () => onSelect(category),
+                ),
               ),
             ],
         ],

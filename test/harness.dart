@@ -155,10 +155,6 @@ class TestApp {
   /// install destination. [byteRepairBrewPaths] is where the store looks for
   /// `brew` on a mac target: none by default, so no test reads the machine's
   /// own Homebrew.
-  /// [systemAccent] is the colour the system is themed to, which is the other
-  /// thing only an Android answers: null is every platform without one, and so
-  /// a settings page with no Material 3 Expressive switch on it.
-  ///
   /// [hub] is for the one page that reads a [SyncHub] directly — the Sync
   /// settings category, which draws this device's identity and the paired
   /// list off it. Build one with [testSyncHub], which is asynchronous because
@@ -194,7 +190,6 @@ class TestApp {
     DeviceMemory? deviceMemory,
     bool localEngineMissing = false,
     bool prefill = false,
-    int? systemAccent,
     List<RemoteChatEntry> remotes = const [],
     Map<String, ChatViewState> mirrors = const {},
     Map<ProjectRef, RemoteProject> remoteProjects = const {},
@@ -298,7 +293,6 @@ class TestApp {
           ),
           appUpdateHostProvider.overrideWithValue(updateHost),
           appMenusProvider.overrideWithValue(menus),
-          systemAccentProvider.overrideWithValue(systemAccent),
           fileHandoffProvider.overrideWithValue(files),
           assistantLaunchProvider.overrideWithValue(assist),
           appLinksProvider.overrideWithValue(links),

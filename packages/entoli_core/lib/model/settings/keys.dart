@@ -1,7 +1,6 @@
 import "../agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "../app_theme.dart";
 import "../assistant_view.dart";
-import "../corner_radius.dart";
 import "../llm_provider.dart";
 import "../local_llm.dart" show maxLocalModelsAllowed;
 import "../local_model.dart" show localProviderId;
@@ -11,7 +10,6 @@ import "../omada_ordering.dart";
 import "../permission.dart";
 import "../profile.dart";
 import "../temp_chat_ttl.dart";
-import "../theme_colour.dart";
 import "../tone.dart";
 import "../tristate.dart";
 import "setting.dart";
@@ -328,45 +326,12 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
-  /// Which palette the app draws. App-level only: a palette is the app's,
-  /// not a chat's.
+  /// Whether the app is light, dark, or follows the system. App-level only:
+  /// a palette is the app's, not a chat's.
   static const appTheme = DefaultedSetting<AppTheme>(
     "appTheme",
     EnumCodec(AppTheme.values),
     fallback: AppTheme.system,
-  );
-
-  /// The two colours the palette is built from: the primary is the seed, and
-  /// the secondary seeds the accent group beside it. Both indigo is the app's
-  /// own scheme, where the secondary is whatever Material derives from the one
-  /// seed. App-level, like the theme and the icon.
-  static const primaryColour = DefaultedSetting<ThemeColour>(
-    "primaryColour",
-    EnumCodec(ThemeColour.values),
-    fallback: ThemeColour.apple,
-  );
-
-  static const secondaryColour = DefaultedSetting<ThemeColour>(
-    "secondaryColour",
-    EnumCodec(ThemeColour.values),
-    fallback: ThemeColour.apple,
-  );
-
-  /// How round the corners the theme rounds are — fields, dialogs, menus,
-  /// sheets and buttons.
-  static const cornerRadius = DefaultedSetting<CornerRadius>(
-    "cornerRadius",
-    EnumCodec(CornerRadius.values),
-    fallback: CornerRadius.medium,
-  );
-
-  /// Whether the palette comes from the system instead of the two colours
-  /// above — Android's Material 3 Expressive, which follows the wallpaper.
-  /// Ignored where the platform has no accent to give.
-  static const systemPalette = DefaultedSetting<bool>(
-    "systemPalette",
-    BoolCodec(),
-    fallback: false,
   );
 
   /// Whether the new-chat screen offers a chip per `/skill` and `@agent` the

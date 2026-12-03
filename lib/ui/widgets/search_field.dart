@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "package:entoli_core/view/edition.dart";
 
 /// The rounded search box over a list: the sidebar's chats, the marketplace's
 /// entries and the project palette's choices. The clear button comes and goes
@@ -66,6 +67,10 @@ class _SearchFieldState extends State<SearchField> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final trailing = widget.trailing;
+    final hairline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corners.row),
+      borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+    );
     final field = TextField(
       controller: widget.controller,
       autofocus: widget.autofocus,
@@ -75,7 +80,8 @@ class _SearchFieldState extends State<SearchField> {
       decoration: InputDecoration(
         isDense: true,
         filled: true,
-        fillColor: theme.colorScheme.surfaceContainerHighest,
+        // Between the desk and the paper, so it reads as a field on either.
+        fillColor: theme.colorScheme.surfaceContainerLow,
         hintText: widget.hint,
         prefixIcon: const Icon(Icons.search, size: 20),
         prefixIconConstraints: const BoxConstraints(
@@ -94,10 +100,8 @@ class _SearchFieldState extends State<SearchField> {
           minHeight: 36,
         ),
         contentPadding: const EdgeInsets.symmetric(vertical: 10),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
-          borderSide: BorderSide.none,
-        ),
+        border: hairline,
+        enabledBorder: hairline,
       ),
     );
     return Padding(
