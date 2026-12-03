@@ -205,8 +205,9 @@ class TestApp {
     AgentBrowser Function(AppConfig config)? browser,
     List<CliProvider>? clis,
     AppleFm? appleFm,
+    AppConfig? config,
   }) {
-    final config = tempConfig();
+    config ??= tempConfig();
     seedCatalog(testProviderModels);
     final backend = FakeBackend();
     final chooser = FakeFilePicker();
@@ -1167,6 +1168,15 @@ AppConfig tempConfig([String prefix = "agent_chat_test_"]) {
     }
     tmp.deleteSync(recursive: true);
   });
+  return config;
+}
+
+/// A data directory in memory, for a test the disk is incidental to: a write
+/// nobody awaited, as a listener's, has no directory to outlive.
+AppConfig memoryConfig() {
+  final config = AppConfig.forDirectory(MemoryFileSystem(), "/data");
+  config.fs.directory(config.chatsDir()).createSync(recursive: true);
+  config.fs.directory(config.projectWorkspaceDir()).createSync(recursive: true);
   return config;
 }
 
