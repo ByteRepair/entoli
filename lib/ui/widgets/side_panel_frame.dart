@@ -137,7 +137,7 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
           child: Scaffold(
             key: _scaffold,
             backgroundColor: wide ? Edition.of(context).desk : null,
-            appBar: bar == null ? null : _DeskBar(onDesk: wide, bar: bar),
+            appBar: bar,
             drawer: mode == SidePanelMode.drawer
                 ? NavDrawer(child: widget.panel)
                 : null,
@@ -433,36 +433,10 @@ class _Sheet extends StatelessWidget {
     child: Paper(
       radius: raised ? Corners.sheet : 0,
       lifted: raised,
-      child: child,
+      // The sheet's shadow repaints while the panel slides; the page need not.
+      child: RepaintBoundary(child: child),
     ),
   );
-}
-
-/// The frame's bar, on the desk beside the sheet while [onDesk] and on the
-/// page's own surface otherwise.
-class _DeskBar extends StatelessWidget implements PreferredSizeWidget {
-  const _DeskBar({required this.onDesk, required this.bar});
-
-  final bool onDesk;
-  final PreferredSizeWidget bar;
-
-  @override
-  Size get preferredSize => bar.preferredSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Theme(
-      data: onDesk
-          ? theme.copyWith(
-              appBarTheme: theme.appBarTheme.copyWith(
-                backgroundColor: Edition.of(context).desk,
-              ),
-            )
-          : theme,
-      child: bar,
-    );
-  }
 }
 
 /// Where a [SidePanelFrame]'s panel is, for what is drawn beside it.

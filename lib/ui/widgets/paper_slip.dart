@@ -22,22 +22,15 @@ class PaperSlip extends StatelessWidget {
       SidePanelMode.panelPage || SidePanelMode.contentPage => true,
       _ => false,
     };
-    if (onSheet) {
-      return ListTileTheme.merge(
-        selectedColor: scheme.onSurface,
-        selectedTileColor: scheme.surfaceContainerHigh,
-        child: child,
-      );
-    }
-    return Paper(
-      radius: Corners.row,
-      lifted: raised,
-      colour: raised ? null : Colors.transparent,
-      child: ListTileTheme.merge(
-        selectedColor: scheme.onSurface,
-        selectedTileColor: Colors.transparent,
-        child: child,
-      ),
+    final tile = ListTileTheme.merge(
+      selectedColor: scheme.onSurface,
+      selectedTileColor: onSheet
+          ? scheme.surfaceContainerHigh
+          : Colors.transparent,
+      child: child,
     );
+    // Only the picked row on the desk is paper; the rest need none, the
+    // list's own Material taking their ink.
+    return raised && !onSheet ? Paper(radius: Corners.row, child: tile) : tile;
   }
 }
