@@ -107,6 +107,7 @@ void main() {
       ("RobotoMono", "Roboto Mono"),
       ("PlayfairDisplay", "Playfair Display"),
       ("SourceSerif4", "Source Serif 4"),
+      ("Inter", "Inter"),
     ]) {
       final ours = all.where((l) => l.packages.contains(family)).toList();
 

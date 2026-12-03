@@ -235,7 +235,13 @@ void main() {
   testWidgets("a user's words take the colour paired with the bubble's fill", (
     tester,
   ) async {
-    final theme = entoliTheme(Brightness.dark);
+    // The fill's partner differs from what text is drawn in anyway, so the
+    // words only take it if the bubble pairs them with the fill.
+    final base = entoliTheme(Brightness.dark);
+    const partner = Color(0xFF00FF00);
+    final theme = base.copyWith(
+      colorScheme: base.colorScheme.copyWith(onSurface: partner),
+    );
     await app.pump(
       tester,
       Theme(
@@ -261,8 +267,7 @@ void main() {
       colour ??= span.style?.color;
       return colour == null;
     });
-    final scheme = theme.colorScheme;
-    expect(colour, onFill(scheme, scheme.surfaceContainerHigh));
+    expect(colour, partner);
   });
 
   // A running turn shows a spinner while nothing is being written and a caret

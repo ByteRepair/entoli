@@ -94,7 +94,7 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage>
       header: SearchField(
         controller: _search,
         hint: "Search",
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: EdgeInsets.zero,
       ),
       body: TabBarView(
         controller: _tabController,
@@ -290,7 +290,7 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
       header: SearchField(
         controller: _search,
         hint: "Search",
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: EdgeInsets.zero,
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([_search, _tagged]),

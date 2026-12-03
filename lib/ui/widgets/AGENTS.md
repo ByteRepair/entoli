@@ -7,7 +7,7 @@ sharing the loading and failure states every page would otherwise spell out),
 the `Default`-plus-reset pairing,
 `LabelledField` (a field under its caption) and
 `InheritableDropdown` over both (whose first entry stores null and names what
-null resolves to), `Choice` (a swatch or icon to pick, with the one
+null resolves to), `Choice` (a round swatch to pick, with the one
 selected ring),
 `Nothing`, `CompletionField`, `PromptField` (below), `SearchField`,
 `ListHeading` and `catalog.dart`. What the conversation draws with as well is

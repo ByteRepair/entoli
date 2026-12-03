@@ -137,7 +137,7 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
           child: Scaffold(
             key: _scaffold,
             backgroundColor: wide ? Edition.of(context).desk : null,
-            appBar: bar == null ? null : DeskBar(onDesk: wide, bar: bar),
+            appBar: bar,
             drawer: mode == SidePanelMode.drawer
                 ? NavDrawer(child: widget.panel)
                 : null,
@@ -373,8 +373,9 @@ class _DockedPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(end: open ? 1 : 0),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeInOut,
+      // In step with the sheet's margin beside it.
+      duration: Sheet.slide,
+      curve: Sheet.slideCurve,
       // Its own layer: only the clip moves while it slides, so the panel is
       // not repainted every frame.
       child: RepaintBoundary(

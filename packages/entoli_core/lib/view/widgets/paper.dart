@@ -7,8 +7,10 @@ import "../edition.dart";
 /// a hairline where [outlined]. [colour] stands in for the paper — clear,
 /// for a slip that is only paper while it is picked.
 ///
-/// A [Material] rather than a painted box, so ink lands on the paper and not
-/// under it, and what is inside is clipped to the corners.
+/// The paper is the scheme's `surface`. A [Material] rather than a painted
+/// box, so ink lands on the paper and not under it; what is inside is
+/// clipped to the corners by a rounded rect, cheaper than the path a shaped
+/// [Material] would clip with.
 class Paper extends StatelessWidget {
   const Paper({
     super.key,
@@ -27,24 +29,27 @@ class Paper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final edition = Edition.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final corners = BorderRadius.circular(radius);
+    final paper = Material(
+      color: colour ?? scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: corners,
+        side: outlined
+            ? BorderSide(color: scheme.outlineVariant)
+            : BorderSide.none,
+      ),
+      child: child,
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: corners,
-        boxShadow: lifted ? edition.shadow : null,
+        boxShadow: lifted ? Edition.of(context).shadow : null,
       ),
-      child: Material(
-        color: colour ?? edition.paper,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: corners,
-          side: outlined
-              ? BorderSide(color: Theme.of(context).colorScheme.outlineVariant)
-              : BorderSide.none,
-        ),
-        child: child,
-      ),
+      // Square, a clip would cost a layer and cut nothing.
+      child: radius == 0
+          ? paper
+          : ClipRRect(borderRadius: corners, child: paper),
     );
   }
 }

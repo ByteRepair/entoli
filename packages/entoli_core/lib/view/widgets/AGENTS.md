@@ -9,8 +9,9 @@ and the core draws too: the `promptForText` / `promptForPair` / `confirm` /
 `AppBar` — `scrolling.dart` and `text_input.dart` — the sections below. The
 rest of the app's shared widgets are `lib/ui/widgets/` (see its `AGENTS.md`).
 
-`Paper` is Morning Edition's paper: a `Material` in the paper colour, with
-`Corners` and, while `lifted`, the edition's shadow. It is the one way
+`Paper` is Morning Edition's paper: a `Material` in the scheme's `surface`,
+with `Corners` and, while `lifted`, the edition's shadow; its contents are
+clipped by a rounded rect rather than the `Material`'s path. It is the one way
 anything is raised: the sheet a docked page lies on, the composer's card and
 a picked row on the desk. It is a `Material`, not a painted box, so ink lands
 on it rather than under its shadow. See "The theme" in `lib/ui/AGENTS.md`.
@@ -123,17 +124,19 @@ again where it is hidden, and nothing where it is docked or a page — a page's
 way back is its bar's back button. The panel slides in
 and out, pushing the page over.
 
-Wide, the frame is Morning Edition's desk and sheet: its Scaffold and its bar
-are the desk, the panel is clear over it, and the page lies on a `Sheet`
-raised off it, with no divider between them. `Sheet` and `DeskBar` are in
-`desk.dart`, next to `DeskScaffold`, which gives a pushed page the same two
-depths with no panel. That page's `header` (a search box) lies on the desk
-above the sheet. Narrow, the same sheet is flat
-and square, so crossing the breakpoint rebuilds nothing below it. A panel in
-the frame is therefore a clear `Material`. A row picked in it is a
-`PaperSlip`, which paints the selection itself: paper laid on the desk, not a
-tinted tile. One Scaffold holds the drawer — the
-frame's — so a page under it carries none of its own.
+Wide, the frame is Morning Edition's desk and sheet: its Scaffold is the
+desk, and its bar with it, since the theme's bars are clear and show their
+Scaffold. The panel is clear over it, and the page lies on a `Sheet` raised
+off it, with no divider between them. `Sheet` is in `desk.dart`, next to
+`DeskScaffold`, which gives a pushed page the same two depths with no panel.
+That page's `header` (a search box) lies on the desk above the sheet.
+Narrow, the same sheet is flat and square, so crossing the breakpoint
+rebuilds nothing below it. A panel in the frame is therefore a clear
+`Material`. A row picked in it is a `PaperSlip`, which paints the selection
+itself: paper laid on the desk, not a tinted tile. Where the list is a page
+of its own (narrow settings, the workspace tree on a phone) it lies on the
+sheet, and there the picked row is a tint instead. One Scaffold holds the
+drawer — the frame's — so a page under it carries none of its own.
 
 As pages, the content is pushed over the panel and popped off it by the
 theme's own page transition — `pageTransitionsTheme.buildTransitions`, handed

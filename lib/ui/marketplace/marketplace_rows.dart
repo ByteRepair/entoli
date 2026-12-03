@@ -94,10 +94,9 @@ class MarketplaceBadge extends StatelessWidget {
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      // The theme's chip outline, for a pill too small to be a chip.
       decoration: ShapeDecoration(
-        shape: StadiumBorder(
-          side: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
+        shape: theme.chipTheme.shape ?? const StadiumBorder(),
       ),
       child: Text(
         label,
@@ -125,7 +124,6 @@ class EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final byline = [
       ?entry.byline,
       if (entry.version case final version?) "v$version",
@@ -142,9 +140,6 @@ class EntryTile extends StatelessWidget {
               _short(entry.description),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
             ),
         ],
       ),

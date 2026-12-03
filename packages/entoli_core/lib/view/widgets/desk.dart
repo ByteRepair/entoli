@@ -16,25 +16,36 @@ class DeskScaffold extends StatelessWidget {
     this.header,
     required this.body,
     this.bottomNavigationBar,
+    this.breakpoint = navBreakpoint,
   });
 
   final PreferredSizeWidget appBar;
 
-  /// What navigates the body — a search box — on the desk above the sheet.
+  /// What navigates the body — a search box — on the desk above the sheet,
+  /// inset here, so it is drawn bare.
   final Widget? header;
   final Widget body;
   final Widget? bottomNavigationBar;
 
+  /// Where the desk begins: the frame's, for a page pushed over the whole
+  /// window, which is the only place this is meant to be.
+  final double breakpoint;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final wide = box.maxWidth >= navBreakpoint;
+      final wide = box.maxWidth >= breakpoint;
       return Scaffold(
         backgroundColor: wide ? Edition.of(context).desk : null,
-        appBar: DeskBar(onDesk: wide, bar: appBar),
+        appBar: appBar,
         body: Column(
           children: [
-            ?header,
+            if (header case final header?)
+              // Wide, the sheet's own margin is the gap beneath.
+              Padding(
+                padding: EdgeInsets.fromLTRB(12, 8, 12, wide ? 0 : 8),
+                child: header,
+              ),
             Expanded(
               child: Sheet(raised: wide, child: body),
             ),
@@ -64,8 +75,14 @@ class Sheet extends StatelessWidget {
 
   static const _margin = 10.0;
 
+  /// How the margin beside a docked panel moves as the panel comes and goes.
+  static const slide = Duration(milliseconds: 200);
+  static const slideCurve = Curves.easeInOut;
+
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => AnimatedPadding(
+    duration: slide,
+    curve: slideCurve,
     padding: raised
         ? EdgeInsetsDirectional.fromSTEB(
             besidePanel ? 0 : _margin,
@@ -77,34 +94,8 @@ class Sheet extends StatelessWidget {
     child: Paper(
       radius: raised ? Corners.sheet : 0,
       lifted: raised,
-      child: child,
+      // The sheet's shadow repaints while the panel slides; the page need not.
+      child: RepaintBoundary(child: child),
     ),
   );
-}
-
-/// [bar] on the desk beside the sheet while [onDesk], and on the page's own
-/// surface otherwise.
-class DeskBar extends StatelessWidget implements PreferredSizeWidget {
-  const DeskBar({super.key, required this.onDesk, required this.bar});
-
-  final bool onDesk;
-  final PreferredSizeWidget bar;
-
-  @override
-  Size get preferredSize => bar.preferredSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Theme(
-      data: onDesk
-          ? theme.copyWith(
-              appBarTheme: theme.appBarTheme.copyWith(
-                backgroundColor: Edition.of(context).desk,
-              ),
-            )
-          : theme,
-      child: bar,
-    );
-  }
 }
