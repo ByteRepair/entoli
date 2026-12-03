@@ -332,3 +332,9 @@ the field while a question stands in its place.
 `PageBar` (`widgets/page_bar.dart`) is the bar of every pushed page, said as
 data — a `title` and a `subtitle`, how it is left, and its `PageAction`s — and
 drawn as an `AppBar`.
+`PageAction.overflow` is the one for a bar whose width varies: its `items`
+are buttons where the caller says there is room (`spread`, beside a docked
+sidebar) and a More menu where there is not, and its `pinned` are buttons
+either way. A bar that would hide its secondary actions in a menu takes it
+rather than choosing between the two itself; the workspace explorer's editor
+is the first.

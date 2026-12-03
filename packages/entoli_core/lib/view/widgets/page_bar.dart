@@ -75,12 +75,10 @@ sealed class PageAction {
   const PageAction();
 
   /// A button drawn as its [icon], named by [label].
-  /// [selected] marks one that turns something on and off.
   const factory PageAction.icon({
     required IconData icon,
     required String label,
     required VoidCallback? onPressed,
-    bool? selected,
   }) = PageIconAction;
 
   /// The page's tick: what keeps what was done on it.
@@ -103,6 +101,17 @@ sealed class PageAction {
     required String label,
     required List<PageMenuItem> items,
   }) = PageMenuAction;
+
+  /// [items] as buttons of their own where the bar has the room ([spread]),
+  /// and folded into a menu named [label] where it does not; [pinned] are
+  /// buttons either way. Every item spread or pinned needs an icon, and a
+  /// [PageMenuItem.checked] one is drawn selected or not.
+  const factory PageAction.overflow({
+    List<PageMenuItem> pinned,
+    required List<PageMenuItem> items,
+    required bool spread,
+    String label,
+  }) = PageOverflowAction;
 
   /// As the [AppBar] draws it.
   Widget _button(BuildContext context);
@@ -137,21 +146,15 @@ class PageIconAction extends PageAction {
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.selected,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
-  final bool? selected;
 
   @override
-  Widget _button(BuildContext context) => IconButton(
-    icon: Icon(icon),
-    tooltip: label,
-    isSelected: selected,
-    onPressed: onPressed,
-  );
+  Widget _button(BuildContext context) =>
+      IconButton(icon: Icon(icon), tooltip: label, onPressed: onPressed);
 }
 
 class PageConfirmAction extends PageAction {
@@ -221,6 +224,47 @@ class PageMenuAction extends PageAction {
             ),
           ),
     ],
+  );
+}
+
+class PageOverflowAction extends PageAction {
+  const PageOverflowAction({
+    this.pinned = const [],
+    required this.items,
+    required this.spread,
+    this.label = "More",
+  });
+
+  final List<PageMenuItem> pinned;
+  final List<PageMenuItem> items;
+  final bool spread;
+  final String label;
+
+  @override
+  Widget _button(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final item in pinned) _ItemButton(item),
+      if (spread)
+        for (final item in items) _ItemButton(item)
+      else if (items.isNotEmpty)
+        PageMenuAction(label: label, items: items)._button(context),
+    ],
+  );
+}
+
+/// A [PageMenuItem] out of its menu, as a button.
+class _ItemButton extends StatelessWidget {
+  const _ItemButton(this.item);
+
+  final PageMenuItem item;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    icon: Icon(item.icon),
+    tooltip: item.label,
+    isSelected: item.checked,
+    onPressed: item.enabled ? item.onSelected : null,
   );
 }
 

@@ -246,37 +246,33 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
         leading: widget.leading,
         onBack: widget.onBack,
         title: _dirty ? "${widget.name} •" : widget.name,
-        actions: controller == null
-            ? const []
-            : [
+        actions: [
+          if (controller != null)
+            PageAction.overflow(
+              pinned: [
                 if (_editing) ...[
-                  PageAction.icon(
-                    icon: Icons.save_outlined,
+                  PageMenuItem(
                     label: "Save",
-                    onPressed: _dirty ? _save : null,
+                    icon: Icons.save_outlined,
+                    enabled: _dirty,
+                    onSelected: _save,
                   ),
-                  PageAction.icon(
-                    icon: Icons.visibility_outlined,
+                  PageMenuItem(
                     label: "Preview",
-                    onPressed: () => setState(() => _editing = false),
+                    icon: Icons.visibility_outlined,
+                    onSelected: () => setState(() => _editing = false),
                   ),
                 ] else if (!widget.readOnly)
-                  PageAction.icon(
-                    icon: Icons.edit_outlined,
+                  PageMenuItem(
                     label: "Edit",
-                    onPressed: () => setState(() => _editing = true),
+                    icon: Icons.edit_outlined,
+                    onSelected: () => setState(() => _editing = true),
                   ),
-                if (widget.spreadMenu)
-                  for (final item in _moreItems())
-                    PageAction.icon(
-                      icon: item.icon!,
-                      label: item.label,
-                      selected: item.checked,
-                      onPressed: item.onSelected,
-                    )
-                else
-                  PageAction.menu(label: "More", items: _moreItems()),
               ],
+              items: _moreItems(),
+              spread: widget.spreadMenu,
+            ),
+        ],
       ),
       body: Column(
         children: [
