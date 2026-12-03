@@ -43,8 +43,10 @@ ThemeData entoliTheme(Brightness brightness) {
     extensions: [edition],
     scaffoldBackgroundColor: scheme.surface,
     shadowColor: scheme.shadow,
+    // Clear, so a bar is whatever its Scaffold is: the desk beside a raised
+    // sheet, the paper elsewhere.
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
+      backgroundColor: Colors.transparent,
       foregroundColor: scheme.onSurface,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
@@ -87,10 +89,7 @@ ThemeData entoliTheme(Brightness brightness) {
         ),
       ),
     ),
-    listTileTheme: ListTileThemeData(
-      shape: rounded(Corners.row),
-      selectedTileColor: scheme.surfaceContainerHigh,
-    ),
+    listTileTheme: ListTileThemeData(shape: rounded(Corners.row)),
     chipTheme: ChipThemeData(
       shape: StadiumBorder(side: BorderSide(color: scheme.outlineVariant)),
     ),

@@ -581,6 +581,10 @@ class _AppRootState extends State<AppRoot> {
   }
 }
 
+/// The theme is fixed, so each brightness's is built once.
+final _light = entoliTheme(Brightness.light);
+final _dark = entoliTheme(Brightness.dark);
+
 /// The app with no session behind it. Themed by hand: the palette is a setting,
 /// and reading it is what there is nothing to read from here.
 class _Stopped extends StatelessWidget {
@@ -589,8 +593,8 @@ class _Stopped extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: appTitle,
-    theme: entoliTheme(Brightness.light),
-    darkTheme: entoliTheme(Brightness.dark),
+    theme: _light,
+    darkTheme: _dark,
     home: const Scaffold(body: Center(child: CircularProgressIndicator())),
   );
 }
@@ -655,8 +659,8 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
     final mode = ref.watch(appSettingsProvider.select((s) => s.appTheme.mode));
     return MaterialApp(
       title: appTitle,
-      theme: entoliTheme(Brightness.light),
-      darkTheme: entoliTheme(Brightness.dark),
+      theme: _light,
+      darkTheme: _dark,
       themeMode: mode,
       onGenerateRoute: appRoute,
       navigatorObservers: [ref.read(appRoutesProvider)],

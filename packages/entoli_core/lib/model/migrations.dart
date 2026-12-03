@@ -32,6 +32,7 @@ const List<Migration> migrations = [
   Migration("8.0.0", _athena),
   Migration("8.4.0", _todaysShapes),
   Migration("8.9.0", _ownNames),
+  Migration("8.10.0", _onePalette),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -322,6 +323,25 @@ Future<void> _ownNames(FileSystem fs, String dataDir) => _rewriteJson(
       }
       device["renamed"] = true;
       changed = true;
+    }
+    return changed;
+  },
+);
+
+/// 8.10.0: the palette is Morning Edition's and no longer a setting, so the
+/// keys that chose one go from the app's settings.
+Future<void> _onePalette(FileSystem fs, String dataDir) => _rewriteJson(
+  fs,
+  p.join(dataDir, "settings.json"),
+  (Map<String, dynamic> json) {
+    var changed = false;
+    for (final key in const [
+      "primaryColour",
+      "secondaryColour",
+      "cornerRadius",
+      "systemPalette",
+    ]) {
+      changed = json.remove(key) != null || changed;
     }
     return changed;
   },

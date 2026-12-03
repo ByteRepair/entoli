@@ -31,7 +31,7 @@ class DeskScaffold extends StatelessWidget {
       final wide = box.maxWidth >= navBreakpoint;
       return Scaffold(
         backgroundColor: wide ? Edition.of(context).desk : null,
-        appBar: DeskBar(onDesk: wide, bar: appBar),
+        appBar: appBar,
         body: Column(
           children: [
             ?header,
@@ -64,8 +64,14 @@ class Sheet extends StatelessWidget {
 
   static const _margin = 10.0;
 
+  /// How the margin beside a docked panel moves as the panel comes and goes.
+  static const slide = Duration(milliseconds: 200);
+  static const slideCurve = Curves.easeInOut;
+
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => AnimatedPadding(
+    duration: slide,
+    curve: slideCurve,
     padding: raised
         ? EdgeInsetsDirectional.fromSTEB(
             besidePanel ? 0 : _margin,
@@ -77,34 +83,8 @@ class Sheet extends StatelessWidget {
     child: Paper(
       radius: raised ? Corners.sheet : 0,
       lifted: raised,
-      child: child,
+      // The sheet's shadow repaints while the panel slides; the page need not.
+      child: RepaintBoundary(child: child),
     ),
   );
-}
-
-/// [bar] on the desk beside the sheet while [onDesk], and on the page's own
-/// surface otherwise.
-class DeskBar extends StatelessWidget implements PreferredSizeWidget {
-  const DeskBar({super.key, required this.onDesk, required this.bar});
-
-  final bool onDesk;
-  final PreferredSizeWidget bar;
-
-  @override
-  Size get preferredSize => bar.preferredSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Theme(
-      data: onDesk
-          ? theme.copyWith(
-              appBarTheme: theme.appBarTheme.copyWith(
-                backgroundColor: Edition.of(context).desk,
-              ),
-            )
-          : theme,
-      child: bar,
-    );
-  }
 }

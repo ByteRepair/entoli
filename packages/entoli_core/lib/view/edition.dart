@@ -56,7 +56,6 @@ final class MorningEdition {
     ),
     Edition(
       desk: Color(0xFFF2EEE4),
-      paper: Color(0xFFFFFDF8),
       shadow: [
         BoxShadow(
           color: Color(0x0F3C2814),
@@ -112,7 +111,6 @@ final class MorningEdition {
     ),
     Edition(
       desk: Color(0xFF121110),
-      paper: Color(0xFF1E1C1A),
       shadow: [
         BoxShadow(
           color: Color(0x4D000000),
@@ -133,17 +131,10 @@ final class MorningEdition {
 /// the sheet lies on, and the shadow that lifts paper off it.
 @immutable
 class Edition extends ThemeExtension<Edition> {
-  const Edition({
-    required this.desk,
-    required this.paper,
-    required this.shadow,
-  });
+  const Edition({required this.desk, required this.shadow});
 
   /// Under the sheet: the sidebar, settings' categories, a drawer.
   final Color desk;
-
-  /// The sheet itself, which is the scheme's `surface`.
-  final Color paper;
 
   final List<BoxShadow> shadow;
 
@@ -152,27 +143,15 @@ class Edition extends ThemeExtension<Edition> {
   static Edition of(BuildContext context) =>
       Theme.of(context).extension<Edition>() ?? MorningEdition.light.edition;
 
-  /// Paper lifted off the desk, with corners of [radius].
-  BoxDecoration raised(double radius) => BoxDecoration(
-    color: paper,
-    borderRadius: BorderRadius.circular(radius),
-    boxShadow: shadow,
-  );
-
   @override
-  Edition copyWith({Color? desk, Color? paper, List<BoxShadow>? shadow}) =>
-      Edition(
-        desk: desk ?? this.desk,
-        paper: paper ?? this.paper,
-        shadow: shadow ?? this.shadow,
-      );
+  Edition copyWith({Color? desk, List<BoxShadow>? shadow}) =>
+      Edition(desk: desk ?? this.desk, shadow: shadow ?? this.shadow);
 
   @override
   Edition lerp(Edition? other, double t) => other == null
       ? this
       : Edition(
           desk: Color.lerp(desk, other.desk, t)!,
-          paper: Color.lerp(paper, other.paper, t)!,
           shadow: BoxShadow.lerpList(shadow, other.shadow, t)!,
         );
 }
