@@ -11,7 +11,10 @@ Build it in the `flutter-dev` toolbox from this directory with
 `flutter build web --release`; `build/web/` is static files, which
 `share-viewer.yml` deploys (see "The share viewer" in
 `.github/workflows/AGENTS.md`). Open it with a share link's fragment on the URL. The renderer loads
-from Flutter's CDN, so `build/web/canvaskit/` is never fetched.
+from Flutter's CDN, so `build/web/canvaskit/` is never fetched. With no
+fragment it is the home page (`home_page.dart`): a chat exported as a
+`.entoli_chat` file, chosen or dropped anywhere on the window
+(`WebChatFiles`), opened in place, never uploaded anywhere.
 
 ## How a link becomes a page
 
@@ -19,13 +22,17 @@ from Flutter's CDN, so `build/web/canvaskit/` is never fetched.
 
 - **`setUrlStrategy(null)`.** The chat is the fragment, and Flutter's default
   hash routing would rewrite it to `#/`. The URL stays what was opened.
-- **A `MemoryFileSystem`**, since a browser has no disk. The core is handed
-  its filesystem, so the app's readers, `FileChatStore` and the migration
-  chain run over this one unchanged.
-- **`unpackShare`** into its `/entoli`, whose `AppConfig.load` migrates a link
-  from an older build and is the config the viewer runs on. A fragment that
-  is not a whole zip, or not a chat, is the "incomplete" page.
-- **The overrides.** The drawing's ports (`transcriptOverrides`), the
+- **A `MemoryFileSystem`** per chat, since a browser has no disk. The core is
+  handed its filesystem, so the app's readers, `FileChatStore` and the
+  migration chain run over this one unchanged.
+- **`OpenedChat.open`**, `unpackShare` into its `/entoli` on a
+  `MemoryFileSystem` of its own, whose `AppConfig.load` migrates a link from
+  an older build and is the config the viewer runs on. A link and a file take
+  the same route; a file small enough to be a link gets its payload, for
+  Open in Entoli. A fragment that is not a whole zip, or not a chat, is the
+  "incomplete" page; a file that is not one says so on the home page.
+- **The overrides**, a `ProviderScope` keyed by the chat, so a second file
+  opened is a new scope. The drawing's ports (`transcriptOverrides`), the
   filesystem (`fileSystemProvider`), and in place of the app's:
   - `SharedChatHost` — the chat as loaded, never running: the plan, the
     sub-agents' transcripts and the attachments read from the store; no

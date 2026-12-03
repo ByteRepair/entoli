@@ -489,8 +489,9 @@ class FakeBackupHandoff implements BackupHandoff {
   @override
   Future<bool> save(
     String name,
-    Future<void> Function(String path) write,
-  ) async {
+    Future<void> Function(String path) write, {
+    FileTypes? types,
+  }) async {
     final into = dir ??= await Directory.systemTemp.createTemp("backups_");
     final path = p.join(into.path, "${saved.length}-$name");
     await write(path);

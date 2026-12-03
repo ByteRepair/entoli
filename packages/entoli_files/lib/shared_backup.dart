@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/file_handoff.dart";
+import "package:entoli_core/model/file_picker.dart" show FileTypes;
 
 import "backup_handoff.dart";
 
@@ -21,8 +22,9 @@ class SharedBackup extends FileSelectorBackup {
   @override
   Future<bool> save(
     String name,
-    Future<void> Function(String path) write,
-  ) async {
+    Future<void> Function(String path) write, {
+    FileTypes? types,
+  }) async {
     final dir = await Directory.systemTemp.createTemp("entoli-out");
     try {
       final path = p.join(dir.path, name);

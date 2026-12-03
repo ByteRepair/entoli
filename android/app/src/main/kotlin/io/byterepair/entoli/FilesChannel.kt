@@ -81,6 +81,29 @@ object FilesChannel {
         }
     }
 
+    // An exported chat opened from another app arrives as a content URI, which
+    // Dart cannot read: copied into the cache and the intent pointed at the
+    // copy, so app_links hands Dart a file:// URL as every other platform does.
+    // Called before super.onCreate and super.onNewIntent, which is where
+    // app_links reads the intent, so on the main thread; a chat file is small.
+    fun localizeOpened(context: Context, intent: Intent?) {
+        val uri = intent?.data
+        if (intent?.action != Intent.ACTION_VIEW || uri?.scheme != "content") return
+        try {
+            val dir = File(context.cacheDir, "opened").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+            val file = File(dir, "opened.entoli_chat")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            } ?: return
+            intent.setDataAndType(Uri.fromFile(file), intent.type)
+        } catch (e: Exception) {
+            Log.w(TAG, "Opened file not read: $e")
+        }
+    }
+
     // One thread, so shares stage in the order they arrived and `take`'s prune
     // never runs under a copy still being written.
     private val copier = Executors.newSingleThreadExecutor()

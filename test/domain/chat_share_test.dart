@@ -143,6 +143,14 @@ void main() {
     });
   });
 
+  group("the file name", () {
+    test("is the title, less what a filesystem refuses", () {
+      expect(chatFileName("Fix: a/b?"), "Fix a b.entoli_chat");
+      expect(chatFileName("  "), "chat.entoli_chat");
+      expect(chatFileName("x" * 200), "${"x" * 80}.entoli_chat");
+    });
+  });
+
   group("the ignore list", () {
     test("leaves out what is under a credentials or build folder", () {
       for (final path in [

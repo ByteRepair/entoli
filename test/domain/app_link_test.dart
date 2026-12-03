@@ -78,6 +78,18 @@ void main() {
     }
   });
 
+  test("an opened chat file is its path, from a file URL or Windows' link", () {
+    final file = _parse("file:///home/me/A%20chat.entoli_chat")!;
+    expect((file as ChatFileLink).path, "/home/me/A chat.entoli_chat");
+    final windows = Uri.parse(
+      r"entoli://open?path=C:\Users\me\a+b%c #1.entoli_chat",
+    );
+    expect(
+      (AppLink.parse(windows)! as ChatFileLink).path,
+      r"C:\Users\me\a+b%c #1.entoli_chat",
+    );
+  });
+
   test("anything else is not a link", () {
     for (final s in [
       "https://new?prompt=x",
@@ -87,6 +99,9 @@ void main() {
       "entoli://install/skill/pdf",
       "entoli://install/marketplace/other/skill/pdf",
       "entoli://delete",
+      "file:///home/me/notes.txt",
+      "entoli://open?path=C:\\notes.txt",
+      "entoli://open",
     ]) {
       expect(_parse(s), isNull, reason: s);
     }

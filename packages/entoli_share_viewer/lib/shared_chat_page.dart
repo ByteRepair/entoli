@@ -19,12 +19,17 @@ class SharedChatPage extends ConsumerWidget {
     required this.chat,
     required this.payload,
     required this.launcher,
+    this.onClose,
   });
 
   final Chat chat;
 
-  /// The link's fragment, handed to the app whole.
-  final String payload;
+  /// The link's fragment, handed to the app whole; null for a file too big
+  /// to go as a link, which has no Open in Entoli.
+  final String? payload;
+
+  /// Back to the page it was opened from, where there is one.
+  final VoidCallback? onClose;
 
   /// Where the two ways out leave the page.
   final LinkLauncher launcher;
@@ -38,6 +43,13 @@ class SharedChatPage extends ConsumerWidget {
     final view = ref.watch(host.view(chatId));
     return Scaffold(
       appBar: AppBar(
+        leading: onClose == null
+            ? null
+            : IconButton(
+                tooltip: "Close",
+                icon: const Icon(Icons.close),
+                onPressed: onClose,
+              ),
         title: Text(chat.state.title.orUntitled),
         actions: [
           PlanButton(chatId: chatId),
@@ -55,12 +67,13 @@ class SharedChatPage extends ConsumerWidget {
               ),
             ),
           ),
-          TextButton(
-            onPressed: () => launcher.openExternal(
-              Uri.parse("$appLinkScheme://share?def=$payload"),
+          if (payload case final payload?)
+            TextButton(
+              onPressed: () => launcher.openExternal(
+                Uri.parse("$appLinkScheme://share?def=$payload"),
+              ),
+              child: const Text("Open in Entoli"),
             ),
-            child: const Text("Open in Entoli"),
-          ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: FilledButton(

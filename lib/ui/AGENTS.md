@@ -91,6 +91,20 @@ else reads one:
   domain, both checked against the files the viewer's site serves.
   See "A shared chat" in `lib/ui/chat/AGENTS.md`.
 
+- `file:///….entoli_chat` and `entoli://open?path=…` — a chat exported as a
+  file (see "A shared chat" in `lib/ui/chat/AGENTS.md`), opened from a file
+  manager, imported as a shared link is. Every platform registers the type
+  (`chatFileTypes`): the `CFBundleDocumentTypes` and exported UTI in both
+  Apple `Info.plist`s, a `MimeType=` in the Linux desktop entry with the
+  AppImage's `usr/share/mime/packages/io.byterepair.entoli.xml`, two `VIEW`
+  filters on Android, and the `Entoli.Chat` ProgId in the MSI. Each hands
+  `app_links` a `file://` URL but two: Android's is a `content://` URI Dart
+  cannot read, which `FilesChannel.localizeOpened` copies into the cache and
+  points the intent at before `super.onCreate` hands it on; Windows' is a
+  drive path, which `app_links` refuses as a link, so the ProgId's command
+  wraps it as `entoli://open?path=%1`. Android's octet-stream filter matches
+  by name, so a provider whose URI carries none is not offered Entoli.
+
 The desktops are single-instance for it: Linux's runner lets GLib emit
 `command-line` (`G_APPLICATION_HANDLES_COMMAND_LINE`), here or in the running
 copy, which is where `app_links` reads the link; Windows' `wWinMain` hands a

@@ -33,7 +33,15 @@ sealed class AppLink {
   ///   fragment, which the phones hand over where the app claims the host;
   ///   `entoli://share?def=…` is the same zip, for the viewer's Open in
   ///   Entoli on a desktop.
+  /// - `file:///….entoli_chat` — an exported chat, opened from a file
+  ///   manager; `entoli://open?path=…` is the same, Windows' form, whose
+  ///   `app_links` takes no drive path for a link.
   static AppLink? parse(Uri uri) {
+    if (uri.scheme == "file") {
+      return uri.path.endsWith(".$chatFileExtension")
+          ? ChatFileLink(uri.toFilePath())
+          : null;
+    }
     if (uri.scheme == "https" && uri.host == shareHost) {
       return uri.fragment.isEmpty
           ? null
@@ -44,6 +52,9 @@ sealed class AppLink {
     switch ((uri.host, segments)) {
       case ("new", []):
         return NewChatLink(uri.queryParameters["prompt"] ?? "");
+      case ("open", []):
+        final path = _openedPath(uri);
+        return path.endsWith(".$chatFileExtension") ? ChatFileLink(path) : null;
       case ("share", []):
         final def = uri.queryParameters["def"];
         return def == null ? null : SharedChatLink(shareZipOf(def));
@@ -111,6 +122,18 @@ sealed class AppLink {
     ).toString();
   }
 
+  /// The path Windows put after `path=`, unencoded: `+` is a character in a
+  /// path, and a `#` in one began the fragment.
+  static String _openedPath(Uri uri) {
+    final query = uri.query;
+    final at = query.indexOf("path=");
+    if (at != 0) return "";
+    final path = Uri.decodeComponent(query.substring(5));
+    return uri.hasFragment
+        ? "$path#${Uri.decodeComponent(uri.fragment)}"
+        : path;
+  }
+
   /// [def] as text: base64url JSON decoded, anything else as it came.
   static String _unbase64(String def) {
     if (def.trimLeft().startsWith(RegExp(r"[\[{]"))) return def;
@@ -154,4 +177,11 @@ final class AvatarLink extends AppLink {
 final class SharedChatLink extends AppLink {
   const SharedChatLink(this.zip);
   final Uint8List? zip;
+}
+
+/// An exported chat at [path] on this device: the same zip a
+/// [SharedChatLink] carries, read from the file.
+final class ChatFileLink extends AppLink {
+  const ChatFileLink(this.path);
+  final String path;
 }

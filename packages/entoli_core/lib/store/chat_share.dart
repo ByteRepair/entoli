@@ -125,11 +125,14 @@ class ChatShareSource {
       compute(_zipEach, await _conversationEntries());
 
   /// What each of [pieces] adds to the zip, in bytes, compressed in one
-  /// isolate. A piece too big to fit whatever it compresses to is answered a
-  /// lower bound past the room there is, unread; one that cannot be read is
-  /// left out of the answer.
-  Future<Map<SharePiece, int>> measure(Iterable<SharePiece> pieces) async {
-    final room = _maxZip - await base();
+  /// isolate. Unless [exact], a piece too big to fit a link whatever it
+  /// compresses to is answered a lower bound past the room there is, unread
+  /// (see [isExact]); one that cannot be read is left out of the answer.
+  Future<Map<SharePiece, int>> measure(
+    Iterable<SharePiece> pieces, {
+    bool exact = false,
+  }) async {
+    final room = exact ? null : _maxZip - await base();
     final costs = <SharePiece, int>{};
     final read = <SharePiece, List<_Entry>>{};
     var pending = 0;
@@ -154,7 +157,7 @@ class ChatShareSource {
           raw += await _fs.file(member.path).length();
         }
         final least = raw ~/ _deflateMaxRatio;
-        if (least > room) {
+        if (room != null && least > room) {
           costs[piece] = least;
           continue;
         }
@@ -170,11 +173,22 @@ class ChatShareSource {
     return costs;
   }
 
+  /// Whether what [measure] answered for [piece] is its cost rather than a
+  /// lower bound.
+  bool isExact(SharePiece piece) => _zipped.containsKey(piece);
+
   /// The link carrying the conversation and [picks], or null where it is
   /// past [appLinkMaxLength]: the dialog decides what is left out, from
-  /// [shareFit], before anything is packed. What was measured is not read or
-  /// compressed again.
+  /// [shareFit], before anything is packed.
   Future<String?> pack(SharePicks picks) async {
+    final link = shareLinkOf(await zip(picks));
+    return link.length <= appLinkMaxLength ? link : null;
+  }
+
+  /// The zip of the conversation and [picks], however big: what a link
+  /// carries, and what an exported file is. What was measured is not read or
+  /// compressed again.
+  Future<Uint8List> zip(SharePicks picks) async {
     final pieces = [
       for (final MapEntry(key: section, value: ids) in picks.entries)
         for (final id in ids) (section, id),
@@ -188,8 +202,7 @@ class ChatShareSource {
       ...await (_conversation ??= _zipConversation()),
       for (final piece in pieces) ..._zipped[piece]!,
     ];
-    final link = shareLinkOf(await compute(_join, zips));
-    return link.length <= appLinkMaxLength ? link : null;
+    return compute(_join, zips);
   }
 
   Future<void> _zipPieces(Map<SharePiece, List<_Entry>> read) async {

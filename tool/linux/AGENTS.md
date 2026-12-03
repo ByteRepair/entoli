@@ -9,8 +9,9 @@ lies; anything lifted out is a file the app cannot open.
 **The packaging is `tool/linux/make-appimage.sh`, not a workflow step**, and
 it takes a bundle and an output path: the only way to try a change to the
 packaging without pushing and dispatching. `tool/linux/` holds what the
-script assembles — `AppRun` and the desktop entry, named for the application
-id the way everything else on Linux is. The icon comes from
+script assembles — `AppRun`, the desktop entry and the shared-mime-info
+package that defines the `.entoli_chat` type its `MimeType=` names, each named
+for the application id the way everything else on Linux is. The icon comes from
 `tool/icons/cookie-512.png`, its file name decided by the entry's own `Icon=`,
 so one string is the authority for it.
 

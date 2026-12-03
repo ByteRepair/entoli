@@ -1,7 +1,9 @@
 import "dart:async";
 import "dart:convert";
 import "dart:js_interop";
+import "dart:typed_data";
 
+import "package:entoli_core/model/chat_share.dart" show chatFileExtension;
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/file_handoff.dart";
 import "package:entoli_core/model/link_launcher.dart";
@@ -10,6 +12,8 @@ import "package:file/file.dart";
 import "package:flutter/widgets.dart";
 import "package:path/path.dart" as p;
 import "package:web/web.dart" as web;
+
+import "home_page.dart" show ChatFiles;
 
 /// A shared workspace's way out of the page: a file is downloaded, the one
 /// thing a browser does with a file it is handed. There is no file manager
@@ -105,4 +109,41 @@ class WebLinkOpener implements LinkOpener {
         "position:fixed;inset:0;width:100%;height:100%;border:0";
     (doc.body ?? doc.documentElement)?.append(frame);
   }
+}
+
+/// A chat file into the page: the browser's chooser, or one dropped on the
+/// window anywhere.
+class WebChatFiles implements ChatFiles {
+  const WebChatFiles();
+
+  @override
+  void choose(void Function(Uint8List bytes) chosen) {
+    final input = web.HTMLInputElement()
+      ..type = "file"
+      ..accept = ".$chatFileExtension,.zip";
+    void changed(web.Event _) {
+      final file = input.files?.item(0);
+      if (file != null) _read(file).then(chosen);
+    }
+
+    input.addEventListener("change", changed.toJS);
+    input.click();
+  }
+
+  @override
+  void listen(void Function(Uint8List bytes) dropped) {
+    // Without the dragover cancelled, a browser opens the file in place.
+    void over(web.Event event) => event.preventDefault();
+    void drop(web.DragEvent event) {
+      event.preventDefault();
+      final file = event.dataTransfer?.files.item(0);
+      if (file != null) _read(file).then(dropped);
+    }
+
+    web.window.addEventListener("dragover", over.toJS);
+    web.window.addEventListener("drop", drop.toJS);
+  }
+
+  static Future<Uint8List> _read(web.File file) async =>
+      (await file.arrayBuffer().toDart).toDart.asUint8List();
 }

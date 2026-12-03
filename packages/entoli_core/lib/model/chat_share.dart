@@ -1,5 +1,6 @@
 import "dart:typed_data";
 
+import "file_picker.dart" show FileTypes;
 import "link_bytes.dart";
 import "permission.dart" show globMatch;
 
@@ -7,6 +8,28 @@ import "permission.dart" show globMatch;
 /// (packages/entoli_share_viewer), and the host the phones claim so the app
 /// opens it where it is installed.
 const shareHost = "share.entoli.byterepair.io";
+
+/// A chat exported as a file: the zip a link carries, under an extension
+/// every platform registers Entoli for. The MIME type and UTI are the ones
+/// the platforms declare (the Info.plists, the Linux mime package).
+const chatFileExtension = "entoli_chat";
+const chatFileTypes = FileTypes(
+  label: "Entoli chat",
+  extensions: [chatFileExtension],
+  mimeTypes: ["application/vnd.byterepair.entoli-chat"],
+  uniformTypeIdentifiers: ["io.byterepair.entoli.chat"],
+);
+
+/// What a chat called [title] is saved as: the title, less what a
+/// filesystem refuses in a name.
+String chatFileName(String title) {
+  var name = title
+      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), " ")
+      .replaceAll(RegExp(r"\s+"), " ")
+      .trim();
+  if (name.length > 80) name = name.substring(0, 80).trim();
+  return "${name.isEmpty ? "chat" : name}.$chatFileExtension";
+}
 
 /// What a share can carry besides the conversation, in the order the share
 /// dialog lists them.
