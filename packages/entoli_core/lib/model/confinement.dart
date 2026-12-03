@@ -1,9 +1,9 @@
 /// What an environment does with the sandbox half of the permission policy.
-/// The policy — the rules, their "What it can write to", the sandbox switch —
-/// is set globally and per project whatever runs the commands; the
-/// environment enforces it or it does not, and the Terminal page's status
-/// card says which. The rules' approval half is the app's own gate and holds
-/// everywhere.
+/// The policy — the rules' "What it can write to", the sandbox switch and its
+/// grants — is offered only where the environment enforces it, and the
+/// Terminal page's status card says which, everywhere. What is already set
+/// is kept where it is not offered, for when it is again. The rules'
+/// approval half is the app's own gate and holds everywhere.
 enum Confinement {
   /// Linux's host shell under the Landlock helper.
   landlock,

@@ -16,7 +16,7 @@ import "../harness.dart";
 void main() {
   late TestApp app;
 
-  setUp(() => app = TestApp.create());
+  setUp(() => app = TestApp.create(hostConfinement: Confinement.landlock));
   tearDown(() => app.dispose());
 
   /// Opened over a host page, as the sidebar opens it, so a delete has
@@ -223,6 +223,18 @@ void main() {
       await tester.tap(find.widgetWithText(SwitchListTile, "Sandbox"));
       await settleIo(tester);
       expect(saved("research").sandbox, isFalse);
+    });
+
+    testWidgets("a host that enforces no sandbox offers no switch for it", (
+      tester,
+    ) async {
+      app.dispose();
+      app = TestApp.create();
+      await create(tester, "research");
+      await open(tester, "research");
+      expect(find.text("Sandbox — Default (on)"), findsNothing);
+      expect(find.text("System temp folders"), findsNothing);
+      expect(find.text("Add rule"), findsOneWidget);
     });
   });
 

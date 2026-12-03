@@ -217,10 +217,18 @@ is the one place the sandbox policy is shown: the picker's options name the
 environment and nothing more, and the switches elsewhere say only "Sandbox".
 It reads two things, the picked driver's `Confinement` and the default
 project's switch, and says one of three sentences — no support, supported but
-off, enforced. The rules (`PermissionRulesSection`) and the Sandbox switch
-with its grants (`SandboxSettings`) take the level they show, so a project's
-page draws the same at its own, where each switch inherits the default
-project's until set. **On-device** is the model that answers
+off, enforced — and it is drawn whatever the driver. Every other sandbox
+control is drawn only where `offersSandboxOnProvider` says the driver enforces
+one — this device's picked `Confinement`, or always for a paired device's
+project, whose driver is not known here: the switch and its grants on the
+Terminal, project and chat pages, and a rule's "What it can write to" with
+what its row says of it. Windows, the phones and a Linux
+guest see none of them, since none would change anything; a rule synced from
+a machine that does keeps its folders when edited here, the form not asking
+rather than resetting. The rules (`PermissionRulesSection`) and the Sandbox
+switch with its grants (`SandboxSettings`) take the level they show, so a
+project's page draws the same at its own, where each switch inherits the
+default project's until set. **On-device** is the model that answers
 without a network — the pick, what it runs on, and the catalog it is downloaded
 from; beside Terminal rather than under LLMs, since it is a machine question
 rather than a question about models, and a model loaded there appears under LLMs

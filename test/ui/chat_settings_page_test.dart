@@ -3,6 +3,7 @@ import "dart:io";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/confinement.dart";
 import "package:agent_chat/ui/chat/chat_settings_page.dart";
 import "package:agent_chat/ui/chat/context_page.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
@@ -13,7 +14,7 @@ import "../harness.dart";
 void main() {
   late TestApp app;
 
-  setUp(() => app = TestApp.create());
+  setUp(() => app = TestApp.create(hostConfinement: Confinement.landlock));
   tearDown(() => app.dispose());
 
   /// Opened over a host page, as the chat's title bar opens it, so leaving
@@ -93,6 +94,15 @@ void main() {
     );
     expect(memory.value, isFalse);
     expect(memory.onChanged, isNull);
+  });
+
+  testWidgets("a host that enforces no sandbox offers a chat no switch", (
+    tester,
+  ) async {
+    app.dispose();
+    app = TestApp.create();
+    await open(tester, await seed(tester));
+    expect(find.text("Sandbox — Default (on)"), findsNothing);
   });
 
   testWidgets("a chat can turn the sandbox off for itself, and only that", (

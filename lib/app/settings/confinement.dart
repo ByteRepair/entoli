@@ -12,3 +12,17 @@ final pickedConfinementProvider = Provider<Confinement>((ref) {
       ? ref.watch(hostConfinementProvider)
       : Confinement.guest;
 });
+
+/// Whether the picked driver enforces the sandbox: what the Terminal page's
+/// status card says, drawn either way.
+final sandboxSupportedProvider = Provider<bool>(
+  (ref) => ref.watch(pickedConfinementProvider).enforcesSandbox,
+);
+
+/// Whether settings on a device (null: this one) offer the sandbox's
+/// controls, which elsewhere would change nothing. This device answers by
+/// its driver; a paired device's is not known here, so its stay for it to
+/// enforce.
+final offersSandboxOnProvider = Provider.family<bool, String?>(
+  (ref, device) => device != null || ref.watch(sandboxSupportedProvider),
+);

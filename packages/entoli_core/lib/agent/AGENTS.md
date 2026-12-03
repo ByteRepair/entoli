@@ -565,7 +565,8 @@ path the kernel resolved, so its helper resolves symlinks (`/tmp`, `/var`)
 before granting, and passes the paths as `-D` parameters so no directory name
 is ever SBPL source. Every environment declares which it is as a
 `Confinement` (`packages/entoli_core/lib/model/confinement.dart`), and the
-Terminal page's status card says whether the picked one enforces. A new enforcer
+Terminal page's status card says whether the picked one enforces; where it
+does not, the sandbox's controls are not drawn. A new enforcer
 is a new `SandboxHelper` and a `Confinement` that says so — not a change to the
 rules.
 

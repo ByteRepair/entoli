@@ -4,6 +4,7 @@ import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
+import "../../app/settings/confinement.dart";
 import "../../app/settings/permission_rules.dart";
 import "../../app/settings/scope.dart";
 import "../widgets/add_button_row.dart";
@@ -24,12 +25,13 @@ class PermissionRulesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final rules = scope.own(SettingKeys.permissions) ?? const [];
+    final sandboxed = ref.watch(offersSandboxOnProvider(at.device));
     Future<void> save(List<PermissionRule> next) =>
         guarded(context, () => scope.write(SettingKeys.permissions, next));
     Future<void> edit({PermissionRule? rule, int? index}) async {
       final edited = await showDialog<PermissionRule>(
         context: context,
-        builder: (_) => PermissionRuleDialog(rule: rule),
+        builder: (_) => PermissionRuleDialog(rule: rule, sandboxed: sandboxed),
       );
       if (edited == null) return;
       final next = [...rules];
@@ -46,7 +48,7 @@ class PermissionRulesSection extends ConsumerWidget {
         for (final (index, rule) in rules.indexed)
           EditableRow(
             title: ruleTitle(rule),
-            subtitle: ruleSubtitle(rule),
+            subtitle: ruleSubtitle(rule, sandboxed: sandboxed),
             removeLabel: "Remove rule",
             onTap: () => edit(rule: rule, index: index),
             onRemove: () => save([...rules]..removeAt(index)),
@@ -67,16 +69,23 @@ class PermissionRulesSection extends ConsumerWidget {
 /// line under it says what that means; Default is the rule leaving that
 /// question to everything else. Pops with the rule on Save.
 class PermissionRuleDialog extends StatefulWidget {
-  const PermissionRuleDialog({super.key, this.rule});
+  const PermissionRuleDialog({super.key, this.rule, required this.sandboxed});
 
   final PermissionRule? rule;
+
+  /// Whether the form offers the sandbox's question; see
+  /// [PermissionRuleDraft.sandboxed].
+  final bool sandboxed;
 
   @override
   State<PermissionRuleDialog> createState() => _PermissionRuleDialogState();
 }
 
 class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
-  late final _draft = PermissionRuleDraft(widget.rule);
+  late final _draft = PermissionRuleDraft(
+    widget.rule,
+    sandboxed: widget.sandboxed,
+  );
   late final _pattern = TextEditingController(text: _draft.pattern);
   late final _folders = TextEditingController(text: _draft.folders);
 
