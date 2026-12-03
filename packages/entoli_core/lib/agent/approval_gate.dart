@@ -35,7 +35,7 @@ class ApprovalGate {
   ApprovalGate({
     required this.policy,
     this.approveMode,
-    required this.classifier,
+    this.classifierFor,
     required this.approve,
     required this.workspace,
     required this.projectWorkspace,
@@ -56,8 +56,12 @@ class ApprovalGate {
   /// one of its own; null reads the chat's from [policy].
   final ApproveMode? approveMode;
 
-  /// Answers [ApproveMode.auto]; null asks for every call.
-  final PermissionClassifier? classifier;
+  /// Builds the judge for [ApproveMode.auto] from the model the policy names
+  /// at each call, so one picked mid-turn judges the next. Null, or a model
+  /// that answers nothing, asks for every call.
+  final PermissionClassifier? Function(ModelChoice model)? classifierFor;
+  ModelChoice? _model;
+  PermissionClassifier? _judge;
 
   /// Raises the banner and waits for the answer.
   final Future<ApprovalResponse> Function(ToolApproval approval) approve;
@@ -110,7 +114,7 @@ class ApprovalGate {
 
   Future<StandingPermissions> _read() async {
     final read = await policy();
-    return StandingPermissions(
+    return read.copyWith(
       permissions: [
         for (final rule in read.permissions) rule.withPaths(_tilde),
       ],
@@ -118,9 +122,6 @@ class ApprovalGate {
         for (final dir in read.writableDirs) _tilde(dir),
         ..._runtimeDirs,
       ],
-      sandboxed: read.sandboxed,
-      grants: read.grants,
-      approveMode: read.approveMode,
     );
   }
 
@@ -526,6 +527,8 @@ class ApprovalGate {
     String? refusal,
     List<String>? sandboxWrites,
   }) async* {
+    final policy = await permissions();
+    final judge = _judgeFor(policy);
     if (_autoPaused) {
       yield* _ask(
         call,
@@ -538,16 +541,12 @@ class ApprovalGate {
       return;
     }
 
+    // NoClassifier reads none of it.
+    final asked = judge == null ? null : await request?.call(call.id);
     // Raced with a stop: a turn outliving its abort ran on into the next
     // turn, clearing its banner and rewriting the session under it.
-    final (policy, asked) = await (
-      permissions(),
-      // NoClassifier reads none of it.
-      (classifier == null ? null : request?.call(call.id)) ??
-          Future<ClassifierRequest?>.value(),
-    ).wait;
     final decision = await Future.any([
-      (classifier ?? const NoClassifier()).classify(
+      (judge ?? const NoClassifier()).classify(
         toolName,
         call.argumentsJson,
         workspace: workspace,
@@ -601,6 +600,20 @@ class ApprovalGate {
           unsandboxed: unsandboxed,
         );
     }
+  }
+
+  /// A newly picked model closes the breaker, so it is asked even after
+  /// auto mode paused.
+  PermissionClassifier? _judgeFor(StandingPermissions policy) {
+    if (policy.classifier != _model) {
+      _model = policy.classifier;
+      _judge = classifierFor?.call(policy.classifier);
+      if (_judge != null) {
+        _consecutiveAsks = 0;
+        _autoPaused = false;
+      }
+    }
+    return _judge;
   }
 
   static const _deniedByUser =

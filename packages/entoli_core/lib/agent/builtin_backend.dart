@@ -419,10 +419,6 @@ class BuiltinBackend implements AgentBackend {
       );
       // Before revival, which runs sub-agents ahead of the agent's own cancel.
       unawaited(stop.future.then((_) => runner.cancel()));
-      final classifier = _resolveClassifier(
-        settings.classifierProvider,
-        settings.classifierModel,
-      );
       // The AGENTS.md block, loaded once where the two workspace paths are
       // known: the files are read into every turn, and the imports and
       // excludes answers are the only halves a turn may withhold. Where the
@@ -590,16 +586,17 @@ class BuiltinBackend implements AgentBackend {
             ? libraryFor(settings.project)?.entries(CompletionKind.agent)
             : null,
         approveMode: settings.approveMode,
-        classifier: classifier,
+        classifierFor: _resolveClassifier,
         goal: settings.goal,
         goalReviewer: settings.goal == null
             ? null
-            : _goalReviewer(
-                settings.classifierProvider,
-                settings.classifierModel,
-                fallback: LlmGoalReviewer(
-                  client: gatedClient,
-                  model: target.modelId,
+            : DeferredGoalReviewer(
+                () async => _goalReviewer(
+                  (await settings.policy()).classifier,
+                  fallback: LlmGoalReviewer(
+                    client: gatedClient,
+                    model: target.modelId,
+                  ),
                 ),
               ),
         approve: _awaitApproval,
@@ -1636,17 +1633,17 @@ class BuiltinBackend implements AgentBackend {
   /// The classifier model, resolved the same way the main model is. Null when
   /// no classifier provider is named. A provider named without a model
   /// resolves to its light default.
-  _Target? _classifierTarget(String? provider, String? model) => _resolveModel(
-    model,
-    provider,
+  _Target? _classifierTarget(ModelChoice choice) => _resolveModel(
+    choice.modelId,
+    choice.providerId,
     defaultOf: LlmProviderConfig.lightDefaultOf,
     shortAsk: true,
   );
 
   /// The permission classifier on the classifier model; null, and auto mode
   /// falls back to asking, where none is named.
-  PermissionClassifier? _resolveClassifier(String? provider, String? model) {
-    final target = _classifierTarget(provider, model);
+  PermissionClassifier? _resolveClassifier(ModelChoice choice) {
+    final target = _classifierTarget(choice);
     if (target == null) return null;
     return LlmClassifier(
       client: target.client,
@@ -1660,13 +1657,12 @@ class BuiltinBackend implements AgentBackend {
   /// turn's own model, as OpenCode's is. A short-ask classifier is the
   /// fallback's too: a digest of the conversation is no short ask.
   GoalReviewer _goalReviewer(
-    String? provider,
-    String? model, {
+    ModelChoice choice, {
     required GoalReviewer fallback,
   }) {
     final target = _resolveModel(
-      model,
-      provider,
+      choice.modelId,
+      choice.providerId,
       defaultOf: LlmProviderConfig.lightDefaultOf,
     );
     if (target == null) return fallback;

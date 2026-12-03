@@ -33,7 +33,13 @@ void main() {
   /// The chat's mode the policy reader answers with, live like the rules.
   var liveMode = ApproveMode.ask;
 
-  setUp(() => session = BuiltinSession());
+  /// The classifier model the policy reader names, live like the mode.
+  ModelChoice liveClassifier = (providerId: null, modelId: null);
+
+  setUp(() {
+    session = BuiltinSession();
+    liveClassifier = (providerId: null, modelId: null);
+  });
 
   final finish = saidOnly("done");
 
@@ -65,6 +71,8 @@ void main() {
     Set<SandboxGrant> grants = const {...SandboxGrant.values},
     ShellResult Function(String)? respond,
     PermissionClassifier? classifier,
+    PermissionClassifier? Function(ModelChoice)? classifierFor,
+    void Function()? onBanner,
     FakeWebSearch? webSearch,
     AgentCapabilities caps = AgentCapabilities.full,
   }) {
@@ -91,6 +99,7 @@ void main() {
       model: "fake-model",
       approveMode: approveMode,
       approve: (approval) async {
+        onBanner?.call();
         final answer = allowed.isEmpty
             ? ApprovalResponse.allow
             : allowed.removeAt(0);
@@ -111,8 +120,10 @@ void main() {
         sandboxed: sandboxed,
         grants: grants,
         approveMode: liveMode,
+        classifier: liveClassifier,
       ),
       classifier: classifier,
+      classifierFor: classifierFor,
       webSearch: webSearch,
       caps: caps,
     );
@@ -561,6 +572,51 @@ void main() {
       ).run(userMessage("go")).toList();
       expect(allowedEvents.whereType<ApprovalRequestEvent>().length, 1);
       expect(shell.ran.last, contains("cp notes.txt"));
+    });
+
+    test("a classifier model picked mid-turn judges the next call, paused "
+        "or not", () async {
+      final client = FakeLlmClient([
+        [
+          LlmCompletion(
+            message: LlmMessage(
+              role: LlmRole.assistant,
+              toolCalls: [
+                for (final name in ["a", "b", "c", "d", "e"])
+                  LlmToolCall(
+                    id: name,
+                    name: "bash",
+                    argumentsJson: '{"command":"$name"}',
+                  ),
+              ],
+            ),
+          ),
+        ],
+        [finish],
+      ]);
+      var banners = 0;
+      var judged = 0;
+      final events = await agentOver(
+        client,
+        approveMode: ApproveMode.auto,
+        classifierFor: (model) =>
+            model.providerId == null ? null : _SpyClassifier(() => judged++),
+        // No model asks for every call, which pauses auto mode at the third;
+        // the model picked at that banner judges the rest.
+        onBanner: () {
+          if (++banners == 3) {
+            liveClassifier = (providerId: "judge", modelId: null);
+          }
+        },
+      ).run(userMessage("go")).toList();
+
+      expect(
+        events.whereType<InfoEvent>().single.message,
+        contains("Auto mode paused"),
+      );
+      expect(banners, 3);
+      expect(judged, 2);
+      expect(shell.ran, hasLength(5));
     });
 
     test(

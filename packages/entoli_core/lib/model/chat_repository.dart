@@ -509,8 +509,6 @@ class ChatRepository {
       model: model.modelId,
       provider: model.providerId,
       project: project,
-      classifierProvider: settings.classifierProviderId,
-      classifierModel: settings.classifierModelId,
       imageProvider: settings.imageProviderId,
       imageModel: settings.imageModelId,
       imageQuality: settings.imageQuality,
@@ -547,6 +545,7 @@ class ChatRepository {
   /// calls per call. Cheap: the project files are held in memory, and the
   /// chat's meta is one small read.
   Future<StandingPermissions> _policyOf(String chatId) async {
+    final settings = _settings();
     final meta = await loadMeta(chatId);
     final project = await projectOf(chatId);
     final projectSettings = ProjectSettings.load(_config, project: project);
@@ -592,7 +591,11 @@ class ChatRepository {
               true)
             grant,
       },
-      approveMode: meta.approveMode ?? _settings().approveMode,
+      approveMode: meta.approveMode ?? settings.approveMode,
+      classifier: (
+        providerId: settings.classifierProviderId,
+        modelId: settings.classifierModelId,
+      ),
     );
   }
 
