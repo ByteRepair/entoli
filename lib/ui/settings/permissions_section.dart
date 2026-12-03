@@ -73,7 +73,8 @@ class PermissionRuleDialog extends StatefulWidget {
 
   final PermissionRule? rule;
 
-  /// Whether the rule's level enforces the sandbox, so its question is asked.
+  /// Whether the form offers the sandbox's question; see
+  /// [PermissionRuleDraft.sandboxed].
   final bool sandboxed;
 
   @override

@@ -131,7 +131,8 @@ class PermissionRuleDraft {
       scope = rule == null ? RuleScope.workspaces : ruleScopeOf(rule),
       folders = rule?.writes.join(", ") ?? "";
 
-  /// Whether the picked driver enforces the sandbox.
+  /// Whether the form offers the sandbox's question: `offersSandboxOnProvider`
+  /// at the rule's level.
   final bool sandboxed;
 
   String tool;
@@ -175,7 +176,8 @@ class PermissionRuleDraft {
   String? get problem {
     final made = rule;
     if (made.pattern.isEmpty || foldersMissing) return "";
-    if (made.saysNothing) {
+    // Folders kept for a sandboxed device do nothing on this one.
+    if (made.saysNothing || (!sandboxed && made.decision == null)) {
       return asksScope
           ? "With both on Default, this rule would change nothing."
           : "On Default, this rule would change nothing.";

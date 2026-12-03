@@ -672,5 +672,40 @@ void main() {
       ).permissions.single;
       expect(rule.writes, ["/run/user/1000/libpod"]);
     });
+
+    testWidgets("a rule left on Default is refused, its folders doing nothing "
+        "here", (tester) async {
+      final settings = ProjectSettings()
+        ..permissions = [
+          const PermissionRule(
+            tool: "bash",
+            pattern: "podman *",
+            decision: PermissionDecision.allow,
+            writes: ["/run/user/1000/libpod"],
+          ),
+        ];
+      await io(tester, () => settings.save(app.config, project: null));
+      app.container.invalidate(projectSettingsProvider(null));
+      await pumpSettings(tester, app, SettingsCategory.terminal);
+      final row = find.text("Shell commands (bash): podman *");
+      await scrollTo(tester, row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Run without asking").last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Default (the approval mode decides)").last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text("On Default, this rule would change nothing."),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, "Save"))
+            .onPressed,
+        isNull,
+      );
+    });
   });
 }
