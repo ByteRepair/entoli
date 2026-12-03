@@ -369,16 +369,13 @@ class _DockedPanel extends StatelessWidget {
   final double width;
   final Widget child;
 
-  // The sheet's margin beside it moves in step.
-  static const duration = Sheet.slide;
-  static const curve = Sheet.slideCurve;
-
   @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(end: open ? 1 : 0),
-      duration: duration,
-      curve: curve,
+      // In step with the sheet's margin beside it.
+      duration: Sheet.slide,
+      curve: Sheet.slideCurve,
       // Its own layer: only the clip moves while it slides, so the panel is
       // not repainted every frame.
       child: RepaintBoundary(

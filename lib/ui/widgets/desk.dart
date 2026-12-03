@@ -16,25 +16,36 @@ class DeskScaffold extends StatelessWidget {
     this.header,
     required this.body,
     this.bottomNavigationBar,
+    this.breakpoint = navBreakpoint,
   });
 
   final PreferredSizeWidget appBar;
 
-  /// What navigates the body — a search box — on the desk above the sheet.
+  /// What navigates the body — a search box — on the desk above the sheet,
+  /// inset here, so it is drawn bare.
   final Widget? header;
   final Widget body;
   final Widget? bottomNavigationBar;
 
+  /// Where the desk begins: the frame's, for a page pushed over the whole
+  /// window, which is the only place this is meant to be.
+  final double breakpoint;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final wide = box.maxWidth >= navBreakpoint;
+      final wide = box.maxWidth >= breakpoint;
       return Scaffold(
         backgroundColor: wide ? Edition.of(context).desk : null,
         appBar: appBar,
         body: Column(
           children: [
-            ?header,
+            if (header case final header?)
+              // Wide, the sheet's own margin is the gap beneath.
+              Padding(
+                padding: EdgeInsets.fromLTRB(12, 8, 12, wide ? 0 : 8),
+                child: header,
+              ),
             Expanded(
               child: Sheet(raised: wide, child: body),
             ),

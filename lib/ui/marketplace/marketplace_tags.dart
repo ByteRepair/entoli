@@ -57,7 +57,7 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
             : SearchField(
                 controller: _search,
                 hint: "Search tags",
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                padding: EdgeInsets.zero,
               ),
         body: widget.tags.isEmpty
             ? const Nothing("No tag narrows this list.")
