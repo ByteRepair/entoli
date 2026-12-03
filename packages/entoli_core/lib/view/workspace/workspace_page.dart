@@ -106,8 +106,13 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
         message: TextFileView.discardMessage(p.basename(_tree.opened!)),
       );
 
+  /// Bumped for each file shown, keying its view: a rename moves the open
+  /// file without reopening it, so what is typed in it stays.
+  var _showing = 0;
+
   void _show(String? path) {
     _edited.value = false;
+    _showing++;
     _tree.opened = path;
   }
 
@@ -193,6 +198,33 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   }
 
   @override
+  Future<void> openElsewhere(String path) => _guard(() => _handoff.open(path));
+
+  @override
+  Future<void> rename(WorkspaceNode node) async {
+    final name = await promptForText(
+      context,
+      title: "Rename",
+      initial: node.name,
+      hint: "Name",
+      confirmLabel: "Rename",
+    );
+    if (name == null || name == node.name || !mounted) return;
+    await _guard(() async {
+      final to = await ref.read(workspaceProvider).rename(node.path, name);
+      // The open file goes with it, under its new name, edits and all.
+      if (_tree.opened case final opened?) {
+        if (opened == node.path) {
+          _tree.opened = to;
+        } else if (p.isWithin(node.path, opened)) {
+          _tree.opened = p.join(to, p.relative(opened, from: node.path));
+        }
+      }
+      await _tree.reread([node.path]);
+    });
+  }
+
+  @override
   Future<void> showInFileManager(String dir) =>
       _guard(() => _handoff.reveal(dir));
 
@@ -237,7 +269,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
                   detail: "Pick a file in the sidebar to open it here.",
                 )
               : TextFileView(
-                  key: ValueKey(opened),
+                  key: ValueKey(_showing),
                   path: opened,
                   name: p.basename(opened),
                   readOnly: widget.readOnly,

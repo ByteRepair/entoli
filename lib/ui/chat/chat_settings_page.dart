@@ -47,7 +47,7 @@ Future<void> openNewChatSettings(
 );
 
 /// [chatId]'s settings: what it is and where its files are, the fields, and
-/// deleting it; saved whole by Save. A mirrored chat's are its home
+/// deleting it; saved whole by Save, which keeps the page up. A mirrored chat's are its home
 /// device's, read again when the device comes back and not written while it
 /// is away.
 class ChatSettingsPage extends ConsumerStatefulWidget {
@@ -100,7 +100,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
     try {
       await guarded(context, () async {
         await ref.read(chatSettingsEditorProvider).save(draft);
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) notify(context, "Chat settings saved.");
       });
     } finally {
       // A failed write leaves the page up to try again.
@@ -133,8 +133,12 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
         appBar: PageBar(
           title: "Chat Settings",
           actions: [
-            PageAction.confirm(
-              onPressed: draft == null || _saving || frozen
+            // The profile page's Save: off until there is something to
+            // save, so an edit shows it is unsaved, and the page stays.
+            PageAction.text(
+              label: "Save",
+              prominent: true,
+              onPressed: draft == null || !draft.edited || _saving || frozen
                   ? null
                   : () => _save(draft),
             ),
@@ -271,11 +275,16 @@ class _NewChatSettingsPageState extends State<NewChatSettingsPage> {
       appBar: PageBar(
         title: "Chat Settings",
         actions: [
-          PageAction.confirm(
-            onPressed: () {
-              widget.onSave(_draft.meta);
-              Navigator.of(context).pop();
-            },
+          // Nothing is written: Save hands the draft back and goes.
+          PageAction.text(
+            label: "Save",
+            prominent: true,
+            onPressed: _draft.edited
+                ? () {
+                    widget.onSave(_draft.meta);
+                    Navigator.of(context).pop();
+                  }
+                : null,
           ),
         ],
       ),

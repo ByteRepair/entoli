@@ -33,10 +33,6 @@ class WorkspaceNode {
 /// The workspace explorer's state: the tree read so far, which folders are
 /// open, which file is open in the main view, and what is selected. Folders
 /// are read when first opened, never ahead.
-///
-/// A selection is one folder's — the share sheet is handed a flat staging
-/// directory, where two `README`s from two folders would collide — so only
-/// the first pick's siblings can join it.
 class WorkspaceTree extends ChangeNotifier {
   WorkspaceTree(this._workspace, String root)
     : root = WorkspaceNode._(
@@ -134,31 +130,80 @@ class WorkspaceTree extends ChangeNotifier {
   bool get selecting => _selecting;
   var _selecting = false;
 
-  /// Paths rather than nodes: a re-read makes new entries.
+  /// What a delete or a share acts on: each entry picked, a folder standing
+  /// for everything under it, so nothing in it is also listed. Paths rather
+  /// than nodes, since a re-read makes new entries and a folder closed and
+  /// opened again keeps what was picked in it.
   Set<String> get selected => UnmodifiableSetView(_selected);
   final _selected = <String>{};
 
-  bool isSelected(WorkspaceNode node) => _selected.contains(node.path);
+  /// Picked itself, or inside a folder that is.
+  bool isSelected(WorkspaceNode node) =>
+      _selected.any((s) => s == node.path || p.isWithin(s, node.path));
 
-  /// The folder the selection is in, once something is picked.
-  String? get _selectionFolder =>
-      _selected.isEmpty ? null : p.dirname(_selected.first);
+  /// [node]'s checkbox: true picked, false not, and null for a folder with
+  /// some of what is in it picked.
+  bool? checkOf(WorkspaceNode node) {
+    if (isSelected(node)) return true;
+    if (node.isDirectory && _selected.any((s) => p.isWithin(node.path, s))) {
+      return null;
+    }
+    return false;
+  }
 
   void startSelecting([WorkspaceNode? first]) {
     _selecting = true;
-    if (first != null) _selected.add(first.path);
+    if (first != null) _select(first.path);
     _changed();
   }
 
-  /// Whether [node] can join the selection: a sibling of what is picked.
-  bool canSelect(WorkspaceNode node) =>
-      _selecting &&
-      (_selectionFolder == null || p.dirname(node.path) == _selectionFolder);
-
+  /// Picks [node], with all that is in it, or lets it go, with all that is
+  /// in it.
   void toggleSelected(WorkspaceNode node) {
-    if (!canSelect(node)) return;
-    if (!_selected.remove(node.path)) _selected.add(node.path);
+    if (!_selecting) return;
+    if (isSelected(node)) {
+      _deselect(node.path);
+    } else {
+      _select(node.path);
+    }
     _changed();
+  }
+
+  void _select(String path) {
+    _selected
+      ..removeWhere((s) => p.isWithin(path, s))
+      ..add(path);
+    // A folder with everything in it picked is the folder picked.
+    var folder = _folderAt(p.dirname(path));
+    while (folder != null && folder != root) {
+      final children = folder.children ?? const <WorkspaceNode>[];
+      if (!children.every((c) => _selected.contains(c.path))) break;
+      _selected
+        ..removeWhere((s) => p.isWithin(folder!.path, s))
+        ..add(folder.path);
+      folder = _folderAt(p.dirname(folder.path));
+    }
+  }
+
+  void _deselect(String path) {
+    _selected.removeWhere((s) => s == path || p.isWithin(path, s));
+    // A folder above held it: what it held besides stays picked.
+    final holder = _selected.firstWhereOrNull((s) => p.isWithin(s, path));
+    if (holder == null) return;
+    _selected.remove(holder);
+    var folder = _folderAt(holder);
+    while (folder != null) {
+      WorkspaceNode? towards;
+      for (final child in folder.children ?? const <WorkspaceNode>[]) {
+        if (child.path == path) continue;
+        if (p.isWithin(child.path, path)) {
+          towards = child;
+        } else {
+          _selected.add(child.path);
+        }
+      }
+      folder = towards;
+    }
   }
 
   void clearSelection() {

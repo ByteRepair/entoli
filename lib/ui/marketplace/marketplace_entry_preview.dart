@@ -15,7 +15,7 @@ import "package:entoli_core/view/widgets/desk.dart";
 import "../widgets/install_bar.dart";
 import "../widgets/install_destination.dart";
 import "../widgets/nothing.dart";
-import "../widgets/section_header.dart";
+import "marketplace_layout.dart";
 import "marketplace_rows.dart";
 import "unreachable.dart";
 
@@ -120,8 +120,6 @@ class _MarketplaceEntryPreviewPageState
   @override
   Widget build(BuildContext context) {
     final preview = _preview;
-    final installable =
-        _failure == null && (preview?.installable(widget.kind) ?? false);
     return DeskScaffold(
       appBar: PageBar(
         title: widget.entry.name,
@@ -134,43 +132,79 @@ class _MarketplaceEntryPreviewPageState
           kind: widget.kind,
           entry: widget.entry,
           preview: preview,
-          destination: installable
-              ? InstallDestination(
-                  value: _destination,
-                  onChanged: (value) => setState(() => _destination = value),
+          install: preview.installable(widget.kind)
+              ? _InstallRow(
+                  kind: widget.kind,
+                  installing: _installing,
+                  destination: _destination,
+                  onDestination: (value) =>
+                      setState(() => _destination = value),
+                  onInstall: () => _install(preview),
                 )
               : null,
         ),
       },
-      bottomNavigationBar: installable
-          ? ValueListenableBuilder(
-              valueListenable: _installing,
-              builder: (context, installing, _) => InstallBar(
-                installing: installing,
-                label: switch (widget.kind) {
-                  CompletionKind.skill => "Install skill",
-                  CompletionKind.agent => "Install agent",
-                },
-                onPressed: () => _install(preview!),
-              ),
-            )
-          : null,
     );
   }
 }
 
+/// Where it goes and the button that puts it there, side by side in the
+/// masthead, under what the entry says it is: on the paper with the entry,
+/// not on the desk under it.
+class _InstallRow extends StatelessWidget {
+  const _InstallRow({
+    required this.kind,
+    required this.installing,
+    required this.destination,
+    required this.onDestination,
+    required this.onInstall,
+  });
+
+  final CompletionKind kind;
+  final ValueNotifier<bool> installing;
+  final String? destination;
+  final ValueChanged<String?> onDestination;
+  final VoidCallback onInstall;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 12,
+    runSpacing: 12,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      ValueListenableBuilder(
+        valueListenable: installing,
+        builder: (context, busy, _) => InstallButton(
+          installing: busy,
+          label: switch (kind) {
+            CompletionKind.skill => "Install skill",
+            CompletionKind.agent => "Install agent",
+          },
+          onPressed: onInstall,
+        ),
+      ),
+      SizedBox(
+        width: 220,
+        child: InstallDestination(value: destination, onChanged: onDestination),
+      ),
+    ],
+  );
+}
+
+/// The entry as a page of the paper: its masthead, with Install, then what
+/// is known of it, its README and its files.
 class _Body extends StatelessWidget {
   const _Body({
     required this.kind,
     required this.entry,
     required this.preview,
-    required this.destination,
+    required this.install,
   });
 
   final CompletionKind kind;
   final MarketplaceEntry entry;
   final EntryPreview preview;
-  final Widget? destination;
+  final Widget? install;
 
   @override
   Widget build(BuildContext context) {
@@ -185,47 +219,47 @@ class _Body extends StatelessWidget {
             ? "This agent cannot be installed: there is no prompt in it."
             : null);
     final readme = preview.readme;
-    return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: MarketplaceCard(
-            slug: entry.slug,
-            icon: kindIcon(kind),
-            title: entry.name,
-            byline: entry.byline,
-            external: entry.external,
+    final facts = _facts(context);
+    return ReadingColumn(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Masthead(
             face: switch (preview.picture) {
               final picture? => AgentPictureImage(
                 face: AgentPhoto(picture),
-                size: 48,
+                size: 56,
               ),
-              null => null,
+              null => MarketplaceFace(
+                slug: entry.slug,
+                icon: kindIcon(kind),
+                size: 56,
+              ),
             },
+            title: entry.name,
+            byline: entry.byline,
+            badge: entry.external
+                ? const MarketplaceBadge(externalBadge)
+                : null,
+            standfirst: entry.description,
+            action:
+                install ??
+                switch (problem) {
+                  final problem? => Text(
+                    problem,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                  null => null,
+                },
           ),
         ),
-        if (problem != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Text(
-              problem,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-          ),
-        if (entry.description.isNotEmpty) ...[
-          const SectionHeader("Description"),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(entry.description, style: theme.textTheme.bodyMedium),
-          ),
+        if (facts.isNotEmpty) ...[
+          const SliverToBoxAdapter(child: MarketplaceHeading("Details")),
+          SliverToBoxAdapter(child: FactTable(facts: facts)),
         ],
-        ..._details(context),
-        const SectionHeader("README"),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+        const SliverToBoxAdapter(child: MarketplaceHeading("README")),
+        SliverToBoxAdapter(
           child: readme != null && readme.trim().isNotEmpty
               ? MarkdownText(readme)
               : const Align(
@@ -234,52 +268,33 @@ class _Body extends StatelessWidget {
                 ),
         ),
         if (files.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-            child: PackageFileList(entries: files),
-          ),
-        if (destination case final destination?)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-            child: destination,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: PackageFileList(entries: files),
+            ),
           ),
       ],
     );
   }
 
-  /// What is known of the entry, a labelled row each; an entry a link
-  /// carried knows little.
-  List<Widget> _details(BuildContext context) {
+  /// What is known of the entry; an entry a link carried knows little.
+  List<Fact> _facts(BuildContext context) {
     final authors = entry.authors;
-    final rows = [
+    return [
       if (authors.isNotEmpty)
-        _Field(authors.length == 1 ? "Author" : "Authors", authors.join(", ")),
-      if (entry.version case final version?) _Field("Version", version),
-      if (entry.tags.isNotEmpty) _Field("Tags", entry.tags.join(", ")),
+        Fact(authors.length == 1 ? "Author" : "Authors", authors.join(", ")),
+      if (entry.version case final version?) Fact("Version", version),
+      if (entry.tags.isNotEmpty) Fact("Tags", entry.tags.join(", ")),
       if (entry.location case final location?)
-        Consumer(
-          builder: (context, ref, _) => ListTile(
-            leading: const Icon(Icons.public),
-            title: const Text("Source"),
-            subtitle: Text("${location.repo}/${location.dir}"),
-            trailing: const Icon(Icons.open_in_new, size: 18),
-            onTap: () =>
-                ref.read(linkOpenerProvider).open(context, location.page),
-          ),
+        Fact.link(
+          "Source",
+          "${location.repo}/${location.dir}",
+          () => ProviderScope.containerOf(
+            context,
+            listen: false,
+          ).read(linkOpenerProvider).open(context, location.page),
         ),
     ];
-    return [if (rows.isNotEmpty) const SectionHeader("Details"), ...rows];
   }
-}
-
-/// A label and what is known under it.
-class _Field extends StatelessWidget {
-  const _Field(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) =>
-      ListTile(dense: true, title: Text(label), subtitle: Text(value));
 }

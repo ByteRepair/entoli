@@ -82,8 +82,8 @@ class AndroidFileHandoff implements FileHandoff {
 
   /// The copies the share sheet and the viewer are handed. A folder becomes one
   /// zip, since an intent carries files; several files stay several, which is
-  /// what `ACTION_SEND_MULTIPLE` is for. Two files of the same name cannot
-  /// arrive here — a selection is one folder's, and siblings are unique.
+  /// what `ACTION_SEND_MULTIPLE` is for. A selection may span folders, so a
+  /// name already staged is staged again numbered: `notes (2).md`.
   Future<List<String>> _stage(List<String> paths) async {
     final dir = await _emptyStagingDir();
     final folders = await Future.wait(paths.map(FileSystemEntity.isDirectory));
@@ -93,11 +93,23 @@ class AndroidFileHandoff implements FileHandoff {
       await Isolate.run(() => zipTo(zip, paths));
       return [zip];
     }
+    final taken = <String>{};
+    String nameFor(String path) {
+      final name = p.basename(path);
+      var staged = name;
+      for (var n = 2; !taken.add(staged); n++) {
+        staged = "${p.basenameWithoutExtension(name)} ($n)${p.extension(name)}";
+      }
+      return staged;
+    }
+
+    final copies = [
+      for (final path in paths) (path, p.join(dir, nameFor(path))),
+    ];
     return Future.wait(
-      paths.map((path) async {
-        final copy = p.join(dir, p.basename(path));
-        await File(path).copy(copy);
-        return copy;
+      copies.map((pair) async {
+        await File(pair.$1).copy(pair.$2);
+        return pair.$2;
       }),
     );
   }

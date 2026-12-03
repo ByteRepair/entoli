@@ -11,6 +11,7 @@ import "package:entoli_core/store/prompts/skill_package.dart";
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/providers.dart" show botAvatarPresetsProvider;
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
+import "package:agent_chat/ui/marketplace/marketplace_layout.dart";
 import "package:agent_chat/ui/marketplace/marketplace_page.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
 
@@ -202,6 +203,11 @@ Frame it, from upstream.
     await settleIo(tester, least: 10);
   }
 
+  /// A section's heading, by its title and its count.
+  Finder heading(String title, String count) => find.byWidgetPredicate(
+    (w) => w is MarketplaceHeading && w.title == title && w.count == count,
+  );
+
   Finder installButton(CompletionKind kind) => find.widgetWithText(
     FilledButton,
     kind == CompletionKind.skill ? "Install skill" : "Install agent",
@@ -232,12 +238,12 @@ Frame it, from upstream.
   testWidgets("collections first, then every entry in none", (tester) async {
     await pumpMarket(tester);
 
-    expect(find.text("Collections · 1"), findsOneWidget);
+    expect(heading("Collections", "1"), findsOneWidget);
     expect(find.text("Upstream"), findsOneWidget);
     expect(find.text("1 skill"), findsOneWidget);
     // Every member is another repository's, and the card says so.
     expect(find.text("External"), findsOneWidget);
-    expect(find.text("Skills · 1"), findsOneWidget);
+    expect(heading("Skills", "1"), findsOneWidget);
     expect(find.text("letterbox"), findsOneWidget);
     // A collection's member is not on the front page.
     expect(find.text("red-letter"), findsNothing);
@@ -252,7 +258,12 @@ Frame it, from upstream.
     await settleIo(tester);
     expect(find.text("diary"), findsOneWidget);
     expect(find.text("letter-writer"), findsOneWidget);
-    expect(find.textContaining("Agents ·"), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is MarketplaceHeading && w.title == "Agents",
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets("a row says who made it, and an external one says so", (
@@ -263,7 +274,7 @@ Frame it, from upstream.
     expect(find.text("by Entoli Team · v1.0.0"), findsOneWidget);
     expect(find.text("by The Upstream Authors · v2.0.0"), findsOneWidget);
     expect(find.text("External"), findsOneWidget);
-    expect(find.text("Collections · 1"), findsNothing);
+    expect(heading("Collections", "1"), findsNothing);
   });
 
   testWidgets("rows wear a still face of their key", (tester) async {
@@ -285,8 +296,8 @@ Frame it, from upstream.
     // A member matching where its collection does not is still found.
     await tester.enterText(find.byType(TextField), "red");
     await settleIo(tester);
-    expect(find.text("Collections · 1"), findsNothing);
-    expect(find.text("Upstream · 1"), findsOneWidget);
+    expect(heading("Collections", "1"), findsNothing);
+    expect(heading("Upstream", "1"), findsOneWidget);
     expect(find.text("red-letter"), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), "nothing like it");
@@ -305,7 +316,7 @@ Frame it, from upstream.
 
     await tester.tap(find.byTooltip("Filter by tag"));
     await settleIo(tester);
-    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    expect(find.byType(FilterChip), findsNWidgets(2));
     expect(find.text("1"), findsNWidgets(2));
 
     // The picker searches the tags.
@@ -498,7 +509,6 @@ Frame it, from upstream.
     await settleIo(tester);
     await openEntry(tester, kind: CompletionKind.skill, name: "red-letter");
 
-    expect(find.text("Description"), findsOneWidget);
     expect(
       find.text("Frames the reply from an upstream repository."),
       findsOneWidget,

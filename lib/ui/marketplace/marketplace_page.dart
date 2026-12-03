@@ -2,16 +2,15 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/chat_search.dart" show searchNeedle;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
-import "package:entoli_core/view/widgets/desk.dart";
 import "../widgets/nothing.dart";
-import "../widgets/search_field.dart";
-import "../widgets/section_header.dart";
 import "marketplace_entry_preview.dart";
+import "marketplace_layout.dart";
 import "marketplace_rows.dart";
 import "marketplace_tags.dart";
 import "unreachable.dart";
@@ -24,10 +23,10 @@ void openMarketplace(BuildContext context) => Navigator.of(
 /// The kinds that are tabs, in tab order.
 const _tabs = [CompletionKind.skill, CompletionKind.agent];
 
-/// The marketplace: what the site ships, Skills or Agents over its tabs.
-/// Each tab lists its collections, then every entry in none; the search box
-/// over the tabs matches names and descriptions and reaches into the
-/// collections, and the filter icon ticks the tab's tags. See
+/// The marketplace: what the site ships, Skills or Agents over its tabs,
+/// each a column of its collections, then every entry in none. The search
+/// box over the tabs matches names and descriptions and reaches into the
+/// collections; the filter beside it ticks the tab's tags. See
 /// `lib/app/marketplace/AGENTS.md`.
 class MarketplacePage extends ConsumerStatefulWidget {
   const MarketplacePage({super.key});
@@ -70,31 +69,26 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage>
   Widget build(BuildContext context) {
     final kind = _tabs[_tabController.index];
     final listing = ref.watch(marketplaceEntriesProvider(kind)).value;
+    // The tags filter the front page's entries alone.
     final tags = listing == null
         ? const <(String, int)>[]
         : tagsOf(grouped(listing).$1);
     return DeskScaffold(
       appBar: PageBar(
         title: "Marketplace",
-        actions: [
-          // The tags filter the front page's entries alone; a list no tag
-          // narrows has nothing to filter by.
-          if (tags.isNotEmpty)
-            PageAction.icon(
-              icon: Icons.filter_list,
-              label: "Filter by tag",
-              onPressed: () => openTagPicker(context, tags, _tagged[kind]!),
-            ),
-        ],
+        // Sections of the paper, as a newspaper's are: set to the left.
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          dividerHeight: 0,
           tabs: [for (final kind in _tabs) Tab(text: kind.label)],
         ),
       ),
-      header: SearchField(
-        controller: _search,
-        hint: "Search",
-        padding: EdgeInsets.zero,
+      header: MarketplaceFilterBar(
+        search: _search,
+        tags: tags,
+        ticked: _tagged[kind]!,
       ),
       body: TabBarView(
         controller: _tabController,
@@ -106,17 +100,6 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage>
     );
   }
 }
-
-/// [tags], ticked into [ticked].
-void openTagPicker(
-  BuildContext context,
-  List<(String, int)> tags,
-  ValueNotifier<Set<String>> ticked,
-) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => MarketplaceTagPickerPage(tags: tags, ticked: ticked),
-  ),
-);
 
 /// A tab keeps itself mounted across a flip: without it the autoDispose
 /// list under the tab left is disposed, and every flip fetched it again.
@@ -142,8 +125,12 @@ class _TabState extends ConsumerState<_Tab> with AutomaticKeepAliveClientMixin {
     return switch (ref.watch(marketplaceEntriesProvider(kind))) {
       AsyncValue(hasValue: true, :final value?) => ListenableBuilder(
         listenable: Listenable.merge([widget.query, widget.tagged]),
-        builder: (context, _) =>
-            _lists(context, value, widget.query.value, widget.tagged.value),
+        builder: (context, _) => _FrontPage(
+          kind: kind,
+          listing: value,
+          query: widget.query.value,
+          tagged: widget.tagged.value,
+        ),
       ),
       AsyncValue(:final error?) => Unreachable(
         detail: "$error",
@@ -152,39 +139,41 @@ class _TabState extends ConsumerState<_Tab> with AutomaticKeepAliveClientMixin {
       _ => const Center(child: CircularProgressIndicator()),
     };
   }
+}
 
-  Widget _lists(
-    BuildContext context,
-    MarketplaceListing listing,
-    String query,
-    Set<String> tagged,
-  ) {
-    final kind = widget.kind;
+/// One tab's column. With no query: the collections, then the entries in
+/// none, under a heading where there are collections to set them apart
+/// from. With one: the collections that match, the front page's matching
+/// entries, and each collection's matching members under its name.
+class _FrontPage extends StatelessWidget {
+  const _FrontPage({
+    required this.kind,
+    required this.listing,
+    required this.query,
+    required this.tagged,
+  });
+
+  final CompletionKind kind;
+  final MarketplaceListing listing;
+  final String query;
+  final Set<String> tagged;
+
+  @override
+  Widget build(BuildContext context) {
     if (listing.entries.isEmpty) {
       return Nothing("The marketplace lists no ${kind.folder} yet.");
     }
     final (front, collections) = grouped(listing);
     final shownFront = entriesMatching(front, query, tagged);
-    void open(MarketplaceCollection collection) => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            MarketplaceCollectionPage(kind: kind, collection: collection),
-      ),
-    );
-    List<Widget> cards(List<MarketplaceCollection> shown) => [
-      _heading("Collections", shown.length),
-      SliverToBoxAdapter(
-        child: CollectionCards(kind: kind, collections: shown, onOpen: open),
-      ),
-    ];
     if (searchNeedle(query).isEmpty) {
-      return CustomScrollView(
+      return ReadingColumn(
         slivers: [
-          if (collections.isNotEmpty) ...cards(collections),
+          if (collections.isNotEmpty) ..._collections(context, collections),
           if (front.isNotEmpty) ...[
             // A heading that separates nothing is no heading at all.
-            if (collections.isNotEmpty) _heading(kind.label, shownFront.length),
-            ..._entries(kind, shownFront),
+            if (collections.isNotEmpty)
+              _heading(kind.label, "${shownFront.length}"),
+            EntryRows(kind: kind, entries: shownFront),
           ],
         ],
       );
@@ -199,47 +188,76 @@ class _TabState extends ConsumerState<_Tab> with AutomaticKeepAliveClientMixin {
     if (shownFront.isEmpty && matched.isEmpty && members.isEmpty) {
       return Nothing("Nothing matches \"${query.trim()}\".");
     }
-    return CustomScrollView(
+    return ReadingColumn(
       slivers: [
-        if (matched.isNotEmpty) ...cards(matched),
+        if (matched.isNotEmpty) ..._collections(context, matched),
         // Kept while a tag is ticked, so the ticks can be undone.
         if (shownFront.isNotEmpty || tagged.isNotEmpty) ...[
-          _heading(kind.label, shownFront.length),
-          ..._entries(kind, shownFront),
+          _heading(kind.label, "${shownFront.length}"),
+          EntryRows(kind: kind, entries: shownFront),
         ],
         for (final (collection, hits) in members) ...[
-          _heading(collection.name, hits.length),
-          ..._entries(kind, hits),
+          _heading(collection.name, "${hits.length}"),
+          EntryRows(kind: kind, entries: hits),
         ],
       ],
     );
   }
+
+  List<Widget> _collections(
+    BuildContext context,
+    List<MarketplaceCollection> shown,
+  ) => [
+    _heading("Collections", "${shown.length}"),
+    SliverToBoxAdapter(
+      child: CollectionCards(
+        kind: kind,
+        collections: shown,
+        onOpen: (collection) => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                MarketplaceCollectionPage(kind: kind, collection: collection),
+          ),
+        ),
+      ),
+    ),
+  ];
 }
 
-/// A heading with how many sit under it.
-Widget _heading(String heading, int n) =>
-    SliverToBoxAdapter(child: SectionHeader("$heading · $n"));
+/// [entries] as [EntryRow]s parted by hairlines, or a line saying none
+/// passed the filters: a sliver of a [ReadingColumn].
+class EntryRows extends StatelessWidget {
+  const EntryRows({super.key, required this.kind, required this.entries});
 
-/// [entries] as rows, or a line saying none passed the filters.
-List<Widget> _entries(CompletionKind kind, List<MarketplaceEntry> entries) => [
-  if (entries.isEmpty)
-    const SliverToBoxAdapter(
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: Nothing("Nothing matches here."),
-      ),
-    )
-  else
-    SliverList.builder(
+  final CompletionKind kind;
+  final List<MarketplaceEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    if (entries.isEmpty) {
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          child: Nothing("Nothing matches here."),
+        ),
+      );
+    }
+    return SliverList.separated(
       itemCount: entries.length,
-      itemBuilder: (context, i) => EntryTile(
+      // Under the words, past the face.
+      separatorBuilder: (_, _) => const Divider(height: 1, indent: 58),
+      itemBuilder: (context, i) => EntryRow(
         entry: entries[i],
         kind: kind,
         onTap: () =>
             openMarketplaceEntry(context, kind: kind, entry: entries[i]),
       ),
-    ),
-];
+    );
+  }
+}
+
+Widget _heading(String title, String count) =>
+    SliverToBoxAdapter(child: MarketplaceHeading(title, count: count));
 
 /// One collection's members, searched and filtered by tag on their own.
 /// Handed the members already fetched, so it fetches nothing.
@@ -278,33 +296,39 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
       appBar: PageBar(
         title: collection.name,
         subtitle: "Marketplace · ${kind.label}",
-        actions: [
-          if (_tags.isNotEmpty)
-            PageAction.icon(
-              icon: Icons.filter_list,
-              label: "Filter by tag",
-              onPressed: () => openTagPicker(context, _tags, _tagged),
-            ),
-        ],
       ),
-      header: SearchField(
-        controller: _search,
-        hint: "Search",
-        padding: EdgeInsets.zero,
+      header: MarketplaceFilterBar(
+        search: _search,
+        tags: _tags,
+        ticked: _tagged,
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([_search, _tagged]),
-        builder: (context, _) => CustomScrollView(
+        builder: (context, _) => ReadingColumn(
           slivers: [
             SliverToBoxAdapter(
-              child: CollectionCards(kind: kind, collections: [collection]),
+              child: Masthead(
+                face: MarketplaceFace(
+                  slug: collection.slug,
+                  icon: Icons.folder_outlined,
+                  size: 56,
+                ),
+                title: collection.name,
+                byline: countOf(kind, collection.members.length),
+                badge: collection.external
+                    ? const MarketplaceBadge(externalBadge)
+                    : null,
+                standfirst: collection.summary,
+              ),
             ),
-            SliverToBoxAdapter(
-              child: SectionHeader(countOf(kind, collection.members.length)),
-            ),
-            ..._entries(
-              kind,
-              entriesMatching(collection.members, _search.text, _tagged.value),
+            _heading(kind.label, "${collection.members.length}"),
+            EntryRows(
+              kind: kind,
+              entries: entriesMatching(
+                collection.members,
+                _search.text,
+                _tagged.value,
+              ),
             ),
           ],
         ),

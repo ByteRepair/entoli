@@ -105,6 +105,22 @@ class Workspace {
     }
   }
 
+  /// [path] under [name] in the folder it is in, returning where it went. A
+  /// name already taken there is refused rather than written over.
+  Future<String> rename(String path, String name) async {
+    final to = p.join(p.dirname(path), safeRelativePath(name));
+    if (to == path) return path;
+    if (await fs.type(to) != FileSystemEntityType.notFound) {
+      throw FileSystemException("\"$name\" is already there", to);
+    }
+    if (await fs.type(path) == FileSystemEntityType.directory) {
+      await fs.directory(path).rename(to);
+    } else {
+      await fs.file(path).rename(to);
+    }
+    return to;
+  }
+
   Future<void> createFolder(String dir, String name) =>
       fs.directory(p.join(dir, safeRelativePath(name))).create(recursive: true);
 
@@ -112,9 +128,9 @@ class Workspace {
   /// deletion that happened.
   ///
   /// The lookups go out in one wave and the deletions in another, for the
-  /// reason [list] stats in one: a selection is a folder's siblings, so nothing
-  /// here is ordered, and awaiting per path is one lookup at a time in front of
-  /// the busy bar.
+  /// reason [list] stats in one: a selection never holds a path inside another
+  /// it holds, so nothing here is ordered, and awaiting per path is one lookup
+  /// at a time in front of the busy bar.
   Future<void> deleteEntries(List<String> paths) async {
     final types = await Future.wait(paths.map(fs.type));
     await Future.wait([

@@ -33,10 +33,36 @@ Future<void> runInstall(
   });
 }
 
-/// The bar under an install: the one Install button, dead while
-/// [installing] runs and showing the spinner for it. Shared by the
-/// skill-install preview page and the marketplace's entry preview, so the
-/// install motion lives in one file instead of two.
+/// The one Install button, dead while [installing] runs and showing the
+/// spinner for it: in [InstallBar] under the skill-install preview, and in
+/// the marketplace entry's masthead.
+class InstallButton extends StatelessWidget {
+  const InstallButton({
+    super.key,
+    required this.installing,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final bool installing;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: installing ? null : onPressed,
+    icon: installing
+        ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : const Icon(Icons.install_desktop),
+    label: Text(installing ? "Installing…" : label),
+  );
+}
+
+/// The bar under an install: an [InstallButton] across the foot of a page.
 class InstallBar extends StatelessWidget {
   const InstallBar({
     super.key,
@@ -50,24 +76,16 @@ class InstallBar extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FilledButton.icon(
-          onPressed: installing ? null : onPressed,
-          icon: installing
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.install_desktop),
-          label: Text(installing ? "Installing…" : label),
-        ),
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: InstallButton(
+        installing: installing,
+        label: label,
+        onPressed: onPressed,
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// A skill package's files beside SKILL.md: the row of icon and name, under

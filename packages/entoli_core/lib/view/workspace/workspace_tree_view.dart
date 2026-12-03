@@ -19,6 +19,11 @@ abstract interface class WorkspaceActions {
   Future<void> share(List<String> paths);
   Future<void> showInFileManager(String dir);
 
+  /// A file to the app the system gives its kind, even one read here.
+  Future<void> openElsewhere(String path);
+
+  Future<void> rename(WorkspaceNode node);
+
   /// Whether anything may be made or deleted: not in a shared chat's.
   bool get canChange;
 
@@ -33,8 +38,8 @@ abstract interface class WorkspaceActions {
 typedef WorkspaceEmpty = ({String title, String detail});
 
 /// The explorer's sidebar: a header saying whose workspace this is, with the
-/// way out and the selection toggle and nothing else, over the tree, and a
-/// footer for what acts on the root or, while selecting, on the selection.
+/// way out and nothing else; under it a bar for what acts on the root and
+/// Select or, while selecting, on the selection; then the tree.
 /// Clear, so it lies on the desk beneath it.
 class WorkspaceTreePanel extends StatelessWidget {
   const WorkspaceTreePanel({
@@ -63,17 +68,13 @@ class WorkspaceTreePanel extends StatelessWidget {
         listenable: tree,
         builder: (context, _) => Column(
           children: [
-            _TreeHeader(
-              title: title,
-              tree: tree,
-              canSelect: _read && actions.canChange,
-            ),
+            _TreeHeader(title: title),
+            if (tree.selecting)
+              _SelectionBar(tree: tree, actions: actions)
+            else if (_read)
+              _RootBar(tree: tree, actions: actions),
             BusyBar(busy),
             Expanded(child: _body(context)),
-            if (tree.selecting)
-              _SelectionFooter(tree: tree, actions: actions)
-            else if (_read)
-              _RootFooter(root: tree.root.path, actions: actions),
           ],
         ),
       ),
@@ -117,18 +118,11 @@ class WorkspaceTreePanel extends StatelessWidget {
   }
 }
 
-/// Whose workspace this is, the way out of it, and the one action the
-/// header has: starting and ending a selection.
+/// Whose workspace this is, and the way out of it.
 class _TreeHeader extends StatelessWidget {
-  const _TreeHeader({
-    required this.title,
-    required this.tree,
-    required this.canSelect,
-  });
+  const _TreeHeader({required this.title});
 
   final String title;
-  final WorkspaceTree tree;
-  final bool canSelect;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -145,26 +139,14 @@ class _TreeHeader extends StatelessWidget {
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
-        if (tree.selecting)
-          IconButton(
-            icon: const Icon(Icons.close),
-            tooltip: "Cancel selection",
-            onPressed: tree.clearSelection,
-          )
-        else if (canSelect)
-          IconButton(
-            icon: const Icon(Icons.checklist),
-            tooltip: "Select",
-            onPressed: tree.startSelecting,
-          ),
       ],
     ),
   );
 }
 
-/// The foot of the sidebar: a row of small text buttons under a hairline.
-class _Footer extends StatelessWidget {
-  const _Footer({required this.children});
+/// The bar under the header: a row of small buttons over a hairline.
+class _ContextBar extends StatelessWidget {
+  const _ContextBar({required this.children});
 
   final List<Widget> children;
 
@@ -172,7 +154,7 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       border: Border(
-        top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       ),
     ),
     child: Padding(
@@ -182,39 +164,67 @@ class _Footer extends StatelessWidget {
   );
 }
 
-/// What acts on the root, which has no row of its own to carry it. Absent
-/// where neither leads anywhere.
-class _RootFooter extends StatelessWidget {
-  const _RootFooter({required this.root, required this.actions});
+/// What acts on the root, which has no row of its own to carry it, and the
+/// way into a selection. Absent where none of it leads anywhere.
+class _RootBar extends StatelessWidget {
+  /// The narrowest bar that holds both labels and the file manager's button.
+  static const _labelledWidth = 320.0;
 
-  final String root;
+  const _RootBar({required this.tree, required this.actions});
+
+  final WorkspaceTree tree;
   final WorkspaceActions actions;
 
   @override
   Widget build(BuildContext context) {
+    final root = tree.root.path;
     final fileManager = actions.fileManager;
     if (!actions.canChange && fileManager == null) {
       return const SizedBox.shrink();
     }
-    return _Footer(
-      children: [
-        if (actions.canChange)
-          TextButton.icon(
-            icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-            label: const Text("New folder"),
-            onPressed: () => actions.newFolder(root),
-          ),
-        const Spacer(),
-        if (fileManager != null)
-          _RevealButton(dir: root, fileManager: fileManager, actions: actions),
-      ],
+    // A docked sidebar is too narrow for the labels; its buttons are icons.
+    return LayoutBuilder(
+      builder: (context, box) {
+        Widget button(IconData icon, String label, VoidCallback onPressed) =>
+            box.maxWidth >= _labelledWidth
+            ? TextButton.icon(
+                icon: Icon(icon, size: 18),
+                label: Text(label),
+                onPressed: onPressed,
+              )
+            : IconButton(
+                icon: Icon(icon),
+                iconSize: 18,
+                tooltip: label,
+                onPressed: onPressed,
+              );
+        return _ContextBar(
+          children: [
+            if (actions.canChange) ...[
+              button(
+                Icons.create_new_folder_outlined,
+                "New folder",
+                () => actions.newFolder(root),
+              ),
+              button(Icons.checklist, "Select", tree.startSelecting),
+            ],
+            const Spacer(),
+            if (fileManager != null)
+              _RevealButton(
+                dir: root,
+                fileManager: fileManager,
+                actions: actions,
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
-/// How many are picked, and what can be done with them.
-class _SelectionFooter extends StatelessWidget {
-  const _SelectionFooter({required this.tree, required this.actions});
+/// How many are picked, what can be done with them, and the way out.
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({required this.tree, required this.actions});
 
   final WorkspaceTree tree;
   final WorkspaceActions actions;
@@ -222,10 +232,16 @@ class _SelectionFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = tree.selected.toList();
-    return _Footer(
+    return _ContextBar(
       children: [
+        IconButton(
+          icon: const Icon(Icons.close),
+          iconSize: 18,
+          tooltip: "Cancel selection",
+          onPressed: tree.clearSelection,
+        ),
         Padding(
-          padding: const EdgeInsetsDirectional.only(start: 8),
+          padding: const EdgeInsetsDirectional.only(start: 4),
           child: Text(
             selected.isEmpty ? "Pick entries" : "${selected.length} selected",
             style: Theme.of(context).textTheme.labelLarge,
@@ -363,8 +379,9 @@ class _WorkspaceBranchState extends State<WorkspaceBranch>
 
 /// One entry of the tree, indented by its depth. A folder's tap opens or
 /// closes it and leaves the main view alone; a file's opens it there, and
-/// the open file is a slip of paper laid on the desk. Its icons stay while
-/// selecting, so the tree still reads; the checkbox takes the menu's place.
+/// the open file is a slip of paper laid on the desk. While selecting a tap
+/// picks, and a folder's chevron still opens and closes it; its icons stay,
+/// so the tree still reads, and the checkbox takes the menu's place.
 class WorkspaceEntryTile extends StatelessWidget {
   const WorkspaceEntryTile({
     super.key,
@@ -380,15 +397,11 @@ class WorkspaceEntryTile extends StatelessWidget {
   /// How far a level steps in.
   static const indent = 16.0;
 
-  /// While selecting, a row that can join is picked, and a folder that
-  /// cannot still opens, so its files can be reached.
   void _tap() {
-    if (tree.selecting && tree.canSelect(node)) {
-      return tree.toggleSelected(node);
-    }
+    if (tree.selecting) return tree.toggleSelected(node);
     if (node.isDirectory) {
       tree.toggle(node);
-    } else if (!tree.selecting) {
+    } else {
       actions.openFile(node);
     }
   }
@@ -413,8 +426,9 @@ class WorkspaceEntryTile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox.square(
-              dimension: 20,
-              // The chevron opens and closes even while the row's tap picks.
+              dimension: 24,
+              // Its own target, so it opens and closes while the row's tap
+              // picks.
               child: node.isDirectory
                   ? GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -460,36 +474,24 @@ class WorkspaceEntryTile extends StatelessWidget {
     );
   }
 
-  /// The row's end: the checkbox while selecting, where this entry can join
-  /// the selection; otherwise a folder's way to the file manager and the
-  /// entry's menu.
-  List<Widget> _end() {
-    if (tree.selecting) {
-      return [
-        if (tree.canSelect(node))
-          Checkbox(
-            value: tree.isSelected(node),
-            onChanged: (_) => tree.toggleSelected(node),
-          )
-        else
-          const SizedBox(width: 48),
-      ];
-    }
-    return [
-      if (node.isDirectory)
-        if (actions.fileManager case final fileManager?)
-          _RevealButton(
-            dir: node.path,
-            fileManager: fileManager,
-            actions: actions,
-          ),
+  /// The row's end: the checkbox while selecting, a folder's showing how
+  /// much of it is picked; otherwise the entry's menu.
+  List<Widget> _end() => [
+    if (tree.selecting)
+      Checkbox(
+        tristate: true,
+        value: tree.checkOf(node),
+        onChanged: (_) => tree.toggleSelected(node),
+      )
+    else
       _EntryMenu(node: node, actions: actions),
-    ];
-  }
+  ];
 }
 
-/// An entry's own menu: a folder can take a new one, and anything can be
-/// shared or deleted where that leads anywhere. Absent with nothing in it.
+/// An entry's own menu, each item with its icon: a file opens in another
+/// app, a folder takes a new one or shows in the file manager, and anything
+/// can be renamed, shared or deleted where that leads anywhere. Absent with
+/// nothing in it.
 class _EntryMenu extends StatelessWidget {
   const _EntryMenu({required this.node, required this.actions});
 
@@ -498,20 +500,42 @@ class _EntryMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fileManager = actions.fileManager;
     final items = [
+      if (!node.isDirectory)
+        PageMenuItem(
+          label: "Open in another app",
+          icon: Icons.open_in_new,
+          onSelected: () => actions.openElsewhere(node.path),
+        ),
       if (node.isDirectory && actions.canChange)
         PageMenuItem(
           label: "New folder…",
+          icon: Icons.create_new_folder_outlined,
           onSelected: () => actions.newFolder(node.path),
+        ),
+      if (node.isDirectory && fileManager != null)
+        PageMenuItem(
+          label: "Show in $fileManager",
+          icon: Icons.folder_open_outlined,
+          onSelected: () => actions.showInFileManager(node.path),
+        ),
+      if (actions.canChange)
+        PageMenuItem(
+          label: "Rename…",
+          icon: Icons.drive_file_rename_outline,
+          onSelected: () => actions.rename(node),
         ),
       if (actions.canShare)
         PageMenuItem(
           label: "Share…",
+          icon: Icons.ios_share,
           onSelected: () => actions.share([node.path]),
         ),
       if (actions.canChange)
         PageMenuItem(
           label: "Delete",
+          icon: Icons.delete_outline,
           onSelected: () =>
               actions.delete([node.path], folder: node.isDirectory),
         ),
@@ -521,8 +545,8 @@ class _EntryMenu extends StatelessWidget {
   }
 }
 
-/// A folder to the desktop's file manager: the root's, in the footer, and
-/// each folder's on its row.
+/// The root to the desktop's file manager, in the bar under the header; a
+/// folder's is in its menu.
 class _RevealButton extends StatelessWidget {
   const _RevealButton({
     required this.dir,
@@ -536,7 +560,7 @@ class _RevealButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    icon: const Icon(Icons.open_in_new),
+    icon: const Icon(Icons.folder_open_outlined),
     iconSize: 18,
     visualDensity: VisualDensity.compact,
     tooltip: "Show in $fileManager",

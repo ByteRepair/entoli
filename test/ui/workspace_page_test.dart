@@ -253,19 +253,89 @@ void main() {
     expect(find.byType(Checkbox), findsNothing);
   });
 
-  testWidgets("a selection is one folder's", (tester) async {
+  testWidgets("picking a folder picks what is in it, kept across a fold", (
+    tester,
+  ) async {
     start();
-    seed(files: ["a.txt", "src/b.txt"], folders: ["src"]);
+    seed(files: ["a.txt", "src/b.txt", "src/c.txt"], folders: ["src"]);
     await open(tester);
     await tap(tester, "src");
 
-    await tester.longPress(find.text("a.txt"));
+    await tester.longPress(find.text("b.txt"));
     await tester.pump();
-    // a.txt and src can be picked together; src's b.txt cannot.
-    expect(find.byType(Checkbox), findsNWidgets(2));
+    // Some of src is picked: its box is a dash.
+    Checkbox boxOf(String name) => tester.widget(
+      find.descendant(
+        of: find.widgetWithText(ListTile, name),
+        matching: find.byType(Checkbox),
+      ),
+    );
+    expect(boxOf("src").value, isNull);
+
+    // Folded and opened again by its chevron, b.txt is still picked.
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await settleIo(tester);
+    expect(find.text("b.txt"), findsNothing);
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await settleIo(tester);
+    expect(boxOf("b.txt").value, isTrue);
+
+    // Picking the last of src's is src picked, one entry.
+    await tester.tap(find.text("c.txt"));
+    await tester.pump();
+    expect(boxOf("src").value, isTrue);
+    expect(find.text("1 selected"), findsOneWidget);
+
+    // Unpicking src unpicks all it holds; a.txt beside it joins on its own.
+    await tester.tap(find.text("src"));
+    await tester.pump();
+    expect(boxOf("b.txt").value, isFalse);
+    await tester.tap(find.text("a.txt"));
     await tester.tap(find.text("b.txt"));
     await tester.pump();
-    expect(find.text("1 selected"), findsOneWidget);
+    expect(find.text("2 selected"), findsOneWidget);
+
+    // Unpicking one file of a picked folder keeps the rest picked.
+    await tester.tap(find.text("c.txt"));
+    await tester.pump();
+    await tester.tap(find.text("b.txt"));
+    await tester.pump();
+    expect(boxOf("src").value, isNull);
+    expect(boxOf("c.txt").value, isTrue);
+  });
+
+  testWidgets("rename moves an entry, and refuses a taken name", (
+    tester,
+  ) async {
+    start();
+    seed(files: ["a.txt", "b.txt"]);
+    await open(tester);
+
+    await menu(tester, "a.txt", "Rename…");
+    await tester.enterText(find.byType(TextField).last, "c.txt");
+    await tester.tap(find.widgetWithText(FilledButton, "Rename"));
+    await settleIo(tester);
+    expect(File("$root/c.txt").existsSync(), isTrue);
+    expect(File("$root/a.txt").existsSync(), isFalse);
+    expect(find.text("c.txt"), findsOneWidget);
+
+    await menu(tester, "c.txt", "Rename…");
+    await tester.enterText(find.byType(TextField).last, "b.txt");
+    await tester.tap(find.widgetWithText(FilledButton, "Rename"));
+    await settleIo(tester);
+    expect(File("$root/c.txt").existsSync(), isTrue);
+    expect(File("$root/b.txt").readAsStringSync(), "contents of b.txt");
+  });
+
+  testWidgets("a file's menu opens it in another app", (tester) async {
+    final handoff = FakeFileHandoff();
+    start(handoff: handoff);
+    seed(files: ["notes.md"]);
+    await open(tester);
+
+    await menu(tester, "notes.md", "Open in another app");
+    await settleIo(tester);
+    expect(handoff.opened, ["$root/notes.md"]);
   });
 
   testWidgets("Cancel ends a selection without touching anything", (
@@ -275,7 +345,7 @@ void main() {
     seed(files: ["a.txt"]);
     await open(tester);
 
-    await tester.tap(find.byTooltip("Select"));
+    await tester.tap(find.widgetWithText(TextButton, "Select"));
     await tester.pump();
     expect(find.byType(Checkbox), findsOneWidget);
     await tester.tap(find.byTooltip("Cancel selection"));
@@ -292,10 +362,11 @@ void main() {
     seed(folders: ["src"]);
     await open(tester);
 
-    // The root's, in the footer, and each folder's own.
-    await tester.tap(find.byTooltip("Show in File Manager").last);
+    // The root's, in the bar under the header, and each folder's in its menu.
+    expect(find.byTooltip("Show in File Manager"), findsOneWidget);
+    await tester.tap(find.byTooltip("Show in File Manager"));
     await settleIo(tester);
-    await tester.tap(find.byTooltip("Show in File Manager").first);
+    await menu(tester, "src", "Show in File Manager");
     await settleIo(tester);
     expect(handoff.revealed, [root, "$root/src"]);
     expect(find.text("Share…"), findsNothing);

@@ -1,12 +1,38 @@
 # The marketplace page
 
-**How it looks** is Morning Edition's (see "The theme" in `lib/ui/AGENTS.md`).
-Each of its pages is a `DeskScaffold`: the bar, the tabs and the search box
-lie on the desk, and the list, the cards and a preview lie on the sheet. A
-row is read rather than pressed, so its description is in the body face and
-its byline and External pill are quiet: `onSurfaceVariant` and a hairline,
-never the accent. The accent is left for what acts: the selected tab and
-Install.
+**How it looks** is Morning Edition's (see "The theme" in `lib/ui/AGENTS.md`),
+laid out as a newspaper's pages. Each page is a `DeskScaffold`: the bar, the
+tabs (left-set sections, the selected one in the accent) and the filter bar
+lie on the desk, and a `ReadingColumn` lies on the sheet, held to a measure
+a line can be read at (`ReadingColumn.measure`) and centred on a wide one.
+The pieces are `lib/ui/marketplace/marketplace_layout.dart`'s and
+`marketplace_rows.dart`'s, each owning its own look:
+
+- `MarketplaceFilterBar` is the header: the search box, the tag filter
+  beside it (a badge says how many are ticked), and each ticked tag as a
+  chip that unticks it, so what narrows the list is always in sight. The tag
+  picker is a wrap of `FilterChip`s, each with its count.
+- `MarketplaceHeading` heads a section: its name in the title face, its
+  count at the far end, a hairline under both.
+- `EntryRow` is a line of the index, rows parted by hairlines rather than
+  boxed: the face, the name, the byline and the description cut short. The
+  byline, the description and the External pill are quiet
+  (`onSurfaceVariant`, a hairline), never the accent.
+- `CollectionCard` is `Paper` at `Corners.card`, a slip lifted off the sheet
+  by the edition's shadow: something picked up to open, so rule 5 lifts it
+  rather than washing it. Nothing inside it lifts again.
+- `Masthead` heads a page about one thing, an entry or a collection: the
+  face, the name as the headline, the byline, and the description as the
+  standfirst. An entry's Install (and where it installs to) is the
+  masthead's `action`: on the paper with what it installs, not in a bar on
+  the desk under the sheet. A package that cannot install says why there
+  instead.
+- `FactTable` is what is known of an entry: labels in the glance face,
+  values in the reading face, hairlines between; the source is the one value
+  in the accent, since it opens.
+
+The accent is left for what acts: the selected tab, Install and the source
+link.
 
 `MarketplacePage` (`lib/ui/marketplace/marketplace_page.dart`) is what the
 sidebar's Marketplace tile opens: the site's entries over two tabs, Skills

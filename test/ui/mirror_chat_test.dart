@@ -149,8 +149,8 @@ void main() {
 
       await tester.tap(find.text("On the desktop"));
       await settleIo(tester);
-      final save = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.check),
+      final save = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, "Save"),
       );
       expect(save.onPressed, isNull);
       expect(find.text("Delete Chat"), findsNothing);
@@ -181,15 +181,22 @@ void main() {
               online: true,
             ),
           ]);
-      await settleIo(tester);
+      // The page reads the settings again on the flip: wait for the read.
+      await pumpUntil(tester, find.text(approveModeLabels[ApproveMode.never]!));
 
       expect(find.text(approveModeLabels[ApproveMode.never]!), findsOneWidget);
-      expect(
-        tester
-            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.check))
-            .onPressed,
-        isNotNull,
+      // Writable again: Delete is back.
+      await tester.scrollUntilVisible(
+        find.text("Delete Chat"),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(ChatSettingsPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
+      expect(find.text("Delete Chat"), findsOneWidget);
     });
 
     testWidgets("offline it is a snapshot: said twice, and nothing to type or "

@@ -82,11 +82,6 @@ sealed class PageAction {
   }) = PageIconAction;
 
   /// The page's tick: what keeps what was done on it.
-  const factory PageAction.confirm({
-    String label,
-    required VoidCallback? onPressed,
-  }) = PageConfirmAction;
-
   /// A button that says what it does; [prominent] is the page's one
   /// action, in the accent's fill.
   const factory PageAction.text({
@@ -155,20 +150,6 @@ class PageIconAction extends PageAction {
   @override
   Widget _button(BuildContext context) =>
       IconButton(icon: Icon(icon), tooltip: label, onPressed: onPressed);
-}
-
-class PageConfirmAction extends PageAction {
-  const PageConfirmAction({this.label = "Save", required this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget _button(BuildContext context) => IconButton(
-    icon: const Icon(Icons.check),
-    tooltip: label,
-    onPressed: onPressed,
-  );
 }
 
 class PageTextAction extends PageAction {

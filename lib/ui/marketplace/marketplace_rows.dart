@@ -3,6 +3,8 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show plural, safeCut;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
+import "package:entoli_core/view/edition.dart";
+import "package:entoli_core/view/widgets/paper.dart";
 
 import "../../app/marketplace/face.dart";
 import "../../app/marketplace/groups.dart";
@@ -108,10 +110,11 @@ class MarketplaceBadge extends StatelessWidget {
   }
 }
 
-/// One entry, for scanning: who made it and the version, the description
-/// cut short.
-class EntryTile extends StatelessWidget {
-  const EntryTile({
+/// One entry of a column, for scanning: its face, its name, who made it and
+/// the version, and the description cut short. A line of the index rather
+/// than a box: rows are parted by hairlines ([EntryRows]), not cards.
+class EntryRow extends StatelessWidget {
+  const EntryRow({
     super.key,
     required this.entry,
     required this.kind,
@@ -124,57 +127,94 @@ class EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final byline = [
       ?entry.byline,
       if (entry.version case final version?) "v$version",
     ].join(" · ");
-    return ListTile(
-      leading: MarketplaceFace(slug: entry.slug, icon: kindIcon(kind)),
-      title: Text(entry.name, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (byline.isNotEmpty) MarketplaceByline(byline),
-          if (entry.description.isNotEmpty)
-            Text(
-              _short(entry.description),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-        ],
-      ),
-      trailing: entry.external ? const MarketplaceBadge(externalBadge) : null,
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(Corners.row),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MarketplaceFace(slug: entry.slug, icon: kindIcon(kind)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          entry.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (entry.external)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 8),
+                          child: MarketplaceBadge(externalBadge),
+                        ),
+                    ],
+                  ),
+                  if (byline.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: MarketplaceByline(byline),
+                    ),
+                  if (entry.description.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        _short(entry.description),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-/// Collections as cards, up to three across; [onOpen] null is a card that
-/// heads its own page.
+/// Collections as cards, up to three across.
 class CollectionCards extends StatelessWidget {
   const CollectionCards({
     super.key,
     required this.kind,
     required this.collections,
-    this.onOpen,
+    required this.onOpen,
   });
 
   final CompletionKind kind;
   final List<MarketplaceCollection> collections;
-  final void Function(MarketplaceCollection collection)? onOpen;
+  final void Function(MarketplaceCollection collection) onOpen;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       const gap = 12.0;
-      final inner = box.maxWidth - 32;
-      final across = (inner / 280).floor().clamp(
+      final across = (box.maxWidth / 240).floor().clamp(
         1,
         collections.length.clamp(1, 3),
       );
-      final width = (inner - gap * (across - 1)) / across;
+      final width = (box.maxWidth - gap * (across - 1)) / across;
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        padding: const EdgeInsets.only(top: 8),
         child: Wrap(
           spacing: gap,
           runSpacing: gap,
@@ -182,17 +222,10 @@ class CollectionCards extends StatelessWidget {
             for (final collection in collections)
               SizedBox(
                 width: width,
-                child: MarketplaceCard(
-                  slug: collection.slug,
-                  icon: Icons.folder_outlined,
-                  title: collection.name,
-                  byline: countOf(kind, collection.members.length),
-                  words: collection.summary,
-                  external: collection.external,
-                  onTap: switch (onOpen) {
-                    final open? => () => open(collection),
-                    null => null,
-                  },
+                child: CollectionCard(
+                  kind: kind,
+                  collection: collection,
+                  onTap: () => onOpen(collection),
                 ),
               ),
           ],
@@ -202,76 +235,65 @@ class CollectionCards extends StatelessWidget {
   );
 }
 
-/// One card: a face, a title, who made it or how much it holds, a few lines
-/// of words and the External pill.
-class MarketplaceCard extends StatelessWidget {
-  const MarketplaceCard({
+/// A collection on the front page: paper lifted off the sheet by the
+/// edition's shadow, the depth the sidebar's picked row has, rather than a
+/// box drawn flat on the paper. Its name in the title face over what it
+/// holds, and its summary.
+class CollectionCard extends StatelessWidget {
+  const CollectionCard({
     super.key,
-    required this.slug,
-    required this.icon,
-    required this.title,
-    this.face,
-    this.byline,
-    this.words,
-    this.external = false,
-    this.onTap,
+    required this.kind,
+    required this.collection,
+    required this.onTap,
   });
 
-  final String slug;
-  final IconData icon;
-  final String title;
-
-  /// Drawn in place of the still picked from [slug]: an agent's own picture.
-  final Widget? face;
-  final String? byline;
-  final String? words;
-  final bool external;
-  final VoidCallback? onTap;
+  final CompletionKind kind;
+  final MarketplaceCollection collection;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
+    return Paper(
+      radius: Corners.card,
       child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              face ?? MarketplaceFace(slug: slug, icon: icon, size: 48),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: theme.textTheme.titleMedium),
-                    if (byline case final byline?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: MarketplaceByline(byline),
-                      ),
-                    if (words case final words? when words.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          words,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MarketplaceFace(
+                    slug: collection.slug,
+                    icon: Icons.folder_outlined,
+                  ),
+                  const Spacer(),
+                  if (collection.external)
+                    const MarketplaceBadge(externalBadge),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(collection.name, style: theme.textTheme.titleMedium),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: MarketplaceByline(
+                  countOf(kind, collection.members.length),
                 ),
               ),
-              if (external)
-                const Padding(
-                  padding: EdgeInsets.only(left: 8),
-                  child: MarketplaceBadge(externalBadge),
+              if (collection.summary.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    collection.summary,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
             ],
           ),
