@@ -16,6 +16,17 @@ anything is raised: the sheet a docked page lies on, the composer's card and
 a picked row on the desk. It is a `Material`, not a painted box, so ink lands
 on it rather than under its shadow. See "The theme" in `lib/ui/AGENTS.md`.
 
+`Unfold` is how anything opens in place: its child grows to its height and
+folds back away, ease-out cubic opening and ease-in closing over 200ms, and
+nothing is built once it is shut. A workspace folder, the activities behind
+"Expand activities" and the composer's `/` and `@` menu all open through it,
+so they move alike; a chevron beside one turns over `Unfold.duration`. It
+keeps the child it last had open while it closes, so a caller that has
+nothing left to show the moment it shuts (the menu, its matches gone) still
+sees it fold. `anchor` is the edge that stays put: the top for a folder's
+contents, the bottom for the menu, which rises off the field and so pushes
+the conversation up rather than covering it.
+
 `DiscardGuard` is every editor page's way out: a pop with something to lose
 asks, one with nothing leaves, and Save leaves by `Navigator.pop`, which the
 guard does not stop. It asks for `edited` when the pop comes rather than at

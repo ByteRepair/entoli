@@ -13,6 +13,7 @@ import "../../providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/text_input.dart";
+import "package:entoli_core/view/widgets/unfold.dart";
 
 class _MoveIntent extends Intent {
   const _MoveIntent(this.delta);
@@ -313,8 +314,15 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
       ),
     );
 
+    final menuOpen = token != null && matches.isNotEmpty;
     return widget.layout(
-      token == null ? const SizedBox.shrink() : _menu(token.kind, matches),
+      // Rising from the field's edge, it pushes what is above it up rather
+      // than appearing over it, and sinks back the same way.
+      Unfold(
+        open: menuOpen,
+        anchor: UnfoldAnchor.bottom,
+        child: menuOpen ? _menu(token.kind, matches) : const SizedBox.shrink(),
+      ),
       // Strictly outside the bindings above, so Tab reaches the indent only
       // when the menu had nothing to take it for. A one-line field is left
       // alone, since there Tab is how the caret leaves.
@@ -325,7 +333,6 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
   }
 
   Widget _menu(CompletionKind kind, List<CompletionOption> matches) {
-    if (matches.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
 
     return Container(
