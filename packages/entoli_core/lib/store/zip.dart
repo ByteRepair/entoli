@@ -41,10 +41,23 @@ Future<Archive> archiveOf(
   return archive;
 }
 
+/// The deepest folder every one of [paths] is in: what a zip of them names
+/// its members from, so picks from different folders keep their places and
+/// two of one name in different folders do not collide.
+String commonFolder(List<String> paths) {
+  var folder = p.dirname(paths.first);
+  for (final path in paths.skip(1)) {
+    while (!p.isWithin(folder, path) && p.dirname(folder) != folder) {
+      folder = p.dirname(folder);
+    }
+  }
+  return folder;
+}
+
 /// What the archive is called: the folder that was picked, or the one
 /// everything selected sits in.
 String zipNameFor(List<String> paths) {
-  final named = paths.length == 1 ? paths.single : p.dirname(paths.first);
+  final named = paths.length == 1 ? paths.single : commonFolder(paths);
   return "${p.basename(named)}.zip";
 }
 

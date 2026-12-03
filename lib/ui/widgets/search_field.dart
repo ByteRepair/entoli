@@ -119,8 +119,8 @@ class _SearchFieldState extends State<SearchField> {
   }
 }
 
-/// The small caption a list's groups sit under — the sidebar's dates, the
-/// marketplace's remote half, the palette's sections.
+/// The small caption a list's groups sit under: the sidebar's dates and the
+/// palette's sections.
 class ListHeading extends StatelessWidget {
   const ListHeading(this.text, {super.key, this.top = 16});
 

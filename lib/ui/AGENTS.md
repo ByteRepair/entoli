@@ -114,11 +114,12 @@ one changes the rule here first.
    navigation over something to read, like the marketplace, gets the same from
    `DeskScaffold`: its bar and search box on the desk, its list on the sheet.
    A form stays a plain page. In a narrow window the page is the paper, edge
-   to edge. What floats over the paper — the composer, a
-   picked row on the desk — is `Paper` (`view/widgets/paper.dart`), lifted by
-   the same shadow. Nothing else casts one, and there is no Material
-   elevation tint: `surfaceTint` is transparent and no surface is tinted
-   with the accent.
+   to edge. What floats over the paper — the composer, a picked row on the
+   desk, a card the reader opens, like a marketplace collection — is `Paper`
+   (`view/widgets/paper.dart`), lifted by the same shadow. Nothing else casts
+   one, and there is no Material elevation tint: `surfaceTint` is
+   transparent and no surface is tinted with the accent. The depth rules are
+   rule 5.
 2. **One accent, for what acts.** Oxblood in light, rose in dark, as
    `primary`: Send, a filled button, a link, the caret, a selected control.
    It is never decoration. Things set apart *within* the paper — the user's
@@ -139,7 +140,22 @@ one changes the rule here first.
    touch them.
 5. **A line before a box, a box before a shadow.** Separate with space or a
    hairline first, a wash or a border next. A shadow only ever means paper
-   lifted off what is under it.
+   lifted off what is under it, and it is always `Edition.shadow` through
+   `Paper` or `PaperSlip`, never a `BoxShadow` or an `elevation` of a
+   widget's own. Depth rules:
+   - **One layer of box per surface.** A box set inside a box with nothing
+     between them but a tint reads as a flat stack; a list inside a card
+     inside the sheet is rows parted by hairlines on the sheet instead.
+   - **Lift what is picked up, wash what is set apart.** Something the
+     reader taps to open, one of a few laid side by side (a collection
+     card), is `Paper` with the shadow: a slip lying on the sheet. Something
+     set apart within the text it belongs to (a bubble, code, a field) is a
+     `surfaceContainer*` wash and casts nothing.
+   - **A lifted thing holds no second lift.** Inside `Paper` nothing casts
+     again; a slip's own parts are lines and words.
+   - **Paper on the desk, slips on the sheet.** The sheet is the only paper
+     on the desk in a wide window; on the sheet, what lifts is small and few,
+     never a whole page of cards.
 6. **Newspaper, not pen and paper.** The newspaper is in the faces and the
    colours; the sleekness is in the surfaces. No textures, no ornamental
    rules, no small caps or double rules: those belong to the artifacts' page,
@@ -151,7 +167,7 @@ one changes the rule here first.
 **Every colour is a role.** `MorningEdition` (`view/edition.dart`) spells out
 the `ColorScheme` role by role for each brightness, not seeded: `fromSeed`
 tints every surface, and no seed lands on cream paper. What a scheme has no
-role for — the desk, the paper and the shadow — is `Edition`, a
+role for — the desk and the shadow — is `Edition`, a
 `ThemeExtension` that a widget reads with `Edition.of`. A new colour goes into
 one of the two, never into a widget as a literal. The two voice colours are
 the one exception, and "The screen" says why.

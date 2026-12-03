@@ -59,6 +59,12 @@ void main() {
     expect(archive.files, isNotEmpty);
   });
 
+  test("commonFolder: the deepest folder every path is in", () {
+    expect(commonFolder(["$dir/a/x.txt", "$dir/a/y.txt"]), "$dir/a");
+    expect(commonFolder(["$dir/a/b/x.txt", "$dir/a/c"]), "$dir/a");
+    expect(commonFolder(["$dir/a/x.txt", "$dir/b/x.txt"]), dir);
+  });
+
   test("zipNameFor: one folder names itself, several their parent", () {
     expect(zipNameFor(["$dir/notes"]), "notes.zip");
     expect(zipNameFor(["$dir/a.txt", "$dir/sub"]), "workspace.zip");

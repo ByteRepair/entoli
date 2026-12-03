@@ -14,10 +14,16 @@ the tree, or out of the page. Beside the docked tree the editor has the width
 to spread its More menu over its bar as buttons (`TextFileView.spreadMenu`);
 narrow, it keeps the menu.
 
-The sidebar's header is the way out, the title and the selection toggle, and
-nothing else. What acts on the root, which has no row of its own, is in a
-footer: New folder, and Show in the file manager where there is one. Each
-folder's row has its own Show in the file manager beside its menu.
+The sidebar's header is the way out and the title, and nothing else. Under
+it is a bar for what acts on the root, which has no row of its own: New
+folder, Select, and Show in the file manager where there is one; while
+selecting, the same bar cancels, says how many are picked and holds what
+acts on them. It is at the top, under the header, rather than under a long
+tree. Docked beside the editor the sidebar is too narrow for the labels, so
+New folder and Select are icons there, named by their tooltips. An entry's own actions are in its ⋮ menu,
+each item with its icon: a file's Open in another app, a folder's New folder
+and Show in the file manager, and Rename, Share and Delete where they lead
+anywhere.
 
 The pieces each own one thing. `WorkspaceTree` (`workspace_tree.dart`, a
 `ChangeNotifier` with no widget in it) is the explorer's state: each folder's
@@ -35,17 +41,31 @@ away, and nothing is built for a folder folded shut. The rows ask for anything t
 what to offer: whether anything may change, whether there is a share sheet,
 and the file manager's name.
 
-Long-press, or Select in the sidebar's header, starts a selection. A checkbox
+Long-press, or Select in the bar, starts a selection. A checkbox
 takes the place of each row's end (its menu), the icons staying so the tree
-still reads; the footer says how many are picked and holds Delete, and Share
-where there is a share sheet; the header's toggle cancels. A selection is one
-folder's, since the share sheet is handed a flat staging directory where two
-files of one name would collide, so only the first pick's siblings take a
-checkbox; a folder that cannot join still opens on a tap, and any folder's
-chevron opens it, so files further in can be reached. New folder and Select
-are offered once the root has been read; a re-read of the root that fails
-keeps the listing it had, the failure above it. A
-folder's own row menu also makes a new folder in it.
+still reads; the bar says how many are picked and holds Delete, and Share
+where there is a share sheet; its ✕ cancels. A row's tap picks
+it, and a folder's chevron is a target of its own that still opens and
+closes it. Any entry anywhere can be picked. A folder picked is everything
+in it picked, unpicking it unpicks everything in it, and its checkbox is a
+dash while only some of what it holds is. The selection is kept as the
+smallest set of paths that says this — a folder picked stands for what is
+in it, nothing inside it listed too — so a folder folded shut and opened
+again shows what was picked in it, and Delete and Share get no path inside
+another. A folder whose entries were all picked one by one shows as picked
+but stays those entries: the tree only knows what it last read, and a Delete
+must not take a file written into the folder since. Android's share staging numbers a name
+that two picks from different folders share. New folder and Select are
+offered once the root has been read; a re-read of the root that fails keeps
+the listing it had, the failure above it.
+
+Rename asks for the new name and refuses one already taken in that folder,
+or one with a slash, which would be a move; a change of case alone goes
+through, since on a disk that ignores case the new name finds the entry
+itself. `WorkspaceTree.moved` carries everything held by path across — the
+node, open with what it held, the open file, the selection.
+The open file goes with it: the editor is keyed per open rather than per
+path, so a rename moves it to the new path with what was typed in it.
 
 `readOnly` is the explorer for files that are someone else's: a chat shared
 from elsewhere, in the web viewer. It browses and opens and changes nothing —
@@ -67,8 +87,8 @@ folder inside it. That is the layout rather than something the explorer draws:
 the same folder is what the chat settings page opens directly, and what the
 agent's `HOME` points at from a command.
 
-Listing, making a folder and deleting (`Workspace`'s `list`, `createFolder`
-and `deleteEntries`, over the app's `FileSystem`) are the same code on every
+Listing, making a folder, renaming and deleting (`Workspace`'s `list`,
+`createFolder`, `rename` and `deleteEntries`, over the app's `FileSystem`) are the same code on every
 platform and are offered wherever the explorer is. A typed
 folder name is sanitised by `safeRelativePath` like anything else joined onto a
 workspace — `../` is a name a folder can be asked for. Deleting looks each path

@@ -51,8 +51,10 @@ void main() {
     return chat.state.id;
   });
 
+  final saveButton = find.widgetWithText(FilledButton, "Save");
+
   Future<void> save(WidgetTester tester) async {
-    await tester.tap(buttonTipped("Save"));
+    await tester.tap(saveButton);
     await settleIo(tester);
   }
 
@@ -64,14 +66,17 @@ void main() {
   ) async {
     final id = await seed(tester);
     await open(tester, id);
+    // Off until something changes, and the page stays up once saved.
+    expect(enabled(tester, saveButton), isFalse);
     await tester.tap(find.text("Project memory"));
     await tester.pump();
+    expect(enabled(tester, saveButton), isTrue);
     await save(tester);
     expect((await saved(tester, id)).memoryOff, isTrue);
-    expect(find.text("host"), findsOneWidget);
+    expect(find.byType(ChatSettingsPage), findsOneWidget);
+    expect(find.text("Chat settings saved."), findsOneWidget);
+    expect(enabled(tester, saveButton), isFalse);
 
-    await tester.tap(find.text("host"));
-    await settleIo(tester);
     await tester.tap(find.text("Project memory"));
     await tester.pump();
     await save(tester);
@@ -212,10 +217,10 @@ void main() {
     await save(tester);
     expect(find.textContaining("That did not work"), findsOneWidget);
     expect(find.byType(ChatSettingsPage), findsOneWidget);
-    expect(enabled(tester, buttonTipped("Save")), isTrue);
+    expect(enabled(tester, saveButton), isTrue);
 
     await save(tester);
-    expect(find.byType(ChatSettingsPage), findsNothing);
+    expect(find.text("Chat settings saved."), findsOneWidget);
     expect((await saved(tester, id)).memoryOff, isTrue);
   });
 

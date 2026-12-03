@@ -6,7 +6,8 @@ import "package:flutter/services.dart";
 import "package:path/path.dart" as p;
 import "package:path_provider/path_provider.dart";
 import "package:entoli_core/model/file_handoff.dart";
-import "package:entoli_core/store/zip.dart" show zipNameFor;
+import "package:entoli_core/model/formatting.dart" show numberedName;
+import "package:entoli_core/store/zip.dart" show commonFolder, zipNameFor;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mime.dart";
 
@@ -82,22 +83,36 @@ class AndroidFileHandoff implements FileHandoff {
 
   /// The copies the share sheet and the viewer are handed. A folder becomes one
   /// zip, since an intent carries files; several files stay several, which is
-  /// what `ACTION_SEND_MULTIPLE` is for. Two files of the same name cannot
-  /// arrive here — a selection is one folder's, and siblings are unique.
+  /// what `ACTION_SEND_MULTIPLE` is for. A selection may span folders: the
+  /// zip names its members from the folder they share, and a file name
+  /// already staged is staged again numbered.
   Future<List<String>> _stage(List<String> paths) async {
     final dir = await _emptyStagingDir();
     final folders = await Future.wait(paths.map(FileSystemEntity.isDirectory));
     if (folders.contains(true)) {
       final zip = p.join(dir, zipNameFor(paths));
       // Its own isolate, so a large file compressing does not hold up a frame.
-      await Isolate.run(() => zipTo(zip, paths));
+      final base = commonFolder(paths);
+      await Isolate.run(() => zipTo(zip, paths, base: base));
       return [zip];
     }
+    final taken = <String>{};
+    String nameFor(String path) {
+      final name = p.basename(path);
+      var staged = name;
+      for (var n = 2; !taken.add(staged); n++) {
+        staged = numberedName(name, n);
+      }
+      return staged;
+    }
+
+    final copies = [
+      for (final path in paths) (path, p.join(dir, nameFor(path))),
+    ];
     return Future.wait(
-      paths.map((path) async {
-        final copy = p.join(dir, p.basename(path));
-        await File(path).copy(copy);
-        return copy;
+      copies.map((pair) async {
+        await File(pair.$1).copy(pair.$2);
+        return pair.$2;
       }),
     );
   }

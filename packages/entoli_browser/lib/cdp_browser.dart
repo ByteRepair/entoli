@@ -6,6 +6,7 @@ import "dart:math";
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:flutter/services.dart" show MethodChannel;
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/formatting.dart" show numberedName;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart";
 
@@ -428,10 +429,7 @@ class CdpBrowser extends AgentBrowser {
         File(to).existsSync() || Directory(to).existsSync();
         n++
       ) {
-        to = p.join(
-          dir,
-          "${p.basenameWithoutExtension(name)} ($n)${p.extension(name)}",
-        );
+        to = p.join(dir, numberedName(name, n));
       }
       try {
         await from.rename(to);

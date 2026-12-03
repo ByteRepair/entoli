@@ -1,12 +1,39 @@
 # The marketplace page
 
-**How it looks** is Morning Edition's (see "The theme" in `lib/ui/AGENTS.md`).
-Each of its pages is a `DeskScaffold`: the bar, the tabs and the search box
-lie on the desk, and the list, the cards and a preview lie on the sheet. A
-row is read rather than pressed, so its description is in the body face and
-its byline and External pill are quiet: `onSurfaceVariant` and a hairline,
-never the accent. The accent is left for what acts: the selected tab and
-Install.
+**How it looks** is Morning Edition's (see "The theme" in `lib/ui/AGENTS.md`),
+laid out as a newspaper's pages. Each page is a `DeskScaffold`: the bar, the
+tabs (left-set sections, the selected one in the accent) and the filter bar
+lie on the desk, and a `ReadingColumn` lies on the sheet, held to a measure
+a line can be read at (the conversation's `readableWidth`) and centred on a
+wide one.
+The pieces are `lib/ui/marketplace/marketplace_layout.dart`'s and
+`marketplace_rows.dart`'s, each owning its own look:
+
+- `MarketplaceFilterBar` is the header: the search box, the tag filter
+  beside it (a badge says how many are ticked), and each ticked tag as a
+  chip that unticks it, so what narrows the list is always in sight. The tag
+  picker is a wrap of `FilterChip`s, each with its count.
+- `MarketplaceHeading` heads a section: its name in the title face, its
+  count at the far end, a hairline under both.
+- `EntryRow` is a line of the index, rows parted by hairlines rather than
+  boxed: the face, the name, the byline and the description cut short. The
+  byline, the description and the External pill are quiet
+  (`onSurfaceVariant`, a hairline), never the accent.
+- `CollectionCard` is `Paper` at `Corners.card`, a slip lifted off the sheet
+  by the edition's shadow: something picked up to open, so rule 5 lifts it
+  rather than washing it. Nothing inside it lifts again.
+- `Masthead` heads a page about one thing, an entry or a collection: the
+  face, the name as the headline, the byline, and the description as the
+  standfirst. An entry's Install (and where it installs to) is the
+  masthead's `action`: on the paper with what it installs, not in a bar on
+  the desk under the sheet. A package that cannot install says why there
+  instead.
+- `FactTable` is what is known of an entry: labels in the glance face,
+  values in the reading face, hairlines between; the source is the one value
+  in the accent, since it opens.
+
+The accent is left for what acts: the selected tab, Install and the source
+link.
 
 `MarketplacePage` (`lib/ui/marketplace/marketplace_page.dart`) is what the
 sidebar's Marketplace tile opens: the site's entries over two tabs, Skills
@@ -34,15 +61,15 @@ it is filed. **The front page's tags filter its own entries only**, and their
 section stays while a tick is set even if a search empties it. A tag every
 entry of a list carries narrows nothing and is not offered (`tagsOf`), which
 is what keeps `external` off a collection of remote entries; a list no tag
-narrows has no filter icon in its bar. The search box searches — name and description alike, over the entries the fetch already
+narrows has no filter button beside its search box. The search box searches — name and description alike, over the entries the fetch already
 holds, nothing re-read off disk; the needle is the sidebar's
 `searchNeedle` (`model/chat_search.dart`), the one shared rule for what a typed query compares as, and
 the lowercased name and description the match reads are `late final` on the
-entry, once per entry rather than once per keystroke — and the filter icon
-opens the tab's tag picker. Both filter the list in the order it is drawn
+entry, once per entry rather than once per keystroke — and the filter button
+beside it opens the tab's tag picker. Both filter the list in the order it is drawn
 rather than re-ordering it — a description-only match keeps the alphabetical
 row it belongs in. The ticks are a **per-tab** notifier the page owns — the
-picker page (`MarketplaceTagPickerPage`, a checkbox per tag) ticks into it, so going back is
+picker page (`MarketplaceTagPickerPage`, a chip per tag) ticks into it, so going back is
 already filtered — and passing means carrying **every** tag ticked: the
 intersection, where an empty set filters nothing. Search and tags hold
 together, and a no-match result says "Nothing matches here.", distinct from
@@ -190,10 +217,10 @@ does not, so an agent installed over another does not keep the face of the
 one it replaced. The library reload after it is what refreshes the face:
 `agentPictureProvider` watches the project's library.
 
-The destination is the page's last row, `Global` default
+The destination is beside Install in the entry's masthead, `Global` default
 (`InstallDestination`), shown only where there is something to install. `PromptInstall` is the
 install every route shares — this preview, a shared link's, a drafted
 skill's (`SkillInstallPreviewPage`) — so each offers the same list, asks the
-same replace question and lands the same way. Install is the `InstallBar`
-under the page, dead and spinning while it runs (`runInstall`, which asks
+same replace question and lands the same way. Install is an
+`InstallButton` in the masthead, dead and spinning while it runs (`runInstall`, which asks
 the replace question first and says what landed once the page is gone).
