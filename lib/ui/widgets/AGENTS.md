@@ -57,8 +57,11 @@ As pages, the content is pushed over the panel and popped off it by the
 theme's own page transition — `pageTransitionsTheme.buildTransitions`, handed
 the route the frame is on and run for that route's durations — so it moves as
 any page pushed on this platform does, Cupertino's slide on the Apples and the
-fade forwards or zoom elsewhere. Where that slide is Cupertino's, the content
-is left by iOS's swipe from the leading edge too, the slide following the
+fade forwards or zoom elsewhere. Each page is under a `RepaintBoundary`
+of its own, as a route's page is, because a transition may paint from the
+canvas origin rather than its offset, as the zoom's snapshot does. Where that
+slide is Cupertino's, the content is left by iOS's swipe from the leading
+edge too, the slide following the
 finger and deciding at the end as a route's swipe does (past halfway, or a
 fling back). The route's own swipe cannot be it: the content's `PopScope`
 turns it off while the content is in front, and on it would pop settings
