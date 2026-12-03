@@ -1,3 +1,5 @@
+import "dart:math";
+
 import "package:entoli_core/model/bot_avatar/definition.dart";
 import "package:entoli_core/model/bot_avatar/frame.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
@@ -21,25 +23,30 @@ final _spec = BotAvatarSpec(
 
 Widget _app(Widget child) => MaterialApp(home: Scaffold(body: child));
 
-BotAvatarFrame _frame(WidgetTester tester) {
+const _vsync = Duration(microseconds: 1000000 ~/ 60);
+
+BotAvatarFrame _frameOf(WidgetTester tester, Finder avatar) {
   final paint = tester.widget<CustomPaint>(
     find.descendant(
-      of: find.byType(BotAvatarView, skipOffstage: false),
+      of: avatar,
       matching: find.byType(CustomPaint, skipOffstage: false),
     ),
   );
   return (paint.painter! as BotAvatarPainter).frame.value;
 }
 
-/// Pumps [frames] 60 Hz frames, after a few for whatever was under way to
-/// settle, and says whether the avatar drew a new frame among them.
-Future<bool> _moving(WidgetTester tester, {int frames = 6}) async {
+BotAvatarFrame _frame(WidgetTester tester) =>
+    _frameOf(tester, find.byType(BotAvatarView, skipOffstage: false));
+
+/// Pumps six 60 Hz frames, after a few for whatever was under way to settle,
+/// and says whether the avatar drew a new frame among them.
+Future<bool> _moving(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
-    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(_vsync);
   }
   final before = _frame(tester);
-  for (var i = 0; i < frames; i++) {
-    await tester.pump(const Duration(milliseconds: 16));
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(_vsync);
   }
   return !identical(_frame(tester), before);
 }
@@ -116,7 +123,6 @@ void main() {
       expect(await _moving(tester), isFalse);
 
       scroll.jumpTo(1200);
-      await tester.pump(const Duration(milliseconds: 600));
       expect(await _moving(tester), isTrue);
     });
 
@@ -137,13 +143,56 @@ void main() {
 
     testWidgets("idle, it draws at most 30 frames a second", (tester) async {
       await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
-      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(_vsync);
       final seen = <BotAvatarFrame>{};
       for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(microseconds: 1000000 ~/ 60));
+        await tester.pump(_vsync);
         seen.add(_frame(tester));
       }
       expect(seen.length, inInclusiveRange(25, 31));
+    });
+
+    testWidgets("paced, its clock keeps the time between frames", (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
+      await tester.pump(_vsync);
+      final paced = <double>[];
+      for (var i = 0; i < 90; i++) {
+        await tester.pump(_vsync);
+        paced.add(_frame(tester).root.f);
+      }
+      // The idle sway, timed on a clock that runs: it moves through more
+      // than a hair over a second and a half.
+      final range = paced.reduce(max) - paced.reduce(min);
+      expect(range, greaterThan(0.5));
+    });
+
+    testWidgets("two idle avatars draw in the same frames", (tester) async {
+      Widget avatars(int count) => _app(
+        Column(
+          children: [
+            for (var key = 1; key <= count; key++)
+              BotAvatarView(key: ValueKey(key), spec: _spec, size: 48),
+          ],
+        ),
+      );
+      await tester.pumpWidget(avatars(1));
+      await tester.pump(_vsync);
+      // A frame later, out of step with the first until it finds the beat.
+      await tester.pumpWidget(avatars(2));
+      final changedIn = [<int>{}, <int>{}];
+      final last = <BotAvatarFrame?>[null, null];
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(_vsync);
+        for (final (n, key) in [(0, 1), (1, 2)]) {
+          final frame = _frameOf(tester, find.byKey(ValueKey(key)));
+          if (!identical(frame, last[n])) changedIn[n].add(i);
+          last[n] = frame;
+        }
+      }
+      final union = changedIn[0].union(changedIn[1]).where((i) => i > 4);
+      expect(union.length, lessThanOrEqualTo(15), reason: "one beat, not two");
     });
   });
 }

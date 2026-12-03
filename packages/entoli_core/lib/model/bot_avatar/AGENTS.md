@@ -147,7 +147,16 @@ painting it. So the painter reports each paint, and a tick that finds the
 last frame never drew stops the ticker; that undrawn frame leaves the paint
 pending, and the paint that happens when the row comes into view starts it
 again. The avatar's clock banks the stopped time, so the motion resumes
-where it left off rather than jumping.
+where it left off rather than jumping. One that is painted but outside a clip
+or the window (a scroll view that paints every child, a page still sliding
+in) is not repainted when it comes into view, its frame being on a layer of
+its own, so it is looked at again after each frame instead: coming into view
+takes a frame, and a post-frame callback asks for none. While the app is not
+in front (unfocused or minimised: GNOME on Wayland reports no minimise, but
+it does report focus) a live avatar holds its pose, frozen rather than put
+back to the still one. Idle, it draws at about 30 fps on one beat every
+avatar shares, a frame redrawing every slice twice; a reaction or a drag
+takes every frame.
 
 The editor (`BotAvatarEditorPage`) is opened from the agent editor's picture
 menu ("Use Bot Avatar" beside "Upload photo"), where Use pops the one
