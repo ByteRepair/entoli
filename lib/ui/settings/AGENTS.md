@@ -218,12 +218,13 @@ environment and nothing more, and the switches elsewhere say only "Sandbox".
 It reads two things, the picked driver's `Confinement` and the default
 project's switch, and says one of three sentences — no support, supported but
 off, enforced — and it is drawn whatever the driver. Every other sandbox
-control is drawn only where `offersSandboxOnProvider` says the driver enforces
-one — this device's picked `Confinement`, or always for a paired device's
-project, whose driver is not known here: the switch and its grants on the
-Terminal, project and chat pages, and a rule's "What it can write to" with
-what its row says of it. Windows, the phones and a Linux
-guest see none of them, since none would change anything; a rule synced from
+control is drawn only where `sandboxSupportedOn` says the project's device
+enforces one — this device's picked `Confinement`, or what a paired device
+said with the project's snapshot, the controls kept where it said nothing
+(see "Streamed, not cached" in `lib/data/sync/AGENTS.md`): the switch and its
+grants on the Terminal, project and chat pages, and a rule's "What it can
+write to" with what its row says of it. Windows, the phones and a Linux guest
+see none of them, since none would change anything; a rule synced from
 a machine that does keeps its folders when edited here, the form not asking
 rather than resetting. The rules (`PermissionRulesSection`) and the Sandbox
 switch with its grants (`SandboxSettings`) take the level they show, so a

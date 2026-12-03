@@ -13,6 +13,7 @@ import "package:entoli_core/agent/memory/store.dart";
 
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
+import "settings/confinement.dart";
 import "selection.dart";
 import "chat_controller.dart";
 
@@ -37,15 +38,27 @@ class RemoteTurnDriver implements RemoteTurns {
     _served();
     _hub.servedProjects.addListener(_servedProjects);
     _servedProjects();
-    // Every open project inherits from these.
-    _app = _ref.listen<AppSettings>(appSettingsProvider, (_, _) {
-      for (final project in _projects.keys) {
-        _hub.publishProject(project);
-      }
-    });
+    // Every open project inherits from these, and is enforced by the
+    // driver picked.
+    _app = _ref.listen<AppSettings>(
+      appSettingsProvider,
+      (_, _) => _publishProjects(),
+    );
+    _sandbox = _ref.listen<bool>(
+      sandboxSupportedProvider,
+      (_, _) => _publishProjects(),
+    );
   }
 
   late final ProviderSubscription<AppSettings> _app;
+  late final ProviderSubscription<bool> _sandbox;
+
+  void _publishProjects() {
+    for (final project in _projects.keys) {
+      _hub.publishProject(project);
+    }
+  }
+
   final _projects = <String?, List<ProviderSubscription<Object>>>{};
 
   void _servedProjects() {
@@ -236,6 +249,9 @@ class RemoteTurnDriver implements RemoteTurns {
   AppSettings get appSettings => _ref.read(appSettingsProvider);
 
   @override
+  bool get sandboxed => _ref.read(sandboxSupportedProvider);
+
+  @override
   Future<void> writeProject(String? project, ProjectSettings settings) =>
       _ref.read(projectSettingsProvider(project).notifier).replace(settings);
 
@@ -281,6 +297,7 @@ class RemoteTurnDriver implements RemoteTurns {
     }
     _projects.clear();
     _app.close();
+    _sandbox.close();
     _hub.servedChats.removeListener(_served);
     for (final subscription in _watching.values) {
       subscription.close();

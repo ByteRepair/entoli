@@ -9,8 +9,9 @@ import "../../providers.dart";
 sealed class ScopeAddress {
   const ScopeAddress();
 
-  /// The paired device whose settings these are, null for this one.
-  String? get device => null;
+  /// The project these settings belong to, on whichever device it is; the
+  /// app's level is this device's default project's.
+  ProjectRef get ref => (device: null, project: null);
 }
 
 final class AppAddress extends ScopeAddress {
@@ -25,9 +26,9 @@ final class ProjectAddress extends ScopeAddress {
 
   /// The paired device the project is on, null for this one: its settings
   /// are that device's, and so is the app's level above them.
-  @override
   final String? device;
 
+  @override
   ProjectRef get ref => (device: device, project: project);
 }
 
@@ -40,6 +41,11 @@ final class ChatAddress extends ScopeAddress {
   final SettingsDocument document;
   final String? project;
   final void Function() onChange;
+
+  /// This device's, as the level it inherits from is: a mirrored chat's page
+  /// draws none of the rows that depend on whose device it is.
+  @override
+  ProjectRef get ref => (device: null, project: project);
 }
 
 /// The object that reads and writes a level's values: what is set here,

@@ -111,6 +111,9 @@ abstract interface class RemoteTurns {
   Future<String> startChat(String? project);
   ProjectSettings projectSettings(String? project);
   AppSettings get appSettings;
+
+  /// Whether this device's driver enforces the sandbox.
+  bool get sandboxed;
   Future<void> writeProject(String? project, ProjectSettings settings);
   Future<void> createProject(String name);
   Future<void> deleteProject(String name);
@@ -122,12 +125,32 @@ abstract interface class RemoteTurns {
 /// settings, the app settings they inherit from, and its skills and agents.
 /// RAM-only like a mirror, and only while followed.
 class RemoteProject {
-  RemoteProject(this.settings, this.app, [PromptLibrary? library])
-    : library = library ?? PromptLibrary.empty;
+  RemoteProject(
+    this.settings,
+    this.app, {
+    PromptLibrary? library,
+    this.sandboxed,
+  }) : library = library ?? PromptLibrary.empty;
 
   final ProjectSettings settings;
   final AppSettings app;
   final PromptLibrary library;
+
+  /// Whether its device enforces the sandbox; null where the device did not
+  /// say.
+  final bool? sandboxed;
+
+  RemoteProject copyWith({
+    ProjectSettings? settings,
+    AppSettings? app,
+    PromptLibrary? library,
+    bool? sandboxed,
+  }) => RemoteProject(
+    settings ?? this.settings,
+    app ?? this.app,
+    library: library ?? this.library,
+    sandboxed: sandboxed ?? this.sandboxed,
+  );
 }
 
 /// A paired device's project's memories, asked for on every call and held
@@ -875,13 +898,19 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         });
 
       // -- mirroring: a project of the peer's this device has open
-      case SyncProjectSnapshot(:final project, :final settings, :final app):
+      case SyncProjectSnapshot(
+        :final project,
+        :final settings,
+        :final app,
+        :final sandboxed,
+      ):
         final ProjectRef ref = (device: peer.deviceId, project: project);
         if (_followedProjects.contains(ref)) {
           _projects[ref] = RemoteProject(
             settings,
             app,
-            _projects[ref]?.library,
+            library: _projects[ref]?.library,
+            sandboxed: sandboxed,
           );
           _projectUpdates.add(ref);
         }
@@ -889,10 +918,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         final ProjectRef ref = (device: peer.deviceId, project: project);
         final held = _projects[ref];
         if (held != null && _followedProjects.contains(ref)) {
-          _projects[ref] = RemoteProject(
-            held.settings,
-            held.app,
-            PromptLibrary(documents.map(PromptDocument.fromJson)),
+          _projects[ref] = held.copyWith(
+            library: PromptLibrary(documents.map(PromptDocument.fromJson)),
           );
           _projectUpdates.add(ref);
         }
@@ -972,6 +999,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
           project: project,
           settings: turns.projectSettings(project),
           app: turns.appSettings,
+          sandboxed: turns.sandboxed,
         ),
       );
     }

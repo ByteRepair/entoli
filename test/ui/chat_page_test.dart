@@ -216,7 +216,7 @@ void main() {
           (device: "phone", project: null): RemoteProject(
             ProjectSettings(),
             AppSettings(),
-            PromptLibrary([
+            library: PromptLibrary([
               PromptDocument(
                 kind: CompletionKind.skill,
                 name: "deploy",

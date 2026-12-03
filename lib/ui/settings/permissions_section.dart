@@ -25,7 +25,7 @@ class PermissionRulesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final rules = scope.own(SettingKeys.permissions) ?? const [];
-    final sandboxed = ref.watch(offersSandboxOnProvider(at.device));
+    final sandboxed = ref.watch(sandboxSupportedOn(at.ref));
     Future<void> save(List<PermissionRule> next) =>
         guarded(context, () => scope.write(SettingKeys.permissions, next));
     Future<void> edit({PermissionRule? rule, int? index}) async {
