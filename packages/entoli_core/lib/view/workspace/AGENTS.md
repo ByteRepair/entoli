@@ -1,19 +1,37 @@
 # The workspace explorer
 
 A workspace is where the agent's work lands. `WorkspacePage`
-(`workspace_page.dart`, opened by `openWorkspace`) shows one folder of it —
-the chat's own `workspace/` or the project's shared one, resolved by whoever
-opens it. A folder inside opens in the same page, and back — the bar's arrow
-and the system gesture alike — climbs a folder before it leaves, the way the
-taps went down; the bar says where the folder sits under the root. The listing
-is read off the disk on each visit, a read for a folder already left is
-dropped, and one that fails says so with Try again.
+(`workspace_page.dart`, opened by `openWorkspace`) shows one: the chat's own
+`workspace/` or the project's shared one, resolved by whoever opens it. It is
+laid out the way the chat page is, in a `SidePanelFrame`. The sidebar is the
+workspace as a tree, and the main view is the file picked from it, in
+`TextFileView`. A folder's tap opens or closes it in the tree and leaves the
+main view alone; only a file changes what the main view shows. Wide, the tree
+is docked beside the file. Narrow, the tree is the page and a file opens in
+front of it, back returning to the tree (`SidePanelNarrow.page`, as settings
+has it). Leaving a file with unsaved edits asks first: for another file, for
+the tree, or out of the page.
 
-Long-press, or Select in the bar, starts a selection: checkboxes on the rows,
-"N selected" as the title, Delete and Cancel in the bar in place of the
-browsing actions, and a Share button where there is a share sheet. A
-selection is one folder's, so leaving the folder ends it. New Folder and
-Select are offered once the folder has been read.
+The pieces each own one thing. `WorkspaceTree` (`workspace_tree.dart`, a
+`ChangeNotifier` with no widget in it) is the explorer's state: each folder's
+`WorkspaceNode`, read the first time it is opened and never ahead; which
+folders are open; the open file; the selection; and the lines on screen as a
+sealed `WorkspaceRow` (an entry, a folder being read, a folder whose read
+failed), which the view switches over exhaustively. A re-read after a delete
+or a new folder keeps every entry still there as it was, open with what it
+held. `WorkspaceTreePanel` and its rows (`workspace_tree_view.dart`) draw it
+and ask for anything that touches the disk or leaves the app through
+`WorkspaceActions`, which the page implements. That is also where they learn
+what to offer: whether anything may change, whether there is a share sheet,
+and the file manager's name.
+
+Long-press, or Select in the sidebar's header, starts a selection: checkboxes
+on the rows, "N selected" as the header, and Delete, Share where there is a
+share sheet, and Cancel in place of the browsing actions. A selection is one
+folder's, since the share sheet is handed a flat staging directory where two
+files of one name would collide, so only the first pick's siblings take a
+checkbox. New folder and Select are offered once the root has been read. A
+folder's own row menu also makes a new folder in it.
 
 `readOnly` is the explorer for files that are someone else's: a chat shared
 from elsewhere, in the web viewer. It browses and opens and changes nothing —
@@ -44,10 +62,14 @@ up rather than trusting what the listing said it was, and asks first; it, and
 sharing where there is a share sheet, are on an entry's own row menu as well as
 on a selection.
 
-A text file is the one thing a tap does not leave the app for. `TextFilePage`
-(`packages/entoli_core/lib/view/widgets/text_file_page.dart`; `openTextFile`
-where the profile opens a linked instruction file or a chat a job's log) reads
-it off the disk the listing came from and holds the draft. It opens as a
+A text file is the one thing a tap does not leave the app for. `TextFileView`
+(`packages/entoli_core/lib/view/widgets/text_file_page.dart`) reads it off the
+disk the listing came from and holds the draft, with its own bar. It knows
+nothing of routes: whoever shows it passes the bar's way out, a notifier
+saying whether there are unsaved edits, and what a file whose bytes are not
+text does. The explorer shows it in its main view. `TextFilePage` is the same
+view as a page of its own, under a `DiscardGuard`; `openTextFile` opens one
+where the profile opens a linked instruction file or a chat a job's log. It opens as a
 preview: markdown rendered, anything else as code — `re_editor`'s `CodeEditor`
 in `DocumentEditor` (`view/widgets/document_view.dart`, the core shared with
 every other document page), read-only and highlighted by the grammar
@@ -82,8 +104,8 @@ half the explorer can answer without a read. Not `package:mime` for that half:
 its table has no entry for `py`, `go`, `yaml`, `ts`, `kt`, `rb` or most of what
 a coding agent writes, and it calls `rs` an XML dialect. The bytes settle the
 rest: `readTextHead` returns null for a NUL byte or a decode that fails, and the
-viewer closes and hands the file off itself, so a `.log` the agent wrote as a
-gzip ends up where it would have gone anyway. The More menu keeps that route out
+explorer closes the view and hands the file off, so a `.log` the agent wrote as
+a gzip ends up where it would have gone anyway. The More menu keeps that route out
 for the files that *are* text, since a `.md` is often wanted in a real
 editor.
 

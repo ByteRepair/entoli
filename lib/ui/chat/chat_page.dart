@@ -16,7 +16,7 @@ import "../voice/read_aloud.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/chip_row.dart";
 import "../widgets/completion_field.dart";
-import "../widgets/side_panel_frame.dart";
+import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
 import "chat_settings_page.dart";
 import "../../app/chat_controller.dart";

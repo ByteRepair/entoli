@@ -2,8 +2,8 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
-import "../widgets/paper_slip.dart";
-import "../widgets/side_panel_frame.dart";
+import "package:entoli_core/view/widgets/paper_slip.dart";
+import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "settings_category.dart";
 import "settings_pages.dart";
 

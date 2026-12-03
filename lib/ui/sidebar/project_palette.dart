@@ -10,7 +10,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify;
 
 import "../../providers.dart";
-import "../widgets/nav_drawer.dart";
+import "package:entoli_core/view/widgets/nav_drawer.dart";
 import "../widgets/palette_dialog.dart";
 import "../widgets/search_field.dart";
 import "../../app/palette.dart";

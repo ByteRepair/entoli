@@ -7,7 +7,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
-import "../widgets/desk.dart";
+import "package:entoli_core/view/widgets/desk.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "../widgets/section_header.dart";

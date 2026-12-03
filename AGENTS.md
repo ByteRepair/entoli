@@ -114,7 +114,7 @@ named in a cross-reference is findable from this list.
 - `lib/ui/widgets/AGENTS.md` — Shared UI, A catalog of things to download, The
   model catalog
 - `packages/entoli_core/lib/view/widgets/AGENTS.md` — Shared UI (the core's
-  widgets), Notices
+  widgets), Notices, The side panel frame
 - `.github/workflows/AGENTS.md` — Releasing
 - `tool/linux/AGENTS.md` — The Linux AppImage
 - `test/AGENTS.md` — how the tests are written and what they fake

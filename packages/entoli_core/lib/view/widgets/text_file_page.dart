@@ -24,11 +24,9 @@ Future<void> openTextFile(BuildContext context, String path, String name) =>
       ),
     );
 
-/// A text file, read and edited in the app rather than handed to another —
-/// a workspace file, or an instruction file the user linked. See
-/// `packages/entoli_core/lib/view/workspace/AGENTS.md`, "The workspace
-/// explorer".
-class TextFilePage extends ConsumerStatefulWidget {
+/// [TextFileView] as a page of its own, which asks before leaving with
+/// unsaved edits.
+class TextFilePage extends StatefulWidget {
   const TextFilePage({
     super.key,
     required this.path,
@@ -38,22 +36,87 @@ class TextFilePage extends ConsumerStatefulWidget {
   });
 
   final String path;
-
-  /// What the bar says. The caller already has it.
   final String name;
 
   /// Whether a file whose bytes are not text pops `true` for the caller to
   /// hand off, rather than saying so here.
   final bool popsBinary;
 
-  /// Read and never edited: a file of a chat shared from someone else.
   final bool readOnly;
 
   @override
-  ConsumerState<TextFilePage> createState() => _TextFilePageState();
+  State<TextFilePage> createState() => _TextFilePageState();
 }
 
-class _TextFilePageState extends ConsumerState<TextFilePage> {
+class _TextFilePageState extends State<TextFilePage> {
+  final _edited = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _edited.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DiscardGuard(
+    edited: () => _edited.value,
+    title: "Discard your changes?",
+    message: "${widget.name} has edits that have not been saved.",
+    child: TextFileView(
+      path: widget.path,
+      name: widget.name,
+      readOnly: widget.readOnly,
+      edited: _edited,
+      onNotText: widget.popsBinary
+          ? () => Navigator.of(context).pop(true)
+          : null,
+    ),
+  );
+}
+
+/// A text file, read and edited in the app rather than handed to another —
+/// a workspace file, or an instruction file the user linked — with its own
+/// bar. Wherever it is shown: a page of its own ([TextFilePage]) or the
+/// workspace explorer's main view. See
+/// `packages/entoli_core/lib/view/workspace/AGENTS.md`, "The workspace
+/// explorer".
+class TextFileView extends ConsumerStatefulWidget {
+  const TextFileView({
+    super.key,
+    required this.path,
+    required this.name,
+    this.readOnly = false,
+    this.edited,
+    this.onNotText,
+    this.leading = PageLeading.back,
+    this.onBack,
+  });
+
+  final String path;
+
+  /// What the bar says. The caller already has it.
+  final String name;
+
+  /// Read and never edited: a file of a chat shared from someone else.
+  final bool readOnly;
+
+  /// Kept saying whether there are unsaved edits, for whoever has to ask
+  /// before the file is left.
+  final ValueNotifier<bool>? edited;
+
+  /// What a file whose bytes are not text does, the name having said text:
+  /// handed back to the caller to hand off. Null says so here.
+  final VoidCallback? onNotText;
+
+  /// The bar's way out, as `PageBar` takes it.
+  final PageLeading leading;
+  final VoidCallback? onBack;
+
+  @override
+  ConsumerState<TextFileView> createState() => _TextFileViewState();
+}
+
+class _TextFileViewState extends ConsumerState<TextFileView> {
   WorkspaceText? _content;
   Object? _error;
   final _busy = ValueNotifier(false);
@@ -69,6 +132,12 @@ class _TextFilePageState extends ConsumerState<TextFilePage> {
   String _saved = "";
   CodeLines? _lines;
   bool _dirty = false;
+
+  /// [_dirty] for whoever holds [TextFileView.edited] too.
+  void _markDirty(bool dirty) {
+    _dirty = dirty;
+    widget.edited?.value = dirty;
+  }
 
   @override
   void initState() {
@@ -94,11 +163,10 @@ class _TextFilePageState extends ConsumerState<TextFilePage> {
           .read(workspaceProvider)
           .readTextHead(widget.path);
       if (!mounted) return;
-      // The name said text and the bytes disagree. Popping `true` puts the
-      // hand-off back on the explorer, which stays on screen to say so if it
-      // fails.
+      // The name said text and the bytes disagree. The caller hands it off,
+      // and stays on screen to say so if that fails.
       if (content == null) {
-        if (widget.popsBinary) return Navigator.of(context).pop(true);
+        if (widget.onNotText case final notText?) return notText();
         return setState(() => _error = "It is not a text file.");
       }
       if (content.truncated) return setState(() => _content = content);
@@ -110,7 +178,7 @@ class _TextFilePageState extends ConsumerState<TextFilePage> {
         _controller = controller;
         _lines = controller.codeLines;
         _saved = controller.text;
-        _dirty = false;
+        _markDirty(false);
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -124,7 +192,7 @@ class _TextFilePageState extends ConsumerState<TextFilePage> {
     if (identical(lines, _lines)) return;
     _lines = lines;
     final dirty = _controller!.text != _saved;
-    if (dirty != _dirty) setState(() => _dirty = dirty);
+    if (dirty != _dirty) setState(() => _markDirty(dirty));
   }
 
   Future<void> _handOff() => whileBusy(
@@ -141,7 +209,7 @@ class _TextFilePageState extends ConsumerState<TextFilePage> {
     if (!mounted) return;
     setState(() {
       _saved = text;
-      _dirty = _controller!.text != text;
+      _markDirty(_controller!.text != text);
     });
     notify(context, "Saved ${widget.name}");
   });
@@ -168,42 +236,39 @@ class _TextFilePageState extends ConsumerState<TextFilePage> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    return DiscardGuard(
-      edited: () => _dirty,
-      title: "Discard your changes?",
-      message: "${widget.name} has edits that have not been saved.",
-      child: Scaffold(
-        appBar: PageBar(
-          title: _dirty ? "${widget.name} •" : widget.name,
-          actions: controller == null
-              ? const []
-              : [
-                  if (_editing) ...[
-                    PageAction.icon(
-                      icon: Icons.save_outlined,
-                      label: "Save",
-                      onPressed: _dirty ? _save : null,
-                    ),
-                    PageAction.icon(
-                      icon: Icons.visibility_outlined,
-                      label: "Preview",
-                      onPressed: () => setState(() => _editing = false),
-                    ),
-                  ] else if (!widget.readOnly)
-                    PageAction.icon(
-                      icon: Icons.edit_outlined,
-                      label: "Edit",
-                      onPressed: () => setState(() => _editing = true),
-                    ),
-                  _menu(),
-                ],
-        ),
-        body: Column(
-          children: [
-            BusyBar(_busy),
-            Expanded(child: _body()),
-          ],
-        ),
+    return Scaffold(
+      appBar: PageBar(
+        leading: widget.leading,
+        onBack: widget.onBack,
+        title: _dirty ? "${widget.name} •" : widget.name,
+        actions: controller == null
+            ? const []
+            : [
+                if (_editing) ...[
+                  PageAction.icon(
+                    icon: Icons.save_outlined,
+                    label: "Save",
+                    onPressed: _dirty ? _save : null,
+                  ),
+                  PageAction.icon(
+                    icon: Icons.visibility_outlined,
+                    label: "Preview",
+                    onPressed: () => setState(() => _editing = false),
+                  ),
+                ] else if (!widget.readOnly)
+                  PageAction.icon(
+                    icon: Icons.edit_outlined,
+                    label: "Edit",
+                    onPressed: () => setState(() => _editing = true),
+                  ),
+                _menu(),
+              ],
+      ),
+      body: Column(
+        children: [
+          BusyBar(_busy),
+          Expanded(child: _body()),
+        ],
       ),
     );
   }

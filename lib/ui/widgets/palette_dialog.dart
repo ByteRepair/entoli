@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
 
-import "nav_drawer.dart" show compactWidth;
+import "package:entoli_core/view/widgets/nav_drawer.dart" show compactWidth;
 
 /// A palette's frame: the whole screen on a phone, a box in the middle of
 /// anything wider. [builder] is told which, for a back button the box has

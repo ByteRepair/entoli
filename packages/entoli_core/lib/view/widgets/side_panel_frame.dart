@@ -2,7 +2,7 @@ import "dart:math" as math;
 
 import "package:flutter/cupertino.dart" show CupertinoPageTransitionsBuilder;
 import "package:flutter/material.dart";
-import "package:entoli_core/view/edition.dart";
+import "../edition.dart";
 
 import "desk.dart";
 import "nav_drawer.dart";

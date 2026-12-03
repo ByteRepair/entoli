@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
-import "package:entoli_core/view/edition.dart";
-import "package:entoli_core/view/widgets/paper.dart";
+import "../edition.dart";
+import "paper.dart";
 
 import "nav_drawer.dart" show navBreakpoint;
 

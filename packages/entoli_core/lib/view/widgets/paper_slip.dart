@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
-import "package:entoli_core/view/edition.dart";
-import "package:entoli_core/view/widgets/paper.dart";
+import "../edition.dart";
+import "paper.dart";
 
 /// A row of a list on the desk, which while [raised] is a slip of paper laid
 /// on it — the picked chat, the open settings category. The slip paints the

@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:re_editor/re_editor.dart";
 import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
@@ -34,6 +35,11 @@ void main() {
 
   Future<void> open(WidgetTester tester) async {
     await app.pump(tester, WorkspacePage(root: root, title: "Chat workspace"));
+    await settleIo(tester);
+  }
+
+  Future<void> tap(WidgetTester tester, String text) async {
+    await tester.tap(find.text(text));
     await settleIo(tester);
   }
 
@@ -70,52 +76,82 @@ void main() {
     expect(find.text("Nothing here yet"), findsOneWidget);
   });
 
-  testWidgets("a folder opens in place, and back climbs out of it", (
-    tester,
-  ) async {
+  testWidgets("a folder opens and closes in the tree, and leaves the main "
+      "view alone", (tester) async {
     start();
-    seed(files: ["src/main.dart"], folders: ["src"]);
+    seed(files: ["src/main.dart", "notes.txt"], folders: ["src"]);
     await open(tester);
 
-    await tester.tap(find.text("src"));
+    await tap(tester, "notes.txt");
+    expect(find.byType(TextFileView), findsOneWidget);
+    await tester.tap(find.byType(BackButton).first);
     await settleIo(tester);
-    expect(find.text("main.dart"), findsOneWidget);
-    expect(find.text("src"), findsWidgets);
 
-    await tester.tap(find.byType(BackButton));
-    await settleIo(tester);
-    expect(find.text("Chat workspace"), findsOneWidget);
-    expect(find.byType(WorkspacePage), findsOneWidget);
+    await tap(tester, "src");
+    expect(find.text("main.dart"), findsOneWidget);
+    expect(find.byType(TextFileView), findsNothing);
+
+    await tap(tester, "src");
+    expect(find.text("main.dart"), findsNothing);
   });
 
-  testWidgets("a text file opens in the app, anything else is handed off", (
-    tester,
-  ) async {
+  testWidgets("a text file opens in the main view, anything else is handed "
+      "off", (tester) async {
     final handoff = FakeFileHandoff();
     start(handoff: handoff);
     seed(files: ["readme.md", "photo.png"]);
     await open(tester);
 
-    await tester.tap(find.text("photo.png"));
-    await settleIo(tester);
+    await tap(tester, "photo.png");
     expect(handoff.opened, ["$root/photo.png"]);
+    expect(find.byType(TextFileView), findsNothing);
 
-    await tester.tap(find.text("readme.md"));
-    await settleIo(tester);
-    expect(find.byType(TextFilePage), findsOneWidget);
+    await tap(tester, "readme.md");
+    expect(find.byType(TextFileView), findsOneWidget);
   });
 
-  testWidgets("a new folder lands in the folder being looked at", (
+  testWidgets("on a phone the file is in front, and back returns to the tree", (
+    tester,
+  ) async {
+    start();
+    seed(files: ["a.txt"]);
+    await open(tester);
+
+    await tap(tester, "a.txt");
+    expect(find.byType(TextFileView), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settleIo(tester);
+    expect(find.byType(WorkspacePage), findsOneWidget);
+    expect(find.byType(TextFileView), findsNothing);
+    expect(find.text("a.txt"), findsOneWidget);
+  });
+
+  testWidgets("leaving a file with unsaved edits asks first", (tester) async {
+    start();
+    seed(files: ["a.txt"]);
+    await open(tester);
+    await tap(tester, "a.txt");
+    await tester.tap(find.byTooltip("Edit"));
+    await tester.pump();
+    tester.widget<CodeEditor>(find.byType(CodeEditor)).controller!.text = "x";
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text("Discard your changes?"), findsOneWidget);
+    await tester.tap(find.text("Cancel"));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFileView), findsOneWidget);
+  });
+
+  testWidgets("a new folder lands in the folder it was asked of, opened", (
     tester,
   ) async {
     start();
     seed(folders: ["src"]);
     await open(tester);
-    await tester.tap(find.text("src"));
-    await settleIo(tester);
 
-    await tester.tap(find.byTooltip("New folder"));
-    await tester.pumpAndSettle();
+    await menu(tester, "src", "New folder…");
     await tester.enterText(find.byType(TextField), "lib");
     await tester.tap(find.text("Create"));
     await settleIo(tester);
@@ -166,6 +202,21 @@ void main() {
     expect(find.byType(Checkbox), findsNothing);
   });
 
+  testWidgets("a selection is one folder's", (tester) async {
+    start();
+    seed(files: ["a.txt", "src/b.txt"], folders: ["src"]);
+    await open(tester);
+    await tap(tester, "src");
+
+    await tester.longPress(find.text("a.txt"));
+    await tester.pump();
+    // a.txt and src can be picked together; src's b.txt cannot.
+    expect(find.byType(Checkbox), findsNWidgets(2));
+    await tester.tap(find.text("b.txt"));
+    await tester.pump();
+    expect(find.text("1 selected"), findsOneWidget);
+  });
+
   testWidgets("Cancel ends a selection without touching anything", (
     tester,
   ) async {
@@ -182,19 +233,17 @@ void main() {
     expect(File("$root/a.txt").existsSync(), isTrue);
   });
 
-  testWidgets("a desktop shows the folder being looked at, not the root", (
+  testWidgets("a desktop shows the workspace in its file manager", (
     tester,
   ) async {
     final handoff = FakeFileHandoff.desktop();
     start(handoff: handoff);
     seed(folders: ["src"]);
     await open(tester);
-    await tester.tap(find.text("src"));
-    await settleIo(tester);
 
     await tester.tap(find.byTooltip("Show in File Manager"));
     await settleIo(tester);
-    expect(handoff.revealed, ["$root/src"]);
+    expect(handoff.revealed, [root]);
     expect(find.text("Share…"), findsNothing);
   });
 
@@ -214,7 +263,7 @@ void main() {
 
     await tester.longPress(find.text("b.txt"));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(FloatingActionButton));
+    await tester.tap(find.byTooltip("Share"));
     await settleIo(tester);
     expect(handoff.exported.last, ["$root/b.txt"]);
     expect(find.byType(Checkbox), findsNothing);
