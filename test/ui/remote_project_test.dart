@@ -4,6 +4,7 @@ import "package:agent_chat/data/sync/peers.dart" show PeerState, PeerStatus;
 import "package:agent_chat/data/sync/sync_hub.dart"
     show RemoteChatEntry, RemoteProject;
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
@@ -20,39 +21,45 @@ import "../harness.dart";
 void main() {
   const ProjectRef work = (device: "device-1", project: "work");
 
-  TestApp appWith({required bool online, bool answered = true}) =>
-      TestApp.create(
-        remotes: [
-          RemoteChatEntry(
-            chatId: "remote-1",
-            deviceId: "device-1",
-            deviceName: "Desktop",
-            state: ChatState(
-              id: "remote-1",
-              title: "On the desktop",
-              project: "work",
-              createdAt: DateTime.utc(2026, 1, 1),
-              updatedAt: DateTime.utc(2026, 1, 2),
+  TestApp appWith({
+    required bool online,
+    bool answered = true,
+    bool? sandboxed,
+    Confinement hostConfinement = Confinement.none,
+  }) => TestApp.create(
+    hostConfinement: hostConfinement,
+    remotes: [
+      RemoteChatEntry(
+        chatId: "remote-1",
+        deviceId: "device-1",
+        deviceName: "Desktop",
+        state: ChatState(
+          id: "remote-1",
+          title: "On the desktop",
+          project: "work",
+          createdAt: DateTime.utc(2026, 1, 1),
+          updatedAt: DateTime.utc(2026, 1, 2),
+        ),
+        online: online,
+      ),
+    ],
+    remoteProjects: {
+      if (answered)
+        work: RemoteProject(
+          ProjectSettings(description: "Asked on the desktop", omada: true),
+          AppSettings(),
+          library: PromptLibrary([
+            PromptDocument(
+              kind: CompletionKind.skill,
+              name: "deploy",
+              frontmatter: const {},
+              body: "",
             ),
-            online: online,
-          ),
-        ],
-        remoteProjects: {
-          if (answered)
-            work: RemoteProject(
-              ProjectSettings(description: "Asked on the desktop", omada: true),
-              AppSettings(),
-              PromptLibrary([
-                PromptDocument(
-                  kind: CompletionKind.skill,
-                  name: "deploy",
-                  frontmatter: const {},
-                  body: "",
-                ),
-              ]),
-            ),
-        },
-      );
+          ]),
+          sandboxed: sandboxed,
+        ),
+    },
+  );
 
   late TestApp app;
   tearDown(() => app.dispose());
@@ -104,12 +111,37 @@ void main() {
     expect(find.text("This project lives on Desktop."), findsOneWidget);
   });
 
-  testWidgets("its sandbox is the device's to enforce, so a host that "
-      "enforces none still offers it", (tester) async {
-    app = appWith(online: true);
-    await open(tester, "work");
-    expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsOneWidget);
-    expect(find.text("System temp folders"), findsOneWidget);
+  group("its sandbox is the device's to enforce", () {
+    final sandbox = find.widgetWithText(SwitchListTile, "Sandbox");
+
+    testWidgets("one that enforces it offers it here, where nothing does", (
+      tester,
+    ) async {
+      app = appWith(online: true, sandboxed: true);
+      await open(tester, "work");
+      expect(sandbox, findsOneWidget);
+      expect(find.text("System temp folders"), findsOneWidget);
+    });
+
+    testWidgets("one that does not offers nothing, wherever it is opened", (
+      tester,
+    ) async {
+      app = appWith(
+        online: true,
+        sandboxed: false,
+        hostConfinement: Confinement.landlock,
+      );
+      await open(tester, "work");
+      expect(sandbox, findsNothing);
+      expect(find.text("System temp folders"), findsNothing);
+      expect(find.text("Add rule"), findsOneWidget);
+    });
+
+    testWidgets("one too old to say keeps it", (tester) async {
+      app = appWith(online: true);
+      await open(tester, "work");
+      expect(sandbox, findsOneWidget);
+    });
   });
 
   testWidgets("its skills are the device's, shown and not changed", (

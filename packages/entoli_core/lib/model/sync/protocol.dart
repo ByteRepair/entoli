@@ -259,11 +259,14 @@ sealed class SyncMessage with _$SyncMessage {
   const factory SyncMessage.projectClose({String? project}) = SyncProjectClose;
 
   /// [project]'s settings and the app settings they inherit from, whole, on
-  /// open and on every change to either while followed.
+  /// open and on every change to either while followed. [sandboxed] is
+  /// whether the home device's driver enforces the sandbox; a build from
+  /// before it sends none, which is not knowing.
   const factory SyncMessage.projectSnapshot({
     String? project,
     required ProjectSettings settings,
     required AppSettings app,
+    bool? sandboxed,
   }) = SyncProjectSnapshot;
 
   /// [project]'s skills and agents, after the first snapshot and on every

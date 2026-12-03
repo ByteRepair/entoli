@@ -389,9 +389,13 @@ a deletion's chats leave in that list rather than as a `chatDeleted` each.
 (`projectOpen`) while something watches it and closes it when the last watcher
 goes, taking what it read with it; the home device answers with a
 `projectSnapshot` — the project's `ProjectSettings` and the `AppSettings` they
-inherit from, whole — and sends another on every change to either while it is
-followed (`RemoteTurnDriver` listens to the providers for `servedProjects`,
-the way it listens to controllers for `servedChats`). A page waits on
+inherit from, whole, and whether its picked driver enforces the sandbox — and
+sends another on every change to any of them while it is followed
+(`RemoteTurnDriver` listens to the providers for `servedProjects`, the way it
+listens to controllers for `servedChats`). The sandbox answer is an optional
+field rather than a new arm, so it needs no protocol bump: an older build
+ignores it and sends none, and a project whose device said nothing keeps its
+sandbox controls, as before. A page waits on
 `projectLoadedProvider` and draws a spinner until the first one lands, unless
 `projectGoneProvider` says the device's listing no longer names the project:
 the listing is what answers for a project deleted there, open or not, so a

@@ -168,7 +168,7 @@ class SandboxSettings extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(offersSandboxOnProvider(at.device))) {
+    if (!ref.watch(sandboxSupportedOn(at.ref))) {
       return const SizedBox.shrink();
     }
     final scope = scopeOf(ref, at);

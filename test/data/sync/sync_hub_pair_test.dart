@@ -1234,6 +1234,7 @@ void main() {
         await waitForSync(() => away.hub.remoteProject(work) != null);
         expect(home.hub.servedProjects.value, {"work"});
         expect(away.hub.remoteProject(work)!.settings.omada, isFalse);
+        expect(away.hub.remoteProject(work)!.sandboxed, isFalse);
 
         await away.hub.writeRemoteProject(work, ProjectSettings(omada: true));
         expect(turns.projects["work"]!.omada, isTrue);
@@ -1244,6 +1245,13 @@ void main() {
         home.hub.publishProject("work");
         await waitForSync(
           () => away.hub.remoteProject(work)!.settings.description == "at home",
+        );
+
+        // So does a driver picked there that enforces the sandbox.
+        turns.sandboxed = true;
+        home.hub.publishProject("work");
+        await waitForSync(
+          () => away.hub.remoteProject(work)!.sandboxed == true,
         );
 
         away.hub.unfollowProject(work);
@@ -1550,6 +1558,9 @@ class _Turns implements RemoteTurns {
 
   @override
   AppSettings appSettings = AppSettings();
+
+  @override
+  bool sandboxed = false;
 
   @override
   ProjectSettings projectSettings(String? project) =>
