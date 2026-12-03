@@ -87,10 +87,7 @@ ThemeData entoliTheme(Brightness brightness) {
         ),
       ),
     ),
-    listTileTheme: ListTileThemeData(
-      shape: rounded(Corners.row),
-      selectedTileColor: scheme.surfaceContainerHigh,
-    ),
+    listTileTheme: ListTileThemeData(shape: rounded(Corners.row)),
     chipTheme: ChipThemeData(
       shape: StadiumBorder(side: BorderSide(color: scheme.outlineVariant)),
     ),

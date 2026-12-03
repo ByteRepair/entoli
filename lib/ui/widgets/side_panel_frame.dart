@@ -369,12 +369,15 @@ class _DockedPanel extends StatelessWidget {
   final double width;
   final Widget child;
 
+  static const duration = Duration(milliseconds: 200);
+  static const curve = Curves.easeInOut;
+
   @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(end: open ? 1 : 0),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeInOut,
+      duration: duration,
+      curve: curve,
       // Its own layer: only the clip moves while it slides, so the panel is
       // not repainted every frame.
       child: RepaintBoundary(
@@ -415,7 +418,10 @@ class _Sheet extends StatelessWidget {
   static const _margin = 10.0;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => AnimatedPadding(
+    // In step with the docked panel, so the gap beside it does not jump.
+    duration: _DockedPanel.duration,
+    curve: _DockedPanel.curve,
     padding: raised
         ? EdgeInsetsDirectional.fromSTEB(
             besidePanel ? 0 : _margin,

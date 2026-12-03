@@ -181,10 +181,7 @@ Light, Dark or Auto (`AppTheme`, stored as `system`, `light` and `dark`),
 app-level with no per-chat override: a palette is the app's, not a
 conversation's. `MaterialApp` gets both themes, so a system that turns dark at
 sunset turns the app with it. The palette, the corners and the faces are the
-design, not settings. A `settings.json` from before still carries
-`primaryColour`, `secondaryColour`, `cornerRadius` and `systemPalette`.
-Nothing reads them, and the document keeps unknown keys, so they sit there
-inert.
+design, not settings.
 
 `AppTheme` mirrors material's `ThemeMode` rather than holding one. Nothing in
 `domain/` imports material, and the name in `settings.json` should not be

@@ -36,7 +36,8 @@ class Paper extends StatelessWidget {
       ),
       child: Material(
         color: colour ?? edition.paper,
-        clipBehavior: Clip.antiAlias,
+        // Square, a clip would cost a layer and cut nothing.
+        clipBehavior: radius == 0 ? Clip.none : Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: corners,
           side: outlined
