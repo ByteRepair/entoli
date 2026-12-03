@@ -12,3 +12,10 @@ final pickedConfinementProvider = Provider<Confinement>((ref) {
       ? ref.watch(hostConfinementProvider)
       : Confinement.guest;
 });
+
+/// Whether the picked driver enforces the sandbox. Every sandbox control is
+/// drawn only where it does, since elsewhere it would change nothing; the
+/// Terminal page's status card is drawn either way, to say which.
+final sandboxSupportedProvider = Provider<bool>(
+  (ref) => ref.watch(pickedConfinementProvider).enforcesSandbox,
+);

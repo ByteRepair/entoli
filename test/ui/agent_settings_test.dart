@@ -3,6 +3,7 @@ import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart";
@@ -561,6 +562,11 @@ void main() {
     });
   });
   group("the default project's permissions", () {
+    setUp(() {
+      app.dispose();
+      app = TestApp.create(hostConfinement: Confinement.landlock);
+    });
+
     testWidgets("the rules list renders the tier's rules", (tester) async {
       final settings = ProjectSettings()
         ..permissions = [
@@ -631,6 +637,40 @@ void main() {
       expect(rule.unconfined, isTrue);
       expect(find.text("Shell commands (bash): podman *"), findsOneWidget);
       expect(find.text("No sandbox"), findsOneWidget);
+    });
+  });
+
+  group("a host that enforces no sandbox", () {
+    testWidgets("a rule's form and row leave the sandbox out, and editing "
+        "one keeps its folders", (tester) async {
+      final settings = ProjectSettings()
+        ..permissions = [
+          const PermissionRule(
+            tool: "bash",
+            pattern: "podman *",
+            decision: PermissionDecision.allow,
+            writes: ["/run/user/1000/libpod"],
+          ),
+        ];
+      await io(tester, () => settings.save(app.config, project: null));
+      app.container.invalidate(projectSettingsProvider(null));
+      await pumpSettings(tester, app, SettingsCategory.terminal);
+      final row = find.text("Shell commands (bash): podman *");
+      await scrollTo(tester, row);
+      expect(find.textContaining("Also writes to"), findsNothing);
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text("What it can write to"), findsNothing);
+      await tester.tap(find.text("Save"));
+      await io(tester, () async {});
+      await settleIo(tester);
+
+      final rule = ProjectSettings.load(
+        app.config,
+        project: null,
+      ).permissions.single;
+      expect(rule.writes, ["/run/user/1000/libpod"]);
     });
   });
 }

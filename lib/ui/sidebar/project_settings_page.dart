@@ -138,7 +138,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       SandboxSettings(at: address),
       // Folders on this machine, granted to the host's sandbox: not a paired
       // device's, and not where nothing is confined.
-      if (!_remote && ref.watch(pickedConfinementProvider).enforcesSandbox) ...[
+      if (!_remote && ref.watch(sandboxSupportedProvider)) ...[
         const Divider(),
         _WorkFolders(project: project),
       ],

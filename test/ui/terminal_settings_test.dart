@@ -209,13 +209,14 @@ void main() {
         "Enable it in Settings > Terminal > Sandbox.";
     const enforced = "Sandboxing is enforced.";
 
-    testWidgets("a host that implements no sandbox does not support one", (
-      tester,
-    ) async {
+    testWidgets("a host that implements no sandbox does not support one, and "
+        "offers no switch for it", (tester) async {
       app = TestApp.create(shell: LocalShell(environment: () => const {}));
       await pumpTerminal(tester);
 
       expect(find.text(unsupported), findsOneWidget);
+      expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsNothing);
+      expect(find.text("Package and build caches"), findsNothing);
     });
 
     for (final confinement in [Confinement.landlock, Confinement.seatbelt]) {
@@ -277,7 +278,10 @@ void main() {
     testWidgets("each is on by default and its switch turns it off", (
       tester,
     ) async {
-      app = TestApp.create(shell: LocalShell(environment: () => const {}));
+      app = TestApp.create(
+        shell: LocalShell(environment: () => const {}),
+        hostConfinement: Confinement.landlock,
+      );
       await pumpTerminal(tester);
 
       final caches = find.widgetWithText(
@@ -302,7 +306,10 @@ void main() {
     testWidgets("a project's inherit the default project's until set", (
       tester,
     ) async {
-      app = TestApp.create(shell: LocalShell(environment: () => const {}));
+      app = TestApp.create(
+        shell: LocalShell(environment: () => const {}),
+        hostConfinement: Confinement.landlock,
+      );
       await io(tester, () async {
         await app.repo.createProject("work");
         await app.container

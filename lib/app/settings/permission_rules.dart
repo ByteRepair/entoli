@@ -107,10 +107,10 @@ const Map<RuleScope, RuleOption> ruleScopes = {
 String ruleTitle(PermissionRule rule) =>
     "${ruleTools[rule.tool]?.name ?? rule.tool}: ${rule.pattern}";
 
-/// Its decision and what it lets a command write.
-String ruleSubtitle(PermissionRule rule) => [
+/// Its decision and, where [sandboxed], what it lets a command write.
+String ruleSubtitle(PermissionRule rule, {required bool sandboxed}) => [
   if (rule.decision case final decision?) ruleDecisions[decision]!.label,
-  if (rule.setsSandbox)
+  if (sandboxed && rule.setsSandbox)
     switch (ruleScopeOf(rule)) {
       RuleScope.workspaces => null,
       RuleScope.folders => "Also writes to: ${rule.writes.join(", ")}",
@@ -120,28 +120,36 @@ String ruleSubtitle(PermissionRule rule) => [
 
 /// A rule being written, asked as three questions: which calls it applies
 /// to, what happens before one runs, and what a command can write to once
-/// it does.
+/// it does. The last is asked only where [sandboxed]; elsewhere a rule
+/// keeps the answer it came with, so editing one synced from a sandboxed
+/// device does not drop its folders.
 class PermissionRuleDraft {
-  PermissionRuleDraft([PermissionRule? rule])
+  PermissionRuleDraft(PermissionRule? rule, {required this.sandboxed})
     : tool = rule?.tool ?? bashToolName,
       pattern = rule?.pattern ?? "",
       decision = rule == null ? PermissionDecision.allow : rule.decision,
       scope = rule == null ? RuleScope.workspaces : ruleScopeOf(rule),
       folders = rule?.writes.join(", ") ?? "";
 
+  /// Whether the picked driver enforces the sandbox.
+  final bool sandboxed;
+
   String tool;
   String pattern;
   PermissionDecision? decision;
 
-  /// Kept while [asksScope] is false, so switching back restores it.
+  /// Kept while [takesScope] is false, so switching back restores it.
   RuleScope scope;
 
   /// Comma-separated.
   String folders;
 
   /// Whether the write question applies: a command, and not a blocked one.
-  bool get asksScope =>
+  bool get takesScope =>
       PermissionRule.takesSandbox(tool) && decision != PermissionDecision.deny;
+
+  /// Whether the form asks it.
+  bool get asksScope => sandboxed && takesScope;
 
   List<String> get folderList => [
     for (final dir in folders.split(","))
@@ -152,7 +160,7 @@ class PermissionRuleDraft {
       asksScope && scope == RuleScope.folders && folderList.isEmpty;
 
   PermissionRule get rule {
-    final scope = asksScope ? this.scope : RuleScope.workspaces;
+    final scope = takesScope ? this.scope : RuleScope.workspaces;
     return PermissionRule(
       tool: tool,
       pattern: pattern.trim(),
@@ -168,7 +176,9 @@ class PermissionRuleDraft {
     final made = rule;
     if (made.pattern.isEmpty || foldersMissing) return "";
     if (made.saysNothing) {
-      return "With both on Default, this rule would change nothing.";
+      return asksScope
+          ? "With both on Default, this rule would change nothing."
+          : "On Default, this rule would change nothing.";
     }
     return null;
   }

@@ -4,6 +4,7 @@ import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
+import "../../app/settings/confinement.dart";
 import "../../app/settings/permission_rules.dart";
 import "../../app/settings/scope.dart";
 import "../widgets/add_button_row.dart";
@@ -46,7 +47,10 @@ class PermissionRulesSection extends ConsumerWidget {
         for (final (index, rule) in rules.indexed)
           EditableRow(
             title: ruleTitle(rule),
-            subtitle: ruleSubtitle(rule),
+            subtitle: ruleSubtitle(
+              rule,
+              sandboxed: ref.watch(sandboxSupportedProvider),
+            ),
             removeLabel: "Remove rule",
             onTap: () => edit(rule: rule, index: index),
             onRemove: () => save([...rules]..removeAt(index)),
@@ -66,17 +70,21 @@ class PermissionRulesSection extends ConsumerWidget {
 /// One rule, asked as three questions. Each option names an outcome, and the
 /// line under it says what that means; Default is the rule leaving that
 /// question to everything else. Pops with the rule on Save.
-class PermissionRuleDialog extends StatefulWidget {
+class PermissionRuleDialog extends ConsumerStatefulWidget {
   const PermissionRuleDialog({super.key, this.rule});
 
   final PermissionRule? rule;
 
   @override
-  State<PermissionRuleDialog> createState() => _PermissionRuleDialogState();
+  ConsumerState<PermissionRuleDialog> createState() =>
+      _PermissionRuleDialogState();
 }
 
-class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
-  late final _draft = PermissionRuleDraft(widget.rule);
+class _PermissionRuleDialogState extends ConsumerState<PermissionRuleDialog> {
+  late final _draft = PermissionRuleDraft(
+    widget.rule,
+    sandboxed: ref.read(sandboxSupportedProvider),
+  );
   late final _pattern = TextEditingController(text: _draft.pattern);
   late final _folders = TextEditingController(text: _draft.folders);
 
