@@ -11,7 +11,7 @@ import "command_intents.dart";
 import "commands.dart";
 import "sidebar/sidebar.dart";
 import "selection.dart";
-import "widgets/side_panel_frame.dart";
+import "package:entoli_core/view/widgets/side_panel_frame.dart";
 
 /// The sidebar and the chat pane, in a [SidePanelFrame]: beside each other
 /// where the window is wide and the sidebar is shown, the sidebar a drawer

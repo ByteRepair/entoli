@@ -109,7 +109,8 @@ one changes the rule here first.
    desk, `Edition.desk`. What is read or worked in lies on paper,
    `colorScheme.surface`. In a wide window the page is a sheet raised off the
    desk: a 10 px margin, `Corners.sheet` and `Edition.shadow`, drawn once by
-   `SidePanelFrame` (see `lib/ui/widgets/AGENTS.md`). A pushed page that is
+   `SidePanelFrame` (see "The side panel frame" in
+   `packages/entoli_core/lib/view/widgets/AGENTS.md`). A pushed page that is
    navigation over something to read, like the marketplace, gets the same from
    `DeskScaffold`: its bar and search box on the desk, its list on the sheet.
    A form stays a plain page. In a narrow window the page is the paper, edge
@@ -301,7 +302,8 @@ key. `menuBarAlwaysShown` says where the bar is always on screen,
 which is what takes the sidebar's Marketplace and Settings off it.
 
 The sidebar can be hidden (`sidebarShownProvider`, the View menu, Ctrl+Alt+S).
-`AppShell` lays it out in a `SidePanelFrame` (see `lib/ui/widgets/AGENTS.md`),
+`AppShell` lays it out in a `SidePanelFrame` (see "The side panel frame" in
+`packages/entoli_core/lib/view/widgets/AGENTS.md`),
 which the setting is the `shown` of: hidden, the chat pane takes the window and
 its bar has a button that brings the sidebar back, so it is in reach on a
 platform with no menus too. A narrow window has the sidebar as a drawer
@@ -327,3 +329,9 @@ the field while a question stands in its place.
 `PageBar` (`widgets/page_bar.dart`) is the bar of every pushed page, said as
 data — a `title` and a `subtitle`, how it is left, and its `PageAction`s — and
 drawn as an `AppBar`.
+`PageAction.overflow` is the one for a bar whose width varies: its `items`
+are buttons where the caller says there is room (`spread`, beside a docked
+sidebar) and a More menu where there is not, and its `pinned` are buttons
+either way. A bar that would hide its secondary actions in a menu takes it
+rather than choosing between the two itself; the workspace explorer's editor
+is the first.

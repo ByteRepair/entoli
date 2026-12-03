@@ -9,7 +9,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 
 import "../app/selection.dart";
-import "widgets/nav_drawer.dart";
+import "package:entoli_core/view/widgets/nav_drawer.dart";
 export "../app/selection.dart";
 
 void openChat(BuildContext context, WidgetRef ref, String chatId) {

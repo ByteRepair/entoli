@@ -25,7 +25,7 @@ import "package:entoli_core/view/widgets/agent_picture.dart"
     show AgentPictureImage;
 import "package:agent_chat/app/chat_controller.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
-import "package:agent_chat/ui/widgets/side_panel_frame.dart";
+import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:agent_chat/ui/chat/chat_page.dart";
 import "package:entoli_core/view/chat/widgets/chapter_rail.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";

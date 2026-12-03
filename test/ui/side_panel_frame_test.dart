@@ -1,5 +1,5 @@
-import "package:agent_chat/ui/widgets/side_panel_frame.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
+import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter_test/flutter_test.dart";

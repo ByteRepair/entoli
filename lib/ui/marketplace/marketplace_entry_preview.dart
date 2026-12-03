@@ -11,7 +11,7 @@ import "../../app/marketplace/install.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
 import "../../providers.dart";
-import "../widgets/desk.dart";
+import "package:entoli_core/view/widgets/desk.dart";
 import "../widgets/install_bar.dart";
 import "../widgets/install_destination.dart";
 import "../widgets/nothing.dart";

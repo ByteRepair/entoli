@@ -172,9 +172,10 @@ void main() {
     start(handoff: handoff);
     File("$root/data.txt").writeAsBytesSync([0, 1, 2]);
     await app.pump(tester, WorkspacePage(root: root, title: "Chat workspace"));
+    await settleIo(tester);
     await tester.tap(find.text("data.txt"));
     await settleIo(tester);
-    expect(find.byType(TextFilePage), findsNothing);
+    expect(find.byType(TextFileView), findsNothing);
     expect(handoff.opened, ["$root/data.txt"]);
   });
 

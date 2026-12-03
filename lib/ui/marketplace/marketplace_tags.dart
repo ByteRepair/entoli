@@ -2,7 +2,7 @@ import "package:flutter/material.dart";
 import "package:entoli_core/model/chat_search.dart" show searchNeedle;
 import "package:entoli_core/view/widgets/page_bar.dart";
 
-import "../widgets/desk.dart";
+import "package:entoli_core/view/widgets/desk.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 

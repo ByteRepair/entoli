@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:re_editor/re_editor.dart";
 import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
@@ -34,6 +35,11 @@ void main() {
 
   Future<void> open(WidgetTester tester) async {
     await app.pump(tester, WorkspacePage(root: root, title: "Chat workspace"));
+    await settleIo(tester);
+  }
+
+  Future<void> tap(WidgetTester tester, String text) async {
+    await tester.tap(find.text(text));
     await settleIo(tester);
   }
 
@@ -70,52 +76,130 @@ void main() {
     expect(find.text("Nothing here yet"), findsOneWidget);
   });
 
-  testWidgets("a folder opens in place, and back climbs out of it", (
-    tester,
-  ) async {
+  testWidgets("a folder opens and closes in the tree, and leaves the main "
+      "view alone", (tester) async {
+    start();
+    seed(files: ["src/main.dart", "notes.txt"], folders: ["src"]);
+    await open(tester);
+
+    await tap(tester, "notes.txt");
+    expect(find.byType(TextFileView), findsOneWidget);
+    await tester.tap(find.byType(BackButton).first);
+    await settleIo(tester);
+
+    await tester.tap(find.text("src"));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await settleIo(tester);
+    expect(find.text("main.dart"), findsOneWidget);
+    expect(find.byType(TextFileView), findsNothing);
+
+    await tap(tester, "src");
+    expect(find.text("main.dart"), findsNothing);
+  });
+
+  testWidgets("a second tap before the first read lands still opens the "
+      "folder", (tester) async {
     start();
     seed(files: ["src/main.dart"], folders: ["src"]);
     await open(tester);
 
     await tester.tap(find.text("src"));
+    await tester.tap(find.text("src"));
     await settleIo(tester);
     expect(find.text("main.dart"), findsOneWidget);
-    expect(find.text("src"), findsWidgets);
-
-    await tester.tap(find.byType(BackButton));
-    await settleIo(tester);
-    expect(find.text("Chat workspace"), findsOneWidget);
-    expect(find.byType(WorkspacePage), findsOneWidget);
   });
 
-  testWidgets("a text file opens in the app, anything else is handed off", (
+  testWidgets("while selecting, a folder's chevron still opens it", (
     tester,
   ) async {
+    start();
+    seed(files: ["a.txt", "src/b.txt"], folders: ["src"]);
+    await open(tester);
+
+    await tester.longPress(find.text("a.txt"));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await settleIo(tester);
+    expect(find.text("b.txt"), findsOneWidget);
+    expect(find.text("1 selected"), findsOneWidget);
+  });
+
+  testWidgets("a text file opens in the main view, anything else is handed "
+      "off", (tester) async {
     final handoff = FakeFileHandoff();
     start(handoff: handoff);
     seed(files: ["readme.md", "photo.png"]);
     await open(tester);
 
-    await tester.tap(find.text("photo.png"));
-    await settleIo(tester);
+    await tap(tester, "photo.png");
     expect(handoff.opened, ["$root/photo.png"]);
+    expect(find.byType(TextFileView), findsNothing);
 
-    await tester.tap(find.text("readme.md"));
-    await settleIo(tester);
-    expect(find.byType(TextFilePage), findsOneWidget);
+    await tap(tester, "readme.md");
+    expect(find.byType(TextFileView), findsOneWidget);
   });
 
-  testWidgets("a new folder lands in the folder being looked at", (
+  testWidgets("beside a docked sidebar the editor's menu is spread over its "
+      "bar", (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    start();
+    seed(files: ["a.txt"]);
+    await open(tester);
+    await tap(tester, "a.txt");
+
+    expect(find.byTooltip("Copy"), findsOneWidget);
+    expect(find.byTooltip("Text size"), findsOneWidget);
+    expect(find.byTooltip("Open in another app"), findsOneWidget);
+    expect(find.byTooltip("Wrap lines"), findsOneWidget);
+  });
+
+  testWidgets("on a phone the file is in front, and back returns to the tree", (
+    tester,
+  ) async {
+    start();
+    seed(files: ["a.txt"]);
+    await open(tester);
+
+    await tap(tester, "a.txt");
+    expect(find.byType(TextFileView), findsOneWidget);
+    // The editor keeps its menu where there is no room to spread it.
+    expect(find.byTooltip("Copy"), findsNothing);
+    await tester.binding.handlePopRoute();
+    await settleIo(tester);
+    expect(find.byType(WorkspacePage), findsOneWidget);
+    expect(find.byType(TextFileView), findsNothing);
+    expect(find.text("a.txt"), findsOneWidget);
+  });
+
+  testWidgets("leaving a file with unsaved edits asks first", (tester) async {
+    start();
+    seed(files: ["a.txt"]);
+    await open(tester);
+    await tap(tester, "a.txt");
+    await tester.tap(find.byTooltip("Edit"));
+    await tester.pump();
+    tester.widget<CodeEditor>(find.byType(CodeEditor)).controller!.text = "x";
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text("Discard your changes?"), findsOneWidget);
+    await tester.tap(find.text("Cancel"));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFileView), findsOneWidget);
+  });
+
+  testWidgets("a new folder lands in the folder it was asked of, opened", (
     tester,
   ) async {
     start();
     seed(folders: ["src"]);
     await open(tester);
-    await tester.tap(find.text("src"));
-    await settleIo(tester);
 
-    await tester.tap(find.byTooltip("New folder"));
-    await tester.pumpAndSettle();
+    await menu(tester, "src", "New folder…");
     await tester.enterText(find.byType(TextField), "lib");
     await tester.tap(find.text("Create"));
     await settleIo(tester);
@@ -153,6 +237,9 @@ void main() {
     await tester.pump();
     expect(find.text("2 selected"), findsOneWidget);
     expect(find.byType(Checkbox), findsNWidgets(3));
+    // The checkboxes take the menus' place; the icons stay.
+    expect(find.byTooltip("More"), findsNothing);
+    expect(find.byIcon(Icons.insert_drive_file_outlined), findsNWidgets(3));
 
     await tester.tap(find.byTooltip("Delete"));
     await tester.pumpAndSettle();
@@ -164,6 +251,21 @@ void main() {
     expect(File("$root/b.txt").existsSync(), isFalse);
     expect(File("$root/c.txt").existsSync(), isTrue);
     expect(find.byType(Checkbox), findsNothing);
+  });
+
+  testWidgets("a selection is one folder's", (tester) async {
+    start();
+    seed(files: ["a.txt", "src/b.txt"], folders: ["src"]);
+    await open(tester);
+    await tap(tester, "src");
+
+    await tester.longPress(find.text("a.txt"));
+    await tester.pump();
+    // a.txt and src can be picked together; src's b.txt cannot.
+    expect(find.byType(Checkbox), findsNWidgets(2));
+    await tester.tap(find.text("b.txt"));
+    await tester.pump();
+    expect(find.text("1 selected"), findsOneWidget);
   });
 
   testWidgets("Cancel ends a selection without touching anything", (
@@ -182,19 +284,20 @@ void main() {
     expect(File("$root/a.txt").existsSync(), isTrue);
   });
 
-  testWidgets("a desktop shows the folder being looked at, not the root", (
+  testWidgets("a desktop shows the workspace in its file manager", (
     tester,
   ) async {
     final handoff = FakeFileHandoff.desktop();
     start(handoff: handoff);
     seed(folders: ["src"]);
     await open(tester);
-    await tester.tap(find.text("src"));
-    await settleIo(tester);
 
-    await tester.tap(find.byTooltip("Show in File Manager"));
+    // The root's, in the footer, and each folder's own.
+    await tester.tap(find.byTooltip("Show in File Manager").last);
     await settleIo(tester);
-    expect(handoff.revealed, ["$root/src"]);
+    await tester.tap(find.byTooltip("Show in File Manager").first);
+    await settleIo(tester);
+    expect(handoff.revealed, [root, "$root/src"]);
     expect(find.text("Share…"), findsNothing);
   });
 
@@ -214,7 +317,7 @@ void main() {
 
     await tester.longPress(find.text("b.txt"));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(FloatingActionButton));
+    await tester.tap(find.byTooltip("Share"));
     await settleIo(tester);
     expect(handoff.exported.last, ["$root/b.txt"]);
     expect(find.byType(Checkbox), findsNothing);
@@ -228,12 +331,12 @@ void main() {
     addTearDown(() => Process.runSync("chmod", ["755", root]));
     await open(tester);
     expect(find.text("That folder could not be read"), findsOneWidget);
-    expect(find.byTooltip("New folder"), findsNothing);
+    expect(find.text("New folder"), findsNothing);
 
     Process.runSync("chmod", ["755", root]);
     await tester.tap(find.text("Try again"));
     await settleIo(tester);
     expect(find.text("Nothing here yet"), findsOneWidget);
-    expect(find.byTooltip("New folder"), findsOneWidget);
+    expect(find.text("New folder"), findsOneWidget);
   });
 }

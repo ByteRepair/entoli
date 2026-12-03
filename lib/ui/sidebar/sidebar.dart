@@ -16,7 +16,7 @@ import "../selection.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "../../app/chat_groups.dart";
-import "../widgets/paper_slip.dart";
+import "package:entoli_core/view/widgets/paper_slip.dart";
 import "project_palette.dart";
 import "../../app/remote_projects.dart";
 
