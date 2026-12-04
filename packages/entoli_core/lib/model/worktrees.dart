@@ -8,22 +8,25 @@ import "shell.dart" show Shell, realPath, shellQuoted;
 /// A linked worktree found in a workspace. Its `.git` file names the
 /// repository it belongs to, so nothing else records which chat made it.
 final class Worktree {
-  const Worktree._(this.path, this._link);
+  const Worktree._(this._fs, this.path, this._link);
 
+  final FileSystem _fs;
   final String path;
   final GitLink _link;
 
   /// The git directory of the repository this is a worktree of.
   String get repository => _link.commonDir;
 
-  /// Every worktree at or below [dir], one inside another before it. All of
-  /// [dir] is walked but `.git` directories and links: the delete after it
-  /// walks all of it anyway, and a clone there may hold one.
+  /// Every worktree at or below [dir]. Links, `.git` directories and the
+  /// worktrees' own checkouts are not looked in.
   static Future<List<Worktree>> under(FileSystem fs, String dir) async {
     final found = <Worktree>[];
     Future<void> walk(Directory at) async {
       final link = GitLink.read(fs, p.join(at.path, ".git"));
-      if (link != null && link.isWorktree) found.add(Worktree._(at.path, link));
+      if (link != null && link.isWorktree) {
+        found.add(Worktree._(fs, at.path, link));
+        return;
+      }
       try {
         await for (final entry in at.list(followLinks: false)) {
           if (entry is Directory && p.basename(entry.path) != ".git") {
@@ -37,14 +40,15 @@ final class Worktree {
 
     final root = fs.directory(dir);
     if (root.existsSync()) await walk(root);
-    return found.reversed.toList();
+    return found;
   }
 
   /// Deletes this worktree's entry in its repository, which is what
   /// `git worktree prune` does for one. Only where the entry names this
   /// directory or one that is gone: a full prune would also take the user's
   /// own stale worktrees.
-  void forget(FileSystem fs) {
+  void forget() {
+    final fs = _fs;
     final named = fs.file(p.join(_link.adminDir, "gitdir"));
     if (!named.existsSync()) return;
     final target = named.readAsStringSync().trim();
@@ -95,7 +99,7 @@ final class GitWorktrees implements Worktrees {
       await _git(worktree, "repair", under);
       if (await _git(worktree, "remove --force --force", under)) continue;
       try {
-        worktree.forget(_fs);
+        worktree.forget();
       } on FileSystemException catch (e) {
         logFailure("worktrees", "could not forget ${worktree.path}", e);
       }
@@ -105,7 +109,11 @@ final class GitWorktrees implements Worktrees {
   /// Whether `git worktree <subcommand>` succeeded on [worktree]. Run from
   /// the repository's git directory: `--git-dir` alone takes the working
   /// directory for the main worktree.
-  Future<bool> _git(Worktree worktree, String subcommand, String home) async {
+  Future<bool> _git(
+    Worktree worktree,
+    String subcommand,
+    String workspace,
+  ) async {
     final command =
         "git --git-dir=${shellQuoted(worktree.repository)} "
         "worktree $subcommand ${shellQuoted(worktree.path)}";
@@ -114,7 +122,7 @@ final class GitWorktrees implements Worktrees {
           .start(
             command,
             cwd: worktree.repository,
-            home: home,
+            home: workspace,
             timeout: _timeout,
             oneShot: true,
           )

@@ -87,10 +87,8 @@ String? _flutterCache(String path) {
 /// its commits land in. Only the metadata is granted, never the
 /// repository's own files, so a sandboxed `git commit` lands where the
 /// tree it commits stays read-only.
-///
-/// Read from the files git leaves — a worktree's `.git` file names its
-/// gitdir, and that gitdir's `commondir` names the repository's — rather
-/// than by running git per command.
+/// Read from the files git leaves (`GitLink`), not by running git per
+/// command.
 List<String> repositoryGitDirs(
   FileSystem fs,
   Iterable<String> dirs,

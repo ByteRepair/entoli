@@ -17,9 +17,12 @@ sealed class ProjectFolder {
   /// directory there, as with a path synced or restored from another.
   static ProjectFolder? resolve(FileSystem fs, String? path) {
     if (path == null || !fs.isDirectorySync(path)) return null;
-    return isRepositoryRoot(fs, path)
-        ? RepositoryFolder(path, gitDir: repositoryGitDir(fs, path))
-        : PlainFolder(path);
+    if (!isRepositoryRoot(fs, path)) return PlainFolder(path);
+    final gitDir = repositoryGitDir(fs, path);
+    return RepositoryFolder(
+      path,
+      outsideGitDir: gitDir == null || p.isWithin(path, gitDir) ? null : gitDir,
+    );
   }
 }
 
@@ -33,16 +36,11 @@ final class PlainFolder extends ProjectFolder {
 
 /// A git repository, worked on in a worktree of each chat's own.
 final class RepositoryFolder extends ProjectFolder {
-  const RepositoryFolder(super.path, {this._gitDir});
-
-  final String? _gitDir;
+  const RepositoryFolder(super.path, {this.outsideGitDir});
 
   /// The repository's git directory where [path] is itself a worktree, so
   /// lives outside it; null for a checkout, whose `.git` is inside.
-  String? get outsideGitDir {
-    final dir = _gitDir;
-    return dir == null || p.isWithin(path, dir) ? null : dir;
-  }
+  final String? outsideGitDir;
 
   /// The folder, and the git directory a worktree's commits land in.
   @override

@@ -501,6 +501,11 @@ class ChatRepository {
         ..add(AgentCapability.task);
     }
     final projectSettings = ProjectSettings.load(_config, project: project);
+    // The project's own, not inherited: another project's work is elsewhere.
+    final folder = ProjectFolder.resolve(
+      _config.fs,
+      projectSettings.projectFolder,
+    );
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
     // its spec, a user project's its toggle, and the default project's is
     // false. In an Omada-on project, members are brought in by mentioning
@@ -543,11 +548,8 @@ class ChatRepository {
       omada: omada,
       // The project's own command variables, beside the app-level ones.
       environment: projectSettings.environment ?? const {},
-      projectFolder: ProjectFolder.resolve(
-        _config.fs,
-        projectSettings.projectFolder,
-      ),
-      policy: () => _policyOf(chatId),
+      projectFolder: folder,
+      policy: () => _policyOf(chatId, folder),
       goal: goal,
       turnMaxSteps: projectSettings.turnMaxSteps ?? settings.turnMaxSteps,
       responseLength: settings.responseLength,
@@ -561,7 +563,10 @@ class ChatRepository {
   /// [chatId]'s permissions as the settings say now, the reader a turn's gate
   /// calls per call. Cheap: the project files are held in memory, and the
   /// chat's meta is one small read.
-  Future<StandingPermissions> _policyOf(String chatId) async {
+  Future<StandingPermissions> _policyOf(
+    String chatId,
+    ProjectFolder? folder,
+  ) async {
     final settings = _settings();
     final meta = await loadMeta(chatId);
     final project = await projectOf(chatId);
@@ -571,11 +576,6 @@ class ChatRepository {
     final defaultProjectSettings = project == null
         ? projectSettings
         : ProjectSettings.load(_config);
-    // The project's own, not inherited: another project's work is elsewhere.
-    final folder = ProjectFolder.resolve(
-      _config.fs,
-      projectSettings.projectFolder,
-    );
     return StandingPermissions(
       // Chat rules first, then the project's, then the default project's:
       // a later rule wins only by strength (deny over ask over allow), and
