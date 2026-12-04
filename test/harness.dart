@@ -12,8 +12,10 @@ import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
+import "package:http/testing.dart" show MockClient;
 import "package:entoli_core/model/config.dart";
 import "package:agent_chat/data/local/local_instance.dart";
+import "package:agent_chat/data/model_catalog.dart" show ModelCatalogRefresher;
 import "package:agent_chat/data/local/local_prefill.dart";
 import "package:entoli_shell/entoli_shell.dart";
 import "package:entoli_core/store/file_chat_store.dart";
@@ -165,6 +167,10 @@ class TestApp {
   /// paired device. Empty by default, which is every test with no sync in it —
   /// and load-bearing, because it is also what stands in for the [SyncHub]
   /// nothing here builds. [mirrors] is what one of those chats reads as.
+  ///
+  /// [modelCatalogCached] is whether a models.dev catalog is on disk, so the
+  /// setup screen has no catalog to fetch: true by default. [modelsDev]
+  /// answers that fetch; by default it fails, so nothing reaches models.dev.
   factory TestApp.create({
     PromptLibrary? library,
     AppUpdateHost updateHost = const UnavailableAppUpdateHost(),
@@ -196,6 +202,8 @@ class TestApp {
     SyncHub? hub,
     Clock? clock,
     http.Client? marketplaceClient,
+    bool modelCatalogCached = true,
+    http.Client? modelsDev,
     Future<bool> Function(String apiKey)? acceptsKey,
     AgentBrowser Function(AppConfig config)? browser,
     List<CliProvider>? clis,
@@ -203,7 +211,7 @@ class TestApp {
     AppConfig? config,
   }) {
     config ??= tempConfig();
-    seedCatalog(testProviderModels);
+    if (modelCatalogCached) seedCatalog(testProviderModels);
     final backend = FakeBackend();
     final chooser = FakeFilePicker();
     final clipboard = FakeClipboardFiles();
@@ -317,6 +325,19 @@ class TestApp {
           marketplaceClientProvider.overrideWithValue(
             marketplaceClient ?? http.Client(),
           ),
+          if (modelCatalogCached)
+            modelCatalogFetchedProvider.overrideWithValue(true),
+          modelCatalogRefresherProvider.overrideWith((ref) {
+            final refresher = ModelCatalogRefresher(
+              ref.read(appConfigProvider),
+              hasProviders: () => false,
+              client: () =>
+                  modelsDev ??
+                  MockClient((_) async => http.Response("offline", 503)),
+            );
+            ref.onDispose(refresher.dispose);
+            return refresher;
+          }),
           voiceProvider.overrideWithValue(speech),
           voiceModelStoreProvider.overrideWithValue(models),
           // Seeded the way the app seeds it, before the first frame: see

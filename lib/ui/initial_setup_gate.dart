@@ -121,8 +121,7 @@ class _Step extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  "Skipped, it can be installed later under "
-                  "${step.settingsPage}.",
+                  "Skipped, ${step.whenSkipped}",
                   textAlign: TextAlign.center,
                   style: muted,
                 ),

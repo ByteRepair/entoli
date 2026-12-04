@@ -1667,6 +1667,17 @@ final projectListProvider = FutureProvider(
   (ref) => ref.watch(chatRepositoryProvider).listProjects(),
 );
 
+/// Whether a models.dev catalog is on hand: fetched this session, or cached
+/// on disk for the launch to read. Without one the setup screen fetches it.
+final modelCatalogFetchedProvider = Provider<bool>((ref) {
+  void changed() => ref.invalidateSelf();
+  ModelCatalog.notifier.addListener(changed);
+  ref.onDispose(() => ModelCatalog.notifier.removeListener(changed));
+  final config = ref.watch(appConfigProvider);
+  return ModelCatalog.current.fetched != null ||
+      config.fs.file(config.modelsFile).existsSync();
+});
+
 /// What keeps models.dev's catalog fresh, started once by `main`. The first
 /// provider added fetches a stale one.
 final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {

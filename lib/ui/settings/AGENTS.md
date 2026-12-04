@@ -137,7 +137,12 @@ device's `SetupPlan` while a step of it is not done, its sequencing the
 `FirstRunSetup` notifier (`firstRunSetupProvider`, `lib/app/first_run.dart`)
 and the page only what it draws. A plan is what a platform hands
 the one setup screen: its `SetupStep`s in order and a `SetupProgress` — the
-bar's policy. `setupPlanProvider` is where each platform submits its plan: where a
+bar's policy. `setupPlanProvider` is where each platform submits its plan.
+Every plan starts with `ModelCatalogSetup`, models.dev's catalog, which the
+pickers, the limits and the prices all read; it is the one step that
+`repeats`, so a later launch whose `models.json` has gone opens the page for
+it alone and then carries on into the app, the tour being only for a launch
+before `licenceAccepted`. Then, where a
 Linux can run (proot on Android, the emulator on iOS) Alpine as the terminal,
 so a phone user never has to find the Terminal page, its bar the download
 alone (`StepProgress`); where the agent's browser is one the app launches —
@@ -147,9 +152,10 @@ desktops' default where it used to be off, its bar the whole plan
 that, so it only moves forward). The page runs the steps one after another,
 each started when the one before is done or skipped; a step is done when its
 setting is picked, so the page has no Next. A failure offers Retry, or a Skip
-that lasts the launch. A step subclass says what it is called, the catalog it
-downloads through, when it is done, and how it is picked; the line under the
-bar is "Downloading" or "Unpacking" and that name. The tour is four
+that lasts the launch. A step subclass says what it is called, when it is
+done, how it is started, and where it has got; a `DownloadSetupStep` reads
+the last from the download catalog it installs through, and its line under
+the bar is "Downloading" or "Unpacking" and that name. The tour is four
 pages, and a page is added only when what it says cannot ride one already
 there. The intro says what the app is, a short list under the name rather than
 a slide per point. The model page holds Next until some model is reachable and
