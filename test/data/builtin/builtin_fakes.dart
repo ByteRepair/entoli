@@ -9,6 +9,7 @@ import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/project_folder.dart" show ProjectFolders;
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/web_search.dart";
@@ -147,7 +148,7 @@ class FakeShell extends Shell {
     this.canRunCommands = true,
     this.home,
     this.canRunInBackground = false,
-    this.guestRoot,
+    this.projectFolders = const ProjectFolders.none(),
   });
 
   final ShellResult Function(String command) respond;
@@ -158,9 +159,8 @@ class FakeShell extends Shell {
   @override
   String? get machineHome => home;
 
-  /// Where a guest's home is, for a test of commands that run in one.
   @override
-  final String? guestRoot;
+  final ProjectFolders projectFolders;
 
   /// This machine's, so the gate's grants are the ones a real run gets.
   @override

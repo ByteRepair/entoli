@@ -11,7 +11,8 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:path/path.dart" as p;
 
 import "file_tools.dart" show isWorkspaceVariablePath;
-import "git_link.dart";
+import "git_link.dart" show isRepositoryRoot;
+import "project_folder.dart" show ProjectFolders;
 import "shell_command_analysis.dart" show plainCommand;
 
 /// The command tool's name: the log records it, the chat draws it, and the
@@ -263,23 +264,6 @@ String? repositoryRootOf(FileSystem fs, String dir, {String? stopAt}) {
   return null;
 }
 
-/// Whether [dir] holds a `.git`: a directory for a checkout, a file for a
-/// worktree.
-bool isRepositoryRoot(FileSystem fs, String dir) =>
-    fs.typeSync(p.join(dir, ".git"), followLinks: false) !=
-    FileSystemEntityType.notFound;
-
-/// The git directory of the repository whose top level is [root]: its own
-/// `.git` for a checkout, the repository's for a worktree, which its commits
-/// land in. Null where there is none or it cannot be read.
-String? repositoryGitDir(FileSystem fs, String root) {
-  final dotGit = p.join(root, ".git");
-  return fs.typeSync(dotGit, followLinks: false) ==
-          FileSystemEntityType.directory
-      ? dotGit
-      : GitLink.read(fs, dotGit)?.commonDir;
-}
-
 String _trimSlash(String path) => path.length > 1 && path.endsWith("/")
     ? path.substring(0, path.length - 1)
     : path;
@@ -463,6 +447,10 @@ abstract class Shell {
   /// The folders a sandbox's grants open, where [driverSandboxHelper] has a
   /// sandbox to open them in.
   SandboxFolders? get sandboxFolders => null;
+
+  /// What these commands can do with a project's folder. None unless the
+  /// driver they run under reaches the host's files.
+  ProjectFolders get projectFolders => const ProjectFolders.none();
 
   /// The scratch directory a sandboxed command may write beside [workspace],
   /// or null where this shell lays none out. The workspace itself is granted

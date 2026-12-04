@@ -1,7 +1,7 @@
 import "dart:io";
 
 import "package:entoli_core/model/shell.dart" show ShellResult;
-import "package:entoli_core/model/worktrees.dart";
+import "package:entoli_core/model/host_project_folders.dart";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
@@ -72,7 +72,7 @@ void main() {
     sh("git -C $repo worktree lock $workspace/deep/down/locked");
     add(p.join(root, "mine"), "mine");
 
-    await GitWorktrees(git(), fs).reap(under: workspace);
+    await HostProjectFolders(git(), fs).reap(under: workspace);
 
     expect(listed(), unorderedEquals(["repo", "mine"]));
     expect(sh("git -C $repo branch --list 'entoli/*'").output, contains("a"));
@@ -86,7 +86,7 @@ void main() {
       Directory(p.dirname(moved)).createSync();
       Directory(workspace).renameSync(moved);
 
-      await GitWorktrees(git(), fs).repair(under: moved);
+      await HostProjectFolders(git(), fs).repair(under: moved);
       sh("git -C $repo worktree prune");
 
       expect(listed(), unorderedEquals(["repo", "worktree"]));
@@ -100,7 +100,7 @@ void main() {
     Directory(p.dirname(moved)).createSync();
     Directory(workspace).renameSync(moved);
 
-    await GitWorktrees(git(), fs).reap(under: moved);
+    await HostProjectFolders(git(), fs).reap(under: moved);
 
     expect(listed(), ["repo"]);
   });
@@ -109,7 +109,7 @@ void main() {
     add("$workspace/worktree", "entoli/a");
     final shell = git(refuse: (command) => command.contains(" remove "));
 
-    await GitWorktrees(shell, fs).reap(under: workspace);
+    await HostProjectFolders(shell, fs).reap(under: workspace);
 
     expect(listed(), ["repo"]);
     expect(sh("git -C $repo branch -D entoli/a").returnCode, 0);
@@ -125,7 +125,7 @@ void main() {
     File(p.join(workspace, "sub", ".git")).writeAsStringSync("gitdir: $module");
     final shell = git();
 
-    await GitWorktrees(shell, fs).reap(under: workspace);
+    await HostProjectFolders(shell, fs).reap(under: workspace);
 
     expect(shell.ran, isEmpty);
     expect(listed(), unorderedEquals(["repo", "mine"]));
@@ -138,8 +138,8 @@ void main() {
     add("$other/worktree", "entoli/b");
 
     await Future.wait([
-      GitWorktrees(git(), fs).reap(under: workspace),
-      GitWorktrees(git(), fs).reap(under: other),
+      HostProjectFolders(git(), fs).reap(under: workspace),
+      HostProjectFolders(git(), fs).reap(under: other),
     ]);
 
     expect(listed(), ["repo"]);

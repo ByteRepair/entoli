@@ -1,7 +1,7 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
-import "shell.dart" show Shell, isRepositoryRoot, repositoryGitDir;
+import "git_link.dart" show isRepositoryRoot, repositoryGitDir;
 
 /// The machine folder a project's work is in, usually the user's own
 /// checkout. See "Project folder" in `lib/ui/settings/AGENTS.md`.
@@ -26,20 +26,6 @@ sealed class ProjectFolder {
   }
 }
 
-/// A project's folder as this machine's commands reach it: none where they
-/// run in a guest, which sees no host path.
-final class ProjectFolders {
-  const ProjectFolders(this._fs, [this._shell]);
-
-  final FileSystem _fs;
-
-  /// Null in a test with no shell, where commands run on the host.
-  final Shell? _shell;
-
-  ProjectFolder? of(String? path) =>
-      _shell?.guestRoot == null ? ProjectFolder.resolve(_fs, path) : null;
-}
-
 /// A folder that is no repository, worked on in place.
 final class PlainFolder extends ProjectFolder {
   const PlainFolder(super.path);
@@ -59,4 +45,43 @@ final class RepositoryFolder extends ProjectFolder {
   /// The folder, and the git directory a worktree's commits land in.
   @override
   List<String> get writableDirs => [path, ?outsideGitDir];
+}
+
+/// What a machine's commands can do with a project's folder: reach it, and
+/// keep the worktrees chats make of it in step with their workspaces. A shell
+/// driver whose commands run on the host supplies one; every other shell has
+/// [ProjectFolders.none].
+abstract interface class ProjectFolders {
+  const factory ProjectFolders.none() = _NoProjectFolders;
+
+  /// Whether a project can have a folder here at all.
+  bool get offered;
+
+  /// The folder set at [path], where these commands reach one.
+  ProjectFolder? of(String? path);
+
+  /// Points each repository at its worktrees under [under], after a move.
+  /// Left alone, git would take a moved one for stale, and a prune or a
+  /// `git gc` would drop it.
+  Future<void> repair({required String under});
+
+  /// Force-removes every worktree under [under], uncommitted changes and
+  /// all, keeping its branch. Run before [under] is deleted.
+  Future<void> reap({required String under});
+}
+
+final class _NoProjectFolders implements ProjectFolders {
+  const _NoProjectFolders();
+
+  @override
+  bool get offered => false;
+
+  @override
+  ProjectFolder? of(String? path) => null;
+
+  @override
+  Future<void> repair({required String under}) async {}
+
+  @override
+  Future<void> reap({required String under}) async {}
 }

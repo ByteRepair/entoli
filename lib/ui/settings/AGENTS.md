@@ -588,7 +588,7 @@ What it does to a turn:
 
 **The agent makes the worktree and the app removes it.** One per chat, so two
 chats running at once do not collide. Making one up front would cost every
-chat a checkout, and only the agent knows what to branch from. `Worktrees`
+chat a checkout, and only the agent knows what to branch from. `Worktree`
 (`packages/entoli_core/lib/model/worktrees.dart`) finds them from the
 workspace side: a directory under it whose `.git` is a file naming an entry in
 some repository's `worktrees/` is one, and that file is the only record of
@@ -607,13 +607,17 @@ would miss both.
 
 Every failure is logged and none holds up the move or the delete.
 
-It is drawn on desktops for a project on this device, Windows included, since
-the prompt and the cleanup help there without a sandbox. It is not drawn on
-phones, whose pickers hand back copies, nor where commands run in a guest,
-which sees no host path. No desktop runs one today; `ProjectFolders` is the
-one place that decides, so a turn in a guest gets no folder at all: no grant,
-no prompt section, no AGENTS.md. A worktree a guest could not remove through
-git loses its entry the same way a refused remove does.
+**Whether there is a folder at all is the shell driver's answer.**
+`ProjectFolders` (in `project_folder.dart`) is the port: whether a folder is
+offered, the folder a path names, and repairing and removing the worktrees.
+`Shell.projectFolders` serves it, `ProjectFolders.none()` unless the driver the
+commands run under supplies one, and only the desktops' host driver does
+(`HostProjectFolders`, bound in `LocalShell.hostDriver`), Windows included,
+since the prompt and the cleanup help there without a sandbox. A guest sees
+only what it binds in, and a phone's picker hands back copies, so neither has
+one: no settings row, no grant, no prompt section, no AGENTS.md, and nothing
+run through git. `ChatRepository` takes the shell's port and nothing else
+asks.
 
 ## The trigger editor
 

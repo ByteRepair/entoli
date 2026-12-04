@@ -4,8 +4,9 @@ import "package:file/file.dart" show FileSystem;
 import "package:file/local.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/git_link.dart" show repositoryGitDir;
 import "package:entoli_core/model/shell.dart"
-    show SandboxFolders, repositoryGitDir, repositoryRootOf;
+    show SandboxFolders, repositoryRootOf;
 
 /// The caches developer tools write to as a matter of course, under the
 /// machine user's [home]: a package fetch, a build's derived data, a

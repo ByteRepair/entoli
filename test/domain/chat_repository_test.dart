@@ -17,7 +17,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
-import "package:entoli_core/model/worktrees.dart";
+import "package:entoli_core/model/project_folder.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:path/path.dart" as p;
@@ -31,14 +31,18 @@ void main() {
 
   late AppConfig config;
 
-  ChatRepository repoWith(AppSettings settings, {PromptLibrary? library}) =>
-      ChatRepository(
-        FileChatStore(config),
-        backend,
-        () => settings,
-        config,
-        libraryFor: library == null ? null : (_) => library,
-      );
+  ChatRepository repoWith(
+    AppSettings settings, {
+    PromptLibrary? library,
+    ProjectFolders projectFolders = const ProjectFolders.none(),
+  }) => ChatRepository(
+    FileChatStore(config),
+    backend,
+    () => settings,
+    config,
+    libraryFor: library == null ? null : (_) => library,
+    projectFolders: projectFolders,
+  );
 
   /// A chat that is on disk, the way one is by the time a prompt is sent.
   Future<Chat> savedChat(ChatRepository repo) async {
@@ -827,7 +831,7 @@ void main() {
   });
 
   test("the project's folder is granted and named, not inherited", () async {
-    final repo = repoWith(AppSettings());
+    final repo = repoWith(AppSettings(), projectFolders: _RecordingFolders());
     final chat = await repo.createChat(project: "work");
     final other = await repo.createChat(project: "other");
     await writeChatVia(repo, chat);
@@ -855,17 +859,11 @@ void main() {
   });
 
   group("the worktrees in a chat's workspace", () {
-    late _RecordingWorktrees worktrees;
+    late _RecordingFolders worktrees;
     late ChatRepository repo;
     setUp(() async {
-      worktrees = _RecordingWorktrees();
-      repo = ChatRepository(
-        FileChatStore(config),
-        backend,
-        AppSettings.new,
-        config,
-        worktrees: worktrees,
-      );
+      worktrees = _RecordingFolders();
+      repo = repoWith(AppSettings(), projectFolders: worktrees);
       await repo.createProject("work");
     });
 
@@ -1273,9 +1271,17 @@ void main() {
   });
 }
 
-/// Records each call: which, under where, and whether that was there.
-class _RecordingWorktrees implements Worktrees {
+/// The disk's folders, recording each worktree call: which, under where, and
+/// whether that was there.
+class _RecordingFolders implements ProjectFolders {
   final calls = <(String, String, bool)>[];
+
+  @override
+  bool get offered => true;
+
+  @override
+  ProjectFolder? of(String? path) =>
+      ProjectFolder.resolve(const LocalFileSystem(), path);
 
   @override
   Future<void> repair({required String under}) async =>

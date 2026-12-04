@@ -8,6 +8,8 @@ import "package:path/path.dart" as p;
 import "package:uuid/uuid.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/file_tools.dart";
+import "package:entoli_core/model/host_project_folders.dart";
+import "package:entoli_core/model/project_folder.dart" show ProjectFolders;
 import "package:entoli_core/model/sandbox_denials.dart";
 import "package:entoli_core/model/shell.dart";
 
@@ -234,6 +236,8 @@ class LocalShell extends Shell {
       projectHome: projectHome,
       description: description,
       sandboxHelper: sandboxHelper,
+      projectFolders: (shell) =>
+          HostProjectFolders(shell, const LocalFileSystem()),
     );
   }
 
@@ -242,6 +246,10 @@ class LocalShell extends Shell {
 
   @override
   late final SandboxFolders sandboxFolders = MachineSandboxFolders(machineHome);
+
+  @override
+  ProjectFolders get projectFolders =>
+      _driver()?.projectFolders?.call(this) ?? const ProjectFolders.none();
 
   /// Per chat, inside the sandbox's grant, so two chats' scratch never meet.
   @override

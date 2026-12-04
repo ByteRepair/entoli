@@ -11,6 +11,10 @@ import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/project_actions.dart";
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
 
+import "package:entoli_core/model/host_project_folders.dart";
+import "package:entoli_core/model/shell.dart" show UnavailableShell;
+import "package:file/local.dart";
+
 import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
 import "../harness.dart";
 
@@ -311,11 +315,21 @@ void main() {
 
   group("a project's folder", () {
     late Directory outside;
-    final desktop = TargetPlatformVariant.only(TargetPlatform.macOS);
 
-    setUp(
-      () => outside = Directory.systemTemp.createTempSync("project-folder"),
-    );
+    setUp(() {
+      outside = Directory.systemTemp.createTempSync("project-folder");
+      app.dispose();
+      app = TestApp.create(
+        hostConfinement: Confinement.landlock,
+        shell: FakeShell(
+          (_) => ok(""),
+          projectFolders: const HostProjectFolders(
+            UnavailableShell(),
+            LocalFileSystem(),
+          ),
+        ),
+      );
+    });
     tearDown(() {
       if (outside.existsSync()) outside.deleteSync(recursive: true);
     });
@@ -335,7 +349,7 @@ void main() {
       await tester.tap(find.byTooltip("Remove ${outside.path}"));
       await settleIo(tester);
       expect(saved("research").projectFolder, isNull);
-    }, variant: desktop);
+    });
 
     testWidgets("the app's own data directory is refused", (tester) async {
       await create(tester, "research");
@@ -345,23 +359,13 @@ void main() {
       await settleIo(tester);
       expect(find.text(FolderRefusal.appData.message), findsOneWidget);
       expect(saved("research").projectFolder, isNull);
-    }, variant: desktop);
+    });
 
-    testWidgets("a desktop whose commands run in a guest has no row", (
+    testWidgets("a shell whose commands reach no host folder has no row", (
       tester,
     ) async {
       app.dispose();
-      app = TestApp.create(
-        hostConfinement: Confinement.landlock,
-        shell: FakeShell((_) => ok(""), guestRoot: "/root"),
-      );
-      await create(tester, "research");
-      await open(tester, "research");
-      expect(find.text("Project name"), findsOneWidget);
-      expect(find.text("Choose Folder…"), findsNothing);
-    }, variant: desktop);
-
-    testWidgets("a phone has no row", (tester) async {
+      app = TestApp.create(shell: FakeShell((_) => ok("")));
       await create(tester, "research");
       await open(tester, "research");
       expect(find.text("Project name"), findsOneWidget);

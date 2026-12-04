@@ -3,7 +3,7 @@ import "package:path/path.dart" as p;
 
 import "git_link.dart";
 import "log.dart";
-import "shell.dart" show Shell, realPath, shellQuoted;
+import "shell.dart" show realPath;
 
 /// A linked worktree found in a workspace. Its `.git` file names the
 /// repository it belongs to, so nothing else records which chat made it.
@@ -57,95 +57,4 @@ final class Worktree {
     if (!gone && !p.equals(realPath(fs, target), realPath(fs, ours))) return;
     fs.directory(_link.adminDir).deleteSync(recursive: true);
   }
-}
-
-/// What happens to the worktrees chats leave in their workspaces when a
-/// workspace moves or is deleted. Best effort: each failure is logged, and
-/// none holds back the move or the delete.
-abstract interface class Worktrees {
-  const factory Worktrees.none() = _NoWorktrees;
-
-  /// Points each repository at its worktrees under [under], after a move.
-  /// Left alone, git would take a moved one for stale, and a prune or a
-  /// `git gc` would drop it.
-  Future<void> repair({required String under});
-
-  /// Force-removes every worktree under [under], uncommitted changes and
-  /// all, keeping its branch. Run before [under] is deleted.
-  Future<void> reap({required String under});
-}
-
-/// [Worktrees] through git, run on [Shell].
-final class GitWorktrees implements Worktrees {
-  const GitWorktrees(this._shell, this._fs);
-
-  final Shell _shell;
-  final FileSystem _fs;
-
-  static const _timeout = Duration(seconds: 30);
-
-  @override
-  Future<void> repair({required String under}) async {
-    for (final worktree in await Worktree.under(_fs, under)) {
-      await _git(worktree, "repair", under);
-    }
-  }
-
-  @override
-  Future<void> reap({required String under}) async {
-    for (final worktree in await Worktree.under(_fs, under)) {
-      // A worktree moved before git was told is removable only once
-      // repaired. `--force` twice: once for changes, again for a lock.
-      await _git(worktree, "repair", under);
-      if (await _git(worktree, "remove --force --force", under)) continue;
-      try {
-        worktree.forget();
-      } on FileSystemException catch (e) {
-        logFailure("worktrees", "could not forget ${worktree.path}", e);
-      }
-    }
-  }
-
-  /// Whether `git worktree <subcommand>` succeeded on [worktree]. Run from
-  /// the repository's git directory: `--git-dir` alone takes the working
-  /// directory for the main worktree.
-  Future<bool> _git(
-    Worktree worktree,
-    String subcommand,
-    String workspace,
-  ) async {
-    final command =
-        "git --git-dir=${shellQuoted(worktree.repository)} "
-        "worktree $subcommand ${shellQuoted(worktree.path)}";
-    try {
-      final result = await _shell
-          .start(
-            command,
-            cwd: worktree.repository,
-            home: workspace,
-            timeout: _timeout,
-            oneShot: true,
-          )
-          .result;
-      if (result.returnCode == 0) return true;
-      logFailure(
-        "worktrees",
-        "$subcommand ${worktree.path}: "
-            "${result.exceptionInfo ?? result.output.trim()}",
-      );
-    } on Object catch (e) {
-      logFailure("worktrees", "$subcommand ${worktree.path}", e);
-    }
-    return false;
-  }
-}
-
-final class _NoWorktrees implements Worktrees {
-  const _NoWorktrees();
-
-  @override
-  Future<void> repair({required String under}) async {}
-
-  @override
-  Future<void> reap({required String under}) async {}
 }

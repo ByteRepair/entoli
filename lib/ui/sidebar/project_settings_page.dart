@@ -18,7 +18,6 @@ import "package:entoli_core/view/workspace/workspace_page.dart";
 import "../../app/project_edits.dart";
 import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
-import "../../core/platform/form_factor.dart" show isDesktop;
 import "../../providers.dart";
 import "../chat/widgets/view_only_bar.dart" show DeviceNotice;
 import "../memory/memory_page.dart";
@@ -138,12 +137,9 @@ class ProjectSettingsPage extends ConsumerWidget {
       ScopedEnvironment(setting: SettingKeys.environment, at: address),
       PermissionRulesSection(at: address),
       SandboxSettings(at: address),
-      // A path on this machine, from a picker that hands back one: what it
-      // tells the turn holds where nothing is confined, Windows included. A
-      // guest's commands see no host path, so a turn there is not told it.
-      if (!_remote &&
-          isDesktop &&
-          ref.watch(shellProvider).guestRoot == null) ...[
+      // A path on this machine, offered where its commands reach one: what
+      // it tells the turn holds where nothing is confined, Windows included.
+      if (!_remote && ref.watch(shellProvider).projectFolders.offered) ...[
         const Divider(),
         _ProjectFolder(project: project),
       ],

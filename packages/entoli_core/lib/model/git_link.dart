@@ -44,3 +44,20 @@ final class GitLink {
     }
   }
 }
+
+/// Whether [dir] holds a `.git`: a directory for a checkout, a file for a
+/// worktree.
+bool isRepositoryRoot(FileSystem fs, String dir) =>
+    fs.typeSync(p.join(dir, ".git"), followLinks: false) !=
+    FileSystemEntityType.notFound;
+
+/// The git directory of the repository whose top level is [root]: its own
+/// `.git` for a checkout, the repository's for a worktree, which its commits
+/// land in. Null where there is none or it cannot be read.
+String? repositoryGitDir(FileSystem fs, String root) {
+  final dotGit = p.join(root, ".git");
+  return fs.typeSync(dotGit, followLinks: false) ==
+          FileSystemEntityType.directory
+      ? dotGit
+      : GitLink.read(fs, dotGit)?.commonDir;
+}
