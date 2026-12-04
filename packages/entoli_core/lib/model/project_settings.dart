@@ -100,8 +100,7 @@ class ProjectSettings {
       doc.set(SettingKeys.writableDirs, value);
 
   String? get projectFolder => doc.read(SettingKeys.projectFolder);
-  set projectFolder(String? value) =>
-      doc.set(SettingKeys.projectFolder, value);
+  set projectFolder(String? value) => doc.set(SettingKeys.projectFolder, value);
 
   bool? get sandbox => doc.read(SettingKeys.sandbox);
   set sandbox(bool? value) => doc.set(SettingKeys.sandbox, value);

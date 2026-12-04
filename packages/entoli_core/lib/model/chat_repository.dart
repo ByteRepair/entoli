@@ -101,9 +101,14 @@ class ChatRepository {
     this._settings,
     this._config, {
     PromptLibrary Function(String? project)? libraryFor,
+    this._worktrees,
   }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty);
 
   final ChatStore _store;
+
+  /// Removes what chats made of their project's folder as their workspaces
+  /// go. Null where there is no machine shell to ask git through.
+  final WorktreeReaper? _worktrees;
   final AgentBackend _backend;
 
   /// Read on use, not captured: the app default changes while this lives.
@@ -197,6 +202,7 @@ class ChatRepository {
     for (final chat in await listChats()) {
       if (chat.project == name) await _backend.disposeChat(chat.id);
     }
+    await _reapWorktrees(name, _config.projectWorkspaceDir(project: name));
     await _store.deleteProject(name);
     _changes.add(const ProjectsChanged());
   }
@@ -748,8 +754,26 @@ class ChatRepository {
   Future<void> deleteChat(String id) async {
     if (_mirrored(id)) return remote!.delete(id);
     await _backend.disposeChat(id);
+    final project = await projectOf(id);
+    await _reapWorktrees(project, _config.workspaceDir(id, project: project));
     await _store.delete(id);
     _changes.add(Deleted(id));
+  }
+
+  /// The worktrees under [workspace] of [project]'s folder, removed before
+  /// the workspace is. A failure is said and never keeps the delete back.
+  Future<void> _reapWorktrees(String? project, String workspace) async {
+    final reaper = _worktrees;
+    final folder = ProjectSettings.load(
+      _config,
+      project: project,
+    ).projectFolder;
+    if (reaper == null || folder == null) return;
+    try {
+      await reaper.reap(folder, under: workspace);
+    } catch (e) {
+      logFailure("worktrees", "kept under $workspace", e);
+    }
   }
 
   Future<void> deleteAllChats() async {

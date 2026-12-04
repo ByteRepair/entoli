@@ -17,10 +17,13 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/project_folder.dart" show WorktreeReaper;
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/shell.dart" show ShellResult;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:path/path.dart" as p;
 
+import "../data/builtin/builtin_fakes.dart" show FakeShell;
 import "../fakes.dart";
 import "../harness.dart";
 
@@ -831,12 +834,13 @@ void main() {
     final other = await repo.createChat(project: "other");
     await writeChatVia(repo, chat);
     await writeChatVia(repo, other);
-    await (ProjectSettings.load(config, project: "work")
-          ..projectFolder = "/src/app")
-        .save(config, project: "work");
-    await (ProjectSettings.load(config)..projectFolder = "/src/default").save(
+    await (ProjectSettings.load(
       config,
-    );
+      project: "work",
+    )..projectFolder = "/src/app").save(config, project: "work");
+    await (ProjectSettings.load(
+      config,
+    )..projectFolder = "/src/default").save(config);
     Future<StandingPermissions> policyOf(String id) async {
       await repo
           .sendPrompt(participant: "athena", id, userMessage("go"))
@@ -850,6 +854,51 @@ void main() {
     final elsewhere = await policyOf(other.state.id);
     expect(elsewhere.projectFolder, isNull);
     expect(elsewhere.writableDirs, isNot(contains("/src/default")));
+  });
+
+  group("the project folder's worktrees", () {
+    late _RecordingReaper reaper;
+    late ChatRepository repo;
+    setUp(() async {
+      reaper = _RecordingReaper();
+      repo = ChatRepository(
+        FileChatStore(config),
+        backend,
+        AppSettings.new,
+        config,
+        worktrees: reaper,
+      );
+      await repo.createProject("work");
+      await (ProjectSettings.load(
+        config,
+        project: "work",
+      )..projectFolder = "/src/app").save(config, project: "work");
+    });
+
+    test("are reaped under a chat's workspace before it goes", () async {
+      final chat = await repo.createChat(project: "work");
+      await writeChatVia(repo, chat);
+      final workspace = config.workspaceDir(chat.state.id, project: "work");
+      Directory(workspace).createSync(recursive: true);
+
+      await repo.deleteChat(chat.state.id);
+
+      expect(reaper.calls, [("/src/app", workspace, true)]);
+    });
+
+    test("are reaped under the project's workspace with it", () async {
+      final workspace = config.projectWorkspaceDir(project: "work");
+      Directory(workspace).createSync(recursive: true);
+      await repo.deleteProject("work");
+      expect(reaper.calls, [("/src/app", workspace, true)]);
+    });
+
+    test("are not looked for where no folder is set", () async {
+      final chat = await repo.createChat();
+      await writeChatVia(repo, chat);
+      await repo.deleteChat(chat.state.id);
+      expect(reaper.calls, isEmpty);
+    });
   });
 
   group("a rule written from a banner answer", () {
@@ -1224,4 +1273,19 @@ void main() {
       expect(backend.prompts, hasLength(1));
     });
   });
+}
+
+/// Records each reap: the folder, where, and whether that was still there.
+class _RecordingReaper extends WorktreeReaper {
+  _RecordingReaper()
+    : super(
+        FakeShell((_) => const ShellResult.failed("")),
+        const LocalFileSystem(),
+      );
+
+  final calls = <(String, String, bool)>[];
+
+  @override
+  Future<void> reap(String folder, {required String under}) async =>
+      calls.add((folder, under, Directory(under).existsSync()));
 }

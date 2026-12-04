@@ -2,10 +2,12 @@ import "dart:io";
 
 import "package:entoli_core/model/agent_backend.dart" show StandingPermissions;
 import "package:entoli_core/model/project_folder.dart";
+import "package:entoli_core/model/shell.dart" show ShellResult;
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
+import "../data/builtin/builtin_fakes.dart" show FakeShell;
 import "../harness.dart";
 
 void main() {
@@ -48,5 +50,58 @@ void main() {
     );
     expect(policy.copyWith(writableDirs: ["/x"]).projectFolder, isNull);
     expect(policy.copyWith(permissions: []).projectFolder, "/src/app");
+  });
+
+  group("WorktreeReaper", () {
+    // Real git: what is pinned is what git does with the commands sent.
+    ShellResult sh(String command) {
+      final r = Process.runSync("/bin/sh", ["-c", command]);
+      return ShellResult(
+        returnCode: r.exitCode,
+        output: "${r.stdout}${r.stderr}",
+      );
+    }
+
+    late String repo;
+    late String workspace;
+    setUp(() {
+      final root = tempDir().path;
+      repo = p.join(root, "repo");
+      workspace = p.join(root, "chats", "c1");
+      Directory(workspace).createSync(recursive: true);
+      final init = sh(
+        "git init -q $repo && git -C $repo -c user.name=t -c user.email=t@t "
+        "commit -q --allow-empty -m init",
+      );
+      expect(init.returnCode, 0, reason: init.output);
+    });
+
+    List<String> worktrees() => [
+      for (final line in sh(
+        "git -C $repo worktree list --porcelain",
+      ).output.split("\n"))
+        if (line.startsWith("worktree ")) p.basename(line.substring(9)),
+    ];
+
+    test(
+      "removes the chat's worktree, dirty or not, and keeps its branch",
+      () async {
+        sh("git -C $repo worktree add -q $workspace/worktree -b entoli/c1");
+        File(p.join(workspace, "worktree", "wip.txt")).writeAsStringSync("x");
+        final elsewhere = p.join(p.dirname(repo), "mine");
+        sh("git -C $repo worktree add -q $elsewhere -b mine");
+
+        await WorktreeReaper(FakeShell(sh), fs).reap(repo, under: workspace);
+
+        expect(worktrees(), unorderedEquals(["repo", "mine"]));
+        expect(sh("git -C $repo branch --list entoli/c1").output, isNotEmpty);
+      },
+    );
+
+    test("leaves a folder that is no repository alone", () async {
+      final shell = FakeShell(sh);
+      await WorktreeReaper(shell, fs).reap(workspace, under: workspace);
+      expect(shell.ran, isEmpty);
+    });
   });
 }

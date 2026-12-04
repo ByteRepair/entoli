@@ -163,7 +163,8 @@ $recall""",
 
 /// The user's folder for the project, not a git repository: worked on in
 /// place. See "Project folder" in `lib/ui/settings/AGENTS.md`.
-String _projectFolder(String folder) => """
+String _projectFolder(String folder) =>
+    """
 ## Project folder
 
 This project's files are in $folder, and that is where the work on them is
