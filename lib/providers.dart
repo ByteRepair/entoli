@@ -44,6 +44,7 @@ import "package:entoli_core/model/local_llm.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/profile.dart";
+import "package:entoli_core/model/project_folder.dart" show ProjectFolders;
 import "package:entoli_core/model/worktrees.dart" show GitWorktrees;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/provider_usage.dart";
@@ -1649,6 +1650,10 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     worktrees: GitWorktrees(
       ref.watch(shellProvider),
       ref.watch(appConfigProvider).fs,
+    ),
+    projectFolders: ProjectFolders(
+      ref.watch(appConfigProvider).fs,
+      ref.watch(shellProvider),
     ),
   );
 });

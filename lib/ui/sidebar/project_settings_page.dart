@@ -139,8 +139,11 @@ class ProjectSettingsPage extends ConsumerWidget {
       PermissionRulesSection(at: address),
       SandboxSettings(at: address),
       // A path on this machine, from a picker that hands back one: what it
-      // tells the turn holds where nothing is confined, Windows included.
-      if (!_remote && isDesktop) ...[
+      // tells the turn holds where nothing is confined, Windows included. A
+      // guest's commands see no host path, so a turn there is not told it.
+      if (!_remote &&
+          isDesktop &&
+          ref.watch(shellProvider).guestRoot == null) ...[
         const Divider(),
         _ProjectFolder(project: project),
       ],

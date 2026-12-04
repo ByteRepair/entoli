@@ -609,7 +609,11 @@ Every failure is logged and none holds up the move or the delete.
 
 It is drawn on desktops for a project on this device, Windows included, since
 the prompt and the cleanup help there without a sandbox. It is not drawn on
-phones, whose pickers hand back copies.
+phones, whose pickers hand back copies, nor where commands run in a guest,
+which sees no host path. No desktop runs one today; `ProjectFolders` is the
+one place that decides, so a turn in a guest gets no folder at all: no grant,
+no prompt section, no AGENTS.md. A worktree a guest could not remove through
+git loses its entry the same way a refused remove does.
 
 ## The trigger editor
 

@@ -11,6 +11,7 @@ import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/project_actions.dart";
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
 
+import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
 import "../harness.dart";
 
 void main() {
@@ -344,6 +345,20 @@ void main() {
       await settleIo(tester);
       expect(find.text(FolderRefusal.appData.message), findsOneWidget);
       expect(saved("research").projectFolder, isNull);
+    }, variant: desktop);
+
+    testWidgets("a desktop whose commands run in a guest has no row", (
+      tester,
+    ) async {
+      app.dispose();
+      app = TestApp.create(
+        hostConfinement: Confinement.landlock,
+        shell: FakeShell((_) => ok(""), guestRoot: "/root"),
+      );
+      await create(tester, "research");
+      await open(tester, "research");
+      expect(find.text("Project name"), findsOneWidget);
+      expect(find.text("Choose Folder…"), findsNothing);
     }, variant: desktop);
 
     testWidgets("a phone has no row", (tester) async {

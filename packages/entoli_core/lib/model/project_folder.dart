@@ -1,7 +1,7 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
-import "shell.dart" show isRepositoryRoot, repositoryGitDir;
+import "shell.dart" show Shell, isRepositoryRoot, repositoryGitDir;
 
 /// The machine folder a project's work is in, usually the user's own
 /// checkout. See "Project folder" in `lib/ui/settings/AGENTS.md`.
@@ -24,6 +24,20 @@ sealed class ProjectFolder {
       outsideGitDir: gitDir == null || p.isWithin(path, gitDir) ? null : gitDir,
     );
   }
+}
+
+/// A project's folder as this machine's commands reach it: none where they
+/// run in a guest, which sees no host path.
+final class ProjectFolders {
+  const ProjectFolders(this._fs, [this._shell]);
+
+  final FileSystem _fs;
+
+  /// Null in a test with no shell, where commands run on the host.
+  final Shell? _shell;
+
+  ProjectFolder? of(String? path) =>
+      _shell?.guestRoot == null ? ProjectFolder.resolve(_fs, path) : null;
 }
 
 /// A folder that is no repository, worked on in place.

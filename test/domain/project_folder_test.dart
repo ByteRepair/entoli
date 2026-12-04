@@ -5,6 +5,7 @@ import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
+import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
 import "../harness.dart";
 
 void main() {
@@ -36,6 +37,14 @@ void main() {
     final folder = ProjectFolder.resolve(fs, dir);
     expect(folder, isA<PlainFolder>());
     expect(folder!.writableDirs, [dir]);
+  });
+
+  test("a guest's commands are given none, seeing no host path", () {
+    final dir = tempDir().path;
+    FakeShell shell({String? guestRoot}) =>
+        FakeShell((_) => ok(""), guestRoot: guestRoot);
+    expect(ProjectFolders(fs, shell()).of(dir)?.path, dir);
+    expect(ProjectFolders(fs, shell(guestRoot: "/root")).of(dir), isNull);
   });
 
   test("is none where unset, or where this machine has no folder", () {

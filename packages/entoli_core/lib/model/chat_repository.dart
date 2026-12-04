@@ -103,13 +103,17 @@ class ChatRepository {
     this._config, {
     PromptLibrary Function(String? project)? libraryFor,
     this._worktrees = const Worktrees.none(),
-  }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty);
+    ProjectFolders? projectFolders,
+  }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
+       _folders = projectFolders ?? ProjectFolders(_config.fs);
 
   final ChatStore _store;
 
   /// The worktrees chats leave in their workspaces, kept pointing at their
   /// workspaces as these move and removed as they go.
   final Worktrees _worktrees;
+
+  final ProjectFolders _folders;
   final AgentBackend _backend;
 
   /// Read on use, not captured: the app default changes while this lives.
@@ -502,10 +506,7 @@ class ChatRepository {
     }
     final projectSettings = ProjectSettings.load(_config, project: project);
     // The project's own, not inherited: another project's work is elsewhere.
-    final folder = ProjectFolder.resolve(
-      _config.fs,
-      projectSettings.projectFolder,
-    );
+    final folder = _folders.of(projectSettings.projectFolder);
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
     // its spec, a user project's its toggle, and the default project's is
     // false. In an Omada-on project, members are brought in by mentioning
