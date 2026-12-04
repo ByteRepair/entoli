@@ -1645,7 +1645,8 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     // "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md`. Read fresh each time
     // rather than captured, so a reload reaches the next message.
     libraryFor: (project) => ref.read(promptLibraryProvider(project)),
-    projectFolders: ref.watch(shellProvider).projectFolders,
+    projectFolders: (project) =>
+        ref.read(shellProvider).projectFolders(project: project),
   );
 });
 

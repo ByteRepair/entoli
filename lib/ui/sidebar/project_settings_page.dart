@@ -139,7 +139,11 @@ class ProjectSettingsPage extends ConsumerWidget {
       SandboxSettings(at: address),
       // A path on this machine, offered where its commands reach one: what
       // it tells the turn holds where nothing is confined, Windows included.
-      if (!_remote && ref.watch(shellProvider).projectFolders.offered) ...[
+      if (!_remote &&
+          ref
+              .watch(shellProvider)
+              .projectFolders(project: project)
+              .offered) ...[
         const Divider(),
         _ProjectFolder(project: project),
       ],

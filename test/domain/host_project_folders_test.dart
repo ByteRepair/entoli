@@ -1,7 +1,7 @@
 import "dart:io";
 
 import "package:entoli_core/model/shell.dart" show ShellResult;
-import "package:entoli_core/model/host_project_folders.dart";
+import "package:entoli_shell/host_project_folders.dart";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;

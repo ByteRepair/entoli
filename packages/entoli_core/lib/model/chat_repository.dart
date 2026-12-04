@@ -101,15 +101,14 @@ class ChatRepository {
     this._settings,
     this._config, {
     PromptLibrary Function(String? project)? libraryFor,
-    this._projectFolders = const ProjectFolders.none(),
-  }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty);
+    ProjectFolders Function(String? project)? projectFolders,
+  }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
+       _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none());
 
   final ChatStore _store;
 
-  /// What a project's folder is to the machine's commands, and the
-  /// worktrees chats make of it, kept pointing at their workspaces as these
-  /// move and removed as they go. The shell's (see [Shell.projectFolders]).
-  final ProjectFolders _projectFolders;
+  /// The shell's, per project: [Shell.projectFolders].
+  final ProjectFolders Function(String? project) _foldersOf;
   final AgentBackend _backend;
 
   /// Read on use, not captured: the app default changes while this lives.
@@ -203,9 +202,9 @@ class ChatRepository {
     for (final chat in await listChats()) {
       if (chat.project == name) await _backend.disposeChat(chat.id);
     }
-    await _projectFolders.reap(
-      under: _config.projectWorkspaceDir(project: name),
-    );
+    await _foldersOf(
+      name,
+    ).reap(under: _config.projectWorkspaceDir(project: name));
     await _store.deleteProject(name);
     _changes.add(const ProjectsChanged());
   }
@@ -224,9 +223,9 @@ class ChatRepository {
     }
     await _store.moveChat(chatId, project);
     if (from != project) {
-      await _projectFolders.repair(
-        under: _config.workspaceDir(chatId, project: project),
-      );
+      await _foldersOf(
+        project,
+      ).repair(under: _config.workspaceDir(chatId, project: project));
     }
     _changes.add(Moved(chatId, project));
   }
@@ -504,7 +503,7 @@ class ChatRepository {
     }
     final projectSettings = ProjectSettings.load(_config, project: project);
     // The project's own, not inherited: another project's work is elsewhere.
-    final folder = _projectFolders.of(projectSettings.projectFolder);
+    final folder = _foldersOf(project).of(projectSettings.projectFolder);
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
     // its spec, a user project's its toggle, and the default project's is
     // false. In an Omada-on project, members are brought in by mentioning
@@ -762,9 +761,10 @@ class ChatRepository {
   Future<void> deleteChat(String id) async {
     if (_mirrored(id)) return remote!.delete(id);
     await _backend.disposeChat(id);
-    await _projectFolders.reap(
-      under: _config.workspaceDir(id, project: await projectOf(id)),
-    );
+    final project = await projectOf(id);
+    await _foldersOf(
+      project,
+    ).reap(under: _config.workspaceDir(id, project: project));
     await _store.delete(id);
     _changes.add(Deleted(id));
   }

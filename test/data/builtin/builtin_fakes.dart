@@ -148,7 +148,7 @@ class FakeShell extends Shell {
     this.canRunCommands = true,
     this.home,
     this.canRunInBackground = false,
-    this.projectFolders = const ProjectFolders.none(),
+    this.folders = const ProjectFolders.none(),
   });
 
   final ShellResult Function(String command) respond;
@@ -159,8 +159,11 @@ class FakeShell extends Shell {
   @override
   String? get machineHome => home;
 
+  /// What every project's commands can do with its folder.
+  final ProjectFolders folders;
+
   @override
-  final ProjectFolders projectFolders;
+  ProjectFolders projectFolders({String? project}) => folders;
 
   /// This machine's, so the gate's grants are the ones a real run gets.
   @override

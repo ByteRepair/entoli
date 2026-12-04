@@ -448,9 +448,10 @@ abstract class Shell {
   /// sandbox to open them in.
   SandboxFolders? get sandboxFolders => null;
 
-  /// What these commands can do with a project's folder. None unless the
+  /// What [project]'s commands can do with its folder. None unless the
   /// driver they run under reaches the host's files.
-  ProjectFolders get projectFolders => const ProjectFolders.none();
+  ProjectFolders projectFolders({String? project}) =>
+      const ProjectFolders.none();
 
   /// The scratch directory a sandboxed command may write beside [workspace],
   /// or null where this shell lays none out. The workspace itself is granted

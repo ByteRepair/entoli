@@ -11,7 +11,7 @@ import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/project_actions.dart";
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
 
-import "package:entoli_core/model/host_project_folders.dart";
+import "package:entoli_shell/host_project_folders.dart";
 import "package:entoli_core/model/shell.dart" show UnavailableShell;
 import "package:file/local.dart";
 
@@ -323,7 +323,7 @@ void main() {
         hostConfinement: Confinement.landlock,
         shell: FakeShell(
           (_) => ok(""),
-          projectFolders: const HostProjectFolders(
+          folders: const HostProjectFolders(
             UnavailableShell(),
             LocalFileSystem(),
           ),

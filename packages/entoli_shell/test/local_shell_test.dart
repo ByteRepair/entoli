@@ -560,9 +560,9 @@ void main() {
       description: "guest",
     );
 
-    expect(over(host).projectFolders.offered, isTrue);
-    expect(over(guest).projectFolders.offered, isFalse);
-    expect(over(null).projectFolders.offered, isFalse);
+    expect(over(host).projectFolders().offered, isTrue);
+    expect(over(guest).projectFolders().offered, isFalse);
+    expect(over(null).projectFolders().offered, isFalse);
   });
 
   group("inside a guest", () {

@@ -1,9 +1,8 @@
+import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/project_folder.dart";
+import "package:entoli_core/model/shell.dart" show Shell, shellQuoted;
+import "package:entoli_core/model/worktree.dart";
 import "package:file/file.dart";
-
-import "log.dart";
-import "project_folder.dart";
-import "shell.dart" show Shell, shellQuoted;
-import "worktrees.dart";
 
 /// [ProjectFolders] where commands run on the host: the folder is read off
 /// this machine's disk, and the worktrees are kept through git run on

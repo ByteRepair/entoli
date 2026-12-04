@@ -18,6 +18,8 @@ import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/project_folder.dart";
+import "package:entoli_core/model/shell.dart" show UnavailableShell;
+import "package:entoli_shell/host_project_folders.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:path/path.dart" as p;
@@ -41,7 +43,7 @@ void main() {
     () => settings,
     config,
     libraryFor: library == null ? null : (_) => library,
-    projectFolders: projectFolders,
+    projectFolders: (_) => projectFolders,
   );
 
   /// A chat that is on disk, the way one is by the time a prompt is sent.
@@ -1271,17 +1273,21 @@ void main() {
   });
 }
 
-/// The disk's folders, recording each worktree call: which, under where, and
-/// whether that was there.
+/// The host's folders, recording each worktree call instead of running git:
+/// which, under where, and whether that was there.
 class _RecordingFolders implements ProjectFolders {
+  static const _host = HostProjectFolders(
+    UnavailableShell(),
+    LocalFileSystem(),
+  );
+
   final calls = <(String, String, bool)>[];
 
   @override
-  bool get offered => true;
+  bool get offered => _host.offered;
 
   @override
-  ProjectFolder? of(String? path) =>
-      ProjectFolder.resolve(const LocalFileSystem(), path);
+  ProjectFolder? of(String? path) => _host.of(path);
 
   @override
   Future<void> repair({required String under}) async =>
