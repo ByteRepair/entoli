@@ -138,6 +138,10 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String label) async {
+    // Scrolled clear of the footer first, which a row low in the list can
+    // sit under.
+    await tester.ensureVisible(find.text(label));
+    await tester.pump();
     await tester.tap(find.text(label));
     await tester.pump();
     await until(tester, measured);
