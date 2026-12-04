@@ -132,8 +132,9 @@ which the category's button opens. It is the first-run
 screen too: `openFirstRun`, asked as the app starts, opens it
 over the app while `licenceAccepted` in `settings.json` is still false, and
 on a first launch it cannot be left but by its Done, which writes the flag.
-Ahead of it, `SetupPage` (`lib/ui/initial_setup_gate.dart`) runs over the
-device's `SetupPlan` while a step of it is not done, its sequencing the
+Ahead of it, on any launch, `SetupPage` (`lib/ui/initial_setup_gate.dart`)
+runs over the device's `SetupPlan` while a step of it is not done, its
+sequencing the
 `FirstRunSetup` notifier (`firstRunSetupProvider`, `lib/app/first_run.dart`)
 and the page only what it draws. A plan is what a platform hands
 the one setup screen: its `SetupStep`s in order and a `SetupProgress` — the
