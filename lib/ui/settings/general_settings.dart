@@ -9,9 +9,11 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/selection.dart";
+import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../widgets/section_header.dart";
+import "advanced_row.dart";
 import "scoped.dart";
 
 const _app = AppAddress();
@@ -29,17 +31,12 @@ class GeneralSettings extends StatelessWidget {
       _OmadaSection(),
       Divider(),
       _TempChatSection(),
-      Divider(),
-      SectionHeader(
-        "Environment",
-        description:
-            "Passed to every command the agent runs. A command already "
-            "running keeps what it started with.",
-      ),
-      ScopedEnvironment(setting: SettingKeys.environment, at: _app),
+      _EnvironmentSection(),
       // Draws its own divider, since a platform that updates itself by
       // other means has nothing to put under one.
       _UpdatesSection(),
+      Divider(),
+      _AdvancedSection(),
       Divider(),
       _DeleteAllChats(),
     ],
@@ -139,26 +136,48 @@ class OmadaRows extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ScopedChoice(
-          setting: SettingKeys.omadaOrdering,
-          at: at,
+        AdvancedRow(
           title: "Default round order",
-          options: omadaOrderingLabels,
-          unsetMeans: defaultOmadaOrdering,
-        ),
-        footnote(omadaOrderingDescriptions[ordering]!),
-        ScopedCount(
-          setting: SettingKeys.omadaMaxGenerations,
+          values: const [AdvancedSetting(SettingKeys.omadaOrdering)],
           at: at,
-          title: "Max generations per round",
-          stops: SettingKeys.omadaGenerationStops,
-          unsetMeans: SettingKeys.defaultOmadaMaxGenerations,
+          ownReset: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ScopedChoice(
+                setting: SettingKeys.omadaOrdering,
+                at: at,
+                title: "Default round order",
+                options: omadaOrderingLabels,
+                unsetMeans: defaultOmadaOrdering,
+              ),
+              footnote(omadaOrderingDescriptions[ordering]!),
+            ],
+          ),
         ),
-        footnote(
-          "How many waves of agent-to-agent work one round may run before "
-          "it stops for you — your message starts the round, and a member "
-          "handing off to another starts the next wave. A project can set "
-          "its own.",
+        AdvancedRow(
+          title: "Max generations per round",
+          values: const [AdvancedSetting(SettingKeys.omadaMaxGenerations)],
+          at: at,
+          ownReset: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ScopedCount(
+                setting: SettingKeys.omadaMaxGenerations,
+                at: at,
+                title: "Max generations per round",
+                stops: SettingKeys.omadaGenerationStops,
+                unsetMeans: SettingKeys.defaultOmadaMaxGenerations,
+              ),
+              footnote(
+                "How many waves of agent-to-agent work one round may run "
+                "before it stops for you — your message starts the round, "
+                "and a member handing off to another starts the next wave. "
+                "A project can set its own.",
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -195,6 +214,52 @@ class _TempChatSection extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// What every command runs under. Draws its own divider, as it is hidden
+/// with it.
+class _EnvironmentSection extends StatelessWidget {
+  const _EnvironmentSection();
+
+  @override
+  Widget build(BuildContext context) => const AdvancedRow(
+    title: "Environment",
+    values: [AdvancedSetting(SettingKeys.environment)],
+    at: _app,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Divider(),
+        SectionHeader(
+          "Environment",
+          description:
+              "Passed to every command the agent runs. A command already "
+              "running keeps what it started with.",
+        ),
+        ScopedEnvironment(setting: SettingKeys.environment, at: _app),
+      ],
+    ),
+  );
+}
+
+/// Whether Settings draws the advanced settings: only what is drawn
+/// changes, since each holds a default that needs no tuning.
+class _AdvancedSection extends StatelessWidget {
+  const _AdvancedSection();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionHeader(
+        "Advanced Settings",
+        description:
+            "Settings whose defaults suit almost everyone. Hidden, one you "
+            "changed is still shown until you reset it.",
+      ),
+      ScopedSwitch(setting: SettingKeys.showAdvanced, at: _app, title: "Show"),
+    ],
+  );
 }
 
 /// The app keeping itself current, where the platform's half exists — the

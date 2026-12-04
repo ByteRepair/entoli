@@ -414,6 +414,8 @@ class AppSettings {
   bool get autoUpdate => doc.of(SettingKeys.autoUpdate);
   set autoUpdate(bool value) => doc.set(SettingKeys.autoUpdate, value);
 
+  bool get showAdvanced => doc.of(SettingKeys.showAdvanced);
+
   String? get agentBrowser => doc.read(SettingKeys.agentBrowser);
   set agentBrowser(String? value) => doc.set(SettingKeys.agentBrowser, value);
 

@@ -81,6 +81,37 @@ inherits carries its reset, and a choice shows where it stands unset — the
 thinking slider at the level above's answer. While a paired device is away,
 its project's rows are drawn and do nothing.
 
+## Advanced settings
+
+Settings > General > Advanced Settings > Show, off by default, hides the
+settings whose defaults suit almost everyone. It changes what is drawn and
+nothing else: every hidden setting keeps its default, which is why each one
+has a default that needs no tuning.
+
+Which settings are advanced is the declaration's: `Setting.advancedAt`, the
+levels it hides at — the app's for most, the app's and a project's for the
+step limit and the round order, never a chat's, whose page is where one
+conversation is tuned. The scoped widgets read it, so a row built from one
+hides with no word from its page. A row that is not one setting — a block
+with its notes, a page it opens, a button — is an `AdvancedRow` naming the
+values it stands for, and a section's header an `AdvancedHeader` over its
+rows' values, drawn while any of them is. Inside an `AdvancedRow` a scoped
+widget leaves the deciding to it.
+
+What a row stands for is an `AdvancedValue` (`lib/app/settings/advanced.dart`):
+a setting, whose default is the level holding nothing of its own; a model
+role, whose default is what the app picks itself (`roleDefault`, the first
+provider that suggests one), so Off while a provider suggests a model counts
+as changed; or an action, never changed. `AdvancedSight` turns them into
+whether the row is drawn and whether it carries a reset.
+
+A changed advanced setting is drawn even while hidden, with a reset beside it
+where its control has none, so nothing changes a turn out of sight. A reset
+that puts it back while Advanced Settings is hidden takes the row away, with
+a notice saying where it went. A category can be advanced as a whole:
+Terminal, whose driver the automatic setup picks, is listed only while Show
+is on or the default project holds a sandbox or a rule.
+
 ## Setting overrides
 
 A chat's `meta.json` overrides the app default in `settings.json`. Each level

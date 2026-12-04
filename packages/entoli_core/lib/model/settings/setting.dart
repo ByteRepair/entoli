@@ -166,13 +166,22 @@ class JsonCodec<T extends Object> extends SettingCodec<T> {
 }
 
 /// One value a settings document holds: the key it is under, how it is
-/// kept, and the levels it may be set at.
+/// kept, the levels it may be set at, and the levels where it is advanced.
 class Setting<T extends Object> {
-  const Setting(this.key, this.codec, {this.scopes = const {SettingScope.app}});
+  const Setting(
+    this.key,
+    this.codec, {
+    this.scopes = const {SettingScope.app},
+    this.advancedAt = const {},
+  });
 
   final String key;
   final SettingCodec<T> codec;
   final Set<SettingScope> scopes;
+
+  /// The levels where Settings draws this only while Advanced Settings is
+  /// shown, or while the level holds a value of its own.
+  final Set<SettingScope> advancedAt;
 
   /// [SettingsDocument.set] with [value] typed by this setting, for a
   /// caller holding values of several types at once.
@@ -191,6 +200,7 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
     super.codec, {
     required this.fallback,
     super.scopes,
+    super.advancedAt,
   });
 
   final T fallback;

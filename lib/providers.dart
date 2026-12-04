@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:math" show min;
 
 import "package:clock/clock.dart";
+import "package:collection/collection.dart" show IterableExtension;
 import "package:flutter/foundation.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -917,9 +918,9 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// the stored key, `""` clears it, a string stores it — written before the
   /// state change whose rebuild reads the store.
   ///
-  /// A new provider becomes what every still-unset role resolves to — the
-  /// same `_update` as the save, so it cannot land half done — until the user
-  /// picks something themselves. A role the user has already picked is left
+  /// A new provider becomes what every still-unset role it suggests a model
+  /// for resolves to — the same `_update` as the save, so it cannot land half
+  /// done — until the user picks something themselves. A role the user has already picked is left
   /// where it is; importing a backup and other bulk writes stay on
   /// [setProviders], which adopts nothing.
   ///
@@ -952,9 +953,12 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
         provider,
       ]);
       if (isNew) {
-        for (final role in _adoptedRoles) {
-          if (s.doc.read(role.provider) == null) {
-            assignRole(s, role, (providerId: provider.id, modelId: null));
+        // Unset while a provider already suggests one is the user's Off.
+        for (final slot in _modelRoles.slots) {
+          if (slot.of(s).providerId == null &&
+              slot.suggestedBy(provider) &&
+              !existing.any(slot.suggestedBy)) {
+            slot.assign(s, (providerId: provider.id, modelId: null));
           }
         }
       }
@@ -973,14 +977,32 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   }
 
   /// Where the device has its own model for titles and verdicts, those two
-  /// stay on it: [providerId] takes new chats alone.
+  /// stay on it: [providerId] takes new chats alone. Otherwise they take
+  /// [modelId], or the provider's suggestion where it has one.
   void _answerWith(AppSettings s, String providerId, [String? modelId]) {
     final choice = (providerId: providerId, modelId: modelId);
-    assignRole(s, _defaultRole, choice);
-    for (final role in _shortAskRoles) {
-      assignRole(s, role, _shortAsks ?? choice);
+    assignRole(s, defaultRole, choice);
+    final shortAsks = _modelRoles.slots.where((slot) => slot.shortAsk);
+    if (_shortAsks case final own?) {
+      for (final slot in shortAsks) {
+        slot.assign(s, own);
+      }
+      return;
+    }
+    final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
+    for (final slot in shortAsks) {
+      if (modelId != null || (provider != null && slot.suggestedBy(provider))) {
+        slot.assign(s, choice);
+      }
     }
   }
+
+  /// What the role held at [keys] would be had the app picked it itself.
+  ModelChoice roleDefault(ModelRoleKeys keys) => _modelRoles.defaultOf(
+    state,
+    _modelRoles.slotOf(keys),
+    shortAsks: _shortAsks,
+  );
 
   /// The endpoints the agent can call, written as given. The model list is
   /// rebuilt from them, so it is invalidated here rather than left showing
@@ -1076,41 +1098,22 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   }
 }
 
-const ModelRoleKeys _defaultRole = (
-  provider: SettingKeys.defaultProviderId,
-  model: SettingKeys.defaultModelId,
-);
-
 /// The roles a device's own small model answers where it has one.
-const List<ModelRoleKeys> _shortAskRoles = [
-  (provider: SettingKeys.titleProviderId, model: SettingKeys.titleModelId),
-  (
-    provider: SettingKeys.classifierProviderId,
-    model: SettingKeys.classifierModelId,
-  ),
-];
+const List<ModelRoleKeys> _shortAskRoles = [titleRole, classifierRole];
 
-/// The roles a new provider fills where nothing is picked.
-const List<ModelRoleKeys> _adoptedRoles = [
-  _defaultRole,
-  ..._shortAskRoles,
-  (provider: SettingKeys.memoryProviderId, model: SettingKeys.memoryModelId),
-];
-
-/// Every setting that names a model, with what a provider suggests for it.
+/// Every setting that names a model, with what a provider suggests for it. A
+/// new provider fills each one still unset that it suggests a model for, so
+/// a role is off only where no provider suggests one.
 final _modelRoles = ModelRoleKeeper([
-  for (final role in _adoptedRoles)
+  const ModelSlot(defaultRole, suggested: LlmProviderConfig.chatDefaultOf),
+  for (final role in _shortAskRoles)
     ModelSlot(
       role,
-      suggested: role == _defaultRole
-          ? LlmProviderConfig.chatDefaultOf
-          : LlmProviderConfig.lightDefaultOf,
-      shortAsk: _shortAskRoles.contains(role),
+      suggested: LlmProviderConfig.lightDefaultOf,
+      shortAsk: true,
     ),
-  ModelSlot((
-    provider: SettingKeys.imageProviderId,
-    model: SettingKeys.imageModelId,
-  ), suggested: (config) => providerOf(config).imageModel),
+  const ModelSlot(memoryRole, suggested: LlmProviderConfig.lightDefaultOf),
+  ModelSlot(imageRole, suggested: (config) => providerOf(config).imageModel),
   const ModelSlot((
     provider: SettingKeys.voiceRecognitionProviderId,
     model: SettingKeys.voiceRecognitionModelId,
@@ -1123,6 +1126,11 @@ final _modelRoles = ModelRoleKeeper([
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
+);
+
+/// Whether Settings draws the advanced settings at their defaults too.
+final showAdvancedProvider = Provider<bool>(
+  (ref) => ref.watch(appSettingsProvider.select((s) => s.showAdvanced)),
 );
 
 /// Whether the start page names the library's commands and agents as chips.

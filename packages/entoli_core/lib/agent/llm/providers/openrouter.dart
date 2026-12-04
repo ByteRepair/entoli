@@ -28,7 +28,7 @@ class OpenRouterProvider extends OpenAiCompatibleProvider {
   );
 
   @override
-  String get imageModel => "google/gemini-2.5-flash-image";
+  String get imageModel => "google/gemini-3.1-flash-lite-image";
 
   /// `/key` describes the key it is asked with; the model list is public.
   @override

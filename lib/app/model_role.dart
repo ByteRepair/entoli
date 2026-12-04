@@ -55,7 +55,7 @@ enum ModelRole {
   /// a provider without such models rather than a model missing from a list.
   String? get emptyNote => switch (this) {
     image =>
-      "None of your providers makes images. OpenAI and OpenRouter do: add "
+      "None of your providers makes images. OpenAI, Google and OpenRouter do: add "
           "one in Settings > Providers.",
     transcription =>
       "Nothing here can listen yet. Download a model in Settings > "

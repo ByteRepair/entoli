@@ -5,12 +5,15 @@ import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../../app/settings/advanced.dart";
 import "../../app/settings/pairing.dart";
+import "../../app/settings/scope.dart" show AppAddress;
 import "../../core/platform/form_factor.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
+import "advanced_row.dart";
 import "paired_device_page.dart";
 import "sync_pairing.dart";
 
@@ -72,27 +75,55 @@ class SyncSettings extends ConsumerWidget {
                 .put(SettingKeys.syncKeepAlive, value),
           ),
         ],
-        const Divider(),
-        ListTile(
-          title: const Text("Internet relay"),
-          subtitle: Text(settings.syncRelayUrl ?? "Not set"),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const RelaySettingsPage())),
+        const AdvancedHeader(
+          values: [_relay, ..._turn],
+          at: AppAddress(),
+          child: Divider(),
         ),
-        ListTile(
-          title: const Text("TURN server"),
-          subtitle: Text(settings.turnUrl ?? "Not set"),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
+        AdvancedRow(
+          title: "Internet relay",
+          values: const [_relay],
+          at: const AppAddress(),
+          child: ListTile(
+            title: const Text("Internet relay"),
+            subtitle: Text(settings.syncRelayUrl ?? "Not set"),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const RelaySettingsPage()),
+            ),
+          ),
+        ),
+        AdvancedRow(
+          title: "TURN server",
+          values: _turn,
+          at: const AppAddress(),
+          // The password goes with the server it was for.
+          reset: () async {
+            await ref.read(appSettingsProvider.notifier).putAll({
+              SettingKeys.turnUrl: null,
+              SettingKeys.turnUsername: null,
+            });
+            await ref.read(appSecretsProvider).setTurnPassword(null);
+          },
+          child: ListTile(
+            title: const Text("TURN server"),
+            subtitle: Text(settings.turnUrl ?? "Not set"),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
+          ),
         ),
       ],
     );
   }
 }
+
+const _relay = AdvancedSetting(SettingKeys.syncRelayUrl);
+const _turn = [
+  AdvancedSetting(SettingKeys.turnUrl),
+  AdvancedSetting(SettingKeys.turnUsername),
+];
 
 /// An app-level text setting, unset where it is empty.
 class _SettingText extends ConsumerStatefulWidget {

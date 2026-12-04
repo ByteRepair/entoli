@@ -58,4 +58,8 @@ class GoogleProvider extends OpenAiCompatibleProvider {
   /// Google answers a key it does not know with 400, not 401.
   @override
   Set<int> get refusingStatuses => const {400, 401, 403};
+
+  /// The cheapest Gemini that draws, asked natively by [GeminiClient].
+  @override
+  String get imageModel => "gemini-3.1-flash-lite-image";
 }

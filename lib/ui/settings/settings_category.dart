@@ -1,8 +1,13 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/setting.dart";
+
 import "../../app/byte_repair.dart" show byteRepairRunProvider;
+import "../../app/settings/scope.dart" show ProjectAddress;
 import "../../providers.dart";
+import "scoped.dart" show scopeOf;
 
 /// The page's categories, in the order they are offered and the groups they
 /// are offered in. Profile, drawn as a card, leads: the user before the app.
@@ -46,11 +51,15 @@ enum SettingsCategory {
   /// ends and another begins.
   final bool dividerAbove;
 
+  /// Whether the category is listed and opened: this platform can do
+  /// something it sets, and it is not an advanced category kept hidden.
+  bool offered(WidgetRef ref) => _supported(ref) && _shownAsAdvanced(ref);
+
   /// Whether this platform can do anything the category sets. One it cannot
   /// is neither listed nor opened, so its page never has to say so.
   /// On-device holds the model server's downloads and the voice models', so
   /// a build with neither has no page to offer.
-  bool offered(WidgetRef ref) => switch (this) {
+  bool _supported(WidgetRef ref) => switch (this) {
     agentBrowser => ref.watch(agentBrowserProvider).available,
     triggers => ref.watch(reminderAlarmsProvider).available,
     onDevice =>
@@ -58,6 +67,22 @@ enum SettingsCategory {
           ref.watch(voiceProvider).hasModelCatalog,
     _ => true,
   };
+
+  /// Terminal is the one advanced category, the automatic setup having
+  /// picked its driver: listed while Advanced Settings is shown, while the
+  /// Linux picked is not the setup's (none on a phone whose setup failed,
+  /// the catalog being the way to install one), or while anything it sets
+  /// in the default project differs from the default.
+  bool _shownAsAdvanced(WidgetRef ref) {
+    if (this != terminal || ref.watch(showAdvancedProvider)) return true;
+    final rootfs = ref.watch(appSettingsProvider.select((s) => s.rootfsId));
+    final linux = ref.watch(linuxHostProvider);
+    // The setup's pick is the first in a phone's catalog; a desktop has none.
+    final setUp = linux.runsLinux ? linux.catalog.first.id : null;
+    if (rootfs != setUp) return true;
+    final defaultProject = scopeOf(ref, const ProjectAddress(null));
+    return _terminalSettings.any((s) => defaultProject.own(s) != null);
+  }
 
   /// Whether the category may not be left now: Byte Repair while its setup
   /// or an import runs.
@@ -94,3 +119,13 @@ Future<void> openSettings(
     context,
   ).pushNamed(settingsRoute, arguments: (category: category, focus: focus));
 }
+
+/// What Terminal sets in the default project.
+const _terminalSettings = <Setting>[
+  SettingKeys.sandbox,
+  SettingKeys.permissions,
+  SettingKeys.sandboxTemps,
+  SettingKeys.sandboxCaches,
+  SettingKeys.sandboxToolchains,
+  SettingKeys.sandboxGit,
+];

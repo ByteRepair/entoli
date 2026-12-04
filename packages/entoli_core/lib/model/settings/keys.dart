@@ -61,6 +61,10 @@ const _rulesCodec = JsonCodec<List<PermissionRule>>(
   empty: _noRules,
 );
 
+/// The levels an advanced setting is hidden at: see [Setting.advancedAt].
+const _advancedInApp = {SettingScope.app};
+const _advancedInAppAndProject = {SettingScope.app, SettingScope.project};
+
 /// Every value the settings documents hold, by the key it is kept under.
 /// One declaration per key: a level that may set it is in its [Setting.scopes],
 /// and the app's level answers for the rest.
@@ -83,7 +87,7 @@ abstract final class SettingKeys {
   /// "Default" entry names.
   static const turnStepStops = [20, 40, 60, 80, 100, 150];
 
-  static const defaultTurnMaxSteps = 40;
+  static const defaultTurnMaxSteps = 80;
 
   /// Auto-compact's defaults: on, at eighty percent — low enough that the
   /// summary itself and the turn that follows still fit above the window.
@@ -132,7 +136,11 @@ abstract final class SettingKeys {
   /// What names a chat after its first message. Both halves or neither: with
   /// nothing here the feature is off and a chat keeps the name it was made
   /// with.
-  static const titleModelId = Setting<String>("titleModelId", StringCodec());
+  static const titleModelId = Setting<String>(
+    "titleModelId",
+    StringCodec(),
+    advancedAt: _advancedInApp,
+  );
 
   static const titleProviderId = Setting<String>(
     "titleProviderId",
@@ -145,6 +153,7 @@ abstract final class SettingKeys {
   static const classifierModelId = Setting<String>(
     "classifierModelId",
     StringCodec(),
+    advancedAt: _advancedInApp,
   );
 
   static const classifierProviderId = Setting<String>(
@@ -153,8 +162,9 @@ abstract final class SettingKeys {
   );
 
   /// What answers `image_generation`, and whether the agent is offered it at
-  /// all: no provider is off, the default, since every call is a paid request.
-  /// Both halves or neither, as the title's.
+  /// all: no provider is off. A new provider fills it where it suggests an
+  /// image model, as it fills the other roles. Both halves or neither, as the
+  /// title's.
   static const imageModelId = Setting<String>("imageModelId", StringCodec());
 
   static const imageProviderId = Setting<String>(
@@ -166,6 +176,7 @@ abstract final class SettingKeys {
     "imageQuality",
     EnumCodec(ImageQuality.values),
     fallback: ImageQuality.auto,
+    advancedAt: _advancedInApp,
   );
 
   /// How long the chat LLM thinks, where it is a model that reasons. Sent to
@@ -175,6 +186,7 @@ abstract final class SettingKeys {
     EnumCodec(ReasoningEffort.values),
     scopes: {SettingScope.app, SettingScope.chat},
     fallback: ReasoningEffort.auto,
+    advancedAt: _advancedInApp,
   );
 
   /// The models starred in a picker, in the order they were starred: what its
@@ -192,6 +204,7 @@ abstract final class SettingKeys {
     "instructionImports",
     BoolCodec(),
     fallback: true,
+    advancedAt: _advancedInApp,
   );
 
   /// Whether reading a file pulls the AGENTS.md of each directory above it,
@@ -200,6 +213,7 @@ abstract final class SettingKeys {
     "nestedInstructions",
     BoolCodec(),
     fallback: true,
+    advancedAt: _advancedInApp,
   );
 
   /// Glob patterns that keep an AGENTS.md out of a turn: a file whose path
@@ -209,6 +223,7 @@ abstract final class SettingKeys {
     "instructionExcludes",
     StringListCodec(),
     fallback: <String>[],
+    advancedAt: _advancedInApp,
   );
 
   /// Whether an export carries the provider keys from the secret store, off
@@ -218,6 +233,7 @@ abstract final class SettingKeys {
     "backupProviderKeys",
     BoolCodec(),
     fallback: false,
+    advancedAt: _advancedInApp,
   );
 
   /// Whether the auto-memory subsystem runs: a per-project store of markdown
@@ -233,7 +249,11 @@ abstract final class SettingKeys {
   /// consolidation between chats). Both halves or neither: with nothing here
   /// auto-memory stays read-only — nothing is written on the user's behalf
   /// by a model they have not chosen.
-  static const memoryModelId = Setting<String>("memoryModelId", StringCodec());
+  static const memoryModelId = Setting<String>(
+    "memoryModelId",
+    StringCodec(),
+    advancedAt: _advancedInApp,
+  );
 
   static const memoryProviderId = Setting<String>(
     "memoryProviderId",
@@ -247,6 +267,7 @@ abstract final class SettingKeys {
     "memoryRecall",
     BoolCodec(),
     fallback: true,
+    advancedAt: _advancedInApp,
   );
 
   /// Whether a background model writes memories from a turn after it ends.
@@ -256,6 +277,7 @@ abstract final class SettingKeys {
     "memoryExtraction",
     BoolCodec(),
     fallback: true,
+    advancedAt: _advancedInApp,
   );
 
   /// Whether the agent is offered the `memorySave` and `memorySearch` tools.
@@ -265,6 +287,7 @@ abstract final class SettingKeys {
     "memoryAgentTool",
     BoolCodec(),
     fallback: true,
+    advancedAt: _advancedInApp,
   );
 
   /// Provider ids a sync took out in favour of a same-named one, each to
@@ -284,6 +307,7 @@ abstract final class SettingKeys {
     StringMapCodec(),
     scopes: {SettingScope.app, SettingScope.project},
     fallback: <String, String>{},
+    advancedAt: _advancedInApp,
   );
 
   /// How the agent handles a command before it runs. A chat can override it.
@@ -293,6 +317,7 @@ abstract final class SettingKeys {
     _approveModeCodec,
     scopes: {SettingScope.app, SettingScope.chat},
     fallback: ApproveMode.auto,
+    advancedAt: _advancedInApp,
   );
 
   /// The endpoints the agent can call. Empty until the user adds one, which is
@@ -409,6 +434,7 @@ abstract final class SettingKeys {
     "voicePushToTalk",
     BoolCodec(),
     fallback: false,
+    advancedAt: _advancedInApp,
   );
 
   /// Which project the system's assistant gesture opens a chat in. Null is the
@@ -443,6 +469,7 @@ abstract final class SettingKeys {
     "maxLocalModels",
     IntCodec(min: 1, max: maxLocalModelsAllowed),
     fallback: 1,
+    advancedAt: _advancedInApp,
   );
 
   /// The accelerator it is offloaded to, by the name `--list-devices` gave it.
@@ -453,6 +480,7 @@ abstract final class SettingKeys {
   static const localModelDevice = Setting<String>(
     "localModelDevice",
     StringCodec(),
+    advancedAt: _advancedInApp,
   );
 
   /// How much context every on-device model is loaded with, or null to let each
@@ -463,6 +491,7 @@ abstract final class SettingKeys {
   static const localModelContext = Setting<int>(
     "localModelContext",
     IntCodec(),
+    advancedAt: _advancedInApp,
   );
 
   /// Whether to warm an on-device model's system-prompt KV in the background
@@ -474,6 +503,7 @@ abstract final class SettingKeys {
     "localModelPrefill",
     BoolCodec(),
     fallback: false,
+    advancedAt: _advancedInApp,
   );
 
   /// How many CPU cores the model server may run on, or null for the default —
@@ -483,6 +513,7 @@ abstract final class SettingKeys {
   static const localModelThreads = Setting<int>(
     "localModelThreads",
     IntCodec(),
+    advancedAt: _advancedInApp,
   );
 
   /// How many prompt prefixes the on-device provider keeps warmed on disk, so
@@ -496,6 +527,7 @@ abstract final class SettingKeys {
   static const localModelKvCachePrompts = Setting<int>(
     "localModelKvCachePrompts",
     IntCodec(),
+    advancedAt: _advancedInApp,
   );
 
   /// This device's name as paired devices see it. Null falls back to
@@ -504,7 +536,11 @@ abstract final class SettingKeys {
 
   /// A user-supplied WebSocket relay endpoint for pairing over the internet.
   /// Empty or null means relay is off and only LAN / manual paste work.
-  static const syncRelayUrl = Setting<String>("syncRelayUrl", StringCodec());
+  static const syncRelayUrl = Setting<String>(
+    "syncRelayUrl",
+    StringCodec(),
+    advancedAt: _advancedInApp,
+  );
 
   /// Whether a connected peer holds the process open off screen, as a
   /// foreground service with a notification naming the connected devices and
@@ -519,12 +555,20 @@ abstract final class SettingKeys {
 
   /// TURN server URL for NAT traversal. Bring-your-own; STUN defaults are
   /// public. Null means no TURN, so symmetric-NAT pairs fail honestly.
-  static const turnUrl = Setting<String>("turnUrl", StringCodec());
+  static const turnUrl = Setting<String>(
+    "turnUrl",
+    StringCodec(),
+    advancedAt: _advancedInApp,
+  );
 
   /// TURN credentials, stored beside the URL. Null where the TURN server
   /// needs none (rare) or none is configured. The password is not here: it is
   /// a secret, and lives in the [AppSecrets] store beside the sync identity.
-  static const turnUsername = Setting<String>("turnUsername", StringCodec());
+  static const turnUsername = Setting<String>(
+    "turnUsername",
+    StringCodec(),
+    advancedAt: _advancedInApp,
+  );
 
   /// How many times a turn that died on a retryable error — a connection that
   /// dropped, a provider hiccup — is carried on automatically before it is
@@ -534,6 +578,7 @@ abstract final class SettingKeys {
     "turnRetries",
     IntCodec(min: 0, max: maxTurnRetries),
     fallback: defaultTurnRetries,
+    advancedAt: _advancedInApp,
   );
 
   /// Whether a new project starts with Omada on, so the user who wants a
@@ -555,6 +600,7 @@ abstract final class SettingKeys {
     IntCodec(),
     scopes: {SettingScope.app, SettingScope.project},
     fallback: defaultOmadaMaxGenerations,
+    advancedAt: _advancedInApp,
   );
 
   /// The room's scheduling default for a project that picked none of its own:
@@ -569,6 +615,7 @@ abstract final class SettingKeys {
     "omadaOrdering",
     EnumCodec(OmadaOrdering.values),
     scopes: {SettingScope.app, SettingScope.project},
+    advancedAt: _advancedInAppAndProject,
   );
 
   /// How many model calls one turn may make before it stops for the user —
@@ -579,6 +626,7 @@ abstract final class SettingKeys {
     "turnMaxSteps",
     IntCodec(),
     scopes: {SettingScope.app, SettingScope.project},
+    advancedAt: _advancedInAppAndProject,
   );
 
   /// Whether the conversation is summarized when it grows past
@@ -589,6 +637,7 @@ abstract final class SettingKeys {
     "autoCompact",
     BoolCodec(),
     fallback: defaultAutoCompact,
+    advancedAt: _advancedInApp,
   );
 
   /// The share of the context window auto-compact acts at. A named constant
@@ -598,6 +647,7 @@ abstract final class SettingKeys {
     "autoCompactPercent",
     IntCodec(min: 10, max: 95),
     fallback: defaultAutoCompactPercent,
+    advancedAt: _advancedInApp,
   );
 
   /// The most context a chat is let grow to, in tokens: the window
@@ -611,6 +661,7 @@ abstract final class SettingKeys {
     "totalContext",
     IntCodec(min: minTotalContext, max: maxTotalContext),
     fallback: defaultTotalContext,
+    advancedAt: _advancedInApp,
   );
 
   /// Whether every reply is held to [responseLength], over what models.dev
@@ -620,6 +671,7 @@ abstract final class SettingKeys {
     "capResponseLength",
     BoolCodec(),
     fallback: false,
+    advancedAt: _advancedInApp,
   );
 
   /// The most tokens one reply may run to: the cap where
@@ -630,6 +682,7 @@ abstract final class SettingKeys {
     "responseLength",
     IntCodec(min: minResponseLength, max: maxResponseLength),
     fallback: defaultResponseLength,
+    advancedAt: _advancedInApp,
   );
 
   /// Whether the welcome tour was finished with its licence ticked: what first
@@ -653,6 +706,14 @@ abstract final class SettingKeys {
     fallback: true,
   );
 
+  /// Whether Settings draws the settings marked [Setting.advancedAt] even
+  /// where they hold their default. Only what is drawn changes.
+  static const showAdvanced = DefaultedSetting<bool>(
+    "showAdvanced",
+    BoolCodec(),
+    fallback: false,
+  );
+
   /// The browser the agent drives: null off, `embedded` for the downloaded
   /// Helium, or a Chromium-family executable's path. On the phones the
   /// WebView is on by default: null and `webview` are on, `off` is off. See
@@ -666,6 +727,7 @@ abstract final class SettingKeys {
     "agentBrowserVisible",
     BoolCodec(),
     fallback: false,
+    advancedAt: _advancedInApp,
   );
 
   /// Who is asked before the browser's agent opens a page or acts on one.
@@ -682,6 +744,7 @@ abstract final class SettingKeys {
     "agentBrowserUploads",
     EnumCodec(BrowserUploadPolicy.values),
     fallback: BrowserUploadPolicy.classifier,
+    advancedAt: _advancedInApp,
   );
 
   // A project's and a chat's own.

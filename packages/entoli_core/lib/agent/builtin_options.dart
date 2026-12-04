@@ -1,8 +1,10 @@
+import "../model/settings/keys.dart" show SettingKeys;
+
 /// How a turn of the built-in agent runs: its limits, its patience, and how
 /// much of it runs at once. One value for a parent and its sub-agents alike.
 class BuiltinOptions {
   const BuiltinOptions({
-    this.stepLimit = 40,
+    this.stepLimit = SettingKeys.defaultTurnMaxSteps,
     this.commandTimeout = BuiltinOptions.defaultCommandTimeout,
     this.maxCommandTimeout = BuiltinOptions.defaultMaxCommandTimeout,
     this.maxAttempts = 4,
