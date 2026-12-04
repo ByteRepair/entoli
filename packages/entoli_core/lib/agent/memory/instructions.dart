@@ -57,10 +57,14 @@ class InstructionFile {
 /// [imports] is on. The global files' own references are left as text: they
 /// are the user's background for every project, and an import reaching only
 /// into one project's workspace would be a word in the model's mouth about the
-/// other projects. A file whose path [excludes] names is skipped.
+/// other projects. A file whose path [excludes] names is skipped. The
+/// AGENTS.md at the root of the project's [projectFolder] comes last, as the
+/// nested walk would have labelled it, its references left as text: they
+/// point into the user's repository, not the workspace.
 Future<List<InstructionFile>> loadInstructions(
   FileSystem fs, {
   required String projectWorkspace,
+  String? projectFolder,
   List<String> global = const [],
   bool imports = false,
   List<String> excludes = const [],
@@ -96,6 +100,17 @@ Future<List<InstructionFile>> loadInstructions(
       loaded,
       projectWorkspace: projectWorkspace,
       excludes: excludes,
+    );
+  }
+  if (projectFolder != null) {
+    await _readInto(
+      fs,
+      p.join(_norm(projectFolder), instructionFileName),
+      InstructionKind.directory,
+      0,
+      files,
+      loaded,
+      excludes,
     );
   }
   return _withinBudget(files);

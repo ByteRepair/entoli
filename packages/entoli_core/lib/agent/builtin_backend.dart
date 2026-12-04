@@ -432,15 +432,17 @@ class BuiltinBackend implements AgentBackend {
       final bundled = settings.bundledInstructions;
       final readFiles = bundled == null || settings.includesUserInstructions;
       final instructionsF = readFiles
-          ? _linkedInstructions.load().then(
-              (linked) => loadInstructions(
+          ? () async {
+              final linked = await _linkedInstructions.load();
+              return loadInstructions(
                 config.fs,
                 projectWorkspace: projectWorkspace,
+                projectFolder: (await settings.policy()).projectFolder,
                 global: linked.filesFor(project, config.globalInstructionsFile),
                 imports: settings.memory.imports,
                 excludes: settings.memory.excludes,
-              ),
-            )
+              );
+            }()
           : Future.value(const <InstructionFile>[]);
       // The project's memory store, when the subsystem runs at all. Which
       // project's is on the settings; the dir is never built twice for a

@@ -53,6 +53,28 @@ void main() {
     for (final f in files) p.relative(f.path, from: dataDir),
   ];
 
+  test("the project folder's AGENTS.md loads last, up front", () async {
+    write("AGENTS.md", "project rules");
+    final folder = p.join(tmp.path, "repo");
+    Directory(folder).createSync();
+    File(p.join(folder, "AGENTS.md")).writeAsStringSync("repo rules");
+
+    final files = await loadInstructions(
+      const LocalFileSystem(),
+      projectWorkspace: projectWorkspace,
+      projectFolder: folder,
+    );
+    expect([for (final f in files) f.content], ["project rules", "repo rules"]);
+    expect(files.last.kind, InstructionKind.directory);
+
+    final missing = await loadInstructions(
+      const LocalFileSystem(),
+      projectWorkspace: projectWorkspace,
+      projectFolder: p.join(tmp.path, "gone"),
+    );
+    expect(missing, hasLength(1));
+  });
+
   test("the global file loads first, before the project's", () async {
     writeGlobal("global rules");
     write("AGENTS.md", "project rules");
