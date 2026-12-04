@@ -1849,6 +1849,30 @@ void main() {
       expect(find.text("Reply"), findsNothing);
     });
 
+    // The action row's Reply is the whole message selected and replied to.
+    testWidgets("the action row's Reply quotes the whole message", (
+      tester,
+    ) async {
+      final quoted = <Quote>[];
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [
+          const TextPart(text: "first **bold**"),
+          const ToolCallPart(
+            toolCall: ToolCall(id: "1", name: "bash"),
+          ),
+          const TextPart(text: "then this"),
+        ], author: "@scout"),
+        onReply: quoted.add,
+      );
+      await reveal(tester, find.textContaining("first"));
+
+      await tester.tap(find.byTooltip("Reply"));
+      await tester.pumpAndSettle();
+
+      expect(quoted, [Quote("first **bold**\nthen this", handle: "@scout")]);
+    });
+
     testWidgets("no Reply is offered without somewhere to put it", (
       tester,
     ) async {
@@ -1859,6 +1883,7 @@ void main() {
       await openMenu(tester);
       expect(find.text("Copy"), findsOneWidget);
       expect(find.text("Reply"), findsNothing);
+      expect(find.byTooltip("Reply"), findsNothing);
     });
   });
 
