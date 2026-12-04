@@ -547,6 +547,59 @@ driver's `Confinement` does not enforce the sandbox: Windows, which confines
 nothing, so the list would change nothing (see "What is absent, and honestly
 so" in `windows/AGENTS.md`); phones; and a Linux guest.
 
+## Project folder
+
+A project's settings page has a **Project folder**: the one folder on this
+machine the project's work is in, usually the user's own checkout. Where a work
+folder only grants writes, this says where the work is. It is
+`projectFolder` in `project.json` (`ProjectFolder`,
+`packages/entoli_core/lib/model/project_folder.dart`), picked and refused the
+way a work folder is, and a project's own: the default project's is not
+inherited. It replaced writing "the project lives in ~/x" into the project's
+AGENTS.md.
+
+**Each place has one owner.** The folder is the user's, and changes to the
+project are the result. The chat workspace is the chat's: scratch, downloads,
+reports, and its worktree. The project workspace holds what outlives a chat.
+The shell still starts in the chat workspace, so a relative scratch write
+cannot land in the user's repository.
+
+What it does to a turn:
+
+- **It is granted** like a work folder, added to the policy's `writableDirs`
+  rather than copied into the stored list, so clearing it takes the grant
+  away. Where the folder is itself a worktree, the repository's git directory
+  outside it is granted too, read from its `.git` file. `StandingPermissions`
+  carries it as `projectFolder`, always one of `writableDirs`, so a turn that
+  drops the folder as missing stops naming it as well.
+- **It is named** in a "Project folder" section of the turn prompt, beside Work
+  folders and whether or not anything is confined. For a git repository the
+  agent is told to make a worktree in its chat workspace
+  (`<workspace>/worktree`, branch `entoli/<first 8 of the chat id>`) and work
+  there, and to work in the checkout only when the user asks. That is guidance,
+  not enforcement: the checkout stays writable, since "edit it in place" is a
+  request the user is free to make. A folder that is not a repository is worked
+  on in place.
+- **Its root AGENTS.md is read up front**, after the project's own, labelled as
+  the nested walk would label it (see "Workspace instructions" in
+  `packages/entoli_core/lib/agent/AGENTS.md`).
+
+**The agent makes the worktree and the app removes it.** One per chat, so two
+chats running at once do not collide. Making one up front would cost every
+chat a checkout, and only the agent knows what to branch from. On delete
+(`ChatRepository.deleteChat`, which the expiry sweep and delete-all go
+through, and `deleteProject`), `WorktreeReaper` asks git for the folder's
+worktrees and force-removes each one under the workspace being deleted, before
+it is deleted. Uncommitted work goes with it, with no warning, as in Claude Code.
+The branch is kept. Nothing records which chat made which worktree: git's list
+is the record, so a path the agent chose is caught too. There is no
+`git worktree prune` after it: it would also prune the user's own stale
+worktrees. A failure is logged and never holds up the delete.
+
+It is drawn on desktops for a project on this device, Windows included, since
+the prompt and the cleanup help there without a sandbox. It is not drawn on
+phones, whose pickers hand back copies.
+
 ## The trigger editor
 
 `TriggerEditorPage` (`trigger_settings.dart`), over a `TriggerDraft`
