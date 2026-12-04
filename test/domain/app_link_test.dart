@@ -100,6 +100,10 @@ void main() {
     expect(pathOf(mac), "/Users/me/a+b%c.entoli_chat");
   });
 
+  test("no link at all, as Linux answers a plain launch, is none", () {
+    expect(AppLink.uriOf("", windows: false), isNull);
+  });
+
   test("an Android content URI is the file behind it", () {
     final uri = Uri.parse("content://downloads/document/12");
     final file = (AppLink.parse(uri)! as ChatFileLink).file;

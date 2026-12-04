@@ -136,6 +136,8 @@ sealed class AppLink {
   /// `entoli://open?path=` unencoded ([windows]), so a `%`, `+` or `#` in a
   /// file name is a character of it, encoded here.
   static Uri? uriOf(String raw, {required bool windows}) {
+    // What `app_links` answers on Linux for a launch with no link.
+    if (raw.isEmpty) return null;
     const open = "$appLinkScheme://open?path=";
     if (windows && raw.startsWith(open)) {
       return Uri(

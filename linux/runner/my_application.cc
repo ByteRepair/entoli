@@ -92,6 +92,21 @@ static gboolean my_application_local_command_line(GApplication* application,
                                                   gchar*** arguments,
                                                   int* exit_status) {
   MyApplication* self = MY_APPLICATION(application);
+  // A file opened with the app may come as a path rather than a file:// URL,
+  // and app_links passes on only what has a scheme: made one here, before
+  // the arguments reach the running instance.
+  for (gchar** arg = *arguments + 1; *arg != nullptr; arg++) {
+    g_autofree gchar* scheme = g_uri_parse_scheme(*arg);
+    if (scheme == nullptr && g_file_test(*arg, G_FILE_TEST_IS_REGULAR)) {
+      g_autofree gchar* path = g_canonicalize_filename(*arg, nullptr);
+      gchar* uri = g_filename_to_uri(path, nullptr, nullptr);
+      if (uri != nullptr) {
+        g_free(*arg);
+        *arg = uri;
+      }
+    }
+  }
+
   // Strip out the first argument as it is the binary name.
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
 
