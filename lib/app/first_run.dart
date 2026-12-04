@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:uuid/uuid.dart";
@@ -19,25 +21,50 @@ import "downloads/rootfs_downloads.dart";
 /// What a platform's first launch sets up ahead of the welcome tour: its
 /// steps, in order, and how the bar counts them.
 class SetupPlan {
-  const SetupPlan(this.steps, {this.progress = const StepProgress()});
+  const SetupPlan(
+    this.steps, {
+    this.progress = const StepProgress(),
+    this.firstRun = true,
+  });
 
   final List<SetupStep> steps;
   final SetupProgress progress;
+
+  /// Whether this is the first launch's, rather than a later one's
+  /// putting back what has gone.
+  final bool firstRun;
 }
 
-/// The plan this device runs. A phone gets Alpine as where commands run —
-/// proot on Android, the emulator on iOS. A desktop gets Helium as the
-/// browser its agent drives, where the agent drives one the app launches
-/// rather than its own WebView. Anywhere else nothing is set up. A CLI
-/// program is none of it: it is installed when the provider that runs it is
-/// connected, by the sign-in that connecting starts.
+/// The plan this device runs. Every device fetches models.dev's catalog
+/// first. A phone then gets Alpine as where commands run — proot on Android,
+/// the emulator on iOS. A desktop gets Helium as the browser its agent
+/// drives, where the agent drives one the app launches rather than its own
+/// WebView. A CLI program is none of it: it is installed when the provider
+/// that runs it is connected, by the sign-in that connecting starts.
+///
+/// Once the tour is finished only the steps that [SetupStep.repeats] are
+/// left, so a launch whose catalog has gone fetches it again.
 final setupPlanProvider = Provider<SetupPlan>((ref) {
+  final firstRun = !ref.watch(
+    appSettingsProvider.select((s) => s.licenceAccepted),
+  );
   final linux = ref.watch(linuxHostProvider);
-  if (linux.runsLinux) return SetupPlan([AlpineSetup(linux.catalog.first)]);
   final browser = ref.watch(agentBrowserProvider);
-  return SetupPlan([
-    if (browser.available && !browser.inApp) const HeliumSetup(),
-  ], progress: const PlanProgress());
+  final steps = <SetupStep>[
+    const ModelCatalogSetup(),
+    if (linux.runsLinux)
+      AlpineSetup(linux.catalog.first)
+    else if (browser.available && !browser.inApp)
+      const HeliumSetup(),
+  ];
+  return SetupPlan(
+    [
+      for (final step in steps)
+        if (firstRun || step.repeats) step,
+    ],
+    progress: linux.runsLinux ? const StepProgress() : const PlanProgress(),
+    firstRun: firstRun,
+  );
 });
 
 /// One thing a [SetupPlan] installs and makes the setting it is for. Picking
@@ -51,15 +78,28 @@ abstract class SetupStep {
   /// What it is for, after "Installing [name], so".
   String get purpose;
 
-  /// Where it can be installed later, should it be skipped.
-  String get settingsPage;
+  /// What becomes of it when skipped, after "Skipped, ".
+  String get whenSkipped;
 
-  /// The catalog it downloads through, and its id there.
-  ProviderListenable<DownloadState> get downloads;
-  String get downloadId;
+  /// Whether it runs again on a later launch where it is not [done], rather
+  /// than on the first alone.
+  bool get repeats => false;
+
+  /// Whether [progressOf] counts anything, for a bar to fill from.
+  bool get counts => true;
 
   /// Whether its setting is picked.
   ProviderListenable<bool> get done;
+
+  /// What changes as it runs, for the page to read [progressOf] and
+  /// [failureOf] again.
+  ProviderListenable<Object?> get changes;
+
+  /// Where its download is, or null where nothing counts.
+  DownloadProgress? progressOf(Ref ref);
+
+  /// Why it stopped, or null while it has not failed.
+  String? failureOf(Ref ref);
 
   /// Picks it where it is already on disk, otherwise starts the download.
   void start(Ref ref);
@@ -115,13 +155,16 @@ class PlanProgress extends SetupProgress {
 
   final double unpackShare;
 
+  /// Indeterminate for a step that counts nothing, which would otherwise
+  /// hold the bar still for the whole of it.
   @override
-  double fraction(
+  double? fraction(
     SetupStep step,
     int done,
     int count,
     DownloadProgress? progress,
   ) {
+    if (!step.counts) return null;
     final fetched = 1 - unpackShare;
     final within = switch (progress) {
       null => 0.0,
@@ -134,7 +177,91 @@ class PlanProgress extends SetupProgress {
   }
 }
 
-class AlpineSetup extends SetupStep {
+/// A step installed through one of the app's download catalogs.
+abstract class DownloadSetupStep extends SetupStep {
+  const DownloadSetupStep();
+
+  /// Where it can be installed later, should it be skipped.
+  String get settingsPage;
+
+  @override
+  String get whenSkipped => "it can be installed later under $settingsPage.";
+
+  /// The catalog it downloads through, and its id there.
+  ProviderListenable<DownloadState> get downloads;
+  String get downloadId;
+
+  @override
+  ProviderListenable<Object?> get changes => downloads;
+
+  @override
+  DownloadProgress? progressOf(Ref ref) =>
+      ref.read(downloads).active[downloadId];
+
+  @override
+  String? failureOf(Ref ref) => ref.read(downloads).failures[downloadId];
+}
+
+/// models.dev's catalog, which names every model a picker lists and says
+/// what each costs and can do. Fetched on the first launch, and on any
+/// later one whose copy has gone; a skip leaves the pickers listing bare
+/// ids until the next launch fetches it.
+class ModelCatalogSetup extends SetupStep {
+  const ModelCatalogSetup();
+
+  @override
+  String get name => "the model catalog";
+
+  @override
+  String get purpose => "the pickers can say what each model costs and does.";
+
+  @override
+  String get whenSkipped => "it is fetched again on the next launch.";
+
+  @override
+  bool get repeats => true;
+
+  @override
+  ProviderListenable<bool> get done => modelCatalogFetchedProvider;
+
+  @override
+  ProviderListenable<Object?> get changes => _catalogFetchProvider;
+
+  @override
+  bool get counts => false;
+
+  @override
+  DownloadProgress? progressOf(Ref ref) => null;
+
+  @override
+  String? failureOf(Ref ref) =>
+      ref.read(_catalogFetchProvider) ? "models.dev did not send it." : null;
+
+  @override
+  void start(Ref ref) =>
+      unawaited(ref.read(_catalogFetchProvider.notifier).fetch());
+
+  @override
+  String status(DownloadProgress? progress) => "Downloading $name…";
+}
+
+final _catalogFetchProvider = NotifierProvider.autoDispose<_CatalogFetch, bool>(
+  _CatalogFetch.new,
+);
+
+/// The setup's fetch of models.dev, holding whether it failed.
+class _CatalogFetch extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  Future<void> fetch() async {
+    state = false;
+    final fetched = await ref.read(modelCatalogRefresherProvider).refresh();
+    if (!fetched && ref.mounted) state = true;
+  }
+}
+
+class AlpineSetup extends DownloadSetupStep {
   const AlpineSetup(this._default);
 
   /// The rootfs first startup installs: the one this device is offered.
@@ -179,7 +306,7 @@ class AlpineSetup extends SetupStep {
 
 /// The catalog's own rescan picks a first download, so there is nothing to
 /// listen for.
-class HeliumSetup extends SetupStep {
+class HeliumSetup extends DownloadSetupStep {
   const HeliumSetup();
 
   @override
@@ -241,7 +368,7 @@ class FirstRunSetup extends Notifier<SetupState> {
     for (final step in plan.steps) {
       step.listen(ref);
       ref.listen(step.done, (_, _) => state = _current());
-      ref.listen(step.downloads, (_, _) => state = _current());
+      ref.listen(step.changes, (_, _) => state = _current());
     }
     return _current();
   }
@@ -262,12 +389,11 @@ class FirstRunSetup extends Notifier<SetupState> {
         if (ref.mounted) step.start(ref);
       });
     }
-    final downloads = ref.read(step.downloads);
     return (
       step: step,
       index: index,
-      progress: downloads.active[step.downloadId],
-      failure: downloads.failures[step.downloadId],
+      progress: step.progressOf(ref),
+      failure: step.failureOf(ref),
     );
   }
 

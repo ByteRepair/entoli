@@ -43,8 +43,8 @@ class ModelCatalog {
     );
   }
 
-  /// When the copy this was read from came from models.dev. Null for the
-  /// built-in defaults, which is all a picker offers until a fetch lands.
+  /// When the copy this was read from came from models.dev. Null before the
+  /// cache is read or a fetch lands, when the catalog is empty.
   final DateTime? fetched;
 
   /// Beside the providers in the cached file: the parse skips a key whose

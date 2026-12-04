@@ -21,16 +21,19 @@ import "llm_settings.dart" show newChatModelField, titleModelField;
 import "provider_settings.dart" show editProvider;
 import "settings_category.dart";
 
-/// What a first launch shows over the app until the tour is finished: the
-/// device's setup where a step of it is not done, then the tour.
+/// What a launch shows over the app: the setup where a step of its plan is
+/// not done — every step on the first launch, after it only those that
+/// repeat, such as a model catalog that has gone — then, until it is
+/// finished, the tour.
 Future<void> openFirstRun(BuildContext context, WidgetRef ref) async {
-  if (ref.read(appSettingsProvider).licenceAccepted) return;
   final navigator = Navigator.of(context);
+  final toured = ref.read(appSettingsProvider).licenceAccepted;
   if (setupNeeded(ref)) {
     await navigator.push(
       MaterialPageRoute<void>(builder: (_) => const SetupPage()),
     );
   }
+  if (toured) return;
   await navigator.push(
     MaterialPageRoute<void>(builder: (_) => const WelcomePage()),
   );

@@ -10,12 +10,10 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/documents.dart";
 import "package:entoli_core/model/model_registry.dart";
 
-import "builtin_models.dart";
-
 final modelsDevUrl = Uri.parse("https://models.dev/api.json");
 
-/// The model catalog: the presets' defaults built in, the cached models.dev
-/// over them, and models.dev fetched again once that is a day old.
+/// The model catalog: the cached models.dev, fetched again once it is a day
+/// old. Where there is no cache the setup screen fetches it.
 class ModelCatalogRefresher {
   ModelCatalogRefresher(
     this._config, {
@@ -34,6 +32,11 @@ class ModelCatalogRefresher {
 
   /// Whether a fetch is under way.
   ValueListenable<bool> get refreshing => _refreshing;
+
+  /// Whether a catalog is in hand: fetched, or cached for [start] to read.
+  bool get hasCatalog =>
+      ModelCatalog.current.fetched != null ||
+      File(_config.modelsFile).existsSync();
 
   /// Reads the cache, then keeps the catalog fresh until [dispose].
   Future<void> start() async {
@@ -74,7 +77,6 @@ class ModelCatalogRefresher {
   }
 
   Future<void> _load() async {
-    ModelCatalog.notifier.value = ModelCatalog.parse(builtinModelsJson);
     final file = File(_config.modelsFile);
     try {
       if (file.existsSync()) {

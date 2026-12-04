@@ -245,14 +245,18 @@ among the providers, so a second account at one service is a second entry under
 a name of its own; the Provider ID is its models.dev key. An entry in
 `settings.json` with no `name` reads its id as all three.
 `ModelCatalogRefresher` (`data/model_catalog.dart`, started by `main`) loads it
-— the presets' default models built in (`lib/data/builtin_models.dart`,
-written by `tool/gen_builtin_models.dart` and committed, since it fetches),
-then the cached copy in `<dataDir>/models.json`, then a fetch when that is a
+— the cached copy in `<dataDir>/models.json`, then a fetch when that is a
 day old — asked at launch, every half hour while the app runs, and when the
 first provider is added, and by the picker's refresh button whatever its
-age. So with no
-network and no cache the Defaults are still pickable. Run
-the generator when a preset's defaults change. A preset's Defaults are the
+age. With no cache there is nothing to load: the setup screen's first step,
+`ModelCatalogSetup`, fetches it before the app is used, on the first launch
+and on any later one whose copy has gone, since the limits, capabilities,
+names and prices of every model come from it. Skipped (no network), the
+Defaults are still pickable, as the preset names their ids, and are taken
+to do what they were picked for; what is lost until a fetch lands is their
+limits, so compaction reads the Total Context setting and a reply the
+response length fallback. A launch with no copy asks again, so an offline
+one is a Skip each time until the network is back. A preset's Defaults are the
 preset's, not the entry's: an entry carries the ids it was added with, and
 the settings notifier's load puts the current preset's over them
 (`withPresetDefaults`), so a release that changes one reaches providers

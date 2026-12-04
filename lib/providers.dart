@@ -1037,8 +1037,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
 
   /// The whole of what each provider offers, for those that list from
   /// models.dev: an endpoint's own list may name only what is loaded. None
-  /// before the catalog is fetched, the built-in one holding only the
-  /// presets' defaults.
+  /// before the catalog is fetched.
   static Map<String, Set<String>> _listed(AppSettings s) {
     final catalog = ModelCatalog.current;
     if (catalog.fetched == null) return const {};
@@ -1667,13 +1666,28 @@ final projectListProvider = FutureProvider(
   (ref) => ref.watch(chatRepositoryProvider).listProjects(),
 );
 
+/// Whether a models.dev catalog is on hand: fetched this session, or cached
+/// on disk for the launch to read. Without one the setup screen fetches it.
+final modelCatalogFetchedProvider = Provider<bool>((ref) {
+  void changed() => ref.invalidateSelf();
+  ModelCatalog.notifier.addListener(changed);
+  ref.onDispose(() => ModelCatalog.notifier.removeListener(changed));
+  return ref.watch(modelCatalogRefresherProvider).hasCatalog;
+});
+
+/// What models.dev is fetched through, a client per fetch. Faked in tests,
+/// so none reaches it.
+final modelsDevClientProvider = Provider<http.Client Function()>(
+  (ref) => tlsClient,
+);
+
 /// What keeps models.dev's catalog fresh, started once by `main`. The first
 /// provider added fetches a stale one.
 final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {
   final refresher = ModelCatalogRefresher(
     ref.read(appConfigProvider),
     hasProviders: () => ref.read(appSettingsProvider).llmProviders.isNotEmpty,
-    client: tlsClient,
+    client: ref.read(modelsDevClientProvider),
   );
   ref.listen(appSettingsProvider.select((s) => s.llmProviders.isNotEmpty), (
     was,

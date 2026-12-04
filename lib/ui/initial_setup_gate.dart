@@ -15,11 +15,16 @@ class SetupPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(firstRunSetupProvider.select((s) => s.step == null), (_, done) {
-      if (done) Navigator.of(context).pop();
-    });
     final setup = ref.watch(firstRunSetupProvider);
     final step = setup.step;
+    // Done, from the first build too: a step can finish before the page shows.
+    if (step == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && ModalRoute.of(context)!.isCurrent) {
+          Navigator.of(context).pop();
+        }
+      });
+    }
     return PopScope(
       canPop: false,
       child: Scaffold(
@@ -60,7 +65,7 @@ class _Step extends ConsumerWidget {
               const Center(child: AppMark(size: 88)),
               const SizedBox(height: 28),
               Text(
-                "Initial Setup",
+                plan.firstRun ? "Initial Setup" : "Setup",
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineMedium,
               ),
@@ -68,7 +73,7 @@ class _Step extends ConsumerWidget {
               Text(
                 failure == null
                     ? "Installing ${step.name}, so ${step.purpose}"
-                    : "${step.name} could not be installed.",
+                    : "Could not install ${step.name}.",
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -121,8 +126,7 @@ class _Step extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  "Skipped, it can be installed later under "
-                  "${step.settingsPage}.",
+                  "Skipped, ${step.whenSkipped}",
                   textAlign: TextAlign.center,
                   style: muted,
                 ),

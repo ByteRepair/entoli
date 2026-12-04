@@ -4,6 +4,8 @@ import "dart:io";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:http/http.dart" as http;
+import "package:http/testing.dart";
 import "package:path/path.dart" as p;
 import "package:agent_chat/app/first_run.dart";
 import "package:entoli_browser/entoli_browser.dart" show CdpBrowser;
@@ -15,6 +17,7 @@ import "package:entoli_core/model/agent_browser.dart"
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/model_registry.dart" show ModelCatalog;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:agent_chat/providers.dart";
@@ -490,7 +493,7 @@ void main() {
         () => find.text("Retry").evaluate().isNotEmpty,
         what: "the failure",
       );
-      expect(find.textContaining("could not be installed"), findsOneWidget);
+      expect(find.textContaining("Could not install"), findsOneWidget);
       expect(find.textContaining("Settings > Terminal"), findsOneWidget);
 
       await tester.tap(find.text("Skip"));
@@ -550,10 +553,106 @@ void main() {
       expect(plan.fraction(step, 0, 2, null), 0);
     });
 
-    test("a phone's plan is its Alpine alone", () {
+    test("a phone's plan is the model catalog, then its Alpine", () {
       app = TestApp.create(linuxHost: const ProotLinux("arm64-v8a"));
       final plan = app.container.read(setupPlanProvider);
-      expect(plan.steps.single, isA<AlpineSetup>());
+      expect(plan.steps, [isA<ModelCatalogSetup>(), isA<AlpineSetup>()]);
+    });
+
+    testWidgets("a first launch with no catalog fetches it before the tour", (
+      tester,
+    ) async {
+      app = TestApp.create(
+        modelCatalogCached: false,
+        modelsDev: MockClient(
+          (_) async => http.Response('{"acme":{"models":{}}}', 200),
+        ),
+      );
+      await app.pump(tester, const _Shell(), settle: false);
+      await settleUntil(
+        tester,
+        () => find.byType(WelcomePage).evaluate().isNotEmpty,
+        what: "the tour",
+      );
+      expect(ModelCatalog.current.fetched, isNotNull);
+    });
+
+    testWidgets(
+      "a later launch whose catalog has gone fetches it, then the app",
+      (tester) async {
+        app = TestApp.create(
+          modelCatalogCached: false,
+          modelsDev: MockClient(
+            (_) async => http.Response('{"acme":{"models":{}}}', 200),
+          ),
+        );
+        await io(
+          tester,
+          () => app.seedSettings(AppSettings(licenceAccepted: true)),
+        );
+        await app.pump(tester, const _Shell(), settle: false);
+        await pumpUntil(tester, find.textContaining("the model catalog"));
+        await settleUntil(
+          tester,
+          () => find.byType(SetupPage).evaluate().isEmpty,
+          what: "the app",
+        );
+        expect(find.byType(WelcomePage), findsNothing);
+        expect(ModelCatalog.current.fetched, isNotNull);
+      },
+    );
+
+    testWidgets("after the tour only the catalog runs again", (tester) async {
+      app = TestApp.create(
+        linuxHost: const ProotLinux("arm64-v8a"),
+        modelCatalogCached: false,
+      );
+      await io(
+        tester,
+        () => app.seedSettings(AppSettings(licenceAccepted: true)),
+      );
+      final plan = app.container.read(setupPlanProvider);
+      expect(plan.steps.single, isA<ModelCatalogSetup>());
+    });
+
+    testWidgets("a page opened with every step already done leaves", (
+      tester,
+    ) async {
+      app = TestApp.create();
+      await app.pump(tester, const Scaffold(body: Text("app")));
+      final context = tester.element(find.text("app"));
+      unawaited(
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const SetupPage())),
+      );
+      await settleUntil(
+        tester,
+        () => find.byType(SetupPage).evaluate().isEmpty,
+        what: "the page leaving",
+      );
+      expect(find.text("app"), findsOneWidget);
+    });
+
+    testWidgets("a catalog that cannot be fetched can be skipped", (
+      tester,
+    ) async {
+      app = TestApp.create(modelCatalogCached: false);
+      await app.pump(tester, const _Shell(), settle: false);
+      await settleUntil(
+        tester,
+        () => find.text("Retry").evaluate().isNotEmpty,
+        what: "the failure",
+      );
+      expect(find.text("models.dev did not send it."), findsOneWidget);
+      expect(find.textContaining("fetched again on the next"), findsOneWidget);
+
+      await tester.tap(find.text("Skip"));
+      await settleUntil(
+        tester,
+        () => find.byType(WelcomePage).evaluate().isNotEmpty,
+        what: "the tour",
+      );
     });
   });
 }

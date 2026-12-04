@@ -12,6 +12,7 @@ import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
+import "package:http/testing.dart" show MockClient;
 import "package:entoli_core/model/config.dart";
 import "package:agent_chat/data/local/local_instance.dart";
 import "package:agent_chat/data/local/local_prefill.dart";
@@ -165,6 +166,10 @@ class TestApp {
   /// paired device. Empty by default, which is every test with no sync in it —
   /// and load-bearing, because it is also what stands in for the [SyncHub]
   /// nothing here builds. [mirrors] is what one of those chats reads as.
+  ///
+  /// [modelCatalogCached] is whether a models.dev catalog is in hand, so the
+  /// setup screen has no catalog to fetch: true by default. [modelsDev]
+  /// answers that fetch; by default it fails, so nothing reaches models.dev.
   factory TestApp.create({
     PromptLibrary? library,
     AppUpdateHost updateHost = const UnavailableAppUpdateHost(),
@@ -196,6 +201,8 @@ class TestApp {
     SyncHub? hub,
     Clock? clock,
     http.Client? marketplaceClient,
+    bool modelCatalogCached = true,
+    http.Client? modelsDev,
     Future<bool> Function(String apiKey)? acceptsKey,
     AgentBrowser Function(AppConfig config)? browser,
     List<CliProvider>? clis,
@@ -203,7 +210,7 @@ class TestApp {
     AppConfig? config,
   }) {
     config ??= tempConfig();
-    seedCatalog(testProviderModels);
+    if (modelCatalogCached) seedCatalog(testProviderModels);
     final backend = FakeBackend();
     final chooser = FakeFilePicker();
     final clipboard = FakeClipboardFiles();
@@ -316,6 +323,11 @@ class TestApp {
           processEnvProvider.overrideWithValue((_) => null),
           marketplaceClientProvider.overrideWithValue(
             marketplaceClient ?? http.Client(),
+          ),
+          modelsDevClientProvider.overrideWithValue(
+            () =>
+                modelsDev ??
+                MockClient((_) async => http.Response("offline", 503)),
           ),
           voiceProvider.overrideWithValue(speech),
           voiceModelStoreProvider.overrideWithValue(models),
