@@ -6,12 +6,14 @@ import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
+import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart" show appSettingsProvider;
 import "../widgets/environment_section.dart";
 import "../widgets/model_picker.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/thinking_slider.dart";
+import "advanced_row.dart";
 
 /// One setting at one level, drawn as the control its value wants: a
 /// switch, a choice, a count, a model. Each reads its level through
@@ -22,6 +24,24 @@ import "../widgets/thinking_slider.dart";
 /// The settings at [at], rebuilt as its documents change.
 SettingsScope scopeOf(WidgetRef ref, ScopeAddress at) =>
     scopeAt(WidgetReader(ref), at);
+
+/// [control] as an [AdvancedRow] where [setting] is advanced anywhere, so
+/// the declaration alone decides where a row hides.
+Widget _hiddenIfAdvanced(
+  Setting setting, {
+  required ScopeAddress at,
+  required String title,
+  required bool ownReset,
+  required Widget control,
+}) => setting.advancedAt.isEmpty
+    ? control
+    : AdvancedRow(
+        title: title,
+        values: [AdvancedSetting(setting)],
+        at: at,
+        ownReset: ownReset,
+        child: control,
+      );
 
 /// A switch over [setting] at [at], three-way where the level inherits.
 class ScopedSwitch extends ConsumerWidget {
@@ -45,20 +65,26 @@ class ScopedSwitch extends ConsumerWidget {
         guarded(context, () => scope.write(setting, value));
     final effective = scope.resolve(setting) ?? false;
     final subtitle = this.subtitle;
-    if (scope.offersUnset(setting)) {
-      return InheritableSwitch(
-        title: title,
-        subtitle: subtitle,
-        value: scope.own(setting),
-        inherited: effective,
-        onChanged: set,
-      );
-    }
-    return SwitchListTile(
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      value: effective,
-      onChanged: set,
+    final inherits = scope.offersUnset(setting);
+    return _hiddenIfAdvanced(
+      setting,
+      at: at,
+      title: title,
+      ownReset: inherits,
+      control: inherits
+          ? InheritableSwitch(
+              title: title,
+              subtitle: subtitle,
+              value: scope.own(setting),
+              inherited: effective,
+              onChanged: set,
+            )
+          : SwitchListTile(
+              title: Text(title),
+              subtitle: subtitle == null ? null : Text(subtitle),
+              value: effective,
+              onChanged: set,
+            ),
     );
   }
 }
@@ -96,6 +122,16 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
+    return _hiddenIfAdvanced(
+      setting,
+      at: at,
+      title: title,
+      ownReset: !segmented && scope.offersUnset(setting),
+      control: _control(context, scope),
+    );
+  }
+
+  Widget _control(BuildContext context, SettingsScope scope) {
     void set(T? value) => guarded(
       context,
       () => write?.call(value) ?? scope.write(setting, value),
@@ -200,17 +236,24 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
       onChanged: set,
       help: help,
     );
-    return LabelledField(
-      label: title,
-      child: scope.offersUnset(setting) && own != null
-          ? ResettableField(
-              onReset: () => set(null),
-              resetLabel: inherited == null
-                  ? defaultOptionLabel
-                  : "$defaultOptionLabel (${stops[inherited]})",
-              child: slider,
-            )
-          : slider,
+    final inherits = scope.offersUnset(setting);
+    return _hiddenIfAdvanced(
+      setting,
+      at: at,
+      title: title,
+      ownReset: inherits,
+      control: LabelledField(
+        label: title,
+        child: inherits && own != null
+            ? ResettableField(
+                onReset: () => set(null),
+                resetLabel: inherited == null
+                    ? defaultOptionLabel
+                    : "$defaultOptionLabel (${stops[inherited]})",
+                child: slider,
+              )
+            : slider,
+      ),
     );
   }
 }
@@ -235,12 +278,19 @@ class ScopedCount extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    return InheritableSlider(
-      label: title,
-      value: scope.shown(setting),
-      stops: stops,
-      inherited: scope.inherited(setting) ?? unsetMeans,
-      onChanged: (value) => guarded(context, () => scope.write(setting, value)),
+    return _hiddenIfAdvanced(
+      setting,
+      at: at,
+      title: title,
+      ownReset: true,
+      control: InheritableSlider(
+        label: title,
+        value: scope.shown(setting),
+        stops: stops,
+        inherited: scope.inherited(setting) ?? unsetMeans,
+        onChanged: (value) =>
+            guarded(context, () => scope.write(setting, value)),
+      ),
     );
   }
 }
@@ -274,6 +324,18 @@ class ScopedModel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
+    final control = _control(context, ref, scope);
+    if (keys.model.advancedAt.isEmpty) return control;
+    return AdvancedRow(
+      title: title,
+      values: [advancedModelOf(ref, keys)],
+      at: at,
+      ownReset: true,
+      child: control,
+    );
+  }
+
+  Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {
     final provider = scope.own(keys.provider);
     return LabelledField(
       label: title,
@@ -312,9 +374,15 @@ class ScopedEnvironment extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    return EnvironmentRows(
-      env: scope.own(setting) ?? const {},
-      onSaved: (entries) => scope.write(setting, entries),
+    return _hiddenIfAdvanced(
+      setting,
+      at: at,
+      title: "Environment",
+      ownReset: false,
+      control: EnvironmentRows(
+        env: scope.own(setting) ?? const {},
+        onSaved: (entries) => scope.write(setting, entries),
+      ),
     );
   }
 }

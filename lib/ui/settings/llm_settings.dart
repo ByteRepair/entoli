@@ -10,10 +10,13 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/model_role.dart";
+import "../../app/settings/advanced.dart";
+import "../../app/settings/model_roles.dart" show ModelRoleKeys;
 import "../../app/settings/scope.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
+import "advanced_row.dart";
 import "scoped.dart";
 
 const _app = AppAddress();
@@ -67,9 +70,7 @@ class LlmSettings extends StatelessWidget {
             "is slower and costs more. Models that do not reason are sent "
             "nothing.",
       ),
-      Divider(),
       _AgentSection(),
-      Divider(),
       _TurnsSection(),
     ],
   );
@@ -99,8 +100,8 @@ class ImageSettings extends ConsumerWidget {
           role: ModelRole.image,
           description:
               "Lets the agent make images, shown in the chat. "
-              "Each one is a paid request to the image model. OpenAI and "
-              "OpenRouter have defaults.",
+              "Each one is a paid request to the image model. OpenAI, "
+              "Google and OpenRouter have defaults.",
         ),
         if (picked)
           const ScopedLevels(
@@ -117,27 +118,43 @@ class ImageSettings extends ConsumerWidget {
   }
 }
 
+const ModelRoleKeys _classifierRole = (
+  provider: SettingKeys.classifierProviderId,
+  model: SettingKeys.classifierModelId,
+);
+
 /// The built-in agent's command gate. The classifier travels with the mode
 /// because auto mode is unusable without one.
-class _AgentSection extends StatelessWidget {
+class _AgentSection extends ConsumerWidget {
   const _AgentSection();
 
   @override
-  Widget build(BuildContext context) => const Column(
+  Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SectionHeader(
-        "Agent",
-        description:
-            "The built-in agent, running inside Entoli. It calls the "
-            "model itself and runs its commands in the chat's workspace.",
-      ),
-      ApproveModeChoice(at: _app),
-      ScopedModel(
-        keys: (
-          provider: SettingKeys.classifierProviderId,
-          model: SettingKeys.classifierModelId,
+      AdvancedHeader(
+        values: [
+          const AdvancedSetting(SettingKeys.approveMode),
+          advancedModelOf(ref, _classifierRole),
+        ],
+        at: _app,
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Divider(),
+            SectionHeader(
+              "Agent",
+              description:
+                  "The built-in agent, running inside Entoli. It calls the "
+                  "model itself and runs its commands in the chat's "
+                  "workspace.",
+            ),
+          ],
         ),
+      ),
+      const ApproveModeChoice(at: _app),
+      const ScopedModel(
+        keys: _classifierRole,
         at: _app,
         title: "Classifier LLM",
         nullLabel: "Off",
@@ -205,40 +222,60 @@ class _TurnsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader("Turns"),
-        // Off is the switch; the slider is the count.
-        LabelledField(
-          label: "Retry failed turns",
+        const AdvancedHeader(
+          values: [
+            AdvancedSetting(SettingKeys.turnRetries),
+            AdvancedSetting(SettingKeys.turnMaxSteps),
+            AdvancedSetting(SettingKeys.totalContext),
+            AdvancedSetting(SettingKeys.autoCompact),
+            AdvancedSetting(SettingKeys.autoCompactPercent),
+            AdvancedSetting(SettingKeys.capResponseLength),
+            AdvancedSetting(SettingKeys.responseLength),
+          ],
+          at: _app,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                title: const Text("Automatic retry"),
-                value: retrying,
-                onChanged: (on) => write(
-                  SettingKeys.turnRetries,
-                  on ? SettingKeys.defaultTurnRetries : 0,
+            children: [Divider(), SectionHeader("Turns")],
+          ),
+        ),
+        // Off is the switch; the slider is the count.
+        AdvancedRow(
+          title: "Retry failed turns",
+          values: const [AdvancedSetting(SettingKeys.turnRetries)],
+          at: _app,
+          child: LabelledField(
+            label: "Retry failed turns",
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  title: const Text("Automatic retry"),
+                  value: retrying,
+                  onChanged: (on) => write(
+                    SettingKeys.turnRetries,
+                    on ? SettingKeys.defaultTurnRetries : 0,
+                  ),
                 ),
-              ),
-              if (retrying) ...[
-                Slider(
-                  value: retries.toDouble(),
-                  min: 1,
-                  max: SettingKeys.maxTurnRetries.toDouble(),
-                  divisions: SettingKeys.maxTurnRetries - 1,
-                  label: "$retries",
-                  onChanged: (value) =>
-                      write(SettingKeys.turnRetries, value.round()),
-                ),
-                Text(
-                  "Carried on automatically up to ${plural(retries, "time")} "
-                  "when a connection drops or the provider fails. Off, a "
-                  "failed turn waits for you to press Continue.",
-                  style: small,
-                ),
+                if (retrying) ...[
+                  Slider(
+                    value: retries.toDouble(),
+                    min: 1,
+                    max: SettingKeys.maxTurnRetries.toDouble(),
+                    divisions: SettingKeys.maxTurnRetries - 1,
+                    label: "$retries",
+                    onChanged: (value) =>
+                        write(SettingKeys.turnRetries, value.round()),
+                  ),
+                  Text(
+                    "Carried on automatically up to ${plural(retries, "time")} "
+                    "when a connection drops or the provider fails. Off, a "
+                    "failed turn waits for you to press Continue.",
+                    style: small,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         // Null is the backend's own default; Omada member turns run under it
@@ -250,86 +287,108 @@ class _TurnsSection extends ConsumerWidget {
           stops: SettingKeys.turnStepStops,
           unsetMeans: SettingKeys.defaultTurnMaxSteps,
         ),
-        LabelledField(
-          label: "Total Context",
-          child: _TokenCountTile(
-            title: "Total Context",
-            hint:
-                "The most context a chat grows to before it compacts, in "
-                "tokens",
-            value: total,
-            defaultValue: SettingKeys.defaultTotalContext,
-            min: SettingKeys.minTotalContext,
-            max: SettingKeys.maxTotalContext,
-            onSet: (v) => scope.write(SettingKeys.totalContext, v),
+        AdvancedRow(
+          title: "Total Context",
+          values: const [AdvancedSetting(SettingKeys.totalContext)],
+          at: _app,
+          ownReset: true,
+          child: LabelledField(
+            label: "Total Context",
+            child: _TokenCountTile(
+              title: "Total Context",
+              hint:
+                  "The most context a chat grows to before it compacts, in "
+                  "tokens",
+              value: total,
+              defaultValue: SettingKeys.defaultTotalContext,
+              min: SettingKeys.minTotalContext,
+              max: SettingKeys.maxTotalContext,
+              onSet: (v) => scope.write(SettingKeys.totalContext, v),
+            ),
           ),
         ),
         // Off, a long chat grows until the provider refuses it.
-        LabelledField(
-          label: "Auto-compact",
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                title: const Text("Summarize long conversations"),
-                value: compacting,
-                onChanged: (on) => write(SettingKeys.autoCompact, on),
-              ),
-              if (compacting) ...[
-                const ScopedCount(
-                  setting: SettingKeys.autoCompactPercent,
-                  at: _app,
-                  title: "Compact at",
-                  stops: SettingKeys.autoCompactPercentStops,
-                  unsetMeans: SettingKeys.defaultAutoCompactPercent,
+        AdvancedRow(
+          title: "Auto-compact",
+          values: const [
+            AdvancedSetting(SettingKeys.autoCompact),
+            AdvancedSetting(SettingKeys.autoCompactPercent),
+          ],
+          at: _app,
+          child: LabelledField(
+            label: "Auto-compact",
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  title: const Text("Summarize long conversations"),
+                  value: compacting,
+                  onChanged: (on) => write(SettingKeys.autoCompact, on),
                 ),
-                Text(
-                  "When a chat's context reaches $percent% of ${inK(total)} "
-                  "tokens — the Total Context above — the earlier part of it "
-                  "is summarized for the model; the conversation you read is "
-                  "unchanged. /compact does it by hand.",
-                  style: small,
-                ),
+                if (compacting) ...[
+                  const ScopedCount(
+                    setting: SettingKeys.autoCompactPercent,
+                    at: _app,
+                    title: "Compact at",
+                    stops: SettingKeys.autoCompactPercentStops,
+                    unsetMeans: SettingKeys.defaultAutoCompactPercent,
+                  ),
+                  Text(
+                    "When a chat's context reaches $percent% of ${inK(total)} "
+                    "tokens — the Total Context above — the earlier part of it "
+                    "is summarized for the model; the conversation you read is "
+                    "unchanged. /compact does it by hand.",
+                    style: small,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         // The number is always in use: off, it is what a model whose own
         // limit is not known is held to; on, it caps every model's reply.
         // Codex builds its own requests and offers no setting for their
         // length.
-        LabelledField(
-          label: "Maximum response length",
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                title: const Text("Apply a maximum response length"),
-                value: capped,
-                onChanged: (on) => write(SettingKeys.capResponseLength, on),
-              ),
-              _TokenCountTile(
-                title: "Maximum response length",
-                hint: "Tokens, at least ${SettingKeys.minResponseLength}",
-                value: length,
-                defaultValue: SettingKeys.defaultResponseLength,
-                min: SettingKeys.minResponseLength,
-                max: SettingKeys.maxResponseLength,
-                onSet: (v) => scope.write(SettingKeys.responseLength, v),
-              ),
-              Text(
-                capped
-                    ? "Every reply is cut off at ${inK(length)} tokens, "
-                          "whatever the model could write. Not applied to "
-                          "Codex CLI, which sets its own."
-                    : "Each model writes up to its own limit. ${inK(length)} "
-                          "tokens is used for a model whose limit isn't "
-                          "known.",
-                style: small,
-              ),
-            ],
+        AdvancedRow(
+          title: "Maximum response length",
+          values: const [
+            AdvancedSetting(SettingKeys.capResponseLength),
+            AdvancedSetting(SettingKeys.responseLength),
+          ],
+          at: _app,
+          child: LabelledField(
+            label: "Maximum response length",
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  title: const Text("Apply a maximum response length"),
+                  value: capped,
+                  onChanged: (on) => write(SettingKeys.capResponseLength, on),
+                ),
+                _TokenCountTile(
+                  title: "Maximum response length",
+                  hint: "Tokens, at least ${SettingKeys.minResponseLength}",
+                  value: length,
+                  defaultValue: SettingKeys.defaultResponseLength,
+                  min: SettingKeys.minResponseLength,
+                  max: SettingKeys.maxResponseLength,
+                  onSet: (v) => scope.write(SettingKeys.responseLength, v),
+                ),
+                Text(
+                  capped
+                      ? "Every reply is cut off at ${inK(length)} tokens, "
+                            "whatever the model could write. Not applied to "
+                            "Codex CLI, which sets its own."
+                      : "Each model writes up to its own limit. ${inK(length)} "
+                            "tokens is used for a model whose limit isn't "
+                            "known.",
+                  style: small,
+                ),
+              ],
+            ),
           ),
         ),
       ],

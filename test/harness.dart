@@ -170,6 +170,9 @@ class TestApp {
   /// [modelCatalogCached] is whether a models.dev catalog is in hand, so the
   /// setup screen has no catalog to fetch: true by default. [modelsDev]
   /// answers that fetch; by default it fails, so nothing reaches models.dev.
+  /// [showAdvanced] draws every advanced setting, as most tests are about
+  /// the settings rather than whether they are hidden; null leaves it to the
+  /// setting, for the tests of the hiding.
   factory TestApp.create({
     PromptLibrary? library,
     AppUpdateHost updateHost = const UnavailableAppUpdateHost(),
@@ -203,6 +206,7 @@ class TestApp {
     http.Client? marketplaceClient,
     bool modelCatalogCached = true,
     http.Client? modelsDev,
+    bool? showAdvanced = true,
     Future<bool> Function(String apiKey)? acceptsKey,
     AgentBrowser Function(AppConfig config)? browser,
     List<CliProvider>? clis,
@@ -329,6 +333,8 @@ class TestApp {
                 modelsDev ??
                 MockClient((_) async => http.Response("offline", 503)),
           ),
+          if (showAdvanced != null)
+            showAdvancedProvider.overrideWithValue(showAdvanced),
           voiceProvider.overrideWithValue(speech),
           voiceModelStoreProvider.overrideWithValue(models),
           // Seeded the way the app seeds it, before the first frame: see

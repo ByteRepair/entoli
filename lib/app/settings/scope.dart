@@ -52,6 +52,9 @@ final class ChatAddress extends ScopeAddress {
 /// what would be inherited from above, and the write. A level reads only
 /// its own document; what it inherits is its [parent]'s answer.
 sealed class SettingsScope {
+  /// Which of the three levels this is.
+  SettingScope get level;
+
   SettingsScope get root;
 
   SettingsScope? get parent;
@@ -101,6 +104,9 @@ final class AppScope extends SettingsScope {
   final AppSettingsNotifier _notifier;
 
   @override
+  SettingScope get level => SettingScope.app;
+
+  @override
   SettingsScope get root => this;
 
   @override
@@ -148,6 +154,9 @@ final class ProjectScope extends SettingsScope {
   }
 
   @override
+  SettingScope get level => SettingScope.project;
+
+  @override
   SettingsScope get root => _parent;
 
   @override
@@ -172,6 +181,9 @@ final class ChatScope extends SettingsScope {
 
   /// Told after each change, so the page draws what is now held.
   final void Function() onChange;
+
+  @override
+  SettingScope get level => SettingScope.chat;
 
   @override
   SettingsScope get root => _parent.root;

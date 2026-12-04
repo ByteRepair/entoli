@@ -7,9 +7,11 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/model_role.dart";
+import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../widgets/editable_row.dart";
 import "../widgets/section_header.dart";
+import "advanced_row.dart";
 import "scoped.dart";
 
 const _app = AppAddress();
@@ -21,10 +23,16 @@ class MemorySettings extends StatelessWidget {
   const MemorySettings({super.key});
 
   @override
-  Widget build(BuildContext context) => ListView(
-    children: const [_InstructionsSection(), Divider(), _AutoMemorySection()],
-  );
+  Widget build(BuildContext context) =>
+      ListView(children: const [_InstructionsSection(), _AutoMemorySection()]);
 }
+
+/// Every row of [_InstructionsSection], all of them advanced.
+const _instructionValues = [
+  AdvancedSetting(SettingKeys.instructionImports),
+  AdvancedSetting(SettingKeys.nestedInstructions),
+  AdvancedSetting(SettingKeys.instructionExcludes),
+];
 
 /// The sub-gates of an AGENTS.md that is read: the imports it follows, the
 /// nested ones a read pulls in, and the patterns that keep a file out.
@@ -42,13 +50,17 @@ class _InstructionsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(
-          "Instructions",
-          description:
-              "The AGENTS.md files are read into every turn: yours, "
-              "at the root of the data directory, and the project's, in its "
-              "workspace: rules the user wrote down once. The rows below reach "
-              "further than those two, or keep one of them out.",
+        const AdvancedHeader(
+          values: _instructionValues,
+          at: _app,
+          child: SectionHeader(
+            "Instructions",
+            description:
+                "The AGENTS.md files are read into every turn: yours, "
+                "at the root of the data directory, and the project's, in "
+                "its workspace: rules the user wrote down once. The rows "
+                "below reach further than those two, or keep one of them out.",
+          ),
         ),
         const ScopedSwitch(
           setting: SettingKeys.instructionImports,
@@ -64,29 +76,40 @@ class _InstructionsSection extends ConsumerWidget {
               "Reading a file pulls in the AGENTS.md of every directory "
               "above it.",
         ),
-        EditableRow(
+        AdvancedRow(
           title: "Excluded files",
-          subtitle: excludes.isEmpty ? "None" : excludes.join("\n"),
-          removeLabel: "Clear exclusions",
-          onTap: () async {
-            final text = await promptForText(
-              context,
-              title: "Excluded files",
-              initial: excludes.join("\n"),
-              confirmLabel: "Save",
-              hint:
-                  "One glob per line. ** spans directories, * and ? do not; "
-                  "a pattern without a / matches a file name.",
-              maxLines: 5,
-              allowBlank: true,
-            );
-            if (text == null || !context.mounted) return;
-            await setExcludes([
-              for (final line in text.split("\n"))
-                if (line.trim().isNotEmpty) line.trim(),
-            ]);
-          },
-          onRemove: () => setExcludes(const []),
+          values: const [AdvancedSetting(SettingKeys.instructionExcludes)],
+          at: _app,
+          ownReset: true,
+          child: EditableRow(
+            title: "Excluded files",
+            subtitle: excludes.isEmpty ? "None" : excludes.join("\n"),
+            removeLabel: "Clear exclusions",
+            onTap: () async {
+              final text = await promptForText(
+                context,
+                title: "Excluded files",
+                initial: excludes.join("\n"),
+                confirmLabel: "Save",
+                hint:
+                    "One glob per line. ** spans directories, * and ? do not; "
+                    "a pattern without a / matches a file name.",
+                maxLines: 5,
+                allowBlank: true,
+              );
+              if (text == null || !context.mounted) return;
+              await setExcludes([
+                for (final line in text.split("\n"))
+                  if (line.trim().isNotEmpty) line.trim(),
+              ]);
+            },
+            onRemove: () => setExcludes(const []),
+          ),
+        ),
+        const AdvancedHeader(
+          values: _instructionValues,
+          at: _app,
+          child: Divider(),
         ),
       ],
     );
@@ -104,13 +127,18 @@ class _AutoMemorySection extends ConsumerWidget {
     final on = scope.resolve(SettingKeys.autoMemory)!;
     // Off with the master switch, and shown off.
     Widget gate(DefaultedSetting<bool> key, String title, String subtitle) =>
-        SwitchListTile(
-          title: Text(title),
-          subtitle: Text(subtitle),
-          value: on && scope.resolve(key)!,
-          onChanged: on
-              ? (value) => guarded(context, () => scope.write(key, value))
-              : null,
+        AdvancedRow(
+          title: title,
+          values: [AdvancedSetting(key)],
+          at: _app,
+          child: SwitchListTile(
+            title: Text(title),
+            subtitle: Text(subtitle),
+            value: on && scope.resolve(key)!,
+            onChanged: on
+                ? (value) => guarded(context, () => scope.write(key, value))
+                : null,
+          ),
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

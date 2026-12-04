@@ -1201,7 +1201,11 @@ agent's browser, on screen" in `lib/ui/chat/AGENTS.md`.
 
 Offered only when Settings > Image Generation names an image model (its "Off"
 entry is the switch) and that model's provider answers `imageGenerator`;
-Anthropic makes no images, so it is not offered there.
+Anthropic makes no images, so it is not offered there. A new provider fills
+the role where its preset suggests an image model, as it fills the others:
+each preset suggests the cheapest of its own that draws (OpenAI's
+`gpt-image-2.6-flare`, Gemini 3.1 Flash Lite Image at Google and OpenRouter),
+since a picture asked for without the role being chosen is still a paid one.
 `OpenAiClient.generateImage` asks `gpt-image*`/`dall-e*` through the Images API,
 any model on Gemini's host through Gemini's native
 `models/<model>:generateContent`, and anything else (OpenRouter) through

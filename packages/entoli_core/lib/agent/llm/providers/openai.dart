@@ -31,6 +31,7 @@ class OpenAiProvider extends OpenAiCompatibleProvider {
   @override
   bool get takesPdfs => true;
 
+  /// The fast tier: every earlier GPT Image model has shut down.
   @override
-  String get imageModel => "gpt-image-1";
+  String get imageModel => "gpt-image-2.6-flare";
 }

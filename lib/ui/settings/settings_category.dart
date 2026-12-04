@@ -1,8 +1,13 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/setting.dart";
+
 import "../../app/byte_repair.dart" show byteRepairRunProvider;
+import "../../app/settings/scope.dart" show ProjectAddress;
 import "../../providers.dart";
+import "scoped.dart" show scopeOf;
 
 /// The page's categories, in the order they are offered and the groups they
 /// are offered in. Profile, drawn as a card, leads: the user before the app.
@@ -46,11 +51,15 @@ enum SettingsCategory {
   /// ends and another begins.
   final bool dividerAbove;
 
+  /// Whether the category is listed and opened: this platform can do
+  /// something it sets, and it is not an advanced category kept hidden.
+  bool offered(WidgetRef ref) => _supported(ref) && _shownAsAdvanced(ref);
+
   /// Whether this platform can do anything the category sets. One it cannot
   /// is neither listed nor opened, so its page never has to say so.
   /// On-device holds the model server's downloads and the voice models', so
   /// a build with neither has no page to offer.
-  bool offered(WidgetRef ref) => switch (this) {
+  bool _supported(WidgetRef ref) => switch (this) {
     agentBrowser => ref.watch(agentBrowserProvider).available,
     triggers => ref.watch(reminderAlarmsProvider).available,
     onDevice =>
@@ -58,6 +67,22 @@ enum SettingsCategory {
           ref.watch(voiceProvider).hasModelCatalog,
     _ => true,
   };
+
+  /// What keeps an advanced category listed with Advanced Settings hidden:
+  /// the default project holding one of these. Terminal is one, the
+  /// automatic setup having picked its driver; null for the rest.
+  List<Setting>? get _advancedHolding => switch (this) {
+    terminal => const [SettingKeys.sandbox, SettingKeys.permissions],
+    _ => null,
+  };
+
+  bool _shownAsAdvanced(WidgetRef ref) {
+    final holding = _advancedHolding;
+    if (holding == null) return true;
+    if (ref.watch(showAdvancedProvider)) return true;
+    final defaultProject = scopeOf(ref, const ProjectAddress(null));
+    return holding.any((setting) => defaultProject.own(setting) != null);
+  }
 
   /// Whether the category may not be left now: Byte Repair while its setup
   /// or an import runs.

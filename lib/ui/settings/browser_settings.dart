@@ -10,10 +10,12 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/browser_settings.dart";
 import "../../app/downloads/browser_downloads.dart";
+import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
+import "advanced_row.dart";
 import "scoped.dart";
 
 const _app = AppAddress();
@@ -61,16 +63,25 @@ class BrowserSettings extends ConsumerWidget {
           )
         else ...[
           const _BrowserPicker(),
-          SwitchListTile(
-            title: const Text("Show the browser window"),
-            subtitle: const Text(
-              "Off, it runs hidden. The agent can still "
-              "open a window when it needs you to finish a check.",
-            ),
-            value: scope.resolve(SettingKeys.agentBrowserVisible)!,
-            onChanged: (visible) => guarded(
-              context,
-              () => ref.read(browserPickProvider.notifier).setVisible(visible),
+          AdvancedRow(
+            title: "Show the browser window",
+            values: const [AdvancedSetting(SettingKeys.agentBrowserVisible)],
+            at: _app,
+            // Restarts the browser, which a plain write would not.
+            reset: () =>
+                ref.read(browserPickProvider.notifier).setVisible(false),
+            child: SwitchListTile(
+              title: const Text("Show the browser window"),
+              subtitle: const Text(
+                "Off, it runs hidden. The agent can still "
+                "open a window when it needs you to finish a check.",
+              ),
+              value: scope.resolve(SettingKeys.agentBrowserVisible)!,
+              onChanged: (visible) => guarded(
+                context,
+                () =>
+                    ref.read(browserPickProvider.notifier).setVisible(visible),
+              ),
             ),
           ),
         ],

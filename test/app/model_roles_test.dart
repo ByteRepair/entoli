@@ -1,4 +1,6 @@
 import "package:agent_chat/app/settings/model_roles.dart";
+import "package:agent_chat/data/builtin/llm/providers/presets.dart"
+    show OpenAiProvider;
 import "package:agent_chat/data/local/apple_fm.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -37,6 +39,56 @@ void main() {
       expect(settings().classifierProviderId, appleProviderId);
     },
   );
+
+  test("a new provider fills only the roles it suggests a model for", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    AppSettings settings() => app.container.read(appSettingsProvider);
+    const chatOnly = LlmProviderConfig(
+      id: "chat-only",
+      name: "Chat only",
+      api: LlmApi.openai,
+      baseUrl: "https://c.example/v1",
+      defaultModelId: "big",
+    );
+
+    await notifier.upsertProvider(chatOnly);
+    expect(settings().defaultProviderId, chatOnly.id);
+    expect(settings().titleProviderId, isNull);
+    expect(settings().classifierProviderId, isNull);
+    expect(settings().imageProviderId, isNull);
+
+    const openAi = OpenAiProvider.preset;
+    await notifier.upsertProvider(openAi.copyWith(id: "openai"));
+    expect(settings().defaultProviderId, chatOnly.id);
+    expect(settings().classifierProviderId, "openai");
+    expect(settings().titleProviderId, "openai");
+    expect(settings().imageProviderId, "openai");
+    expect(settings().imageModelId, isNull);
+  });
+
+  test("a role's default is the first suggesting provider's pick", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    const classifier = (
+      provider: SettingKeys.classifierProviderId,
+      model: SettingKeys.classifierModelId,
+    );
+    expect(notifier.roleDefault(classifier), (providerId: null, modelId: null));
+
+    await notifier.upsertProvider(testProvider);
+    await notifier.upsertProvider(other);
+    await notifier.putAll({
+      SettingKeys.classifierProviderId: other.id,
+      SettingKeys.classifierModelId: "small",
+    });
+    expect(notifier.roleDefault(classifier), (
+      providerId: testProviderId,
+      modelId: null,
+    ));
+  });
 
   test("a removed provider's roles are filled by the next one added", () async {
     final app = TestApp.create(config: memoryConfig());

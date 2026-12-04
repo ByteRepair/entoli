@@ -23,6 +23,10 @@ class ModelSlot {
   /// Whether the device's own small model answers it before any provider.
   final bool shortAsk;
 
+  /// Whether [provider] suggests a model for this role.
+  bool suggestedBy(LlmProviderConfig provider) =>
+      suggested?.call(provider) != null;
+
   ModelChoice of(AppSettings s) =>
       (providerId: s.doc.read(keys.provider), modelId: s.doc.read(keys.model));
 
@@ -35,6 +39,19 @@ class ModelRoleKeeper {
   const ModelRoleKeeper(this.slots);
 
   final List<ModelSlot> slots;
+
+  /// The slot holding [keys].
+  ModelSlot slotOf(ModelRoleKeys keys) =>
+      slots.firstWhere((s) => s.keys == keys);
+
+  /// What [slot] holds when the app picked it: the device's own model for a
+  /// short ask, else the suggestion of the first provider that has one, as
+  /// the picker's reset lands; nothing where none does.
+  ModelChoice defaultOf(
+    AppSettings s,
+    ModelSlot slot, {
+    ModelChoice? shortAsks,
+  }) => _replacement(s, slot, null, const {}, shortAsks);
 
   /// Moves what in [s] names a provider in [gone], or a model [listed] (the
   /// whole of what a provider offers, for the providers that say) leaves
@@ -64,7 +81,7 @@ class ModelRoleKeeper {
   ModelChoice _replacement(
     AppSettings s,
     ModelSlot slot,
-    String own,
+    String? own,
     Set<String> gone,
     ModelChoice? shortAsks,
   ) {
@@ -74,7 +91,7 @@ class ModelRoleKeeper {
       ...s.llmProviders.where((p) => p.id != own),
     ];
     for (final p in candidates) {
-      if (!gone.contains(p.id) && slot.suggested?.call(p) != null) {
+      if (!gone.contains(p.id) && slot.suggestedBy(p)) {
         // A null model id follows the preset's suggestion as it changes.
         return (providerId: p.id, modelId: null);
       }

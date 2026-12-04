@@ -11,12 +11,15 @@ import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/local_model_store.dart";
 import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/downloads/model_downloads.dart";
+import "../../app/settings/advanced.dart";
 import "../../app/settings/on_device.dart";
+import "../../app/settings/scope.dart" show AppAddress;
 import "../../data/local/local_engine.dart" show LocalControl;
 import "../../data/local/local_instance.dart" show LocalUsage;
 import "../../providers.dart";
@@ -25,6 +28,7 @@ import "../widgets/catalog.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/segmented_meter.dart";
+import "advanced_row.dart";
 
 /// The On-device category: what is loaded first, since it is what is most
 /// often come here for, then the row to how text models run, then every
@@ -43,15 +47,33 @@ class OnDeviceSection extends ConsumerWidget {
       children: [
         if (engine.available) ...[
           const _RunningModels(),
-          ListTile(
-            title: const Text("LLM settings"),
-            subtitle: const Text("Hardware, context and caching"),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const LocalLlmSettingsPage()),
+          AdvancedRow(
+            title: "LLM settings",
+            values: const [
+              AdvancedSetting(SettingKeys.maxLocalModels),
+              AdvancedSetting(SettingKeys.localModelDevice),
+              AdvancedSetting(SettingKeys.localModelContext),
+              AdvancedSetting(SettingKeys.localModelPrefill),
+              AdvancedSetting(SettingKeys.localModelThreads),
+              AdvancedSetting(SettingKeys.localModelKvCachePrompts),
+            ],
+            at: const AppAddress(),
+            child: Column(
+              children: [
+                ListTile(
+                  title: const Text("LLM settings"),
+                  subtitle: const Text("Hardware, context and caching"),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const LocalLlmSettingsPage(),
+                    ),
+                  ),
+                ),
+                const Divider(),
+              ],
             ),
           ),
-          const Divider(),
           const _TextModels(),
         ] else if (engine.missingFromBuild)
           const SectionHeader(
@@ -349,12 +371,17 @@ class _TextModels extends ConsumerWidget {
                 textModelDeleteMessage(m, loaded, again: false),
           ),
         if (engine.fromLink != null)
-          AddButtonRow(
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.add_link),
-              label: const Text("Add model"),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const AddLocalModelPage()),
+          AdvancedRow(
+            title: "Add model",
+            values: const [AdvancedAction()],
+            at: const AppAddress(),
+            child: AddButtonRow(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.add_link),
+                label: const Text("Add model"),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AddLocalModelPage()),
+                ),
               ),
             ),
           ),
