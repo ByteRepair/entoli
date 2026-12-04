@@ -145,7 +145,6 @@ abstract final class SettingKeys {
   static const titleProviderId = Setting<String>(
     "titleProviderId",
     StringCodec(),
-    advancedAt: _advancedInApp,
   );
 
   /// What classifies a command as safe enough to run without asking, when
@@ -160,7 +159,6 @@ abstract final class SettingKeys {
   static const classifierProviderId = Setting<String>(
     "classifierProviderId",
     StringCodec(),
-    advancedAt: _advancedInApp,
   );
 
   /// What answers `image_generation`, and whether the agent is offered it at
@@ -260,7 +258,6 @@ abstract final class SettingKeys {
   static const memoryProviderId = Setting<String>(
     "memoryProviderId",
     StringCodec(),
-    advancedAt: _advancedInApp,
   );
 
   /// Whether relevant memories are recalled into each turn. A sub-gate of

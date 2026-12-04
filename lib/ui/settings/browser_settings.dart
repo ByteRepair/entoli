@@ -68,8 +68,9 @@ class BrowserSettings extends ConsumerWidget {
             values: const [AdvancedSetting(SettingKeys.agentBrowserVisible)],
             at: _app,
             // Restarts the browser, which a plain write would not.
-            reset: () =>
-                ref.read(browserPickProvider.notifier).setVisible(false),
+            reset: () => ref
+                .read(browserPickProvider.notifier)
+                .setVisible(SettingKeys.agentBrowserVisible.fallback),
             child: SwitchListTile(
               title: const Text("Show the browser window"),
               subtitle: const Text(

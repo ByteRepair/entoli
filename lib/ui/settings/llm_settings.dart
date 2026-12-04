@@ -11,7 +11,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/model_role.dart";
 import "../../app/settings/advanced.dart";
-import "../../app/settings/model_roles.dart" show ModelRoleKeys;
+import "../../app/settings/model_roles.dart" show classifierRole;
 import "../../app/settings/scope.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../widgets/resettable_field.dart";
@@ -118,11 +118,6 @@ class ImageSettings extends ConsumerWidget {
   }
 }
 
-const ModelRoleKeys _classifierRole = (
-  provider: SettingKeys.classifierProviderId,
-  model: SettingKeys.classifierModelId,
-);
-
 /// The built-in agent's command gate. The classifier travels with the mode
 /// because auto mode is unusable without one.
 class _AgentSection extends ConsumerWidget {
@@ -135,7 +130,7 @@ class _AgentSection extends ConsumerWidget {
       AdvancedHeader(
         values: [
           const AdvancedSetting(SettingKeys.approveMode),
-          advancedModelOf(ref, _classifierRole),
+          advancedModelOf(ref, classifierRole),
         ],
         at: _app,
         child: const Column(
@@ -154,7 +149,7 @@ class _AgentSection extends ConsumerWidget {
       ),
       const ApproveModeChoice(at: _app),
       const ScopedModel(
-        keys: _classifierRole,
+        keys: classifierRole,
         at: _app,
         title: "Classifier LLM",
         nullLabel: "Off",

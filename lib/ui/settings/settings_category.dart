@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/setting.dart";
 
 import "../../app/byte_repair.dart" show byteRepairRunProvider;
 import "../../app/settings/scope.dart" show ProjectAddress;
@@ -68,20 +67,14 @@ enum SettingsCategory {
     _ => true,
   };
 
-  /// What keeps an advanced category listed with Advanced Settings hidden:
-  /// the default project holding one of these. Terminal is one, the
-  /// automatic setup having picked its driver; null for the rest.
-  List<Setting>? get _advancedHolding => switch (this) {
-    terminal => const [SettingKeys.sandbox, SettingKeys.permissions],
-    _ => null,
-  };
-
+  /// Terminal is the one advanced category, the automatic setup having
+  /// picked its driver: listed while Advanced Settings is shown, or while
+  /// the default project holds a sandbox or a rule of its own.
   bool _shownAsAdvanced(WidgetRef ref) {
-    final holding = _advancedHolding;
-    if (holding == null) return true;
-    if (ref.watch(showAdvancedProvider)) return true;
+    if (this != terminal || ref.watch(showAdvancedProvider)) return true;
     final defaultProject = scopeOf(ref, const ProjectAddress(null));
-    return holding.any((setting) => defaultProject.own(setting) != null);
+    return defaultProject.own(SettingKeys.sandbox) != null ||
+        defaultProject.own(SettingKeys.permissions) != null;
   }
 
   /// Whether the category may not be left now: Byte Repair while its setup

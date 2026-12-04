@@ -1,6 +1,5 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/setting.dart";
@@ -14,6 +13,9 @@ import "../widgets/model_picker.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/thinking_slider.dart";
 import "advanced_row.dart";
+import "scope_of.dart";
+
+export "scope_of.dart";
 
 /// One setting at one level, drawn as the control its value wants: a
 /// switch, a choice, a count, a model. Each reads its level through
@@ -21,27 +23,24 @@ import "advanced_row.dart";
 /// through it. Where unset is offered is the scope's to say
 /// (`SettingsScope.offersUnset`).
 
-/// The settings at [at], rebuilt as its documents change.
-SettingsScope scopeOf(WidgetRef ref, ScopeAddress at) =>
-    scopeAt(WidgetReader(ref), at);
-
-/// [control] as an [AdvancedRow] where [setting] is advanced anywhere, so
-/// the declaration alone decides where a row hides.
+/// [control] as an [AdvancedRow] where [value] is advanced at [scope]'s
+/// level, so the declaration alone decides where a row hides.
 Widget _hiddenIfAdvanced(
-  Setting setting, {
+  AdvancedValue value, {
+  required SettingsScope scope,
   required ScopeAddress at,
   required String title,
   required bool ownReset,
   required Widget control,
-}) => setting.advancedAt.isEmpty
-    ? control
-    : AdvancedRow(
+}) => value.isAdvancedAt(scope.level)
+    ? AdvancedRow(
         title: title,
-        values: [AdvancedSetting(setting)],
+        values: [value],
         at: at,
         ownReset: ownReset,
         child: control,
-      );
+      )
+    : control;
 
 /// A switch over [setting] at [at], three-way where the level inherits.
 class ScopedSwitch extends ConsumerWidget {
@@ -67,7 +66,8 @@ class ScopedSwitch extends ConsumerWidget {
     final subtitle = this.subtitle;
     final inherits = scope.offersUnset(setting);
     return _hiddenIfAdvanced(
-      setting,
+      AdvancedSetting(setting),
+      scope: scope,
       at: at,
       title: title,
       ownReset: inherits,
@@ -123,7 +123,8 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     return _hiddenIfAdvanced(
-      setting,
+      AdvancedSetting(setting),
+      scope: scope,
       at: at,
       title: title,
       ownReset: !segmented && scope.offersUnset(setting),
@@ -238,7 +239,8 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
     );
     final inherits = scope.offersUnset(setting);
     return _hiddenIfAdvanced(
-      setting,
+      AdvancedSetting(setting),
+      scope: scope,
       at: at,
       title: title,
       ownReset: inherits,
@@ -279,7 +281,8 @@ class ScopedCount extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     return _hiddenIfAdvanced(
-      setting,
+      AdvancedSetting(setting),
+      scope: scope,
       at: at,
       title: title,
       ownReset: true,
@@ -324,14 +327,13 @@ class ScopedModel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    final control = _control(context, ref, scope);
-    if (keys.model.advancedAt.isEmpty) return control;
-    return AdvancedRow(
-      title: title,
-      values: [advancedModelOf(ref, keys)],
+    return _hiddenIfAdvanced(
+      advancedModelOf(ref, keys),
+      scope: scope,
       at: at,
+      title: title,
       ownReset: true,
-      child: control,
+      control: _control(context, ref, scope),
     );
   }
 
@@ -374,15 +376,9 @@ class ScopedEnvironment extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    return _hiddenIfAdvanced(
-      setting,
-      at: at,
-      title: "Environment",
-      ownReset: false,
-      control: EnvironmentRows(
-        env: scope.own(setting) ?? const {},
-        onSaved: (entries) => scope.write(setting, entries),
-      ),
+    return EnvironmentRows(
+      env: scope.own(setting) ?? const {},
+      onSaved: (entries) => scope.write(setting, entries),
     );
   }
 }

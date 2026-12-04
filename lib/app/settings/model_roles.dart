@@ -1,10 +1,41 @@
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 
 /// A setting that names a model: the provider it is on, and its id there.
 typedef ModelRoleKeys = ({Setting<String> provider, Setting<String> model});
+
+/// What answers a new chat.
+const ModelRoleKeys defaultRole = (
+  provider: SettingKeys.defaultProviderId,
+  model: SettingKeys.defaultModelId,
+);
+
+/// What names a chat.
+const ModelRoleKeys titleRole = (
+  provider: SettingKeys.titleProviderId,
+  model: SettingKeys.titleModelId,
+);
+
+/// What classifies a command in auto mode.
+const ModelRoleKeys classifierRole = (
+  provider: SettingKeys.classifierProviderId,
+  model: SettingKeys.classifierModelId,
+);
+
+/// What writes memories in the background.
+const ModelRoleKeys memoryRole = (
+  provider: SettingKeys.memoryProviderId,
+  model: SettingKeys.memoryModelId,
+);
+
+/// What makes the agent's images.
+const ModelRoleKeys imageRole = (
+  provider: SettingKeys.imageProviderId,
+  model: SettingKeys.imageModelId,
+);
 
 void assignRole(AppSettings s, ModelRoleKeys keys, ModelChoice choice) => s.doc
   ..set(keys.provider, choice.providerId)

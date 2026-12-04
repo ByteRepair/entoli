@@ -35,15 +35,17 @@ final class AdvancedSetting extends AdvancedValue {
   Map<Setting, Object?> defaultAt(SettingsScope scope) => {setting: null};
 }
 
-/// A model role, whose two keys are written together. Its default is what
-/// the app picks itself, [suggested], which a new provider fills in: so a
-/// role is changed where the user picked a model, or picked Off while a
-/// provider suggests one.
+/// A model role, whose two keys are written together and whose model key
+/// carries the flag. Its default is what the app picks itself, which a new
+/// provider fills in: so a role is changed where the user picked a model, or
+/// picked Off while a provider suggests one.
 final class AdvancedModel extends AdvancedValue {
-  const AdvancedModel(this.keys, this.suggested);
+  const AdvancedModel(this.keys, this._suggested);
 
   final ModelRoleKeys keys;
-  final ModelChoice suggested;
+
+  /// What the app would pick now, asked only where the row is advanced.
+  final ModelChoice Function() _suggested;
 
   @override
   bool isAdvancedAt(SettingScope level) =>
@@ -52,13 +54,13 @@ final class AdvancedModel extends AdvancedValue {
   @override
   bool isDefaultAt(SettingsScope scope) =>
       (providerId: scope.own(keys.provider), modelId: scope.own(keys.model)) ==
-      suggested;
+      _suggested();
 
   @override
-  Map<Setting, Object?> defaultAt(SettingsScope scope) => {
-    keys.provider: suggested.providerId,
-    keys.model: suggested.modelId,
-  };
+  Map<Setting, Object?> defaultAt(SettingsScope scope) {
+    final suggested = _suggested();
+    return {keys.provider: suggested.providerId, keys.model: suggested.modelId};
+  }
 }
 
 /// A control that opens something rather than holding a value, such as a
@@ -116,6 +118,6 @@ final class AdvancedSight {
   /// A changed advanced row carries a reset to its default.
   bool get offersReset => advanced && changed;
 
-  /// Back at its default, the row is hidden again.
-  bool get hidesAtDefault => advanced && !showAll;
+  /// Drawn only because it is changed: back at its default, it goes.
+  bool get drawnOnlyForChange => advanced && !showAll && changed;
 }

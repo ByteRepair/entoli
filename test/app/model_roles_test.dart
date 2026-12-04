@@ -72,10 +72,7 @@ void main() {
     final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);
     final notifier = app.container.read(appSettingsProvider.notifier);
-    const classifier = (
-      provider: SettingKeys.classifierProviderId,
-      model: SettingKeys.classifierModelId,
-    );
+    const classifier = classifierRole;
     expect(notifier.roleDefault(classifier), (providerId: null, modelId: null));
 
     await notifier.upsertProvider(testProvider);

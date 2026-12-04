@@ -978,15 +978,18 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// [modelId], or the provider's suggestion where it has one.
   void _answerWith(AppSettings s, String providerId, [String? modelId]) {
     final choice = (providerId: providerId, modelId: modelId);
-    assignRole(s, _defaultRole, choice);
+    assignRole(s, defaultRole, choice);
+    final shortAsks = _modelRoles.slots.where((slot) => slot.shortAsk);
+    if (_shortAsks case final own?) {
+      for (final slot in shortAsks) {
+        slot.assign(s, own);
+      }
+      return;
+    }
     final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-    for (final role in _shortAskRoles) {
-      final suggests =
-          provider != null && _modelRoles.slotOf(role).suggestedBy(provider);
-      if (_shortAsks case final own?) {
-        assignRole(s, role, own);
-      } else if (modelId != null || suggests) {
-        assignRole(s, role, choice);
+    for (final slot in shortAsks) {
+      if (modelId != null || (provider != null && slot.suggestedBy(provider))) {
+        slot.assign(s, choice);
       }
     }
   }
@@ -1092,41 +1095,22 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   }
 }
 
-const ModelRoleKeys _defaultRole = (
-  provider: SettingKeys.defaultProviderId,
-  model: SettingKeys.defaultModelId,
-);
-
 /// The roles a device's own small model answers where it has one.
-const List<ModelRoleKeys> _shortAskRoles = [
-  (provider: SettingKeys.titleProviderId, model: SettingKeys.titleModelId),
-  (
-    provider: SettingKeys.classifierProviderId,
-    model: SettingKeys.classifierModelId,
-  ),
-];
-
-const ModelRoleKeys _memoryRole = (
-  provider: SettingKeys.memoryProviderId,
-  model: SettingKeys.memoryModelId,
-);
+const List<ModelRoleKeys> _shortAskRoles = [titleRole, classifierRole];
 
 /// Every setting that names a model, with what a provider suggests for it. A
 /// new provider fills each one still unset that it suggests a model for, so
 /// a role is off only where no provider suggests one.
 final _modelRoles = ModelRoleKeeper([
-  const ModelSlot(_defaultRole, suggested: LlmProviderConfig.chatDefaultOf),
+  const ModelSlot(defaultRole, suggested: LlmProviderConfig.chatDefaultOf),
   for (final role in _shortAskRoles)
     ModelSlot(
       role,
       suggested: LlmProviderConfig.lightDefaultOf,
       shortAsk: true,
     ),
-  const ModelSlot(_memoryRole, suggested: LlmProviderConfig.lightDefaultOf),
-  ModelSlot((
-    provider: SettingKeys.imageProviderId,
-    model: SettingKeys.imageModelId,
-  ), suggested: (config) => providerOf(config).imageModel),
+  const ModelSlot(memoryRole, suggested: LlmProviderConfig.lightDefaultOf),
+  ModelSlot(imageRole, suggested: (config) => providerOf(config).imageModel),
   const ModelSlot((
     provider: SettingKeys.voiceRecognitionProviderId,
     model: SettingKeys.voiceRecognitionModelId,

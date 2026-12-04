@@ -1,6 +1,5 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/notice.dart";
 
@@ -9,14 +8,21 @@ import "../../app/settings/model_roles.dart" show ModelRoleKeys;
 import "../../app/settings/scope.dart";
 import "../../providers.dart" show appSettingsProvider, showAdvancedProvider;
 import "../widgets/resettable_field.dart";
+import "scope_of.dart";
 
 /// The model role at [keys] as an advanced value, its default what the app
 /// would pick now.
-AdvancedModel advancedModelOf(WidgetRef ref, ModelRoleKeys keys) =>
-    AdvancedModel(
-      keys,
-      ref.watch(appSettingsProvider.notifier).roleDefault(keys),
-    );
+AdvancedModel advancedModelOf(WidgetRef ref, ModelRoleKeys keys) {
+  final settings = ref.read(appSettingsProvider.notifier);
+  return AdvancedModel(keys, () => settings.roleDefault(keys));
+}
+
+/// How [values] at [scope] are drawn, as Advanced Settings stands.
+AdvancedSight _sightOf(
+  WidgetRef ref,
+  List<AdvancedValue> values,
+  SettingsScope scope,
+) => AdvancedSight.of(values, scope, showAll: ref.watch(showAdvancedProvider));
 
 /// A row of advanced settings: drawn while Advanced Settings is shown, or
 /// while its level holds something other than the default, with a reset
@@ -59,14 +65,10 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   @override
   Widget build(BuildContext context) {
     if (_Inside.isAbove(context)) return widget.child;
-    final scope = scopeAt(WidgetReader(ref), widget.at);
-    final sight = AdvancedSight.of(
-      widget.values,
-      scope,
-      showAll: ref.watch(showAdvancedProvider),
-    );
+    final scope = scopeOf(ref, widget.at);
+    final sight = _sightOf(ref, widget.values, scope);
     if (_drawnForChange && !sight.drawn) _sayHidden();
-    _drawnForChange = sight.hidesAtDefault && sight.changed;
+    _drawnForChange = sight.drawnOnlyForChange;
 
     if (!sight.drawn) return const SizedBox.shrink();
     final child = _Inside(child: widget.child);
@@ -109,11 +111,7 @@ class AdvancedHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sight = AdvancedSight.of(
-      values,
-      scopeAt(WidgetReader(ref), at),
-      showAll: ref.watch(showAdvancedProvider),
-    );
+    final sight = _sightOf(ref, values, scopeOf(ref, at));
     return sight.drawn ? child : const SizedBox.shrink();
   }
 }
