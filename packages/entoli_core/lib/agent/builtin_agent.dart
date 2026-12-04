@@ -375,13 +375,11 @@ class BuiltinAgent implements Turn {
   @override
   final String? memoryChat;
 
-  /// AGENTS.md paths already in front of the model, seeded from
-  /// [instructions]. A nested file found on a read is added, so the same one
-  /// is never injected twice into a turn.
+  /// Seeded from [instructions]; a nested file found on a read is added.
   @override
-  Set<String> get loadedInstructions =>
-      _loadedInstructionPaths ??= {for (final file in instructions) file.path};
-  Set<String>? _loadedInstructionPaths;
+  late final LoadedInstructions loadedInstructions = LoadedInstructions(
+    instructions,
+  );
 
   /// The chat's own directory, and where the shell starts.
   @override
@@ -402,7 +400,7 @@ class BuiltinAgent implements Turn {
   final Map<String, String> environment;
 
   /// See [TurnSettings.projectFolder].
-  final String? projectFolder;
+  final ProjectFolder? projectFolder;
 
   final String model;
   @override
@@ -1250,15 +1248,7 @@ class BuiltinAgent implements Turn {
   /// says where the work is, not only what may be written.
   Future<void> _setSystemPrompt(List<String> mentions) async {
     final policy = await _grantedPolicy();
-    // Named only while granted: a folder the turn dropped is not one to work in.
-    final folder = switch (projectFolder) {
-      final path? when policy.writableDirs.contains(path) => ProjectFolder(
-        fs,
-        path,
-      ),
-      _ => null,
-    };
-    final folderDirs = folder?.writableDirs ?? const <String>[];
+    final folderDirs = projectFolder?.writableDirs ?? const <String>[];
     final workFolders = gate.confines(policy)
         ? [
             for (final dir in policy.writableDirs)
@@ -1293,9 +1283,7 @@ class BuiltinAgent implements Turn {
       guestRoot: shell.guestRoot,
       homePath: shell.homeFor(projectWorkspace),
       workFolders: workFolders,
-      projectFolder: folder == null
-          ? null
-          : (path: folder.path, git: folder.isGitRepository),
+      projectFolder: projectFolder,
     );
     final head = [
       agentSystemMessage(

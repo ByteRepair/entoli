@@ -11,6 +11,7 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:path/path.dart" as p;
 
 import "file_tools.dart" show isWorkspaceVariablePath;
+import "git_link.dart";
 import "shell_command_analysis.dart" show plainCommand;
 
 /// The command tool's name: the log records it, the chat draws it, and the
@@ -270,33 +271,13 @@ bool isRepositoryRoot(FileSystem fs, String dir) =>
 
 /// The git directory of the repository whose top level is [root]: its own
 /// `.git` for a checkout, the repository's for a worktree, which its commits
-/// land in. Read from the files git leaves — a worktree's `.git` file names
-/// its gitdir, and that gitdir's `commondir` names the repository's. Null
-/// where there is none or it cannot be read.
+/// land in. Null where there is none or it cannot be read.
 String? repositoryGitDir(FileSystem fs, String root) {
   final dotGit = p.join(root, ".git");
-  switch (fs.typeSync(dotGit, followLinks: false)) {
-    case FileSystemEntityType.directory:
-      return dotGit;
-    case FileSystemEntityType.file:
-      try {
-        final line = fs
-            .file(dotGit)
-            .readAsLinesSync()
-            .firstWhere((l) => l.startsWith("gitdir:"));
-        final gitdir = p.normalize(
-          p.join(root, line.substring("gitdir:".length).trim()),
-        );
-        final common = fs.file(p.join(gitdir, "commondir"));
-        return common.existsSync()
-            ? p.normalize(p.join(gitdir, common.readAsStringSync().trim()))
-            : gitdir;
-      } on Object {
-        return null;
-      }
-    default:
-      return null;
-  }
+  return fs.typeSync(dotGit, followLinks: false) ==
+          FileSystemEntityType.directory
+      ? dotGit
+      : GitLink.read(fs, dotGit)?.commonDir;
 }
 
 String _trimSlash(String path) => path.length > 1 && path.endsWith("/")

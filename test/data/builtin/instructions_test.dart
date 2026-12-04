@@ -5,6 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/memory/instructions.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/project_folder.dart";
 
 void main() {
   late Directory tmp;
@@ -62,17 +63,10 @@ void main() {
     final files = await loadInstructions(
       const LocalFileSystem(),
       projectWorkspace: projectWorkspace,
-      projectFolder: folder,
+      projectFolder: PlainFolder(folder),
     );
     expect([for (final f in files) f.content], ["project rules", "repo rules"]);
     expect(files.last.kind, InstructionKind.directory);
-
-    final missing = await loadInstructions(
-      const LocalFileSystem(),
-      projectWorkspace: projectWorkspace,
-      projectFolder: p.join(tmp.path, "gone"),
-    );
-    expect(missing, hasLength(1));
   });
 
   test("the global file loads first, before the project's", () async {
@@ -393,7 +387,7 @@ void main() {
         final found = await findNestedInstructions(
           const LocalFileSystem(),
           p.join(chatWorkspace, "sub", "notes.txt"),
-          alreadyLoaded: {},
+          alreadyLoaded: LoadedInstructions(),
           excludes: ["**/sub/AGENTS.md"],
         );
         expect(found, isEmpty);
@@ -407,7 +401,7 @@ void main() {
       final found = await findNestedInstructions(
         const LocalFileSystem(),
         p.join(chatWorkspace, "sub", "notes.txt"),
-        alreadyLoaded: {},
+        alreadyLoaded: LoadedInstructions(),
       );
       expect(found.single.path, p.join(chatWorkspace, "sub", "AGENTS.md"));
     });
@@ -418,7 +412,13 @@ void main() {
       final found = await findNestedInstructions(
         const LocalFileSystem(),
         p.join(chatWorkspace, "sub", "notes.txt"),
-        alreadyLoaded: {p.join(projectWorkspace, "AGENTS.md")},
+        alreadyLoaded: LoadedInstructions([
+          InstructionFile(
+            path: p.join(projectWorkspace, "AGENTS.md"),
+            kind: InstructionKind.project,
+            content: "project rules",
+          ),
+        ]),
       );
       expect(found.single.path, p.join(chatWorkspace, "sub", "AGENTS.md"));
     });
@@ -428,9 +428,38 @@ void main() {
       final found = await findNestedInstructions(
         const LocalFileSystem(),
         p.join(chatWorkspace, "sub", "notes.txt"),
-        alreadyLoaded: {p.join(chatWorkspace, "sub", "AGENTS.md")},
+        alreadyLoaded: LoadedInstructions([
+          InstructionFile(
+            path: p.join(chatWorkspace, "sub", "AGENTS.md"),
+            kind: InstructionKind.directory,
+            content: "other rules",
+          ),
+        ]),
       );
       expect(found, isEmpty);
+    });
+
+    test("skips the same text under another path, as a worktree's copy of "
+        "its checkout's", () async {
+      final checkout = InstructionFile(
+        path: p.join(tmp.path, "repo", "AGENTS.md"),
+        kind: InstructionKind.directory,
+        content: "repo rules",
+      );
+      final worktree = p.join(chatWorkspace, "worktree");
+      Directory(worktree).createSync();
+      File(p.join(worktree, ".git")).writeAsStringSync("gitdir: elsewhere\n");
+      final copy = File(p.join(worktree, "AGENTS.md"))
+        ..writeAsStringSync("repo rules");
+      Future<List<InstructionFile>> found() => findNestedInstructions(
+        const LocalFileSystem(),
+        p.join(worktree, "notes.txt"),
+        alreadyLoaded: LoadedInstructions([checkout]),
+      );
+
+      expect(await found(), isEmpty);
+      copy.writeAsStringSync("this branch's rules");
+      expect((await found()).single.path, copy.path);
     });
 
     test("stops at the repository the file is in", () async {
@@ -443,7 +472,7 @@ void main() {
       final found = await findNestedInstructions(
         const LocalFileSystem(),
         p.join(repo, "src", "notes.txt"),
-        alreadyLoaded: {},
+        alreadyLoaded: LoadedInstructions(),
       );
       expect(found.map((f) => f.path), [
         p.join(repo, "src", "AGENTS.md"),
@@ -460,7 +489,7 @@ void main() {
       final found = await findNestedInstructions(
         const LocalFileSystem(),
         p.join(repo, "notes.txt"),
-        alreadyLoaded: {},
+        alreadyLoaded: LoadedInstructions(),
       );
       expect(found.single.path, p.join(repo, "AGENTS.md"));
     });
@@ -471,7 +500,7 @@ void main() {
       final found = await findNestedInstructions(
         const LocalFileSystem(),
         p.join(chatWorkspace, "sub", "notes.txt"),
-        alreadyLoaded: {},
+        alreadyLoaded: LoadedInstructions(),
       );
       expect(found.map((f) => f.path), [
         p.join(chatWorkspace, "sub", "AGENTS.md"),

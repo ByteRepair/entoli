@@ -18,6 +18,7 @@ import "permission.dart";
 import "project.dart";
 import "wired_skill.dart";
 import "project_folder.dart";
+import "worktrees.dart";
 import "project_settings.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
@@ -101,14 +102,14 @@ class ChatRepository {
     this._settings,
     this._config, {
     PromptLibrary Function(String? project)? libraryFor,
-    this._worktrees,
+    this._worktrees = const Worktrees.none(),
   }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty);
 
   final ChatStore _store;
 
-  /// Removes what chats made of their project's folder as their workspaces
-  /// go. Null where there is no machine shell to ask git through.
-  final WorktreeReaper? _worktrees;
+  /// The worktrees chats leave in their workspaces, kept pointing at their
+  /// workspaces as these move and removed as they go.
+  final Worktrees _worktrees;
   final AgentBackend _backend;
 
   /// Read on use, not captured: the app default changes while this lives.
@@ -202,7 +203,7 @@ class ChatRepository {
     for (final chat in await listChats()) {
       if (chat.project == name) await _backend.disposeChat(chat.id);
     }
-    await _reapWorktrees(name, _config.projectWorkspaceDir(project: name));
+    await _worktrees.reap(under: _config.projectWorkspaceDir(project: name));
     await _store.deleteProject(name);
     _changes.add(const ProjectsChanged());
   }
@@ -220,6 +221,11 @@ class ChatRepository {
       _backend.closeChatShell(chatId, project: from);
     }
     await _store.moveChat(chatId, project);
+    if (from != project) {
+      await _worktrees.repair(
+        under: _config.workspaceDir(chatId, project: project),
+      );
+    }
     _changes.add(Moved(chatId, project));
   }
 
@@ -537,7 +543,10 @@ class ChatRepository {
       omada: omada,
       // The project's own command variables, beside the app-level ones.
       environment: projectSettings.environment ?? const {},
-      projectFolder: projectSettings.projectFolder,
+      projectFolder: ProjectFolder.resolve(
+        _config.fs,
+        projectSettings.projectFolder,
+      ),
       policy: () => _policyOf(chatId),
       goal: goal,
       turnMaxSteps: projectSettings.turnMaxSteps ?? settings.turnMaxSteps,
@@ -563,7 +572,10 @@ class ChatRepository {
         ? projectSettings
         : ProjectSettings.load(_config);
     // The project's own, not inherited: another project's work is elsewhere.
-    final folder = projectSettings.projectFolder;
+    final folder = ProjectFolder.resolve(
+      _config.fs,
+      projectSettings.projectFolder,
+    );
     return StandingPermissions(
       // Chat rules first, then the project's, then the default project's:
       // a later rule wins only by strength (deny over ask over allow), and
@@ -588,7 +600,7 @@ class ChatRepository {
         ...meta.writableDirs,
         ...projectSettings.writableDirs,
         ...defaultProjectSettings.writableDirs,
-        if (folder != null) ...ProjectFolder(_config.fs, folder).writableDirs,
+        ...?folder?.writableDirs,
       }.toList(),
       sandboxed:
           meta.sandbox ??
@@ -751,25 +763,11 @@ class ChatRepository {
   Future<void> deleteChat(String id) async {
     if (_mirrored(id)) return remote!.delete(id);
     await _backend.disposeChat(id);
-    final project = await projectOf(id);
-    await _reapWorktrees(project, _config.workspaceDir(id, project: project));
+    await _worktrees.reap(
+      under: _config.workspaceDir(id, project: await projectOf(id)),
+    );
     await _store.delete(id);
     _changes.add(Deleted(id));
-  }
-
-  /// The worktrees under [workspace] of [project]'s folder, removed before
-  /// the workspace is. A failure is said and never keeps the delete back.
-  Future<void> _reapWorktrees(String? project, String workspace) async {
-    final reaper = _worktrees;
-    if (reaper == null) return;
-    try {
-      final settings = ProjectSettings.load(_config, project: project);
-      final folder = settings.projectFolder;
-      if (folder == null) return;
-      await reaper.reap(folder, under: workspace);
-    } catch (e) {
-      logFailure("worktrees", "kept under $workspace", e);
-    }
   }
 
   Future<void> deleteAllChats() async {

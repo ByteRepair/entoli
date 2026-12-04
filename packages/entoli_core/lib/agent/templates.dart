@@ -11,6 +11,7 @@ import "../model/models.dart" show CompletionKind, ReactionPart;
 import "../model/quote.dart" show blockquoted;
 import "../model/reaction.dart" show Reaction;
 import "../model/profile.dart";
+import "../model/project_folder.dart";
 import "../model/shell.dart" show CommandSandbox, shellQuoted;
 import "../model/tone.dart";
 
@@ -62,7 +63,7 @@ String turnPrompt({
   String? guestRoot,
   String? homePath,
   List<String> workFolders = const [],
-  ({String path, bool git})? projectFolder,
+  ProjectFolder? projectFolder,
 }) {
   // Where the model is told its workspace is: `~` inside a guest, the real
   // path on the machine. The chat workspace is `~/chats/<id>` inside a guest.
@@ -131,13 +132,8 @@ String turnPrompt({
 Your shell starts in this conversation's own workspace: $workspaceDisplay
 It is yours; the files in it survive between turns, and nothing else writes
 there. $scope$tmp$shared${home()}$names""",
-    // A guest sees neither host path.
-    if (canRunCommands && guestRoot == null && projectFolder != null)
-      _projectFolder(
-        projectFolder.path,
-        git: projectFolder.git,
-        workspace: workspace,
-      ),
+    if (canRunCommands && projectFolder != null)
+      _projectFolder(projectFolder, workspace: workspace),
     if (canRunCommands && workFolders.isNotEmpty) _workFolders(workFolders),
     if (instructions != null && instructions.isNotEmpty)
       "## Workspace instructions\n\n$instructions",
@@ -169,22 +165,20 @@ $recall""",
 /// worktree of the chat's own inside its workspace, so chats running at once
 /// do not collide, and the app removes it with the chat; anything else in
 /// place. See "Project folder" in `lib/ui/settings/AGENTS.md`.
-String _projectFolder(
-  String folder, {
-  required bool git,
-  required String workspace,
-}) {
-  final head = "## Project folder\n\nThis project's files are in $folder";
-  if (!git) {
-    return """
+String _projectFolder(ProjectFolder folder, {required String workspace}) {
+  final head =
+      "## Project folder\n\nThis project's files are in ${folder.path}";
+  switch (folder) {
+    case PlainFolder():
+      return """
 $head, and that is where the work on them is
 done, in place. You may write there without asking. Your own byproducts
 (scratch, downloads, reports) still go in your workspace.""";
-  }
-  // A chat's workspace is named by its id.
-  final branch = "entoli/${safeCut(p.basename(workspace), 8)}";
-  final worktree = shellQuoted(p.join(workspace, "worktree"));
-  return """
+    case RepositoryFolder():
+      // A chat's workspace is named by its id.
+      final branch = "entoli/${safeCut(p.basename(workspace), 8)}";
+      final worktree = shellQuoted(p.join(workspace, "worktree"));
+      return """
 $head, a git repository that is the user's own
 checkout. You may write there without asking.
 
@@ -192,12 +186,13 @@ Work on it in a worktree of your own, not in the checkout, unless the user
 asks you to work in the checkout directly. Make it once, then work in it:
 
 ```bash
-git -C ${shellQuoted(folder)} worktree add $worktree -b $branch
+git -C ${shellQuoted(folder.path)} worktree add $worktree -b $branch
 ```
 
 Branch from something else where the work calls for it. The worktree is
 removed with this chat, uncommitted changes and all; the branch is kept, so
 commit what should outlive the chat.""";
+  }
 }
 
 /// The folders outside the workspaces the user granted up front, as the

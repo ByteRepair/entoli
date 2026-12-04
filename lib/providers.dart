@@ -44,7 +44,7 @@ import "package:entoli_core/model/local_llm.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/profile.dart";
-import "package:entoli_core/model/project_folder.dart" show WorktreeReaper;
+import "package:entoli_core/model/worktrees.dart" show GitWorktrees;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_core/model/project.dart"
@@ -1646,7 +1646,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     // "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md`. Read fresh each time
     // rather than captured, so a reload reaches the next message.
     libraryFor: (project) => ref.read(promptLibraryProvider(project)),
-    worktrees: WorktreeReaper(
+    worktrees: GitWorktrees(
       ref.watch(shellProvider),
       ref.watch(appConfigProvider).fs,
     ),

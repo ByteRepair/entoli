@@ -7,6 +7,7 @@ import "../../model/log.dart";
 import "../../model/shell.dart" show repositoryRootOf;
 import "../../model/models.dart"
     show InstructionKind, InstructionRef, instructionKindPhrase;
+import "../../model/project_folder.dart" show ProjectFolder;
 
 /// AGENTS.md files, read for a turn and rendered into its second system
 /// message — this app's answer to Claude Code's CLAUDE.md memory. Two files a
@@ -50,6 +51,28 @@ class InstructionFile {
   final int depth;
 }
 
+/// The instruction files already in front of the model, so none goes in
+/// twice: not under one path, nor under another with the same text, as a
+/// worktree's AGENTS.md is its checkout's.
+class LoadedInstructions {
+  LoadedInstructions([Iterable<InstructionFile> files = const []]) {
+    files.forEach(admit);
+  }
+
+  final _paths = <String>{};
+  final _contents = <String>{};
+
+  bool holds(String path) => _paths.contains(path);
+
+  /// Records [file], answering whether it was new.
+  bool admit(InstructionFile file) {
+    if (holds(file.path) || _contents.contains(file.content)) return false;
+    _paths.add(file.path);
+    _contents.add(file.content);
+    return true;
+  }
+}
+
 /// The files a turn loads up front — the user's [global] ones in reading
 /// order (the data dir's AGENTS.md and any linked from elsewhere on the
 /// machine), then the project's at its workspace root — with `@path`
@@ -64,7 +87,7 @@ class InstructionFile {
 Future<List<InstructionFile>> loadInstructions(
   FileSystem fs, {
   required String projectWorkspace,
-  String? projectFolder,
+  ProjectFolder? projectFolder,
   List<String> global = const [],
   bool imports = false,
   List<String> excludes = const [],
@@ -105,7 +128,7 @@ Future<List<InstructionFile>> loadInstructions(
   if (projectFolder != null) {
     await _readInto(
       fs,
-      p.join(_norm(projectFolder), instructionFileName),
+      p.join(_norm(projectFolder.path), instructionFileName),
       InstructionKind.directory,
       0,
       files,
@@ -126,22 +149,24 @@ Future<List<InstructionFile>> loadInstructions(
 Future<List<InstructionFile>> findNestedInstructions(
   FileSystem fs,
   String filePath, {
-  required Set<String> alreadyLoaded,
+  required LoadedInstructions alreadyLoaded,
   List<String> excludes = const [],
 }) async {
   var dir = _norm(p.dirname(filePath));
   final repository = repositoryRootOf(fs, dir);
   final found = <InstructionFile>[];
   while (true) {
-    await _readInto(
-      fs,
-      p.join(dir, instructionFileName),
-      InstructionKind.directory,
-      0,
-      found,
-      alreadyLoaded,
-      excludes,
-    );
+    final path = p.join(dir, instructionFileName);
+    if (!alreadyLoaded.holds(path)) {
+      final file = await _read(
+        fs,
+        path,
+        InstructionKind.directory,
+        0,
+        excludes,
+      );
+      if (file != null && alreadyLoaded.admit(file)) found.add(file);
+    }
     if (dir == repository) break;
     final parent = _norm(p.dirname(dir));
     if (parent == dir) break;
@@ -228,22 +253,40 @@ Future<void> _readInto(
   List<String> excludes,
 ) async {
   if (loaded.contains(path)) return;
-  if (isExcludedPath(path, excludes)) return;
+  final file = await _read(fs, path, kind, depth, excludes);
+  if (file == null) return;
+  loaded.add(path);
+  out.add(file);
+}
+
+/// The instruction file at [path]; null where it is excluded, missing,
+/// empty, too big or unreadable.
+Future<InstructionFile?> _read(
+  FileSystem fs,
+  String path,
+  InstructionKind kind,
+  int depth,
+  List<String> excludes,
+) async {
+  if (isExcludedPath(path, excludes)) return null;
   try {
     final file = fs.file(path);
-    if (!file.existsSync()) return;
+    if (!file.existsSync()) return null;
     if (file.statSync().size > maxInstructionBytes) {
       logFailure("memory", "skipping $path: over $maxInstructionBytes bytes");
-      return;
+      return null;
     }
     final content = await file.readAsString();
-    if (content.trim().isEmpty) return;
-    loaded.add(path);
-    out.add(
-      InstructionFile(path: path, kind: kind, content: content, depth: depth),
+    if (content.trim().isEmpty) return null;
+    return InstructionFile(
+      path: path,
+      kind: kind,
+      content: content,
+      depth: depth,
     );
   } catch (error) {
     logFailure("memory", "could not read $path", error);
+    return null;
   }
 }
 

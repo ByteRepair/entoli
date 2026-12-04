@@ -552,10 +552,13 @@ so" in `windows/AGENTS.md`); phones; and a Linux guest.
 A project's settings page has a **Project folder**: the one folder on this
 machine the project's work is in, usually the user's own checkout. Where a work
 folder only grants writes, this says where the work is. It is
-`projectFolder` in `project.json` (`ProjectFolder`,
-`packages/entoli_core/lib/model/project_folder.dart`), picked and refused the
-way a work folder is, and a project's own: the default project's is not
-inherited. It replaced writing "the project lives in ~/x" into the project's
+`projectFolder` in `project.json`, picked and refused the way a work folder
+is, and a project's own: the default project's is not inherited. A turn reads
+it as a `ProjectFolder` (`packages/entoli_core/lib/model/project_folder.dart`),
+sealed: a `RepositoryFolder` or a `PlainFolder`, or none where this machine has
+no directory at that path, as with one synced or restored from another. That
+one object rides on `TurnSettings`, and the grant, the prompt and the AGENTS.md
+all ask it. It replaced writing "the project lives in ~/x" into the project's
 AGENTS.md.
 
 **Each place has one owner.** The folder is the user's, and changes to the
@@ -570,9 +573,7 @@ What it does to a turn:
   rather than copied into the stored list, so clearing it takes the grant
   away. Where the folder is itself a worktree, the repository's git directory
   outside it is granted too, read from its `.git` file
-  (`repositoryGitDir`). The path itself rides on `TurnSettings.projectFolder`,
-  and the agent names it only while the turn's policy grants it, so a turn
-  that drops the folder as missing stops naming it as well.
+  (`repositoryGitDir`).
 - **It is named** in a "Project folder" section of the turn prompt, beside Work
   folders and whether or not anything is confined. For a git repository the
   agent is told to make a worktree in its chat workspace
@@ -587,15 +588,24 @@ What it does to a turn:
 
 **The agent makes the worktree and the app removes it.** One per chat, so two
 chats running at once do not collide. Making one up front would cost every
-chat a checkout, and only the agent knows what to branch from. On delete
-(`ChatRepository.deleteChat`, which the expiry sweep and delete-all go
-through, and `deleteProject`), `WorktreeReaper` asks git for the folder's
-worktrees and force-removes each one under the workspace being deleted, before
-it is deleted. Uncommitted work goes with it, with no warning, as in Claude Code.
-The branch is kept. Nothing records which chat made which worktree: git's list
-is the record, so a path the agent chose is caught too. There is no
-`git worktree prune` after it: it would also prune the user's own stale
-worktrees. A failure is logged and never holds up the delete.
+chat a checkout, and only the agent knows what to branch from. `Worktrees`
+(`packages/entoli_core/lib/model/worktrees.dart`) finds them from the
+workspace side: a directory under it whose `.git` is a file naming an entry in
+some repository's `worktrees/` is one, and that file is the only record of
+which chat made it. So a path the agent chose is caught, and so is a worktree
+of a folder the project has since changed or cleared. Going by the setting
+would miss both.
+
+- **On delete** (`ChatRepository.deleteChat`, which the expiry sweep and
+  delete-all go through, and `deleteProject`) each is repaired and then
+  force-removed before the workspace goes. Uncommitted work goes with it, with
+  no warning, as in Claude Code. The branch is kept. Where git refuses, that
+  worktree's own entry is deleted, a prune of one: a full `git worktree prune`
+  would also take the user's own stale worktrees.
+- **On a move** (`moveChat`) each is repaired where it went. Left alone, git
+  takes a moved worktree for stale, and a prune or a `git gc` would drop it.
+
+Every failure is logged and none holds up the move or the delete.
 
 It is drawn on desktops for a project on this device, Windows included, since
 the prompt and the cleanup help there without a sandbox. It is not drawn on

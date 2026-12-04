@@ -17,13 +17,11 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
-import "package:entoli_core/model/project_folder.dart" show WorktreeReaper;
+import "package:entoli_core/model/worktrees.dart";
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/shell.dart" show ShellResult;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:path/path.dart" as p;
 
-import "../data/builtin/builtin_fakes.dart" show FakeShell;
 import "../fakes.dart";
 import "../harness.dart";
 
@@ -834,13 +832,13 @@ void main() {
     final other = await repo.createChat(project: "other");
     await writeChatVia(repo, chat);
     await writeChatVia(repo, other);
+    final app = tempDir().path;
+    final defaults = tempDir().path;
     await (ProjectSettings.load(
       config,
       project: "work",
-    )..projectFolder = "/src/app").save(config, project: "work");
-    await (ProjectSettings.load(
-      config,
-    )..projectFolder = "/src/default").save(config);
+    )..projectFolder = app).save(config, project: "work");
+    await (ProjectSettings.load(config)..projectFolder = defaults).save(config);
     Future<TurnSettings> settingsOf(String id) async {
       await repo
           .sendPrompt(participant: "athena", id, userMessage("go"))
@@ -849,36 +847,29 @@ void main() {
     }
 
     final work = await settingsOf(chat.state.id);
-    expect(work.projectFolder, "/src/app");
-    expect((await work.policy()).writableDirs, contains("/src/app"));
+    expect(work.projectFolder?.path, app);
+    expect((await work.policy()).writableDirs, contains(app));
     final elsewhere = await settingsOf(other.state.id);
     expect(elsewhere.projectFolder, isNull);
-    expect(
-      (await elsewhere.policy()).writableDirs,
-      isNot(contains("/src/default")),
-    );
+    expect((await elsewhere.policy()).writableDirs, isNot(contains(defaults)));
   });
 
-  group("the project folder's worktrees", () {
-    late _RecordingReaper reaper;
+  group("the worktrees in a chat's workspace", () {
+    late _RecordingWorktrees worktrees;
     late ChatRepository repo;
     setUp(() async {
-      reaper = _RecordingReaper();
+      worktrees = _RecordingWorktrees();
       repo = ChatRepository(
         FileChatStore(config),
         backend,
         AppSettings.new,
         config,
-        worktrees: reaper,
+        worktrees: worktrees,
       );
       await repo.createProject("work");
-      await (ProjectSettings.load(
-        config,
-        project: "work",
-      )..projectFolder = "/src/app").save(config, project: "work");
     });
 
-    test("are reaped under a chat's workspace before it goes", () async {
+    test("are reaped before the chat's workspace goes", () async {
       final chat = await repo.createChat(project: "work");
       await writeChatVia(repo, chat);
       final workspace = config.workspaceDir(chat.state.id, project: "work");
@@ -886,21 +877,25 @@ void main() {
 
       await repo.deleteChat(chat.state.id);
 
-      expect(reaper.calls, [("/src/app", workspace, true)]);
+      expect(worktrees.calls, [("reap", workspace, true)]);
     });
 
-    test("are reaped under the project's workspace with it", () async {
+    test("are reaped before the project's workspace goes", () async {
       final workspace = config.projectWorkspaceDir(project: "work");
       Directory(workspace).createSync(recursive: true);
       await repo.deleteProject("work");
-      expect(reaper.calls, [("/src/app", workspace, true)]);
+      expect(worktrees.calls, [("reap", workspace, true)]);
     });
 
-    test("are not looked for where no folder is set", () async {
+    test("are repaired where a moved chat's workspace went", () async {
       final chat = await repo.createChat();
       await writeChatVia(repo, chat);
-      await repo.deleteChat(chat.state.id);
-      expect(reaper.calls, isEmpty);
+      Directory(config.workspaceDir(chat.state.id)).createSync(recursive: true);
+
+      await repo.moveChat(chat.state.id, "work");
+
+      final moved = config.workspaceDir(chat.state.id, project: "work");
+      expect(worktrees.calls, [("repair", moved, true)]);
     });
   });
 
@@ -1278,17 +1273,15 @@ void main() {
   });
 }
 
-/// Records each reap: the folder, where, and whether that was still there.
-class _RecordingReaper extends WorktreeReaper {
-  _RecordingReaper()
-    : super(
-        FakeShell((_) => const ShellResult.failed("")),
-        const LocalFileSystem(),
-      );
-
+/// Records each call: which, under where, and whether that was there.
+class _RecordingWorktrees implements Worktrees {
   final calls = <(String, String, bool)>[];
 
   @override
-  Future<void> reap(String folder, {required String under}) async =>
-      calls.add((folder, under, Directory(under).existsSync()));
+  Future<void> repair({required String under}) async =>
+      calls.add(("repair", under, Directory(under).existsSync()));
+
+  @override
+  Future<void> reap({required String under}) async =>
+      calls.add(("reap", under, Directory(under).existsSync()));
 }

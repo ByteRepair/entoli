@@ -14,6 +14,7 @@ import "permission.dart";
 import "provider_usage.dart";
 import "sandbox_grant.dart";
 import "profile.dart";
+import "project_folder.dart" show ProjectFolder;
 import "sub_agent_log.dart";
 import "tone.dart";
 export "sub_agent_log.dart" show SubAgentFeed, SubAgentAppend;
@@ -468,9 +469,9 @@ class TurnSettings {
   /// shell's to read on each command, for the reason they are settings.
   final Map<String, String> environment;
 
-  /// The project's own folder, where its work is; never inherited. Granted
-  /// through [policy], and named in the prompt only while that grants it.
-  final String? projectFolder;
+  /// The project's own folder, where its work is; never inherited. Its
+  /// grant is [policy]'s.
+  final ProjectFolder? projectFolder;
 
   /// Whether Omada runs in this turn's project: the room holds the whole
   /// library rather than Athena alone. Gates the roster tool and `end_turn`,
