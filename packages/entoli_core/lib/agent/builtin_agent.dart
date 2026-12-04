@@ -18,6 +18,7 @@ import "../model/models.dart";
 import "../model/permission.dart";
 import "../model/plan.dart" show planInProgress, writesPlan;
 import "../model/profile.dart";
+import "../model/project_folder.dart";
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/system_notification.dart";
@@ -1240,11 +1241,21 @@ class BuiltinAgent implements Turn {
   /// The folders the policy grants are read here, once per turn: a work
   /// folder added between turns is named in the next, and none is named
   /// where the gate confines nothing — no sandbox here, or the switch off —
-  /// since there is nothing for the model to stay inside.
+  /// since there is nothing for the model to stay inside. The project folder
+  /// is named apart from them whether or not the gate confines, since it
+  /// says where the work is, not only what may be written.
   Future<void> _setSystemPrompt(List<String> mentions) async {
     final policy = await _grantedPolicy();
+    final folder = switch (policy.projectFolder) {
+      final path? => ProjectFolder(fs, path),
+      null => null,
+    };
+    final folderDirs = folder?.writableDirs ?? const <String>[];
     final workFolders = gate.confines(policy)
-        ? policy.writableDirs
+        ? [
+            for (final dir in policy.writableDirs)
+              if (!folderDirs.contains(dir)) dir,
+          ]
         : const <String>[];
     final offer = this.offer;
     // A participant is told its handle whatever its file says. A mention of
@@ -1274,6 +1285,8 @@ class BuiltinAgent implements Turn {
       guestRoot: shell.guestRoot,
       homePath: shell.homeFor(projectWorkspace),
       workFolders: workFolders,
+      projectFolder: folder?.path,
+      projectFolderIsGit: folder?.isGitRepository ?? false,
     );
     final head = [
       agentSystemMessage(

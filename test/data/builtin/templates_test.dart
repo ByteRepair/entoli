@@ -27,4 +27,44 @@ void main() {
     expect(named, contains("- /home/u/repo\n- /srv/data"));
     expect(prompt(const []), isNot(contains("## Work folders")));
   });
+
+  group("the project folder", () {
+    String prompt({String? folder, bool git = false, bool commands = true}) =>
+        turnPrompt(
+          workspace: "/w/chats/1234567890ab",
+          projectWorkspace: "/w",
+          canRunCommands: commands,
+          projectHome: false,
+          projectFolder: folder,
+          projectFolderIsGit: git,
+        );
+
+    test("a repository is worked on in the chat's own worktree", () {
+      final named = prompt(folder: "/src/app", git: true);
+      expect(named, contains("## Project folder"));
+      expect(
+        named,
+        contains(
+          'git -C "/src/app" worktree add "/w/chats/1234567890ab/worktree" '
+          "-b entoli/12345678",
+        ),
+      );
+      expect(named, contains("unless the user\nasks"));
+    });
+
+    test("a plain folder is worked on in place", () {
+      final named = prompt(folder: "/src/notes");
+      expect(named, contains("in /src/notes"));
+      expect(named, contains("in place"));
+      expect(named, isNot(contains("worktree")));
+    });
+
+    test("is not named where unset or commands are off", () {
+      expect(prompt(), isNot(contains("## Project folder")));
+      expect(
+        prompt(folder: "/src/app", commands: false),
+        isNot(contains("## Project folder")),
+      );
+    });
+  });
 }
