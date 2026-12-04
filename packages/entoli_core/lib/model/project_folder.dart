@@ -1,7 +1,8 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
-import "shell.dart" show Shell, realPath, shellQuoted;
+import "shell.dart"
+    show Shell, isRepositoryRoot, realPath, repositoryGitDir, shellQuoted;
 
 /// The machine folder a project's work is in, the user's own checkout. See
 /// "Project folder" in `lib/ui/settings/AGENTS.md`.
@@ -11,37 +12,14 @@ class ProjectFolder {
   final FileSystem _fs;
   final String path;
 
-  String get _dotGit => p.join(path, ".git");
-
-  /// Whether [path] is a repository's top level: a `.git` directory for a
-  /// checkout, a `.git` file for a worktree.
-  bool get isGitRepository =>
-      _fs.typeSync(_dotGit, followLinks: false) !=
-      FileSystemEntityType.notFound;
+  bool get isGitRepository => isRepositoryRoot(_fs, path);
 
   /// The repository's shared git directory where [path] is itself a
   /// worktree, so lives outside it; null for a checkout, whose `.git` is
   /// inside [path] already, or no repository.
-  ///
-  /// Read on every policy read, so a `.git` that cannot be read grants
-  /// nothing rather than failing the turn.
   String? get outsideGitDir {
-    try {
-      final dotGit = _fs.file(_dotGit);
-      if (!dotGit.existsSync()) return null;
-      final line = dotGit.readAsStringSync().trim();
-      if (!line.startsWith("gitdir:")) return null;
-      final gitDir = p.normalize(
-        p.join(path, line.substring("gitdir:".length).trim()),
-      );
-      final common = _fs.file(p.join(gitDir, "commondir"));
-      final dir = common.existsSync()
-          ? p.normalize(p.join(gitDir, common.readAsStringSync().trim()))
-          : gitDir;
-      return p.isWithin(path, dir) ? null : dir;
-    } on Exception {
-      return null;
-    }
+    final dir = repositoryGitDir(_fs, path);
+    return dir == null || p.isWithin(path, dir) ? null : dir;
   }
 
   /// What a turn may write to for this folder: the folder, and the git
@@ -64,7 +42,7 @@ class WorktreeReaper {
   /// [under] is deleted: a worktree whose directory is gone is no longer
   /// git's to remove, only to prune, and pruning would reach the user's own.
   Future<void> reap(String folder, {required String under}) async {
-    if (!ProjectFolder(_fs, folder).isGitRepository) return;
+    if (!isRepositoryRoot(_fs, folder)) return;
     // Git answers with resolved paths, `/`-separated even on Windows; a
     // workspace may sit behind a symlink.
     final roots = {under, realPath(_fs, under)};

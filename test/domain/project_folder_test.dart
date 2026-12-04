@@ -1,6 +1,5 @@
 import "dart:io";
 
-import "package:entoli_core/model/agent_backend.dart" show StandingPermissions;
 import "package:entoli_core/model/project_folder.dart";
 import "package:entoli_core/model/shell.dart" show ShellResult;
 import "package:file/local.dart";
@@ -41,15 +40,6 @@ void main() {
       expect(folder.isGitRepository, isFalse);
       expect(folder.writableDirs, [dir]);
     });
-  });
-
-  test("a policy that stops granting the folder stops naming it", () {
-    const policy = StandingPermissions(
-      writableDirs: ["/src/app"],
-      projectFolder: "/src/app",
-    );
-    expect(policy.copyWith(writableDirs: ["/x"]).projectFolder, isNull);
-    expect(policy.copyWith(permissions: []).projectFolder, "/src/app");
   });
 
   group("WorktreeReaper", () {

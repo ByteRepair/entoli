@@ -35,6 +35,7 @@ class SubAgentRunner implements SubAgents {
     required this.workspace,
     required this.projectWorkspace,
     this.environment = const {},
+    this.projectFolder,
     required this.model,
     required this.library,
     this.options = const BuiltinOptions(),
@@ -59,6 +60,7 @@ class SubAgentRunner implements SubAgents {
   final String workspace;
   final String projectWorkspace;
   final Map<String, String> environment;
+  final String? projectFolder;
   final String model;
   final PromptLibrary? library;
   final BuiltinOptions options;
@@ -184,6 +186,7 @@ class SubAgentRunner implements SubAgents {
       workspace: workspace,
       projectWorkspace: projectWorkspace,
       environment: environment,
+      projectFolder: projectFolder,
       model: model,
       options: options,
       // The same skills the parent sees: a skill's workflow can be a worker's

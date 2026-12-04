@@ -196,6 +196,7 @@ class BuiltinAgent implements Turn {
     required this.workspace,
     required this.projectWorkspace,
     this.environment = const {},
+    this.projectFolder,
     required this.model,
     required this.approve,
     required this.answer,
@@ -399,6 +400,9 @@ class BuiltinAgent implements Turn {
   /// resolved where the project was, which is the backend's.
   @override
   final Map<String, String> environment;
+
+  /// See [TurnSettings.projectFolder].
+  final String? projectFolder;
 
   final String model;
   @override
@@ -1246,9 +1250,13 @@ class BuiltinAgent implements Turn {
   /// says where the work is, not only what may be written.
   Future<void> _setSystemPrompt(List<String> mentions) async {
     final policy = await _grantedPolicy();
-    final folder = switch (policy.projectFolder) {
-      final path? => ProjectFolder(fs, path),
-      null => null,
+    // Named only while granted: a folder the turn dropped is not one to work in.
+    final folder = switch (projectFolder) {
+      final path? when policy.writableDirs.contains(path) => ProjectFolder(
+        fs,
+        path,
+      ),
+      _ => null,
     };
     final folderDirs = folder?.writableDirs ?? const <String>[];
     final workFolders = gate.confines(policy)
@@ -1285,8 +1293,9 @@ class BuiltinAgent implements Turn {
       guestRoot: shell.guestRoot,
       homePath: shell.homeFor(projectWorkspace),
       workFolders: workFolders,
-      projectFolder: folder?.path,
-      projectFolderIsGit: folder?.isGitRepository ?? false,
+      projectFolder: folder == null
+          ? null
+          : (path: folder.path, git: folder.isGitRepository),
     );
     final head = [
       agentSystemMessage(

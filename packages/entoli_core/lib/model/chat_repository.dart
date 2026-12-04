@@ -537,6 +537,7 @@ class ChatRepository {
       omada: omada,
       // The project's own command variables, beside the app-level ones.
       environment: projectSettings.environment ?? const {},
+      projectFolder: projectSettings.projectFolder,
       policy: () => _policyOf(chatId),
       goal: goal,
       turnMaxSteps: projectSettings.turnMaxSteps ?? settings.turnMaxSteps,
@@ -562,12 +563,8 @@ class ChatRepository {
         ? projectSettings
         : ProjectSettings.load(_config);
     // The project's own, not inherited: another project's work is elsewhere.
-    final folder = switch (projectSettings.projectFolder) {
-      final path? => ProjectFolder(_config.fs, path),
-      null => null,
-    };
+    final folder = projectSettings.projectFolder;
     return StandingPermissions(
-      projectFolder: folder?.path,
       // Chat rules first, then the project's, then the default project's:
       // a later rule wins only by strength (deny over ask over allow), and
       // the tiers break the tie. Each rule is stamped with the tier it was
@@ -591,7 +588,7 @@ class ChatRepository {
         ...meta.writableDirs,
         ...projectSettings.writableDirs,
         ...defaultProjectSettings.writableDirs,
-        ...?folder?.writableDirs,
+        if (folder != null) ...ProjectFolder(_config.fs, folder).writableDirs,
       }.toList(),
       sandboxed:
           meta.sandbox ??

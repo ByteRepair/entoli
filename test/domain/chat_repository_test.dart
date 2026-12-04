@@ -6,7 +6,7 @@ import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
-import "package:entoli_core/model/agent_backend.dart" show StandingPermissions;
+import "package:entoli_core/model/agent_backend.dart" show TurnSettings;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -841,19 +841,22 @@ void main() {
     await (ProjectSettings.load(
       config,
     )..projectFolder = "/src/default").save(config);
-    Future<StandingPermissions> policyOf(String id) async {
+    Future<TurnSettings> settingsOf(String id) async {
       await repo
           .sendPrompt(participant: "athena", id, userMessage("go"))
           .toList();
-      return backend.prompts.last.settings.policy();
+      return backend.prompts.last.settings;
     }
 
-    final work = await policyOf(chat.state.id);
+    final work = await settingsOf(chat.state.id);
     expect(work.projectFolder, "/src/app");
-    expect(work.writableDirs, contains("/src/app"));
-    final elsewhere = await policyOf(other.state.id);
+    expect((await work.policy()).writableDirs, contains("/src/app"));
+    final elsewhere = await settingsOf(other.state.id);
     expect(elsewhere.projectFolder, isNull);
-    expect(elsewhere.writableDirs, isNot(contains("/src/default")));
+    expect(
+      (await elsewhere.policy()).writableDirs,
+      isNot(contains("/src/default")),
+    );
   });
 
   group("the project folder's worktrees", () {

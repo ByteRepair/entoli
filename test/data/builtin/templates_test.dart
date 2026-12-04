@@ -40,8 +40,7 @@ void main() {
       canRunCommands: commands,
       projectHome: false,
       guestRoot: guestRoot,
-      projectFolder: folder,
-      projectFolderIsGit: git,
+      projectFolder: folder == null ? null : (path: folder, git: git),
     );
 
     test("a repository is worked on in the chat's own worktree", () {

@@ -468,6 +468,10 @@ class TurnSettings {
   /// shell's to read on each command, for the reason they are settings.
   final Map<String, String> environment;
 
+  /// The project's own folder, where its work is; never inherited. Granted
+  /// through [policy], and named in the prompt only while that grants it.
+  final String? projectFolder;
+
   /// Whether Omada runs in this turn's project: the room holds the whole
   /// library rather than Athena alone. Gates the roster tool and `end_turn`,
   /// and keeps mentions from being delegations, every agent being in the
@@ -512,6 +516,7 @@ class TurnSettings {
     this.bundledInstructions,
     this.includesUserInstructions = false,
     this.environment = const {},
+    this.projectFolder,
     this.omada = false,
     this.turnMaxSteps,
     this.responseLength = AppSettings.defaultResponseLength,
@@ -541,29 +546,20 @@ class StandingPermissions {
     this.grants = const {...SandboxGrant.values},
     this.approveMode = ApproveMode.ask,
     this.classifier = (providerId: null, modelId: null),
-    this.projectFolder,
   });
 
-  /// These, with [permissions] and [writableDirs] in place of their own. A
-  /// [projectFolder] the new [writableDirs] no longer hold is dropped.
+  /// These, with [permissions] and [writableDirs] in place of their own.
   StandingPermissions copyWith({
     List<PermissionRule>? permissions,
     List<String>? writableDirs,
-  }) {
-    final dirs = writableDirs ?? this.writableDirs;
-    return StandingPermissions(
-      permissions: permissions ?? this.permissions,
-      writableDirs: dirs,
-      sandboxed: sandboxed,
-      grants: grants,
-      approveMode: approveMode,
-      classifier: classifier,
-      projectFolder: dirs.contains(projectFolder) ? projectFolder : null,
-    );
-  }
-
-  /// The project's folder, where its work is; always one of [writableDirs].
-  final String? projectFolder;
+  }) => StandingPermissions(
+    permissions: permissions ?? this.permissions,
+    writableDirs: writableDirs ?? this.writableDirs,
+    sandboxed: sandboxed,
+    grants: grants,
+    approveMode: approveMode,
+    classifier: classifier,
+  );
 
   /// The rules, merged chat first, then project, then app — consulted before
   /// the classifier and the banner in every mode.

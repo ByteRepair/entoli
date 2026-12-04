@@ -254,15 +254,49 @@ String realPath(FileSystem fs, String path) {
 String? repositoryRootOf(FileSystem fs, String dir, {String? stopAt}) {
   var at = p.normalize(dir);
   while (at != stopAt) {
-    if (fs.typeSync(p.join(at, ".git"), followLinks: false) !=
-        FileSystemEntityType.notFound) {
-      return at;
-    }
+    if (isRepositoryRoot(fs, at)) return at;
     final parent = p.dirname(at);
     if (parent == at) return null;
     at = parent;
   }
   return null;
+}
+
+/// Whether [dir] holds a `.git`: a directory for a checkout, a file for a
+/// worktree.
+bool isRepositoryRoot(FileSystem fs, String dir) =>
+    fs.typeSync(p.join(dir, ".git"), followLinks: false) !=
+    FileSystemEntityType.notFound;
+
+/// The git directory of the repository whose top level is [root]: its own
+/// `.git` for a checkout, the repository's for a worktree, which its commits
+/// land in. Read from the files git leaves — a worktree's `.git` file names
+/// its gitdir, and that gitdir's `commondir` names the repository's. Null
+/// where there is none or it cannot be read.
+String? repositoryGitDir(FileSystem fs, String root) {
+  final dotGit = p.join(root, ".git");
+  switch (fs.typeSync(dotGit, followLinks: false)) {
+    case FileSystemEntityType.directory:
+      return dotGit;
+    case FileSystemEntityType.file:
+      try {
+        final line = fs
+            .file(dotGit)
+            .readAsLinesSync()
+            .firstWhere((l) => l.startsWith("gitdir:"));
+        final gitdir = p.normalize(
+          p.join(root, line.substring("gitdir:".length).trim()),
+        );
+        final common = fs.file(p.join(gitdir, "commondir"));
+        return common.existsSync()
+            ? p.normalize(p.join(gitdir, common.readAsStringSync().trim()))
+            : gitdir;
+      } on Object {
+        return null;
+      }
+    default:
+      return null;
+  }
 }
 
 String _trimSlash(String path) => path.length > 1 && path.endsWith("/")

@@ -5,7 +5,7 @@ import "package:file/local.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/shell.dart"
-    show SandboxFolders, repositoryRootOf;
+    show SandboxFolders, repositoryGitDir, repositoryRootOf;
 
 /// The caches developer tools write to as a matter of course, under the
 /// machine user's [home]: a package fetch, a build's derived data, a
@@ -102,34 +102,10 @@ List<String> repositoryGitDirs(
   for (final dir in dirs) {
     final at = repositoryRootOf(fs, dir);
     if (at == null) continue;
-    final gitDir = _gitDirOf(p.join(at, ".git"));
+    final gitDir = repositoryGitDir(fs, at);
     if (gitDir != null && !inGrant(gitDir)) found.add(gitDir);
   }
   return found.toList();
-}
-
-String? _gitDirOf(String dotGit) {
-  switch (FileSystemEntity.typeSync(dotGit, followLinks: false)) {
-    case FileSystemEntityType.directory:
-      return dotGit;
-    case FileSystemEntityType.file:
-      try {
-        final line = File(
-          dotGit,
-        ).readAsLinesSync().firstWhere((l) => l.startsWith("gitdir:"));
-        final gitdir = p.normalize(
-          p.join(p.dirname(dotGit), line.substring("gitdir:".length).trim()),
-        );
-        final common = File(p.join(gitdir, "commondir"));
-        return common.existsSync()
-            ? p.normalize(p.join(gitdir, common.readAsStringSync().trim()))
-            : gitdir;
-      } on Object {
-        return null;
-      }
-    default:
-      return null;
-  }
 }
 
 /// Where toolchains keep what they download under the machine user's

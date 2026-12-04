@@ -401,6 +401,7 @@ class BuiltinBackend implements AgentBackend {
         workspace: workspace,
         projectWorkspace: projectWorkspace,
         environment: settings.environment,
+        projectFolder: settings.projectFolder,
         model: target.modelId,
         reasoningEffort: reasoningEffort,
         outputLimit: outputLimit,
@@ -432,17 +433,16 @@ class BuiltinBackend implements AgentBackend {
       final bundled = settings.bundledInstructions;
       final readFiles = bundled == null || settings.includesUserInstructions;
       final instructionsF = readFiles
-          ? () async {
-              final linked = await _linkedInstructions.load();
-              return loadInstructions(
+          ? _linkedInstructions.load().then(
+              (linked) => loadInstructions(
                 config.fs,
                 projectWorkspace: projectWorkspace,
-                projectFolder: (await settings.policy()).projectFolder,
+                projectFolder: settings.projectFolder,
                 global: linked.filesFor(project, config.globalInstructionsFile),
                 imports: settings.memory.imports,
                 excludes: settings.memory.excludes,
-              );
-            }()
+              ),
+            )
           : Future.value(const <InstructionFile>[]);
       // The project's memory store, when the subsystem runs at all. Which
       // project's is on the settings; the dir is never built twice for a
@@ -566,6 +566,7 @@ class BuiltinBackend implements AgentBackend {
         workspace: workspace,
         projectWorkspace: projectWorkspace,
         environment: settings.environment,
+        projectFolder: settings.projectFolder,
         model: target.modelId,
         provider: settings.provider,
         reasoningEffort: reasoningEffort,

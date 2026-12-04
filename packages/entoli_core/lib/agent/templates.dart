@@ -1,5 +1,7 @@
 import "dart:convert";
 
+import "package:path/path.dart" as p;
+
 import "../model/formatting.dart" show safeCut;
 import "../model/agent_backend.dart" show taskToolName;
 import "../model/bundled_prompt_file.dart";
@@ -9,8 +11,6 @@ import "../model/models.dart" show CompletionKind, ReactionPart;
 import "../model/quote.dart" show blockquoted;
 import "../model/reaction.dart" show Reaction;
 import "../model/profile.dart";
-import "package:path/path.dart" as p;
-
 import "../model/shell.dart" show CommandSandbox, shellQuoted;
 import "../model/tone.dart";
 
@@ -62,8 +62,7 @@ String turnPrompt({
   String? guestRoot,
   String? homePath,
   List<String> workFolders = const [],
-  String? projectFolder,
-  bool projectFolderIsGit = false,
+  ({String path, bool git})? projectFolder,
 }) {
   // Where the model is told its workspace is: `~` inside a guest, the real
   // path on the machine. The chat workspace is `~/chats/<id>` inside a guest.
@@ -135,8 +134,8 @@ there. $scope$tmp$shared${home()}$names""",
     // A guest sees neither host path.
     if (canRunCommands && guestRoot == null && projectFolder != null)
       _projectFolder(
-        projectFolder,
-        git: projectFolderIsGit,
+        projectFolder.path,
+        git: projectFolder.git,
         workspace: workspace,
       ),
     if (canRunCommands && workFolders.isNotEmpty) _workFolders(workFolders),
@@ -175,22 +174,18 @@ String _projectFolder(
   required bool git,
   required String workspace,
 }) {
+  final head = "## Project folder\n\nThis project's files are in $folder";
   if (!git) {
     return """
-## Project folder
-
-This project's files are in $folder, and that is where the work on them is
+$head, and that is where the work on them is
 done, in place. You may write there without asking. Your own byproducts
 (scratch, downloads, reports) still go in your workspace.""";
   }
   // A chat's workspace is named by its id.
-  final id = p.basename(workspace);
-  final branch = "entoli/${id.length > 8 ? id.substring(0, 8) : id}";
+  final branch = "entoli/${safeCut(p.basename(workspace), 8)}";
   final worktree = shellQuoted(p.join(workspace, "worktree"));
   return """
-## Project folder
-
-This project's files are in $folder, a git repository that is the user's own
+$head, a git repository that is the user's own
 checkout. You may write there without asking.
 
 Work on it in a worktree of your own, not in the checkout, unless the user

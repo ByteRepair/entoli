@@ -569,9 +569,10 @@ What it does to a turn:
 - **It is granted** like a work folder, added to the policy's `writableDirs`
   rather than copied into the stored list, so clearing it takes the grant
   away. Where the folder is itself a worktree, the repository's git directory
-  outside it is granted too, read from its `.git` file. `StandingPermissions`
-  carries it as `projectFolder`, always one of `writableDirs`, so a turn that
-  drops the folder as missing stops naming it as well.
+  outside it is granted too, read from its `.git` file
+  (`repositoryGitDir`). The path itself rides on `TurnSettings.projectFolder`,
+  and the agent names it only while the turn's policy grants it, so a turn
+  that drops the folder as missing stops naming it as well.
 - **It is named** in a "Project folder" section of the turn prompt, beside Work
   folders and whether or not anything is confined. For a git repository the
   agent is told to make a worktree in its chat workspace
