@@ -253,7 +253,10 @@ age. With no cache there is nothing to load: the setup screen's first step,
 and on any later one whose copy has gone, since the limits, capabilities,
 names and prices of every model come from it. Skipped (no network), the
 Defaults are still pickable, as the preset names their ids, and are taken
-to do what they were picked for. A preset's Defaults are the
+to do what they were picked for; what is lost until a fetch lands is their
+limits, so compaction reads the Total Context setting and a reply the
+response length fallback. A launch with no copy asks again, so an offline
+one is a Skip each time until the network is back. A preset's Defaults are the
 preset's, not the entry's: an entry carries the ids it was added with, and
 the settings notifier's load puts the current preset's over them
 (`withPresetDefaults`), so a release that changes one reaches providers

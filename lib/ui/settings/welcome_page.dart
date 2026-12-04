@@ -27,12 +27,13 @@ import "settings_category.dart";
 /// finished, the tour.
 Future<void> openFirstRun(BuildContext context, WidgetRef ref) async {
   final navigator = Navigator.of(context);
+  final toured = ref.read(appSettingsProvider).licenceAccepted;
   if (setupNeeded(ref)) {
     await navigator.push(
       MaterialPageRoute<void>(builder: (_) => const SetupPage()),
     );
   }
-  if (ref.read(appSettingsProvider).licenceAccepted) return;
+  if (toured) return;
   await navigator.push(
     MaterialPageRoute<void>(builder: (_) => const WelcomePage()),
   );

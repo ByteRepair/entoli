@@ -21,10 +21,18 @@ import "downloads/rootfs_downloads.dart";
 /// What a platform's first launch sets up ahead of the welcome tour: its
 /// steps, in order, and how the bar counts them.
 class SetupPlan {
-  const SetupPlan(this.steps, {this.progress = const StepProgress()});
+  const SetupPlan(
+    this.steps, {
+    this.progress = const StepProgress(),
+    this.firstRun = true,
+  });
 
   final List<SetupStep> steps;
   final SetupProgress progress;
+
+  /// Whether this is the first launch's, rather than a later one's
+  /// putting back what has gone.
+  final bool firstRun;
 }
 
 /// The plan this device runs. Every device fetches models.dev's catalog
@@ -49,10 +57,14 @@ final setupPlanProvider = Provider<SetupPlan>((ref) {
     else if (browser.available && !browser.inApp)
       const HeliumSetup(),
   ];
-  return SetupPlan([
-    for (final step in steps)
-      if (firstRun || step.repeats) step,
-  ], progress: linux.runsLinux ? const StepProgress() : const PlanProgress());
+  return SetupPlan(
+    [
+      for (final step in steps)
+        if (firstRun || step.repeats) step,
+    ],
+    progress: linux.runsLinux ? const StepProgress() : const PlanProgress(),
+    firstRun: firstRun,
+  );
 });
 
 /// One thing a [SetupPlan] installs and makes the setting it is for. Picking
@@ -72,6 +84,9 @@ abstract class SetupStep {
   /// Whether it runs again on a later launch where it is not [done], rather
   /// than on the first alone.
   bool get repeats => false;
+
+  /// Whether [progressOf] counts anything, for a bar to fill from.
+  bool get counts => true;
 
   /// Whether its setting is picked.
   ProviderListenable<bool> get done;
@@ -140,13 +155,16 @@ class PlanProgress extends SetupProgress {
 
   final double unpackShare;
 
+  /// Indeterminate for a step that counts nothing, which would otherwise
+  /// hold the bar still for the whole of it.
   @override
-  double fraction(
+  double? fraction(
     SetupStep step,
     int done,
     int count,
     DownloadProgress? progress,
   ) {
+    if (!step.counts) return null;
     final fetched = 1 - unpackShare;
     final within = switch (progress) {
       null => 0.0,
@@ -210,12 +228,14 @@ class ModelCatalogSetup extends SetupStep {
   ProviderListenable<Object?> get changes => _catalogFetchProvider;
 
   @override
+  bool get counts => false;
+
+  @override
   DownloadProgress? progressOf(Ref ref) => null;
 
   @override
-  String? failureOf(Ref ref) => ref.read(_catalogFetchProvider)
-      ? "models.dev could not be reached."
-      : null;
+  String? failureOf(Ref ref) =>
+      ref.read(_catalogFetchProvider) ? "models.dev did not send it." : null;
 
   @override
   void start(Ref ref) =>

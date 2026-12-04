@@ -1037,8 +1037,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
 
   /// The whole of what each provider offers, for those that list from
   /// models.dev: an endpoint's own list may name only what is loaded. None
-  /// before the catalog is fetched, the built-in one holding only the
-  /// presets' defaults.
+  /// before the catalog is fetched.
   static Map<String, Set<String>> _listed(AppSettings s) {
     final catalog = ModelCatalog.current;
     if (catalog.fetched == null) return const {};

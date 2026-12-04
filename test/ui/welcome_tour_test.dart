@@ -493,7 +493,7 @@ void main() {
         () => find.text("Retry").evaluate().isNotEmpty,
         what: "the failure",
       );
-      expect(find.textContaining("could not be installed"), findsOneWidget);
+      expect(find.textContaining("Could not install"), findsOneWidget);
       expect(find.textContaining("Settings > Terminal"), findsOneWidget);
 
       await tester.tap(find.text("Skip"));
@@ -615,6 +615,25 @@ void main() {
       expect(plan.steps.single, isA<ModelCatalogSetup>());
     });
 
+    testWidgets("a page opened with every step already done leaves", (
+      tester,
+    ) async {
+      app = TestApp.create();
+      await app.pump(tester, const Scaffold(body: Text("app")));
+      final context = tester.element(find.text("app"));
+      unawaited(
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const SetupPage())),
+      );
+      await settleUntil(
+        tester,
+        () => find.byType(SetupPage).evaluate().isEmpty,
+        what: "the page leaving",
+      );
+      expect(find.text("app"), findsOneWidget);
+    });
+
     testWidgets("a catalog that cannot be fetched can be skipped", (
       tester,
     ) async {
@@ -625,7 +644,7 @@ void main() {
         () => find.text("Retry").evaluate().isNotEmpty,
         what: "the failure",
       );
-      expect(find.text("models.dev could not be reached."), findsOneWidget);
+      expect(find.text("models.dev did not send it."), findsOneWidget);
       expect(find.textContaining("fetched again on the next"), findsOneWidget);
 
       await tester.tap(find.text("Skip"));
