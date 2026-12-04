@@ -86,9 +86,9 @@ class MessageBubble extends ConsumerStatefulWidget {
   /// is [openMarkdownLink].
   final ValueChanged<String>? onTapLink;
 
-  /// Answer a passage selected in this message: the selection menu's Reply.
-  /// A reply's quote carries its author's handle, so the answer is
-  /// addressed to them.
+  /// Answer this message: a passage selected in it, by the selection menu's
+  /// Reply, or the whole of it, by the action row's. A reply's quote carries
+  /// its author's handle, so the answer is addressed to them.
   final ValueChanged<Quote>? onReply;
 
   /// The emoji this message has been reacted with, drawn at the end of its
@@ -168,6 +168,10 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
       said: "Message copied",
     );
   }
+
+  /// Quote [passage] of the message to the composer, or all of it.
+  void _reply([String? passage]) =>
+      widget.onReply?.call(Quote.of(widget.message, passage: passage));
 
   Future<void> _copyRaw() => copyToClipboard(
     context,
@@ -265,11 +269,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                   // business: see `RichSelectionArea`.
                   RichSelectionArea(
                     markdown: () => widget.message.plainText,
-                    onReply: widget.onReply == null
-                        ? null
-                        : (text) => widget.onReply!(
-                            Quote(text, handle: widget.message.author),
-                          ),
+                    onReply: widget.onReply == null ? null : _reply,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: align,
@@ -315,6 +315,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
             tooltip: "Copy raw markdown",
             onPressed: _copyRaw,
           ),
+          if (widget.onReply != null)
+            ActionIcon(icon: Icons.reply, tooltip: "Reply", onPressed: _reply),
         ],
         if (_can.canReact)
           ReactionButton(onReact: _can.react, chosen: widget.reactions),

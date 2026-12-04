@@ -1,3 +1,5 @@
+import "models.dart";
+
 /// A passage of the conversation the user is answering: what was selected and,
 /// for a reply, the handle of the participant who wrote it. The composer draws
 /// it as a card; the message sent carries it as a markdown blockquote, so the
@@ -6,7 +8,12 @@
 class Quote {
   const Quote(this.text, {this.handle});
 
-  /// What was selected, as markdown.
+  /// [message] answered under its author's handle: the [passage] selected in
+  /// it, or all of its markdown where none was.
+  Quote.of(Message message, {String? passage})
+    : this(passage ?? message.plainText, handle: message.author);
+
+  /// What is quoted, as markdown.
   final String text;
 
   /// `@name` — the sigil on, the way a mention is typed. Null where the
