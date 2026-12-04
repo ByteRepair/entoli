@@ -1248,7 +1248,12 @@ class BuiltinAgent implements Turn {
   /// says where the work is, not only what may be written.
   Future<void> _setSystemPrompt(List<String> mentions) async {
     final policy = await _grantedPolicy();
-    final folderDirs = projectFolder?.writableDirs ?? const <String>[];
+    // Named only while granted: the prompt tells the model to write there.
+    final folder = switch (projectFolder) {
+      final f? when policy.writableDirs.contains(f.path) => f,
+      _ => null,
+    };
+    final folderDirs = folder?.writableDirs ?? const <String>[];
     final workFolders = gate.confines(policy)
         ? [
             for (final dir in policy.writableDirs)
@@ -1283,7 +1288,7 @@ class BuiltinAgent implements Turn {
       guestRoot: shell.guestRoot,
       homePath: shell.homeFor(projectWorkspace),
       workFolders: workFolders,
-      projectFolder: projectFolder,
+      projectFolder: folder,
     );
     final head = [
       agentSystemMessage(

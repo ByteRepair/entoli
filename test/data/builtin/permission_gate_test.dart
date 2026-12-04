@@ -1591,6 +1591,17 @@ void main() {
       expect(told(client), contains("## Project folder"));
       expect(told(client), isNot(contains("- $repo")));
     });
+
+    test("a project folder the turn is not granted is not named", () async {
+      final client = FakeLlmClient([
+        [finish],
+      ]);
+      await agentOver(
+        client,
+        projectFolder: RepositoryFolder(folder("repo")),
+      ).run(userMessage("go")).toList();
+      expect(told(client), isNot(contains("## Project folder")));
+    });
   });
 
   group("the verbose veto note", () {
