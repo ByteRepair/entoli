@@ -1673,10 +1673,14 @@ final modelCatalogFetchedProvider = Provider<bool>((ref) {
   void changed() => ref.invalidateSelf();
   ModelCatalog.notifier.addListener(changed);
   ref.onDispose(() => ModelCatalog.notifier.removeListener(changed));
-  final config = ref.watch(appConfigProvider);
-  return ModelCatalog.current.fetched != null ||
-      config.fs.file(config.modelsFile).existsSync();
+  return ref.watch(modelCatalogRefresherProvider).hasCatalog;
 });
+
+/// What models.dev is fetched through, a client per fetch. Faked in tests,
+/// so none reaches it.
+final modelsDevClientProvider = Provider<http.Client Function()>(
+  (ref) => tlsClient,
+);
 
 /// What keeps models.dev's catalog fresh, started once by `main`. The first
 /// provider added fetches a stale one.
@@ -1684,7 +1688,7 @@ final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {
   final refresher = ModelCatalogRefresher(
     ref.read(appConfigProvider),
     hasProviders: () => ref.read(appSettingsProvider).llmProviders.isNotEmpty,
-    client: tlsClient,
+    client: ref.read(modelsDevClientProvider),
   );
   ref.listen(appSettingsProvider.select((s) => s.llmProviders.isNotEmpty), (
     was,

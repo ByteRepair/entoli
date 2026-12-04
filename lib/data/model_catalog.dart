@@ -33,6 +33,11 @@ class ModelCatalogRefresher {
   /// Whether a fetch is under way.
   ValueListenable<bool> get refreshing => _refreshing;
 
+  /// Whether a catalog is in hand: fetched, or cached for [start] to read.
+  bool get hasCatalog =>
+      ModelCatalog.current.fetched != null ||
+      File(_config.modelsFile).existsSync();
+
   /// Reads the cache, then keeps the catalog fresh until [dispose].
   Future<void> start() async {
     await (_loaded = _load());

@@ -163,6 +163,12 @@ class PlanProgress extends SetupProgress {
 abstract class DownloadSetupStep extends SetupStep {
   const DownloadSetupStep();
 
+  /// Where it can be installed later, should it be skipped.
+  String get settingsPage;
+
+  @override
+  String get whenSkipped => "it can be installed later under $settingsPage.";
+
   /// The catalog it downloads through, and its id there.
   ProviderListenable<DownloadState> get downloads;
   String get downloadId;
@@ -207,7 +213,9 @@ class ModelCatalogSetup extends SetupStep {
   DownloadProgress? progressOf(Ref ref) => null;
 
   @override
-  String? failureOf(Ref ref) => ref.read(_catalogFetchProvider);
+  String? failureOf(Ref ref) => ref.read(_catalogFetchProvider)
+      ? "models.dev could not be reached."
+      : null;
 
   @override
   void start(Ref ref) =>
@@ -217,18 +225,19 @@ class ModelCatalogSetup extends SetupStep {
   String status(DownloadProgress? progress) => "Downloading $name…";
 }
 
-final _catalogFetchProvider =
-    NotifierProvider.autoDispose<_CatalogFetch, String?>(_CatalogFetch.new);
+final _catalogFetchProvider = NotifierProvider.autoDispose<_CatalogFetch, bool>(
+  _CatalogFetch.new,
+);
 
-/// The setup's fetch of models.dev, holding why it failed where it did.
-class _CatalogFetch extends Notifier<String?> {
+/// The setup's fetch of models.dev, holding whether it failed.
+class _CatalogFetch extends Notifier<bool> {
   @override
-  String? build() => null;
+  bool build() => false;
 
   Future<void> fetch() async {
-    state = null;
+    state = false;
     final fetched = await ref.read(modelCatalogRefresherProvider).refresh();
-    if (!fetched && ref.mounted) state = "models.dev could not be reached.";
+    if (!fetched && ref.mounted) state = true;
   }
 }
 
@@ -245,8 +254,7 @@ class AlpineSetup extends DownloadSetupStep {
   String get purpose => "the agent has a terminal to work in.";
 
   @override
-  String get whenSkipped =>
-      "it can be installed later under Settings > Terminal.";
+  String get settingsPage => "Settings > Terminal";
 
   @override
   ProviderListenable<DownloadState> get downloads => rootfsDownloadsProvider;
@@ -288,8 +296,7 @@ class HeliumSetup extends DownloadSetupStep {
   String get purpose => "the agent has a browser to open pages in.";
 
   @override
-  String get whenSkipped =>
-      "it can be installed later under Settings > Agent Browser.";
+  String get settingsPage => "Settings > Agent Browser";
 
   @override
   ProviderListenable<DownloadState> get downloads =>
