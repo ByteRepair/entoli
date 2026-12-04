@@ -68,6 +68,39 @@ void main() {
     expect(settings().imageModelId, isNull);
   });
 
+  test("a role turned off stays off when another provider is added", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    await notifier.upsertProvider(OpenAiProvider.preset.copyWith(id: "openai"));
+    await notifier.putAll({
+      SettingKeys.imageProviderId: null,
+      SettingKeys.imageModelId: null,
+    });
+
+    await notifier.upsertProvider(
+      OpenAiProvider.preset.copyWith(id: "openai-2"),
+    );
+    expect(app.container.read(appSettingsProvider).imageProviderId, isNull);
+  });
+
+  test(
+    "a short ask no provider suggests for follows the adopted model",
+    () async {
+      final app = TestApp.create(config: memoryConfig());
+      addTearDown(app.dispose);
+      final notifier = app.container.read(appSettingsProvider.notifier);
+      await notifier.putAll({
+        SettingKeys.defaultProviderId: "local",
+        SettingKeys.defaultModelId: "tiny",
+      });
+      expect(notifier.roleDefault(titleRole), (
+        providerId: "local",
+        modelId: "tiny",
+      ));
+    },
+  );
+
   test("a role's default is the first suggesting provider's pick", () async {
     final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);

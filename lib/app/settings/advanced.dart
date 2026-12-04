@@ -47,6 +47,8 @@ final class AdvancedModel extends AdvancedValue {
   /// What the app would pick now, asked only where the row is advanced.
   final ModelChoice Function() _suggested;
 
+  ModelChoice get suggested => _suggested();
+
   @override
   bool isAdvancedAt(SettingScope level) =>
       keys.model.advancedAt.contains(level);

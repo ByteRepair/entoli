@@ -40,6 +40,7 @@ class ModelPicker extends ConsumerWidget {
     this.inherited,
     this.helperOffText,
     this.role = ModelRole.agent,
+    this.resetTo,
   });
 
   final ModelChoice choice;
@@ -62,6 +63,10 @@ class ModelPicker extends ConsumerWidget {
 
   final ModelRole role;
 
+  /// What the reset writes where it is not the first provider's Default:
+  /// an advanced role's own default, which may be the device's model.
+  final ModelChoice Function()? resetTo;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final providers = ref.watch(
@@ -78,13 +83,16 @@ class ModelPicker extends ConsumerWidget {
     final none = choice.providerId == null && choice.modelId == null;
     final defaultEntry = _defaultEntry(providers, defaultOf);
     return ResettableField(
-      resetLabel: defaultEntry == null
+      resetLabel: resetTo != null
+          ? "Default"
+          : defaultEntry == null
           ? nullLabel
           : "${defaultEntry.displayName} - Default (${defaultOf(defaultEntry)})",
       onReset: () => onChanged(
-        defaultEntry == null
-            ? (providerId: null, modelId: null)
-            : (providerId: defaultEntry.id, modelId: null),
+        resetTo?.call() ??
+            (defaultEntry == null
+                ? (providerId: null, modelId: null)
+                : (providerId: defaultEntry.id, modelId: null)),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(4),

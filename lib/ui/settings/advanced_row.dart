@@ -62,21 +62,37 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   /// Whether the last build drew the row only because it was changed.
   bool _drawnForChange = false;
 
+  /// Pointers down on the row. A slider writes as it is dragged, and one
+  /// passing its default must not take the row out from under the finger.
+  int _pointers = 0;
+
   @override
   Widget build(BuildContext context) {
     if (_Inside.isAbove(context)) return widget.child;
     final scope = scopeOf(ref, widget.at);
     final sight = _sightOf(ref, widget.values, scope);
-    if (_drawnForChange && !sight.drawn) _sayHidden();
-    _drawnForChange = sight.drawnOnlyForChange;
-
-    if (!sight.drawn) return const SizedBox.shrink();
-    final child = _Inside(child: widget.child);
+    final held = _drawnForChange && _pointers > 0;
+    if (!held) {
+      if (_drawnForChange && !sight.drawn) _sayHidden();
+      _drawnForChange = sight.drawnOnlyForChange;
+      if (!sight.drawn) return const SizedBox.shrink();
+    }
+    final child = Listener(
+      onPointerDown: (_) => _pointers++,
+      onPointerUp: (_) => _released(),
+      onPointerCancel: (_) => _released(),
+      child: _Inside(child: widget.child),
+    );
     if (!sight.offersReset || widget.ownReset) return child;
     return ResettableField(
       onReset: () => guarded(context, () => _reset(scope)),
       child: child,
     );
+  }
+
+  void _released() {
+    _pointers--;
+    if (_pointers == 0 && mounted) setState(() {});
   }
 
   Future<void> _reset(SettingsScope scope) =>
@@ -114,6 +130,17 @@ class AdvancedHeader extends ConsumerWidget {
     final sight = _sightOf(ref, values, scopeOf(ref, at));
     return sight.drawn ? child : const SizedBox.shrink();
   }
+}
+
+/// Draws [child] whole, its advanced rows included: for the welcome tour,
+/// which is not Settings and offers what it shows.
+class AdvancedShown extends StatelessWidget {
+  const AdvancedShown({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _Inside(child: child);
 }
 
 /// Marks what an [AdvancedRow] draws, so a row inside it leaves the

@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/setting.dart";
 
 import "../../app/byte_repair.dart" show byteRepairRunProvider;
 import "../../app/settings/scope.dart" show ProjectAddress;
@@ -68,13 +69,19 @@ enum SettingsCategory {
   };
 
   /// Terminal is the one advanced category, the automatic setup having
-  /// picked its driver: listed while Advanced Settings is shown, or while
-  /// the default project holds a sandbox or a rule of its own.
+  /// picked its driver: listed while Advanced Settings is shown, while the
+  /// Linux picked is not the setup's (none on a phone whose setup failed,
+  /// the catalog being the way to install one), or while anything it sets
+  /// in the default project differs from the default.
   bool _shownAsAdvanced(WidgetRef ref) {
     if (this != terminal || ref.watch(showAdvancedProvider)) return true;
+    final rootfs = ref.watch(appSettingsProvider.select((s) => s.rootfsId));
+    final linux = ref.watch(linuxHostProvider);
+    // The setup's pick is the first in a phone's catalog; a desktop has none.
+    final setUp = linux.runsLinux ? linux.catalog.first.id : null;
+    if (rootfs != setUp) return true;
     final defaultProject = scopeOf(ref, const ProjectAddress(null));
-    return defaultProject.own(SettingKeys.sandbox) != null ||
-        defaultProject.own(SettingKeys.permissions) != null;
+    return _terminalSettings.any((s) => defaultProject.own(s) != null);
   }
 
   /// Whether the category may not be left now: Byte Repair while its setup
@@ -112,3 +119,13 @@ Future<void> openSettings(
     context,
   ).pushNamed(settingsRoute, arguments: (category: category, focus: focus));
 }
+
+/// What Terminal sets in the default project.
+const _terminalSettings = <Setting>[
+  SettingKeys.sandbox,
+  SettingKeys.permissions,
+  SettingKeys.sandboxTemps,
+  SettingKeys.sandboxCaches,
+  SettingKeys.sandboxToolchains,
+  SettingKeys.sandboxGit,
+];

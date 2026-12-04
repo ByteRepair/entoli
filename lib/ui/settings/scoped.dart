@@ -327,17 +327,28 @@ class ScopedModel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
+    final advanced = advancedModelOf(ref, keys);
     return _hiddenIfAdvanced(
-      advancedModelOf(ref, keys),
+      advanced,
       scope: scope,
       at: at,
       title: title,
       ownReset: true,
-      control: _control(context, ref, scope),
+      control: _control(
+        context,
+        ref,
+        scope,
+        advanced.isAdvancedAt(scope.level) ? () => advanced.suggested : null,
+      ),
     );
   }
 
-  Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {
+  Widget _control(
+    BuildContext context,
+    WidgetRef ref,
+    SettingsScope scope,
+    ModelChoice Function()? resetTo,
+  ) {
     final provider = scope.own(keys.provider);
     return LabelledField(
       label: title,
@@ -354,6 +365,7 @@ class ScopedModel extends ConsumerWidget {
         inherited: inherited,
         role: role,
         helperOffText: description,
+        resetTo: resetTo,
         onChanged: (choice) => guarded(
           context,
           () => scope.writeAll({

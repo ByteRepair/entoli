@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/settings/advanced_row.dart";
@@ -118,6 +119,19 @@ void main() {
           .read(projectSettingsOf((device: null, project: null)).notifier)
           .putAll({SettingKeys.sandbox: false}),
     );
+    await pumpSettings(tester, app, SettingsCategory.general);
+    expect(tile("Terminal"), findsOneWidget);
+  });
+
+  testWidgets("Terminal is listed on a phone with no Linux installed", (
+    tester,
+  ) async {
+    app.dispose();
+    app = TestApp.create(
+      showAdvanced: null,
+      linuxHost: const ProotLinux("arm64-v8a"),
+    );
+    useWindow(tester, const Size(1200, 1600));
     await pumpSettings(tester, app, SettingsCategory.general);
     expect(tile("Terminal"), findsOneWidget);
   });

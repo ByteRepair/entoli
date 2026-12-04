@@ -953,8 +953,11 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
         provider,
       ]);
       if (isNew) {
+        // Unset while a provider already suggests one is the user's Off.
         for (final slot in _modelRoles.slots) {
-          if (slot.of(s).providerId == null && slot.suggestedBy(provider)) {
+          if (slot.of(s).providerId == null &&
+              slot.suggestedBy(provider) &&
+              !existing.any(slot.suggestedBy)) {
             slot.assign(s, (providerId: provider.id, modelId: null));
           }
         }

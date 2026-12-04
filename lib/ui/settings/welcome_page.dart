@@ -17,6 +17,7 @@ import "../initial_setup_gate.dart";
 import "../marketplace/marketplace_page.dart";
 import "../widgets/app_mark.dart";
 import "cli_sign_in_dialog.dart" show showCliSignIn;
+import "advanced_row.dart" show AdvancedShown;
 import "llm_settings.dart" show newChatModelField, titleModelField;
 import "provider_settings.dart" show editProvider;
 import "settings_category.dart";
@@ -505,7 +506,7 @@ class _ModelPage extends ConsumerWidget {
                     if (unanswered) ...[
                       const SizedBox(height: 16),
                       newChatModelField,
-                      titleModelField,
+                      const AdvancedShown(child: titleModelField),
                     ],
                   ],
                 )

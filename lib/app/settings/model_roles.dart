@@ -82,7 +82,13 @@ class ModelRoleKeeper {
     AppSettings s,
     ModelSlot slot, {
     ModelChoice? shortAsks,
-  }) => _replacement(s, slot, null, const {}, shortAsks);
+  }) {
+    final pick = _replacement(s, slot, null, const {}, shortAsks);
+    if (pick.providerId != null || !slot.shortAsk) return pick;
+    // Adopting a model no provider suggests from hands it the short asks too.
+    final main = slotOf(defaultRole).of(s);
+    return main.modelId != null ? main : pick;
+  }
 
   /// Moves what in [s] names a provider in [gone], or a model [listed] (the
   /// whole of what a provider offers, for the providers that say) leaves
