@@ -9,8 +9,7 @@ class Quote {
   const Quote(this.text, {this.handle});
 
   /// [message] answered under its author's handle: the [passage] selected in
-  /// it, or every word of it where none was — what selecting it all would
-  /// quote.
+  /// it, or all of its markdown where none was.
   Quote.of(Message message, {String? passage})
     : this(passage ?? message.plainText, handle: message.author);
 

@@ -1849,7 +1849,6 @@ void main() {
       expect(find.text("Reply"), findsNothing);
     });
 
-    // The action row's Reply is the whole message selected and replied to.
     testWidgets("the action row's Reply quotes the whole message", (
       tester,
     ) async {
