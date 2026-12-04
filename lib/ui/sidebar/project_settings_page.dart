@@ -17,6 +17,7 @@ import "package:entoli_core/view/workspace/workspace_page.dart";
 import "../../app/project_edits.dart";
 import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
+import "../../core/platform/form_factor.dart" show isDesktop;
 import "../../providers.dart";
 import "../chat/widgets/view_only_bar.dart" show DeviceNotice;
 import "../memory/memory_page.dart";
@@ -136,6 +137,12 @@ class ProjectSettingsPage extends ConsumerWidget {
       ScopedEnvironment(setting: SettingKeys.environment, at: address),
       PermissionRulesSection(at: address),
       SandboxSettings(at: address),
+      // A path on this machine, from a picker that hands back one: what it
+      // tells the turn holds where nothing is confined, Windows included.
+      if (!_remote && isDesktop) ...[
+        const Divider(),
+        _ProjectFolder(project: project),
+      ],
       // Folders on this machine, granted to the host's sandbox: not a paired
       // device's, and not where nothing is confined.
       if (!_remote && ref.watch(sandboxSupportedProvider)) ...[
@@ -411,6 +418,59 @@ class _MemoryChoice extends ConsumerWidget {
           }),
         ],
       ),
+    );
+  }
+}
+
+/// The folder a project's work is in, which its turns are told of and may
+/// write to. See "Project folder" in `lib/ui/settings/AGENTS.md`.
+class _ProjectFolder extends ConsumerWidget {
+  const _ProjectFolder({required this.project});
+
+  final String project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final folder = ref.watch(
+      projectSettingsProvider(project).select((s) => s.projectFolder),
+    );
+    final edits = ref.read(projectEditsProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(
+          "Project folder",
+          description:
+              "The folder this project's work is in. Chats work on a git "
+              "repository in a worktree of their own, removed with the chat, "
+              "unless asked to work in it directly.",
+        ),
+        if (folder == null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: mutedParagraph(context, "No folder yet."),
+          )
+        else
+          EditableRow(
+            title: folder,
+            subtitle: edits.refusal(project, folder)?.row,
+            removeLabel: "Remove $folder",
+            onRemove: () =>
+                guarded(context, () => edits.clearProjectFolder(project)),
+          ),
+        AddButtonRow(
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.folder_open_outlined),
+            label: Text(folder == null ? "Choose Folder…" : "Change Folder…"),
+            onPressed: () => guarded(context, () async {
+              final refused = await edits.chooseProjectFolder(project);
+              if (refused != null && context.mounted) {
+                say(context, refused.message);
+              }
+            }),
+          ),
+        ),
+      ],
     );
   }
 }

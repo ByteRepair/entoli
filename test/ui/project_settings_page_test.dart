@@ -307,4 +307,50 @@ void main() {
       });
     }
   });
+
+  group("a project's folder", () {
+    late Directory outside;
+    final desktop = TargetPlatformVariant.only(TargetPlatform.macOS);
+
+    setUp(
+      () => outside = Directory.systemTemp.createTempSync("project-folder"),
+    );
+    tearDown(() {
+      if (outside.existsSync()) outside.deleteSync(recursive: true);
+    });
+
+    testWidgets("a picked folder is set, and removing it clears it", (
+      tester,
+    ) async {
+      await create(tester, "research");
+      await open(tester, "research");
+      expect(find.text("No folder yet."), findsOneWidget);
+      app.chooser.scripted = outside.path;
+      await tester.tap(find.text("Choose Folder…"));
+      await settleIo(tester);
+      expect(saved("research").projectFolder, outside.path);
+      expect(find.text("Change Folder…"), findsOneWidget);
+
+      await tester.tap(find.byTooltip("Remove ${outside.path}"));
+      await settleIo(tester);
+      expect(saved("research").projectFolder, isNull);
+    }, variant: desktop);
+
+    testWidgets("the app's own data directory is refused", (tester) async {
+      await create(tester, "research");
+      await open(tester, "research");
+      app.chooser.scripted = app.config.dataDir;
+      await tester.tap(find.text("Choose Folder…"));
+      await settleIo(tester);
+      expect(find.text(FolderRefusal.appData.message), findsOneWidget);
+      expect(saved("research").projectFolder, isNull);
+    }, variant: desktop);
+
+    testWidgets("a phone has no row", (tester) async {
+      await create(tester, "research");
+      await open(tester, "research");
+      expect(find.text("Project name"), findsOneWidget);
+      expect(find.text("Choose Folder…"), findsNothing);
+    });
+  });
 }

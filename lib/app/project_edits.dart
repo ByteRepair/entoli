@@ -9,7 +9,7 @@ import "selection.dart";
 
 /// What a project's settings page does beyond its settings: count and
 /// delete the project, here or on a paired device, and grant it work
-/// folders.
+/// folders and its project folder.
 class ProjectEdits {
   ProjectEdits(this._ref);
 
@@ -96,6 +96,25 @@ class ProjectEdits {
         .read(settings.notifier)
         .setWritableDirs([..._ref.read(settings).writableDirs]..remove(dir));
   }
+
+  /// A folder from the picker made [project]'s folder, refused by the test
+  /// a work folder takes: what refused it, or null where it was set or
+  /// nothing was picked.
+  Future<FolderRefusal?> chooseProjectFolder(String? project) async {
+    final picked = await _ref
+        .read(filePickerProvider)
+        .folder(confirmLabel: "Choose");
+    if (picked == null) return null;
+    if (refusal(project, picked) case final refused?) return refused;
+    await _ref
+        .read(projectSettingsProvider(project).notifier)
+        .setProjectFolder(picked);
+    return null;
+  }
+
+  Future<void> clearProjectFolder(String? project) => _ref
+      .read(projectSettingsProvider(project).notifier)
+      .setProjectFolder(null);
 }
 
 final projectEditsProvider = Provider(ProjectEdits.new);
