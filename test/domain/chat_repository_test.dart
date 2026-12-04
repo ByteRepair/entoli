@@ -6,6 +6,7 @@ import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
+import "package:entoli_core/model/agent_backend.dart" show StandingPermissions;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -822,6 +823,33 @@ void main() {
     await repo.saveMeta(chat.state.id, ChatMeta(writableDirs: ["/srv/repo"]));
 
     expect((await policy()).writableDirs, ["/srv/repo", "/srv/data"]);
+  });
+
+  test("the project's folder is granted and named, not inherited", () async {
+    final repo = repoWith(AppSettings());
+    final chat = await repo.createChat(project: "work");
+    final other = await repo.createChat(project: "other");
+    await writeChatVia(repo, chat);
+    await writeChatVia(repo, other);
+    await (ProjectSettings.load(config, project: "work")
+          ..projectFolder = "/src/app")
+        .save(config, project: "work");
+    await (ProjectSettings.load(config)..projectFolder = "/src/default").save(
+      config,
+    );
+    Future<StandingPermissions> policyOf(String id) async {
+      await repo
+          .sendPrompt(participant: "athena", id, userMessage("go"))
+          .toList();
+      return backend.prompts.last.settings.policy();
+    }
+
+    final work = await policyOf(chat.state.id);
+    expect(work.projectFolder, "/src/app");
+    expect(work.writableDirs, contains("/src/app"));
+    final elsewhere = await policyOf(other.state.id);
+    expect(elsewhere.projectFolder, isNull);
+    expect(elsewhere.writableDirs, isNot(contains("/src/default")));
   });
 
   group("a rule written from a banner answer", () {

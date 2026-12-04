@@ -541,20 +541,29 @@ class StandingPermissions {
     this.grants = const {...SandboxGrant.values},
     this.approveMode = ApproveMode.ask,
     this.classifier = (providerId: null, modelId: null),
+    this.projectFolder,
   });
 
-  /// These, with [permissions] and [writableDirs] in place of their own.
+  /// These, with [permissions] and [writableDirs] in place of their own. A
+  /// [projectFolder] the new [writableDirs] no longer hold is dropped.
   StandingPermissions copyWith({
     List<PermissionRule>? permissions,
     List<String>? writableDirs,
-  }) => StandingPermissions(
-    permissions: permissions ?? this.permissions,
-    writableDirs: writableDirs ?? this.writableDirs,
-    sandboxed: sandboxed,
-    grants: grants,
-    approveMode: approveMode,
-    classifier: classifier,
-  );
+  }) {
+    final dirs = writableDirs ?? this.writableDirs;
+    return StandingPermissions(
+      permissions: permissions ?? this.permissions,
+      writableDirs: dirs,
+      sandboxed: sandboxed,
+      grants: grants,
+      approveMode: approveMode,
+      classifier: classifier,
+      projectFolder: dirs.contains(projectFolder) ? projectFolder : null,
+    );
+  }
+
+  /// The project's folder, where its work is; always one of [writableDirs].
+  final String? projectFolder;
 
   /// The rules, merged chat first, then project, then app — consulted before
   /// the classifier and the banner in every mode.

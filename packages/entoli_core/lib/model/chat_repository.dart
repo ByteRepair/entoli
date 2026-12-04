@@ -17,6 +17,7 @@ import "models.dart";
 import "permission.dart";
 import "project.dart";
 import "wired_skill.dart";
+import "project_folder.dart";
 import "project_settings.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
@@ -554,7 +555,13 @@ class ChatRepository {
     final defaultProjectSettings = project == null
         ? projectSettings
         : ProjectSettings.load(_config);
+    // The project's own, not inherited: another project's work is elsewhere.
+    final folder = switch (projectSettings.projectFolder) {
+      final path? => ProjectFolder(_config.fs, path),
+      null => null,
+    };
     return StandingPermissions(
+      projectFolder: folder?.path,
       // Chat rules first, then the project's, then the default project's:
       // a later rule wins only by strength (deny over ask over allow), and
       // the tiers break the tie. Each rule is stamped with the tier it was
@@ -578,6 +585,7 @@ class ChatRepository {
         ...meta.writableDirs,
         ...projectSettings.writableDirs,
         ...defaultProjectSettings.writableDirs,
+        ...?folder?.writableDirs,
       }.toList(),
       sandboxed:
           meta.sandbox ??

@@ -27,6 +27,7 @@ class ProjectSettings {
     bool? citations,
     List<PermissionRule> permissions = const [],
     List<String> writableDirs = const [],
+    String? projectFolder,
     bool? sandbox,
     String? description,
   }) : doc = SettingsDocument() {
@@ -42,6 +43,7 @@ class ProjectSettings {
       ..citations = citations
       ..permissions = permissions
       ..writableDirs = writableDirs
+      ..projectFolder = projectFolder
       ..sandbox = sandbox
       ..description = description;
   }
@@ -96,6 +98,10 @@ class ProjectSettings {
       doc.read(SettingKeys.writableDirs) ?? const [];
   set writableDirs(List<String> value) =>
       doc.set(SettingKeys.writableDirs, value);
+
+  String? get projectFolder => doc.read(SettingKeys.projectFolder);
+  set projectFolder(String? value) =>
+      doc.set(SettingKeys.projectFolder, value);
 
   bool? get sandbox => doc.read(SettingKeys.sandbox);
   set sandbox(bool? value) => doc.set(SettingKeys.sandbox, value);
