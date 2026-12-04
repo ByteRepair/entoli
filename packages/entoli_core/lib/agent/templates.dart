@@ -9,7 +9,9 @@ import "../model/models.dart" show CompletionKind, ReactionPart;
 import "../model/quote.dart" show blockquoted;
 import "../model/reaction.dart" show Reaction;
 import "../model/profile.dart";
-import "../model/shell.dart" show CommandSandbox;
+import "package:path/path.dart" as p;
+
+import "../model/shell.dart" show CommandSandbox, shellQuoted;
 import "../model/tone.dart";
 
 /// The prompt prose, embedded at build time from
@@ -130,10 +132,13 @@ String turnPrompt({
 Your shell starts in this conversation's own workspace: $workspaceDisplay
 It is yours; the files in it survive between turns, and nothing else writes
 there. $scope$tmp$shared${home()}$names""",
-    if (canRunCommands && projectFolder != null)
-      projectFolderIsGit
-          ? _gitProjectFolder(projectFolder, workspace)
-          : _projectFolder(projectFolder),
+    // A guest sees neither host path.
+    if (canRunCommands && guestRoot == null && projectFolder != null)
+      _projectFolder(
+        projectFolder,
+        git: projectFolderIsGit,
+        workspace: workspace,
+      ),
     if (canRunCommands && workFolders.isNotEmpty) _workFolders(workFolders),
     if (instructions != null && instructions.isNotEmpty)
       "## Workspace instructions\n\n$instructions",
@@ -161,23 +166,27 @@ $recall""",
   return parts.join("\n\n");
 }
 
-/// The user's folder for the project, not a git repository: worked on in
+/// The user's folder for the project. A git repository is worked on in a
+/// worktree of the chat's own inside its workspace, so chats running at once
+/// do not collide, and the app removes it with the chat; anything else in
 /// place. See "Project folder" in `lib/ui/settings/AGENTS.md`.
-String _projectFolder(String folder) =>
-    """
+String _projectFolder(
+  String folder, {
+  required bool git,
+  required String workspace,
+}) {
+  if (!git) {
+    return """
 ## Project folder
 
 This project's files are in $folder, and that is where the work on them is
 done, in place. You may write there without asking. Your own byproducts
 (scratch, downloads, reports) still go in your workspace.""";
-
-/// A git repository: each chat works in a worktree of its own inside its
-/// workspace, so chats running at once do not collide, and the app removes it
-/// with the chat.
-String _gitProjectFolder(String folder, String workspace) {
+  }
   // A chat's workspace is named by its id.
-  final id = workspace.split("/").last;
+  final id = p.basename(workspace);
   final branch = "entoli/${id.length > 8 ? id.substring(0, 8) : id}";
+  final worktree = shellQuoted(p.join(workspace, "worktree"));
   return """
 ## Project folder
 
@@ -188,7 +197,7 @@ Work on it in a worktree of your own, not in the checkout, unless the user
 asks you to work in the checkout directly. Make it once, then work in it:
 
 ```bash
-git -C "$folder" worktree add "$workspace/worktree" -b $branch
+git -C ${shellQuoted(folder)} worktree add $worktree -b $branch
 ```
 
 Branch from something else where the work calls for it. The worktree is

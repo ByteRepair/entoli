@@ -764,12 +764,11 @@ class ChatRepository {
   /// the workspace is. A failure is said and never keeps the delete back.
   Future<void> _reapWorktrees(String? project, String workspace) async {
     final reaper = _worktrees;
-    final folder = ProjectSettings.load(
-      _config,
-      project: project,
-    ).projectFolder;
-    if (reaper == null || folder == null) return;
+    if (reaper == null) return;
     try {
+      final settings = ProjectSettings.load(_config, project: project);
+      final folder = settings.projectFolder;
+      if (folder == null) return;
       await reaper.reap(folder, under: workspace);
     } catch (e) {
       logFailure("worktrees", "kept under $workspace", e);

@@ -76,17 +76,28 @@ class ProjectEdits {
   /// A folder from the platform's picker, never typed, added to
   /// [project]'s work folders: what refused it, or null where it was added
   /// or nothing was picked.
-  Future<FolderRefusal?> addFolder(String? project) async {
+  Future<FolderRefusal?> addFolder(String? project) =>
+      _pick(project, "Add", (picked) async {
+        final settings = projectSettingsProvider(project);
+        final dirs = _ref.read(settings).writableDirs;
+        if (!dirs.contains(picked)) {
+          await _ref.read(settings.notifier).setWritableDirs([...dirs, picked]);
+        }
+      });
+
+  /// A folder from the picker handed to [use] unless [refusal] refuses it:
+  /// what refused it, or null where it was used or nothing was picked.
+  Future<FolderRefusal?> _pick(
+    String? project,
+    String confirmLabel,
+    Future<void> Function(String picked) use,
+  ) async {
     final picked = await _ref
         .read(filePickerProvider)
-        .folder(confirmLabel: "Add");
+        .folder(confirmLabel: confirmLabel);
     if (picked == null) return null;
     if (refusal(project, picked) case final refused?) return refused;
-    final settings = projectSettingsProvider(project);
-    final dirs = _ref.read(settings).writableDirs;
-    if (!dirs.contains(picked)) {
-      await _ref.read(settings.notifier).setWritableDirs([...dirs, picked]);
-    }
+    await use(picked);
     return null;
   }
 
@@ -98,19 +109,12 @@ class ProjectEdits {
   }
 
   /// A folder from the picker made [project]'s folder, refused by the test
-  /// a work folder takes: what refused it, or null where it was set or
-  /// nothing was picked.
-  Future<FolderRefusal?> chooseProjectFolder(String? project) async {
-    final picked = await _ref
-        .read(filePickerProvider)
-        .folder(confirmLabel: "Choose");
-    if (picked == null) return null;
-    if (refusal(project, picked) case final refused?) return refused;
-    await _ref
-        .read(projectSettingsProvider(project).notifier)
-        .setProjectFolder(picked);
-    return null;
-  }
+  /// a work folder takes.
+  Future<FolderRefusal?> chooseProjectFolder(String? project) => _pick(
+    project,
+    "Choose",
+    _ref.read(projectSettingsProvider(project).notifier).setProjectFolder,
+  );
 
   Future<void> clearProjectFolder(String? project) => _ref
       .read(projectSettingsProvider(project).notifier)

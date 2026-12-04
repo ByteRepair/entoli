@@ -29,23 +29,28 @@ void main() {
   });
 
   group("the project folder", () {
-    String prompt({String? folder, bool git = false, bool commands = true}) =>
-        turnPrompt(
-          workspace: "/w/chats/1234567890ab",
-          projectWorkspace: "/w",
-          canRunCommands: commands,
-          projectHome: false,
-          projectFolder: folder,
-          projectFolderIsGit: git,
-        );
+    String prompt({
+      String? folder,
+      bool git = false,
+      bool commands = true,
+      String? guestRoot,
+    }) => turnPrompt(
+      workspace: "/w/chats/1234567890ab",
+      projectWorkspace: "/w",
+      canRunCommands: commands,
+      projectHome: false,
+      guestRoot: guestRoot,
+      projectFolder: folder,
+      projectFolderIsGit: git,
+    );
 
     test("a repository is worked on in the chat's own worktree", () {
-      final named = prompt(folder: "/src/app", git: true);
+      final named = prompt(folder: "/src/my app", git: true);
       expect(named, contains("## Project folder"));
       expect(
         named,
         contains(
-          'git -C "/src/app" worktree add "/w/chats/1234567890ab/worktree" '
+          "git -C '/src/my app' worktree add '/w/chats/1234567890ab/worktree' "
           "-b entoli/12345678",
         ),
       );
@@ -59,8 +64,12 @@ void main() {
       expect(named, isNot(contains("worktree")));
     });
 
-    test("is not named where unset or commands are off", () {
+    test("is not named where unset, commands are off, or in a guest", () {
       expect(prompt(), isNot(contains("## Project folder")));
+      expect(
+        prompt(folder: "/src/app", guestRoot: "~"),
+        isNot(contains("## Project folder")),
+      );
       expect(
         prompt(folder: "/src/app", commands: false),
         isNot(contains("## Project folder")),

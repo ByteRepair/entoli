@@ -98,6 +98,24 @@ void main() {
       },
     );
 
+    test(
+      "removes a locked one, and one failure stops none of the rest",
+      () async {
+        sh("git -C $repo worktree add -q $workspace/a -b entoli/a");
+        sh("git -C $repo worktree lock $workspace/a");
+        sh("git -C $repo worktree add -q $workspace/b -b entoli/b");
+        ShellResult failingB(String command) => command.contains("/b'")
+            ? const ShellResult(returnCode: 1, output: "no")
+            : sh(command);
+
+        await expectLater(
+          WorktreeReaper(FakeShell(failingB), fs).reap(repo, under: workspace),
+          throwsStateError,
+        );
+        expect(worktrees(), unorderedEquals(["repo", "b"]));
+      },
+    );
+
     test("leaves a folder that is no repository alone", () async {
       final shell = FakeShell(sh);
       await WorktreeReaper(shell, fs).reap(workspace, under: workspace);
