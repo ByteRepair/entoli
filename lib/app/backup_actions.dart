@@ -4,6 +4,7 @@ import "dart:io";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/backup_handoff.dart" show backupFileTypes;
 import "package:entoli_core/model/formatting.dart";
 
 import "../core/platform/platform.dart" as platform;
@@ -76,6 +77,7 @@ class BackupBusy extends Notifier<bool> {
             size = await File(path).length();
             log.writeln("Wrote ${formatSize(size)}");
           }),
+          types: backupFileTypes,
         );
     if (!saved) log.writeln("Cancelled");
     return saved ? size : null;

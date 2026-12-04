@@ -1,3 +1,5 @@
+import "dart:typed_data";
+
 import "package:file/file.dart";
 
 import "file_errors.dart";
@@ -86,8 +88,28 @@ abstract interface class FileHandoff {
   /// empties it, so one share is offered a workspace exactly once.
   Future<List<IncomingFile>> takeShare();
 
+  /// The bytes of a file Entoli was opened with. Where the platform made a
+  /// copy only Entoli has — iOS's in the app's Inbox — it goes once read.
+  Future<Uint8List> readOpened(OpenedFile file);
+
   /// A share arrived while the app was already up. The one read at startup
   /// covers the other case, where the share is what launched the app and Dart
   /// was not listening yet.
   Stream<void> get shareArrived;
+}
+
+/// A file another app or the file manager opened Entoli with: a path on
+/// this machine, or Android's `content://` URI, which only Android reads.
+sealed class OpenedFile {
+  const OpenedFile();
+}
+
+final class OpenedPath extends OpenedFile {
+  const OpenedPath(this.path);
+  final String path;
+}
+
+final class OpenedContent extends OpenedFile {
+  const OpenedContent(this.uri);
+  final Uri uri;
 }

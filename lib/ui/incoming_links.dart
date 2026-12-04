@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:typed_data";
 
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -13,7 +14,8 @@ import "bot_avatar/bot_avatar_install.dart";
 import "marketplace/marketplace_entry_preview.dart";
 import "selection.dart";
 
-/// Wraps the app so an `entoli://` link opens what it names over whatever is
+/// Wraps the app so an `entoli://` link, or a chat file opened with the
+/// app, opens what it names over whatever is
 /// on screen. [appLinksProvider] delivers the link that launched the app and
 /// every one after on the one stream.
 class IncomingLinks extends ConsumerStatefulWidget {
@@ -80,18 +82,18 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
           return;
         }
         navigator.popUntil((r) => r.isFirst);
-        final String? id;
+        await _importChat(zip, from: "link");
+      case ChatFileLink(:final file):
+        navigator.popUntil((r) => r.isFirst);
+        final Uint8List bytes;
         try {
-          id = await ref.read(chatSharesProvider).import(zip);
+          bytes = await ref.read(fileHandoffProvider).readOpened(file);
         } catch (e) {
-          logFailure("links", "importing a shared chat failed", e);
-          if (mounted) say(context, "Could not import this chat: $e");
+          logFailure("links", "an opened chat file could not be read", e);
+          if (mounted) say(context, "Could not open this file: $e");
           return;
         }
-        if (id == null && mounted) {
-          logFailure("links", "a shared chat link held no chat");
-          say(context, "This link does not hold a shared chat.");
-        }
+        await _importChat(bytes, from: "file");
       case InstallLink(:final kind, :final slug):
         // The provider logs a failed fetch; a missing slug is this one's.
         final entries = await ref
@@ -106,6 +108,22 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
           return;
         }
         unawaited(openMarketplaceEntry(context, kind: kind, entry: entry));
+    }
+  }
+
+  /// [zip] as a new chat, opened; [from] says what carried it.
+  Future<void> _importChat(Uint8List zip, {required String from}) async {
+    final String? id;
+    try {
+      id = await ref.read(chatSharesProvider).import(zip);
+    } catch (e) {
+      logFailure("links", "importing a shared chat failed", e);
+      if (mounted) say(context, "Could not import this chat: $e");
+      return;
+    }
+    if (id == null && mounted) {
+      logFailure("links", "a shared chat $from held no chat");
+      say(context, "This $from does not hold a shared chat.");
     }
   }
 

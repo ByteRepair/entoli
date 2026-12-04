@@ -4,6 +4,7 @@ import "dart:typed_data";
 import "package:entoli_core/model/app_link.dart";
 import "package:archive/archive.dart";
 import "package:entoli_core/model/bot_avatar/import.dart";
+import "package:entoli_core/model/file_handoff.dart";
 import "package:entoli_core/model/models.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -78,6 +79,37 @@ void main() {
     }
   });
 
+  test("an opened chat file is its path, however it was handed over", () {
+    String pathOf(Uri? uri) =>
+        ((AppLink.parse(uri!)! as ChatFileLink).file as OpenedPath).path;
+
+    expect(
+      pathOf(Uri.parse("file:///home/me/A%20chat.entoli_chat")),
+      "/home/me/A chat.entoli_chat",
+    );
+    const raw = r"C:\Users\me\a+b%20c #1.entoli_chat";
+    expect(
+      pathOf(AppLink.uriOf("entoli://open?path=$raw", windows: true)),
+      raw,
+    );
+    final mac = Uri(
+      scheme: "entoli",
+      host: "open",
+      queryParameters: {"path": "/Users/me/a+b%c.entoli_chat"},
+    );
+    expect(pathOf(mac), "/Users/me/a+b%c.entoli_chat");
+  });
+
+  test("no link at all, as Linux answers a plain launch, is none", () {
+    expect(AppLink.uriOf("", windows: false), isNull);
+  });
+
+  test("an Android content URI is the file behind it", () {
+    final uri = Uri.parse("content://downloads/document/12");
+    final file = (AppLink.parse(uri)! as ChatFileLink).file;
+    expect((file as OpenedContent).uri, uri);
+  });
+
   test("anything else is not a link", () {
     for (final s in [
       "https://new?prompt=x",
@@ -87,6 +119,10 @@ void main() {
       "entoli://install/skill/pdf",
       "entoli://install/marketplace/other/skill/pdf",
       "entoli://delete",
+      "file:///home/me/notes.txt",
+      "entoli://open?path=C:\\notes.txt",
+      "entoli://open",
+      "file://server/share/a.entoli_chat",
     ]) {
       expect(_parse(s), isNull, reason: s);
     }

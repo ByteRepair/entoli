@@ -1,3 +1,5 @@
+import "dart:io";
+
 import "package:flutter/services.dart";
 import "package:url_launcher/url_launcher.dart";
 import "package:entoli_core/model/log.dart";
@@ -37,6 +39,22 @@ class IosFileHandoff implements FileHandoff {
 
   @override
   Future<List<IncomingFile>> takeShare() async => const [];
+
+  @override
+  Future<Uint8List> readOpened(OpenedFile file) async {
+    if (file is! OpenedPath) throw UnsupportedError("only Android opens a URI");
+    final opened = File(file.path);
+    final bytes = await opened.readAsBytes();
+    // Opened from another app, it was copied into the Inbox for Entoli alone.
+    if (file.path.contains("/Documents/Inbox/")) {
+      try {
+        await opened.delete();
+      } catch (e) {
+        logFailure("files", "an opened file's Inbox copy stayed", e);
+      }
+    }
+    return bytes;
+  }
 
   @override
   Stream<void> get shareArrived => const Stream.empty();

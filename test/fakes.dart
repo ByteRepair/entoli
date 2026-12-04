@@ -489,8 +489,9 @@ class FakeBackupHandoff implements BackupHandoff {
   @override
   Future<bool> save(
     String name,
-    Future<void> Function(String path) write,
-  ) async {
+    Future<void> Function(String path) write, {
+    required FileTypes types,
+  }) async {
     final into = dir ??= await Directory.systemTemp.createTemp("backups_");
     final path = p.join(into.path, "${saved.length}-$name");
     await write(path);
@@ -713,6 +714,12 @@ class FakeFileHandoff implements FileHandoff {
 
   @override
   Future<void> export(List<String> paths) async => exported.add(paths);
+
+  @override
+  Future<Uint8List> readOpened(OpenedFile file) => switch (file) {
+    OpenedPath(:final path) => File(path).readAsBytes(),
+    OpenedContent() => throw UnsupportedError("no content URIs in a test"),
+  };
 
   @override
   Future<List<IncomingFile>> takeShare() async {

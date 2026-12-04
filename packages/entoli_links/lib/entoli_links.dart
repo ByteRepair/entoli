@@ -1,11 +1,21 @@
 import "package:app_links/app_links.dart";
+import "package:entoli_core/model/app_link.dart" show AppLink;
+import "package:flutter/foundation.dart";
 import "package:entoli_core/model/link_launcher.dart";
 import "package:entoli_core/model/sign_in_page.dart";
 import "package:url_launcher/url_launcher.dart";
 
-/// Every `entoli://` link, and every claimed share link: the one that
-/// launched the app, then each after.
-Stream<Uri> incomingLinks() => AppLinks().uriLinkStream;
+/// Every `entoli://` link, claimed share link and opened chat file: the one
+/// that launched the app, then each after. Read as strings, since Windows
+/// hands a chat file's path raw (see `AppLink.uriOf`).
+Stream<Uri> incomingLinks() => AppLinks().stringLinkStream.expand(
+  (raw) => [
+    ?AppLink.uriOf(
+      raw,
+      windows: defaultTargetPlatform == TargetPlatform.windows,
+    ),
+  ],
+);
 
 /// `url_launcher` under every platform's route out of the app.
 class PluginLinkLauncher implements LinkLauncher {

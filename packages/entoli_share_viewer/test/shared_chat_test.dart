@@ -15,6 +15,7 @@ import "package:entoli_core/model/shell_job.dart";
 import "package:archive/archive.dart";
 import "package:file/local.dart";
 import "package:file/memory.dart";
+import "package:entoli_share_viewer/opened_chat.dart";
 import "package:entoli_share_viewer/shared_chat_host.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
@@ -135,6 +136,30 @@ void main() {
         _fs.file(migrationStamp(_viewer)).readAsStringSync(),
         migrations.last.version,
       );
+    });
+  });
+
+  group("a chat file", () {
+    test("opens as the chat, with the link it would make", () async {
+      final zip = await _shared();
+      final opened = (await OpenedChat.open(zip))!;
+
+      expect(opened.chat.state.title, "A shared chat");
+      expect(shareZipOf(opened.payload!), zip);
+      expect(
+        opened.fs.directory(opened.config.workspaceDir("c1")).existsSync(),
+        isTrue,
+      );
+    });
+
+    test("cut short or not a chat opens nothing", () async {
+      final zip = await _shared();
+
+      expect(await OpenedChat.open(zip.sublist(0, zip.length - 10)), isNull);
+      final other = ZipEncoder().encodeBytes(
+        Archive()..add(ArchiveFile.string("a.txt", "hello")),
+      );
+      expect(await OpenedChat.open(Uint8List.fromList(other)), isNull);
     });
   });
 

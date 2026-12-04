@@ -29,6 +29,10 @@ cp -r "$bundle/." "$appdir/usr/bin/"
 
 install -m755 "$here/AppRun" "$appdir/AppRun"
 install -Dm644 "$desktop" "$appdir/usr/share/applications/$(basename "$desktop")"
+# The `.entoli_chat` type the entry's MimeType= names, for a desktop that
+# installs an AppImage's shared-mime-info package beside its entry.
+install -Dm644 "$here/io.byterepair.entoli.xml" \
+  "$appdir/usr/share/mime/packages/io.byterepair.entoli.xml"
 # The default icon already rendered at 512; see "The app icon".
 install -Dm644 "$root/tool/icons/cookie-512.png" \
   "$appdir/usr/share/icons/hicolor/512x512/apps/$icon.png"

@@ -163,6 +163,24 @@ void main() {
       );
     });
 
+    testWidgets("as a file opened with the app is the same", (tester) async {
+      final source = await written(tester);
+      final file = File(p.join(app.config.dataDir, "a.entoli_chat"));
+      await io(tester, () async {
+        final zip = await ChatShareSource(app.config, source.id).zip({});
+        await file.writeAsBytes(zip);
+      });
+
+      await arrive(tester, Uri.file(file.path).toString(), done: opened);
+
+      final id = app.container.read(selectedChatIdProvider);
+      expect(id, isNot(source.id));
+      expect(
+        (await io(tester, () => app.repo.loadState(id!)))!.imported,
+        isTrue,
+      );
+    });
+
     testWidgets("cut short says so and imports nothing", (tester) async {
       final source = await written(tester);
       final link = await linkTo(tester, source);

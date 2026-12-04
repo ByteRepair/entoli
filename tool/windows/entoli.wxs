@@ -93,5 +93,32 @@
             Value="&quot;[INSTALLFOLDER]entoli.exe&quot; &quot;%1&quot;" />
       </RegistryKey>
     </Component>
+
+    <!-- An exported chat (.entoli_chat) opens Entoli. app_links takes no
+         drive path for a link, so the command makes one: entoli://open,
+         which AppLink.parse reads the path back out of. -->
+    <Component
+        Id="ChatFileType"
+        Directory="INSTALLFOLDER"
+        Guid="{3C7A9E52-1B84-4D6F-A0E3-8F25B6D41C97}">
+      <RegistryKey Root="HKLM" Key="Software\Classes\.entoli_chat">
+        <RegistryValue Type="string" Value="Entoli.Chat" KeyPath="yes" />
+        <RegistryValue
+            Name="Content Type"
+            Type="string"
+            Value="application/vnd.byterepair.entoli-chat" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="Software\Classes\Entoli.Chat">
+        <RegistryValue Type="string" Value="Entoli chat" />
+        <RegistryValue
+            Key="DefaultIcon"
+            Type="string"
+            Value="&quot;[INSTALLFOLDER]entoli.exe&quot;,0" />
+        <RegistryValue
+            Key="shell\open\command"
+            Type="string"
+            Value="&quot;[INSTALLFOLDER]entoli.exe&quot; &quot;entoli://open?path=%1&quot;" />
+      </RegistryKey>
+    </Component>
   </Package>
 </Wix>

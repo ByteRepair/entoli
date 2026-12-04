@@ -9,6 +9,7 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/zip.dart" show archiveOf;
 import "package:entoli_core/model/app_link.dart" show AppLink;
 import "package:entoli_core/model/backup_handoff.dart";
+import "package:entoli_core/model/file_picker.dart" show FileTypes;
 import "package:entoli_core/model/bundled_prompt_file.dart"
     show bundledPromptFileOf, bundledPromptFilesOf;
 import "package:entoli_core/model/models.dart";
@@ -25,6 +26,16 @@ import "package:entoli_core/store/prompts/skill_package.dart"
 String promptExportName(CompletionKind kind, String name) => switch (kind) {
   CompletionKind.skill => "$name.skill",
   CompletionKind.agent => "$name.md",
+};
+
+/// What the save dialog offers an export as. By extension alone: a type
+/// like a zip's would have a dialog name a `.skill` for it.
+FileTypes promptExportTypes(CompletionKind kind) => switch (kind) {
+  CompletionKind.skill => const FileTypes(
+    label: "Skill",
+    extensions: ["skill"],
+  ),
+  CompletionKind.agent => const FileTypes(label: "Agent", extensions: ["md"]),
 };
 
 /// The bytes a row's Export saves, in the order the library serves the entry:
@@ -86,6 +97,7 @@ Future<void> exportAndSave(
   await handoff.save(
     promptExportName(kind, name),
     (path) => File(path).writeAsBytes(bytes),
+    types: promptExportTypes(kind),
   );
 }
 

@@ -39,6 +39,7 @@ import "app/app_menus.dart";
 import "core/platform/background_work.dart";
 import "core/platform/form_factor.dart" show isApple, isPhone;
 import "core/platform/clipboard_files.dart";
+import "core/platform/linux_file_type.dart";
 import "core/platform/platform.dart" as platform;
 import "data/tls.dart";
 import "data/backup.dart" show recoverRestore;
@@ -438,6 +439,10 @@ class AppSession {
               enabled: container.read(appSettingsProvider).autoUpdate,
             ),
       );
+      // Beside it, and once per process for the same reason.
+      if (LinuxFileType.forThisProcess() case final fileType?) {
+        unawaited(fileType.register());
+      }
     }
     unawaited(container.read(modelCatalogRefresherProvider).start());
     // Sweep expired temporary chats on startup, then every 30 minutes. The

@@ -1,37 +1,40 @@
-import "dart:async";
-
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/store/chat_share.dart"
-    show ChatShareSource, ShareFile;
 import "package:entoli_core/model/chat_share.dart";
-import "package:entoli_core/model/link_bytes.dart" show appLinkMaxLength;
-import "package:entoli_core/model/chat_store.dart" show attachmentFilename;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/transcript/storage.dart" show fileSystemProvider;
 import "package:entoli_core/view/widgets/dialogs.dart"
     show copyToClipboard, say;
 
 import "../../app/chat_shares.dart";
-import "../../providers.dart" show shareSheetProvider;
+import "../../app/share_choices.dart";
+import "../../app/share_targets.dart";
+import "../../providers.dart" show backupHandoffProvider, shareSheetProvider;
 import "../widgets/palette_dialog.dart";
 import "../widgets/search_field.dart";
 
-/// Share on a chat: which of its files go with it, then the system's share
-/// sheet with the link. Framed as the project palette is.
+/// Share on a chat: which of its files go with it, as a link or a file, then
+/// the system's share sheet with the link or a save for the file. Framed as
+/// the project palette is.
 Future<void> showShareChat(
   BuildContext context,
   ChatState chat, {
   Rect? origin,
 }) async {
-  final link = await showPaletteDialog<String>(
+  final result = await showPaletteDialog<ShareResult>(
     context,
     (compact) => ShareChatDialog(chat: chat, compact: compact),
   );
-  if (link == null || !context.mounted) return;
-  await _shareLink(context, link, origin: origin);
+  if (result == null || !context.mounted) return;
+  switch (result) {
+    case SharedLink(:final link):
+      await _shareLink(context, link, origin: origin);
+    case SharedFile():
+      await _saveFile(context, result);
+  }
 }
 
 /// The share sheet where the platform has one, and the clipboard where it
@@ -55,7 +58,27 @@ Future<void> _shareLink(
   }
 }
 
-/// The dialog's choices, and what it pops with: the link to share.
+/// A save dialog where the platform has one, the share sheet where it has
+/// not: the backup's route out.
+Future<void> _saveFile(BuildContext context, SharedFile file) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final fs = container.read(fileSystemProvider);
+  try {
+    final saved = await container
+        .read(backupHandoffProvider)
+        .save(
+          file.name,
+          (path) => fs.file(path).writeAsBytes(file.bytes),
+          types: chatFileTypes,
+        );
+    if (saved && context.mounted) say(context, "Exported ${file.name}");
+  } catch (e) {
+    logFailure("share", "exporting a chat failed", e);
+    if (context.mounted) say(context, "Could not export this chat: $e");
+  }
+}
+
+/// The dialog's choices, and what it pops with: a [ShareResult].
 class ShareChatDialog extends ConsumerStatefulWidget {
   const ShareChatDialog({super.key, required this.chat, this.compact = false});
 
@@ -88,177 +111,61 @@ sealed class _Line extends _Item {
 }
 
 final class _Row extends _Line {
-  const _Row(this.file, {required this.section, required this.label});
+  const _Row(this.row);
 
-  final ShareFile file;
-  final ShareSection section;
-  final String label;
+  final ShareRow row;
 }
 
 final class _AllAttachmentsLine extends _Line {
   const _AllAttachmentsLine();
 }
 
-class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
+class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
+    with SingleTickerProviderStateMixin {
   final _search = TextEditingController();
-  ChatShareSource? _source;
-  Map<ShareSection, List<_Row>>? _rows;
-  final SharePicks _picked = {
-    for (final section in ShareSection.values) section: <String>{},
-  };
-
-  /// What the zip costs bare, and what each ticked piece adds: measured
-  /// once each, everything ticked meanwhile together.
-  int? _base;
-  final Map<(ShareSection, String), int> _costs = {};
-  final Set<(ShareSection, String)> _toMeasure = {};
-  bool _measuring = false;
+  late final _choices = ShareChoices(ref.read(chatSharesProvider), widget.chat);
+  late final _tabs = TabController(
+    length: ShareTarget.values.length,
+    vsync: this,
+  );
 
   bool _attachmentsOpen = false;
   int _active = 0;
   bool _packing = false;
   String? _error;
 
+  ShareTarget get _target => ShareTarget.values[_tabs.index];
+
   @override
   void initState() {
     super.initState();
     _search.addListener(() => setState(() => _active = 0));
-    _load();
+    _choices.addListener(() => setState(() {}));
+    _tabs.addListener(() {
+      _choices.exact = _target.exact;
+      setState(() => _error = null);
+    });
+    // On File where no link could hold even the conversation, unless the
+    // user has picked a tab meanwhile.
+    _choices.load().then((_) {
+      if (mounted && _choices.linkPossible == false && _tabs.index == 0) {
+        _tabs.index = ShareTarget.file.index;
+      }
+    });
   }
 
   @override
   void dispose() {
     _search.dispose();
+    _tabs.dispose();
+    _choices.dispose();
     super.dispose();
-  }
-
-  Future<void> _load() async {
-    final shares = ref.read(chatSharesProvider);
-    final ChatShareSource source;
-    final Map<ShareSection, List<_Row>> rows;
-    try {
-      source = await shares.source(widget.chat);
-      final candidates = await source.candidates();
-      final titles = await shares.artifactTitles(widget.chat);
-      String label(ShareSection section, ShareFile file) => switch (section) {
-        ShareSection.attachments => attachmentFilename(file.path),
-        ShareSection.artifacts => titles[file.path] ?? file.path,
-        ShareSection.workspace => file.folder ? "${file.path}/" : file.path,
-      };
-      rows = {
-        for (final MapEntry(key: section, value: files) in candidates.entries)
-          section: [
-            for (final file in files)
-              _Row(file, section: section, label: label(section, file)),
-          ],
-      };
-    } catch (e) {
-      logFailure("share", "listing a chat's files failed", e);
-      if (mounted) {
-        setState(() => _rows = {for (final s in ShareSection.values) s: []});
-      }
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _source = source;
-      _rows = rows;
-      for (final row in rows.values.expand((r) => r)) {
-        if (row.file.suggested) _pick(row);
-      }
-    });
-    try {
-      final base = await source.base();
-      if (mounted) setState(() => _base = base);
-    } catch (e) {
-      logFailure("share", "measuring a chat failed", e);
-      if (mounted) setState(() => _error = "Could not read this chat: $e");
-    }
-  }
-
-  bool _isPicked(_Row row) => _picked[row.section]!.contains(row.file.path);
-
-  /// Ticks [row], measuring it the first time it is ticked. The measure
-  /// waits a microtask, so whatever else is ticked meanwhile goes with it.
-  void _pick(_Row row) {
-    _picked[row.section]!.add(row.file.path);
-    final key = (row.section, row.file.path);
-    if (!_costs.containsKey(key) && _toMeasure.add(key)) {
-      scheduleMicrotask(_measureNext);
-    }
-  }
-
-  /// Measures everything ticked since the last measure, in one go.
-  Future<void> _measureNext() async {
-    final source = _source;
-    if (_measuring || _toMeasure.isEmpty || source == null) return;
-    _measuring = true;
-    final batch = [..._toMeasure];
-    try {
-      final costs = await source.measure(batch);
-      if (!mounted) return;
-      setState(() {
-        _costs.addAll(costs);
-        // Unmeasurable is unpackable: untick it rather than wait on it.
-        for (final (section, id) in batch) {
-          if (!costs.containsKey((section, id))) _picked[section]!.remove(id);
-        }
-      });
-    } catch (e) {
-      logFailure("share", "measuring shared files failed", e);
-      if (mounted) {
-        setState(() {
-          for (final (section, id) in batch) {
-            _picked[section]!.remove(id);
-          }
-        });
-      }
-    } finally {
-      _toMeasure.removeAll(batch);
-      _measuring = false;
-    }
-    _measureNext();
-  }
-
-  void _toggle(_Row row) => setState(() {
-    _isPicked(row) ? _picked[row.section]!.remove(row.file.path) : _pick(row);
-  });
-
-  List<_Row> _rowsIn(ShareSection section) => _rows?[section] ?? const [];
-
-  /// Every attachment ticked, none, or some: the all-attachments line's box.
-  bool? get _attachmentsTicked {
-    final all = _rowsIn(ShareSection.attachments);
-    final ticked = all.where(_isPicked).length;
-    return ticked == 0 ? false : (ticked == all.length ? true : null);
-  }
-
-  void _toggleAttachments() => setState(() {
-    final all = _rowsIn(ShareSection.attachments);
-    if (_attachmentsTicked ?? false) {
-      _picked[ShareSection.attachments]!.clear();
-    } else {
-      all.forEach(_pick);
-    }
-  });
-
-  /// How the ticks fit, or null while something ticked is still measured.
-  ShareFit? get _fit {
-    final base = _base;
-    if (base == null) return null;
-    for (final MapEntry(key: section, value: ids) in _picked.entries) {
-      if (ids.any((id) => !_costs.containsKey((section, id)))) return null;
-    }
-    return shareFit(
-      base: base,
-      picks: _picked,
-      cost: (section, id) => _costs[(section, id)]!,
-    );
   }
 
   String get _query => _search.text.trim().toLowerCase();
 
-  List<_Row> _matching(ShareSection section) => _rowsIn(section)
+  List<ShareRow> _matching(ShareSection section) => _choices
+      .rowsIn(section)
       .where((r) => _query.isEmpty || r.label.toLowerCase().contains(_query))
       .toList();
 
@@ -269,7 +176,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
     final items = <_Item>[];
     final lines = <_Line>[];
     for (final section in ShareSection.values) {
-      final rows = _matching(section);
+      final rows = _matching(section).map(_Row.new).toList();
       if (rows.isEmpty) continue;
       if (section == ShareSection.attachments) {
         items.add(const _AllAttachmentsLine());
@@ -293,21 +200,20 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
   }
 
   void _toggleLine(_Line line) => switch (line) {
-    _Row() => _toggle(line),
-    _AllAttachmentsLine() => _toggleAttachments(),
+    _Row(:final row) => _choices.toggle(row),
+    _AllAttachmentsLine() => _choices.toggleAttachments(),
   };
 
   Future<void> _share() async {
-    final fit = _fit;
-    final source = _source;
-    if (fit == null || !fit.fits || source == null) return;
+    final target = _target;
+    if (_packing || !target.ready(_choices)) return;
     setState(() {
       _packing = true;
       _error = null;
     });
-    final String? link;
+    final ShareResult? result;
     try {
-      link = await source.pack(fit.kept(_picked));
+      result = await target.make(_choices);
     } catch (e) {
       logFailure("share", "packing a chat failed", e);
       if (mounted) {
@@ -317,7 +223,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
       return;
     }
     if (!mounted) return;
-    if (link == null) {
+    if (result == null) {
       // The measure said it fits; a file that grew since says otherwise.
       setState(() {
         _packing = false;
@@ -325,7 +231,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
       });
       return;
     }
-    Navigator.of(context).pop(link);
+    Navigator.of(context).pop(result);
   }
 
   void _move(int by) {
@@ -337,27 +243,26 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final rows = _rows;
+    final target = _target;
     final (items, lines) = _entries;
     final active = lines.isEmpty ? 0 : _active.clamp(0, lines.length - 1);
     final activeLine = lines.elementAtOrNull(active);
-    final fit = _fit;
-    final dropped = fit?.dropped ?? const <ShareSection>{};
-    final ready = fit != null && fit.fits && !_packing;
+    final leftOut = target.leftOut(_choices);
+    final ready = target.ready(_choices) && !_packing;
     final error = theme.colorScheme.error;
 
     /// What a line looks like left out: everything in it red.
-    TextStyle? leftOut(ShareSection section, bool ticked, TextStyle? style) =>
-        ticked && dropped.contains(section)
+    TextStyle? redIfOut(ShareSection section, bool ticked, TextStyle? style) =>
+        ticked && leftOut.contains(section)
         ? (style ?? const TextStyle()).copyWith(color: error)
         : style;
 
-    Widget fileLine(_Row r, {required bool selected}) {
-      final ticked = _isPicked(r);
+    Widget fileLine(ShareRow r, {required bool selected}) {
+      final ticked = _choices.isPicked(r);
       return CheckboxListTile(
         dense: true,
         value: ticked,
-        onChanged: _packing ? null : (_) => _toggle(r),
+        onChanged: _packing ? null : (_) => _choices.toggle(r),
         selected: selected,
         controlAffinity: ListTileControlAffinity.leading,
         contentPadding: r.section == ShareSection.attachments
@@ -366,7 +271,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
         title: Text(
           r.label,
           overflow: TextOverflow.ellipsis,
-          style: leftOut(r.section, ticked, null),
+          style: redIfOut(r.section, ticked, null),
         ),
         secondary: Text(
           r.file.suggested
@@ -374,25 +279,25 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
               : r.file.folder
               ? "Secret or build folder"
               : "Secret or build file",
-          style: leftOut(r.section, ticked, theme.textTheme.bodySmall),
+          style: redIfOut(r.section, ticked, theme.textTheme.bodySmall),
         ),
       );
     }
 
     Widget allAttachmentsLine({required bool selected}) {
-      final all = _rowsIn(ShareSection.attachments);
-      final ticked = _attachmentsTicked;
+      final all = _choices.rowsIn(ShareSection.attachments);
+      final ticked = _choices.attachmentsTicked;
       final size = all.fold(0, (sum, r) => sum + r.file.size);
       return CheckboxListTile(
         dense: true,
         tristate: true,
         value: ticked,
-        onChanged: _packing ? null : (_) => _toggleAttachments(),
+        onChanged: _packing ? null : (_) => _choices.toggleAttachments(),
         selected: selected,
         controlAffinity: ListTileControlAffinity.leading,
         title: Text(
           "Chat Attachments",
-          style: leftOut(
+          style: redIfOut(
             ShareSection.attachments,
             ticked ?? true,
             theme.textTheme.titleSmall,
@@ -401,7 +306,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
         subtitle: Text(
           "${all.length} ${all.length == 1 ? "file" : "files"}, "
           "${formatSize(size)}",
-          style: leftOut(
+          style: redIfOut(
             ShareSection.attachments,
             ticked ?? true,
             theme.textTheme.bodySmall,
@@ -423,33 +328,19 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
     Widget item(_Item item) => switch (item) {
       _Divider() => const Divider(height: 24),
       _Heading(:final text) => heading(text),
-      _Row() => fileLine(item, selected: identical(item, activeLine)),
+      _Row(:final row) => fileLine(row, selected: identical(item, activeLine)),
       _AllAttachmentsLine() => allAttachmentsLine(
         selected: identical(item, activeLine),
       ),
     };
     final noMatch =
-        (rows?.values.any((r) => r.isNotEmpty) ?? false) && lines.isEmpty;
+        lines.isEmpty &&
+        ShareSection.values.any((s) => _choices.rowsIn(s).isNotEmpty);
 
-    final (String status, bool alarming) = switch (fit) {
-      _ when _error != null => (_error!, true),
-      null => ("Measuring the link…", false),
-      ShareFit(fits: false) => (
-        "Too long to share as a link, even with no files: "
-            "${formatSize(fit.length)} of ${formatSize(appLinkMaxLength)}.",
-        true,
-      ),
-      ShareFit(:final dropped) when dropped.isNotEmpty => (
-        "Too long for a link: what is in red is left out. Untick something "
-            "to keep the rest.",
-        true,
-      ),
-      _ => (
-        "${formatSize(fit.length)} of ${formatSize(appLinkMaxLength)} "
-            "of link.",
-        false,
-      ),
-    };
+    final problem = _error ?? _choices.error;
+    final ShareStatus status = problem != null
+        ? (text: problem, alarming: true)
+        : target.status(_choices);
 
     return CallbackShortcuts(
       bindings: {
@@ -462,34 +353,38 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              if (widget.compact)
+                IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  tooltip: "Close",
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              Expanded(
+                child: TabBar(
+                  controller: _tabs,
+                  tabs: [for (final t in ShareTarget.values) Tab(text: t.tab)],
+                ),
+              ),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                if (widget.compact)
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: "Close",
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                Expanded(
-                  child: SearchField(
-                    controller: _search,
-                    hint: "Search files to share",
-                    padding: EdgeInsets.zero,
-                    autofocus: true,
-                    textInputAction: TextInputAction.go,
-                    onSubmitted: (_) {
-                      if (ready) _share();
-                    },
-                  ),
-                ),
-              ],
+            child: SearchField(
+              controller: _search,
+              hint: "Search files to share",
+              padding: EdgeInsets.zero,
+              autofocus: true,
+              textInputAction: TextInputAction.go,
+              onSubmitted: (_) {
+                if (ready) _share();
+              },
             ),
           ),
           const Divider(height: 1),
           Expanded(
-            child: rows == null
+            child: !_choices.loaded
                 ? const Center(child: CircularProgressIndicator())
                 : ListView.builder(
                     itemCount: items.length + (noMatch ? 2 : 1),
@@ -497,8 +392,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
                         ? Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                             child: Text(
-                              "The conversation and its sub-agents always go. "
-                              "Anyone with the link can read all of it.",
+                              target.intro,
                               style: theme.textTheme.bodySmall,
                             ),
                           )
@@ -517,9 +411,9 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog> {
               children: [
                 Expanded(
                   child: Text(
-                    status,
+                    status.text,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: alarming ? error : null,
+                      color: status.alarming ? error : null,
                     ),
                   ),
                 ),
