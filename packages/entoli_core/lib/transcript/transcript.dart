@@ -5,6 +5,7 @@ import "../model/goal.dart";
 import "../model/end_turn.dart" show drawnAsRow;
 import "../model/models.dart";
 import "../model/prompt_library.dart" show nameOf;
+import "../model/integration_request.dart" show integrationAnswers;
 import "../model/reaction.dart";
 import "../model/room/room_state.dart" show ChatViewState;
 import "reader.dart" show SettingReader;
@@ -30,6 +31,7 @@ class Transcript {
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
     final goals = chat.goals.groupListsBy((g) => g.afterMessageId);
     final reactions = reactionsOn(chat.messages);
+    final answers = integrationAnswers(chat.messages);
     // What a running turn appends to: the newest message that is not a
     // reaction, which a reaction queued behind the turn must not displace.
     final newest = chat.messages.lastWhereOrNull((m) => m.reaction == null);
@@ -45,6 +47,7 @@ class Transcript {
             m,
             last: identical(m, newest),
             reactions: reactions[m.id] ?? const [],
+            answers: answers,
           ),
         );
       }
@@ -75,6 +78,7 @@ final class MessageRow extends TranscriptRow {
     this.message, {
     required this.last,
     this.reactions = const [],
+    this.answers = const {},
   });
 
   final Message message;
@@ -85,6 +89,10 @@ final class MessageRow extends TranscriptRow {
 
   /// The emoji it has been reacted with.
   final List<String> reactions;
+
+  /// The chat's integration answers, by request: what a request card in it
+  /// shows once answered.
+  final Map<String, IntegrationAnswer?> answers;
 
   @override
   String get key => keyOf(message.id);
@@ -100,6 +108,7 @@ final class MessageRow extends TranscriptRow {
     notice: view.retry,
     shellOutput: view.shellOutput[message.id],
     canRetry: MessageActions.of(this, view, driver).canRegenerate,
+    answers: answers,
   );
 
   /// Its author's face in [project], where it names an addressed member;

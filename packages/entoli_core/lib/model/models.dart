@@ -439,6 +439,23 @@ extension Threads on Chat {
 
 enum MessageRole { system, user, assistant, tool }
 
+/// What the user's tap on an [IntegrationRequestPart]'s card came to.
+enum IntegrationAnswer {
+  /// Allowed, and the system granted it: the integration is on.
+  allowed,
+
+  /// Cancelled in the dialog.
+  cancelled,
+
+  /// Allowed, but the system refused it.
+  refused,
+}
+
+extension IntegrationAnswerWord on IntegrationAnswer {
+  /// What an answered card says beside its title.
+  String get word => this == IntegrationAnswer.allowed ? "Accepted" : "Denied";
+}
+
 /// One message of a conversation. Which thread it is on, and what it was
 /// written as an alternative to, are in the log rather than here — see
 /// `replayTree`, which is the only thing that can answer either.
@@ -624,6 +641,9 @@ sealed class MessagePart with _$MessagePart {
   const factory MessagePart.integrationAnswer({
     required String requestId,
     String? author,
+
+    /// Null in a log written before the answer was kept beside the request.
+    IntegrationAnswer? answer,
   }) = IntegrationAnswerPart;
 
   /// A permission the turn asked for and the answer it got. Not a

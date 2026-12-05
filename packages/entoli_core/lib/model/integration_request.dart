@@ -10,18 +10,6 @@ import "system_notification.dart";
 
 const integrationEnableName = "integration_enable";
 
-/// What the user's tap on an [IntegrationRequestPart]'s card came to.
-enum IntegrationAnswer {
-  /// Allowed, and the system granted it: the integration is on.
-  allowed,
-
-  /// Cancelled in the dialog.
-  cancelled,
-
-  /// Allowed, but the system refused it.
-  refused,
-}
-
 /// The request [requestId] and the reply it is on, or null where
 /// [messages] hold none.
 (Message, IntegrationRequestPart)? integrationRequest(
@@ -44,6 +32,16 @@ bool integrationAnswered(Iterable<Message> messages, String requestId) =>
         (p) => p is IntegrationAnswerPart && p.requestId == requestId,
       ),
     );
+
+/// The answers [messages] hold, by the request each answers: what an
+/// answered card shows.
+Map<String, IntegrationAnswer?> integrationAnswers(
+  Iterable<Message> messages,
+) => {
+  for (final m in messages)
+    for (final p in m.parts.whereType<IntegrationAnswerPart>())
+      p.requestId: p.answer,
+};
 
 /// The app's notification of [answer] to a request for [label], which
 /// starts a turn for the agent that asked.

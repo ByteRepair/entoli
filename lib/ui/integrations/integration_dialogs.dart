@@ -1,7 +1,8 @@
 import "package:collection/collection.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/integration_request.dart";
-import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
+import "package:entoli_core/model/models.dart"
+    show IntegrationAnswer, IntegrationRequestPart;
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:flutter/material.dart";

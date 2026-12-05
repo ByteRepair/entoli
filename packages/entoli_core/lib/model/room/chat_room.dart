@@ -428,6 +428,7 @@ class ChatRoom {
         MessagePart.integrationAnswer(
           requestId: requestId,
           author: reply.author,
+          answer: answer,
         ),
       ],
     );

@@ -339,6 +339,8 @@ final class OutputNode extends ActivityNode {
     required this.kind,
     required this.label,
     this.detail,
+    this.outcome,
+    this.isSpent = false,
     required this._opens,
   });
 
@@ -347,13 +349,34 @@ final class OutputNode extends ActivityNode {
 
   /// A second line under [label], where the card has one.
   final String? detail;
+
+  /// What a spent card came to, beside [label]: "Accepted".
+  final String? outcome;
+
+  /// Done with: drawn outlined, and opens nothing.
+  final bool isSpent;
+
   final Future<void> Function(TranscriptHandOff handOff) _opens;
+
+  /// This card, done with, saying [outcome] where it is known.
+  OutputNode spent(String? outcome) => OutputNode(
+    activity,
+    run,
+    kind: kind,
+    label: label,
+    detail: detail,
+    outcome: outcome,
+    isSpent: true,
+    opens: _opens,
+  );
 
   @override
   Future<void> open(
     TranscriptHandOff handOff, {
     ProviderListenable<LiveMessage>? source,
-  }) => _opens(handOff);
+  }) async {
+    if (!isSpent) await _opens(handOff);
+  }
 }
 
 /// A status line under a detail's title: "Running · pid 4001", "Exit code 1".

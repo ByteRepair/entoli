@@ -6,7 +6,6 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, defaultOmadaOrdering;

@@ -15,3 +15,11 @@ String systemNotification(Iterable<String> lines) =>
 /// Whether [text] is a notification the app said rather than anything the
 /// user typed.
 bool isSystemNotification(String text) => text.trimLeft().startsWith("<$_tag>");
+
+/// What a notification says, its tags off: what the chat draws. Left in,
+/// the markdown renderer reads the tagged block as HTML and draws nothing.
+String systemNotificationBody(String text) => text
+    .trim()
+    .replaceFirst(RegExp("^<$_tag>"), "")
+    .replaceFirst(RegExp("</$_tag>\$"), "")
+    .trim();

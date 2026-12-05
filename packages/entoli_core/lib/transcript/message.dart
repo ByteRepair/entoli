@@ -91,7 +91,14 @@ final class SteerBlock extends MessageBlock {
   BubbleBlock get bubble => BubbleBlock(
     tint: notice ? BubbleTint.notice : BubbleTint.prompt,
     files: message.files.toList(),
-    said: [if (message.hasText) ProseSaid(message.plainText)],
+    said: [
+      if (message.hasText)
+        ProseSaid(
+          notice
+              ? systemNotificationBody(message.plainText)
+              : message.plainText,
+        ),
+    ],
   );
 }
 
@@ -162,6 +169,7 @@ class MessageMoment {
     this.notice,
     this.shellOutput,
     this.canRetry = false,
+    this.answers = const {},
   });
 
   static const still = MessageMoment();
@@ -173,6 +181,9 @@ class MessageMoment {
 
   /// Whether a failed turn here offers Retry.
   final bool canRetry;
+
+  /// The chat's integration answers, by request.
+  final Map<String, IntegrationAnswer?> answers;
 
   /// What its author's Bot Avatar does: thinks while it is being written.
   BotMood get mood => waiting ? BotMood.thinking : BotMood.idle;
@@ -280,7 +291,13 @@ class _Assembler {
               activity.important(run) ||
               (i == liveAt && part is ToolCallPart) ||
               run.failed;
-          final node = activity.node(reader, run);
+          var node = activity.node(reader, run);
+          // An answered request's card is spent, and says what it came to.
+          if (part is IntegrationRequestPart &&
+              node is OutputNode &&
+              moment.answers.containsKey(part.requestId)) {
+            node = node.spent(moment.answers[part.requestId]?.word);
+          }
           if (important) {
             _flushRun();
             _out.add(ActivityBlock(node));
@@ -309,9 +326,11 @@ class _Assembler {
           _flushRun();
           final command = layout.command;
           _said.add(
-            command == null
-                ? ProseSaid(text, caret: i == liveAt)
-                : CommandSaid(command),
+            command != null
+                ? CommandSaid(command)
+                : layout.notice
+                ? ProseSaid(systemNotificationBody(text))
+                : ProseSaid(text, caret: i == liveAt),
           );
         case ErrorPart(:final message):
           _flushRun();

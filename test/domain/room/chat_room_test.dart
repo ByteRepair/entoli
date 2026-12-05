@@ -7,13 +7,13 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart"
     show
         CallEvents,
+        IntegrationAnswer,
         IntegrationRequestPart,
         JobEnd,
         MessageParts,
         MessageRole,
         Retraction,
         jobEndedEvent;
-import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/shell_job.dart";
 import "package:entoli_core/model/system_notification.dart";
