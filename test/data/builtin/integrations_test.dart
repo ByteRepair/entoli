@@ -29,6 +29,11 @@ AgentDefinition agentWith(String tools) => AgentDefinition.of(
   ),
 );
 
+Future<Set<String>> switchedOn(DeviceIntegrations device) async => {
+  for (final state in await device.states())
+    if (state.switched) state.integration.kind.id,
+};
+
 Set<String> offered(ToolOffer offer) => {
   for (final tool in offeredTools(offer)) tool.name,
 };
@@ -95,13 +100,13 @@ void main() {
 
       expect(await device.switchOn(location), IntegrationAccess.denied);
       expect(location.asked, 1);
-      expect(await device.switchedOn(), isEmpty);
+      expect(await switchedOn(device), isEmpty);
 
       location
         ..now = IntegrationAccess.notAsked
         ..answers = IntegrationAccess.granted;
       expect(await device.switchOn(location), IntegrationAccess.granted);
-      expect(await device.switchedOn(), {"location"});
+      expect(await switchedOn(device), {"location"});
       expect(await device.live(), [location]);
     });
 
@@ -113,7 +118,7 @@ void main() {
       expect(location.asked, 0, reason: "granted already: nothing to ask");
 
       location.now = IntegrationAccess.denied;
-      expect(await device.switchedOn(), {"location"});
+      expect(await switchedOn(device), {"location"});
       expect(await device.live(), isEmpty);
     });
 
@@ -123,7 +128,8 @@ void main() {
       final device = DeviceIntegrations(config, [location]);
       await device.switchOn(location);
       await device.switchOff(location);
-      expect(await DeviceIntegrations(config, []).switchedOn(), isEmpty);
+      final fresh = DeviceIntegrations(config, [location]);
+      expect(await switchedOn(fresh), isEmpty);
     });
 
     test("reach no anonymous chat", () {
@@ -177,6 +183,30 @@ void main() {
       now = now.add(const Duration(minutes: 6));
       await location.current();
       expect(requests, 2);
+    });
+
+    test("overlapping calls share one request", () async {
+      var requests = 0;
+      final location = IpLocation(
+        httpClient: MockClient((_) async {
+          requests++;
+          return http.Response(body, 200);
+        }),
+      );
+      await Future.wait([location.current(), location.current()]);
+      expect(requests, 1);
+    });
+
+    test("a failed request is not kept", () async {
+      var fail = true;
+      final location = IpLocation(
+        httpClient: MockClient(
+          (_) async => fail ? http.Response("", 429) : http.Response(body, 200),
+        ),
+      );
+      await expectLater(location.current(), throwsException);
+      fail = false;
+      expect((await location.current()).place, "Limassol, CY");
     });
 
     test("needs no permission", () async {

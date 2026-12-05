@@ -77,11 +77,14 @@ final class AppleLocation: NSObject, AppleLocationApi, CLLocationManagerDelegate
     fixWaiters = []
     CLGeocoder().reverseGeocodeLocation(location) { placemarks, error in
       if let error { NSLog("[location] the place could not be named: %@", "\(error)") }
+      let mark = placemarks?.first
       let fix = AppleLocationFix(
         latitude: location.coordinate.latitude,
         longitude: location.coordinate.longitude,
         accuracyMeters: location.horizontalAccuracy,
-        place: placemarks?.first.flatMap(Self.place))
+        city: mark?.locality,
+        region: mark?.administrativeArea,
+        country: mark?.country)
       waiters.forEach { $0(.success(fix)) }
     }
   }
@@ -102,14 +105,5 @@ final class AppleLocation: NSObject, AppleLocationApi, CLLocationManagerDelegate
     case .authorizedAlways, .authorizedWhenInUse: .granted
     @unknown default: .denied
     }
-  }
-
-  /// The town, region and country, each once.
-  private static func place(_ mark: CLPlacemark) -> String? {
-    var parts: [String] = []
-    for part in [mark.locality, mark.administrativeArea, mark.country] {
-      if let part, !part.isEmpty, !parts.contains(part) { parts.append(part) }
-    }
-    return parts.isEmpty ? nil : parts.joined(separator: ", ")
   }
 }

@@ -112,14 +112,16 @@ class AndroidLocation(private val context: Context) :
                 callback(Result.failure(AndroidLocationError("no-fix", "The device could not find its location.")))
                 return@fix
             }
-            placeOf(location) { place ->
+            addressOf(location) { address ->
                 callback(
                     Result.success(
                         AndroidLocationFix(
                             latitude = location.latitude,
                             longitude = location.longitude,
                             accuracyMeters = if (location.hasAccuracy()) location.accuracy.toDouble() else null,
-                            place = place,
+                            city = address?.locality ?: address?.subAdminArea,
+                            region = address?.adminArea,
+                            country = address?.countryName,
                         ),
                     ),
                 )
@@ -178,15 +180,15 @@ class AndroidLocation(private val context: Context) :
         }, FIX_TIMEOUT_MS)
     }
 
-    // The town, region and country, where the device has a geocoder. A place
-    // that cannot be named is left out rather than failing the reading.
-    private fun placeOf(location: Location, done: (String?) -> Unit) {
+    // The address, where the device has a geocoder. A place that cannot be
+    // named is left out rather than failing the reading.
+    private fun addressOf(location: Location, done: (Address?) -> Unit) {
         if (!Geocoder.isPresent()) return done(null)
         val geocoder = Geocoder(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             geocoder.getFromLocation(location.latitude, location.longitude, 1, object : Geocoder.GeocodeListener {
                 override fun onGeocode(addresses: MutableList<Address>) {
-                    main.post { done(describe(addresses.firstOrNull())) }
+                    main.post { done(addresses.firstOrNull()) }
                 }
 
                 override fun onError(errorMessage: String?) {
@@ -204,17 +206,8 @@ class AndroidLocation(private val context: Context) :
                 Log.w(TAG, "the place could not be named: ${e.javaClass.simpleName}")
                 null
             }
-            main.post { done(describe(address)) }
+            main.post { done(address) }
         }
-    }
-
-    private fun describe(address: Address?): String? {
-        if (address == null) return null
-        return listOfNotNull(address.locality ?: address.subAdminArea, address.adminArea, address.countryName)
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .joinToString(", ")
-            .ifEmpty { null }
     }
 
     private companion object {

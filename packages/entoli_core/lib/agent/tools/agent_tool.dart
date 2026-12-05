@@ -22,6 +22,7 @@ class AgentCapabilities {
     required this.createSkill,
     this.trigger = false,
     this.browser = false,
+    this.integrations = false,
   });
 
   /// The full set, before the platform's facts or a project's takes away any
@@ -34,6 +35,7 @@ class AgentCapabilities {
     artifact: true,
     createSkill: true,
     trigger: true,
+    integrations: true,
   );
 
   /// Whether a command can run at all: the platform's fact, which a project
@@ -51,6 +53,10 @@ class AgentCapabilities {
   /// it is a pick rather than something every device has.
   final bool browser;
 
+  /// Whether the device's integrations are offered: switched on and granted
+  /// on the device, where the project does not take them away.
+  final bool integrations;
+
   /// What this device can offer, minus what [disabled] takes away — the
   /// project's takes, and a headless turn's.
   AgentCapabilities.forTurn({
@@ -66,6 +72,7 @@ class AgentCapabilities {
          createSkill: !disabled.contains(AgentCapability.createSkill),
          trigger: !disabled.contains(AgentCapability.trigger),
          browser: browser,
+         integrations: !disabled.contains(AgentCapability.integrations),
        );
 
   /// What a sub-agent runs under: unattended, so it asks nothing, fans out
@@ -78,6 +85,7 @@ class AgentCapabilities {
     artifact: false,
     createSkill: false,
     trigger: false,
+    integrations: integrations,
   );
 }
 
@@ -156,8 +164,8 @@ class ToolOffer {
   /// The chat has a `resources/` to copy attachments out of.
   final bool attachments;
 
-  /// The device's integrations this turn may reach: switched on, and
-  /// granted by the system. Each adds its own tools after the registry's.
+  /// The device's integrations: switched on, and granted by the system. Each
+  /// adds its own tools after the registry's where [caps] offers them.
   final List<ToolSource> integrations;
 }
 
@@ -182,6 +190,9 @@ enum ToolGroup {
   images("Images"),
   directories("Directories"),
   settings("Settings"),
+
+  /// Gates the integrations' tools; the editor draws them by integration,
+  /// under a heading of its own, rather than under this.
   integrations("Integrations");
 
   const ToolGroup(this.label);

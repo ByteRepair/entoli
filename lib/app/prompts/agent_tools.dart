@@ -25,12 +25,14 @@ class AgentToolPicks {
   static Set<String> get defaults => {
     for (final tool in grantableAgentTools)
       if (tool.onByDefault) tool.id,
-    for (final kind in integrationKinds) kind.id,
+    ..._integrations,
   };
+
+  static final _integrations = {for (final kind in integrationKinds) kind.id};
 
   static final _known = {
     for (final tool in grantableAgentTools) tool.id,
-    for (final kind in integrationKinds) kind.id,
+    ..._integrations,
   };
 
   final bool _listed;
@@ -95,8 +97,7 @@ class AgentToolPicks {
       : {
           for (final tool in grantableAgentTools)
             if (_on.contains(tool.id)) tool.id,
-          for (final kind in integrationKinds)
-            if (_on.contains(kind.id)) kind.id,
+          ..._integrations.intersection(_on),
           ..._on.difference(_known),
         };
 }

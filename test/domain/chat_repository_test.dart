@@ -298,8 +298,9 @@ void main() {
       expect(anon.profile, isNull);
       expect(anon.memory.autoMemory, isFalse);
       expect(anon.sharedWorkspace, isFalse);
-      // A watched turn: nothing is taken away beyond the built-in's (none).
-      expect(anon.disabled, isEmpty);
+      // A watched turn: nothing is taken away beyond the built-in's, which
+      // is the device's integrations.
+      expect(anon.disabled, {AgentCapability.integrations});
       // The built-in ships its own note; the user's files are not read.
       expect(anon.bundledInstructions, contains("anonymous chat"));
       expect(anon.includesUserInstructions, isFalse);
@@ -467,7 +468,8 @@ void main() {
             .toList();
 
         final settings = backend.prompts.single.settings;
-        expect(settings.disabled, isEmpty);
+        // Omada off: `task` stays.
+        expect(settings.disabled, isNot(contains(AgentCapability.task)));
         // Its own note still stands, not My Team's.
         expect(settings.bundledInstructions, contains("anonymous chat"));
       },

@@ -644,6 +644,7 @@ class BuiltinAgent implements Turn {
     createSkill: caps.createSkill && packageSkill != null,
     trigger: caps.trigger && registerTrigger != null,
     browser: caps.browser && browser != null && !oneShot,
+    integrations: caps.integrations && integrations.isNotEmpty,
   );
 
   /// What this turn is offered: the one value the tool list, the dispatch

@@ -1,3 +1,4 @@
+import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -28,7 +29,7 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.read(integrationRowsProvider.notifier).refresh(),
+      onResume: () => ref.read(integrationStatesProvider.notifier).refresh(),
     );
   }
 
@@ -40,7 +41,7 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = ref.watch(integrationRowsProvider).value ?? const [];
+    final rows = ref.watch(integrationStatesProvider).value ?? const [];
     return ListView(
       children: [
         const SectionHeader(
@@ -61,13 +62,13 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
 class _IntegrationTile extends ConsumerWidget {
   const _IntegrationTile(this.row);
 
-  final IntegrationRow row;
+  final IntegrationState row;
 
   Integration get _integration => row.integration;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.read(integrationRowsProvider.notifier);
+    final rows = ref.read(integrationStatesProvider.notifier);
     return SwitchListTile(
       secondary: Icon(_iconOf(_integration.kind)),
       title: Text(_integration.kind.label),

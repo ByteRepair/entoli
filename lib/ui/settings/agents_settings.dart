@@ -497,7 +497,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   /// runs: the agent's file reaches the user's other devices too.
   List<Widget> _integrations() {
     final here = {
-      for (final row in ref.watch(integrationRowsProvider).value ?? const [])
+      for (final row in ref.watch(integrationStatesProvider).value ?? const [])
         if (row.live) row.integration.kind.id,
     };
     return [

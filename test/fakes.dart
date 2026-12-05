@@ -2284,5 +2284,5 @@ class FakeLocation extends LocationIntegration {
   Future<void> openSystemSettings() async => settingsOpened++;
 
   @override
-  Future<DeviceLocation> current() async => reading;
+  Future<DeviceLocation> read() async => reading;
 }

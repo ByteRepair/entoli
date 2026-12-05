@@ -18,13 +18,13 @@ class AndroidLocation extends LocationIntegration {
   Future<void> openSystemSettings() => _api.openSystemSettings();
 
   @override
-  Future<DeviceLocation> current() async {
+  Future<DeviceLocation> read() async {
     final fix = await _api.current();
     return DeviceLocation(
       latitude: fix.latitude,
       longitude: fix.longitude,
       accuracyMeters: fix.accuracyMeters,
-      place: fix.place,
+      place: DeviceLocation.placeOf([fix.city, fix.region, fix.country]),
       approximate: false,
     );
   }

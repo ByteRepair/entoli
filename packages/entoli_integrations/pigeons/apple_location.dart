@@ -24,13 +24,20 @@ class AppleLocationFix {
     required this.latitude,
     required this.longitude,
     required this.accuracyMeters,
-    this.place,
+    this.city,
+    this.region,
+    this.country,
   });
 
   double latitude;
   double longitude;
   double accuracyMeters;
-  String? place;
+
+  /// The place's names, where the device has a geocoder. Joined into one
+  /// in Dart, so every platform words it alike.
+  String? city;
+  String? region;
+  String? country;
 }
 
 @HostApi()

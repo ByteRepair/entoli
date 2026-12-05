@@ -8,7 +8,6 @@ import "package:uuid/uuid.dart";
 
 import "../model/config.dart";
 import "../model/log.dart";
-import "../model/builtin_project.dart" show AgentCapability;
 import "../model/agent_backend.dart";
 import "../model/agent_definition.dart";
 import "../model/agent_browser.dart";
@@ -380,9 +379,9 @@ class BuiltinBackend implements AgentBackend {
       );
       // Read once per turn: a switch flipped or a permission taken back
       // mid-turn reaches the next one.
-      final reachable = settings.disabled.contains(AgentCapability.integrations)
-          ? const <ToolSource>[]
-          : await integrations?.live() ?? const <ToolSource>[];
+      final reachable = caps.integrations
+          ? await integrations?.live() ?? const <ToolSource>[]
+          : const <ToolSource>[];
       // One gate per turn, shared by the parent and every sub-agent it spawns:
       // bounds in-flight stream() calls and coordinates 429 backoff so a
       // fan-out doesn't each-retry-into the same rate limit.

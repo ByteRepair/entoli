@@ -68,4 +68,7 @@ abstract class IntegrationTool extends AgentTool {
 
   @override
   ToolGroup get group => ToolGroup.integrations;
+
+  @override
+  bool get offered => offer.caps.integrations;
 }

@@ -10,19 +10,17 @@ import "location_integration.dart";
 /// nothing better. It is never bound where the platform has a fix, so the
 /// agent is not handed a guess when a fix was there to be had.
 class IpLocation extends LocationIntegration {
-  IpLocation({http.Client? httpClient, DateTime Function()? clock})
-    : _http = httpClient ?? http.Client(),
-      _clock = clock ?? DateTime.now;
+  IpLocation({http.Client? httpClient, super.clock})
+    : _http = httpClient ?? http.Client();
 
   static final _endpoint = Uri.https("ipinfo.io", "/json");
 
-  /// How long one answer stands. An address moves less often than a turn
-  /// asks, and the free tier is rate limited.
-  static const _fresh = Duration(minutes: 10);
-
   final http.Client _http;
-  final DateTime Function() _clock;
-  ({DateTime at, DeviceLocation location})? _last;
+
+  /// An address moves less often than a person, and the free tier is rate
+  /// limited.
+  @override
+  Duration get freshFor => const Duration(minutes: 10);
 
   @override
   String get description =>
@@ -35,29 +33,20 @@ class IpLocation extends LocationIntegration {
   Future<IntegrationAccess> access() async => IntegrationAccess.granted;
 
   @override
-  Future<IntegrationAccess> requestAccess() async => IntegrationAccess.granted;
+  Future<IntegrationAccess> requestAccess() => access();
 
   @override
   Future<void> openSystemSettings() async {}
 
   @override
-  Future<DeviceLocation> current() async {
-    final now = _clock();
-    if (_last case (
-      :final at,
-      :final location,
-    ) when now.difference(at) < _fresh) {
-      return location;
-    }
+  Future<DeviceLocation> read() async {
     final response = await _http
         .get(_endpoint, headers: const {"Accept": "application/json"})
         .timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw Exception("ipinfo.io answered ${response.statusCode}");
     }
-    final location = parse(response.body);
-    _last = (at: now, location: location);
-    return location;
+    return parse(response.body);
   }
 
   /// ipinfo.io's answer: `loc` is "latitude,longitude", and the place is
@@ -70,15 +59,12 @@ class IpLocation extends LocationIntegration {
     if (latitude == null || longitude == null) {
       throw const FormatException("ipinfo.io named no location");
     }
-    // A city-state's region is its city: each part once.
-    final place = {
-      for (final key in ["city", "region", "country"])
-        if (json[key] case final String part when part.isNotEmpty) part,
-    }.join(", ");
     return DeviceLocation(
       latitude: latitude,
       longitude: longitude,
-      place: place.isEmpty ? null : place,
+      place: DeviceLocation.placeOf([
+        for (final key in ["city", "region", "country"]) json[key] as String?,
+      ]),
       approximate: true,
     );
   }

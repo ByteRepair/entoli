@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "../../../model/agent_backend.dart";
@@ -39,6 +40,16 @@ class DeviceLocation {
   /// city at best.
   final bool approximate;
 
+  /// The parts a source names, the town before the country, each once: a
+  /// city-state's region is its city.
+  static String? placeOf(Iterable<String?> parts) {
+    final named = {
+      for (final part in parts)
+        if (part != null && part.isNotEmpty) part,
+    };
+    return named.isEmpty ? null : named.join(", ");
+  }
+
   Map<String, Object> toJson() => {
     "latitude": latitude,
     "longitude": longitude,
@@ -52,10 +63,48 @@ class DeviceLocation {
 /// platform's own where it has one, and the IP address where it does not —
 /// never the guess where the fix is there to be had.
 abstract class LocationIntegration extends Integration {
+  LocationIntegration({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+  Future<DeviceLocation>? _reading;
+
+  /// When [_reading] arrived; null while it is still on its way.
+  DateTime? _readAt;
+
   @override
   IntegrationKind get kind => locationKind;
 
-  Future<DeviceLocation> current();
+  /// How long one reading stands. A person moves less often than a turn
+  /// asks, and a fix and its place name each cost a request.
+  Duration get freshFor => const Duration(minutes: 2);
+
+  /// The location, read again only once the last reading is stale. Calls
+  /// that overlap — a turn and its sub-agents — share one reading, and a
+  /// reading that failed is not kept.
+  Future<DeviceLocation> current() {
+    final reading = _reading, at = _readAt;
+    if (reading != null && (at == null || _clock().difference(at) < freshFor)) {
+      return reading;
+    }
+    final next = _reading = read();
+    _readAt = null;
+    unawaited(_settle(next));
+    return next;
+  }
+
+  /// Dates [reading] once it arrives, or forgets it if it failed.
+  Future<void> _settle(Future<DeviceLocation> reading) async {
+    try {
+      await reading;
+      if (identical(_reading, reading)) _readAt = _clock();
+    } catch (_) {
+      if (identical(_reading, reading)) _reading = null;
+    }
+  }
+
+  /// One reading from this device's source.
+  Future<DeviceLocation> read();
 
   @override
   List<AgentTool> tools(ToolOffer offer) => [LocationGetTool(offer, this)];
