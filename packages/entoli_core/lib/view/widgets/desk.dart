@@ -12,14 +12,15 @@ import "nav_drawer.dart" show navBreakpoint;
 class DeskScaffold extends StatelessWidget {
   const DeskScaffold({
     super.key,
-    required this.appBar,
+    this.appBar,
     this.header,
     required this.body,
     this.bottomNavigationBar,
     this.breakpoint = navBreakpoint,
   });
 
-  final PreferredSizeWidget appBar;
+  /// None where the page is the way in and has nowhere to go back to.
+  final PreferredSizeWidget? appBar;
 
   /// What navigates the body — a search box — on the desk above the sheet,
   /// inset here, so it is drawn bare.

@@ -3,7 +3,9 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/widgets/busy.dart";
+import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
@@ -52,17 +54,17 @@ class WelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: replay,
-    child: Scaffold(
-      appBar: replay ? const PageBar(title: "Welcome") : null,
-      body: const SafeArea(child: WelcomeTour()),
-    ),
+    child: WelcomeTour(replay: replay),
   );
 }
 
 /// The tour's slides in a [PageView], so a swipe does what the buttons do,
-/// the buttons animating between them.
+/// the buttons animating between them. The slides are read, so they lie on
+/// the sheet; the bar that walks them lies on the desk.
 class WelcomeTour extends ConsumerStatefulWidget {
-  const WelcomeTour({super.key});
+  const WelcomeTour({super.key, this.replay = false});
+
+  final bool replay;
 
   @override
   ConsumerState<WelcomeTour> createState() => _WelcomeTourState();
@@ -122,23 +124,26 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
       appSettingsProvider.select((s) => s.defaultProviderId != null),
     );
     final gate = _pages[_page] is _ModelPage && !(reachable && chosen);
-    return Column(
-      children: [
-        Expanded(
-          child: PageView.builder(
+    return DeskScaffold(
+      appBar: widget.replay ? const PageBar(title: "Welcome") : null,
+      body: SafeArea(
+        bottom: false,
+        child: PageView.builder(
+          controller: _controller,
+          physics: gate ? const NeverScrollableScrollPhysics() : null,
+          onPageChanged: (page) => setState(() => _page = page),
+          itemCount: _pages.length,
+          itemBuilder: (context, i) => _Fade(
             controller: _controller,
-            physics: gate ? const NeverScrollableScrollPhysics() : null,
-            onPageChanged: (page) => setState(() => _page = page),
-            itemCount: _pages.length,
-            itemBuilder: (context, i) => _Fade(
-              controller: _controller,
-              index: i,
-              current: _page,
-              child: _pages[i],
-            ),
+            index: i,
+            current: _page,
+            child: _pages[i],
           ),
         ),
-        ListenableBuilder(
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: ListenableBuilder(
           listenable: Listenable.merge([_accepted, _finishing]),
           builder: (context, _) => _TourBar(
             page: _page,
@@ -150,7 +155,7 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
             doneEnabled: _accepted.value && !_finishing.value,
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -229,7 +234,8 @@ class _TourBar extends StatelessWidget {
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(3),
-                    color: i == page ? scheme.primary : scheme.outlineVariant,
+                    // Ink, not the accent: the dots say where, they do not act.
+                    color: i == page ? scheme.onSurface : scheme.outlineVariant,
                   ),
                 ),
             ],
@@ -285,72 +291,75 @@ class _Frame extends StatelessWidget {
   );
 }
 
-/// The icon in its tinted disc that heads a slide.
-class _Badge extends StatelessWidget {
-  const _Badge(this.icon);
+/// A slide's head as a newspaper sets one: the headline, the standfirst
+/// under it in the reading face, and a hairline closing both.
+class _Head extends StatelessWidget {
+  const _Head({required this.title, required this.standfirst});
 
-  final IconData icon;
+  final String title;
+  final String standfirst;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Container(
-        width: 88,
-        height: 88,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: scheme.primaryContainer,
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
-        child: Icon(icon, size: 40, color: scheme.onPrimaryContainer),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: theme.textTheme.headlineMedium),
+            const SizedBox(height: 8),
+            Text(
+              standfirst,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Icon, title, one line, and whatever the slide adds under them.
+/// Head, then whatever the slide adds under it.
 class _Slide extends StatelessWidget {
   const _Slide({
-    required this.icon,
     required this.title,
     required this.body,
     required this.children,
   });
 
-  final IconData icon;
   final String title;
   final String body;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _Frame(
-      children: [
-        _Badge(icon),
-        const SizedBox(height: 28),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 12),
-        Text(
-          body,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 28),
-        ...children,
-      ],
-    );
-  }
+  Widget build(BuildContext context) => _Frame(
+    children: [
+      _Head(title: title, standfirst: body),
+      const SizedBox(height: 8),
+      ...children,
+    ],
+  );
 }
 
-/// The mark on a soft glow, the name, one line, and what the app is as a
-/// short list rather than a slide each.
+/// Rows parted by hairlines under the words, [indent] past the icon.
+List<Widget> _ruled(List<Widget> rows, {double indent = 40}) => [
+  for (final (i, row) in rows.indexed) ...[
+    if (i > 0) Divider(height: 1, indent: indent),
+    row,
+  ],
+];
+
+/// The mark, the name, one line, and what the app is as a short list rather
+/// than a slide each.
 class _IntroPage extends StatelessWidget {
   const _IntroPage();
 
@@ -393,24 +402,10 @@ class _IntroPage extends StatelessWidget {
     final scheme = theme.colorScheme;
     return _Frame(
       children: [
-        Center(
-          child: Container(
-            width: 144,
-            height: 144,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  scheme.primaryContainer,
-                  scheme.primaryContainer.withValues(alpha: 0),
-                ],
-              ),
-            ),
-            child: const AppMark(size: 76),
-          ),
-        ),
-        const SizedBox(height: 12),
+        // The front page's masthead, so centred where the slides after it
+        // are set flush left.
+        const Center(child: AppMark(size: 76)),
+        const SizedBox(height: 20),
         Text(
           "Welcome to Entoli",
           textAlign: TextAlign.center,
@@ -425,13 +420,17 @@ class _IntroPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        for (final (icon, title, detail) in _features)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(icon, color: scheme.primary),
-            title: Text(title),
-            subtitle: Text(detail),
-          ),
+        const Divider(height: 1),
+        const SizedBox(height: 8),
+        ..._ruled([
+          for (final (icon, title, detail) in _features)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(icon, color: scheme.onSurfaceVariant),
+              title: Text(title),
+              subtitle: Text(detail),
+            ),
+        ]),
       ],
     );
   }
@@ -458,29 +457,31 @@ class _ModelPage extends ConsumerWidget {
       appSettingsProvider.select((s) => s.defaultProviderId == null),
     );
     final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurfaceVariant;
     return _Slide(
-      icon: Icons.hub_outlined,
       title: "Connect a Model",
       body: "Choose a service. Entoli uses its recommended model.",
       children: [
-        for (final service in welcomeProviders)
-          if (service.supported)
-            _SetupRow(
-              icon: Icons.cloud_outlined,
-              title: service.serviceName,
-              detail: service.connectHint,
-              open: (context) => _connect(context, ref, service),
-            ),
-        const _SetupRow.category(
-          title: "Local Model",
-          detail: "Download a model. No key, no network.",
-          category: SettingsCategory.onDevice,
-        ),
-        const _SetupRow.category(
-          title: "Advanced",
-          detail: "Other providers, and endpoints by URL.",
-          category: SettingsCategory.providers,
-        ),
+        _SetupRows([
+          for (final service in welcomeProviders)
+            if (service.supported)
+              _SetupRow(
+                icon: Icons.cloud_outlined,
+                title: service.serviceName,
+                detail: service.connectHint,
+                open: (context) => _connect(context, ref, service),
+              ),
+          const _SetupRow.category(
+            title: "Local Model",
+            detail: "Download a model. No key, no network.",
+            category: SettingsCategory.onDevice,
+          ),
+          const _SetupRow.category(
+            title: "Advanced",
+            detail: "Other providers, and endpoints by URL.",
+            category: SettingsCategory.providers,
+          ),
+        ]),
         const SizedBox(height: 16),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
@@ -490,13 +491,8 @@ class _ModelPage extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.check_circle,
-                          size: 18,
-                          color: scheme.primary,
-                        ),
+                        Icon(Icons.check_circle, size: 18, color: muted),
                         const SizedBox(width: 8),
                         Text(
                           count == 1 ? "1 model ready" : "$count models ready",
@@ -513,8 +509,7 @@ class _ModelPage extends ConsumerWidget {
               : Text(
                   key: const ValueKey(false),
                   "Set one up to continue.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: scheme.onSurfaceVariant),
+                  style: TextStyle(color: muted),
                 ),
         ),
       ],
@@ -546,36 +541,37 @@ class _ExtrasPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Slide(
-    icon: Icons.tune,
     title: "More to Set Up",
     body: "Optional, and all here later.",
     children: [
-      _SetupRow(
-        icon: Icons.storefront_outlined,
-        title: "Marketplace",
-        detail: "Install skills and agents others have shared.",
-        open: (context) async => openMarketplace(context),
-      ),
-      const _SetupRow.category(
-        title: "Byte Repair",
-        detail: "Code proved correct, not merely plausible.",
-        category: SettingsCategory.byteRepair,
-      ),
-      const _SetupRow.category(
-        title: "Triggers",
-        detail: "A prompt sent on a schedule or when a file changes.",
-        category: SettingsCategory.triggers,
-      ),
-      const _SetupRow.category(
-        title: "Voice",
-        detail: "Talk to the agent and hear it answer.",
-        category: SettingsCategory.voice,
-      ),
-      const _SetupRow.category(
-        title: "Image generation",
-        detail: "Let the agent make images, shown in the chat.",
-        category: SettingsCategory.images,
-      ),
+      _SetupRows([
+        _SetupRow(
+          icon: Icons.storefront_outlined,
+          title: "Marketplace",
+          detail: "Install skills and agents others have shared.",
+          open: (context) async => openMarketplace(context),
+        ),
+        const _SetupRow.category(
+          title: "Byte Repair",
+          detail: "Code proved correct, not merely plausible.",
+          category: SettingsCategory.byteRepair,
+        ),
+        const _SetupRow.category(
+          title: "Triggers",
+          detail: "A prompt sent on a schedule or when a file changes.",
+          category: SettingsCategory.triggers,
+        ),
+        const _SetupRow.category(
+          title: "Voice",
+          detail: "Talk to the agent and hear it answer.",
+          category: SettingsCategory.voice,
+        ),
+        const _SetupRow.category(
+          title: "Image generation",
+          detail: "Let the agent make images, shown in the chat.",
+          category: SettingsCategory.images,
+        ),
+      ]),
     ],
   );
 }
@@ -648,16 +644,16 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    "Check Its Work",
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium,
-                  ),
+                  Text("Check Its Work", style: theme.textTheme.headlineMedium),
                   const SizedBox(height: 16),
                   // Only the title and the box are outside the scroll, so a
                   // short window still has room for the licence.
+                  // A wash rather than a card: the licence is set apart
+                  // within the page, not lifted off it.
                   Expanded(
-                    child: Card(
+                    child: Material(
+                      color: theme.colorScheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(Corners.card),
                       clipBehavior: Clip.antiAlias,
                       child: Scrollbar(
                         controller: _scroll,
@@ -705,7 +701,10 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                     ),
                   ),
                   if (accepted)
-                    Card(child: checkbox)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: checkbox,
+                    )
                   else
                     _ScrollHint(scroll: _scroll),
                 ],
@@ -758,8 +757,7 @@ class _ScrollHint extends StatelessWidget {
 }
 
 /// A way into something set up elsewhere: a settings category on its own,
-/// a provider's dialog, or a page of its own. Not drawn where a category is
-/// not offered here.
+/// a provider's dialog, or a page of its own.
 class _SetupRow extends ConsumerWidget {
   const _SetupRow({
     required this.icon,
@@ -784,22 +782,36 @@ class _SetupRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final category = this.category;
-    if (category != null && !category.offered(ref)) {
-      return const SizedBox.shrink();
-    }
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        leading: Icon(icon ?? category!.icon, color: scheme.primary),
-        title: Text(title),
-        subtitle: Text(detail),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => category == null
-            ? open!(context)
-            : openSettings(context, category: category, focus: true),
-      ),
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: _SetupRows.inset),
+      leading: Icon(icon ?? category!.icon, color: muted),
+      title: Text(title),
+      subtitle: Text(detail),
+      trailing: Icon(Icons.chevron_right, color: muted),
+      onTap: () => category == null
+          ? open!(context)
+          : openSettings(context, category: category, focus: true),
     );
   }
+}
+
+/// [rows] on the sheet, parted by hairlines, less those whose category is
+/// not offered here.
+class _SetupRows extends ConsumerWidget {
+  const _SetupRows(this.rows);
+
+  final List<_SetupRow> rows;
+
+  /// A row's ink reaches past its words by this much.
+  static const inset = 8.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: _ruled([
+      for (final row in rows)
+        if (row.category?.offered(ref) ?? true) row,
+    ], indent: inset + 40),
+  );
 }

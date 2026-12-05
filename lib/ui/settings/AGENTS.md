@@ -159,7 +159,9 @@ once); and **Welcome, About** (the app rather than anything it does), last.
 **Welcome** is the
 tour rather than a list of sections: `WelcomePage`, a `PageView` walked by
 swipe or by Back and Next under its dots, each page fading as it leaves,
-which the category's button opens. It is the first-run
+which the category's button opens. It is a `DeskScaffold`: the slides are
+read, so they lie on the sheet, and the dots and buttons that walk them on
+the desk; a slide's ways in are rows parted by hairlines, not a card each. It is the first-run
 screen too: `openFirstRun`, asked as the app starts, opens it
 over the app while `licenceAccepted` in `settings.json` is still false, and
 on a first launch it cannot be left but by its Done, which writes the flag.
