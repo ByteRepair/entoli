@@ -81,12 +81,16 @@ class ModelPicker extends ConsumerWidget {
       inherited: inherited,
     );
     final none = choice.providerId == null && choice.modelId == null;
-    final defaultEntry = _defaultEntry(providers, defaultOf);
+    // Where a level above picks, reset goes back to it; with none above, to
+    // the first provider's Default.
+    final defaultEntry = inherited == null
+        ? _defaultEntry(providers, defaultOf)
+        : null;
     return ResettableField(
       resetLabel: resetTo != null
           ? "Default"
           : defaultEntry == null
-          ? nullLabel
+          ? field.nullEntry
           : "${defaultEntry.displayName} - Default (${defaultOf(defaultEntry)})",
       onReset: () => onChanged(
         resetTo?.call() ??

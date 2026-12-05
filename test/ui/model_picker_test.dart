@@ -660,6 +660,22 @@ void main() {
     expect(reported, (providerId: null, modelId: null));
   });
 
+  testWidgets("where a level above picks, reset goes back to it", (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      nullLabel: defaultOptionLabel,
+      inherited: (providerId: testProviderId, modelId: "qwen-2.5"),
+      choice: (providerId: testProviderId, modelId: "claude-sonnet-4"),
+    );
+
+    await tester.tap(find.byTooltip("Reset to Default (Test · qwen-2.5)"));
+    await settleIo(tester);
+
+    expect(reported, (providerId: null, modelId: null));
+  });
+
   testWidgets("the chat-level Default names what it inherits", (tester) async {
     await pump(
       tester,
