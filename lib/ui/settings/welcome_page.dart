@@ -3,7 +3,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/view/edition.dart" show Corners;
+import "package:entoli_core/view/edition.dart" show Corners, Edition;
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -16,7 +16,6 @@ import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../app_licence.dart";
 import "../initial_setup_gate.dart";
-import "../marketplace/marketplace_page.dart";
 import "../widgets/app_mark.dart";
 import "cli_sign_in_dialog.dart" show showCliSignIn;
 import "advanced_row.dart" show AdvancedShown;
@@ -82,7 +81,6 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
   late final _pages = <Widget>[
     const _IntroPage(),
     const _ModelPage(),
-    const _ExtrasPage(),
     _ResponsibilityPage(accepted: _accepted),
   ];
 
@@ -294,14 +292,26 @@ class _Frame extends StatelessWidget {
 /// A slide's head as a newspaper sets one: the headline, the standfirst
 /// under it in the reading face, and a hairline closing both.
 class _Head extends StatelessWidget {
-  const _Head({required this.title, required this.standfirst});
+  const _Head({
+    required this.title,
+    required this.standfirst,
+    this.icon,
+    this.colour,
+  });
 
   final String title;
   final String standfirst;
 
+  /// Ahead of the standfirst, where it reports a state.
+  final IconData? icon;
+
+  /// The standfirst's and its icon's, in place of the muted ink.
+  final Color? colour;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = colour ?? theme.colorScheme.onSurfaceVariant;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
@@ -315,11 +325,19 @@ class _Head extends StatelessWidget {
           children: [
             Text(title, style: theme.textTheme.headlineMedium),
             const SizedBox(height: 8),
-            Text(
-              standfirst,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+            Row(
+              children: [
+                if (icon case final icon?) ...[
+                  Icon(icon, size: 18, color: muted),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    standfirst,
+                    style: theme.textTheme.bodyLarge?.copyWith(color: muted),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -328,25 +346,52 @@ class _Head extends StatelessWidget {
   }
 }
 
-/// Head, then whatever the slide adds under it.
+/// Head, then whatever the slide adds under it. The head stays put and
+/// only what is under its hairline scrolls, so the hairline is the edge.
 class _Slide extends StatelessWidget {
   const _Slide({
     required this.title,
     required this.body,
+    this.bodyIcon,
+    this.bodyColour,
     required this.children,
   });
 
   final String title;
   final String body;
+  final IconData? bodyIcon;
+  final Color? bodyColour;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => _Frame(
-    children: [
-      _Head(title: title, standfirst: body),
-      const SizedBox(height: 8),
-      ...children,
-    ],
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Head(
+              title: title,
+              standfirst: body,
+              icon: bodyIcon,
+              colour: bodyColour,
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 8, bottom: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 
@@ -363,36 +408,30 @@ List<Widget> _ruled(List<Widget> rows, {double indent = 40}) => [
 class _IntroPage extends StatelessWidget {
   const _IntroPage();
 
-  static const _features = [
+  /// Each a name and, where it needs one, a line saying what it means.
+  static const _features = <(IconData, String, String?)>[
     (
-      Icons.key,
-      "Bring your own model",
-      "A provider you choose, or one running right on this device.",
+      Icons.hub_outlined,
+      "Connect and use all your providers",
+      "Ollama Cloud, Mistral, OpenAI, Anthropic, Google, Microsoft, and "
+          "more...",
     ),
+    (Icons.memory, "Data and processing on your device", null),
     (
-      Icons.terminal,
-      "It works on your machine",
-      "Commands run in a workspace here, with your approval.",
-    ),
-    (
-      Icons.folder_outlined,
-      "Made of your files",
-      "Skills, agents and memories are plain files you own.",
-    ),
-    (
-      Icons.alarm,
-      "Works on schedule",
-      "A task at a time you pick, or when a file changes.",
+      Icons.bolt_outlined,
+      "Automate the boring parts of life",
+      "Automate tasks across your device, including the web",
     ),
     (
       Icons.sync,
-      "On all your devices",
-      "Pair them and pick up a chat where you left it.",
+      "Sync across devices",
+      "Entoli can sync your chats and data privately across devices",
     ),
     (
       Icons.lock_outline,
-      "Yours alone",
-      "Nothing leaves without your say-so, and nothing is watermarked.",
+      "Truly private",
+      "You control who sees your data with a powerful but simple provider "
+          "dashboard",
     ),
   ];
 
@@ -428,7 +467,7 @@ class _IntroPage extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: Icon(icon, color: scheme.onSurfaceVariant),
               title: Text(title),
-              subtitle: Text(detail),
+              subtitle: detail == null ? null : Text(detail),
             ),
         ]),
       ],
@@ -456,11 +495,15 @@ class _ModelPage extends ConsumerWidget {
     final unanswered = ref.watch(
       appSettingsProvider.select((s) => s.defaultProviderId == null),
     );
-    final scheme = Theme.of(context).colorScheme;
-    final muted = scheme.onSurfaceVariant;
     return _Slide(
       title: "Connect a Model",
-      body: "Choose a service. Entoli uses its recommended model.",
+      body: switch (count) {
+        0 => "Set one up to continue.",
+        1 => "1 model ready",
+        _ => "$count models ready",
+      },
+      bodyIcon: count > 0 ? Icons.check_circle : null,
+      bodyColour: count > 0 ? Edition.of(context).success : null,
       children: [
         _SetupRows([
           for (final service in welcomeProviders)
@@ -482,36 +525,11 @@ class _ModelPage extends ConsumerWidget {
             category: SettingsCategory.providers,
           ),
         ]),
-        const SizedBox(height: 16),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: count > 0
-              ? Column(
-                  key: const ValueKey(true),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.check_circle, size: 18, color: muted),
-                        const SizedBox(width: 8),
-                        Text(
-                          count == 1 ? "1 model ready" : "$count models ready",
-                        ),
-                      ],
-                    ),
-                    if (unanswered) ...[
-                      const SizedBox(height: 16),
-                      newChatModelField,
-                      const AdvancedShown(child: titleModelField),
-                    ],
-                  ],
-                )
-              : Text(
-                  key: const ValueKey(false),
-                  "Set one up to continue.",
-                  style: TextStyle(color: muted),
-                ),
-        ),
+        if (count > 0 && unanswered) ...[
+          const SizedBox(height: 16),
+          newChatModelField,
+          const AdvancedShown(child: titleModelField),
+        ],
       ],
     );
   }
@@ -532,47 +550,6 @@ class _ModelPage extends ConsumerWidget {
       ),
       _ => editProvider(context, preset: service, adopt: true),
     },
-  );
-}
-
-/// The optional extras, each a line and a way in.
-class _ExtrasPage extends StatelessWidget {
-  const _ExtrasPage();
-
-  @override
-  Widget build(BuildContext context) => _Slide(
-    title: "More to Set Up",
-    body: "Optional, and all here later.",
-    children: [
-      _SetupRows([
-        _SetupRow(
-          icon: Icons.storefront_outlined,
-          title: "Marketplace",
-          detail: "Install skills and agents others have shared.",
-          open: (context) async => openMarketplace(context),
-        ),
-        const _SetupRow.category(
-          title: "Byte Repair",
-          detail: "Code proved correct, not merely plausible.",
-          category: SettingsCategory.byteRepair,
-        ),
-        const _SetupRow.category(
-          title: "Triggers",
-          detail: "A prompt sent on a schedule or when a file changes.",
-          category: SettingsCategory.triggers,
-        ),
-        const _SetupRow.category(
-          title: "Voice",
-          detail: "Talk to the agent and hear it answer.",
-          category: SettingsCategory.voice,
-        ),
-        const _SetupRow.category(
-          title: "Image generation",
-          detail: "Let the agent make images, shown in the chat.",
-          category: SettingsCategory.images,
-        ),
-      ]),
-    ],
   );
 }
 
@@ -645,8 +622,13 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text("Check Its Work", style: theme.textTheme.headlineMedium),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Scroll to the bottom to agree and continue",
+                    style: theme.textTheme.bodyLarge?.copyWith(color: muted),
+                  ),
                   const SizedBox(height: 16),
-                  // Only the title and the box are outside the scroll, so a
+                  // Only the head and the box are outside the scroll, so a
                   // short window still has room for the licence.
                   // A wash rather than a card: the licence is set apart
                   // within the page, not lifted off it.

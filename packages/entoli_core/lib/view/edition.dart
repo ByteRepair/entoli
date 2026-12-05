@@ -56,6 +56,7 @@ final class MorningEdition {
     ),
     Edition(
       desk: Color(0xFFF2EEE4),
+      success: Color(0xFF2F7A45),
       shadow: [
         BoxShadow(
           color: Color(0x0F3C2814),
@@ -111,6 +112,7 @@ final class MorningEdition {
     ),
     Edition(
       desk: Color(0xFF121110),
+      success: Color(0xFF86C795),
       shadow: [
         BoxShadow(
           color: Color(0x4D000000),
@@ -128,13 +130,21 @@ final class MorningEdition {
 }
 
 /// What Morning Edition has that a [ColorScheme] has no role for: the desk
-/// the sheet lies on, and the shadow that lifts paper off it.
+/// the sheet lies on, the shadow that lifts paper off it, and the green of
+/// something that worked.
 @immutable
 class Edition extends ThemeExtension<Edition> {
-  const Edition({required this.desk, required this.shadow});
+  const Edition({
+    required this.desk,
+    required this.success,
+    required this.shadow,
+  });
 
   /// Under the sheet: the sidebar, settings' categories, a drawer.
   final Color desk;
+
+  /// A state the user is waiting on, reached: the tour's models ready.
+  final Color success;
 
   final List<BoxShadow> shadow;
 
@@ -144,14 +154,19 @@ class Edition extends ThemeExtension<Edition> {
       Theme.of(context).extension<Edition>() ?? MorningEdition.light.edition;
 
   @override
-  Edition copyWith({Color? desk, List<BoxShadow>? shadow}) =>
-      Edition(desk: desk ?? this.desk, shadow: shadow ?? this.shadow);
+  Edition copyWith({Color? desk, Color? success, List<BoxShadow>? shadow}) =>
+      Edition(
+        desk: desk ?? this.desk,
+        success: success ?? this.success,
+        shadow: shadow ?? this.shadow,
+      );
 
   @override
   Edition lerp(Edition? other, double t) => other == null
       ? this
       : Edition(
           desk: Color.lerp(desk, other.desk, t)!,
+          success: Color.lerp(success, other.success, t)!,
           shadow: BoxShadow.lerpList(shadow, other.shadow, t)!,
         );
 }
