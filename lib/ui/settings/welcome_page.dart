@@ -125,6 +125,7 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     return DeskScaffold(
       appBar: widget.replay ? const PageBar(title: "Welcome") : null,
       body: SafeArea(
+        top: false,
         bottom: false,
         child: PageView.builder(
           controller: _controller,
@@ -502,8 +503,9 @@ class _ModelPage extends ConsumerWidget {
         1 => "1 model ready",
         _ => "$count models ready",
       },
-      bodyIcon: count > 0 ? Icons.check_circle : null,
-      bodyColour: count > 0 ? Edition.of(context).success : null,
+      // Green only once nothing is left to pick before Next.
+      bodyIcon: count > 0 && !unanswered ? Icons.check_circle : null,
+      bodyColour: count > 0 && !unanswered ? Edition.of(context).success : null,
       children: [
         _SetupRows([
           for (final service in welcomeProviders)
@@ -622,10 +624,12 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text("Check Its Work", style: theme.textTheme.headlineMedium),
-                  const SizedBox(height: 8),
-                  Text(
-                    "Scroll to the bottom to agree and continue",
-                    style: theme.textTheme.bodyLarge?.copyWith(color: muted),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      "Scroll to the bottom to agree and continue",
+                      style: theme.textTheme.bodyLarge?.copyWith(color: muted),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   // Only the head and the box are outside the scroll, so a

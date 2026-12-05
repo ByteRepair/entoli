@@ -7,8 +7,8 @@ import "nav_drawer.dart" show navBreakpoint;
 /// A pushed page in Morning Edition's two depths: where the window is wide,
 /// its bar, [header] and [bottomNavigationBar] lie on the desk and [body] on
 /// a sheet raised off it; where it is narrow, all of it is the paper. For a
-/// page that is navigation over something to read — the marketplace — rather
-/// than a form, which stays a plain page.
+/// page that is navigation over something to read — the marketplace, the
+/// welcome tour — rather than a form, which stays a plain page.
 class DeskScaffold extends StatelessWidget {
   const DeskScaffold({
     super.key,
@@ -39,18 +39,25 @@ class DeskScaffold extends StatelessWidget {
       return Scaffold(
         backgroundColor: wide ? Edition.of(context).desk : null,
         appBar: appBar,
-        body: Column(
-          children: [
-            if (header case final header?)
-              // Wide, the sheet's own margin is the gap beneath.
-              Padding(
-                padding: EdgeInsets.fromLTRB(12, 8, 12, wide ? 0 : 8),
-                child: header,
+        // With no bar, the status bar's inset is the page's to keep the
+        // sheet from under, not the sheet's to add inside its paper.
+        body: SafeArea(
+          left: false,
+          right: false,
+          bottom: false,
+          child: Column(
+            children: [
+              if (header case final header?)
+                // Wide, the sheet's own margin is the gap beneath.
+                Padding(
+                  padding: EdgeInsets.fromLTRB(12, 8, 12, wide ? 0 : 8),
+                  child: header,
+                ),
+              Expanded(
+                child: Sheet(raised: wide, child: body),
               ),
-            Expanded(
-              child: Sheet(raised: wide, child: body),
-            ),
-          ],
+            ],
+          ),
         ),
         bottomNavigationBar: bottomNavigationBar,
       );
