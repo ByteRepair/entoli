@@ -232,9 +232,8 @@ class CodexCliProvider extends CliProvider with OfferedByName {
       "include_permissions_instructions=false",
       // The ChatGPT app sets a program of its own to run at every turn's end.
       "notify=[]",
-      // A code-mode model otherwise meets Entoli's tools only inside its
-      // `exec` script, which our instructions, standing in for Codex's, never
-      // tell it about: it calls nothing. Un-namespaced tools are `functions`.
+      // Entoli's tools offered directly, not only inside code mode's `exec`;
+      // un-namespaced tools are `functions`.
       'features.code_mode.direct_only_tool_namespaces=["functions"]',
       for (final name in mcpServers)
         "mcp_servers.${_tomlKey(name)}.enabled=false",

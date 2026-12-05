@@ -849,7 +849,6 @@ void main() {
         expect(args.first, "app-server");
         expect(args, containsAllInOrder(["-c", "features.shell_tool=false"]));
         expect(args, containsAllInOrder(["-c", 'web_search="disabled"']));
-        // Entoli's tools are the model's own to call, code mode or not.
         expect(
           args,
           containsAllInOrder([

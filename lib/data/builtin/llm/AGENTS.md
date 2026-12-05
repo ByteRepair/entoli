@@ -251,16 +251,13 @@ out is the next reply. That is the one rule that also covers code mode, where a
 model such as `gpt-6-luna` runs a script in Codex's own `exec` tool and calls
 tools from inside it, so the model's response never names them. Code mode is
 the model's own (`tool_mode` in Codex's catalog), not a switch: with its host
-disabled, those models' `exec` calls fail. In code mode Codex offers a model
-only `exec` and `wait` and lists every other tool inside `exec`'s description,
-and what teaches it to call them from there is Codex's base instructions,
-which Entoli's system prompt stands in for: left there, a code-mode model is
-told of no tool it can call and answers in text alone. Entoli's tools are taken
-out of `exec` and offered as the model's own by
-`features.code_mode.direct_only_tool_namespaces=["functions"]`, the namespace
-every tool without one is in, which leaves code mode as each model has it.
-Codex's own `apply_patch` is in it too, so a code-mode model is offered it
-directly, as one without code mode always was: unable to write, below.
+disabled, those models' `exec` calls fail. In code mode Codex lists every tool
+other than `exec` and `wait` inside `exec`'s description, and only Codex's base
+instructions, which Entoli's system prompt replaces, teach the model to call
+them from there; without them it calls nothing and answers in text.
+`features.code_mode.direct_only_tool_namespaces=["functions"]` (the namespace
+of every tool that has none) offers them as the model's own again,
+`apply_patch` included (see below).
 
 What is switched off is by `-c` (`argumentsFor`): Codex's feature
 flags by `features.<name>=false`, since `--disable` refuses a name a later
