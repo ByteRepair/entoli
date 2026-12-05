@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:agent_chat/ui/chat/chat_settings_page.dart";
@@ -122,6 +123,37 @@ void main() {
     );
     await save(tester);
     expect((await saved(tester, id)).sandbox, isFalse);
+  });
+
+  testWidgets("a chat's model resets to the global default, not a provider's", (
+    tester,
+  ) async {
+    await io(
+      tester,
+      () => app.seedSettings(
+        AppSettings(
+          llmProviders: const [testProvider],
+          defaultProviderId: testProviderId,
+          defaultModelId: "qwen-2.5",
+        ),
+      ),
+    );
+    final id = await seed(tester);
+    await io(
+      tester,
+      () => app.repo.saveMeta(
+        id,
+        ChatMeta(provider: testProviderId, model: "claude-sonnet-4"),
+      ),
+    );
+    await open(tester, id);
+
+    await tester.tap(find.byTooltip("Reset to Default (qwen-2.5)"));
+    await tester.pump();
+    await save(tester);
+
+    final meta = await saved(tester, id);
+    expect((meta.provider, meta.model), (null, null));
   });
 
   testWidgets("running commands is the LLMs page's, at the chat's level", (

@@ -116,6 +116,7 @@ void main() {
     WidgetTester tester, {
     ModelChoice choice = (providerId: null, modelId: null),
     ModelChoice? inherited,
+    bool inherits = false,
     String? Function(LlmProviderConfig)? defaultOf,
     String nullLabel = noneOptionLabel,
     ModelRole role = ModelRole.agent,
@@ -133,6 +134,7 @@ void main() {
           nullLabel: nullLabel,
           defaultOf: defaultOf ?? (config) => config.defaultModelId,
           inherited: inherited,
+          inherits: inherits,
           role: role,
           onChanged: (c) => reported = c,
         ),
@@ -667,6 +669,7 @@ void main() {
       tester,
       nullLabel: defaultOptionLabel,
       inherited: (providerId: testProviderId, modelId: "qwen-2.5"),
+      inherits: true,
       choice: (providerId: testProviderId, modelId: "claude-sonnet-4"),
     );
 
