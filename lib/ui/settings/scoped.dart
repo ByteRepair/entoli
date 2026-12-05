@@ -363,6 +363,7 @@ class ScopedModel extends ConsumerWidget {
         nullLabel: nullLabel,
         defaultOf: defaultOf,
         inherited: inherited,
+        inherits: scope.parent != null,
         role: role,
         helperOffText: description,
         resetTo: resetTo,
