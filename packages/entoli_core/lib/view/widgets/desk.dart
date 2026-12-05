@@ -39,11 +39,9 @@ class DeskScaffold extends StatelessWidget {
       return Scaffold(
         backgroundColor: wide ? Edition.of(context).desk : null,
         appBar: appBar,
-        // With no bar, the status bar's inset is the page's to keep the
-        // sheet from under, not the sheet's to add inside its paper.
+        // The insets are the page's to keep the sheet clear of, not the
+        // sheet's to add inside its paper; the bottom is the bar's.
         body: SafeArea(
-          left: false,
-          right: false,
           bottom: false,
           child: Column(
             children: [

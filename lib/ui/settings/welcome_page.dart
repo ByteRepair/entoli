@@ -8,6 +8,7 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
+import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
 
 import "../../app/first_run.dart";
@@ -124,20 +125,16 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     final gate = _pages[_page] is _ModelPage && !(reachable && chosen);
     return DeskScaffold(
       appBar: widget.replay ? const PageBar(title: "Welcome") : null,
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: PageView.builder(
+      body: PageView.builder(
+        controller: _controller,
+        physics: gate ? const NeverScrollableScrollPhysics() : null,
+        onPageChanged: (page) => setState(() => _page = page),
+        itemCount: _pages.length,
+        itemBuilder: (context, i) => _Fade(
           controller: _controller,
-          physics: gate ? const NeverScrollableScrollPhysics() : null,
-          onPageChanged: (page) => setState(() => _page = page),
-          itemCount: _pages.length,
-          itemBuilder: (context, i) => _Fade(
-            controller: _controller,
-            index: i,
-            current: _page,
-            child: _pages[i],
-          ),
+          index: i,
+          current: _page,
+          child: _pages[i],
         ),
       ),
       bottomNavigationBar: SafeArea(
@@ -296,23 +293,21 @@ class _Head extends StatelessWidget {
   const _Head({
     required this.title,
     required this.standfirst,
-    this.icon,
-    this.colour,
+    this.done = false,
   });
 
   final String title;
   final String standfirst;
 
-  /// Ahead of the standfirst, where it reports a state.
-  final IconData? icon;
-
-  /// The standfirst's and its icon's, in place of the muted ink.
-  final Color? colour;
+  /// Whether the standfirst reports something reached: ticked, in green.
+  final bool done;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = colour ?? theme.colorScheme.onSurfaceVariant;
+    final muted = done
+        ? Edition.of(context).success
+        : theme.colorScheme.onSurfaceVariant;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
@@ -328,8 +323,8 @@ class _Head extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                if (icon case final icon?) ...[
-                  Icon(icon, size: 18, color: muted),
+                if (done) ...[
+                  Icon(Icons.check_circle, size: 18, color: muted),
                   const SizedBox(width: 8),
                 ],
                 Flexible(
@@ -352,16 +347,14 @@ class _Head extends StatelessWidget {
 class _Slide extends StatelessWidget {
   const _Slide({
     required this.title,
-    required this.body,
-    this.bodyIcon,
-    this.bodyColour,
+    required this.standfirst,
+    this.done = false,
     required this.children,
   });
 
   final String title;
-  final String body;
-  final IconData? bodyIcon;
-  final Color? bodyColour;
+  final String standfirst;
+  final bool done;
   final List<Widget> children;
 
   @override
@@ -374,12 +367,7 @@ class _Slide extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Head(
-              title: title,
-              standfirst: body,
-              icon: bodyIcon,
-              colour: bodyColour,
-            ),
+            _Head(title: title, standfirst: standfirst, done: done),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.only(top: 8, bottom: 16),
@@ -498,14 +486,13 @@ class _ModelPage extends ConsumerWidget {
     );
     return _Slide(
       title: "Connect a Model",
-      body: switch (count) {
+      standfirst: switch (count) {
         0 => "Set one up to continue.",
         1 => "1 model ready",
         _ => "$count models ready",
       },
       // Green only once nothing is left to pick before Next.
-      bodyIcon: count > 0 && !unanswered ? Icons.check_circle : null,
-      bodyColour: count > 0 && !unanswered ? Edition.of(context).success : null,
+      done: count > 0 && !unanswered,
       children: [
         _SetupRows([
           for (final service in welcomeProviders)
@@ -623,13 +610,9 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text("Check Its Work", style: theme.textTheme.headlineMedium),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      "Scroll to the bottom to agree and continue",
-                      style: theme.textTheme.bodyLarge?.copyWith(color: muted),
-                    ),
+                  const _Head(
+                    title: "Check Its Work",
+                    standfirst: "Scroll to the bottom to agree and continue",
                   ),
                   const SizedBox(height: 16),
                   // Only the head and the box are outside the scroll, so a
@@ -637,10 +620,10 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                   // A wash rather than a card: the licence is set apart
                   // within the page, not lifted off it.
                   Expanded(
-                    child: Material(
-                      color: theme.colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(Corners.card),
-                      clipBehavior: Clip.antiAlias,
+                    child: Paper(
+                      radius: Corners.card,
+                      lifted: false,
+                      colour: theme.colorScheme.surfaceContainerLow,
                       child: Scrollbar(
                         controller: _scroll,
                         // Not a ListView: a lazy list guesses its length from
@@ -742,9 +725,12 @@ class _ScrollHint extends StatelessWidget {
   }
 }
 
+/// How far a row's ink reaches past its words.
+const _rowInset = 8.0;
+
 /// A way into something set up elsewhere: a settings category on its own,
-/// a provider's dialog, or a page of its own.
-class _SetupRow extends ConsumerWidget {
+/// or a provider's dialog.
+class _SetupRow extends StatelessWidget {
   const _SetupRow({
     required this.icon,
     required this.title,
@@ -766,11 +752,11 @@ class _SetupRow extends ConsumerWidget {
   final SettingsCategory? category;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final category = this.category;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: _SetupRows.inset),
+      contentPadding: const EdgeInsets.symmetric(horizontal: _rowInset),
       leading: Icon(icon ?? category!.icon, color: muted),
       title: Text(title),
       subtitle: Text(detail),
@@ -789,15 +775,12 @@ class _SetupRows extends ConsumerWidget {
 
   final List<_SetupRow> rows;
 
-  /// A row's ink reaches past its words by this much.
-  static const inset = 8.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: _ruled([
       for (final row in rows)
         if (row.category?.offered(ref) ?? true) row,
-    ], indent: inset + 40),
+    ], indent: _rowInset + 40),
   );
 }

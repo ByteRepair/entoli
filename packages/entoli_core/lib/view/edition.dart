@@ -143,7 +143,7 @@ class Edition extends ThemeExtension<Edition> {
   /// Under the sheet: the sidebar, settings' categories, a drawer.
   final Color desk;
 
-  /// A state the user is waiting on, reached: the tour's models ready.
+  /// A state the user is waiting on, reached.
   final Color success;
 
   final List<BoxShadow> shadow;
