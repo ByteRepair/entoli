@@ -29,8 +29,17 @@ final class AppleLocation: NSObject, AppleLocationApi, CLLocationManagerDelegate
   func requestAccess(completion: @escaping (Result<AppleLocationAccess, Error>) -> Void) {
     let now = Self.access(manager.authorizationStatus)
     guard now == .notAsked else { return completion(.success(now)) }
-    accessWaiters.append(completion)
-    manager.requestWhenInUseAuthorization()
+    // With Location Services off for the whole device the app is never asked
+    // and the delegate never answers. Off the main thread, which the check
+    // would otherwise hold up.
+    DispatchQueue.global().async {
+      let enabled = CLLocationManager.locationServicesEnabled()
+      DispatchQueue.main.async {
+        guard enabled else { return completion(.success(.denied)) }
+        self.accessWaiters.append(completion)
+        self.manager.requestWhenInUseAuthorization()
+      }
+    }
   }
 
   func openSystemSettings() throws {
@@ -66,7 +75,8 @@ final class AppleLocation: NSObject, AppleLocationApi, CLLocationManagerDelegate
     guard let location = locations.last else { return }
     let waiters = fixWaiters
     fixWaiters = []
-    CLGeocoder().reverseGeocodeLocation(location) { placemarks, _ in
+    CLGeocoder().reverseGeocodeLocation(location) { placemarks, error in
+      if let error { NSLog("[location] the place could not be named: %@", "\(error)") }
       let fix = AppleLocationFix(
         latitude: location.coordinate.latitude,
         longitude: location.coordinate.longitude,

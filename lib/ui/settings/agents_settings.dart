@@ -498,7 +498,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   List<Widget> _integrations() {
     final here = {
       for (final row in ref.watch(integrationRowsProvider).value ?? const [])
-        if (row.on) row.integration.kind.id,
+        if (row.live) row.integration.kind.id,
     };
     return [
       for (final kind in integrationKinds)

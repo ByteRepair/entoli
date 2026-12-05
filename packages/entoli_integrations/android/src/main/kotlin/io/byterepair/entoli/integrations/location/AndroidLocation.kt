@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.PluginRegistry
 import kotlin.concurrent.thread
@@ -35,9 +36,12 @@ class AndroidLocation(private val context: Context) :
         binding.addRequestPermissionsResultListener(this)
     }
 
+    // A prompt the activity took with it never answers: its waiters are told,
+    // or the next request would queue behind them for good.
     fun detach() {
         activity?.removeRequestPermissionsResultListener(this)
         activity = null
+        answerWaiters(Result.failure(AndroidLocationError("no-activity", "Entoli left the screen before you answered.")))
     }
 
     // Android cannot say "denied for good" without asking: a request it will
@@ -60,18 +64,32 @@ class AndroidLocation(private val context: Context) :
         grantResults: IntArray,
     ): Boolean {
         if (requestCode != REQUEST_CODE) return false
-        // A first refusal leaves the prompt askable; a second is the system's
-        // settings to undo, which shouldShowRequestPermissionRationale says.
-        val answer = when {
-            granted() -> AndroidLocationAccess.GRANTED
-            activity?.activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION) == true ->
-                AndroidLocationAccess.NOT_ASKED
-            else -> AndroidLocationAccess.DENIED
+        answerWaiters(Result.success(answerTo(grantResults)))
+        return true
+    }
+
+    // A first refusal leaves the prompt askable, which the rationale flag
+    // says; a second is the system's settings to undo. A prompt dismissed
+    // without a choice reads the same as the second, so the first refusal
+    // is remembered to tell the two apart.
+    private fun answerTo(grantResults: IntArray): AndroidLocationAccess {
+        if (granted()) return AndroidLocationAccess.GRANTED
+        if (grantResults.isEmpty()) return AndroidLocationAccess.NOT_ASKED
+        val askable = activity?.activity?.shouldShowRequestPermissionRationale(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == true
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (askable) {
+            prefs.edit().putBoolean(REFUSED_ONCE, true).apply()
+            return AndroidLocationAccess.NOT_ASKED
         }
+        return if (prefs.getBoolean(REFUSED_ONCE, false)) AndroidLocationAccess.DENIED else AndroidLocationAccess.NOT_ASKED
+    }
+
+    private fun answerWaiters(answer: Result<AndroidLocationAccess>) {
         val waiters = accessWaiters.toList()
         accessWaiters.clear()
-        waiters.forEach { it(Result.success(answer)) }
-        return true
+        waiters.forEach { it(answer) }
     }
 
     override fun openSystemSettings() {
@@ -172,6 +190,7 @@ class AndroidLocation(private val context: Context) :
                 }
 
                 override fun onError(errorMessage: String?) {
+                    Log.w(TAG, "the place could not be named: $errorMessage")
                     main.post { done(null) }
                 }
             })
@@ -182,6 +201,7 @@ class AndroidLocation(private val context: Context) :
                 @Suppress("DEPRECATION")
                 geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
             } catch (e: Exception) {
+                Log.w(TAG, "the place could not be named: ${e.javaClass.simpleName}")
                 null
             }
             main.post { done(describe(address)) }
@@ -202,6 +222,10 @@ class AndroidLocation(private val context: Context) :
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         )
+
+        const val TAG = "location"
+        const val PREFS = "entoli_integrations"
+        const val REFUSED_ONCE = "location_refused_once"
 
         // Apart from MainActivity's notification request, which is 0.
         const val REQUEST_CODE = 0x10C4

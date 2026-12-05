@@ -46,10 +46,11 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
         const SectionHeader(
           "Integrations",
           description:
-              "What of this device the agent may reach. Every agent can use "
-              "an integration switched on here, except one whose own tools "
-              "under Agents leave it out. These switches are this device's "
-              "own: sync and backups do not carry them.",
+              "What of this device the agent may reach. An agent with no "
+              "tool list of its own can use every integration switched on "
+              "here; one with its own list needs it switched on in that "
+              "list, under Agents. These switches are this device's own: "
+              "sync and backups do not carry them.",
         ),
         for (final row in rows) _IntegrationTile(row),
       ],
@@ -72,10 +73,13 @@ class _IntegrationTile extends ConsumerWidget {
       title: Text(_integration.kind.label),
       subtitle: Text(
         row.revoked
-            ? "Entoli no longer has access. Switch it on to ask again."
+            ? "Entoli no longer has access, so no agent can use it. "
+                  "Allow it in the system's settings, or switch it off here."
             : _integration.description,
       ),
-      value: row.on,
+      // The app's own switch, which stays the user's to turn off while the
+      // system has taken the permission back.
+      value: row.switched,
       onChanged: (on) => guarded(context, () async {
         if (!on) return rows.switchOff(_integration);
         final access = await rows.switchOn(_integration);

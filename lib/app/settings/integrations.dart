@@ -1,4 +1,5 @@
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/model/log.dart" show logFailure;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
@@ -17,8 +18,8 @@ class IntegrationRow {
   final bool switched;
   final IntegrationAccess access;
 
-  /// What the switch shows: what a turn would be handed.
-  bool get on => switched && access == IntegrationAccess.granted;
+  /// What a turn would be handed.
+  bool get live => switched && access == IntegrationAccess.granted;
 
   /// Switched on here, and the permission taken back in the system's
   /// settings since.
@@ -42,9 +43,24 @@ class IntegrationRows extends AsyncNotifier<List<IntegrationRow>> {
         IntegrationRow(
           integration: integration,
           switched: switched.contains(integration.kind.id),
-          access: await integration.access(),
+          access: await _accessOf(integration),
         ),
     ];
+  }
+
+  /// A platform that fails to answer is drawn as not granted, so the row
+  /// is still there to switch.
+  static Future<IntegrationAccess> _accessOf(Integration integration) async {
+    try {
+      return await integration.access();
+    } catch (e) {
+      logFailure(
+        "integrations",
+        "${integration.kind.id} access check failed",
+        e,
+      );
+      return IntegrationAccess.denied;
+    }
   }
 
   void refresh() => ref.invalidateSelf();

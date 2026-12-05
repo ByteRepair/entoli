@@ -77,13 +77,19 @@ void main() {
     expect(isOn(tester), isFalse);
   });
 
-  testWidgets("a permission taken back shows off, and says so", (tester) async {
+  testWidgets("a permission taken back says so, and can be switched off", (
+    tester,
+  ) async {
     final location = FakeLocation(now: IntegrationAccess.denied);
     app = TestApp.create(integrations: [location]);
     File(app.config.integrationsFile).writeAsStringSync('{"on":["location"]}');
     await open(tester);
 
-    expect(isOn(tester), isFalse);
+    expect(isOn(tester), isTrue);
     expect(find.textContaining("no longer has access"), findsOneWidget);
+
+    await tester.tap(locationSwitch());
+    await settleUntil(tester, () => !isOn(tester), what: "switched off");
+    expect(location.asked, 0);
   });
 }

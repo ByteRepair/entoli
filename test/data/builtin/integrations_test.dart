@@ -11,6 +11,7 @@ import "package:entoli_core/agent/tools/registry.dart";
 import "package:entoli_core/agent/tools/turn.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_definition.dart";
+import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -125,6 +126,13 @@ void main() {
       expect(await DeviceIntegrations(config, []).switchedOn(), isEmpty);
     });
 
+    test("reach no anonymous chat", () {
+      expect(
+        const AnonymousProject().disabled,
+        contains(AgentCapability.integrations),
+      );
+    });
+
     test("are this machine's alone", () {
       final config = tempConfig();
       expect(config.machineLocalFiles, contains(config.integrationsFile));
@@ -140,7 +148,7 @@ void main() {
       final location = IpLocation.parse(body);
       expect(location.latitude, 34.6841);
       expect(location.longitude, 33.0379);
-      expect(location.place, "Limassol, Limassol, CY");
+      expect(location.place, "Limassol, CY");
       expect(location.approximate, isTrue);
     });
 

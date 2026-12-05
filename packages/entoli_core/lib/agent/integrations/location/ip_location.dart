@@ -70,10 +70,11 @@ class IpLocation extends LocationIntegration {
     if (latitude == null || longitude == null) {
       throw const FormatException("ipinfo.io named no location");
     }
-    final place = [
+    // A city-state's region is its city: each part once.
+    final place = {
       for (final key in ["city", "region", "country"])
         if (json[key] case final String part when part.isNotEmpty) part,
-    ].join(", ");
+    }.join(", ");
     return DeviceLocation(
       latitude: latitude,
       longitude: longitude,
