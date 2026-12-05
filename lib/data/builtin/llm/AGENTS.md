@@ -259,6 +259,8 @@ told of no tool it can call and answers in text alone. Entoli's tools are taken
 out of `exec` and offered as the model's own by
 `features.code_mode.direct_only_tool_namespaces=["functions"]`, the namespace
 every tool without one is in, which leaves code mode as each model has it.
+Codex's own `apply_patch` is in it too, so a code-mode model is offered it
+directly, as one without code mode always was: unable to write, below.
 
 What is switched off is by `-c` (`argumentsFor`): Codex's feature
 flags by `features.<name>=false`, since `--disable` refuses a name a later
