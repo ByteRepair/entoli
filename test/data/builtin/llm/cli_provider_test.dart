@@ -851,6 +851,13 @@ void main() {
         expect(args, containsAllInOrder(["-c", 'web_search="disabled"']));
         expect(
           args,
+          containsAllInOrder([
+            "-c",
+            'features.code_mode.direct_only_tool_namespaces=["functions"]',
+          ]),
+        );
+        expect(
+          args,
           containsAllInOrder(["-c", "mcp_servers.node_repl.enabled=false"]),
         );
         expect(

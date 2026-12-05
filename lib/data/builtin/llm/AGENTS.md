@@ -249,9 +249,15 @@ Those read with the same output are one reply (the hand-out waits one event-loop
 turn, `Timer.run`, not a duration), and one that arrives after its reply went
 out is the next reply. That is the one rule that also covers code mode, where a
 model such as `gpt-6-luna` runs a script in Codex's own `exec` tool and calls
-Entoli's tools from inside it, so the model's response never names them. Code
-mode cannot be switched off: with its host disabled, those models' `exec` calls
-fail.
+tools from inside it, so the model's response never names them. Code mode is
+the model's own (`tool_mode` in Codex's catalog), not a switch: with its host
+disabled, those models' `exec` calls fail. In code mode Codex lists every tool
+other than `exec` and `wait` inside `exec`'s description, and only Codex's base
+instructions, which Entoli's system prompt replaces, teach the model to call
+them from there; without them it calls nothing and answers in text.
+`features.code_mode.direct_only_tool_namespaces=["functions"]` (the namespace
+of every tool that has none) offers them as the model's own again,
+`apply_patch` included (see below).
 
 What is switched off is by `-c` (`argumentsFor`): Codex's feature
 flags by `features.<name>=false`, since `--disable` refuses a name a later

@@ -83,9 +83,7 @@ class CodexCliProvider extends CliProvider with OfferedByName {
   );
 
   /// Code mode runs the model's scripts in a program of its own, which
-  /// Codex looks for beside itself; without it every `exec` call fails, and
-  /// with it every one of Entoli's tools a code-mode model calls from inside
-  /// one.
+  /// Codex looks for beside itself; without it every `exec` call fails.
   @override
   List<String> get companions => const ["codex-code-mode-host"];
 
@@ -234,6 +232,9 @@ class CodexCliProvider extends CliProvider with OfferedByName {
       "include_permissions_instructions=false",
       // The ChatGPT app sets a program of its own to run at every turn's end.
       "notify=[]",
+      // Entoli's tools offered directly, not only inside code mode's `exec`;
+      // un-namespaced tools are `functions`.
+      'features.code_mode.direct_only_tool_namespaces=["functions"]',
       for (final name in mcpServers)
         "mcp_servers.${_tomlKey(name)}.enabled=false",
     ]) ...["-c", setting],
@@ -248,9 +249,9 @@ class CodexCliProvider extends CliProvider with OfferedByName {
 ///
 /// A reply ends where Codex calls Entoli's tools: the calls are the reply's,
 /// Codex waits on each request, and the next step's results answer them. A
-/// model whose tools are called from a script it runs (Codex's code mode)
-/// calls them the same way. Calls that arrive together are one reply; one
-/// that arrives after its reply was handed on goes out with the next.
+/// tool called from a script the model runs (Codex's code mode) comes the
+/// same way. Calls that arrive together are one reply; one that arrives
+/// after its reply was handed on goes out with the next.
 class CodexCliSession extends CliProcessSession {
   CodexCliSession._(CliSessionSpec spec) : super(spec, "Codex CLI");
 
