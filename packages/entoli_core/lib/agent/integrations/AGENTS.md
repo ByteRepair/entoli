@@ -13,9 +13,9 @@ agent's editor one switch per integration the build knows.
   tools it adds to a turn (`ToolSource.tools`).
 - The domain subclass — `LocationIntegration` — declares what the integration
   does and builds its tools once over that, so every platform's tool says and
-  does the same thing. What every source shares is the domain's too: `current()` keeps a
-  reading for `freshFor` (two minutes, the IP guess ten) and shares one in
-  flight between a turn and its sub-agents, over the platform's `read()`;
+  does the same thing. What every source shares is the domain's too: `current()`
+  keeps a reading for `freshFor` (two minutes, the IP guess ten) and shares one
+  in flight between a turn and its sub-agents, over the platform's `read()`;
   `DeviceLocation.placeOf` words the place, from the city, region and country
   each platform hands up.
 - A platform's subclass implements the data and the permission and nothing else:
@@ -66,7 +66,11 @@ An integration's tools are granted by the integration's id (`location`), all at
 once, through the same `tools:` list as every other tool, and are on for an
 agent with no list: switching one on for the device is the consent, and the user
 expects it to work. `AgentToolPicks.defaults` holds every kind, so an editor
-that writes a list for some other change keeps the integration on.
+that writes a list for some other change keeps the integration on. An agent
+whose list predates the integration would never see it, so switching one on adds
+its id to every list in every project that lacks it (`AgentFiles.addTool`); a
+list that already names it is the user's and is left alone, and switching off
+writes nothing, the device's switch being what gates the tool.
 
 Reading is not gated. A tool that changes something — none yet — goes through
 the turn's `ApprovalGate` like any other write.

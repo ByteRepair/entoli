@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:io";
 
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/models.dart";
@@ -64,6 +65,39 @@ class AgentFiles {
       }
       await writeAgentFace(config, name, face, project: project);
     });
+  }
+
+  /// Puts [id] on the `tools:` list of each agent here that has a list
+  /// without it, and answers whether any file changed. An agent with no list
+  /// has every tool at its default already, and one whose list names [id]
+  /// is left as the user wrote it. Only the `.md` is written: the face stays.
+  Future<bool> addTool(String id) async {
+    var changed = false;
+    for (final name in await own()) {
+      final file = File(agentFilePath(config, name, project: project));
+      final agent = AgentDefinition.of(
+        PromptDocument.parse(
+          CompletionKind.agent,
+          name,
+          await file.readAsString(),
+        ),
+      );
+      final tools = agent.tools;
+      if (tools == null || tools.contains(id)) continue;
+      final source = agent
+          .edited(
+            name: agent.name,
+            description: agent.description,
+            instructions: agent.instructions,
+            tools: {...tools, id},
+          )
+          .toSource();
+      await platform.readOnlyDirs
+          .of(_dir)
+          .write(() => file.writeAsString(source));
+      changed = true;
+    }
+    return changed;
   }
 
   /// What [name] looks like now, null for none, leaving its `.md` alone.

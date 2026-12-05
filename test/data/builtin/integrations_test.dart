@@ -1,5 +1,7 @@
 import "dart:convert";
+import "dart:io";
 
+import "package:agent_chat/app/prompts/agent_files.dart";
 import "package:agent_chat/app/prompts/agent_tools.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
@@ -211,6 +213,37 @@ void main() {
 
     test("needs no permission", () async {
       expect(await IpLocation().access(), IntegrationAccess.granted);
+    });
+  });
+
+  group("switching an integration on", () {
+    test("adds it to the agents with a list that lacks it", () async {
+      final config = tempConfig();
+      final files = AgentFiles(config);
+      await files.write("listed", "---\ntools: read, bash\n---\n\nWork.");
+      await files.write("unlisted", "Work.");
+      await files.write("chose", "---\ntools: read, location\n---\n\nWork.");
+      String source(String name) => File(
+        "${config.promptsDir(CompletionKind.agent)}/$name.md",
+      ).readAsStringSync();
+      final unlisted = source("unlisted"), chose = source("chose");
+
+      expect(await files.addTool("location"), isTrue);
+      expect(
+        AgentDefinition.of(
+          PromptDocument.parse(
+            CompletionKind.agent,
+            "listed",
+            source("listed"),
+          ),
+        ).tools,
+        {"read", "bash", "location"},
+      );
+      expect(source("listed"), contains("Work."));
+      expect(source("unlisted"), unlisted);
+      expect(source("chose"), chose);
+
+      expect(await files.addTool("location"), isFalse);
     });
   });
 
