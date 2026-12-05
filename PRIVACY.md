@@ -149,6 +149,25 @@ The app requests the following permissions, each used only for its feature:
 - **Location** — only when you switch on Settings > Integrations > Location,
   read when an agent asks, for questions like the weather. The location is
   sent to your configured LLM provider like the rest of the conversation.
+- **Calendars and reminders** — only when you switch on Settings >
+  Integrations > Calendar, and Tasks under it: an agent reads your events and
+  tasks when it asks, and adds, changes or deletes one only with your approval.
+- **Alarms** (iOS, Android) — only when you switch on Clock: an agent sets an
+  alarm or a timer with your approval.
+- **Music** — only when you switch on Music: an agent reads what is playing,
+  searches your library where the platform shares it, and controls playback
+  with your approval. On Android this needs notification access, which is how
+  Android shares the media sessions, and the app reads no notification.
+- **Mail and Messages** — only when you switch them on. On iOS and Android an
+  agent opens a draft you send or discard yourself. On macOS the app drives
+  Mail and Messages through Automation (Apple Events): an agent reads mail and
+  lists conversations, and sends only with your approval.
+- **Full Disk Access** (macOS) — only when you switch on Messages > Read
+  Message History and grant it in System Settings: an agent reads your
+  Messages history when it asks.
+
+  What an agent reads through these is sent to your configured LLM provider
+  like the rest of the conversation.
 - **Notifications** — announcing reminders and finished turns.
 - **Exact alarms** (Android) — firing reminders on time.
 - **Boot-completed** (Android) — re-arming reminders after device restart.

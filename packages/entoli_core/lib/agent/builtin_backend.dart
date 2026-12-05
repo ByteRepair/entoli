@@ -382,12 +382,13 @@ class BuiltinBackend implements AgentBackend {
       final states = caps.integrations
           ? await integrations?.states() ?? const <IntegrationState>[]
           : const <IntegrationState>[];
+      final every = [for (final top in states) ...top.tree];
       final reachable = [
-        for (final s in states)
+        for (final s in every)
           if (s.live) s.integration,
       ];
       final switchable = [
-        for (final s in states)
+        for (final s in every)
           if (s.switchable) s.integration.kind,
       ];
       // One gate per turn, shared by the parent and every sub-agent it spawns:

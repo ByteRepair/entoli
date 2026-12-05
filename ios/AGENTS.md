@@ -45,6 +45,11 @@ user runs on their own network (an Ollama or LM Studio at a LAN address).
 `NSLocationWhenInUseUsageDescription` is the prompt the Location integration
 raises when the user switches it on (Settings > Integrations), and only then;
 CoreLocation is `entoli_integrations`' and is not a required-reason API.
+The other integrations' strings are the same kind, each raised only when its
+switch is turned on: `NSCalendarsFullAccessUsageDescription` and
+`NSRemindersFullAccessUsageDescription` for the calendar and its tasks,
+`NSAlarmKitUsageDescription` for the clock, `NSAppleMusicUsageDescription` for
+the music library. Mail and Messages are compose sheets and ask nothing.
 
 `Runner/PrivacyInfo.xcprivacy` declares the required-reason APIs the Runner
 binary itself calls — the force-loaded iSH core above all — which the plugins'

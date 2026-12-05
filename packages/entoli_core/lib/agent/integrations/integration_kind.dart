@@ -2,14 +2,23 @@
 /// agent's `tools:` list grants it by, and how it is named to the user. Held
 /// apart from `Integration` because an agent's file reaches devices with no
 /// implementation, and its editor still has to write the grant.
+///
+/// A kind with a [parent] is a sub-integration: a part of its parent the user
+/// consents to on its own, being a separate permission or a larger reach. It
+/// works only while its parent does, and the lists draw it under it.
 class IntegrationKind {
   const IntegrationKind({
     required this.id,
     required this.label,
     required this.description,
+    this.parent,
   });
 
   final String id;
   final String label;
   final String description;
+  final IntegrationKind? parent;
+
+  /// This kind and the kinds above it, the topmost first.
+  List<IntegrationKind> get lineage => [...?parent?.lineage, this];
 }

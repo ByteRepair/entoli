@@ -1,7 +1,18 @@
+import "dart:convert";
+
+import "../../model/agent_backend.dart";
+import "../../model/shell.dart" show ShellResult;
+import "../../model/tool_arg.dart" show decodeArgs;
+import "../approval_gate.dart" show GateOutcome;
+import "../llm/llm_client.dart";
+import "../tool_outcome.dart" show toolRan;
 import "../tools/agent_tool.dart";
+import "../tools/turn.dart";
 import "integration_kind.dart";
+import "tool_args.dart";
 
 export "integration_kind.dart";
+export "tool_args.dart";
 
 /// What the operating system lets the app reach of an integration.
 enum IntegrationAccess {
@@ -13,6 +24,10 @@ enum IntegrationAccess {
   /// Refused in a way only the system's settings can undo.
   denied,
 
+  /// Given only in the system's settings, which no prompt asks for: macOS's
+  /// Full Disk Access, Android's notification access.
+  inSettings,
+
   /// Out of the user's hands: parental controls or device management.
   restricted,
 }
@@ -23,12 +38,24 @@ enum IntegrationAccess {
 /// tools once over it; each platform's subclass implements the data and the
 /// permission calls and nothing else, so two platforms cannot disagree about
 /// what a tool means.
+///
+/// An integration may have [children], its sub-integrations: each has a kind
+/// whose parent is this one's, a switch and a permission of its own, and
+/// works only while this one does.
 abstract class Integration implements ToolSource {
   IntegrationKind get kind;
 
   /// Where what the user sees about this device's implementation differs
   /// from the kind's: an approximate source says so.
   String get description => kind.description;
+
+  /// The sub-integrations this device implements.
+  List<Integration> get children => const [];
+
+  /// Whether this device has what the integration reaches: a mail account
+  /// to draft from, Evolution's calendar server. One that has not is not
+  /// listed, rather than offered and failing.
+  Future<bool> available() async => true;
 
   Future<IntegrationAccess> access();
 
@@ -44,7 +71,8 @@ abstract class Integration implements ToolSource {
 /// A tool of an integration. It is granted by the integration's id rather
 /// than its own, so an agent's editor has one switch per integration, and
 /// it is on for an agent with no `tools:` list: switching an integration on
-/// is the consent, and the user expects it to work.
+/// is the consent, and the user expects it to work. A sub-integration's tool
+/// needs its parents granted too, as the editor draws it.
 abstract class IntegrationTool extends AgentTool {
   IntegrationTool(super.offer);
 
@@ -58,4 +86,75 @@ abstract class IntegrationTool extends AgentTool {
 
   @override
   bool get offered => offer.caps.integrations;
+
+  @override
+  bool get handed =>
+      offered &&
+      integration.kind.lineage.every(
+        (kind) => offer.agent.offers(kind.id, byDefault: onByDefault),
+      );
+}
+
+/// An integration's tool whose work is one call: the arguments read into an
+/// [R], the work done, and its answer handed back as JSON. One that
+/// [changes] something goes through the turn's approval gate first, the
+/// banner showing [describe]'s words; reading is not gated, switching the
+/// integration on having been the consent.
+abstract class IntegrationCallTool<R> extends IntegrationTool {
+  IntegrationCallTool(super.offer);
+
+  /// Whether a call changes something on the device, and so is gated.
+  bool get changes => false;
+
+  /// What the model is told when the work throws, before the reason.
+  String get failure;
+
+  /// The call's arguments, or a [ToolArgError] the model reads.
+  R parse(ToolArgs args);
+
+  /// What the transcript and the approval banner say the call does, or null
+  /// for the tool's name alone. Asynchronous, so a change to something named
+  /// by id can say what it is: the user approves a title, not an id.
+  Future<String?> describe(R request) async => null;
+
+  /// The work. Its answer is sent as JSON, a string as it is.
+  Future<Object?> perform(R request);
+
+  @override
+  Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
+    final R request;
+    final String? described;
+    try {
+      request = parse(ToolArgs(decodeArgs(call.argumentsJson) ?? const {}));
+      described = await describe(request);
+    } on ToolArgError catch (e) {
+      yield* toolRejected(call, e.message);
+      return;
+    } catch (e) {
+      yield* toolRejected(call, "$failure: $e");
+      return;
+    }
+    yield toolCalled(call, described);
+    Future<ShellResult> act() async {
+      try {
+        final answer = await perform(request);
+        return ShellResult(
+          returnCode: 0,
+          output: answer is String ? answer : jsonEncode(answer),
+        );
+      } on ToolArgError catch (e) {
+        return ShellResult.failed(e.message);
+      } catch (e) {
+        return ShellResult.failed("$failure: $e");
+      }
+    }
+
+    if (!changes) {
+      yield ToolResultEvent(toolRan(call, await act()));
+      return;
+    }
+    final outcome = GateOutcome();
+    yield* turn.gate.decide(call, name, act, outcome, argumentsText: described);
+    yield ToolResultEvent(outcome.resultOf(call));
+  }
 }

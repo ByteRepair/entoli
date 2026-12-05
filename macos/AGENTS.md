@@ -26,8 +26,8 @@ the phones are.
 
 Both `DebugProfile.entitlements` and `Release.entitlements` are generated files
 reduced to almost nothing: Release keeps only the microphone, the location
-(the Location integration) and Apple Events, which hardened runtime otherwise
-denies (see "The DMG"), and
+and the calendars (the Location and Calendar integrations) and Apple Events,
+which hardened runtime otherwise denies (see "The DMG"), and
 DebugProfile only
 `com.apple.security.cs.allow-jit`, since a debug build runs the VM with a JIT
 and a future hardened-runtime debug signing would want it. Signing under
@@ -511,7 +511,10 @@ microphone: without it TCC is never asked and voice mode hears silence.
 such as `osascript` that drives another app is attributed to Entoli as the
 responsible process, and without the entitlement the send fails instead of
 prompting. That one is precaution rather than something seen failing — no
-notarized build had run when it went in. `Process.start` and files outside a
+notarized build had run when it went in. The Music, Mail and Messages
+integrations drive those apps over the same entitlement, each behind the
+system's Automation prompt for that app, which the usage string's wording
+covers. `Process.start` and files outside a
 sandbox the app does not have are not gated, and neither is the internet.
 The local network is, from macOS 15, by TCC rather than the signature:
 `NSLocalNetworkUsageDescription` is the prompt the first LAN connection

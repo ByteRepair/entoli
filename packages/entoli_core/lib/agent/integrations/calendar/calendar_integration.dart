@@ -1,0 +1,456 @@
+import "../../tools/agent_tool.dart";
+import "../integration.dart";
+
+const calendarKind = IntegrationKind(
+  id: "calendar",
+  label: "Calendar",
+  description:
+      "Lets the agent read the events in this device's calendars, and add, "
+      "change or delete them once you approve.",
+);
+
+/// One of the device's calendars.
+class Calendar {
+  const Calendar({
+    required this.id,
+    required this.title,
+    this.account,
+    required this.writable,
+  });
+
+  final String id;
+  final String title;
+
+  /// The account it syncs with, where it has one: iCloud, Google, an
+  /// address.
+  final String? account;
+  final bool writable;
+
+  Map<String, Object> toJson() => {
+    "id": id,
+    "title": title,
+    "account": ?account,
+    "writable": writable,
+  };
+}
+
+/// One event, or one occurrence of a repeating one: [id] names the
+/// occurrence, which is what changing or deleting just it needs.
+class CalendarEvent {
+  const CalendarEvent({
+    required this.id,
+    required this.calendarId,
+    required this.title,
+    required this.start,
+    required this.end,
+    required this.allDay,
+    this.location,
+    this.notes,
+    this.repeats = false,
+  });
+
+  final String id;
+  final String calendarId;
+  final String title;
+  final DateTime start;
+
+  /// For an all-day event, the day after its last.
+  final DateTime end;
+  final bool allDay;
+  final String? location;
+  final String? notes;
+  final bool repeats;
+
+  bool mentions(String text) {
+    final needle = text.toLowerCase();
+    return [
+      title,
+      location,
+      notes,
+    ].any((field) => field?.toLowerCase().contains(needle) ?? false);
+  }
+
+  Map<String, Object> toJson() => {
+    "id": id,
+    "calendar": calendarId,
+    "title": title,
+    if (allDay) ...{
+      "start": wireDate(start),
+      "end": wireDate(end.subtract(const Duration(days: 1))),
+      "all_day": true,
+    } else ...{
+      "start": wireTime(start),
+      "end": wireTime(end),
+    },
+    "location": ?location,
+    "notes": ?notes,
+    if (repeats) "repeats": true,
+  };
+}
+
+/// What an event is made with, or what changes of one: a field left null is
+/// left as it is.
+class EventFields {
+  const EventFields({
+    this.calendarId,
+    this.title,
+    this.start,
+    this.end,
+    this.allDay,
+    this.location,
+    this.notes,
+    this.alertMinutes,
+  });
+
+  final String? calendarId;
+  final String? title;
+  final DateTime? start;
+
+  /// For an all-day event, the day after its last, as [CalendarEvent.end].
+  final DateTime? end;
+  final bool? allDay;
+  final String? location;
+  final String? notes;
+
+  /// The alerts, in minutes before the start; an empty list clears them.
+  final List<int>? alertMinutes;
+}
+
+/// What a change to a repeating event reaches.
+enum EventSpan {
+  /// The one occurrence named.
+  occurrence,
+
+  /// Every occurrence.
+  series,
+}
+
+/// The device's calendars, read by the agent and, once the user approves
+/// each change, written. Each platform's subclass is its calendar store:
+/// EventKit, Android's CalendarContract, Evolution Data Server.
+abstract class CalendarIntegration extends Integration {
+  @override
+  IntegrationKind get kind => calendarKind;
+
+  Future<List<Calendar>> calendars();
+
+  /// The events overlapping [from] to [to], a repeating one once per
+  /// occurrence.
+  Future<List<CalendarEvent>> events(DateTime from, DateTime to);
+
+  /// The event or occurrence [id] names; throws where there is none.
+  Future<CalendarEvent> event(String id);
+
+  /// Makes an event; [fields] names at least its title, start and end.
+  Future<CalendarEvent> create(EventFields fields);
+
+  Future<CalendarEvent> update(String id, EventFields fields, EventSpan span);
+
+  Future<void> delete(String id, EventSpan span);
+
+  @override
+  List<AgentTool> tools(ToolOffer offer) => [
+    CalendarListTool(offer, this),
+    CalendarEventsTool(offer, this),
+    CalendarSaveTool(offer, this),
+    CalendarDeleteTool(offer, this),
+  ];
+}
+
+class CalendarListTool extends IntegrationCallTool<void> {
+  CalendarListTool(super.offer, this.integration);
+
+  @override
+  final CalendarIntegration integration;
+
+  @override
+  String get name => "calendar_list";
+
+  @override
+  String get failure => "The calendars could not be read";
+
+  @override
+  String get fragment =>
+      "`calendar_events` and the calendar tools for the user's schedule";
+
+  @override
+  String get description =>
+      "List the calendars on the user's device: id, title, account, and "
+      "whether events can be added to it.";
+
+  @override
+  Map<String, dynamic> get schema => const {"type": "object", "properties": {}};
+
+  @override
+  void parse(ToolArgs args) {}
+
+  @override
+  Future<Object?> perform(void _) async => [
+    for (final calendar in await integration.calendars()) calendar.toJson(),
+  ];
+}
+
+typedef EventQuery = ({
+  DateTime from,
+  DateTime to,
+  Set<String> calendars,
+  String? text,
+});
+
+class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
+  CalendarEventsTool(super.offer, this.integration);
+
+  /// More than a person reads in one answer; a wider question narrows.
+  static const _limit = 200;
+
+  @override
+  final CalendarIntegration integration;
+
+  @override
+  String get name => "calendar_events";
+
+  @override
+  String? get runningLabel => "Reading the calendar";
+
+  @override
+  String get failure => "The calendar could not be read";
+
+  @override
+  String get description =>
+      "Read the events on the user's calendars between two times; a "
+      "repeating event comes once per occurrence, each with its own id. "
+      "Times are ISO 8601, in the device's local time where no offset is "
+      "given. Without `from` it starts today; without `to` it runs a week.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "from": {"type": "string", "description": "ISO 8601 start."},
+      "to": {"type": "string", "description": "ISO 8601 end."},
+      "calendars": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "Only these calendar ids, from `calendar_list`.",
+      },
+      "query": {
+        "type": "string",
+        "description": "Only events whose title, place or notes say this.",
+      },
+    },
+  };
+
+  @override
+  EventQuery parse(ToolArgs args) {
+    final now = DateTime.now();
+    final from = args.time("from") ?? DateTime(now.year, now.month, now.day);
+    final to = args.time("to") ?? from.add(const Duration(days: 7));
+    if (!to.isAfter(from)) throw const ToolArgError("`to` is after `from`.");
+    return (
+      from: from,
+      to: to,
+      calendars: args.strings("calendars").toSet(),
+      text: args.string("query"),
+    );
+  }
+
+  @override
+  Future<String> describe(EventQuery request) async =>
+      "${wireDate(request.from)} to ${wireDate(request.to)}";
+
+  @override
+  Future<Object?> perform(EventQuery request) async {
+    final events = [
+      for (final event in await integration.events(request.from, request.to))
+        if ((request.calendars.isEmpty ||
+                request.calendars.contains(event.calendarId)) &&
+            (request.text == null || event.mentions(request.text!)))
+          event,
+    ]..sort((a, b) => a.start.compareTo(b.start));
+    return {
+      "events": [for (final event in events.take(_limit)) event.toJson()],
+      if (events.length > _limit)
+        "note": "${events.length - _limit} more; ask for a shorter span.",
+    };
+  }
+}
+
+typedef EventSave = ({String? id, EventFields fields, EventSpan span});
+
+/// Adds an event, or changes one when given its id.
+class CalendarSaveTool extends IntegrationCallTool<EventSave> {
+  CalendarSaveTool(super.offer, this.integration);
+
+  @override
+  final CalendarIntegration integration;
+
+  @override
+  String get name => "calendar_save_event";
+
+  @override
+  bool get changes => true;
+
+  @override
+  String get failure => "The event could not be saved";
+
+  @override
+  String get description =>
+      "Add an event to the user's calendar, or change one by its `id` from "
+      "`calendar_events`, where only the fields given change. A new event "
+      "needs `title`, `start` and `end`; without `calendar` it goes in the "
+      "default one. For an all-day event give dates, `end` being its last "
+      "day. Changing a repeating event changes the one occurrence unless "
+      "`span` is `series`.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "id": {"type": "string", "description": "The event to change."},
+      "span": {
+        "type": "string",
+        "enum": ["occurrence", "series"],
+      },
+      "title": {"type": "string"},
+      "start": {"type": "string", "description": "ISO 8601."},
+      "end": {"type": "string", "description": "ISO 8601."},
+      "all_day": {"type": "boolean"},
+      "calendar": {"type": "string", "description": "A calendar id."},
+      "location": {"type": "string"},
+      "notes": {"type": "string"},
+      "alerts": {
+        "type": "array",
+        "items": {"type": "integer"},
+        "description": "Alerts, in minutes before the start.",
+      },
+    },
+  };
+
+  @override
+  EventSave parse(ToolArgs args) {
+    final id = args.string("id");
+    final allDay = args.boolean("all_day");
+    final start = args.time("start");
+    var end = args.time("end");
+    if (id == null) {
+      if (args.string("title") == null || start == null || end == null) {
+        throw const ToolArgError(
+          "A new event needs `title`, `start` and `end`.",
+        );
+      }
+    }
+    // The model names an all-day event's last day; the stores want the day
+    // after it.
+    if (allDay == true && end != null) {
+      end = DateTime(end.year, end.month, end.day + 1);
+    }
+    if (start != null && end != null && end.isBefore(start)) {
+      throw const ToolArgError("`end` is not before `start`.");
+    }
+    final alerts = args.has("alerts") ? args.integers("alerts") : null;
+    return (
+      id: id,
+      span: args.choice("span", EventSpan.values) ?? EventSpan.occurrence,
+      fields: EventFields(
+        calendarId: args.string("calendar"),
+        title: args.string("title"),
+        start: allDay == true && start != null
+            ? DateTime(start.year, start.month, start.day)
+            : start,
+        end: end,
+        allDay: allDay,
+        location: args.string("location"),
+        notes: args.string("notes"),
+        alertMinutes: alerts,
+      ),
+    );
+  }
+
+  @override
+  Future<String> describe(EventSave request) async {
+    final id = request.id;
+    final fields = request.fields;
+    if (id == null) {
+      return "Add “${fields.title}” at ${_when(fields.start!, fields.allDay)}";
+    }
+    final event = await integration.event(id);
+    final scope = event.repeats && request.span == EventSpan.series
+        ? ", every occurrence"
+        : "";
+    return "Change ${_named(event)}$scope";
+  }
+
+  @override
+  Future<Object?> perform(EventSave request) async {
+    final id = request.id;
+    final event = id == null
+        ? await integration.create(request.fields)
+        : await integration.update(id, request.fields, request.span);
+    return event.toJson();
+  }
+}
+
+typedef EventRemoval = ({String id, EventSpan span});
+
+class CalendarDeleteTool extends IntegrationCallTool<EventRemoval> {
+  CalendarDeleteTool(super.offer, this.integration);
+
+  @override
+  final CalendarIntegration integration;
+
+  @override
+  String get name => "calendar_delete_event";
+
+  @override
+  bool get changes => true;
+
+  @override
+  String get failure => "The event could not be deleted";
+
+  @override
+  String get description =>
+      "Delete an event from the user's calendar by its `id` from "
+      "`calendar_events`: of a repeating event, the one occurrence unless "
+      "`span` is `series`.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "id": {"type": "string"},
+      "span": {
+        "type": "string",
+        "enum": ["occurrence", "series"],
+      },
+    },
+    "required": ["id"],
+  };
+
+  @override
+  EventRemoval parse(ToolArgs args) => (
+    id: args.requireString("id"),
+    span: args.choice("span", EventSpan.values) ?? EventSpan.occurrence,
+  );
+
+  @override
+  Future<String> describe(EventRemoval request) async {
+    final event = await integration.event(request.id);
+    final scope = event.repeats && request.span == EventSpan.series
+        ? ", every occurrence"
+        : "";
+    return "Delete ${_named(event)}$scope";
+  }
+
+  @override
+  Future<Object?> perform(EventRemoval request) async {
+    await integration.delete(request.id, request.span);
+    return "Deleted.";
+  }
+}
+
+/// An event as the approval banner names it: its title and when.
+String _named(CalendarEvent event) =>
+    "“${event.title}” at ${_when(event.start, event.allDay)}";
+
+String _when(DateTime start, bool? allDay) =>
+    allDay == true ? wireDate(start) : wireTime(start);
