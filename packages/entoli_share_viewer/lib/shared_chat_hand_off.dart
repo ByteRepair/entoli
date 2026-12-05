@@ -1,4 +1,5 @@
 import "package:entoli_core/transcript/handoff.dart";
+import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
 import "package:entoli_core/model/agent_browser.dart"
     show AgentBrowser, BrowserTab;
 import "package:entoli_core/view/chat/activity/page_hand_off.dart";
@@ -29,6 +30,12 @@ class SharedChatHandOff extends PageHandOff {
   @override
   Future<void> installSkill(String chatId, String installId) async =>
       _inApp("A skill");
+
+  @override
+  Future<void> enableIntegration(
+    String chatId,
+    IntegrationRequestPart request,
+  ) async => _inApp("An integration");
 
   @override
   Future<void> openBrowser(AgentBrowser browser, BrowserTab tab) async =>

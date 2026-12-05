@@ -147,6 +147,8 @@ class TurnRecorder {
         );
       case SkillInstallEvent(:final installId, :final title):
         addPart(MessagePart.skillInstall(installId: installId, title: title));
+      case IntegrationRequestEvent(:final part):
+        addPart(part);
       case ImageEvent(:final part):
         addPart(part);
       case SteerEvent(:final message):
@@ -432,6 +434,7 @@ class TurnRecorder {
     FilePart() ||
     ArtifactPart() ||
     SkillInstallPart() ||
+    IntegrationRequestPart() ||
     ApprovalPart() ||
     InstructionsPart() ||
     SteerPart() ||

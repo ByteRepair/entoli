@@ -2,11 +2,11 @@ import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/view/widgets/busy.dart";
-import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
+import "../integrations/integration_dialogs.dart";
 import "../widgets/section_header.dart";
 
 /// Settings > Integrations: what of this device the agent may reach, one
@@ -29,7 +29,7 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.read(integrationStatesProvider.notifier).refresh(),
+      onResume: () => ref.invalidate(integrationStatesProvider),
     );
   }
 
@@ -68,7 +68,7 @@ class _IntegrationTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.read(integrationStatesProvider.notifier);
+    final switches = ref.read(integrationSwitchesProvider);
     return SwitchListTile(
       secondary: Icon(_iconOf(_integration.kind)),
       title: Text(_integration.kind.label),
@@ -82,39 +82,13 @@ class _IntegrationTile extends ConsumerWidget {
       // system has taken the permission back.
       value: row.switched,
       onChanged: (on) => guarded(context, () async {
-        if (!on) return rows.switchOff(_integration);
-        final access = await rows.switchOn(_integration);
-        if (context.mounted) await _explain(context, access);
+        if (!on) return switches.switchOff(_integration);
+        final access = await switches.switchOn(_integration);
+        if (context.mounted) {
+          await explainRefusal(context, _integration, access);
+        }
       }),
     );
-  }
-
-  /// What to do about a refusal the system will not ask about again.
-  Future<void> _explain(BuildContext context, IntegrationAccess access) async {
-    final label = _integration.kind.label;
-    switch (access) {
-      case IntegrationAccess.granted:
-      case IntegrationAccess.notAsked:
-        return;
-      case IntegrationAccess.denied:
-        final open = await confirm(
-          context,
-          title: "$label is off for Entoli",
-          message:
-              "The system will not ask again. Turn on $label for Entoli in "
-              "the system's settings, then switch it on here.",
-          confirmLabel: "Open Settings",
-        );
-        if (open) await _integration.openSystemSettings();
-      case IntegrationAccess.restricted:
-        await tell(
-          context,
-          title: "$label is restricted",
-          message:
-              "This device does not let apps use $label: Screen Time or "
-              "the device's management has turned it off.",
-        );
-    }
   }
 
   static IconData _iconOf(IntegrationKind kind) => switch (kind) {

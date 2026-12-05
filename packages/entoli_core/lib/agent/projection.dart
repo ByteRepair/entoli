@@ -467,6 +467,7 @@ Iterable<LlmMessage> _assistant(
         case ReactionPart():
         case ArtifactPart():
         case SkillInstallPart():
+        case IntegrationRequestPart():
         case ApprovalPart():
         case InstructionsPart():
         case ErrorPart():
@@ -562,6 +563,7 @@ String? _responseIdOf(MessagePart part) => switch (part) {
   FilePart() ||
   ArtifactPart() ||
   SkillInstallPart() ||
+  IntegrationRequestPart() ||
   ApprovalPart() ||
   InstructionsPart() ||
   SteerPart() ||

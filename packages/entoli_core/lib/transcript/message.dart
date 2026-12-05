@@ -270,7 +270,8 @@ class _Assembler {
             InstructionsPart() ||
             ApprovalPart() ||
             ArtifactPart() ||
-            SkillInstallPart():
+            SkillInstallPart() ||
+            IntegrationRequestPart():
           final activity = layout.catalog.of(part)!;
           final run = _runOf(part, i, results, live: i == liveAt);
           // What breaks a run of activities: one important of itself, the

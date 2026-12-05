@@ -198,7 +198,14 @@ class OutputNodeView extends StatelessWidget {
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,
       ),
+      OutputKind.integration => (
+        Icons.hub_outlined,
+        Icons.toggle_on_outlined,
+        scheme.tertiaryContainer,
+        scheme.onTertiaryContainer,
+      ),
     };
+    final detail = node.detail;
     return Align(
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
@@ -247,6 +254,15 @@ class OutputNodeView extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        if (detail != null && detail.isNotEmpty)
+                          Text(
+                            detail,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: foreground.withValues(alpha: 0.8),
+                            ),
+                          ),
                       ],
                     ),
                   ),

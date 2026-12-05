@@ -70,6 +70,13 @@ class Roster {
       "${CompletionKind.agent.trigger}$name",
   ];
 
+  /// Who is answered back on [reply]: its author where it is in the room,
+  /// Athena otherwise — a member gone since, or a room Omada left.
+  String backTo(Message reply) {
+    final author = nameOf(reply.author);
+    return author != null && _inRoom(author) ? author : athena;
+  }
+
   /// The participant who answers [prompt]: the first it addresses, or
   /// Athena where it addresses no one — a reply naming nobody.
   String answering(Message prompt) => mentioned(prompt).firstOrNull ?? athena;

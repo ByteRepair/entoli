@@ -6,6 +6,8 @@ import "package:entoli_core/model/agent_browser.dart"
     show AgentBrowser, BrowserTab;
 import "package:entoli_core/view/chat/activity/page_hand_off.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart" show openTextFile;
+import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
+import "../../integrations/integration_dialogs.dart";
 import "../../selection.dart" show selectedProjectProvider;
 import "../../skills/skill_install_preview.dart" show openSkillInstall;
 import "../../widgets/prompt_field.dart" show PromptPage;
@@ -22,6 +24,12 @@ class ContextHandOff extends PageHandOff {
   @override
   Future<void> installSkill(String chatId, String installId) =>
       openSkillInstall(context, chatId: chatId, installId: installId);
+
+  @override
+  Future<void> enableIntegration(
+    String chatId,
+    IntegrationRequestPart request,
+  ) => answerIntegrationRequest(context, chatId, request);
 
   @override
   Future<void> openBrowser(AgentBrowser browser, BrowserTab tab) async =>

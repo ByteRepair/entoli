@@ -141,6 +141,13 @@ class ArtifactEvent extends AgentEvent {
   final String title;
 }
 
+/// The agent asking the user to switch an integration on; recorded as the
+/// reply's [IntegrationRequestPart].
+class IntegrationRequestEvent extends AgentEvent {
+  const IntegrationRequestEvent(this.part);
+  final IntegrationRequestPart part;
+}
+
 /// An image the model made, already saved under the chat's `resources/`.
 /// Recorded as the reply's own [FilePart], so it is drawn where it was made.
 class ImageEvent extends AgentEvent {

@@ -52,7 +52,7 @@ import "saved_output.dart";
 import "projection.dart";
 import "sub_agent.dart";
 import "integrations/device_integrations.dart";
-import "tools/agent_tool.dart" show AgentCapabilities, ToolSource;
+import "tools/agent_tool.dart" show AgentCapabilities;
 import "tools/bash_tool.dart" show BashTool, runningCommand;
 import "builtin_options.dart";
 
@@ -379,9 +379,17 @@ class BuiltinBackend implements AgentBackend {
       );
       // Read once per turn: a switch flipped or a permission taken back
       // mid-turn reaches the next one.
-      final reachable = caps.integrations
-          ? await integrations?.live() ?? const <ToolSource>[]
-          : const <ToolSource>[];
+      final states = caps.integrations
+          ? await integrations?.states() ?? const <IntegrationState>[]
+          : const <IntegrationState>[];
+      final reachable = [
+        for (final s in states)
+          if (s.live) s.integration,
+      ];
+      final switchable = [
+        for (final s in states)
+          if (!s.live) s.integration.kind,
+      ];
       // One gate per turn, shared by the parent and every sub-agent it spawns:
       // bounds in-flight stream() calls and coordinates 429 backoff so a
       // fan-out doesn't each-retry-into the same rate limit.
@@ -623,6 +631,7 @@ class BuiltinBackend implements AgentBackend {
                 ..downloadDir = p.join(workspace, "downloads"))
             : null,
         integrations: reachable,
+        switchable: switchable,
         seesImages: target.images,
         seesPdfs: target.pdfs,
         browserUploads: AppSettings.load(config).agentBrowserUploads,

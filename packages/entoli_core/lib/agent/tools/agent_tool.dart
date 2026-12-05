@@ -4,6 +4,7 @@ import "../../model/agent_browser.dart" show BrowserUploadPolicy;
 import "../../model/builtin_project.dart";
 import "../../model/models.dart";
 import "../../model/prompt_library.dart";
+import "../integrations/integration_kind.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show defaultInlineLimit;
 import "turn.dart";
@@ -112,6 +113,7 @@ class ToolOffer {
     this.customizing = false,
     this.attachments = false,
     this.integrations = const [],
+    this.switchable = const [],
     this.agent = AgentDefinition.blank,
   });
 
@@ -167,6 +169,10 @@ class ToolOffer {
   /// The device's integrations: switched on, and granted by the system. Each
   /// adds its own tools after the registry's where [caps] offers them.
   final List<ToolSource> integrations;
+
+  /// The device's integrations the user could switch on for this turn:
+  /// implemented here, not yet switched on and granted.
+  final List<IntegrationKind> switchable;
 }
 
 /// What adds tools to a turn beyond the registry's own: an integration, which

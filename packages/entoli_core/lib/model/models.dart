@@ -603,6 +603,19 @@ sealed class MessagePart with _$MessagePart {
     required String title,
   }) = SkillInstallPart;
 
+  /// The agent asking the user to switch on the integration [integration]
+  /// ([label] is its name), for [reason], the agent's words: a card the
+  /// user taps to answer, the call having ended the turn. [requestId] is the
+  /// call's id. The answer is said as the app's notification, starting a
+  /// turn for whoever asked. See "Asking for one" in
+  /// `packages/entoli_core/lib/agent/integrations/AGENTS.md`.
+  const factory MessagePart.integrationRequest({
+    required String requestId,
+    required String integration,
+    required String label,
+    required String reason,
+  }) = IntegrationRequestPart;
+
   /// A permission the turn asked for and the answer it got. Not a
   /// [ToolCallPart]: nothing ran because a model chose it, and a model
   /// reading the conversation back would find itself having asked for what

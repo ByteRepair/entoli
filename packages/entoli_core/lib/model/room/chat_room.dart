@@ -12,6 +12,7 @@ import "../models.dart";
 import "../shell_job.dart" show ChatShellJobs, EndedJob, jobEndedNotification;
 import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
+import "../integration_request.dart";
 import "../reaction.dart";
 import "../turn_recorder.dart";
 import "../wired_skill.dart";
@@ -400,6 +401,35 @@ class ChatRoom {
     );
     if (state.isRunning) return _sayLater(_stamped(say));
     await _schedulePrompt(chat, say);
+  }
+
+  /// Says the user's [answer] to the integration request [requestId] as the
+  /// app's notification, to the agent that asked. The turn that asked has
+  /// ended, so this starts one; while another runs, it waits its turn like a
+  /// reaction rather than steering.
+  Future<void> answerIntegration(
+    String requestId,
+    IntegrationAnswer answer,
+  ) async {
+    await _ready;
+    final chat = state.chat;
+    if (chat == null) return;
+    for (final reply in chat.messages.reversed) {
+      for (final part in reply.parts) {
+        if (part is IntegrationRequestPart && part.requestId == requestId) {
+          final to = _roster(chat).backTo(reply);
+          final say = _repo
+              .composeUserPrompt(
+                integrationAnswerNotification(part.label, answer),
+                project: chat.state.project,
+              )
+              .copyWith(addressees: ["${CompletionKind.agent.trigger}$to"]);
+          if (state.isRunning) return _sayLater(say);
+          _schedule.addPrompt([to], say);
+          return _dispatch();
+        }
+      }
+    }
   }
 
   Future<void> _retract(List<Message> reactions) async {
@@ -1139,6 +1169,7 @@ class ChatRoom {
       case ToolCallEvent():
       case ArtifactEvent():
       case SkillInstallEvent():
+      case IntegrationRequestEvent():
       case ImageEvent():
       case InstructionsReadEvent():
         break;

@@ -147,6 +147,8 @@ void main() {
           log("artifact: $title (entry: $entryFile)");
         case SkillInstallEvent(:final title):
           log("skill offered: $title");
+        case IntegrationRequestEvent(:final part):
+          log("integration asked for: ${part.label}");
         case ImageEvent(:final part):
           log("image: ${part.filename}");
         case SteerEvent(:final message):

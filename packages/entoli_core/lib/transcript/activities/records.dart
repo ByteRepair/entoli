@@ -2,6 +2,7 @@ import "package:path/path.dart" as p;
 
 import "../../model/config.dart" show instructionFileName;
 import "../../model/artifact.dart";
+import "../../model/integration_request.dart";
 import "../../model/models.dart";
 import "../../model/permission.dart";
 import "../reader.dart" show SettingReader;
@@ -171,6 +172,40 @@ final class SkillInstallActivity extends Activity {
       opens: (handOff) => handOff.installSkill(run.chatId, installId),
     );
   }
+}
+
+/// An agent asking to switch an integration on: a card the user taps to
+/// answer, its second line the agent's reason. Important, being a question
+/// the turn ended on.
+final class IntegrationRequestActivity extends Activity {
+  const IntegrationRequestActivity();
+
+  @override
+  bool important(Run run) => true;
+
+  @override
+  ActivityNode node(SettingReader reader, Run run) {
+    final request = run.part! as IntegrationRequestPart;
+    return OutputNode(
+      this,
+      run,
+      kind: OutputKind.integration,
+      label: "Switch on ${request.label}",
+      detail: request.reason,
+      opens: (handOff) => handOff.enableIntegration(run.chatId, request),
+    );
+  }
+}
+
+/// The `integration_enable` call itself; its card is the part's.
+final class IntegrationEnableToolActivity extends ToolActivity {
+  const IntegrationEnableToolActivity();
+
+  @override
+  String get tool => integrationEnableName;
+
+  @override
+  String get spoken => "Asked to switch on an integration";
 }
 
 /// The `artifact` call itself; its card is the part's.

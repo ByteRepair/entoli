@@ -190,6 +190,10 @@ abstract interface class TranscriptHandOff {
 
   Future<void> installSkill(String chatId, String installId);
 
+  /// Asks the user whether to switch on what [request] names, and says the
+  /// answer to the agent that asked.
+  Future<void> enableIntegration(String chatId, IntegrationRequestPart request);
+
   Future<void> openPlan(String chatId);
 
   Future<void> openDetail(OpensDetail detail);
@@ -316,7 +320,8 @@ final class PlanNode extends ActivityNode {
 
 enum OutputKind {
   artifact("Artifact"),
-  skill("Skill");
+  skill("Skill"),
+  integration("Integration");
 
   const OutputKind(this.caption);
 
@@ -325,18 +330,23 @@ enum OutputKind {
 }
 
 /// Something the turn made for the user, as a card to open: an artifact, a
-/// skill to install, which it opens rather than a detail.
+/// skill to install, an integration to switch on, which it opens rather
+/// than a detail.
 final class OutputNode extends ActivityNode {
   const OutputNode(
     super.activity,
     super.run, {
     required this.kind,
     required this.label,
+    this.detail,
     required this._opens,
   });
 
   final OutputKind kind;
   final String label;
+
+  /// A second line under [label], where the card has one.
+  final String? detail;
   final Future<void> Function(TranscriptHandOff handOff) _opens;
 
   @override

@@ -5,6 +5,7 @@ import "package:agent_chat/app/prompts/agent_files.dart";
 import "package:agent_chat/app/prompts/agent_tools.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/agent/integrations/integration_enable_tool.dart";
 import "package:entoli_core/agent/integrations/location/ip_location.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
@@ -14,6 +15,7 @@ import "package:entoli_core/agent/tools/turn.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/builtin_project.dart";
+import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -45,6 +47,31 @@ class _NoTurn implements Turn {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
+
+/// A turn that only notes being ended.
+class _EndingTurn implements Turn {
+  bool ended = false;
+
+  @override
+  void endTurn() => ended = true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+const _asking = ToolOffer(customizing: true, switchable: [locationKind]);
+
+Future<List<AgentEvent>> _ask(String args, _EndingTurn turn) =>
+    IntegrationEnableTool(_asking)
+        .run(
+          LlmToolCall(
+            id: "c1",
+            name: integrationEnableName,
+            argumentsJson: args,
+          ),
+          turn,
+        )
+        .toList();
 
 void main() {
   group("the offer", () {
@@ -91,6 +118,88 @@ void main() {
       "accuracy_meters": 40,
       "place": "Nicosia, Cyprus",
       "approximate": false,
+    });
+  });
+
+  group("asking to switch one on", () {
+    test("is offered once customizing, where one is off and someone can "
+        "answer", () {
+      expect(offered(_asking), contains(integrationEnableName));
+      expect(
+        offered(const ToolOffer(switchable: [locationKind])),
+        isNot(contains(integrationEnableName)),
+      );
+      expect(
+        offered(const ToolOffer(customizing: true)),
+        isNot(contains(integrationEnableName)),
+      );
+      expect(
+        offered(
+          ToolOffer(
+            customizing: true,
+            switchable: const [locationKind],
+            caps: AgentCapabilities.full.unattended,
+          ),
+        ),
+        isNot(contains(integrationEnableName)),
+      );
+      // An agent's own list does not withhold it: it only asks.
+      expect(
+        offered(
+          ToolOffer(
+            customizing: true,
+            switchable: const [locationKind],
+            agent: agentWith("read"),
+          ),
+        ),
+        contains(integrationEnableName),
+      );
+    });
+
+    test("leaves the request on the reply and ends the turn", () async {
+      final turn = _EndingTurn();
+      final events = await _ask(
+        '{"integration": "location", "reason": "To find the weather."}',
+        turn,
+      );
+      final request = events.whereType<IntegrationRequestEvent>().single.part;
+      expect(request.requestId, "c1");
+      expect(request.label, "Location");
+      expect(request.reason, "To find the weather.");
+      expect(turn.ended, isTrue);
+      final result = events.whereType<ToolResultEvent>().single.result;
+      expect(result.returnCode, 0);
+      expect(result.output, contains("The turn has ended"));
+    });
+
+    test("refuses what it cannot ask for, and goes on", () async {
+      for (final args in [
+        '{"integration": "calendar", "reason": "To plan."}',
+        '{"integration": "location", "reason": " "}',
+      ]) {
+        final turn = _EndingTurn();
+        final events = await _ask(args, turn);
+        expect(events.whereType<IntegrationRequestEvent>(), isEmpty);
+        expect(
+          events.whereType<ToolResultEvent>().single.result.returnCode,
+          isNot(0),
+        );
+        expect(turn.ended, isFalse);
+      }
+    });
+
+    test("cuts a long reason short", () async {
+      final events = await _ask(
+        '{"integration": "location", "reason": "${"why " * 100}"}',
+        _EndingTurn(),
+      );
+      final reason = events
+          .whereType<IntegrationRequestEvent>()
+          .single
+          .part
+          .reason;
+      expect(reason.length, 200);
+      expect(reason, endsWith("…"));
     });
   });
 

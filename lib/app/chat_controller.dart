@@ -6,6 +6,7 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, defaultOmadaOrdering;
@@ -137,6 +138,11 @@ class ChatController extends Notifier<ChatViewState>
   @override
   Future<void> react(String messageId, Reaction reaction) =>
       _room.react(messageId, reaction);
+
+  /// Not on [TurnDriver]: an integration is this device's, so a request is
+  /// answered only where the chat lives.
+  Future<void> answerIntegration(String requestId, IntegrationAnswer answer) =>
+      _room.answerIntegration(requestId, answer);
 
   @override
   Future<void> stepThread(String messageId, int step) =>
