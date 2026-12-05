@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:flutter/foundation.dart" show ValueListenable;
 
+import "formatting.dart" show safeCut;
 import "models.dart" show JobEnd;
 import "system_notification.dart";
 
@@ -144,5 +145,5 @@ String jobTail(String log, {int lines = 10, int maxBytes = 1024}) {
 /// A text's first line, cut to [max] — a command's, a message's.
 String firstLine(String command, {int max = 80}) {
   final line = command.trim().split("\n").first;
-  return line.length <= max ? line : "${line.substring(0, max - 1)}…";
+  return line.length <= max ? line : "${safeCut(line, max - 1)}…";
 }

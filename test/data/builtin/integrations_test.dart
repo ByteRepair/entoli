@@ -198,7 +198,7 @@ void main() {
           .single
           .part
           .reason;
-      expect(reason.runes.length, 200);
+      expect(reason.length, 200);
       expect(reason, endsWith("…"));
     });
   });
@@ -218,7 +218,13 @@ void main() {
         ..answers = IntegrationAccess.granted;
       expect(await device.switchOn(location), IntegrationAccess.granted);
       expect(await switchedOn(device), {"location"});
-      expect(await device.live(), [location]);
+      expect(
+        [
+          for (final s in await device.states())
+            if (s.live) s.integration,
+        ],
+        [location],
+      );
     });
 
     test("a permission taken back reaches no turn", () async {
@@ -230,7 +236,7 @@ void main() {
 
       location.now = IntegrationAccess.denied;
       expect(await switchedOn(device), {"location"});
-      expect(await device.live(), isEmpty);
+      expect((await device.states()).where((s) => s.live), isEmpty);
     });
 
     test("switching off is written", () async {

@@ -34,7 +34,8 @@ class Roster {
   /// included, which only the default route runs. A reply hands to
   /// the participants its text names, never its own author: left in, every
   /// "hello @a, @b and @me" reschedules its writer. A reaction addresses
-  /// whoever wrote what it reacts to.
+  /// whoever wrote what it reacts to, and an integration answer whoever
+  /// asked.
   List<String> mentioned(Message message) {
     if (message.role != MessageRole.user) {
       final author = nameOf(message.author);
@@ -70,23 +71,19 @@ class Roster {
       "${CompletionKind.agent.trigger}$name",
   ];
 
-  /// Who is answered back on [reply]: its author where it is in the room,
-  /// Athena otherwise — a member gone since, or a room Omada left.
-  String backTo(Message reply) {
-    final author = nameOf(reply.author);
-    return author != null && _inRoom(author) ? author : athena;
-  }
-
   /// The participant who answers [prompt]: the first it addresses, or
   /// Athena where it addresses no one — a reply naming nobody.
   String answering(Message prompt) => mentioned(prompt).firstOrNull ?? athena;
 
   /// The participants a user's say addresses, sigils off: a reaction's
-  /// author, or the agents composing recorded in its references.
+  /// author, an integration answer's asker, or the agents composing
+  /// recorded in its references.
   static List<String> _namesOf(Message say) {
     final reaction = say.reaction;
-    if (reaction == null) return mentionedAgents(say.references);
-    return [?nameOf(reaction.author)];
+    if (reaction != null) return [?nameOf(reaction.author)];
+    final answer = say.parts.whereType<IntegrationAnswerPart>().firstOrNull;
+    if (answer != null) return [?nameOf(answer.author)];
+    return mentionedAgents(say.references);
   }
 
   static bool _notSaid(Message message) => isCommand(message.plainText);

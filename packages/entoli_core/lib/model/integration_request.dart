@@ -3,6 +3,8 @@
 /// `packages/entoli_core/lib/agent/integrations/AGENTS.md`.
 library;
 
+import "package:collection/collection.dart";
+
 import "models.dart";
 import "system_notification.dart";
 
@@ -18,6 +20,21 @@ enum IntegrationAnswer {
 
   /// Allowed, but the system refused it.
   refused,
+}
+
+/// The request [requestId] and the reply it is on, or null where
+/// [messages] hold none.
+(Message, IntegrationRequestPart)? integrationRequest(
+  List<Message> messages,
+  String requestId,
+) {
+  for (final reply in messages.reversed) {
+    final part = reply.parts
+        .whereType<IntegrationRequestPart>()
+        .firstWhereOrNull((p) => p.requestId == requestId);
+    if (part != null) return (reply, part);
+  }
+  return null;
 }
 
 /// Whether [messages] hold an answer to the request [requestId].

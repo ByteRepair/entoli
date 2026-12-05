@@ -604,7 +604,8 @@ sealed class MessagePart with _$MessagePart {
   }) = SkillInstallPart;
 
   /// The agent asking the user to switch on the integration [integration]
-  /// ([label] is its name), for [reason], the agent's words: a card the
+  /// ([label] is its name, kept so a build that does not know the kind can
+  /// still say it), for [reason], the agent's words: a card the
   /// user taps to answer, the call having ended the turn. [requestId] is the
   /// call's id. The answer is said as the app's notification, starting a
   /// turn for whoever asked. See "Asking for one" in
@@ -618,9 +619,12 @@ sealed class MessagePart with _$MessagePart {
 
   /// What says the message it is in answers the integration request
   /// [requestId]: beside the notification's text, which is what the model
-  /// reads, so a request is answered once.
-  const factory MessagePart.integrationAnswer({required String requestId}) =
-      IntegrationAnswerPart;
+  /// reads, so a request is answered once. [author] is the handle of
+  /// whoever asked, which routing reads the way it reads a reaction's.
+  const factory MessagePart.integrationAnswer({
+    required String requestId,
+    String? author,
+  }) = IntegrationAnswerPart;
 
   /// A permission the turn asked for and the answer it got. Not a
   /// [ToolCallPart]: nothing ran because a model chose it, and a model

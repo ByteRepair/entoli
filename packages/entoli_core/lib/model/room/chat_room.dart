@@ -404,10 +404,10 @@ class ChatRoom {
   }
 
   /// Says the user's [answer] to the integration request [requestId] as the
-  /// app's notification, to the agent that asked. The turn that asked has
-  /// ended, so this starts one; while another runs, it waits its turn like a
-  /// reaction rather than steering. A request is answered once: a second
-  /// answer says nothing.
+  /// app's notification, routed like a reaction to the agent that asked. The
+  /// turn that asked has ended, so this starts one; while another runs, it
+  /// waits its turn rather than steering. A request is answered once: a
+  /// second answer says nothing.
   Future<void> answerIntegration(
     String requestId,
     IntegrationAnswer answer,
@@ -415,27 +415,24 @@ class ChatRoom {
     await _ready;
     final chat = state.chat;
     if (chat == null || integrationAnswered(chat.messages, requestId)) return;
-    for (final reply in chat.messages.reversed) {
-      for (final part in reply.parts) {
-        if (part is IntegrationRequestPart && part.requestId == requestId) {
-          final to = _roster(chat).backTo(reply);
-          final notice = _repo.composeUserPrompt(
-            integrationAnswerNotification(part.label, answer),
-            project: chat.state.project,
-          );
-          final say = notice.copyWith(
-            parts: [
-              ...notice.parts,
-              MessagePart.integrationAnswer(requestId: requestId),
-            ],
-            addressees: ["${CompletionKind.agent.trigger}$to"],
-          );
-          if (state.isRunning) return _sayLater(say);
-          _schedule.addPrompt([to], say);
-          return _dispatch();
-        }
-      }
-    }
+    final found = integrationRequest(chat.messages, requestId);
+    if (found == null) return;
+    final (reply, request) = found;
+    final notice = _repo.composeUserPrompt(
+      integrationAnswerNotification(request.label, answer),
+      project: chat.state.project,
+    );
+    final say = notice.copyWith(
+      parts: [
+        ...notice.parts,
+        MessagePart.integrationAnswer(
+          requestId: requestId,
+          author: reply.author,
+        ),
+      ],
+    );
+    if (state.isRunning) return _sayLater(_stamped(say));
+    await _schedulePrompt(chat, say);
   }
 
   Future<void> _retract(List<Message> reactions) async {

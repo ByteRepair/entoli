@@ -1,8 +1,10 @@
 import "package:collection/collection.dart";
 
 import "../../model/agent_backend.dart";
+import "../../model/formatting.dart" show nonBlank;
 import "../../model/integration_request.dart";
 import "../../model/models.dart";
+import "../../model/shell_job.dart" show firstLine;
 import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
 import "../tools/agent_tool.dart";
@@ -74,8 +76,8 @@ class IntegrationEnableTool extends AgentTool {
       );
       return;
     }
-    final reason = (stringArg(call.argumentsJson, "reason") ?? "").trim();
-    if (reason.isEmpty) {
+    final reason = nonBlank(stringArg(call.argumentsJson, "reason") ?? "");
+    if (reason == null) {
       yield toolFailed(call, "Say why in `reason`: the user reads it.");
       return;
     }
@@ -84,10 +86,7 @@ class IntegrationEnableTool extends AgentTool {
         requestId: call.id,
         integration: kind.id,
         label: kind.label,
-        // By runes, so an emoji at the cut is not left half a pair.
-        reason: reason.runes.length > _reasonLimit
-            ? "${String.fromCharCodes(reason.runes.take(_reasonLimit - 1))}…"
-            : reason,
+        reason: firstLine(reason, max: _reasonLimit),
       ),
     );
     turn.endTurn();

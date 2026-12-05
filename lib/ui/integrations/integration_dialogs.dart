@@ -60,27 +60,26 @@ Future<void> _answer(
       message: "This request for $label has had its answer.",
     );
   }
-  final device = container.read(deviceIntegrationsProvider);
-  final integration = device.all.firstWhereOrNull(
-    (i) => i.kind.id == request.integration,
-  );
-  if (integration == null) {
+  final state = (await container.read(deviceIntegrationsProvider).states())
+      .firstWhereOrNull((s) => s.integration.kind.id == request.integration);
+  if (!context.mounted) return;
+  if (state == null) {
     return tell(
       context,
       title: "No $label here",
       message: "This device has no $label to switch on.",
     );
   }
-  final state = (await device.states()).firstWhere(
-    (s) => s.integration == integration,
-  );
-  if (!context.mounted) return;
-  if (state.live) {
-    return tell(
-      context,
-      title: "$label is on",
-      message: "$label is already switched on.",
-    );
+  final integration = state.integration;
+  if (!state.switchable) {
+    if (state.live) {
+      return tell(
+        context,
+        title: "$label is on",
+        message: "$label is already switched on.",
+      );
+    }
+    return explainRefusal(context, integration, state.access);
   }
   final allowed = await showDialog<bool>(
     context: context,
@@ -105,23 +104,20 @@ Future<void> _answer(
     ),
   );
   if (allowed == null) return;
-  if (!allowed) {
-    return chat.answerIntegration(
-      request.requestId,
-      IntegrationAnswer.cancelled,
-    );
-  }
-  final access = await container
-      .read(integrationSwitchesProvider)
-      .switchOn(integration);
+  final access = allowed
+      ? await container.read(integrationSwitchesProvider).switchOn(integration)
+      : null;
   await chat.answerIntegration(request.requestId, switch (access) {
+    null => IntegrationAnswer.cancelled,
     IntegrationAccess.granted => IntegrationAnswer.allowed,
     // The system's own prompt, dismissed.
     IntegrationAccess.notAsked => IntegrationAnswer.cancelled,
     IntegrationAccess.denied ||
     IntegrationAccess.restricted => IntegrationAnswer.refused,
   });
-  if (context.mounted) await explainRefusal(context, integration, access);
+  if (access != null && context.mounted) {
+    await explainRefusal(context, integration, access);
+  }
 }
 
 /// What to do about a refusal the system will not ask about again; nothing

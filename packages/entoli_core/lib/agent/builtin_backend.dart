@@ -52,7 +52,6 @@ import "saved_output.dart";
 import "projection.dart";
 import "sub_agent.dart";
 import "integrations/device_integrations.dart";
-import "integrations/integration.dart" show IntegrationAccess;
 import "tools/agent_tool.dart" show AgentCapabilities;
 import "tools/bash_tool.dart" show BashTool, runningCommand;
 import "builtin_options.dart";
@@ -387,11 +386,9 @@ class BuiltinBackend implements AgentBackend {
         for (final s in states)
           if (s.live) s.integration,
       ];
-      // Not what the system restricts: the user cannot allow that here.
       final switchable = [
         for (final s in states)
-          if (!s.live && s.access != IntegrationAccess.restricted)
-            s.integration.kind,
+          if (s.switchable) s.integration.kind,
       ];
       // One gate per turn, shared by the parent and every sub-agent it spawns:
       // bounds in-flight stream() calls and coordinates 429 backoff so a
