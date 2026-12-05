@@ -18,6 +18,7 @@ import "../model/models.dart";
 import "../model/permission.dart";
 import "../model/plan.dart" show planInProgress, writesPlan;
 import "../model/profile.dart";
+import "../model/project_folder.dart";
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/system_notification.dart";
@@ -195,6 +196,7 @@ class BuiltinAgent implements Turn {
     required this.workspace,
     required this.projectWorkspace,
     this.environment = const {},
+    this.projectFolder,
     required this.model,
     required this.approve,
     required this.answer,
@@ -373,13 +375,11 @@ class BuiltinAgent implements Turn {
   @override
   final String? memoryChat;
 
-  /// AGENTS.md paths already in front of the model, seeded from
-  /// [instructions]. A nested file found on a read is added, so the same one
-  /// is never injected twice into a turn.
+  /// Seeded from [instructions]; a nested file found on a read is added.
   @override
-  Set<String> get loadedInstructions =>
-      _loadedInstructionPaths ??= {for (final file in instructions) file.path};
-  Set<String>? _loadedInstructionPaths;
+  late final LoadedInstructions loadedInstructions = LoadedInstructions(
+    instructions,
+  );
 
   /// The chat's own directory, and where the shell starts.
   @override
@@ -398,6 +398,9 @@ class BuiltinAgent implements Turn {
   /// resolved where the project was, which is the backend's.
   @override
   final Map<String, String> environment;
+
+  /// See [TurnSettings.projectFolder].
+  final ProjectFolder? projectFolder;
 
   final String model;
   @override
@@ -1240,11 +1243,22 @@ class BuiltinAgent implements Turn {
   /// The folders the policy grants are read here, once per turn: a work
   /// folder added between turns is named in the next, and none is named
   /// where the gate confines nothing — no sandbox here, or the switch off —
-  /// since there is nothing for the model to stay inside.
+  /// since there is nothing for the model to stay inside. The project folder
+  /// is named apart from them whether or not the gate confines, since it
+  /// says where the work is, not only what may be written.
   Future<void> _setSystemPrompt(List<String> mentions) async {
     final policy = await _grantedPolicy();
+    // Named only while granted: the prompt tells the model to write there.
+    final folder = switch (projectFolder) {
+      final f? when policy.writableDirs.contains(f.path) => f,
+      _ => null,
+    };
+    final folderDirs = folder?.writableDirs ?? const <String>[];
     final workFolders = gate.confines(policy)
-        ? policy.writableDirs
+        ? [
+            for (final dir in policy.writableDirs)
+              if (!folderDirs.contains(dir)) dir,
+          ]
         : const <String>[];
     final offer = this.offer;
     // A participant is told its handle whatever its file says. A mention of
@@ -1274,6 +1288,7 @@ class BuiltinAgent implements Turn {
       guestRoot: shell.guestRoot,
       homePath: shell.homeFor(projectWorkspace),
       workFolders: workFolders,
+      projectFolder: folder,
     );
     final head = [
       agentSystemMessage(

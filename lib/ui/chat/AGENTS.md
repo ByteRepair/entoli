@@ -23,6 +23,9 @@ quote. A reply is quoted under its author's handle, `> @scout` and an empty
 routes the answer to them (see "The contract between direct and Omada chats"
 in `packages/entoli_core/lib/model/room/AGENTS.md`); the user's own message
 carries none. `Quote` (`model/quote.dart`) is that blockquote both ways.
+Reply is in a message's action row too, beside its copies: the whole message
+selected and replied to, which is what `Quote.of` builds when it is given no
+passage, so the two Replies cannot drift apart.
 
 **A card is one character of the field.** The encoding is the core's,
 `EmbedText` (`lib/app/embed_text.dart`), which knows an embed only as its

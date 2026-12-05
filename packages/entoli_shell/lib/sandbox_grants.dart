@@ -4,6 +4,7 @@ import "package:file/file.dart" show FileSystem;
 import "package:file/local.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/git_link.dart" show repositoryGitDir;
 import "package:entoli_core/model/shell.dart"
     show SandboxFolders, repositoryRootOf;
 
@@ -87,10 +88,8 @@ String? _flutterCache(String path) {
 /// its commits land in. Only the metadata is granted, never the
 /// repository's own files, so a sandboxed `git commit` lands where the
 /// tree it commits stays read-only.
-///
-/// Read from the files git leaves — a worktree's `.git` file names its
-/// gitdir, and that gitdir's `commondir` names the repository's — rather
-/// than by running git per command.
+/// Read from the files git leaves (`GitLink`), not by running git per
+/// command.
 List<String> repositoryGitDirs(
   FileSystem fs,
   Iterable<String> dirs,
@@ -102,34 +101,10 @@ List<String> repositoryGitDirs(
   for (final dir in dirs) {
     final at = repositoryRootOf(fs, dir);
     if (at == null) continue;
-    final gitDir = _gitDirOf(p.join(at, ".git"));
+    final gitDir = repositoryGitDir(fs, at);
     if (gitDir != null && !inGrant(gitDir)) found.add(gitDir);
   }
   return found.toList();
-}
-
-String? _gitDirOf(String dotGit) {
-  switch (FileSystemEntity.typeSync(dotGit, followLinks: false)) {
-    case FileSystemEntityType.directory:
-      return dotGit;
-    case FileSystemEntityType.file:
-      try {
-        final line = File(
-          dotGit,
-        ).readAsLinesSync().firstWhere((l) => l.startsWith("gitdir:"));
-        final gitdir = p.normalize(
-          p.join(p.dirname(dotGit), line.substring("gitdir:".length).trim()),
-        );
-        final common = File(p.join(gitdir, "commondir"));
-        return common.existsSync()
-            ? p.normalize(p.join(gitdir, common.readAsStringSync().trim()))
-            : gitdir;
-      } on Object {
-        return null;
-      }
-    default:
-      return null;
-  }
 }
 
 /// Where toolchains keep what they download under the machine user's
