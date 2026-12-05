@@ -3,6 +3,7 @@
 /// `packages/entoli_core/lib/agent/integrations/AGENTS.md`.
 library;
 
+import "models.dart";
 import "system_notification.dart";
 
 const integrationEnableName = "integration_enable";
@@ -18,6 +19,14 @@ enum IntegrationAnswer {
   /// Allowed, but the system refused it.
   refused,
 }
+
+/// Whether [messages] hold an answer to the request [requestId].
+bool integrationAnswered(Iterable<Message> messages, String requestId) =>
+    messages.any(
+      (m) => m.parts.any(
+        (p) => p is IntegrationAnswerPart && p.requestId == requestId,
+      ),
+    );
 
 /// The app's notification of [answer] to a request for [label], which
 /// starts a turn for the agent that asked.

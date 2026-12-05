@@ -296,6 +296,9 @@ class _Assembler {
         case ReactionPart():
           // A reaction shows on the message it answers.
           continue;
+        case IntegrationAnswerPart():
+          // The notification's text says the answer.
+          continue;
         case ShellRunPart():
           _flushRun();
           _closeBubble();

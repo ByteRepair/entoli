@@ -406,24 +406,30 @@ class ChatRoom {
   /// Says the user's [answer] to the integration request [requestId] as the
   /// app's notification, to the agent that asked. The turn that asked has
   /// ended, so this starts one; while another runs, it waits its turn like a
-  /// reaction rather than steering.
+  /// reaction rather than steering. A request is answered once: a second
+  /// answer says nothing.
   Future<void> answerIntegration(
     String requestId,
     IntegrationAnswer answer,
   ) async {
     await _ready;
     final chat = state.chat;
-    if (chat == null) return;
+    if (chat == null || integrationAnswered(chat.messages, requestId)) return;
     for (final reply in chat.messages.reversed) {
       for (final part in reply.parts) {
         if (part is IntegrationRequestPart && part.requestId == requestId) {
           final to = _roster(chat).backTo(reply);
-          final say = _repo
-              .composeUserPrompt(
-                integrationAnswerNotification(part.label, answer),
-                project: chat.state.project,
-              )
-              .copyWith(addressees: ["${CompletionKind.agent.trigger}$to"]);
+          final notice = _repo.composeUserPrompt(
+            integrationAnswerNotification(part.label, answer),
+            project: chat.state.project,
+          );
+          final say = notice.copyWith(
+            parts: [
+              ...notice.parts,
+              MessagePart.integrationAnswer(requestId: requestId),
+            ],
+            addressees: ["${CompletionKind.agent.trigger}$to"],
+          );
           if (state.isRunning) return _sayLater(say);
           _schedule.addPrompt([to], say);
           return _dispatch();

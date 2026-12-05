@@ -198,7 +198,7 @@ void main() {
           .single
           .part
           .reason;
-      expect(reason.length, 200);
+      expect(reason.runes.length, 200);
       expect(reason, endsWith("…"));
     });
   });

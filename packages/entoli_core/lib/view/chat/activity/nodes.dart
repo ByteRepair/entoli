@@ -201,8 +201,8 @@ class OutputNodeView extends StatelessWidget {
       OutputKind.integration => (
         Icons.hub_outlined,
         Icons.toggle_on_outlined,
-        scheme.tertiaryContainer,
-        scheme.onTertiaryContainer,
+        scheme.surfaceContainerHighest,
+        scheme.onSurface,
       ),
     };
     final detail = node.detail;

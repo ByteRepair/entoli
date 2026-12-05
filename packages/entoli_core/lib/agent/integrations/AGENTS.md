@@ -88,8 +88,9 @@ An agent that needs an integration the device has but is off asks for it with
 `integration_enable`, which the `entoli-customization` skill hands it
 (`offer.customizing`), only where someone can answer (`caps.ask`, so never a
 sub-agent's or a headless turn's) and the device has one to switch on
-(`ToolOffer.switchable`, read at the turn's head beside the live ones). No
-agent's `tools:` list picks it: it only asks, and the user decides.
+(`ToolOffer.switchable`, read at the turn's head beside the live ones, less what
+the system restricts, which the user cannot allow). No agent's `tools:` list
+picks it: it only asks, and the user decides.
 
 The call leaves an `IntegrationRequestPart` on the reply — the integration, its
 label, and the agent's reason, cut to 200 characters — and ends the turn
@@ -103,6 +104,9 @@ the system — is said as the app's notification
 (`integrationAnswerNotification`), addressed to the agent that asked
 (`Roster.backTo`), which starts its next turn: that turn reads the device's
 integrations afresh, so an allowed one's tools are there. A dialog closed
-without a choice says nothing, and the card stays to tap again. A mirrored
-chat's card only says to answer on the chat's own device: an integration is the
-device's, and its permission prompt is too.
+without a choice says nothing, and the card stays to tap again. A request is
+answered once: the answer's message carries an `IntegrationAnswerPart` naming
+it, the room says nothing to a second, and the card then only says it was
+answered. The dialog runs under `guarded`, and a second tap while it is open
+does nothing. A mirrored chat's card only says to answer on the chat's own
+device: an integration is the device's, and its permission prompt is too.

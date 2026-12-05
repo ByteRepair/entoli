@@ -435,6 +435,7 @@ class TurnRecorder {
     ArtifactPart() ||
     SkillInstallPart() ||
     IntegrationRequestPart() ||
+    IntegrationAnswerPart() ||
     ApprovalPart() ||
     InstructionsPart() ||
     SteerPart() ||

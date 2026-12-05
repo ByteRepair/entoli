@@ -2,6 +2,7 @@ import "package:collection/collection.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
+import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -10,11 +11,28 @@ import "../../app/chat_controller.dart";
 import "../../app/settings/integrations.dart";
 import "../../providers.dart";
 
+/// The requests whose dialog is open or whose answer is on its way, so a
+/// second tap on the card does nothing.
+final _answering = <String>{};
+
 /// Answers an agent's [request] to switch an integration on: the app's own
 /// words first, then the agent's reason, quoted as its own so it cannot
 /// pass for the app's. A dialog closed without a choice answers nothing,
-/// and the card stays to tap again.
+/// and the card stays to tap again; a request already answered says so.
 Future<void> answerIntegrationRequest(
+  BuildContext context,
+  String chatId,
+  IntegrationRequestPart request,
+) async {
+  if (!_answering.add(request.requestId)) return;
+  try {
+    await guarded(context, () => _answer(context, chatId, request));
+  } finally {
+    _answering.remove(request.requestId);
+  }
+}
+
+Future<void> _answer(
   BuildContext context,
   String chatId,
   IntegrationRequestPart request,
@@ -28,6 +46,18 @@ Future<void> answerIntegrationRequest(
       message:
           "$label would be switched on on the device this chat runs on. "
           "Open the chat there to answer.",
+    );
+  }
+  final chat = container.read(chatControllerProvider(chatId).notifier);
+  final messages = container
+      .read(chatControllerProvider(chatId))
+      .chat
+      ?.messages;
+  if (integrationAnswered(messages ?? const [], request.requestId)) {
+    return tell(
+      context,
+      title: "Already answered",
+      message: "This request for $label has had its answer.",
     );
   }
   final device = container.read(deviceIntegrationsProvider);
@@ -75,7 +105,6 @@ Future<void> answerIntegrationRequest(
     ),
   );
   if (allowed == null) return;
-  final chat = container.read(chatControllerProvider(chatId).notifier);
   if (!allowed) {
     return chat.answerIntegration(
       request.requestId,

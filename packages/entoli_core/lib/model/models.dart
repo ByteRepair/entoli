@@ -616,6 +616,12 @@ sealed class MessagePart with _$MessagePart {
     required String reason,
   }) = IntegrationRequestPart;
 
+  /// What says the message it is in answers the integration request
+  /// [requestId]: beside the notification's text, which is what the model
+  /// reads, so a request is answered once.
+  const factory MessagePart.integrationAnswer({required String requestId}) =
+      IntegrationAnswerPart;
+
   /// A permission the turn asked for and the answer it got. Not a
   /// [ToolCallPart]: nothing ran because a model chose it, and a model
   /// reading the conversation back would find itself having asked for what

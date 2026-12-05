@@ -84,8 +84,9 @@ class IntegrationEnableTool extends AgentTool {
         requestId: call.id,
         integration: kind.id,
         label: kind.label,
-        reason: reason.length > _reasonLimit
-            ? "${reason.substring(0, _reasonLimit - 1)}…"
+        // By runes, so an emoji at the cut is not left half a pair.
+        reason: reason.runes.length > _reasonLimit
+            ? "${String.fromCharCodes(reason.runes.take(_reasonLimit - 1))}…"
             : reason,
       ),
     );

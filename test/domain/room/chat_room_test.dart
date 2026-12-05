@@ -170,6 +170,10 @@ void main() {
     expect(answer.plainText, contains("switched on Location"));
     expect(answer.addressees, ["@athena"]);
     expect(room.replyText, "sunny");
+
+    // Answered once: a second answer says nothing.
+    await room.answerIntegration("c1", IntegrationAnswer.cancelled);
+    expect(room.state.chat!.messages, hasLength(4));
   });
 
   test("an answer to a request the chat does not hold says nothing", () async {
