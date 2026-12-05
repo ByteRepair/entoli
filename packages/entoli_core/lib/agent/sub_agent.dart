@@ -7,6 +7,7 @@ import "../model/agent_definition.dart";
 import "../model/chat_log.dart";
 import "../model/models.dart";
 import "../model/permission.dart";
+import "../model/project_folder.dart" show ProjectFolder;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/sub_agent_log.dart";
@@ -35,6 +36,7 @@ class SubAgentRunner implements SubAgents {
     required this.workspace,
     required this.projectWorkspace,
     this.environment = const {},
+    this.projectFolder,
     required this.model,
     required this.library,
     this.options = const BuiltinOptions(),
@@ -59,6 +61,7 @@ class SubAgentRunner implements SubAgents {
   final String workspace;
   final String projectWorkspace;
   final Map<String, String> environment;
+  final ProjectFolder? projectFolder;
   final String model;
   final PromptLibrary? library;
   final BuiltinOptions options;
@@ -184,6 +187,7 @@ class SubAgentRunner implements SubAgents {
       workspace: workspace,
       projectWorkspace: projectWorkspace,
       environment: environment,
+      projectFolder: projectFolder,
       model: model,
       options: options,
       // The same skills the parent sees: a skill's workflow can be a worker's

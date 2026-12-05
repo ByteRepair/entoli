@@ -9,6 +9,7 @@ import "package:entoli_core/model/builtin_project.dart" show ByteRepairProject;
 import "package:agent_chat/data/builtin/llm/providers/presets.dart"
     show CodexCliProvider;
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/chat_repository.dart" show Deleted;
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/provider_usage.dart";
@@ -622,8 +623,11 @@ void main() {
     await settleIo(tester);
     expect(find.textContaining("permanently removes 2 chats"), findsOneWidget);
 
+    // Each delete tidies its workspace first, so wait for both to land.
+    final deleted = repo.changes.where((e) => e is Deleted).take(2).toList();
     await tester.tap(find.text("Delete all"));
     await settleIo(tester);
+    await io(tester, () => deleted);
 
     expect(await io(tester, () => repo.listChats()), isEmpty);
   });

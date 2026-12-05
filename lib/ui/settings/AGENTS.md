@@ -547,6 +547,73 @@ driver's `Confinement` does not enforce the sandbox: Windows, which confines
 nothing, so the list would change nothing (see "What is absent, and honestly
 so" in `windows/AGENTS.md`); phones; and a Linux guest.
 
+## Project folder
+
+A project's settings page has a **Project folder**: the one folder on this
+machine the project's work is in, usually the user's own checkout. Where a work
+folder only grants writes, this says where the work is. It is
+`projectFolder` in `project.json`, picked and refused the way a work folder
+is, and a project's own: the default project's is not inherited. A turn reads
+it as a `ProjectFolder` (`packages/entoli_core/lib/model/project_folder.dart`),
+sealed: a `RepositoryFolder` or a `PlainFolder`, or none where this machine has
+no directory at that path, as with one synced or restored from another. That
+one object rides on `TurnSettings`, and the grant, the prompt and the AGENTS.md
+all ask it. It replaced writing "the project lives in ~/x" into the project's
+AGENTS.md.
+
+**Each place has one owner.** The folder is the user's, and changes to the
+project are the result. The chat workspace is the chat's: scratch, downloads,
+reports, and its worktree. The project workspace holds what outlives a chat.
+The shell still starts in the chat workspace, so a relative scratch write
+cannot land in the user's repository.
+
+What it does to a turn:
+
+- **It is granted** like a work folder, added to the policy's `writableDirs`
+  rather than copied into the stored list, so clearing it takes the grant
+  away. Where the folder is itself a worktree, the repository's git directory
+  outside it is granted too, read from its `.git` file
+  (`repositoryGitDir`).
+- **It is named** in a "Project folder" section of the turn prompt, beside Work
+  folders and whether or not anything is confined. For a git repository the
+  agent is told to make a worktree in its chat workspace
+  (`<workspace>/worktree`, branch `entoli/<first 8 of the chat id>`) and work
+  there, and to work in the checkout only when the user asks. That is guidance,
+  not enforcement: the checkout stays writable, since "edit it in place" is a
+  request the user is free to make. A folder that is not a repository is worked
+  on in place.
+- **Its root AGENTS.md is read up front**, after the project's own, labelled as
+  the nested walk would label it (see "Workspace instructions" in
+  `packages/entoli_core/lib/agent/AGENTS.md`).
+
+**The agent makes the worktree and the app removes it.** One per chat, so two
+chats running at once do not collide. Making one up front would cost every
+chat a checkout, and only the agent knows what to branch from. `Worktree`
+(`packages/entoli_core/lib/model/worktree.dart`) finds them from the
+workspace side: a directory under it whose `.git` is a file naming an entry in
+some repository's `worktrees/` is one, and that file is the only record of
+which chat made it. So a path the agent chose is caught, and so is a worktree
+of a folder the project has since changed or cleared. Going by the setting
+would miss both.
+
+- **On delete** (`ChatRepository.deleteChat`, which the expiry sweep and
+  delete-all go through, and `deleteProject`) each is repaired and then
+  force-removed before the workspace goes. Uncommitted work goes with it, with
+  no warning, as in Claude Code. The branch is kept. Where git refuses, that
+  worktree's own entry is deleted, a prune of one: a full `git worktree prune`
+  would also take the user's own stale worktrees.
+- **On a move** (`moveChat`) each is repaired where it went. Left alone, git
+  takes a moved worktree for stale, and a prune or a `git gc` would drop it.
+
+Every failure is logged and none holds up the move or the delete.
+
+**Whether there is a folder at all is the shell driver's answer**, per
+project, since a project's driver is. `Shell.projectFolders` serves the
+`ProjectFolders` port (`project_folder.dart`), `none()` unless the driver
+supplies one, and only the desktops' host driver does: `HostProjectFolders` in
+`entoli_shell`, Windows included. A guest or a phone gets no settings row, no
+grant, no prompt section, no AGENTS.md and no git run.
+
 ## The trigger editor
 
 `TriggerEditorPage` (`trigger_settings.dart`), over a `TriggerDraft`

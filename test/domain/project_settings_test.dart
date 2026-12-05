@@ -41,4 +41,14 @@ void main() {
     expect(loaded.omadaOrdering, isNull);
     expect(loaded.environment, isNull);
   });
+
+  test("the project folder round-trips and clears to nothing", () async {
+    await (ProjectSettings()..projectFolder = "/src/app").save(
+      config,
+      project: "work",
+    );
+    expect(load().projectFolder, "/src/app");
+    await (load()..projectFolder = null).save(config, project: "work");
+    expect(file(), "{}");
+  });
 }
