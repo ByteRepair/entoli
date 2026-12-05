@@ -8,6 +8,7 @@ import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/shell.dart" show isTildePath;
 import "package:entoli_core/model/temp_chat_ttl.dart";
+import "package:entoli_core/model/work_folders.dart" show FolderRefusal;
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -136,6 +137,16 @@ class ProjectSettingsPage extends ConsumerWidget {
       ScopedEnvironment(setting: SettingKeys.environment, at: address),
       PermissionRulesSection(at: address),
       SandboxSettings(at: address),
+      // A path on this machine, offered where its commands reach one: what
+      // it tells the turn holds where nothing is confined, Windows included.
+      if (!_remote &&
+          ref
+              .watch(shellProvider)
+              .projectFolders(project: project)
+              .offered) ...[
+        const Divider(),
+        _ProjectFolder(project: project),
+      ],
       // Folders on this machine, granted to the host's sandbox: not a paired
       // device's, and not where nothing is confined.
       if (!_remote && ref.watch(sandboxSupportedProvider)) ...[
@@ -415,6 +426,36 @@ class _MemoryChoice extends ConsumerWidget {
   }
 }
 
+/// The folder a project's work is in, which its turns are told of and may
+/// write to. See "Project folder" in `lib/ui/settings/AGENTS.md`.
+class _ProjectFolder extends ConsumerWidget {
+  const _ProjectFolder({required this.project});
+
+  final String project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final folder = ref.watch(
+      projectSettingsProvider(project).select((s) => s.projectFolder),
+    );
+    final edits = ref.read(projectEditsProvider);
+    return _FolderSection(
+      project: project,
+      title: "Project folder",
+      description:
+          "The folder this project's work is in. Chats work on a git "
+          "repository in a worktree of their own, removed with the chat, "
+          "unless asked to work in it directly.",
+      empty: "No folder yet.",
+      folders: [?folder],
+      pickLabel: folder == null ? "Choose Folder…" : "Change Folder…",
+      pickIcon: Icons.folder_open_outlined,
+      onPick: () => edits.chooseProjectFolder(project),
+      onRemove: (_) => edits.clearProjectFolder(project),
+    );
+  }
+}
+
 /// A project's work folders: the directories outside the workspaces its
 /// turns may write to, granted up front. See "Work folders" in
 /// `lib/ui/settings/AGENTS.md`.
@@ -429,38 +470,75 @@ class _WorkFolders extends ConsumerWidget {
       projectSettingsProvider(project).select((s) => s.writableDirs),
     );
     final edits = ref.read(projectEditsProvider);
+    return _FolderSection(
+      project: project,
+      title: "Work folders",
+      description:
+          "Folders outside the workspace that this project's commands "
+          "may write to, with nothing to approve.",
+      empty: "No folders yet.",
+      folders: dirs,
+      pickLabel: "Add Folder…",
+      pickIcon: Icons.create_new_folder_outlined,
+      onPick: () => edits.addFolder(project),
+      onRemove: (dir) => edits.removeFolder(project, dir),
+    );
+  }
+}
+
+/// Folders from the platform's picker, under a header: each removable, and
+/// one the turn would not be granted said so rather than left looking live.
+class _FolderSection extends ConsumerWidget {
+  const _FolderSection({
+    required this.project,
+    required this.title,
+    required this.description,
+    required this.empty,
+    required this.folders,
+    required this.pickLabel,
+    required this.pickIcon,
+    required this.onPick,
+    required this.onRemove,
+  });
+
+  final String project;
+  final String title;
+  final String description;
+  final String empty;
+  final List<String> folders;
+  final String pickLabel;
+  final IconData pickIcon;
+  final Future<FolderRefusal?> Function() onPick;
+  final Future<void> Function(String folder) onRemove;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final edits = ref.read(projectEditsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(
-          "Work folders",
-          description:
-              "Folders outside the workspace that this project's commands "
-              "may write to, with nothing to approve.",
-        ),
-        if (dirs.isEmpty)
+        SectionHeader(title, description: description),
+        if (folders.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: mutedParagraph(context, "No folders yet."),
+            child: mutedParagraph(context, empty),
           ),
-        for (final dir in dirs)
+        for (final folder in folders)
           EditableRow(
-            title: dir,
-            // One the turn is not granted is said rather than left looking
-            // live; a `~` path is the turn's to resolve.
-            subtitle: isTildePath(dir)
+            title: folder,
+            // A `~` path is the turn's to resolve.
+            subtitle: isTildePath(folder)
                 ? null
-                : edits.refusal(project, dir)?.row,
-            removeLabel: "Remove $dir",
-            onRemove: () =>
-                guarded(context, () => edits.removeFolder(project, dir)),
+                : edits.refusal(project, folder)?.row,
+            removeLabel: "Remove $folder",
+            onRemove: () => guarded(context, () => onRemove(folder)),
           ),
         AddButtonRow(
           child: OutlinedButton.icon(
-            icon: const Icon(Icons.create_new_folder_outlined),
-            label: const Text("Add Folder…"),
+            icon: Icon(pickIcon),
+            label: Text(pickLabel),
             onPressed: () => guarded(context, () async {
-              final refused = await edits.addFolder(project);
+              final refused = await onPick();
               if (refused != null && context.mounted) {
                 say(context, refused.message);
               }

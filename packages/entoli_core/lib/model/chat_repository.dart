@@ -17,6 +17,7 @@ import "models.dart";
 import "permission.dart";
 import "project.dart";
 import "wired_skill.dart";
+import "project_folder.dart";
 import "project_settings.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
@@ -100,9 +101,14 @@ class ChatRepository {
     this._settings,
     this._config, {
     PromptLibrary Function(String? project)? libraryFor,
-  }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty);
+    ProjectFolders Function(String? project)? projectFolders,
+  }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
+       _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none());
 
   final ChatStore _store;
+
+  /// The shell's, per project: [Shell.projectFolders].
+  final ProjectFolders Function(String? project) _foldersOf;
   final AgentBackend _backend;
 
   /// Read on use, not captured: the app default changes while this lives.
@@ -196,6 +202,9 @@ class ChatRepository {
     for (final chat in await listChats()) {
       if (chat.project == name) await _backend.disposeChat(chat.id);
     }
+    await _foldersOf(
+      name,
+    ).reap(under: _config.projectWorkspaceDir(project: name));
     await _store.deleteProject(name);
     _changes.add(const ProjectsChanged());
   }
@@ -213,6 +222,11 @@ class ChatRepository {
       _backend.closeChatShell(chatId, project: from);
     }
     await _store.moveChat(chatId, project);
+    if (from != project) {
+      await _foldersOf(
+        project,
+      ).repair(under: _config.workspaceDir(chatId, project: project));
+    }
     _changes.add(Moved(chatId, project));
   }
 
@@ -488,6 +502,8 @@ class ChatRepository {
         ..add(AgentCapability.task);
     }
     final projectSettings = ProjectSettings.load(_config, project: project);
+    // The project's own, not inherited: another project's work is elsewhere.
+    final folder = _foldersOf(project).of(projectSettings.projectFolder);
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
     // its spec, a user project's its toggle, and the default project's is
     // false. In an Omada-on project, members are brought in by mentioning
@@ -530,7 +546,8 @@ class ChatRepository {
       omada: omada,
       // The project's own command variables, beside the app-level ones.
       environment: projectSettings.environment ?? const {},
-      policy: () => _policyOf(chatId),
+      projectFolder: folder,
+      policy: () => _policyOf(chatId, folder),
       goal: goal,
       turnMaxSteps: projectSettings.turnMaxSteps ?? settings.turnMaxSteps,
       responseLength: settings.responseLength,
@@ -544,7 +561,10 @@ class ChatRepository {
   /// [chatId]'s permissions as the settings say now, the reader a turn's gate
   /// calls per call. Cheap: the project files are held in memory, and the
   /// chat's meta is one small read.
-  Future<StandingPermissions> _policyOf(String chatId) async {
+  Future<StandingPermissions> _policyOf(
+    String chatId,
+    ProjectFolder? folder,
+  ) async {
     final settings = _settings();
     final meta = await loadMeta(chatId);
     final project = await projectOf(chatId);
@@ -578,6 +598,7 @@ class ChatRepository {
         ...meta.writableDirs,
         ...projectSettings.writableDirs,
         ...defaultProjectSettings.writableDirs,
+        ...?folder?.writableDirs,
       }.toList(),
       sandboxed:
           meta.sandbox ??
@@ -740,6 +761,10 @@ class ChatRepository {
   Future<void> deleteChat(String id) async {
     if (_mirrored(id)) return remote!.delete(id);
     await _backend.disposeChat(id);
+    final project = await projectOf(id);
+    await _foldersOf(
+      project,
+    ).reap(under: _config.workspaceDir(id, project: project));
     await _store.delete(id);
     _changes.add(Deleted(id));
   }

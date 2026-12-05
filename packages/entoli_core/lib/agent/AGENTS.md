@@ -1706,6 +1706,16 @@ global one included: every file is on until switched off, so only the
 exceptions are stored, and a file linked later reaches every project. Phones
 and the browser get no list: their pickers hand back a copy or no path at all.
 
+A project with a project folder (see "Project folder" in
+`lib/ui/settings/AGENTS.md`) also reads the AGENTS.md at that folder's root,
+last and as `InstructionKind.directory`, the label the nested walk would give
+it, with its references left as text. It is the user's repository, so its
+rules apply from the first turn rather than from the first `read` in it. The
+chat's worktree holds the same file under another path, so the nested walk
+skips a file whose text is already in front of the model
+(`LoadedInstructions`). Only the walk does: two imports with the same text in
+different folders reach different files.
+
 The context page counts all of these, the project's file and its imports
 included, as one "Instructions" segment, apart from the system prompt they are
 rendered into and from the profile, which is the "About the user" block and the

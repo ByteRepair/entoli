@@ -12,6 +12,8 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/project_folder.dart"
+    show ProjectFolder, RepositoryFolder;
 import "package:entoli_core/model/sandbox_grant.dart";
 import "package:entoli_core/model/shell.dart";
 
@@ -75,6 +77,7 @@ void main() {
     void Function()? onBanner,
     FakeWebSearch? webSearch,
     AgentCapabilities caps = AgentCapabilities.full,
+    ProjectFolder? projectFolder,
   }) {
     final tempDir = Directory.systemTemp.createTempSync("agent-gate-test");
     final project = p.join(tempDir.path, "project-ws");
@@ -96,6 +99,7 @@ void main() {
       shell: shell,
       workspace: chat,
       projectWorkspace: project,
+      projectFolder: projectFolder,
       model: "fake-model",
       approveMode: approveMode,
       approve: (approval) async {
@@ -1572,6 +1576,31 @@ void main() {
         sandboxed: false,
       ).run(userMessage("go")).toList();
       expect(told(client), isNot(contains("## Work folders")));
+    });
+
+    test("the project folder is named apart from the work folders", () async {
+      final client = FakeLlmClient([
+        [finish],
+      ]);
+      final repo = folder("repo");
+      await agentOver(
+        client,
+        writableDirs: [repo],
+        projectFolder: RepositoryFolder(repo),
+      ).run(userMessage("go")).toList();
+      expect(told(client), contains("## Project folder"));
+      expect(told(client), isNot(contains("- $repo")));
+    });
+
+    test("a project folder the turn is not granted is not named", () async {
+      final client = FakeLlmClient([
+        [finish],
+      ]);
+      await agentOver(
+        client,
+        projectFolder: RepositoryFolder(folder("repo")),
+      ).run(userMessage("go")).toList();
+      expect(told(client), isNot(contains("## Project folder")));
     });
   });
 

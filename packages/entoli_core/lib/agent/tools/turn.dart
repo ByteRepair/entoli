@@ -14,6 +14,7 @@ import "../approval_gate.dart";
 import "../background_jobs.dart";
 import "../builtin_options.dart";
 import "../llm/llm_client.dart";
+import "../memory/instructions.dart" show LoadedInstructions;
 import "../memory/store.dart";
 import "grant_nudge.dart";
 
@@ -86,9 +87,9 @@ abstract interface class Turn {
   /// How a `read` pulls in the instructions above a file.
   MemorySettings get memory;
 
-  /// AGENTS.md paths already in front of the model; a read adds what it
+  /// The AGENTS.md files already in front of the model; a read adds what it
   /// pulls in, so the same file is never injected twice.
-  Set<String> get loadedInstructions;
+  LoadedInstructions get loadedInstructions;
 
   /// Marks an instruction file first reached by this conversation; null
   /// treats every finding as new.

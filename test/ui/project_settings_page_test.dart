@@ -11,6 +11,11 @@ import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/project_actions.dart";
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
 
+import "package:entoli_shell/host_project_folders.dart";
+import "package:entoli_core/model/shell.dart" show UnavailableShell;
+import "package:file/local.dart";
+
+import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
 import "../harness.dart";
 
 void main() {
@@ -306,5 +311,65 @@ void main() {
         expect(find.text("Add Folder…"), findsNothing);
       });
     }
+  });
+
+  group("a project's folder", () {
+    late Directory outside;
+
+    setUp(() {
+      outside = Directory.systemTemp.createTempSync("project-folder");
+      app.dispose();
+      app = TestApp.create(
+        hostConfinement: Confinement.landlock,
+        shell: FakeShell(
+          (_) => ok(""),
+          folders: const HostProjectFolders(
+            UnavailableShell(),
+            LocalFileSystem(),
+          ),
+        ),
+      );
+    });
+    tearDown(() {
+      if (outside.existsSync()) outside.deleteSync(recursive: true);
+    });
+
+    testWidgets("a picked folder is set, and removing it clears it", (
+      tester,
+    ) async {
+      await create(tester, "research");
+      await open(tester, "research");
+      expect(find.text("No folder yet."), findsOneWidget);
+      app.chooser.scripted = outside.path;
+      await tester.tap(find.text("Choose Folder…"));
+      await settleIo(tester);
+      expect(saved("research").projectFolder, outside.path);
+      expect(find.text("Change Folder…"), findsOneWidget);
+
+      await tester.tap(find.byTooltip("Remove ${outside.path}"));
+      await settleIo(tester);
+      expect(saved("research").projectFolder, isNull);
+    });
+
+    testWidgets("the app's own data directory is refused", (tester) async {
+      await create(tester, "research");
+      await open(tester, "research");
+      app.chooser.scripted = app.config.dataDir;
+      await tester.tap(find.text("Choose Folder…"));
+      await settleIo(tester);
+      expect(find.text(FolderRefusal.appData.message), findsOneWidget);
+      expect(saved("research").projectFolder, isNull);
+    });
+
+    testWidgets("a shell whose commands reach no host folder has no row", (
+      tester,
+    ) async {
+      app.dispose();
+      app = TestApp.create(shell: FakeShell((_) => ok("")));
+      await create(tester, "research");
+      await open(tester, "research");
+      expect(find.text("Project name"), findsOneWidget);
+      expect(find.text("Choose Folder…"), findsNothing);
+    });
   });
 }
