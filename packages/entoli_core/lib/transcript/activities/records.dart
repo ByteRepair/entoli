@@ -176,7 +176,7 @@ final class SkillInstallActivity extends Activity {
 
 /// An agent asking to switch an integration on: a card the user taps to
 /// answer, its second line the agent's reason. Important, being a question
-/// the turn ended on.
+/// the turn ended on. Once answered it is spent, and says what it came to.
 final class IntegrationRequestActivity extends Activity {
   const IntegrationRequestActivity();
 
@@ -192,6 +192,12 @@ final class IntegrationRequestActivity extends Activity {
       kind: OutputKind.integration,
       label: "Switch on ${request.label}",
       detail: request.reason,
+      isSpent: run.answered,
+      outcome: switch (run.answer) {
+        null => null,
+        IntegrationAnswer.allowed => "Accepted",
+        IntegrationAnswer.cancelled || IntegrationAnswer.refused => "Denied",
+      },
       opens: (handOff) => handOff.enableIntegration(run.chatId, request),
     );
   }

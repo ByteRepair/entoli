@@ -129,6 +129,8 @@ class Run {
     this.at,
     this.printing,
     this.going = false,
+    this.answered = false,
+    this.answer,
   });
 
   final String chatId;
@@ -160,6 +162,11 @@ class Run {
   /// message handles the no-text-yet case — or a thinking block being
   /// written; in a detail, one following a turn still running it.
   final bool going;
+
+  /// A request the user has answered, and what with: null where a later
+  /// build's answer this build does not know.
+  final bool answered;
+  final IntegrationAnswer? answer;
 
   bool get failed => (result?.returnCode ?? 0) != 0;
 
@@ -358,25 +365,11 @@ final class OutputNode extends ActivityNode {
 
   final Future<void> Function(TranscriptHandOff handOff) _opens;
 
-  /// This card, done with, saying [outcome] where it is known.
-  OutputNode spent(String? outcome) => OutputNode(
-    activity,
-    run,
-    kind: kind,
-    label: label,
-    detail: detail,
-    outcome: outcome,
-    isSpent: true,
-    opens: _opens,
-  );
-
   @override
   Future<void> open(
     TranscriptHandOff handOff, {
     ProviderListenable<LiveMessage>? source,
-  }) async {
-    if (!isSpent) await _opens(handOff);
-  }
+  }) => _opens(handOff);
 }
 
 /// A status line under a detail's title: "Running · pid 4001", "Exit code 1".

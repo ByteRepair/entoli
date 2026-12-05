@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../edition.dart" show Corners;
 import "../../../transcript/activity.dart";
 import "../../fonts.dart";
 import "../widgets/plan_view.dart" show PlanTaskList;
@@ -210,7 +211,7 @@ class OutputNodeView extends StatelessWidget {
     // A spent card keeps its words and loses its colour: an outline, the ink
     // of anything disabled, and nothing to tap.
     final spent = node.isSpent;
-    final background = spent ? Colors.transparent : fill;
+    final background = spent ? scheme.surface : fill;
     final foreground = spent ? scheme.onSurfaceVariant : ink;
     return Align(
       alignment: Alignment.centerLeft,
@@ -219,7 +220,7 @@ class OutputNodeView extends StatelessWidget {
         child: Material(
           color: background,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(Corners.card),
             side: spent
                 ? BorderSide(color: scheme.outlineVariant)
                 : BorderSide.none,

@@ -4,6 +4,7 @@ import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/transcript/activities/records.dart";
 import "package:entoli_core/transcript/activity.dart";
+import "package:entoli_core/transcript/reader.dart";
 import "package:entoli_core/transcript/transcript.dart";
 
 import "../../harness.dart";
@@ -67,10 +68,45 @@ void main() {
         ),
       ],
     );
-    final row = Transcript.of("c", chat).rows.whereType<MessageRow>().first;
-    expect(row.answers["q"]?.word, "Accepted");
-    expect(IntegrationAnswer.cancelled.word, "Denied");
-    expect(IntegrationAnswer.refused.word, "Denied");
+    final rows = Transcript.of("c", chat).rows.whereType<MessageRow>();
+    // Only the row holding the request carries its answer.
+    expect(rows.first.answers, {"q": IntegrationAnswer.allowed});
+    expect(rows.last.answers, isEmpty);
+  });
+
+  test("an answered request's card is spent, saying what it came to", () {
+    OutputNode card(IntegrationAnswer? answer, {bool answered = true}) =>
+        const IntegrationRequestActivity().node(
+              _NoReader(),
+              Run(
+                chatId: "c",
+                part: const MessagePart.integrationRequest(
+                  requestId: "q",
+                  integration: "location",
+                  label: "Location",
+                  reason: "For the weather.",
+                ),
+                answered: answered,
+                answer: answer,
+              ),
+            )
+            as OutputNode;
+    expect(card(null, answered: false).isSpent, isFalse);
+    expect(card(IntegrationAnswer.allowed).outcome, "Accepted");
+    expect(card(IntegrationAnswer.cancelled).outcome, "Denied");
+    expect(card(IntegrationAnswer.refused).outcome, "Denied");
+    expect(card(null).isSpent, isTrue);
+    expect(card(null).outcome, isNull);
+  });
+
+  test("an answer a later build added reads as answered, outcome unknown", () {
+    final part = MessagePart.fromJson({
+      "requestId": "q",
+      "answer": "askedLater",
+      "runtimeType": "integrationAnswer",
+    });
+    expect(part, isA<IntegrationAnswerPart>());
+    expect((part as IntegrationAnswerPart).answer, isNull);
   });
 
   test("a notification is drawn without its tags", () {
@@ -79,24 +115,9 @@ void main() {
       "Job 1 ended.",
     );
   });
-
-  test("a spent card says what it came to, and opens nothing", () async {
-    var opened = 0;
-    final card = OutputNode(
-      const IntegrationRequestActivity(),
-      const Run(chatId: "c"),
-      kind: OutputKind.integration,
-      label: "Switch on Location",
-      opens: (_) async => opened++,
-    ).spent("Accepted");
-    expect(card.isSpent, isTrue);
-    expect(card.outcome, "Accepted");
-    await card.open(_NoHandOff());
-    expect(opened, 0);
-  });
 }
 
-class _NoHandOff implements TranscriptHandOff {
+class _NoReader implements SettingReader {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }

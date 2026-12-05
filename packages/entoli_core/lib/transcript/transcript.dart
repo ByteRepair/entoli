@@ -47,7 +47,11 @@ class Transcript {
             m,
             last: identical(m, newest),
             reactions: reactions[m.id] ?? const [],
-            answers: answers,
+            answers: {
+              for (final p in m.parts.whereType<IntegrationRequestPart>())
+                if (answers.containsKey(p.requestId))
+                  p.requestId: answers[p.requestId],
+            },
           ),
         );
       }
@@ -90,8 +94,8 @@ final class MessageRow extends TranscriptRow {
   /// The emoji it has been reacted with.
   final List<String> reactions;
 
-  /// The chat's integration answers, by request: what a request card in it
-  /// shows once answered.
+  /// The answers to its integration requests, by request: what a request
+  /// card in it shows once answered.
   final Map<String, IntegrationAnswer?> answers;
 
   @override

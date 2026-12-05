@@ -93,11 +93,9 @@ final class SteerBlock extends MessageBlock {
     files: message.files.toList(),
     said: [
       if (message.hasText)
-        ProseSaid(
-          notice
-              ? systemNotificationBody(message.plainText)
-              : message.plainText,
-        ),
+        notice
+            ? NoticeSaid(systemNotificationBody(message.plainText))
+            : ProseSaid(message.plainText),
     ],
   );
 }
@@ -113,6 +111,14 @@ final class ProseSaid extends Said {
 
   final String markdown;
   final bool caret;
+}
+
+/// The app's notification, its tags off, as the plain text it is: a job's
+/// log tail is not markdown, and its lines are its own.
+final class NoticeSaid extends Said {
+  const NoticeSaid(this.text);
+
+  final String text;
 }
 
 final class ErrorSaid extends Said {
@@ -182,7 +188,7 @@ class MessageMoment {
   /// Whether a failed turn here offers Retry.
   final bool canRetry;
 
-  /// The chat's integration answers, by request.
+  /// The answers to the integration requests in this message, by request.
   final Map<String, IntegrationAnswer?> answers;
 
   /// What its author's Bot Avatar does: thinks while it is being written.
@@ -291,13 +297,7 @@ class _Assembler {
               activity.important(run) ||
               (i == liveAt && part is ToolCallPart) ||
               run.failed;
-          var node = activity.node(reader, run);
-          // An answered request's card is spent, and says what it came to.
-          if (part is IntegrationRequestPart &&
-              node is OutputNode &&
-              moment.answers.containsKey(part.requestId)) {
-            node = node.spent(moment.answers[part.requestId]?.word);
-          }
+          final node = activity.node(reader, run);
           if (important) {
             _flushRun();
             _out.add(ActivityBlock(node));
@@ -329,7 +329,7 @@ class _Assembler {
             command != null
                 ? CommandSaid(command)
                 : layout.notice
-                ? ProseSaid(systemNotificationBody(text))
+                ? NoticeSaid(systemNotificationBody(text))
                 : ProseSaid(text, caret: i == liveAt),
           );
         case ErrorPart(:final message):
@@ -417,6 +417,13 @@ class _Assembler {
         part: part,
         at: at,
         going: live && durationMs == null,
+      ),
+      IntegrationRequestPart(:final requestId) => Run(
+        chatId: chatId,
+        part: part,
+        at: at,
+        answered: moment.answers.containsKey(requestId),
+        answer: moment.answers[requestId],
       ),
       _ => Run(chatId: chatId, part: part, at: at),
     };

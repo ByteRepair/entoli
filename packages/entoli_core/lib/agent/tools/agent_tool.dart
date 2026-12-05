@@ -54,8 +54,9 @@ class AgentCapabilities {
   /// it is a pick rather than something every device has.
   final bool browser;
 
-  /// Whether the device's integrations are offered: switched on and granted
-  /// on the device, where the project does not take them away.
+  /// Whether the device's integrations are offered — one switched on and
+  /// granted, or one the agent could ask to switch on — where the project
+  /// does not take them away.
   final bool integrations;
 
   /// What this device can offer, minus what [disabled] takes away — the

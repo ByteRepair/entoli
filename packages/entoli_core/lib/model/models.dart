@@ -451,11 +451,6 @@ enum IntegrationAnswer {
   refused,
 }
 
-extension IntegrationAnswerWord on IntegrationAnswer {
-  /// What an answered card says beside its title.
-  String get word => this == IntegrationAnswer.allowed ? "Accepted" : "Denied";
-}
-
 /// One message of a conversation. Which thread it is on, and what it was
 /// written as an alternative to, are in the log rather than here — see
 /// `replayTree`, which is the only thing that can answer either.
@@ -624,7 +619,7 @@ sealed class MessagePart with _$MessagePart {
   /// ([label] is its name, kept so a build that does not know the kind can
   /// still say it), for [reason], the agent's words: a card the
   /// user taps to answer, the call having ended the turn. [requestId] is the
-  /// call's id. The answer is said as the app's notification, starting a
+  /// request's own. The answer is said as the app's notification, starting a
   /// turn for whoever asked. See "Asking for one" in
   /// `packages/entoli_core/lib/agent/integrations/AGENTS.md`.
   const factory MessagePart.integrationRequest({
@@ -642,7 +637,9 @@ sealed class MessagePart with _$MessagePart {
     required String requestId,
     String? author,
 
-    /// Null in a log written before the answer was kept beside the request.
+    /// Null for an answer a later build added, which this build reads as
+    /// answered with an outcome it cannot name.
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
     IntegrationAnswer? answer,
   }) = IntegrationAnswerPart;
 

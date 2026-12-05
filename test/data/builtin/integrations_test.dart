@@ -187,7 +187,8 @@ void main() {
         turn,
       );
       final request = events.whereType<IntegrationRequestEvent>().single.part;
-      expect(request.requestId, "c1");
+      // Its own id, not the call's, which a provider may repeat.
+      expect(request.requestId, isNot("c1"));
       expect(request.label, "Location");
       expect(request.reason, "To find the weather.");
       expect(turn.ended, isTrue);

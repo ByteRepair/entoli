@@ -16,6 +16,7 @@ import "../../widgets/action_icon.dart";
 import "../../widgets/agent_picture.dart" show AgentPictureImage;
 import "../../widgets/attachment_chip.dart";
 import "../../edition.dart";
+import "../../../model/system_notification.dart";
 import "../../theme.dart" show onFillTheme;
 import "../../widgets/dialogs.dart";
 import "../activity/activity.dart" show ActivityNodeView;
@@ -152,14 +153,16 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     if (ok) await actions.delete();
   }
 
+  /// The text as drawn: a notification without its tags.
+  String get _source => _layout.notice
+      ? systemNotificationBody(widget.message.plainText)
+      : widget.message.plainText;
+
   /// What the message reads, not what conv.jsonl keeps: the formatted
   /// text is what a reader would paste into another document, its formulas
   /// drawn as they are here. Raw markdown is the button beside it.
   Future<void> _copy() async {
-    final content = await replyContentOf(
-      widget.message.plainText,
-      context.findRenderObject(),
-    );
+    final content = await replyContentOf(_source, context.findRenderObject());
     if (!mounted) return;
     await copyToClipboard(
       context,
@@ -173,11 +176,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   void _reply([String? passage]) =>
       widget.onReply?.call(Quote.of(widget.message, passage: passage));
 
-  Future<void> _copyRaw() => copyToClipboard(
-    context,
-    widget.message.plainText,
-    said: "Markdown copied",
-  );
+  Future<void> _copyRaw() =>
+      copyToClipboard(context, _source, said: "Markdown copied");
 
   /// The core's layout of the message, read again when it is another
   /// message: what a prompt says does not change under a delta — an edit is
@@ -268,7 +268,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                   // inside stay disabled. What it copies is the area's own
                   // business: see `RichSelectionArea`.
                   RichSelectionArea(
-                    markdown: () => widget.message.plainText,
+                    markdown: () => _source,
                     onReply: widget.onReply == null ? null : _reply,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -484,6 +484,10 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
         onTapLink: _onTapLink,
       ),
       CommandSaid(:final command) => ShellCommandText(command: command),
+      NoticeSaid(:final text) => Text(
+        text,
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
     },
   );
 

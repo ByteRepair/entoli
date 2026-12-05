@@ -19,7 +19,8 @@ final _answering = <String>{};
 /// Answers an agent's [request] to switch an integration on: the app's own
 /// words first, then the agent's reason, quoted as its own so it cannot
 /// pass for the app's. A dialog closed without a choice answers nothing,
-/// and the card stays to tap again; a request already answered says so.
+/// and the card stays to tap again. An answered card opens nothing; the
+/// check here covers an answer that landed while the dialog was open.
 Future<void> answerIntegrationRequest(
   BuildContext context,
   String chatId,

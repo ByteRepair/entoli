@@ -1,4 +1,5 @@
 import "package:collection/collection.dart";
+import "package:uuid/uuid.dart";
 
 import "../../model/agent_backend.dart";
 import "../../model/formatting.dart" show nonBlank;
@@ -83,7 +84,9 @@ class IntegrationEnableTool extends AgentTool {
     }
     yield IntegrationRequestEvent(
       IntegrationRequestPart(
-        requestId: call.id,
+        // Not the call's id, which a provider that sends none has the client
+        // number from 0 every turn: two requests would share an answer.
+        requestId: const Uuid().v4(),
         integration: kind.id,
         label: kind.label,
         reason: firstLine(reason, max: _reasonLimit),
