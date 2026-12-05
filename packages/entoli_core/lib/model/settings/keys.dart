@@ -789,6 +789,14 @@ abstract final class SettingKeys {
     scopes: {SettingScope.project, SettingScope.chat},
   );
 
+  /// The machine folder a project's work is in. See "Project folder" in
+  /// `lib/ui/settings/AGENTS.md`.
+  static const projectFolder = Setting<String>(
+    "projectFolder",
+    StringCodec(),
+    scopes: {SettingScope.project},
+  );
+
   /// Whether commands on the machine run under Landlock at all. Unset
   /// inherits, and the app's default is on. A guest's rootfs is its own
   /// boundary and this does not reach it.

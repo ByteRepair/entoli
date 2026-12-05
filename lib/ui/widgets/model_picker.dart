@@ -28,8 +28,9 @@ export "model_catalog_page.dart" show ModelRole;
 /// chat default for the LLM field, the light one for title, memory and
 /// classifier. [inherited] is what the null entry resolves to at the level
 /// above (the chat override's "Default (app default)"); where it is null the
-/// null entry is what [nullLabel] says and resolves to nothing. [role] is what
-/// the model is for, which decides what the catalog offers.
+/// null entry is what [nullLabel] says and resolves to nothing. [inherits]
+/// says a level above exists, so reset goes back to it. [role] is what the
+/// model is for, which decides what the catalog offers.
 class ModelPicker extends ConsumerWidget {
   const ModelPicker({
     super.key,
@@ -38,6 +39,7 @@ class ModelPicker extends ConsumerWidget {
     required this.nullLabel,
     this.defaultOf = LlmProviderConfig.chatDefaultOf,
     this.inherited,
+    this.inherits = false,
     this.helperOffText,
     this.role = ModelRole.agent,
     this.resetTo,
@@ -56,6 +58,10 @@ class ModelPicker extends ConsumerWidget {
 
   final ModelChoice? inherited;
 
+  /// Whether storing nothing here inherits a level above, which is then
+  /// where reset goes.
+  final bool inherits;
+
   /// Shown under the field while the null entry is picked, saying what the
   /// feature this picker serves does with nothing chosen. The optional
   /// pickers' "Off, ..." lines.
@@ -63,8 +69,8 @@ class ModelPicker extends ConsumerWidget {
 
   final ModelRole role;
 
-  /// What the reset writes where it is not the first provider's Default:
-  /// an advanced role's own default, which may be the device's model.
+  /// What the reset writes in place of its usual target: an advanced role's
+  /// own default, which may be the device's model.
   final ModelChoice Function()? resetTo;
 
   @override
@@ -81,19 +87,23 @@ class ModelPicker extends ConsumerWidget {
       inherited: inherited,
     );
     final none = choice.providerId == null && choice.modelId == null;
-    final defaultEntry = _defaultEntry(providers, defaultOf);
+    // Back to the level above where there is one, else the first provider's
+    // Default, else nothing.
+    final ({String label, ModelChoice Function() target}) reset =
+        switch (resetTo) {
+          final to? => (label: "Default", target: to),
+          _ when inherits => (label: field.nullEntry, target: () => _nothing),
+          _ => switch (_defaultEntry(providers, defaultOf)) {
+            final entry? => (
+              label: "${entry.displayName} - Default (${defaultOf(entry)})",
+              target: () => (providerId: entry.id, modelId: null),
+            ),
+            null => (label: field.nullEntry, target: () => _nothing),
+          },
+        };
     return ResettableField(
-      resetLabel: resetTo != null
-          ? "Default"
-          : defaultEntry == null
-          ? nullLabel
-          : "${defaultEntry.displayName} - Default (${defaultOf(defaultEntry)})",
-      onReset: () => onChanged(
-        resetTo?.call() ??
-            (defaultEntry == null
-                ? (providerId: null, modelId: null)
-                : (providerId: defaultEntry.id, modelId: null)),
-      ),
+      resetLabel: reset.label,
+      onReset: () => onChanged(reset.target()),
       child: InkWell(
         borderRadius: BorderRadius.circular(4),
         onTap: () async {
@@ -127,6 +137,8 @@ class ModelPicker extends ConsumerWidget {
     );
   }
 }
+
+const ModelChoice _nothing = (providerId: null, modelId: null);
 
 /// The first provider whose Default entry the catalog shows, or null when
 /// none of them names one. Reset anchors here rather than on the first

@@ -1768,6 +1768,38 @@ void main() {
       },
     );
 
+    test("a read in the chat's worktree does not repeat the checkout's "
+        "AGENTS.md, already loaded up front", () async {
+      final client = FakeLlmClient([
+        [readCall("worktree/src/main.c")],
+        [finish],
+      ]);
+      final checkout = p.join(Directory.systemTemp.path, "repo", "AGENTS.md");
+      final agent = agentOver(
+        client,
+        memory: const MemorySettings(nested: true),
+        instructions: [
+          InstructionFile(
+            path: checkout,
+            kind: InstructionKind.directory,
+            content: "repo rules",
+          ),
+        ],
+      );
+      final worktree = p.join(agent.workspace, "worktree");
+      Directory(p.join(worktree, "src")).createSync(recursive: true);
+      File(p.join(worktree, ".git")).writeAsStringSync("gitdir: elsewhere\n");
+      File(p.join(worktree, "AGENTS.md")).writeAsStringSync("repo rules");
+      File(p.join(worktree, "src", "main.c")).writeAsStringSync("int main;");
+
+      final events = await agent.run(userMessage("read it")).toList();
+
+      final output = events.whereType<ToolResultEvent>().single.result.output;
+      expect(output, contains("int main;"));
+      expect(output, isNot(contains("repo rules")));
+      expect(events.whereType<InstructionsReadEvent>(), isEmpty);
+    });
+
     test("reading an AGENTS.md does not append it to itself", () async {
       final client = FakeLlmClient([
         [readCall("sub/AGENTS.md")],

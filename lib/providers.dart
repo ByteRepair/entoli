@@ -1635,6 +1635,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   // Deliberately not watching appSettingsProvider: the repository reads the
   // settings when it uses them, so changing a default does not rebuild the
   // repository and re-scan every chat off disk.
+  final shell = ref.watch(shellProvider);
   return ChatRepository(
     ref.watch(chatStoreProvider),
     ref.watch(agentBackendProvider),
@@ -1645,6 +1646,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     // "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md`. Read fresh each time
     // rather than captured, so a reload reaches the next message.
     libraryFor: (project) => ref.read(promptLibraryProvider(project)),
+    projectFolders: (project) => shell.projectFolders(project: project),
   );
 });
 
@@ -1994,6 +1996,10 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   /// the workspace the sandbox grants.
   Future<void> setWritableDirs(List<String> value) =>
       _update((s) => s.writableDirs = value);
+
+  /// The folder this project's work is in. Null clears it.
+  Future<void> setProjectFolder(String? value) =>
+      _update((s) => s.projectFolder = value);
 
   /// Whether this project's commands run under Landlock. Null inherits the
   /// app default.

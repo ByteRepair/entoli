@@ -547,6 +547,24 @@ void main() {
     expect(guest.homeFor(home.path), "/root");
   });
 
+  test("a project's folder is offered where commands run on the host, and "
+      "not in a guest or with no shell", () {
+    LocalShell over(ShellDriver? driver) =>
+        LocalShell(driver: ({String? project}) => driver);
+    final host = LocalShell.hostDriver(shell: () => "/bin/sh");
+    const guest = ShellDriver(
+      commandFor: _hostCommand,
+      environment: {},
+      projectHome: true,
+      guestRoot: "/root",
+      description: "guest",
+    );
+
+    expect(over(host).projectFolders().offered, isTrue);
+    expect(over(guest).projectFolders().offered, isFalse);
+    expect(over(null).projectFolders().offered, isFalse);
+  });
+
   group("inside a guest", () {
     /// What proot is on a device, faked with something every machine running
     /// these tests has: a prefix that really runs, ending in a shell.

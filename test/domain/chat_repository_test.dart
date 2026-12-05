@@ -6,6 +6,7 @@ import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
+import "package:entoli_core/model/agent_backend.dart" show TurnSettings;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -16,6 +17,9 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/project_folder.dart";
+import "package:entoli_core/model/shell.dart" show UnavailableShell;
+import "package:entoli_shell/host_project_folders.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:path/path.dart" as p;
@@ -29,14 +33,18 @@ void main() {
 
   late AppConfig config;
 
-  ChatRepository repoWith(AppSettings settings, {PromptLibrary? library}) =>
-      ChatRepository(
-        FileChatStore(config),
-        backend,
-        () => settings,
-        config,
-        libraryFor: library == null ? null : (_) => library,
-      );
+  ChatRepository repoWith(
+    AppSettings settings, {
+    PromptLibrary? library,
+    ProjectFolders projectFolders = const ProjectFolders.none(),
+  }) => ChatRepository(
+    FileChatStore(config),
+    backend,
+    () => settings,
+    config,
+    libraryFor: library == null ? null : (_) => library,
+    projectFolders: (_) => projectFolders,
+  );
 
   /// A chat that is on disk, the way one is by the time a prompt is sent.
   Future<Chat> savedChat(ChatRepository repo) async {
@@ -824,6 +832,73 @@ void main() {
     expect((await policy()).writableDirs, ["/srv/repo", "/srv/data"]);
   });
 
+  test("the project's folder is granted and named, not inherited", () async {
+    final repo = repoWith(AppSettings(), projectFolders: _RecordingFolders());
+    final chat = await repo.createChat(project: "work");
+    final other = await repo.createChat(project: "other");
+    await writeChatVia(repo, chat);
+    await writeChatVia(repo, other);
+    final app = tempDir().path;
+    final defaults = tempDir().path;
+    await (ProjectSettings.load(
+      config,
+      project: "work",
+    )..projectFolder = app).save(config, project: "work");
+    await (ProjectSettings.load(config)..projectFolder = defaults).save(config);
+    Future<TurnSettings> settingsOf(String id) async {
+      await repo
+          .sendPrompt(participant: "athena", id, userMessage("go"))
+          .toList();
+      return backend.prompts.last.settings;
+    }
+
+    final work = await settingsOf(chat.state.id);
+    expect(work.projectFolder?.path, app);
+    expect((await work.policy()).writableDirs, contains(app));
+    final elsewhere = await settingsOf(other.state.id);
+    expect(elsewhere.projectFolder, isNull);
+    expect((await elsewhere.policy()).writableDirs, isNot(contains(defaults)));
+  });
+
+  group("the worktrees in a chat's workspace", () {
+    late _RecordingFolders worktrees;
+    late ChatRepository repo;
+    setUp(() async {
+      worktrees = _RecordingFolders();
+      repo = repoWith(AppSettings(), projectFolders: worktrees);
+      await repo.createProject("work");
+    });
+
+    test("are reaped before the chat's workspace goes", () async {
+      final chat = await repo.createChat(project: "work");
+      await writeChatVia(repo, chat);
+      final workspace = config.workspaceDir(chat.state.id, project: "work");
+      Directory(workspace).createSync(recursive: true);
+
+      await repo.deleteChat(chat.state.id);
+
+      expect(worktrees.calls, [("reap", workspace, true)]);
+    });
+
+    test("are reaped before the project's workspace goes", () async {
+      final workspace = config.projectWorkspaceDir(project: "work");
+      Directory(workspace).createSync(recursive: true);
+      await repo.deleteProject("work");
+      expect(worktrees.calls, [("reap", workspace, true)]);
+    });
+
+    test("are repaired where a moved chat's workspace went", () async {
+      final chat = await repo.createChat();
+      await writeChatVia(repo, chat);
+      Directory(config.workspaceDir(chat.state.id)).createSync(recursive: true);
+
+      await repo.moveChat(chat.state.id, "work");
+
+      final moved = config.workspaceDir(chat.state.id, project: "work");
+      expect(worktrees.calls, [("repair", moved, true)]);
+    });
+  });
+
   group("a rule written from a banner answer", () {
     test(
       "\"Allow in Chat\" writes the derived rule on the chat's meta.json",
@@ -1196,4 +1271,29 @@ void main() {
       expect(backend.prompts, hasLength(1));
     });
   });
+}
+
+/// The host's folders, recording each worktree call instead of running git:
+/// which, under where, and whether that was there.
+class _RecordingFolders implements ProjectFolders {
+  static const _host = HostProjectFolders(
+    UnavailableShell(),
+    LocalFileSystem(),
+  );
+
+  final calls = <(String, String, bool)>[];
+
+  @override
+  bool get offered => _host.offered;
+
+  @override
+  ProjectFolder? of(String? path) => _host.of(path);
+
+  @override
+  Future<void> repair({required String under}) async =>
+      calls.add(("repair", under, Directory(under).existsSync()));
+
+  @override
+  Future<void> reap({required String under}) async =>
+      calls.add(("reap", under, Directory(under).existsSync()));
 }

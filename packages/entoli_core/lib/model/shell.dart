@@ -11,6 +11,8 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:path/path.dart" as p;
 
 import "file_tools.dart" show isWorkspaceVariablePath;
+import "git_link.dart" show isRepositoryRoot;
+import "project_folder.dart" show ProjectFolders;
 import "shell_command_analysis.dart" show plainCommand;
 
 /// The command tool's name: the log records it, the chat draws it, and the
@@ -254,10 +256,7 @@ String realPath(FileSystem fs, String path) {
 String? repositoryRootOf(FileSystem fs, String dir, {String? stopAt}) {
   var at = p.normalize(dir);
   while (at != stopAt) {
-    if (fs.typeSync(p.join(at, ".git"), followLinks: false) !=
-        FileSystemEntityType.notFound) {
-      return at;
-    }
+    if (isRepositoryRoot(fs, at)) return at;
     final parent = p.dirname(at);
     if (parent == at) return null;
     at = parent;
@@ -448,6 +447,11 @@ abstract class Shell {
   /// The folders a sandbox's grants open, where [driverSandboxHelper] has a
   /// sandbox to open them in.
   SandboxFolders? get sandboxFolders => null;
+
+  /// What [project]'s commands can do with its folder. None unless the
+  /// driver they run under reaches the host's files.
+  ProjectFolders projectFolders({String? project}) =>
+      const ProjectFolders.none();
 
   /// The scratch directory a sandboxed command may write beside [workspace],
   /// or null where this shell lays none out. The workspace itself is granted

@@ -1,3 +1,4 @@
+import "package:entoli_core/model/project_folder.dart" show ProjectFolders;
 import "package:entoli_core/model/shell.dart" show SandboxHelper, Shell;
 
 /// What this build ships beside the machine's own commands: the environment a
@@ -67,6 +68,7 @@ class ShellDriver {
     this.hostToGuestPaths = const {},
     this.includeParentEnvironment = true,
     this.sandboxHelper,
+    this.projectFolders,
   });
 
   /// The executable and its arguments, ending in the shell a command runs in,
@@ -119,4 +121,9 @@ class ShellDriver {
   /// a command's text and its behaviour can disagree and the kernel is what
   /// settles it.
   final SandboxHelper? sandboxHelper;
+
+  /// What a project's folder is to commands run under this driver, by the
+  /// shell running them. Null where they cannot reach the host's files: a
+  /// guest sees only what it binds in.
+  final ProjectFolders Function(Shell shell)? projectFolders;
 }
