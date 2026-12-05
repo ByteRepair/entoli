@@ -218,6 +218,7 @@ class BuiltinAgent implements Turn {
     this.mayDecline = false,
     this.webSearch,
     this.browser,
+    this.integrations = const [],
     this.seesImages = true,
     this.seesPdfs = false,
     this.attachmentsDir,
@@ -500,6 +501,10 @@ class BuiltinAgent implements Turn {
   @override
   final BrowserTab? browser;
 
+  /// The device's integrations this turn may reach: switched on and granted
+  /// when the turn started. Which of them the agent is handed is its list's.
+  final List<ToolSource> integrations;
+
   /// Whether the model reads images, which is what offers the browser's
   /// screenshot: one that cannot would be sent each one as nothing.
   @override
@@ -642,6 +647,7 @@ class BuiltinAgent implements Turn {
     createSkill: caps.createSkill && packageSkill != null,
     trigger: caps.trigger && registerTrigger != null,
     browser: caps.browser && browser != null && !oneShot,
+    integrations: caps.integrations && integrations.isNotEmpty,
   );
 
   /// What this turn is offered: the one value the tool list, the dispatch
@@ -663,6 +669,7 @@ class BuiltinAgent implements Turn {
     mayDecline: mayDecline,
     customizing: _customizing,
     attachments: attachmentsDir != null,
+    integrations: integrations,
     agent: agent,
   );
 

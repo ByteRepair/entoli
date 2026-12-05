@@ -1,4 +1,6 @@
 import "package:entoli_core/model/agent_definition.dart";
+import "package:entoli_core/agent/integrations/catalog.dart";
+import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart";
 
@@ -18,13 +20,20 @@ class AgentToolPicks {
       initial = agent.tools ?? defaults,
       _on = {...agent.tools ?? defaults};
 
-  /// The ids on by default.
+  /// The ids on by default: every integration among them, since switching
+  /// one on for the device is the consent.
   static Set<String> get defaults => {
     for (final tool in grantableAgentTools)
       if (tool.onByDefault) tool.id,
+    ..._integrations,
   };
 
-  static final _known = {for (final tool in grantableAgentTools) tool.id};
+  static final _integrations = {for (final kind in integrationKinds) kind.id};
+
+  static final _known = {
+    for (final tool in grantableAgentTools) tool.id,
+    ..._integrations,
+  };
 
   final bool _listed;
 
@@ -48,6 +57,12 @@ class AgentToolPicks {
       _on.remove(tool.id);
     }
   }
+
+  /// An integration is granted by its id, all its tools at once.
+  bool grants(IntegrationKind kind) => _on.contains(kind.id);
+
+  void grant(IntegrationKind kind, bool on) =>
+      on ? _on.add(kind.id) : _on.remove(kind.id);
 
   /// On is every name in [group] on in one of its forms.
   bool groupOn(ToolGroup group) {
@@ -82,6 +97,7 @@ class AgentToolPicks {
       : {
           for (final tool in grantableAgentTools)
             if (_on.contains(tool.id)) tool.id,
+          ..._integrations.intersection(_on),
           ..._on.difference(_known),
         };
 }

@@ -6,6 +6,8 @@ import "package:archive/archive.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:agent_chat/data/builtin/llm/providers/presets.dart"
@@ -2245,4 +2247,42 @@ class FakeCliProcess implements CliProcess {
 
   @override
   void kill({bool force = false}) => exit(force ? -9 : -15);
+}
+
+/// A location integration with no system behind it. [access] is what the
+/// system says now and [answers] is what its prompt answers, so a test can
+/// grant, refuse, or take the permission back between two reads.
+class FakeLocation extends LocationIntegration {
+  FakeLocation({
+    this.now = IntegrationAccess.notAsked,
+    this.answers = IntegrationAccess.granted,
+    this.reading = const DeviceLocation(
+      latitude: 35.17,
+      longitude: 33.36,
+      accuracyMeters: 40,
+      place: "Nicosia, Cyprus",
+      approximate: false,
+    ),
+  });
+
+  IntegrationAccess now;
+  IntegrationAccess answers;
+  DeviceLocation reading;
+  int asked = 0;
+  int settingsOpened = 0;
+
+  @override
+  Future<IntegrationAccess> access() async => now;
+
+  @override
+  Future<IntegrationAccess> requestAccess() async {
+    asked++;
+    return now = answers;
+  }
+
+  @override
+  Future<void> openSystemSettings() async => settingsOpened++;
+
+  @override
+  Future<DeviceLocation> read() async => reading;
 }

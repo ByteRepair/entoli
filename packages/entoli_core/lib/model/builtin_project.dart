@@ -167,7 +167,17 @@ enum MemoryPolicy {
 /// are not here. What a turn can run at all is the platform's fact, which a
 /// project does not widen or narrow either: `bash` and the prompt around it
 /// change with the shell, not with the project.
-enum AgentCapability { ask, task, artifact, createSkill, webSearch, trigger }
+enum AgentCapability {
+  ask,
+  task,
+  artifact,
+  createSkill,
+  webSearch,
+  trigger,
+
+  /// The device's integrations: the location and its kin.
+  integrations,
+}
 
 /// What the menus and the title bar call the anonymous built-in. A const so
 /// the label and the tests that assert it name one string, the way
@@ -216,6 +226,8 @@ class AnonymousProject extends BuiltinProject {
         profilePolicy: ProfilePolicy.none,
         memory: MemoryPolicy.off,
         sharedWorkspace: false,
+        // Where the user is, is who they are.
+        disabled: const {AgentCapability.integrations},
       );
 
   /// Anonymous chats are scratch: they live a day by default, not forever.

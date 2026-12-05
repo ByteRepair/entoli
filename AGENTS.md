@@ -36,6 +36,8 @@ named in a cross-reference is findable from this list.
   Sub-agents, Their own transcripts, Following one while it runs, Carrying one
   on, Web search, The browser (the tools), Images, Attachments, Skills, The
   room's roster, Compaction, The plan, The task list, Memory
+- `packages/entoli_core/lib/agent/integrations/AGENTS.md` — Integrations:
+  the classes, one source per device, switched on and granted, per agent
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, How
   long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits
@@ -97,6 +99,9 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_browser/lib/AGENTS.md` — The agent's browser: launching
   it, Helium, hidden, the view and input, On Android, On iOS, the file
   chooser, Downloads
+- `packages/entoli_integrations/lib/AGENTS.md` — The integrations' platform
+  halves: one Pigeon contract per platform's integration, CoreLocation and
+  Android's location
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS:
   the core's port, the Pigeon contract, the SwiftUI commands and their traps
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
@@ -185,7 +190,7 @@ app, the core, the adapters and the viewer are one pub workspace with one
 `packages/entoli_<capability>/` is one platform capability: the core's
 interfaces for it implemented with the Flutter plugins it takes, and nothing
 else — voice, files, links, share, scanner, webview, sync_transport, shell,
-paths, menu, browser. An adapter depends on the core and its plugins, never
+paths, menu, browser, integrations. An adapter depends on the core and its plugins, never
 on a front end, and on another adapter only where it builds on one. It may
 carry a plugin that only registers itself and that no Dart imports:
 `cryptography_flutter` in `entoli_sync_transport`, which puts the platform's
@@ -311,6 +316,9 @@ is the reminder's and stayed, a rename being a migration.
 linked by path and which projects switched each off — out of backups and sync,
 being this machine's paths; see "Workspace instructions" in
 `packages/entoli_core/lib/agent/AGENTS.md`.
+`<dataDir>/integrations.json` is which of this device's integrations the user
+switched on — out of backups and sync, like the instruction files; see
+`packages/entoli_core/lib/agent/integrations/AGENTS.md`.
 `<dataDir>/bot_avatars.json` is the Bot Avatar definitions the user imported,
 one JSON list, offered in the avatar editor beside the presets; see
 `packages/entoli_core/lib/model/bot_avatar/AGENTS.md`.

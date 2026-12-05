@@ -20,9 +20,12 @@ import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
+import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/store/prompts/prompt_sources.dart"
     show promptDirsOf;
+import "package:entoli_integrations/entoli_integrations.dart"
+    show deviceIntegrations;
 import "package:entoli_files/entoli_files.dart"
     show platformBackupHandoff, platformFileHandoff, platformFilePicker;
 import "package:entoli_links/entoli_links.dart"
@@ -217,6 +220,7 @@ class AppSession {
     // injects it on PATH are built from.
     final byteRepairBin = platform.byteRepairBinDir(cache);
     final browser = platform.createAgentBrowser(config, cache);
+    final integrations = DeviceIntegrations(config, deviceIntegrations());
     // The registry the trigger tools run against, assigned like
     // [settingsHome] is: read only from a running app, after the container
     // exists.
@@ -261,6 +265,7 @@ class AppSession {
       endpoints: () => endpoints(),
       cutsUtterances: voice.hasModelCatalog,
       browser: browser,
+      integrations: integrations,
     );
     // One instance, shared: the prefill's notification and every other
     // foreground hold go through the same service.
@@ -387,6 +392,7 @@ class AppSession {
               : const NoAppMenus(),
         ),
         agentBrowserProvider.overrideWithValue(browser),
+        deviceIntegrationsProvider.overrideWithValue(integrations),
         localEngineProvider.overrideWithValue(engine),
         appleFmProvider.overrideWithValue(apple),
         localPrefillProvider.overrideWithValue(prefill),

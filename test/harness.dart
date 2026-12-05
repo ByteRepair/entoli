@@ -12,6 +12,8 @@ import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
+import "package:entoli_core/agent/integrations/device_integrations.dart";
+import "package:entoli_core/agent/integrations/integration.dart";
 import "package:http/testing.dart" show MockClient;
 import "package:entoli_core/model/config.dart";
 import "package:agent_chat/data/local/local_instance.dart";
@@ -209,6 +211,7 @@ class TestApp {
     bool? showAdvanced = true,
     Future<bool> Function(String apiKey)? acceptsKey,
     AgentBrowser Function(AppConfig config)? browser,
+    List<Integration> integrations = const [],
     List<CliProvider>? clis,
     AppleFm? appleFm,
     AppConfig? config,
@@ -295,6 +298,9 @@ class TestApp {
           ),
           if (browser != null)
             agentBrowserProvider.overrideWithValue(browser(config)),
+          deviceIntegrationsProvider.overrideWithValue(
+            DeviceIntegrations(config, integrations),
+          ),
           appSecretsProvider.overrideWithValue(appSecrets),
           filePickerProvider.overrideWithValue(chooser),
           clipboardFilesProvider.overrideWithValue(clipboard),

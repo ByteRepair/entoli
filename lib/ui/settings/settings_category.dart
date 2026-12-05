@@ -15,9 +15,10 @@ import "scoped.dart" show scopeOf;
 /// are the app and the plumbing that answers a chat — everything an endpoint
 /// is, where a model can run without a network, and everything a model is
 /// asked to do; Memory, Voice
-/// and Triggers are what a conversation does beyond the text; Agents and
-/// Skills are what a message addresses by name; Terminal, Agent Browser and
-/// Byte Repair are where commands run and pages open; Sync and Data are the device and all of it at once —
+/// and Triggers are what a conversation does beyond the text; Agents,
+/// Skills and Integrations are the agents and what they may reach, by name
+/// or of the device; Terminal, Agent Browser and Byte Repair are where
+/// commands run and pages open; Sync and Data are the device and all of it at once —
 /// the chats, the settings and the workspaces as one file to keep; and
 /// Welcome, Shortcuts and About are the app rather than anything it does,
 /// which is why they are last.
@@ -33,6 +34,7 @@ enum SettingsCategory {
   triggers("Triggers", Icons.alarm),
   agents("Agents", Icons.person_outline, dividerAbove: true),
   skills("Skills", Icons.extension),
+  integrations("Integrations", Icons.hub_outlined),
   terminal("Terminal", Icons.terminal, dividerAbove: true),
   agentBrowser("Agent Browser", Icons.travel_explore),
   byteRepair("Byte Repair", Icons.verified_user),
@@ -62,6 +64,7 @@ enum SettingsCategory {
   bool _supported(WidgetRef ref) => switch (this) {
     agentBrowser => ref.watch(agentBrowserProvider).available,
     triggers => ref.watch(reminderAlarmsProvider).available,
+    integrations => ref.watch(deviceIntegrationsProvider).all.isNotEmpty,
     onDevice =>
       ref.watch(localEngineProvider).available ||
           ref.watch(voiceProvider).hasModelCatalog,

@@ -51,7 +51,8 @@ import "permission_classifier.dart";
 import "saved_output.dart";
 import "projection.dart";
 import "sub_agent.dart";
-import "tools/agent_tool.dart" show AgentCapabilities;
+import "integrations/device_integrations.dart";
+import "tools/agent_tool.dart" show AgentCapabilities, ToolSource;
 import "tools/bash_tool.dart" show BashTool, runningCommand;
 import "builtin_options.dart";
 
@@ -67,6 +68,7 @@ class BuiltinBackend implements AgentBackend {
     required this.shell,
     required this.webSearch,
     this.browser = const UnavailableAgentBrowser(),
+    this.integrations,
     required this.store,
     this.triggerRegistry,
     this.editSettings,
@@ -116,6 +118,10 @@ class BuiltinBackend implements AgentBackend {
   /// The browser the `browser_*` tools drive, one tab per chat. Its tools are
   /// offered on a turn where Settings > Agent Browser has picked one.
   final AgentBrowser browser;
+
+  /// The device's integrations and their switches. Null where the device
+  /// has none, as in a test.
+  final DeviceIntegrations? integrations;
 
   /// The notes the background memory writes add: the page of the chat they
   /// are about reads its own off the stream.
@@ -371,6 +377,11 @@ class BuiltinBackend implements AgentBackend {
         disabled: settings.disabled,
         browser: browser.configured,
       );
+      // Read once per turn: a switch flipped or a permission taken back
+      // mid-turn reaches the next one.
+      final reachable = caps.integrations
+          ? await integrations?.live() ?? const <ToolSource>[]
+          : const <ToolSource>[];
       // One gate per turn, shared by the parent and every sub-agent it spawns:
       // bounds in-flight stream() calls and coordinates 429 backoff so a
       // fan-out doesn't each-retry-into the same rate limit.
@@ -408,6 +419,7 @@ class BuiltinBackend implements AgentBackend {
         library: libraryFor(project),
         options: options,
         webSearch: webSearch,
+        integrations: reachable,
         rateLimitGate: rateLimitGate,
         log: subAgentLog,
         caps: caps,
@@ -610,6 +622,7 @@ class BuiltinBackend implements AgentBackend {
             ? (browser.tab(chatId)
                 ..downloadDir = p.join(workspace, "downloads"))
             : null,
+        integrations: reachable,
         seesImages: target.images,
         seesPdfs: target.pdfs,
         browserUploads: AppSettings.load(config).agentBrowserUploads,

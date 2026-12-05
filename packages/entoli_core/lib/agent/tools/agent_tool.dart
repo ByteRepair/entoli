@@ -22,6 +22,7 @@ class AgentCapabilities {
     required this.createSkill,
     this.trigger = false,
     this.browser = false,
+    this.integrations = false,
   });
 
   /// The full set, before the platform's facts or a project's takes away any
@@ -34,6 +35,7 @@ class AgentCapabilities {
     artifact: true,
     createSkill: true,
     trigger: true,
+    integrations: true,
   );
 
   /// Whether a command can run at all: the platform's fact, which a project
@@ -51,6 +53,10 @@ class AgentCapabilities {
   /// it is a pick rather than something every device has.
   final bool browser;
 
+  /// Whether the device's integrations are offered: switched on and granted
+  /// on the device, where the project does not take them away.
+  final bool integrations;
+
   /// What this device can offer, minus what [disabled] takes away — the
   /// project's takes, and a headless turn's.
   AgentCapabilities.forTurn({
@@ -66,6 +72,7 @@ class AgentCapabilities {
          createSkill: !disabled.contains(AgentCapability.createSkill),
          trigger: !disabled.contains(AgentCapability.trigger),
          browser: browser,
+         integrations: !disabled.contains(AgentCapability.integrations),
        );
 
   /// What a sub-agent runs under: unattended, so it asks nothing, fans out
@@ -78,6 +85,7 @@ class AgentCapabilities {
     artifact: false,
     createSkill: false,
     trigger: false,
+    integrations: integrations,
   );
 }
 
@@ -103,6 +111,7 @@ class ToolOffer {
     this.mayDecline = false,
     this.customizing = false,
     this.attachments = false,
+    this.integrations = const [],
     this.agent = AgentDefinition.blank,
   });
 
@@ -154,6 +163,16 @@ class ToolOffer {
 
   /// The chat has a `resources/` to copy attachments out of.
   final bool attachments;
+
+  /// The device's integrations: switched on, and granted by the system. Each
+  /// adds its own tools after the registry's where [caps] offers them.
+  final List<ToolSource> integrations;
+}
+
+/// What adds tools to a turn beyond the registry's own: an integration, which
+/// the offer knows only as this so the tools stay below what they reach.
+abstract interface class ToolSource {
+  List<AgentTool> tools(ToolOffer offer);
 }
 
 /// The headings the agent editor groups the grantable tools under, in its
@@ -170,7 +189,11 @@ enum ToolGroup {
   artifacts("Artifacts"),
   images("Images"),
   directories("Directories"),
-  settings("Settings");
+  settings("Settings"),
+
+  /// Gates the integrations' tools; the editor draws them by integration,
+  /// under a heading of its own, rather than under this.
+  integrations("Integrations");
 
   const ToolGroup(this.label);
 

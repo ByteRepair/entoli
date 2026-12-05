@@ -42,6 +42,9 @@ without full metadata hands over only what was picked, with no prompt.
 local-network connection raises: the same-LAN pairing (`SignalingServer`
 listens on `0.0.0.0` here too), sync over the LAN after it, or a provider the
 user runs on their own network (an Ollama or LM Studio at a LAN address).
+`NSLocationWhenInUseUsageDescription` is the prompt the Location integration
+raises when the user switches it on (Settings > Integrations), and only then;
+CoreLocation is `entoli_integrations`' and is not a required-reason API.
 
 `Runner/PrivacyInfo.xcprivacy` declares the required-reason APIs the Runner
 binary itself calls — the force-loaded iSH core above all — which the plugins'

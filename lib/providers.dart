@@ -26,6 +26,7 @@ import "package:entoli_core/view/code_scanner.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/confinement.dart";
+import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/app_theme.dart";
@@ -442,6 +443,13 @@ final signInPagesProvider = Provider<SignInPages>(
 /// settings page closes it before replacing the embedded one under it.
 final agentBrowserProvider = Provider<AgentBrowser>(
   (ref) => const UnavailableAgentBrowser(),
+);
+
+/// The device's integrations and their switches, the same instance the
+/// backend reads at each turn. Overridden in `main` with what this platform
+/// implements; a device with none has an empty list and no Settings page.
+final deviceIntegrationsProvider = Provider<DeviceIntegrations>(
+  (ref) => DeviceIntegrations(ref.watch(appConfigProvider), const []),
 );
 
 /// The chats the sidebar shows as busy: a turn running in it, or its browser
