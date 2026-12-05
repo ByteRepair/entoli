@@ -189,7 +189,7 @@ const _draftProperties = {
   "body": {"type": "string", "description": "Plain text."},
 };
 
-class EmailMailboxesTool extends IntegrationCallTool<void> {
+class EmailMailboxesTool extends IntegrationReadTool {
   EmailMailboxesTool(super.offer, this.integration, this._mail);
 
   @override
@@ -210,12 +210,6 @@ class EmailMailboxesTool extends IntegrationCallTool<void> {
   String get description =>
       "List the user's mail accounts and their mailboxes, with how many are "
       "unread.";
-
-  @override
-  Map<String, dynamic> get schema => const {"type": "object", "properties": {}};
-
-  @override
-  void parse(ToolArgs args) {}
 
   @override
   Future<Object?> perform(void request) async => [

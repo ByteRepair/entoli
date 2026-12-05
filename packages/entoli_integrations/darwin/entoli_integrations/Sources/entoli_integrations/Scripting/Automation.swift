@@ -12,7 +12,7 @@
 
     init(_ bundleId: String) { self.bundleId = bundleId }
 
-    enum Access { case granted, notAsked, denied }
+    enum Access: String { case granted, notAsked, denied }
 
     func access() -> Access {
       switch status(ask: false) {
@@ -21,11 +21,7 @@
       case OSStatus(errAEEventWouldRequireUserConsent): return remember(.notAsked)
       default:
         // Not running: what it said last.
-        switch UserDefaults.standard.string(forKey: remembered) {
-        case "granted": return .granted
-        case "denied": return .denied
-        default: return .notAsked
-        }
+        return UserDefaults.standard.string(forKey: remembered).flatMap(Access.init) ?? .notAsked
       }
     }
 
@@ -80,13 +76,9 @@
     }
 
     private func remember(_ access: Access) -> Access {
-      let word =
-        switch access {
-        case .granted: "granted"
-        case .denied: "denied"
-        case .notAsked: "notAsked"
-        }
-      UserDefaults.standard.set(word, forKey: remembered)
+      if UserDefaults.standard.string(forKey: remembered) != access.rawValue {
+        UserDefaults.standard.set(access.rawValue, forKey: remembered)
+      }
       return access
     }
   }
@@ -162,6 +154,10 @@
       }
       return value
     }
+
+    /// AppleScript's `missing value`. A null descriptor is not it: a handler
+    /// reads that as neither `missing value` nor `null`.
+    static let missingValue = NSAppleEventDescriptor(typeCode: OSType(cMissingValue))
 
     static func strings(_ values: [String]) -> NSAppleEventDescriptor {
       let list = NSAppleEventDescriptor.list()

@@ -21,4 +21,9 @@ class IntegrationKind {
 
   /// This kind and the kinds above it, the topmost first.
   List<IntegrationKind> get lineage => [...?parent?.lineage, this];
+
+  /// Whether a tool list that [grants] ids grants this kind: a
+  /// sub-integration only with every integration above it.
+  bool grantedBy(bool Function(String id) grants) =>
+      lineage.every((kind) => grants(kind.id));
 }

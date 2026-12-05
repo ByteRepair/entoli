@@ -9,7 +9,7 @@ import "location_integration.dart";
 /// location service of its own — a Linux or Windows desktop — has this and
 /// nothing better. It is never bound where the platform has a fix, so the
 /// agent is not handed a guess when a fix was there to be had.
-class IpLocation extends LocationIntegration {
+class IpLocation extends LocationIntegration with NeedsNoPermission {
   IpLocation({http.Client? httpClient, super.clock})
     : _http = httpClient ?? http.Client();
 
@@ -27,16 +27,6 @@ class IpLocation extends LocationIntegration {
       "Lets the agent read roughly where you are, for questions like the "
       "weather. This device has no location service, so it is guessed from "
       "your IP address by ipinfo.io and is good to a city at best.";
-
-  /// No system permission stands between the app and the network.
-  @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
-
-  @override
-  Future<IntegrationAccess> requestAccess() => access();
-
-  @override
-  Future<void> openSystemSettings() async {}
 
   @override
   Future<DeviceLocation> read() async {

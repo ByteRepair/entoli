@@ -40,16 +40,19 @@ class _Book implements EdsBook {
 }
 
 class _Eds implements Eds {
-  _Eds(this.book);
+  _Eds(this._calendar);
 
-  final _Book book;
-
-  @override
-  Future<List<EdsSource>> sources(EdsKind kind) async =>
-      kind == EdsKind.calendar ? [book.source] : const [];
+  final _Book _calendar;
 
   @override
-  Future<EdsBook> open(EdsSource source, EdsKind kind) async => book;
+  Future<List<EdsBook>> books(EdsKind kind) async =>
+      kind == EdsKind.calendar ? [_calendar] : const [];
+
+  @override
+  Future<EdsBook?> book(EdsKind kind, String uid) async =>
+      kind == EdsKind.calendar && uid == _calendar.source.uid
+      ? _calendar
+      : null;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
@@ -216,6 +219,33 @@ void main() {
         const Duration(minutes: 15),
       );
     });
+
+    test(
+      "knows an occurrence moved, whatever form its id is written in",
+      () async {
+        // A London series in winter, whose moved occurrence names the slot it
+        // replaced in UTC, as some servers write it.
+        const zoned =
+            "BEGIN:VEVENT\r\nUID:review\r\nSUMMARY:Review\r\n"
+            "DTSTART;TZID=Europe/London:20261207T090000\r\n"
+            "DTEND;TZID=Europe/London:20261207T100000\r\n"
+            "RRULE:FREQ=WEEKLY;COUNT=3\r\nEND:VEVENT\r\n";
+        const movedUtc =
+            "BEGIN:VEVENT\r\nUID:review\r\nSUMMARY:Review, moved\r\n"
+            "RECURRENCE-ID:20261214T090000Z\r\n"
+            "DTSTART:20261215T090000Z\r\nDTEND:20261215T100000Z\r\nEND:VEVENT\r\n";
+        final calendar = EdsCalendar(_Eds(_Book([zoned, movedUtc])));
+        final events = await calendar.events(
+          _utc(2026, 12, 6).toLocal(),
+          _utc(2026, 12, 29).toLocal(),
+        );
+        expect([for (final e in events) e.start.toUtc()]..sort(), [
+          _utc(2026, 12, 7, 9),
+          _utc(2026, 12, 15, 9),
+          _utc(2026, 12, 21, 9),
+        ]);
+      },
+    );
 
     test("changes one occurrence alone, as an object of its own", () async {
       final book = _Book([series]);

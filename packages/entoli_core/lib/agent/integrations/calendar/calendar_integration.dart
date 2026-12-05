@@ -1,3 +1,4 @@
+import "../../../model/date_words.dart" show describeFire, shortDate;
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
@@ -114,6 +115,26 @@ class EventFields {
 
   /// The alerts, in minutes before the start; an empty list clears them.
   final List<int>? alertMinutes;
+
+  /// These fields for an all-day event, from the dates the model gives: the
+  /// start at its day's midnight, and the end, which the model gives as the
+  /// last day, at the midnight after it, as the stores keep it.
+  EventFields inDays() => EventFields(
+    calendarId: calendarId,
+    title: title,
+    start: switch (start) {
+      final s? => DateTime(s.year, s.month, s.day),
+      null => null,
+    },
+    end: switch (end) {
+      final e? => DateTime(e.year, e.month, e.day + 1),
+      null => null,
+    },
+    allDay: allDay,
+    location: location,
+    notes: notes,
+    alertMinutes: alertMinutes,
+  );
 }
 
 /// What a change to a repeating event reaches.
@@ -157,7 +178,7 @@ abstract class CalendarIntegration extends Integration {
   ];
 }
 
-class CalendarListTool extends IntegrationCallTool<void> {
+class CalendarListTool extends IntegrationReadTool {
   CalendarListTool(super.offer, this.integration);
 
   @override
@@ -177,12 +198,6 @@ class CalendarListTool extends IntegrationCallTool<void> {
   String get description =>
       "List the calendars on the user's device: id, title, account, and "
       "whether events can be added to it.";
-
-  @override
-  Map<String, dynamic> get schema => const {"type": "object", "properties": {}};
-
-  @override
-  void parse(ToolArgs args) {}
 
   @override
   Future<Object?> perform(void _) async => [
@@ -256,7 +271,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
 
   @override
   Future<String> describe(EventQuery request) async =>
-      "${wireDate(request.from)} to ${wireDate(request.to)}";
+      "${shortDate(request.from)} to ${shortDate(request.to)}";
 
   @override
   Future<Object?> perform(EventQuery request) async {
@@ -275,7 +290,14 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
   }
 }
 
-typedef EventSave = ({String? id, EventFields fields, EventSpan span});
+/// [existing] is the event a change names, fetched once for the banner and
+/// the save both.
+typedef EventSave = ({
+  String? id,
+  Future<CalendarEvent>? existing,
+  EventFields fields,
+  EventSpan span,
+});
 
 /// Adds an event, or changes one when given its id.
 class CalendarSaveTool extends IntegrationCallTool<EventSave> {
@@ -303,13 +325,13 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
       "`span` is `series`.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "id": {"type": "string", "description": "The event to change."},
       "span": {
         "type": "string",
-        "enum": ["occurrence", "series"],
+        "enum": [for (final span in EventSpan.values) span.name],
       },
       "title": {"type": "string"},
       "start": {"type": "string", "description": "ISO 8601."},
@@ -331,7 +353,7 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
     final id = args.string("id");
     final allDay = args.boolean("all_day");
     final start = args.time("start");
-    var end = args.time("end");
+    final end = args.time("end");
     if (id == null) {
       if (args.string("title") == null || start == null || end == null) {
         throw const ToolArgError(
@@ -339,30 +361,26 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
         );
       }
     }
-    // The model names an all-day event's last day; the stores want the day
-    // after it.
-    if (allDay == true && end != null) {
-      end = DateTime(end.year, end.month, end.day + 1);
-    }
     if (start != null && end != null && end.isBefore(start)) {
       throw const ToolArgError("`end` is not before `start`.");
     }
-    final alerts = args.has("alerts") ? args.integers("alerts") : null;
+    final fields = EventFields(
+      calendarId: args.string("calendar"),
+      title: args.string("title"),
+      start: start,
+      end: end,
+      allDay: allDay,
+      location: args.string("location"),
+      notes: args.string("notes"),
+      alertMinutes: args.has("alerts") ? args.integers("alerts") : null,
+    );
+    final span = args.choice("span", EventSpan.values) ?? EventSpan.occurrence;
     return (
       id: id,
-      span: args.choice("span", EventSpan.values) ?? EventSpan.occurrence,
-      fields: EventFields(
-        calendarId: args.string("calendar"),
-        title: args.string("title"),
-        start: allDay == true && start != null
-            ? DateTime(start.year, start.month, start.day)
-            : start,
-        end: end,
-        allDay: allDay,
-        location: args.string("location"),
-        notes: args.string("notes"),
-        alertMinutes: alerts,
-      ),
+      // Asked last, once nothing left to read can refuse the call.
+      existing: id == null ? null : integration.event(id),
+      span: span,
+      fields: fields,
     );
   }
 
@@ -371,21 +389,22 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
     final id = request.id;
     final fields = request.fields;
     if (id == null) {
-      return "Add “${fields.title}” at ${_when(fields.start!, fields.allDay)}";
+      return "Add “${fields.title}” ${_when(fields.start!, fields.allDay)}";
     }
-    final event = await integration.event(id);
-    final scope = event.repeats && request.span == EventSpan.series
-        ? ", every occurrence"
-        : "";
-    return "Change ${_named(event)}$scope";
+    return "Change ${_named(await request.existing!, request.span)}";
   }
 
   @override
   Future<Object?> perform(EventSave request) async {
     final id = request.id;
+    var fields = request.fields;
+    // A change that leaves `all_day` out keeps the event's own, and its
+    // dates are read the same way.
+    final allDay = fields.allDay ?? (await request.existing)?.allDay ?? false;
+    if (allDay) fields = fields.inDays();
     final event = id == null
-        ? await integration.create(request.fields)
-        : await integration.update(id, request.fields, request.span);
+        ? await integration.create(fields)
+        : await integration.update(id, fields, request.span);
     return event.toJson();
   }
 }
@@ -414,13 +433,13 @@ class CalendarDeleteTool extends IntegrationCallTool<EventRemoval> {
       "`span` is `series`.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "id": {"type": "string"},
       "span": {
         "type": "string",
-        "enum": ["occurrence", "series"],
+        "enum": [for (final span in EventSpan.values) span.name],
       },
     },
     "required": ["id"],
@@ -434,11 +453,7 @@ class CalendarDeleteTool extends IntegrationCallTool<EventRemoval> {
 
   @override
   Future<String> describe(EventRemoval request) async {
-    final event = await integration.event(request.id);
-    final scope = event.repeats && request.span == EventSpan.series
-        ? ", every occurrence"
-        : "";
-    return "Delete ${_named(event)}$scope";
+    return "Delete ${_named(await integration.event(request.id), request.span)}";
   }
 
   @override
@@ -448,9 +463,15 @@ class CalendarDeleteTool extends IntegrationCallTool<EventRemoval> {
   }
 }
 
-/// An event as the approval banner names it: its title and when.
-String _named(CalendarEvent event) =>
-    "“${event.title}” at ${_when(event.start, event.allDay)}";
+/// An event as the approval banner names it: its title, when, and whether
+/// the change reaches every occurrence.
+String _named(CalendarEvent event, EventSpan span) {
+  final scope = event.repeats && span == EventSpan.series
+      ? ", every occurrence"
+      : "";
+  return "“${event.title}” ${_when(event.start, event.allDay)}$scope";
+}
 
-String _when(DateTime start, bool? allDay) =>
-    allDay == true ? wireDate(start) : wireTime(start);
+String _when(DateTime start, bool? allDay) => allDay == true
+    ? "on ${shortDate(start)}"
+    : describeFire(start, DateTime.now());

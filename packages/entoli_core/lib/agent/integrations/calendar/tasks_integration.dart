@@ -233,7 +233,7 @@ class TasksSaveTool extends IntegrationCallTool<TaskSave> {
       "default one. `due` is a date, or an ISO 8601 time; `null` clears it.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "id": {"type": "string", "description": "The task to change."},
@@ -246,7 +246,7 @@ class TasksSaveTool extends IntegrationCallTool<TaskSave> {
       "completed": {"type": "boolean"},
       "priority": {
         "type": "string",
-        "enum": ["none", "low", "medium", "high"],
+        "enum": [for (final priority in TaskPriority.values) priority.name],
       },
     },
   };

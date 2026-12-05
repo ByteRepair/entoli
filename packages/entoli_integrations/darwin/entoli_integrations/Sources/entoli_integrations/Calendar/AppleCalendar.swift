@@ -123,7 +123,10 @@ final class AppleCalendar: AppleCalendarApi {
     {
       event = first
     }
-    if let id = fields.calendarId, let calendar = store.calendar(withIdentifier: id) {
+    if let id = fields.calendarId {
+      guard let calendar = store.calendar(withIdentifier: id) else {
+        throw EventStore.failure("There is no calendar with the id \(id).")
+      }
       event.calendar = calendar
     }
     try apply(fields, to: event)
@@ -262,7 +265,10 @@ final class AppleTasks: AppleTasksApi {
 
   func update(id: String, fields: AppleTaskFields) throws -> AppleTask {
     let reminder = try find(id)
-    if let id = fields.listId, let list = store.calendar(withIdentifier: id) {
+    if let id = fields.listId {
+      guard let list = store.calendar(withIdentifier: id) else {
+        throw EventStore.failure("There is no list with the id \(id).")
+      }
       reminder.calendar = list
     }
     try apply(fields, to: reminder)

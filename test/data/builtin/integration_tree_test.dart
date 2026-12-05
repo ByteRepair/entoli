@@ -82,8 +82,7 @@ class _Switch extends Integration {
 Future<Map<Integration, IntegrationState>> _states(
   DeviceIntegrations device,
 ) async => {
-  for (final top in await device.states())
-    for (final state in top.tree) state.integration: state,
+  for (final state in await device.states()) state.integration: state,
 };
 
 class _History extends MessageHistoryIntegration {
@@ -275,7 +274,10 @@ void main() {
         "label": "Wake",
         "repeats": ["monday"],
       });
-      expect(approvals.single.argumentsText, "Alarm “Wake” at 07:30 on monday");
+      expect(
+        approvals.single.argumentsText,
+        "Alarm “Wake” at 7:30 AM on monday",
+      );
       expect(resultOf(events).returnCode, 0);
       expect(clock.set.single.hour, 7);
       expect(clock.set.single.days, {Weekday.monday});

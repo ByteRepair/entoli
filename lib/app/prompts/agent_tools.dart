@@ -58,10 +58,8 @@ class AgentToolPicks {
     }
   }
 
-  /// An integration is granted by its id, all its tools at once; a
-  /// sub-integration only with every integration above it.
-  bool grants(IntegrationKind kind) =>
-      kind.lineage.every((k) => _on.contains(k.id));
+  /// An integration is granted by its id, all its tools at once.
+  bool grants(IntegrationKind kind) => kind.grantedBy(_on.contains);
 
   void grant(IntegrationKind kind, bool on) =>
       on ? _on.add(kind.id) : _on.remove(kind.id);

@@ -1,3 +1,5 @@
+import "../../../model/date_words.dart" show timeOfDay;
+import "../../../model/formatting.dart" show plural;
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
@@ -10,6 +12,10 @@ const clockKind = IntegrationKind(
 );
 
 enum Weekday { monday, tuesday, wednesday, thursday, friday, saturday, sunday }
+
+/// A time of day as the model reads and writes it: 24-hour HH:MM.
+String _hhmm(int hour, int minute) =>
+    "${hour.toString().padLeft(2, "0")}:${minute.toString().padLeft(2, "0")}";
 
 /// An alarm or a timer as the clock holds it.
 class ClockAlarm {
@@ -39,10 +45,7 @@ class ClockAlarm {
     "id": ?id,
     "kind": timer ? "timer" : "alarm",
     "fires_at": ?(firesAt == null ? null : wireTime(firesAt!)),
-    if (firesAt == null && hour != null)
-      "time":
-          "${hour.toString().padLeft(2, "0")}:"
-          "${(minute ?? 0).toString().padLeft(2, "0")}",
+    if (firesAt == null && hour != null) "time": _hhmm(hour!, minute ?? 0),
     "label": ?label,
     if (days.isNotEmpty) "repeats": [for (final day in days) day.name],
   };
@@ -151,15 +154,7 @@ class ClockSetAlarmTool extends IntegrationCallTool<AlarmRequest> {
     if (hour == null || minute == null || hour > 23 || minute > 59) {
       throw const ToolArgError("`time` is 24-hour HH:MM, like 07:30.");
     }
-    final days = <Weekday>{};
-    for (final name in args.strings("repeats")) {
-      days.add(
-        Weekday.values.firstWhere(
-          (day) => day.name == name.toLowerCase(),
-          orElse: () => throw ToolArgError("“$name” is not a weekday."),
-        ),
-      );
-    }
+    final days = args.choices("repeats", Weekday.values).toSet();
     return (
       hour: hour,
       minute: minute,
@@ -170,9 +165,7 @@ class ClockSetAlarmTool extends IntegrationCallTool<AlarmRequest> {
 
   @override
   Future<String> describe(AlarmRequest request) async {
-    final time =
-        "${request.hour.toString().padLeft(2, "0")}:"
-        "${request.minute.toString().padLeft(2, "0")}";
+    final time = timeOfDay(DateTime(2000, 1, 1, request.hour, request.minute));
     final label = request.label == null ? "" : " “${request.label}”";
     final days = request.days.isEmpty
         ? ""
@@ -235,9 +228,9 @@ class ClockSetTimerTool extends IntegrationCallTool<TimerRequest> {
   Future<String> describe(TimerRequest request) async {
     final d = request.duration;
     final parts = [
-      if (d.inHours > 0) "${d.inHours} h",
-      if (d.inMinutes % 60 > 0) "${d.inMinutes % 60} min",
-      if (d.inSeconds % 60 > 0) "${d.inSeconds % 60} s",
+      if (d.inHours > 0) plural(d.inHours, "hour"),
+      if (d.inMinutes % 60 > 0) plural(d.inMinutes % 60, "minute"),
+      if (d.inSeconds % 60 > 0) plural(d.inSeconds % 60, "second"),
     ];
     final label = request.label == null ? "" : " “${request.label}”";
     return "Timer$label for ${parts.join(" ")}";
@@ -253,7 +246,7 @@ class ClockSetTimerTool extends IntegrationCallTool<TimerRequest> {
   }
 }
 
-class ClockAlarmsTool extends IntegrationCallTool<void> {
+class ClockAlarmsTool extends IntegrationReadTool {
   ClockAlarmsTool(super.offer, this.integration, this._clock);
 
   @override
@@ -272,18 +265,12 @@ class ClockAlarmsTool extends IntegrationCallTool<void> {
       "ids `clock_cancel` takes. Alarms set in other apps are not listed.";
 
   @override
-  Map<String, dynamic> get schema => const {"type": "object", "properties": {}};
-
-  @override
-  void parse(ToolArgs args) {}
-
-  @override
   Future<Object?> perform(void request) async => [
     for (final alarm in await _clock.alarms()) alarm.toJson(),
   ];
 }
 
-class ClockNextAlarmTool extends IntegrationCallTool<void> {
+class ClockNextAlarmTool extends IntegrationReadTool {
   ClockNextAlarmTool(super.offer, this.integration, this._clock);
 
   @override
@@ -300,12 +287,6 @@ class ClockNextAlarmTool extends IntegrationCallTool<void> {
   String get description =>
       "Say when the user's next alarm rings, whichever app set it. This "
       "device lets no app read more of its alarms than that.";
-
-  @override
-  Map<String, dynamic> get schema => const {"type": "object", "properties": {}};
-
-  @override
-  void parse(ToolArgs args) {}
 
   @override
   Future<Object?> perform(void request) async {

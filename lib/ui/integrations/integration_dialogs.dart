@@ -63,10 +63,8 @@ Future<void> _answer(
       message: "This request for $label has had its answer.",
     );
   }
-  final state = [
-    for (final top in await container.read(deviceIntegrationsProvider).states())
-      ...top.tree,
-  ].firstWhereOrNull((s) => s.integration.kind.id == request.integration);
+  final state = (await container.read(deviceIntegrationsProvider).states())
+      .firstWhereOrNull((s) => s.integration.kind.id == request.integration);
   if (!context.mounted) return;
   if (state == null) {
     return tell(

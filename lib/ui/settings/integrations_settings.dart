@@ -60,8 +60,7 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
               "list, under Agents. These switches are this device's own: "
               "sync and backups do not carry them.",
         ),
-        for (final row in rows)
-          for (final state in row.tree) _IntegrationTile(state),
+        for (final state in rows) _IntegrationTile(state),
       ],
     );
   }

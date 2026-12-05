@@ -1,3 +1,5 @@
+import "../../model/formatting.dart" show nonBlank;
+
 /// A call's arguments the model got wrong, worded for it to fix.
 class ToolArgError implements Exception {
   const ToolArgError(this.message);
@@ -25,8 +27,7 @@ class ToolArgs {
     final value = _json[key];
     if (value == null) return null;
     if (value is! String) throw ToolArgError("`$key` is a string.");
-    final trimmed = value.trim();
-    return trimmed.isEmpty ? null : trimmed;
+    return nonBlank(value);
   }
 
   String requireString(String key) =>
@@ -78,12 +79,20 @@ class ToolArgs {
   /// One of [values], by its name.
   T? choice<T extends Enum>(String key, List<T> values) {
     final name = string(key);
-    if (name == null) return null;
+    return name == null ? null : _named(key, name, values);
+  }
+
+  /// Any of [values], each by its name.
+  List<T> choices<T extends Enum>(String key, List<T> values) => [
+    for (final name in strings(key)) _named(key, name, values),
+  ];
+
+  static T _named<T extends Enum>(String key, String name, List<T> values) {
     for (final value in values) {
-      if (value.name == name) return value;
+      if (value.name.toLowerCase() == name.toLowerCase()) return value;
     }
     throw ToolArgError(
-      "`$key` is one of: ${values.map((v) => v.name).join(", ")}.",
+      "`$key` takes: ${values.map((v) => v.name).join(", ")}.",
     );
   }
 

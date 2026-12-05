@@ -114,6 +114,27 @@ class Eds {
     ];
   }
 
+  /// Every enabled source of [kind], opened.
+  Future<List<EdsBook>> books(EdsKind kind) async => Future.wait([
+    for (final source in await sources(kind)) open(source, kind),
+  ]);
+
+  /// The source of [kind] that [uid] names, opened, or null where there is
+  /// none: one already open is not looked up again.
+  Future<EdsBook?> book(EdsKind kind, String uid) async {
+    if (_open[uid] case final opening?) {
+      try {
+        return await opening;
+      } catch (_) {
+        // Looked up afresh below.
+      }
+    }
+    for (final source in await sources(kind)) {
+      if (source.uid == uid) return open(source, kind);
+    }
+    return null;
+  }
+
   /// [source] opened, once per process: the backend stays up while this
   /// connection holds it.
   Future<EdsBook> open(EdsSource source, EdsKind kind) async {

@@ -184,7 +184,7 @@ abstract interface class PlaysMusicByQuery {
   Future<void> playQuery(String query);
 }
 
-class MusicNowPlayingTool extends IntegrationCallTool<void> {
+class MusicNowPlayingTool extends IntegrationReadTool {
   MusicNowPlayingTool(super.offer, this.integration);
 
   @override
@@ -204,12 +204,6 @@ class MusicNowPlayingTool extends IntegrationCallTool<void> {
   String get description =>
       "Say what the user's music player has on: the track, artist, album, "
       "whether it is playing, and how far in.";
-
-  @override
-  Map<String, dynamic> get schema => const {"type": "object", "properties": {}};
-
-  @override
-  void parse(ToolArgs args) {}
 
   @override
   Future<Object?> perform(void request) async =>
@@ -327,13 +321,7 @@ class MusicSearchTool extends IntegrationCallTool<MusicQuery> {
 
   @override
   MusicQuery parse(ToolArgs args) {
-    final kinds = {
-      for (final name in args.strings("kinds"))
-        _library.searchable.firstWhere(
-          (kind) => kind.name == name,
-          orElse: () => throw ToolArgError("This library cannot find “$name”."),
-        ),
-    };
+    final kinds = args.choices("kinds", _library.searchable.toList()).toSet();
     return (
       text: args.requireString("query"),
       kinds: kinds.isEmpty ? _library.searchable : kinds,

@@ -7,8 +7,8 @@ import "../../model/log.dart" show logFailure;
 import "integration.dart";
 
 /// One of the device's integrations as it stands: whether the user switched
-/// it on here, what the system says about it now, and the same of its
-/// sub-integrations, which are live only while it is.
+/// it on here, and what the system says about it now. A sub-integration's
+/// names its parent's, and is live only while that is.
 class IntegrationState {
   IntegrationState({
     required this.integration,
@@ -21,17 +21,6 @@ class IntegrationState {
   final bool switched;
   final IntegrationAccess access;
   final IntegrationState? parent;
-
-  /// Its sub-integrations' states, filled by [DeviceIntegrations.states].
-  final List<IntegrationState> children = [];
-
-  /// This state and every one under it, each before its children.
-  Iterable<IntegrationState> get tree sync* {
-    yield this;
-    for (final child in children) {
-      yield* child.tree;
-    }
-  }
 
   /// What a turn is handed: switched on and granted, and so is every
   /// integration above it.
@@ -75,54 +64,36 @@ class DeviceIntegrations {
 
   final List<Integration> all;
 
-  /// Every integration and sub-integration this device implements, each
-  /// before its children.
-  Iterable<Integration> get every sync* {
-    Iterable<Integration> below(Integration integration) sync* {
-      yield integration;
-      for (final child in integration.children) {
-        yield* below(child);
-      }
-    }
-
-    for (final integration in all) {
-      yield* below(integration);
-    }
-  }
-
-  /// Every integration with its switch and the system's word, asked of each
-  /// platform at once: the top-level ones, their sub-integrations under
-  /// them. One the device turns out not to have is left out, and so is
-  /// everything under it.
+  /// Every integration with its switch and the system's word, each before
+  /// its sub-integrations. One the device turns out not to have is left
+  /// out, and so is everything under it, which is not asked. Each level's
+  /// platforms are asked at once.
   Future<List<IntegrationState>> states() async {
     if (all.isEmpty) return const [];
     final switched = await _switchedOn();
-    final every = this.every.toList();
-    final answers = await Future.wait([
-      for (final integration in every) _stand(integration),
-    ]);
-    final standing = {
-      for (var i = 0; i < every.length; i++) every[i]: answers[i],
-    };
-    IntegrationState? stateOf(
-      Integration integration,
+    Future<List<IntegrationState>> below(
+      List<Integration> level,
       IntegrationState? parent,
-    ) {
-      final access = standing[integration];
-      if (access == null) return null;
-      final state = IntegrationState(
-        integration: integration,
-        switched: switched.contains(integration.kind.id),
-        access: access,
-        parent: parent,
-      );
-      state.children.addAll([
-        for (final child in integration.children) ?stateOf(child, state),
-      ]);
-      return state;
+    ) async {
+      final answers = await Future.wait(level.map(_stand));
+      final states = <IntegrationState>[];
+      for (final (i, integration) in level.indexed) {
+        final access = answers[i];
+        if (access == null) continue;
+        final state = IntegrationState(
+          integration: integration,
+          switched: switched.contains(integration.kind.id),
+          access: access,
+          parent: parent,
+        );
+        states
+          ..add(state)
+          ..addAll(await below(integration.children, state));
+      }
+      return states;
     }
 
-    return [for (final integration in all) ?stateOf(integration, null)];
+    return below(all, null);
   }
 
   /// What the system says of [integration], or null where the device does
@@ -163,8 +134,7 @@ class DeviceIntegrations {
   /// can say what to do about a refusal.
   Future<SwitchAnswer> switchOn(Integration integration) async {
     final states = {
-      for (final top in await this.states())
-        for (final state in top.tree) state.integration: state,
+      for (final state in await this.states()) state.integration: state,
     };
     final lineage = [
       for (var s = states[integration]; s != null; s = s.parent) s.integration,
