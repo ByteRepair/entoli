@@ -7,6 +7,8 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart"
     show
         CallEvents,
+        IntegrationAnswer,
+        IntegrationRequestPart,
         JobEnd,
         MessageParts,
         MessageRole,
@@ -134,6 +136,50 @@ void main() {
     // The log reads back the same.
     final reloaded = await app.repo.openChat(room.chatId);
     expect(reloaded.messages[2].reaction?.excerpt, "hello");
+  });
+
+  test("an answer to an integration request is the app's notice, said to "
+      "whoever asked", () async {
+    app.backend.scriptedEvents = const [
+      IntegrationRequestEvent(
+        IntegrationRequestPart(
+          requestId: "c1",
+          integration: "location",
+          label: "Location",
+          reason: "To look up the weather.",
+        ),
+      ),
+      DoneEvent(),
+    ];
+    final (room, host) = await openRoom();
+    await room.send("what's the weather?");
+    await waitFor(() => host.settled == 1, what: "the request's settle");
+    final asked = room.state.chat!.messages[1];
+    expect(
+      asked.parts.whereType<IntegrationRequestPart>().single.reason,
+      "To look up the weather.",
+    );
+
+    app.backend.scriptedEvents = const [TextDelta("sunny"), DoneEvent()];
+    await room.answerIntegration("c1", IntegrationAnswer.allowed);
+    await waitFor(() => host.settled == 2, what: "the answer's settle");
+
+    final answer = room.state.chat!.messages[2];
+    expect(answer.role, MessageRole.user);
+    expect(isSystemNotification(answer.plainText), isTrue);
+    expect(answer.plainText, contains("switched on Location"));
+    expect(answer.addressees, ["@athena"]);
+    expect(room.replyText, "sunny");
+
+    // Answered once: a second answer says nothing.
+    await room.answerIntegration("c1", IntegrationAnswer.cancelled);
+    expect(room.state.chat!.messages, hasLength(4));
+  });
+
+  test("an answer to a request the chat does not hold says nothing", () async {
+    final (room, _) = await openRoom();
+    await room.answerIntegration("gone", IntegrationAnswer.cancelled);
+    expect(room.state.chat!.messages, isEmpty);
   });
 
   test("taking back a reaction whose turn runs lets that turn finish, and "

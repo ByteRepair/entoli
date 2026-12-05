@@ -48,13 +48,12 @@ ipinfo.io's guess from the IP address on Linux and Windows, marked
 one of `AppConfig.machineLocalFiles`, so a backup leaves it out and a restore
 leaves it in place, and sync never carries it. A turn is handed an integration
 only where the switch is on **and** the system says granted, read once at the
-turn's head (`live()`, the `IntegrationState`s that are `live`; the settings
-page draws the same states): the permission may have been granted for another
-reason, and taken back in the system's settings since. Switching on asks the
-system where it has not been asked and stays off unless granted; a refusal the
-system will not ask about again is the page's to explain, with a way to the
-system's settings. The page reads the rows again when the app comes back to the
-foreground.
+turn's head (the `IntegrationState`s that are `live`; the settings page draws
+the same states): the permission may have been granted for another reason, and
+taken back in the system's settings since. Switching on asks the system where it
+has not been asked and stays off unless granted; a refusal the system will not
+ask about again is the page's to explain, with a way to the system's settings.
+The page reads the rows again when the app comes back to the foreground.
 
 Android cannot say "denied for good" without asking, so `access()` answers
 `notAsked` for anything not granted, and the answer to a request tells: a first
@@ -81,3 +80,34 @@ A project takes them away with `AgentCapability.integrations`, which flows into
 is, is who they are. Sub-agents get the parent turn's integrations. The local
 model's warm-up builds its offer with none, so a turn with an integration misses
 the warmed prefix.
+
+## Asking for one
+
+An agent that needs an integration the device has but is off asks for it with
+`integration_enable`, which the `entoli-customization` skill hands it
+(`offer.customizing`), only where someone can answer (`caps.ask`, so never a
+sub-agent's or a headless turn's) and the device has one to switch on
+(`ToolOffer.switchable`, read at the turn's head beside the live ones: the
+`IntegrationState`s that are `switchable`, not live and not restricted, which
+the user cannot allow). No agent's `tools:` list picks it: it only asks, and the
+user decides.
+
+The call leaves an `IntegrationRequestPart` on the reply — the integration, its
+label, and the agent's reason, its first line cut to 200 characters — and ends
+the turn (`Turn.endTurn`): its result says so, for the next turn to read. The
+part is drawn as a card, "Switch on Location" over the reason; tapping it opens
+the app's dialog (`answerIntegrationRequest`), its own words first and the
+reason quoted as the agent's, so a reason fed from a page cannot pass for the
+app. Allow switches it on the way the settings page does (`IntegrationSwitches`,
+the system's prompt included), and the answer — allowed, cancelled, or refused
+by the system — is said as the app's notification
+(`integrationAnswerNotification`), routed to the agent that asked the way a
+reaction is (`IntegrationAnswerPart.author`), which starts its next turn: that
+turn reads the device's integrations afresh, so an allowed one's tools are
+there. A dialog closed without a choice says nothing, and the card stays to tap
+again. A request is answered once: the answer's message carries an
+`IntegrationAnswerPart` naming it, the room says nothing to a second, and
+tapping its card again says it was answered. The dialog runs under `guarded`,
+and a second tap while it is open does nothing. A mirrored chat's card only says
+to answer on the chat's own device: an integration is the device's, and its
+permission prompt is too.

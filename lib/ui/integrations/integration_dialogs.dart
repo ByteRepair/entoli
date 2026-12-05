@@ -1,0 +1,157 @@
+import "package:collection/collection.dart";
+import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/model/integration_request.dart";
+import "package:entoli_core/model/models.dart"
+    show IntegrationAnswer, IntegrationRequestPart;
+import "package:entoli_core/view/widgets/busy.dart";
+import "package:entoli_core/view/widgets/dialogs.dart";
+import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
+
+import "../../app/chat_controller.dart";
+import "../../app/settings/integrations.dart";
+import "../../providers.dart";
+
+/// The requests whose dialog is open or whose answer is on its way, so a
+/// second tap on the card does nothing.
+final _answering = <String>{};
+
+/// Answers an agent's [request] to switch an integration on: the app's own
+/// words first, then the agent's reason, quoted as its own so it cannot
+/// pass for the app's. A dialog closed without a choice answers nothing,
+/// and the card stays to tap again. An answered card opens nothing; the
+/// check here covers an answer that landed while the dialog was open.
+Future<void> answerIntegrationRequest(
+  BuildContext context,
+  String chatId,
+  IntegrationRequestPart request,
+) async {
+  if (!_answering.add(request.requestId)) return;
+  try {
+    await guarded(context, () => _answer(context, chatId, request));
+  } finally {
+    _answering.remove(request.requestId);
+  }
+}
+
+Future<void> _answer(
+  BuildContext context,
+  String chatId,
+  IntegrationRequestPart request,
+) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final label = request.label;
+  if (container.read(isMirroredChatProvider(chatId))) {
+    return tell(
+      context,
+      title: "Answer on the chat's device",
+      message:
+          "$label would be switched on on the device this chat runs on. "
+          "Open the chat there to answer.",
+    );
+  }
+  final chat = container.read(chatControllerProvider(chatId).notifier);
+  final messages = container
+      .read(chatControllerProvider(chatId))
+      .chat
+      ?.messages;
+  if (integrationAnswered(messages ?? const [], request.requestId)) {
+    return tell(
+      context,
+      title: "Already answered",
+      message: "This request for $label has had its answer.",
+    );
+  }
+  final state = (await container.read(deviceIntegrationsProvider).states())
+      .firstWhereOrNull((s) => s.integration.kind.id == request.integration);
+  if (!context.mounted) return;
+  if (state == null) {
+    return tell(
+      context,
+      title: "No $label here",
+      message: "This device has no $label to switch on.",
+    );
+  }
+  final integration = state.integration;
+  if (!state.switchable) {
+    if (state.live) {
+      return tell(
+        context,
+        title: "$label is on",
+        message: "$label is already switched on.",
+      );
+    }
+    return explainRefusal(context, integration, state.access);
+  }
+  final allowed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text("Switch on $label?"),
+      content: Text(
+        "The agent is asking to turn $label on. This means that the "
+        "following will be enabled: ${integration.description}\n\n"
+        "The agent says: “${request.reason}”\n\n"
+        "Allow this only if you've requested it.",
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text("Cancel"),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text("Allow"),
+        ),
+      ],
+    ),
+  );
+  if (allowed == null) return;
+  final access = allowed
+      ? await container.read(integrationSwitchesProvider).switchOn(integration)
+      : null;
+  await chat.answerIntegration(request.requestId, switch (access) {
+    null => IntegrationAnswer.cancelled,
+    IntegrationAccess.granted => IntegrationAnswer.allowed,
+    // The system's own prompt, dismissed.
+    IntegrationAccess.notAsked => IntegrationAnswer.cancelled,
+    IntegrationAccess.denied ||
+    IntegrationAccess.restricted => IntegrationAnswer.refused,
+  });
+  if (access != null && context.mounted) {
+    await explainRefusal(context, integration, access);
+  }
+}
+
+/// What to do about a refusal the system will not ask about again; nothing
+/// for any other answer.
+Future<void> explainRefusal(
+  BuildContext context,
+  Integration integration,
+  IntegrationAccess access,
+) async {
+  final label = integration.kind.label;
+  switch (access) {
+    case IntegrationAccess.granted:
+    case IntegrationAccess.notAsked:
+      return;
+    case IntegrationAccess.denied:
+      final open = await confirm(
+        context,
+        title: "$label is off for Entoli",
+        message:
+            "The system will not ask again. Turn on $label for Entoli in "
+            "the system's settings, then switch it on in Settings > "
+            "Integrations.",
+        confirmLabel: "Open Settings",
+      );
+      if (open) await integration.openSystemSettings();
+    case IntegrationAccess.restricted:
+      await tell(
+        context,
+        title: "$label is restricted",
+        message:
+            "This device does not let apps use $label: Screen Time or "
+            "the device's management has turned it off.",
+      );
+  }
+}

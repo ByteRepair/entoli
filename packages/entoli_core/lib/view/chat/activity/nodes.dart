@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../edition.dart" show Corners;
 import "../../../transcript/activity.dart";
 import "../../fonts.dart";
 import "../widgets/plan_view.dart" show PlanTaskList;
@@ -185,7 +186,7 @@ class OutputNodeView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final (icon, action, background, foreground) = switch (node.kind) {
+    final (icon, action, fill, ink) = switch (node.kind) {
       OutputKind.artifact => (
         Icons.insert_chart_outlined,
         Icons.open_in_new,
@@ -198,17 +199,35 @@ class OutputNodeView extends StatelessWidget {
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,
       ),
+      OutputKind.integration => (
+        Icons.hub_outlined,
+        Icons.toggle_on_outlined,
+        scheme.surfaceContainerHighest,
+        scheme.onSurface,
+      ),
     };
+    final detail = node.detail;
+    final outcome = node.outcome;
+    // A spent card keeps its words and loses its colour: an outline, the ink
+    // of anything disabled, and nothing to tap.
+    final spent = node.isSpent;
+    final background = spent ? scheme.surface : fill;
+    final foreground = spent ? scheme.onSurfaceVariant : ink;
     return Align(
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Material(
           color: background,
-          borderRadius: BorderRadius.circular(16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Corners.card),
+            side: spent
+                ? BorderSide(color: scheme.outlineVariant)
+                : BorderSide.none,
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: onTap,
+            onTap: spent ? null : onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
@@ -238,24 +257,50 @@ class OutputNodeView extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          node.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: foreground,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                node.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: foreground,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (outcome != null) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                outcome,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: foreground,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
+                        if (detail != null && detail.isNotEmpty)
+                          Text(
+                            detail,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: foreground.withValues(alpha: 0.8),
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    action,
-                    size: 18,
-                    color: foreground.withValues(alpha: 0.7),
-                  ),
+                  if (!spent) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      action,
+                      size: 18,
+                      color: foreground.withValues(alpha: 0.7),
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -25,6 +25,10 @@ class IntegrationState {
   /// Switched on here, and the permission taken back in the system's
   /// settings since.
   bool get revoked => switched && access != IntegrationAccess.granted;
+
+  /// What an agent may ask the user to switch on: not live, and not
+  /// restricted, which the user cannot allow here.
+  bool get switchable => !live && access != IntegrationAccess.restricted;
 }
 
 /// The integrations this device implements, and which of them the user
@@ -67,12 +71,6 @@ class DeviceIntegrations {
         ),
     ];
   }
-
-  /// What a turn may reach.
-  Future<List<Integration>> live() async => [
-    for (final state in await states())
-      if (state.live) state.integration,
-  ];
 
   /// What the system says of [integration]. A platform that fails to answer
   /// has granted nothing.

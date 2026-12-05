@@ -1,3 +1,4 @@
+import "../integrations/integration_enable_tool.dart";
 import "agent_tool.dart";
 import "artifact_tool.dart";
 import "ask_tool.dart";
@@ -45,6 +46,7 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   TriggerListTool(offer),
   SetProfileTool(offer),
   SetToneTool(offer),
+  IntegrationEnableTool(offer),
   MemorySaveTool(offer),
   MemorySearchTool(offer),
   MemoryUpdateTool(offer),

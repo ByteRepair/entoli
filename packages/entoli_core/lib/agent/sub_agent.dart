@@ -236,6 +236,7 @@ class SubAgentRunner implements SubAgents {
           case ShellRunEvent():
           case ArtifactEvent():
           case SkillInstallEvent():
+          case IntegrationRequestEvent():
           case ImageEvent():
           case ApprovalRequestEvent():
           case QuestionRequestEvent():

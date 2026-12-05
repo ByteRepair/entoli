@@ -3,8 +3,10 @@ import "dart:io";
 
 import "package:agent_chat/app/prompts/agent_files.dart";
 import "package:agent_chat/app/prompts/agent_tools.dart";
+import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/agent/integrations/integration_enable_tool.dart";
 import "package:entoli_core/agent/integrations/location/ip_location.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
@@ -14,13 +16,16 @@ import "package:entoli_core/agent/tools/turn.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/builtin_project.dart";
+import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
 
 import "../../fakes.dart";
+import "builtin_fakes.dart";
 import "../../harness.dart";
 
 AgentDefinition agentWith(String tools) => AgentDefinition.of(
@@ -45,6 +50,31 @@ class _NoTurn implements Turn {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
+
+/// A turn that only notes being ended.
+class _EndingTurn implements Turn {
+  bool ended = false;
+
+  @override
+  void endTurn() => ended = true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+const _asking = ToolOffer(customizing: true, switchable: [locationKind]);
+
+Future<List<AgentEvent>> _ask(String args, _EndingTurn turn) =>
+    IntegrationEnableTool(_asking)
+        .run(
+          LlmToolCall(
+            id: "c1",
+            name: integrationEnableName,
+            argumentsJson: args,
+          ),
+          turn,
+        )
+        .toList();
 
 void main() {
   group("the offer", () {
@@ -94,6 +124,110 @@ void main() {
     });
   });
 
+  group("asking to switch one on", () {
+    test("is offered once customizing, where one is off and someone can "
+        "answer", () {
+      expect(offered(_asking), contains(integrationEnableName));
+      expect(
+        offered(const ToolOffer(switchable: [locationKind])),
+        isNot(contains(integrationEnableName)),
+      );
+      expect(
+        offered(const ToolOffer(customizing: true)),
+        isNot(contains(integrationEnableName)),
+      );
+      expect(
+        offered(
+          ToolOffer(
+            customizing: true,
+            switchable: const [locationKind],
+            caps: AgentCapabilities.full.unattended,
+          ),
+        ),
+        isNot(contains(integrationEnableName)),
+      );
+      // An agent's own list does not withhold it: it only asks.
+      expect(
+        offered(
+          ToolOffer(
+            customizing: true,
+            switchable: const [locationKind],
+            agent: agentWith("read"),
+          ),
+        ),
+        contains(integrationEnableName),
+      );
+    });
+
+    test("a turn with none switched on still has the capability to ask", () {
+      BuiltinAgent agent({List<IntegrationKind> switchable = const []}) =>
+          BuiltinAgent(
+            fs: const LocalFileSystem(),
+            session: BuiltinSession(),
+            client: FakeLlmClient(const []),
+            shell: FakeShell((_) => ok("")),
+            workspace: ".",
+            projectWorkspace: ".",
+            model: "fake-model",
+            approve: (_) async => ApprovalResponse.allow,
+            answer: (request) async => request.unanswered,
+            switchable: switchable,
+          );
+      expect(
+        agent(switchable: const [locationKind]).offer.caps.integrations,
+        isTrue,
+      );
+      expect(agent().offer.caps.integrations, isFalse);
+    });
+
+    test("leaves the request on the reply and ends the turn", () async {
+      final turn = _EndingTurn();
+      final events = await _ask(
+        '{"integration": "location", "reason": "To find the weather."}',
+        turn,
+      );
+      final request = events.whereType<IntegrationRequestEvent>().single.part;
+      // Its own id, not the call's, which a provider may repeat.
+      expect(request.requestId, isNot("c1"));
+      expect(request.label, "Location");
+      expect(request.reason, "To find the weather.");
+      expect(turn.ended, isTrue);
+      final result = events.whereType<ToolResultEvent>().single.result;
+      expect(result.returnCode, 0);
+      expect(result.output, contains("The turn has ended"));
+    });
+
+    test("refuses what it cannot ask for, and goes on", () async {
+      for (final args in [
+        '{"integration": "calendar", "reason": "To plan."}',
+        '{"integration": "location", "reason": " "}',
+      ]) {
+        final turn = _EndingTurn();
+        final events = await _ask(args, turn);
+        expect(events.whereType<IntegrationRequestEvent>(), isEmpty);
+        expect(
+          events.whereType<ToolResultEvent>().single.result.returnCode,
+          isNot(0),
+        );
+        expect(turn.ended, isFalse);
+      }
+    });
+
+    test("cuts a long reason short", () async {
+      final events = await _ask(
+        '{"integration": "location", "reason": "${"why " * 100}"}',
+        _EndingTurn(),
+      );
+      final reason = events
+          .whereType<IntegrationRequestEvent>()
+          .single
+          .part
+          .reason;
+      expect(reason.length, 200);
+      expect(reason, endsWith("…"));
+    });
+  });
+
   group("the device's switches", () {
     test("switching on asks the system, and holds only a grant", () async {
       final config = tempConfig();
@@ -109,7 +243,13 @@ void main() {
         ..answers = IntegrationAccess.granted;
       expect(await device.switchOn(location), IntegrationAccess.granted);
       expect(await switchedOn(device), {"location"});
-      expect(await device.live(), [location]);
+      expect(
+        [
+          for (final s in await device.states())
+            if (s.live) s.integration,
+        ],
+        [location],
+      );
     });
 
     test("a permission taken back reaches no turn", () async {
@@ -121,7 +261,7 @@ void main() {
 
       location.now = IntegrationAccess.denied;
       expect(await switchedOn(device), {"location"});
-      expect(await device.live(), isEmpty);
+      expect((await device.states()).where((s) => s.live), isEmpty);
     });
 
     test("switching off is written", () async {

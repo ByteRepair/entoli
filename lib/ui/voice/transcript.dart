@@ -109,6 +109,8 @@ List<VoiceLine> linesOf(
     case FilePart():
     case ArtifactPart():
     case SkillInstallPart():
+    case IntegrationRequestPart():
+    case IntegrationAnswerPart():
     case ApprovalPart():
     case InstructionsPart():
     case ReactionPart():

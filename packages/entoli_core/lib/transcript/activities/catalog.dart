@@ -23,6 +23,7 @@ const toolActivities = <ToolActivity>[
   TaskActivity(),
   AskActivity(),
   ArtifactToolActivity(),
+  IntegrationEnableToolActivity(),
   QuietPlanActivity(planAddToolName),
   QuietPlanActivity(planNextToolName),
   QuietPlanActivity(planDoneToolName),
@@ -53,6 +54,7 @@ class TranscriptActivities implements ActivityCatalog {
     ApprovalPart() => const ApprovalActivity(),
     ArtifactPart() => const ArtifactActivity(),
     SkillInstallPart() => const SkillInstallActivity(),
+    IntegrationRequestPart() => const IntegrationRequestActivity(),
     _ => null,
   };
 }

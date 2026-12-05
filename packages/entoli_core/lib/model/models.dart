@@ -439,6 +439,18 @@ extension Threads on Chat {
 
 enum MessageRole { system, user, assistant, tool }
 
+/// What the user's tap on an [IntegrationRequestPart]'s card came to.
+enum IntegrationAnswer {
+  /// Allowed, and the system granted it: the integration is on.
+  allowed,
+
+  /// Cancelled in the dialog.
+  cancelled,
+
+  /// Allowed, but the system refused it.
+  refused,
+}
+
 /// One message of a conversation. Which thread it is on, and what it was
 /// written as an alternative to, are in the log rather than here — see
 /// `replayTree`, which is the only thing that can answer either.
@@ -602,6 +614,34 @@ sealed class MessagePart with _$MessagePart {
     required String installId,
     required String title,
   }) = SkillInstallPart;
+
+  /// The agent asking the user to switch on the integration [integration]
+  /// ([label] is its name, kept so a build that does not know the kind can
+  /// still say it), for [reason], the agent's words: a card the
+  /// user taps to answer, the call having ended the turn. [requestId] is the
+  /// request's own. The answer is said as the app's notification, starting a
+  /// turn for whoever asked. See "Asking for one" in
+  /// `packages/entoli_core/lib/agent/integrations/AGENTS.md`.
+  const factory MessagePart.integrationRequest({
+    required String requestId,
+    required String integration,
+    required String label,
+    required String reason,
+  }) = IntegrationRequestPart;
+
+  /// What says the message it is in answers the integration request
+  /// [requestId]: beside the notification's text, which is what the model
+  /// reads, so a request is answered once. [author] is the handle of
+  /// whoever asked, which routing reads the way it reads a reaction's.
+  const factory MessagePart.integrationAnswer({
+    required String requestId,
+    String? author,
+
+    /// Null for an answer a later build added, which this build reads as
+    /// answered with an outcome it cannot name.
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
+    IntegrationAnswer? answer,
+  }) = IntegrationAnswerPart;
 
   /// A permission the turn asked for and the answer it got. Not a
   /// [ToolCallPart]: nothing ran because a model chose it, and a model

@@ -129,6 +129,8 @@ class Run {
     this.at,
     this.printing,
     this.going = false,
+    this.answered = false,
+    this.answer,
   });
 
   final String chatId;
@@ -161,6 +163,11 @@ class Run {
   /// written; in a detail, one following a turn still running it.
   final bool going;
 
+  /// A request the user has answered, and what with: null where a later
+  /// build's answer this build does not know.
+  final bool answered;
+  final IntegrationAnswer? answer;
+
   bool get failed => (result?.returnCode ?? 0) != 0;
 
   /// As a detail with nothing to follow shows it: done arriving.
@@ -189,6 +196,10 @@ abstract interface class TranscriptHandOff {
   });
 
   Future<void> installSkill(String chatId, String installId);
+
+  /// Asks the user whether to switch on what [request] names, and says the
+  /// answer to the agent that asked.
+  Future<void> enableIntegration(String chatId, IntegrationRequestPart request);
 
   Future<void> openPlan(String chatId);
 
@@ -316,7 +327,8 @@ final class PlanNode extends ActivityNode {
 
 enum OutputKind {
   artifact("Artifact"),
-  skill("Skill");
+  skill("Skill"),
+  integration("Integration");
 
   const OutputKind(this.caption);
 
@@ -325,18 +337,32 @@ enum OutputKind {
 }
 
 /// Something the turn made for the user, as a card to open: an artifact, a
-/// skill to install, which it opens rather than a detail.
+/// skill to install, an integration to switch on, which it opens rather
+/// than a detail.
 final class OutputNode extends ActivityNode {
   const OutputNode(
     super.activity,
     super.run, {
     required this.kind,
     required this.label,
+    this.detail,
+    this.outcome,
+    this.isSpent = false,
     required this._opens,
   });
 
   final OutputKind kind;
   final String label;
+
+  /// A second line under [label], where the card has one.
+  final String? detail;
+
+  /// What a spent card came to, beside [label]: "Accepted".
+  final String? outcome;
+
+  /// Done with: drawn outlined, and opens nothing.
+  final bool isSpent;
+
   final Future<void> Function(TranscriptHandOff handOff) _opens;
 
   @override

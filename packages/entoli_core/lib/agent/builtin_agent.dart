@@ -40,6 +40,7 @@ import "memory/instructions.dart";
 import "memory/store.dart";
 import "projection.dart";
 import "templates.dart";
+import "integrations/integration_kind.dart";
 import "tools/agent_tool.dart";
 import "tools/customization_tools.dart";
 import "tools/grant_nudge.dart";
@@ -219,6 +220,7 @@ class BuiltinAgent implements Turn {
     this.webSearch,
     this.browser,
     this.integrations = const [],
+    this.switchable = const [],
     this.seesImages = true,
     this.seesPdfs = false,
     this.attachmentsDir,
@@ -505,6 +507,10 @@ class BuiltinAgent implements Turn {
   /// when the turn started. Which of them the agent is handed is its list's.
   final List<ToolSource> integrations;
 
+  /// The device's integrations the user could switch on, when the turn
+  /// started: what `integration_enable` may ask for.
+  final List<IntegrationKind> switchable;
+
   /// Whether the model reads images, which is what offers the browser's
   /// screenshot: one that cannot would be sent each one as nothing.
   @override
@@ -647,7 +653,10 @@ class BuiltinAgent implements Turn {
     createSkill: caps.createSkill && packageSkill != null,
     trigger: caps.trigger && registerTrigger != null,
     browser: caps.browser && browser != null && !oneShot,
-    integrations: caps.integrations && integrations.isNotEmpty,
+    // One to ask for is reason enough: with none on yet, the agent still
+    // has to be able to ask.
+    integrations:
+        caps.integrations && (integrations.isNotEmpty || switchable.isNotEmpty),
   );
 
   /// What this turn is offered: the one value the tool list, the dispatch
@@ -670,6 +679,7 @@ class BuiltinAgent implements Turn {
     customizing: _customizing,
     attachments: attachmentsDir != null,
     integrations: integrations,
+    switchable: switchable,
     agent: agent,
   );
 

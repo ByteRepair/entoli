@@ -4,6 +4,7 @@ import "../../model/agent_browser.dart" show BrowserUploadPolicy;
 import "../../model/builtin_project.dart";
 import "../../model/models.dart";
 import "../../model/prompt_library.dart";
+import "../integrations/integration_kind.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show defaultInlineLimit;
 import "turn.dart";
@@ -53,8 +54,9 @@ class AgentCapabilities {
   /// it is a pick rather than something every device has.
   final bool browser;
 
-  /// Whether the device's integrations are offered: switched on and granted
-  /// on the device, where the project does not take them away.
+  /// Whether the device's integrations are offered — one switched on and
+  /// granted, or one the agent could ask to switch on — where the project
+  /// does not take them away.
   final bool integrations;
 
   /// What this device can offer, minus what [disabled] takes away — the
@@ -112,6 +114,7 @@ class ToolOffer {
     this.customizing = false,
     this.attachments = false,
     this.integrations = const [],
+    this.switchable = const [],
     this.agent = AgentDefinition.blank,
   });
 
@@ -167,6 +170,10 @@ class ToolOffer {
   /// The device's integrations: switched on, and granted by the system. Each
   /// adds its own tools after the registry's where [caps] offers them.
   final List<ToolSource> integrations;
+
+  /// The device's integrations the user could switch on for this turn:
+  /// implemented here, not yet switched on and granted.
+  final List<IntegrationKind> switchable;
 }
 
 /// What adds tools to a turn beyond the registry's own: an integration, which

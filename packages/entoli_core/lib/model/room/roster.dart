@@ -34,7 +34,8 @@ class Roster {
   /// included, which only the default route runs. A reply hands to
   /// the participants its text names, never its own author: left in, every
   /// "hello @a, @b and @me" reschedules its writer. A reaction addresses
-  /// whoever wrote what it reacts to.
+  /// whoever wrote what it reacts to, and an integration answer whoever
+  /// asked.
   List<String> mentioned(Message message) {
     if (message.role != MessageRole.user) {
       final author = nameOf(message.author);
@@ -75,11 +76,14 @@ class Roster {
   String answering(Message prompt) => mentioned(prompt).firstOrNull ?? athena;
 
   /// The participants a user's say addresses, sigils off: a reaction's
-  /// author, or the agents composing recorded in its references.
+  /// author, an integration answer's asker, or the agents composing
+  /// recorded in its references.
   static List<String> _namesOf(Message say) {
     final reaction = say.reaction;
-    if (reaction == null) return mentionedAgents(say.references);
-    return [?nameOf(reaction.author)];
+    if (reaction != null) return [?nameOf(reaction.author)];
+    final answer = say.parts.whereType<IntegrationAnswerPart>().firstOrNull;
+    if (answer != null) return [?nameOf(answer.author)];
+    return mentionedAgents(say.references);
   }
 
   static bool _notSaid(Message message) => isCommand(message.plainText);
