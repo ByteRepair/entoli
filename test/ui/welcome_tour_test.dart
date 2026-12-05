@@ -106,8 +106,8 @@ void main() {
       await app.pump(tester, const WelcomePage());
 
       expect(find.text("Welcome to Entoli"), findsOneWidget);
-      expect(find.text("Bring your own model"), findsOneWidget);
-      await scrollTo(tester, find.text("Yours alone"));
+      expect(find.text("Connect and use all your providers"), findsOneWidget);
+      await scrollTo(tester, find.text("Truly private"));
       expect(back(), findsNothing);
 
       await next(tester);
@@ -120,17 +120,6 @@ void main() {
       expect(find.text("Welcome to Entoli"), findsOneWidget);
 
       await next(tester, 2);
-      expect(find.text("More to Set Up"), findsOneWidget);
-      expect(find.text("Marketplace"), findsOneWidget);
-      await scrollTo(tester, find.text("Image generation"));
-      await tester.tap(find.text("Image generation"));
-      await tester.pumpAndSettle();
-      expect(find.text("Image LLM"), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text("More to Set Up"), findsOneWidget);
-
-      await next(tester);
       expect(find.text("Check Its Work"), findsOneWidget);
       expect(button("Done"), findsOneWidget);
       expect(button("Next"), findsNothing);
@@ -166,7 +155,7 @@ void main() {
       tester,
     ) async {
       await app.pump(tester, const WelcomePage());
-      await next(tester, 3);
+      await next(tester, 2);
 
       expect(
         find.textContaining("GNU AFFERO GENERAL PUBLIC LICENSE"),
@@ -189,7 +178,7 @@ void main() {
       tester,
     ) async {
       await app.pump(tester, const WelcomePage());
-      await next(tester, 3);
+      await next(tester, 2);
 
       double hint() => tester
           .widget<AnimatedOpacity>(
@@ -358,7 +347,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text("Take the Welcome Tour"));
         await tester.pumpAndSettle();
-        await next(tester, 3);
+        await next(tester, 2);
       }
 
       testWidgets("a replay keeps the tick, and can be left", (tester) async {

@@ -132,7 +132,9 @@ one changes the rule here first.
    `packages/entoli_core/lib/view/widgets/AGENTS.md`). A pushed page that is
    navigation over something to read, like the marketplace, gets the same from
    `DeskScaffold`: its bar and search box on the desk, its list on the sheet.
-   A form stays a plain page. In a narrow window the page is the paper, edge
+   A form stays a plain page. The welcome tour is the one walk of pages with
+   a control or two on them that takes it too: its slides are read, and the
+   dots and buttons that walk them lie on the desk. In a narrow window the page is the paper, edge
    to edge. What floats over the paper — the composer, a picked row on the
    desk, a card the reader opens, like a marketplace collection — is `Paper`
    (`view/widgets/paper.dart`), lifted by the same shadow. Nothing else casts
@@ -186,7 +188,8 @@ one changes the rule here first.
 **Every colour is a role.** `MorningEdition` (`view/edition.dart`) spells out
 the `ColorScheme` role by role for each brightness, not seeded: `fromSeed`
 tints every surface, and no seed lands on cream paper. What a scheme has no
-role for — the desk and the shadow — is `Edition`, a
+role for — the desk, the shadow, and `success`, the green of a state reached
+(the tour's models ready) — is `Edition`, a
 `ThemeExtension` that a widget reads with `Edition.of`. A new colour goes into
 one of the two, never into a widget as a literal. The two voice colours are
 the one exception, and "The screen" says why.

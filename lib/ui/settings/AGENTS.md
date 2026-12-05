@@ -159,7 +159,10 @@ once); and **Welcome, About** (the app rather than anything it does), last.
 **Welcome** is the
 tour rather than a list of sections: `WelcomePage`, a `PageView` walked by
 swipe or by Back and Next under its dots, each page fading as it leaves,
-which the category's button opens. It is the first-run
+which the category's button opens. It is a `DeskScaffold`: the slides are
+read, so they lie on the sheet, and the dots and buttons that walk them on
+the desk; the model page's ways in are rows parted by hairlines, not a card
+each. It is the first-run
 screen too: `openFirstRun`, asked as the app starts, opens it
 over the app while `licenceAccepted` in `settings.json` is still false, and
 on a first launch it cannot be left but by its Done, which writes the flag.
@@ -187,7 +190,7 @@ setting is picked, so the page has no Next. A failure offers Retry, or a Skip
 that lasts the launch. A step subclass says what it is called, when it is
 done, how it is started, and where it has got; a `DownloadSetupStep` reads
 the last from the download catalog it installs through, and its line under
-the bar is "Downloading" or "Unpacking" and that name. The tour is four
+the bar is "Downloading" or "Unpacking" and that name. The tour is three
 pages, and a page is added only when what it says cannot ride one already
 there. The intro says what the app is, a short list under the name rather than
 a slide per point. The model page holds Next until some model is reachable and
@@ -216,12 +219,8 @@ that signs a program in draws through `CliSignInDialog`, which keeps the app
 alive while it is open and closes when the program exits.
 The default and title model pickers are drawn only where models are
 reachable and nothing answers new chats — a setup from before this — which is the one case Next
-would otherwise wait on with nothing to press. The extras page is optional throughout: a row into each extra, a row
-dropped where its category is not offered. Memory is not among them, its own
-page's switch being the one place it is turned on, nor is anything already on
-by the time the tour runs: the terminal, which the setup page installs where
-one is needed, and the browser — Helium installed by the desktops' setup, the
-phones' WebView on by default. The
+would otherwise wait on with nothing to press. The optional extras have no
+page: each is found in its own settings category. The
 last page says AI can make mistakes and holds Done behind a checkbox taking
 responsibility for what the user lets it do, at the end of the AGPL text
 (`bundledLicence`, embedded from `LICENSE` by `tool/gen_licence.dart`), so

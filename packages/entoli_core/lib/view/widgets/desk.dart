@@ -7,19 +7,20 @@ import "nav_drawer.dart" show navBreakpoint;
 /// A pushed page in Morning Edition's two depths: where the window is wide,
 /// its bar, [header] and [bottomNavigationBar] lie on the desk and [body] on
 /// a sheet raised off it; where it is narrow, all of it is the paper. For a
-/// page that is navigation over something to read — the marketplace — rather
-/// than a form, which stays a plain page.
+/// page that is navigation over something to read — the marketplace, the
+/// welcome tour — rather than a form, which stays a plain page.
 class DeskScaffold extends StatelessWidget {
   const DeskScaffold({
     super.key,
-    required this.appBar,
+    this.appBar,
     this.header,
     required this.body,
     this.bottomNavigationBar,
     this.breakpoint = navBreakpoint,
   });
 
-  final PreferredSizeWidget appBar;
+  /// None where the page is the way in and has nowhere to go back to.
+  final PreferredSizeWidget? appBar;
 
   /// What navigates the body — a search box — on the desk above the sheet,
   /// inset here, so it is drawn bare.
@@ -38,18 +39,23 @@ class DeskScaffold extends StatelessWidget {
       return Scaffold(
         backgroundColor: wide ? Edition.of(context).desk : null,
         appBar: appBar,
-        body: Column(
-          children: [
-            if (header case final header?)
-              // Wide, the sheet's own margin is the gap beneath.
-              Padding(
-                padding: EdgeInsets.fromLTRB(12, 8, 12, wide ? 0 : 8),
-                child: header,
+        // The insets are the page's to keep the sheet clear of, not the
+        // sheet's to add inside its paper; the bottom is the bar's.
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              if (header case final header?)
+                // Wide, the sheet's own margin is the gap beneath.
+                Padding(
+                  padding: EdgeInsets.fromLTRB(12, 8, 12, wide ? 0 : 8),
+                  child: header,
+                ),
+              Expanded(
+                child: Sheet(raised: wide, child: body),
               ),
-            Expanded(
-              child: Sheet(raised: wide, child: body),
-            ),
-          ],
+            ],
+          ),
         ),
         bottomNavigationBar: bottomNavigationBar,
       );
