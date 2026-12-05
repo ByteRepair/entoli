@@ -103,6 +103,7 @@ class ToolOffer {
     this.mayDecline = false,
     this.customizing = false,
     this.attachments = false,
+    this.integrations = const [],
     this.agent = AgentDefinition.blank,
   });
 
@@ -154,6 +155,16 @@ class ToolOffer {
 
   /// The chat has a `resources/` to copy attachments out of.
   final bool attachments;
+
+  /// The device's integrations this turn may reach: switched on, and
+  /// granted by the system. Each adds its own tools after the registry's.
+  final List<ToolSource> integrations;
+}
+
+/// What adds tools to a turn beyond the registry's own: an integration, which
+/// the offer knows only as this so the tools stay below what they reach.
+abstract interface class ToolSource {
+  List<AgentTool> tools(ToolOffer offer);
 }
 
 /// The headings the agent editor groups the grantable tools under, in its
@@ -170,7 +181,8 @@ enum ToolGroup {
   artifacts("Artifacts"),
   images("Images"),
   directories("Directories"),
-  settings("Settings");
+  settings("Settings"),
+  integrations("Integrations");
 
   const ToolGroup(this.label);
 

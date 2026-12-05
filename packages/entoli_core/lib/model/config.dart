@@ -23,6 +23,7 @@ const instructionBlockHeader = "Workspace instructions are shown below";
 ///   `<dataDir>/settings.json`
 ///   `<dataDir>/reminders.json`
 ///   `<dataDir>/instruction_files.json`
+///   `<dataDir>/integrations.json`
 ///   `<dataDir>/bot_avatars.json`
 ///   `<dataDir>/projects/<project>/`
 ///     `project.json`
@@ -33,7 +34,7 @@ const instructionBlockHeader = "Workspace instructions are shown below";
 ///        `<name>.avatar.json` beside it), `skills/<name>/`,
 ///        `skills-bundled/<name>/`
 ///
-/// Every path but the first four is a project's, and every project is a
+/// Every path but the first five is a project's, and every project is a
 /// directory under `projects/` — the default one included, under the name
 /// `defaultProjectDir`. The default project holds the base skills and agents
 /// every other project inherits; another project's own `agents/` and `skills/`
@@ -239,9 +240,16 @@ class AppConfig {
   String get linkedInstructionsFile =>
       p.join(dataDir, "instruction_files.json");
 
+  /// Which of this device's integrations the user switched on. One of
+  /// [machineLocalFiles]: what a device lets the agent reach is its own.
+  String get integrationsFile => p.join(dataDir, "integrations.json");
+
   /// Top-level files that mean something on this machine alone: a backup
   /// leaves them out and a restore leaves them in place.
-  List<String> get machineLocalFiles => [linkedInstructionsFile];
+  List<String> get machineLocalFiles => [
+    linkedInstructionsFile,
+    integrationsFile,
+  ];
 
   String get settingsFile => p.join(dataDir, "settings.json");
 

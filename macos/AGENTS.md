@@ -25,8 +25,9 @@ the phones are.
 ## The entitlements
 
 Both `DebugProfile.entitlements` and `Release.entitlements` are generated files
-reduced to almost nothing: Release keeps only the microphone and Apple
-Events, which hardened runtime otherwise denies (see "The DMG"), and
+reduced to almost nothing: Release keeps only the microphone, the location
+(the Location integration) and Apple Events, which hardened runtime otherwise
+denies (see "The DMG"), and
 DebugProfile only
 `com.apple.security.cs.allow-jit`, since a debug build runs the VM with a JIT
 and a future hardened-runtime debug signing would want it. Signing under

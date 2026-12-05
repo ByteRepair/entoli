@@ -99,6 +99,13 @@ assigned. Entries the site publishes itself are AGPL-3.0; external entries
 keep whatever their own authors gave them, and the app does not verify
 licences — a skill shows one only where its SKILL.md names it.
 
+### Location by IP address (desktop)
+
+Where the device has no location service of its own (Linux and Windows) and
+you switch on Settings > Integrations > Location, the app asks ipinfo.io where
+your IP address is when an agent reads your location. ipinfo.io sees your IP
+address; the answer is kept in memory for ten minutes.
+
 ### Android speech recognition and text-to-speech
 
 Voice mode on Android uses the operating system's speech recognition and
@@ -139,6 +146,9 @@ The app requests the following permissions, each used only for its feature:
   library.
 - **Local network** (iOS) — syncing with your other devices on the same
   network, and reaching a model or service you run on it.
+- **Location** — only when you switch on Settings > Integrations > Location,
+  read when an agent asks, for questions like the weather. The location is
+  sent to your configured LLM provider like the rest of the conversation.
 - **Notifications** — announcing reminders and finished turns.
 - **Exact alarms** (Android) — firing reminders on time.
 - **Boot-completed** (Android) — re-arming reminders after device restart.

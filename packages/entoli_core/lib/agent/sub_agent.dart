@@ -17,7 +17,7 @@ import "builtin_agent.dart";
 import "llm/llm_client.dart";
 import "llm/rate_limit_gate.dart";
 import "projection.dart";
-import "tools/agent_tool.dart" show AgentCapabilities;
+import "tools/agent_tool.dart" show AgentCapabilities, ToolSource;
 import "tools/turn.dart" show SubAgents;
 import "builtin_options.dart";
 
@@ -42,6 +42,7 @@ class SubAgentRunner implements SubAgents {
     this.reasoningEffort,
     this.outputLimit = const LlmOutputLimit(),
     this.webSearch,
+    this.integrations = const [],
     this.rateLimitGate,
     this.log = const NoSubAgentLog(),
     this.caps = AgentCapabilities.full,
@@ -66,6 +67,9 @@ class SubAgentRunner implements SubAgents {
   final String? reasoningEffort;
   final LlmOutputLimit outputLimit;
   final WebSearch? webSearch;
+
+  /// The parent turn's, so an agent granted one reaches it as a worker too.
+  final List<ToolSource> integrations;
 
   /// What the parent turn is offered. A sub-agent runs unattended, so it takes
   /// [AgentCapabilities.unattended] of this: no asking, no fanning out, no
@@ -203,6 +207,7 @@ class SubAgentRunner implements SubAgents {
       policy: policy,
       readOnlyDirs: readOnlyDirs,
       webSearch: webSearch,
+      integrations: integrations,
       rateLimitGate: rateLimitGate,
       asked: Asked(said: task),
     );

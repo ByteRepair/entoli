@@ -66,6 +66,7 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   BrowserCredentialsHideTool(offer),
   BrowserUploadTool(offer),
   AttachmentSaveTool(offer),
+  for (final integration in offer.integrations) ...integration.tools(offer),
 ];
 
 /// The tools [offer] holds: what the model is handed, what the prompt

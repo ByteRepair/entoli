@@ -1,0 +1,36 @@
+name: entoli_integrations
+description: The platforms' halves of the integrations, each over its own Pigeon contract.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.35.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  entoli_core:
+    path: ../entoli_core
+  # The generated contracts' annotations.
+  meta: any
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  # The contracts' generator, run by tool/prepare.sh.
+  pigeon: ^27.3.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: io.byterepair.entoli.integrations
+        pluginClass: EntoliIntegrationsPlugin
+      ios:
+        pluginClass: EntoliIntegrationsPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: EntoliIntegrationsPlugin
+        sharedDarwinSource: true

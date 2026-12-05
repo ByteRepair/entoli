@@ -8,6 +8,7 @@ import "package:entoli_core/model/attachment_picker.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show promptsDirUserWritable;
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/agent/integrations/catalog.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/store/prompts/skill_import.dart" show isFolderName;
 
@@ -15,6 +16,7 @@ import "../../app/marketplace/install.dart" show PromptInstall;
 import "../../app/prompts/agent_files.dart";
 import "../../app/prompts/agent_tools.dart";
 import "../../app/prompts/own_prompts.dart";
+import "../../app/settings/integrations.dart";
 import "../../app/settings/scope.dart";
 import "../../data/prompts/agent_pictures.dart" show readOwnAgentFace;
 import "../../providers.dart";
@@ -491,6 +493,29 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     ];
   }
 
+  /// One switch per integration this build knows, whichever this device
+  /// runs: the agent's file reaches the user's other devices too.
+  List<Widget> _integrations() {
+    final here = {
+      for (final row in ref.watch(integrationRowsProvider).value ?? const [])
+        if (row.on) row.integration.kind.id,
+    };
+    return [
+      for (final kind in integrationKinds)
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(kind.label),
+          subtitle: Text(
+            here.contains(kind.id)
+                ? kind.description
+                : "${kind.description} Not switched on on this device.",
+          ),
+          value: _tools.grants(kind),
+          onChanged: (on) => setState(() => _tools.grant(kind, on)),
+        ),
+    ];
+  }
+
   /// The face, which is also the button that changes it.
   Widget _faceRow() {
     final face = _face;
@@ -611,6 +636,19 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               "whatever is set here.",
             ),
             for (final group in ToolGroup.values) ..._group(group),
+            const SizedBox(height: 16),
+            Text(
+              "Integrations",
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            mutedParagraph(
+              context,
+              "What of the device this agent may reach. An integration "
+              "reaches nothing on a device where it is not switched on "
+              "under Settings > Integrations.",
+            ),
+            ..._integrations(),
           ],
         ),
       ),

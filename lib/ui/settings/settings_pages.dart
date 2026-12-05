@@ -7,6 +7,7 @@ import "browser_settings.dart";
 import "byte_repair_settings.dart";
 import "data_settings.dart";
 import "general_settings.dart";
+import "integrations_settings.dart";
 import "llm_settings.dart";
 import "memory_settings.dart";
 import "on_device_settings.dart";
@@ -28,6 +29,7 @@ Widget settingsCategoryBody(SettingsCategory category, {Key? key}) =>
       SettingsCategory.memory => MemorySettings(key: key),
       SettingsCategory.voice => VoiceSettings(key: key),
       SettingsCategory.agentBrowser => BrowserSettings(key: key),
+      SettingsCategory.integrations => IntegrationsSettings(key: key),
       SettingsCategory.byteRepair => ByteRepairSettings(key: key),
       SettingsCategory.data => DataSettings(key: key),
       SettingsCategory.shortcuts => ShortcutsSettings(key: key),

@@ -25,6 +25,7 @@ workspace:
   - packages/entoli_paths
   - packages/entoli_menu
   - packages/entoli_browser
+  - packages/entoli_integrations
 
 dependencies:
   flutter:
@@ -66,6 +67,10 @@ dependencies:
   # The browser the agent drives: Chromium over CDP, or the phones' web views.
   entoli_browser:
     path: packages/entoli_browser
+  # What of the device the agent may reach: the location, over each
+  # platform's own service.
+  entoli_integrations:
+    path: packages/entoli_integrations
 
   # State management
   flutter_riverpod: ^3.4.2
