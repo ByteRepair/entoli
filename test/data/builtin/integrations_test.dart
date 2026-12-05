@@ -3,6 +3,7 @@ import "dart:io";
 
 import "package:agent_chat/app/prompts/agent_files.dart";
 import "package:agent_chat/app/prompts/agent_tools.dart";
+import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/integration_enable_tool.dart";
@@ -18,11 +19,13 @@ import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
 
 import "../../fakes.dart";
+import "builtin_fakes.dart";
 import "../../harness.dart";
 
 AgentDefinition agentWith(String tools) => AgentDefinition.of(
@@ -154,6 +157,27 @@ void main() {
         ),
         contains(integrationEnableName),
       );
+    });
+
+    test("a turn with none switched on still has the capability to ask", () {
+      BuiltinAgent agent({List<IntegrationKind> switchable = const []}) =>
+          BuiltinAgent(
+            fs: const LocalFileSystem(),
+            session: BuiltinSession(),
+            client: FakeLlmClient(const []),
+            shell: FakeShell((_) => ok("")),
+            workspace: ".",
+            projectWorkspace: ".",
+            model: "fake-model",
+            approve: (_) async => ApprovalResponse.allow,
+            answer: (request) async => request.unanswered,
+            switchable: switchable,
+          );
+      expect(
+        agent(switchable: const [locationKind]).offer.caps.integrations,
+        isTrue,
+      );
+      expect(agent().offer.caps.integrations, isFalse);
     });
 
     test("leaves the request on the reply and ends the turn", () async {
