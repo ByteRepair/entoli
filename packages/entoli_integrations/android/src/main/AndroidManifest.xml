@@ -1,6 +1,46 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The location integration: both, so the system's prompt offers
-         precise and approximate. Asked only when the user switches it on. -->
+    <!-- Each asked only when the user switches its integration on. -->
+    <!-- Location: both, so the system's prompt offers precise and approximate. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Calendar: reading the events and writing the ones approved. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
+    <!-- Clock: the Clock app's intents, granted at install. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+
+    <!-- The apps an integration hands work to, visible from Android 11. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_TIMER"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="mailto"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="smsto"/>
+        </intent>
+        <intent>
+            <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
+        </intent>
+    </queries>
+
+    <application>
+        <!-- Music: notification access, given in the system's settings, is
+             what hands an app the other apps' media sessions. -->
+        <service
+            android:name="io.byterepair.entoli.integrations.music.MediaSessionListener"
+            android:exported="true"
+            android:label="Entoli music control"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+    </application>
 </manifest>

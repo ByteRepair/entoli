@@ -1,42 +1,63 @@
 package io.byterepair.entoli.integrations
 
+import io.byterepair.entoli.integrations.calendar.AndroidCalendar
+import io.byterepair.entoli.integrations.calendar.AndroidCalendarApi
+import io.byterepair.entoli.integrations.clock.AndroidClock
+import io.byterepair.entoli.integrations.clock.AndroidClockApi
+import io.byterepair.entoli.integrations.compose.AndroidCompose
+import io.byterepair.entoli.integrations.compose.AndroidComposeApi
 import io.byterepair.entoli.integrations.location.AndroidLocation
 import io.byterepair.entoli.integrations.location.AndroidLocationApi
+import io.byterepair.entoli.integrations.music.AndroidMusic
+import io.byterepair.entoli.integrations.music.AndroidMusicApi
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 
-// Sets up each integration's contract, and hands each the activity while
-// there is one: a permission is asked through it. The engine outlives the
-// activity (see AppEngine), so an integration lives with the engine and the
-// activity comes and goes under it.
+// Sets up each integration's contract, and hands the ones that ask for a
+// permission the activity while there is one: a permission is asked through
+// it. The engine outlives the activity (see AppEngine), so an integration
+// lives with the engine and the activity comes and goes under it.
 class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
     private var location: AndroidLocation? = null
+    private var calendar: AndroidCalendar? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        val location = AndroidLocation(binding.applicationContext)
-        AndroidLocationApi.setUp(binding.binaryMessenger, location)
-        this.location = location
+        val context = binding.applicationContext
+        val messenger = binding.binaryMessenger
+        location = AndroidLocation(context).also { AndroidLocationApi.setUp(messenger, it) }
+        calendar = AndroidCalendar(context).also { AndroidCalendarApi.setUp(messenger, it) }
+        AndroidClockApi.setUp(messenger, AndroidClock(context))
+        AndroidMusicApi.setUp(messenger, AndroidMusic(context))
+        AndroidComposeApi.setUp(messenger, AndroidCompose(context))
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        AndroidLocationApi.setUp(binding.binaryMessenger, null)
+        val messenger = binding.binaryMessenger
+        AndroidLocationApi.setUp(messenger, null)
+        AndroidCalendarApi.setUp(messenger, null)
+        AndroidClockApi.setUp(messenger, null)
+        AndroidMusicApi.setUp(messenger, null)
+        AndroidComposeApi.setUp(messenger, null)
         location = null
+        calendar = null
     }
 
-    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) = attach(binding)
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = attach(binding)
+
+    override fun onDetachedFromActivityForConfigChanges() = detach()
+
+    override fun onDetachedFromActivity() = detach()
+
+    private fun attach(binding: ActivityPluginBinding) {
         location?.attach(binding)
+        calendar?.attach(binding)
     }
 
-    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
-        location?.attach(binding)
-    }
-
-    override fun onDetachedFromActivityForConfigChanges() {
+    private fun detach() {
         location?.detach()
-    }
-
-    override fun onDetachedFromActivity() {
-        location?.detach()
+        calendar?.detach()
     }
 }

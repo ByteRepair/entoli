@@ -1,4 +1,5 @@
 import "package:collection/collection.dart";
+import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/models.dart"
@@ -81,7 +82,7 @@ Future<void> _answer(
         message: "$label is already switched on.",
       );
     }
-    return explainRefusal(context, integration, state.access);
+    return explainRefusal(context, SwitchAnswer(integration, state.access));
   }
   final allowed = await showDialog<bool>(
     context: context,
@@ -106,34 +107,45 @@ Future<void> _answer(
     ),
   );
   if (allowed == null) return;
-  final access = allowed
+  final answer = allowed
       ? await container.read(integrationSwitchesProvider).switchOn(integration)
       : null;
-  await chat.answerIntegration(request.requestId, switch (access) {
+  await chat.answerIntegration(request.requestId, switch (answer?.access) {
     null => IntegrationAnswer.cancelled,
     IntegrationAccess.granted => IntegrationAnswer.allowed,
-    // The system's own prompt, dismissed.
-    IntegrationAccess.notAsked => IntegrationAnswer.cancelled,
+    // The system's own prompt, dismissed, or one only its settings give.
+    IntegrationAccess.notAsked ||
+    IntegrationAccess.inSettings => IntegrationAnswer.cancelled,
     IntegrationAccess.denied ||
     IntegrationAccess.restricted => IntegrationAnswer.refused,
   });
-  if (access != null && context.mounted) {
-    await explainRefusal(context, integration, access);
+  if (answer != null && context.mounted) {
+    await explainRefusal(context, answer);
   }
 }
 
-/// What to do about a refusal the system will not ask about again; nothing
-/// for any other answer.
-Future<void> explainRefusal(
-  BuildContext context,
-  Integration integration,
-  IntegrationAccess access,
-) async {
+/// What to do about a refusal the system will not ask about again, or a
+/// permission only its settings give; nothing for any other answer. The
+/// integration named is the one that answered, which may be a parent that
+/// had to be switched on first.
+Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
+  final integration = answer.integration;
   final label = integration.kind.label;
-  switch (access) {
+  switch (answer.access) {
     case IntegrationAccess.granted:
     case IntegrationAccess.notAsked:
       return;
+    case IntegrationAccess.inSettings:
+      final open = await confirm(
+        context,
+        title: "Allow $label in Settings",
+        message:
+            "$label is given to Entoli in the system's settings rather "
+            "than by a prompt. Allow it for Entoli there, then switch it on "
+            "in Settings > Integrations.",
+        confirmLabel: "Open Settings",
+      );
+      if (open) await integration.openSystemSettings();
     case IntegrationAccess.denied:
       final open = await confirm(
         context,

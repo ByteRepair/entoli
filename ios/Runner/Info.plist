@@ -85,6 +85,12 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Entoli sets alarms and timers only when you switch on the Clock integration and approve what an agent asks to set.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Entoli reads what is playing and searches your music only when you switch on the Music integration and an agent asks, and plays or pauses only once you approve.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Entoli reads your calendar only when you switch on the Calendar integration and an agent asks, and changes it only once you approve each change. What it reads is sent to the model you've chosen, like a typed message.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Entoli uses the camera to take a photo you attach to a message, and to scan a pairing QR code when you link another device.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -95,6 +101,8 @@
 	<string>Entoli listens only during a voice conversation. Your speech is turned into text on this device, and that text is sent to the model you've chosen, like a typed message.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Entoli attaches the photos you pick to a message. It sees only the photos you choose, not the rest of your library.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Entoli reads your reminders only when you switch on the Tasks integration and an agent asks, and changes them only once you approve each change. What it reads is sent to the model you've chosen, like a typed message.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Entoli turns your speech into text on this device during a voice conversation. The audio never leaves the device; the text goes to the model you've chosen, like a typed message.</string>
 	<key>UIApplicationSceneManifest</key>

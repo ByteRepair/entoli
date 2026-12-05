@@ -18,19 +18,20 @@ class IntegrationSwitches {
 
   DeviceIntegrations get _device => _ref.read(deviceIntegrationsProvider);
 
-  /// Asks the system first where it has not been asked, and answers its
-  /// word, for the caller to say what to do about a refusal. Once on, every
-  /// agent with a `tools:` list of its own is given the integration's id
-  /// where its list does not name it: the user switching it on expects it to
-  /// work, and an agent written before it existed would otherwise never see
-  /// it.
-  Future<IntegrationAccess> switchOn(Integration integration) async {
-    final access = await _device.switchOn(integration);
-    if (access == IntegrationAccess.granted) {
-      await _addToAgents(integration.kind.id);
+  /// Asks the system first where it has not been asked, switching on every
+  /// integration above [integration] that is off, and answers the system's
+  /// word and whose it was, for the caller to say what to do about a
+  /// refusal. Once on, every agent with a `tools:` list of its own is given
+  /// the ids of those it switched on where its list does not name them: the user switching it on
+  /// expects it to work, and an agent written before it existed would
+  /// otherwise never see it.
+  Future<SwitchAnswer> switchOn(Integration integration) async {
+    final answer = await _device.switchOn(integration);
+    for (final on in answer.switched) {
+      await _addToAgents(on.kind.id);
     }
     _ref.invalidate(integrationStatesProvider);
-    return access;
+    return answer;
   }
 
   Future<void> switchOff(Integration integration) async {

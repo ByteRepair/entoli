@@ -1,6 +1,13 @@
+import "package:entoli_core/agent/integrations/calendar/calendar_integration.dart";
+import "package:entoli_core/agent/integrations/calendar/tasks_integration.dart";
+import "package:entoli_core/agent/integrations/clock/clock_integration.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
+import "package:entoli_core/agent/integrations/email/email_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
+import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
+import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
+import "package:entoli_core/agent/integrations/music/music_integration.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -53,12 +60,14 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
               "list, under Agents. These switches are this device's own: "
               "sync and backups do not carry them.",
         ),
-        for (final row in rows) _IntegrationTile(row),
+        for (final state in rows) _IntegrationTile(state),
       ],
     );
   }
 }
 
+/// One integration's switch; a sub-integration's sits indented under its
+/// parent's, and cannot be switched on while the parent is not live.
 class _IntegrationTile extends ConsumerWidget {
   const _IntegrationTile(this.row);
 
@@ -69,11 +78,20 @@ class _IntegrationTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final switches = ref.read(integrationSwitchesProvider);
+    final parent = row.parent;
+    final idle = parent != null && !parent.live;
     return SwitchListTile(
+      contentPadding: EdgeInsetsDirectional.only(
+        start: 16.0 + 40 * (_integration.kind.lineage.length - 1),
+        end: 24,
+      ),
       secondary: Icon(_iconOf(_integration.kind)),
       title: Text(_integration.kind.label),
       subtitle: Text(
-        row.revoked
+        idle
+            ? "${_integration.description} Works once "
+                  "${parent.integration.kind.label} is on."
+            : row.revoked
             ? "Entoli no longer has access, so no agent can use it. "
                   "Allow it in the system's settings, or switch it off here."
             : _integration.description,
@@ -81,18 +99,25 @@ class _IntegrationTile extends ConsumerWidget {
       // The app's own switch, which stays the user's to turn off while the
       // system has taken the permission back.
       value: row.switched,
-      onChanged: (on) => guarded(context, () async {
-        if (!on) return switches.switchOff(_integration);
-        final access = await switches.switchOn(_integration);
-        if (context.mounted) {
-          await explainRefusal(context, _integration, access);
-        }
-      }),
+      onChanged: idle && !row.switched
+          ? null
+          : (on) => guarded(context, () async {
+              if (!on) return switches.switchOff(_integration);
+              final answer = await switches.switchOn(_integration);
+              if (context.mounted) await explainRefusal(context, answer);
+            }),
     );
   }
 
   static IconData _iconOf(IntegrationKind kind) => switch (kind) {
     locationKind => Icons.place_outlined,
+    calendarKind => Icons.calendar_month_outlined,
+    tasksKind => Icons.checklist_outlined,
+    clockKind => Icons.alarm_outlined,
+    musicKind => Icons.music_note_outlined,
+    emailKind => Icons.mail_outline,
+    messagesKind => Icons.chat_bubble_outline,
+    messageHistoryKind => Icons.history,
     _ => Icons.hub_outlined,
   };
 }
