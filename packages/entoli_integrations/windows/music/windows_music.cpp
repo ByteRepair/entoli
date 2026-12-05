@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <string>
 
 namespace entoli_integrations {
@@ -28,12 +29,15 @@ using Status = winrt::Windows::Media::Control::
 // A session playing, else the one the system calls current; null where no
 // app has one.
 GlobalSystemMediaTransportControlsSession Session() {
-  auto manager = GlobalSystemMediaTransportControlsSessionManager::
-                     RequestAsync()
-                         .get();
+  static const auto manager =
+      GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
   for (const auto& session : manager.GetSessions()) {
-    if (session.GetPlaybackInfo().PlaybackStatus() == Status::Playing) {
-      return session;
+    try {
+      if (session.GetPlaybackInfo().PlaybackStatus() == Status::Playing) {
+        return session;
+      }
+    } catch (const winrt::hresult_error&) {
+      // A session closing as it is asked.
     }
   }
   return manager.GetCurrentSession();
@@ -59,21 +63,27 @@ std::optional<WindowsNowPlaying> Read() {
   if (!session) return std::nullopt;
   auto info = session.GetPlaybackInfo();
   auto status = info.PlaybackStatus();
+  // Null from a session caught mid-change, and a call on null crashes.
   auto properties = session.TryGetMediaPropertiesAsync().get();
   WindowsNowPlaying now(status == Status::Playing  ? WindowsMusicState::kPlaying
                         : status == Status::Paused ? WindowsMusicState::kPaused
                                                    : WindowsMusicState::kStopped);
   if (now.state() == WindowsMusicState::kStopped &&
-      properties.Title().empty()) {
+      (!properties || properties.Title().empty())) {
     return std::nullopt;
   }
   now.set_player(Player(session.SourceAppUserModelId()));
-  auto set = [](const winrt::hstring& value, auto setter) {
-    if (!value.empty()) setter(winrt::to_string(value));
-  };
-  set(properties.Title(), [&](std::string v) { now.set_title(v); });
-  set(properties.Artist(), [&](std::string v) { now.set_artist(v); });
-  set(properties.AlbumTitle(), [&](std::string v) { now.set_album(v); });
+  if (properties) {
+    if (auto v = properties.Title(); !v.empty()) {
+      now.set_title(winrt::to_string(v));
+    }
+    if (auto v = properties.Artist(); !v.empty()) {
+      now.set_artist(winrt::to_string(v));
+    }
+    if (auto v = properties.AlbumTitle(); !v.empty()) {
+      now.set_album(winrt::to_string(v));
+    }
+  }
 
   // An app that reports no timeline leaves it all zero.
   auto timeline = session.GetTimelineProperties();
@@ -136,8 +146,36 @@ std::optional<FlutterError> Send(WindowsMusicCommand command,
   return std::nullopt;
 }
 
-FlutterError Failure(const winrt::hresult_error& error) {
-  return FlutterError("winrt", winrt::to_string(error.message()));
+// Called in a catch: anything escaping the worker thread would terminate the
+// app.
+FlutterError Failure() {
+  try {
+    throw;
+  } catch (const winrt::hresult_error& error) {
+    return FlutterError("winrt", winrt::to_string(error.message()));
+  } catch (const std::exception& error) {
+    return FlutterError("failed", error.what());
+  } catch (...) {
+    return FlutterError("failed", "Unknown error.");
+  }
+}
+
+// Runs [work] off the platform thread and answers [result] with what it
+// returns, or with what it threw.
+template <typename Reply, typename Work>
+void Answer(PlatformThread* platform, std::function<void(Reply)> result,
+            Work work) {
+  platform->Run([result = std::move(result),
+                 work = std::move(work)]() -> PlatformThread::Reply {
+    auto reply = [&]() -> Reply {
+      try {
+        return work();
+      } catch (...) {
+        return Reply(Failure());
+      }
+    }();
+    return [result, reply]() { result(reply); };
+  });
 }
 
 }  // namespace
@@ -145,15 +183,7 @@ FlutterError Failure(const winrt::hresult_error& error) {
 void WindowsMusic::NowPlaying(
     std::function<void(ErrorOr<std::optional<WindowsNowPlaying>> reply)>
         result) {
-  platform_->Run([result = std::move(result)]() -> PlatformThread::Reply {
-    try {
-      auto now = Read();
-      return [result, now]() { result(now); };
-    } catch (const winrt::hresult_error& error) {
-      auto failure = Failure(error);
-      return [result, failure]() { result(failure); };
-    }
-  });
+  Answer(platform_, std::move(result), Read);
 }
 
 void WindowsMusic::Command(
@@ -163,15 +193,8 @@ void WindowsMusic::Command(
   std::optional<int64_t> position =
       position_ms ? std::optional<int64_t>(*position_ms) : std::nullopt;
   std::optional<bool> shuffle = on ? std::optional<bool>(*on) : std::nullopt;
-  platform_->Run([result = std::move(result), command, position,
-                  shuffle]() -> PlatformThread::Reply {
-    std::optional<FlutterError> error;
-    try {
-      error = Send(command, position, shuffle);
-    } catch (const winrt::hresult_error& e) {
-      error = Failure(e);
-    }
-    return [result, error]() { result(error); };
+  Answer(platform_, std::move(result), [command, position, shuffle] {
+    return Send(command, position, shuffle);
   });
 }
 
