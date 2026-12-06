@@ -29,6 +29,7 @@ import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/segmented_meter.dart";
 import "advanced_row.dart";
+import "scoped.dart";
 
 /// The On-device category: what is loaded first, since it is what is most
 /// often come here for, then the row to how text models run, then every
@@ -558,16 +559,18 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ),
           const _ThreadsSlider(),
           if (prefill)
-            SwitchListTile(
-              title: const Text("Prefill the prompt"),
-              subtitle: const Text(
-                "Warm the default model's system prompt in the background so "
-                "the first chat starts sooner. Costs a few minutes of the "
-                "processor when the model is set, and shows a notification "
-                "while it runs.",
+            ScopedSwitch(
+              setting: SettingKeys.localModelPrefill,
+              at: const AppAddress(),
+              title: "Prefill the prompt",
+              subtitle:
+                  "Warm the default model's system prompt in the background "
+                  "so the first chat starts sooner. Costs a few minutes of "
+                  "the processor when the model is set, and shows a "
+                  "notification while it runs.",
+              write: (on) => notifier.setLocalPrefill(
+                on ?? SettingKeys.localModelPrefill.fallback,
               ),
-              value: settings.localModelPrefill,
-              onChanged: (on) => write(() => notifier.setLocalPrefill(on)),
             ),
           // One dump is one request to the model, so a turn that runs five
           // commands writes five.
@@ -681,7 +684,7 @@ class _ThreadsSliderState extends ConsumerState<_ThreadsSlider> {
     return LabelledField(
       label: "CPU cores",
       child: ResettableField(
-        onReset: () => _set(null, max),
+        onReset: chosen == null ? null : () => _set(null, max),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

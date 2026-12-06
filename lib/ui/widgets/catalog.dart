@@ -164,7 +164,7 @@ class CatalogAction extends StatelessWidget {
 /// offering something that has to be downloaded first is a choice that fails
 /// when it is used rather than when it is made.
 ///
-/// Not [InheritableDropdown], which looks the same and means something else —
+/// Not [ResettableDropdown], which looks the same and means something else —
 /// there null is "inherit whatever the level above says" and comes with a reset
 /// button. Here it is either a choice of its own ([none], as Android is for the
 /// terminal) or nothing picked yet, and neither has a level above it.

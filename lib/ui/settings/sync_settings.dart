@@ -14,6 +14,7 @@ import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
+import "scoped.dart";
 import "paired_device_page.dart";
 import "sync_pairing.dart";
 
@@ -43,7 +44,6 @@ class SyncSettings extends ConsumerWidget {
           child: _SettingText(
             SettingKeys.deviceName,
             hint: hub.defaultDeviceName,
-            resettable: true,
           ),
         ),
         const Divider(),
@@ -62,17 +62,14 @@ class SyncSettings extends ConsumerWidget {
         // keep-alive to switch.
         if (isPhone) ...[
           const Divider(),
-          SwitchListTile(
-            title: const Text("Keep connected off screen"),
-            subtitle: Text(
-              "While a device is connected, hold the app open off screen "
-              "${isAndroid ? "with a notification naming it and a Disconnect action" : "with a Live Activity naming it, whose stop disconnects off screen"}. "
-              "Costs battery for as long as the connection lasts.",
-            ),
-            value: settings.syncKeepAlive,
-            onChanged: (value) => ref
-                .read(appSettingsProvider.notifier)
-                .put(SettingKeys.syncKeepAlive, value),
+          ScopedSwitch(
+            setting: SettingKeys.syncKeepAlive,
+            at: const AppAddress(),
+            title: "Keep connected off screen",
+            subtitle:
+                "While a device is connected, hold the app open off screen "
+                "${isAndroid ? "with a notification naming it and a Disconnect action" : "with a Live Activity naming it, whose stop disconnects off screen"}. "
+                "Costs battery for as long as the connection lasts.",
           ),
         ],
         const AdvancedHeader(
@@ -127,11 +124,10 @@ const _turn = [
 
 /// An app-level text setting, unset where it is empty.
 class _SettingText extends ConsumerStatefulWidget {
-  const _SettingText(this.setting, {this.hint, this.resettable = false});
+  const _SettingText(this.setting, {this.hint});
 
   final Setting<String> setting;
   final String? hint;
-  final bool resettable;
 
   @override
   ConsumerState<_SettingText> createState() => _SettingTextState();
@@ -159,12 +155,16 @@ class _SettingTextState extends ConsumerState<_SettingText> {
       decoration: InputDecoration(hintText: widget.hint, isDense: true),
       onChanged: _write,
     );
-    if (!widget.resettable) return field;
+    final held = ref.watch(
+      appSettingsProvider.select((s) => s.doc.read(widget.setting) != null),
+    );
     return ResettableField(
-      onReset: () {
-        _text.clear();
-        _write("");
-      },
+      onReset: held
+          ? () {
+              _text.clear();
+              _write("");
+            }
+          : null,
       child: field,
     );
   }

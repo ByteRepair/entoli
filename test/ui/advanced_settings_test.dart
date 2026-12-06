@@ -74,7 +74,7 @@ void main() {
     expect(find.textContaining("is an advanced setting"), findsOneWidget);
   });
 
-  testWidgets("a switch with no reset of its own is given one", (tester) async {
+  testWidgets("a held switch's reset clears it and hides it", (tester) async {
     useWindow(tester, const Size(1200, 1600));
     await io(
       tester,
@@ -118,6 +118,20 @@ void main() {
       () => app.container
           .read(projectSettingsOf((device: null, project: null)).notifier)
           .putAll({SettingKeys.sandbox: false}),
+    );
+    await pumpSettings(tester, app, SettingsCategory.general);
+    expect(tile("Terminal"), findsOneWidget);
+  });
+
+  testWidgets("Terminal is listed while the default project holds a default", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1200, 1600));
+    await io(
+      tester,
+      () => app.container
+          .read(projectSettingsOf((device: null, project: null)).notifier)
+          .putAll({SettingKeys.sandbox: true}),
     );
     await pumpSettings(tester, app, SettingsCategory.general);
     expect(tile("Terminal"), findsOneWidget);

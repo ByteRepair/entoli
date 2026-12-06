@@ -26,7 +26,7 @@ AdvancedSight _sightOf(
 
 /// A row of advanced settings: drawn while Advanced Settings is shown, or
 /// while its level holds something other than the default, with a reset
-/// then. Put back to its default with Advanced Settings hidden, it goes,
+/// while it holds anything. Put back to its default with Advanced Settings hidden, it goes,
 /// and a notice says where it went.
 ///
 /// Inside another, it draws [child] as it is: the outer row, which holds
@@ -83,9 +83,11 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
       onPointerCancel: (_) => _released(),
       child: _Inside(child: widget.child),
     );
-    if (!sight.offersReset || widget.ownReset) return child;
+    if (!sight.hasReset || widget.ownReset) return child;
     return ResettableField(
-      onReset: () => guarded(context, () => _reset(scope)),
+      onReset: sight.offersReset
+          ? () => guarded(context, () => _reset(scope))
+          : null,
       child: child,
     );
   }

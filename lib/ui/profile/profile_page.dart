@@ -285,36 +285,36 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             : "In place of the app's answer, in this project's chats.",
       ),
       if (draft.global) ...[
-        LabelledField(
+        ResettableDropdown<Tone>(
           label: "Tone",
-          child: DropdownButtonFormField<Tone>(
-            initialValue: draft.tone ?? Tone.none,
-            items: [
-              for (final tone in Tone.values)
-                DropdownMenuItem(value: tone, child: Text(tone.label)),
-            ],
-            onChanged: (tone) => _edit((d) => d.tone = tone ?? Tone.none),
-          ),
+          // The app's level holds nothing equal to the fallback.
+          value: draft.tone ?? Tone.none,
+          held: (draft.tone ?? Tone.none) != Tone.none,
+          offersUnset: false,
+          options: {for (final tone in Tone.values) tone: tone.label},
+          onChanged: (tone) => _edit((d) => d.tone = tone ?? Tone.none),
         ),
-        SwitchListTile(
-          title: const Text(references),
-          subtitle: const Text(referencesDetail),
-          value: draft.citations ?? false,
-          onChanged: (on) => _edit((d) => d.citations = on),
+        ResettableSwitch(
+          title: references,
+          subtitle: referencesDetail,
+          value: draft.citations == true ? true : null,
+          unset: false,
+          onChanged: (on) => _edit((d) => d.citations = on ?? false),
         ),
       ] else ...[
-        InheritableDropdown<Tone>(
+        ResettableDropdown<Tone>(
           label: "Tone",
           value: draft.tone,
           inherited: draft.appTone.label,
           options: {for (final tone in Tone.values.skip(1)) tone: tone.label},
           onChanged: (tone) => _edit((d) => d.tone = tone),
         ),
-        InheritableSwitch(
+        ResettableSwitch(
           title: references,
           subtitle: referencesDetail,
           value: draft.citations,
-          inherited: draft.appCitations,
+          unset: draft.appCitations,
+          inherits: true,
           onChanged: (on) => _edit((d) => d.citations = on),
         ),
       ],

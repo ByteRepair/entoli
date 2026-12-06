@@ -101,9 +101,10 @@ class ModelPicker extends ConsumerWidget {
             null => (label: field.nullEntry, target: () => _nothing),
           },
         };
+    final target = reset.target();
     return ResettableField(
       resetLabel: reset.label,
-      onReset: () => onChanged(reset.target()),
+      onReset: choice == target ? null : () => onChanged(target),
       child: InkWell(
         borderRadius: BorderRadius.circular(4),
         onTap: () async {

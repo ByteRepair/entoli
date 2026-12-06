@@ -10,12 +10,10 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/browser_settings.dart";
 import "../../app/downloads/browser_downloads.dart";
-import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
-import "advanced_row.dart";
 import "scoped.dart";
 
 const _app = AppAddress();
@@ -32,9 +30,9 @@ class BrowserSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final browser = ref.watch(agentBrowserProvider);
-    // The browser reads its pick off disk; watching the settings is what
+    // The browser reads its pick off disk; watching the setting is what
     // redraws the switch once it changes.
-    final scope = scopeOf(ref, _app);
+    ref.watch(appSettingsProvider.select((s) => s.agentBrowser));
     return ListView(
       children: [
         const SectionHeader(
@@ -63,27 +61,19 @@ class BrowserSettings extends ConsumerWidget {
           )
         else ...[
           const _BrowserPicker(),
-          AdvancedRow(
-            title: "Show the browser window",
-            values: const [AdvancedSetting(SettingKeys.agentBrowserVisible)],
+          ScopedSwitch(
+            setting: SettingKeys.agentBrowserVisible,
             at: _app,
-            // Restarts the browser, which a plain write would not.
-            reset: () => ref
-                .read(browserPickProvider.notifier)
-                .setVisible(SettingKeys.agentBrowserVisible.fallback),
-            child: SwitchListTile(
-              title: const Text("Show the browser window"),
-              subtitle: const Text(
+            title: "Show the browser window",
+            subtitle:
                 "Off, it runs hidden. The agent can still "
                 "open a window when it needs you to finish a check.",
-              ),
-              value: scope.resolve(SettingKeys.agentBrowserVisible)!,
-              onChanged: (visible) => guarded(
-                context,
-                () =>
-                    ref.read(browserPickProvider.notifier).setVisible(visible),
-              ),
-            ),
+            // Restarts the browser, which a plain write would not.
+            write: (visible) => ref
+                .read(browserPickProvider.notifier)
+                .setVisible(
+                  visible ?? SettingKeys.agentBrowserVisible.fallback,
+                ),
           ),
         ],
         const ScopedChoice(

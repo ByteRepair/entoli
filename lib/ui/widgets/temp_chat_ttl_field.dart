@@ -30,7 +30,7 @@ class TempChatTtlField extends ConsumerWidget {
       own: ref.watch(projectSettingsProvider(project)).tempChatTtl,
       app: ref.watch(appSettingsProvider).tempChatTtl,
     );
-    return InheritableDropdown<TempChatTtl>(
+    return ResettableDropdown<TempChatTtl>(
       label: label,
       value: value,
       inherited: inherited.label,

@@ -21,23 +21,24 @@ export "scope_of.dart";
 /// switch, a choice, a count, a model. Each reads its level through
 /// [scopeOf], so what it shows is what that level holds, and writes back
 /// through it. Where unset is offered is the scope's to say
-/// (`SettingsScope.offersUnset`).
+/// (`SettingsScope.offersUnset`). Each carries a reset while its level holds
+/// a value, whatever the value, and the reset clears it.
 
 /// [control] as an [AdvancedRow] where [value] is advanced at [scope]'s
-/// level, so the declaration alone decides where a row hides.
+/// level, so the declaration alone decides where a row hides. The control
+/// carries its own reset.
 Widget _hiddenIfAdvanced(
   AdvancedValue value, {
   required SettingsScope scope,
   required ScopeAddress at,
   required String title,
-  required bool ownReset,
   required Widget control,
 }) => value.isAdvancedAt(scope.level)
     ? AdvancedRow(
         title: title,
         values: [value],
         at: at,
-        ownReset: ownReset,
+        ownReset: true,
         child: control,
       )
     : control;
@@ -50,6 +51,9 @@ class ScopedSwitch extends ConsumerWidget {
     required this.at,
     required this.title,
     this.subtitle,
+    this.enabled = true,
+    this.shownOff = false,
+    this.write,
   });
 
   final Setting<bool> setting;
@@ -57,34 +61,37 @@ class ScopedSwitch extends ConsumerWidget {
   final String title;
   final String? subtitle;
 
+  /// Whether the switch can be flipped; the reset stays live.
+  final bool enabled;
+
+  /// Drawn off and unflippable: a gate under a master switch that is off.
+  final bool shownOff;
+
+  /// The write where a change sets off more than the key, null clearing it.
+  final Future<void> Function(bool? value)? write;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    void set(bool? value) =>
-        guarded(context, () => scope.write(setting, value));
-    final effective = scope.resolve(setting) ?? false;
-    final subtitle = this.subtitle;
-    final inherits = scope.offersUnset(setting);
+    void set(bool? value) => guarded(
+      context,
+      () => write?.call(value) ?? scope.write(setting, value),
+    );
     return _hiddenIfAdvanced(
       AdvancedSetting(setting),
       scope: scope,
       at: at,
       title: title,
-      ownReset: inherits,
-      control: inherits
-          ? InheritableSwitch(
-              title: title,
-              subtitle: subtitle,
-              value: scope.own(setting),
-              inherited: effective,
-              onChanged: set,
-            )
-          : SwitchListTile(
-              title: Text(title),
-              subtitle: subtitle == null ? null : Text(subtitle),
-              value: effective,
-              onChanged: set,
-            ),
+      control: ResettableSwitch(
+        title: title,
+        subtitle: subtitle,
+        value: scope.own(setting),
+        unset: scope.inherited(setting) ?? false,
+        inherits: scope.offersUnset(setting),
+        enabled: enabled,
+        shownOff: shownOff,
+        onChanged: set,
+      ),
     );
   }
 }
@@ -127,7 +134,6 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
       scope: scope,
       at: at,
       title: title,
-      ownReset: !segmented && scope.offersUnset(setting),
       control: _control(context, scope),
     );
   }
@@ -138,69 +144,40 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
       () => write?.call(value) ?? scope.write(setting, value),
     );
     final value = scope.shown(setting);
+    final held = scope.own(setting) != null;
     if (segmented) {
       return LabelledField(
         label: title,
-        child: SegmentedButton<T>(
-          segments: [
-            for (final MapEntry(key: v, value: label) in options.entries)
-              ButtonSegment(
-                value: v,
-                label: Text(label),
-                enabled: !disabled.contains(v),
-              ),
-          ],
-          selected: {?value},
-          emptySelectionAllowed: value == null,
-          onSelectionChanged: (picked) => set(picked.first),
+        child: ResettableField(
+          onReset: held ? () => set(null) : null,
+          child: SegmentedButton<T>(
+            segments: [
+              for (final MapEntry(key: v, value: label) in options.entries)
+                ButtonSegment(
+                  value: v,
+                  label: Text(label),
+                  enabled: !disabled.contains(v),
+                ),
+            ],
+            selected: {?value},
+            emptySelectionAllowed: value == null,
+            onSelectionChanged: (picked) => set(picked.first),
+          ),
         ),
       );
     }
-    if (scope.offersUnset(setting)) {
-      final inherited = scope.inherited(setting) ?? unsetMeans;
-      final dropdown = InheritableDropdown<T>(
-        label: title,
-        value: value,
-        inherited: inherited == null ? null : options[inherited],
-        options: options,
-        disabled: disabled,
-        onChanged: set,
-      );
-      final description = this.description;
-      if (description == null) return dropdown;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          dropdown,
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              description,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        ],
-      );
-    }
-    return LabelledField(
+    final inherits = scope.offersUnset(setting);
+    final inherited = inherits ? scope.inherited(setting) ?? unsetMeans : null;
+    return ResettableDropdown<T>(
       label: title,
-      child: DropdownButtonFormField<T>(
-        key: ValueKey(value),
-        initialValue: value,
-        isExpanded: true,
-        decoration: InputDecoration(helperText: description, helperMaxLines: 3),
-        items: [
-          for (final MapEntry(key: v, value: label) in options.entries)
-            DropdownMenuItem(
-              value: v,
-              enabled: !disabled.contains(v),
-              child: Text(label),
-            ),
-        ],
-        onChanged: (picked) {
-          if (picked != null) set(picked);
-        },
-      ),
+      value: value,
+      held: held,
+      offersUnset: inherits,
+      inherited: inherited == null ? null : options[inherited],
+      options: options,
+      disabled: disabled,
+      description: description,
+      onChanged: set,
     );
   }
 }
@@ -237,24 +214,20 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
       onChanged: set,
       help: help,
     );
-    final inherits = scope.offersUnset(setting);
     return _hiddenIfAdvanced(
       AdvancedSetting(setting),
       scope: scope,
       at: at,
       title: title,
-      ownReset: inherits,
       control: LabelledField(
         label: title,
-        child: inherits && own != null
-            ? ResettableField(
-                onReset: () => set(null),
-                resetLabel: inherited == null
-                    ? defaultOptionLabel
-                    : "$defaultOptionLabel (${stops[inherited]})",
-                child: slider,
-              )
-            : slider,
+        child: ResettableField(
+          onReset: scope.own(setting) == null ? null : () => set(null),
+          resetLabel: inherited == null
+              ? defaultOptionLabel
+              : "$defaultOptionLabel (${stops[inherited]})",
+          child: slider,
+        ),
       ),
     );
   }
@@ -285,10 +258,9 @@ class ScopedCount extends ConsumerWidget {
       scope: scope,
       at: at,
       title: title,
-      ownReset: true,
-      control: InheritableSlider(
+      control: ResettableSlider(
         label: title,
-        value: scope.shown(setting),
+        value: scope.own(setting),
         stops: stops,
         inherited: scope.inherited(setting) ?? unsetMeans,
         onChanged: (value) =>
@@ -333,7 +305,6 @@ class ScopedModel extends ConsumerWidget {
       scope: scope,
       at: at,
       title: title,
-      ownReset: true,
       control: _control(
         context,
         ref,

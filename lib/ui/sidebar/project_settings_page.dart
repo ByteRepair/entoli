@@ -193,7 +193,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       ),
       const Divider(),
       const SectionHeader("Temporary chats"),
-      InheritableDropdown<TempChatTtl>(
+      ResettableDropdown<TempChatTtl>(
         label: "Delete chats after",
         value: settings.tempChatTtl,
         // What `ChatRepository._resolveTempTtl` falls to below this level.

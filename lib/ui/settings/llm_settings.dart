@@ -289,16 +289,14 @@ class _TurnsSection extends ConsumerWidget {
           ownReset: true,
           child: LabelledField(
             label: "Total Context",
-            child: _TokenCountTile(
+            child: const _TokenCountTile(
+              setting: SettingKeys.totalContext,
               title: "Total Context",
               hint:
                   "The most context a chat grows to before it compacts, in "
                   "tokens",
-              value: total,
-              defaultValue: SettingKeys.defaultTotalContext,
               min: SettingKeys.minTotalContext,
               max: SettingKeys.maxTotalContext,
-              onSet: (v) => scope.write(SettingKeys.totalContext, v),
             ),
           ),
         ),
@@ -310,16 +308,16 @@ class _TurnsSection extends ConsumerWidget {
             AdvancedSetting(SettingKeys.autoCompactPercent),
           ],
           at: _app,
+          ownReset: true,
           child: LabelledField(
             label: "Auto-compact",
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  title: const Text("Summarize long conversations"),
-                  value: compacting,
-                  onChanged: (on) => write(SettingKeys.autoCompact, on),
+                const ScopedSwitch(
+                  setting: SettingKeys.autoCompact,
+                  at: _app,
+                  title: "Summarize long conversations",
                 ),
                 if (compacting) ...[
                   const ScopedCount(
@@ -352,25 +350,23 @@ class _TurnsSection extends ConsumerWidget {
             AdvancedSetting(SettingKeys.responseLength),
           ],
           at: _app,
+          ownReset: true,
           child: LabelledField(
             label: "Maximum response length",
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  title: const Text("Apply a maximum response length"),
-                  value: capped,
-                  onChanged: (on) => write(SettingKeys.capResponseLength, on),
+                const ScopedSwitch(
+                  setting: SettingKeys.capResponseLength,
+                  at: _app,
+                  title: "Apply a maximum response length",
                 ),
-                _TokenCountTile(
+                const _TokenCountTile(
+                  setting: SettingKeys.responseLength,
                   title: "Maximum response length",
                   hint: "Tokens, at least ${SettingKeys.minResponseLength}",
-                  value: length,
-                  defaultValue: SettingKeys.defaultResponseLength,
                   min: SettingKeys.minResponseLength,
                   max: SettingKeys.maxResponseLength,
-                  onSet: (v) => scope.write(SettingKeys.responseLength, v),
                 ),
                 Text(
                   capped
@@ -393,46 +389,51 @@ class _TurnsSection extends ConsumerWidget {
 
 /// A count of tokens, typed in a dialog rather than slid to — a value set
 /// occasionally — kept within [min] and [max], with a reset to its default.
-class _TokenCountTile extends StatelessWidget {
+/// A token count over [setting] at the app's level, typed rather than slid.
+class _TokenCountTile extends ConsumerWidget {
   const _TokenCountTile({
+    required this.setting,
     required this.title,
     required this.hint,
-    required this.value,
-    required this.defaultValue,
     required this.min,
     required this.max,
-    required this.onSet,
   });
 
+  final DefaultedSetting<int> setting;
   final String title;
   final String hint;
-  final int value;
-  final int defaultValue;
   final int min;
   final int max;
-  final Future<void> Function(int) onSet;
 
   @override
-  Widget build(BuildContext context) => ResettableField(
-    onReset: () => guarded(context, () => onSet(defaultValue)),
-    resetLabel: "${inK(defaultValue)} (default)",
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-      title: Text("${inK(value)} tokens"),
-      subtitle: const Text("Tap to change"),
-      onTap: () async {
-        final text = await promptForText(
-          context,
-          title: title,
-          initial: "$value",
-          hint: hint,
-          confirmLabel: "Save",
-        );
-        if (text == null || !context.mounted) return;
-        final parsed = int.tryParse(text.replaceAll(",", "").trim());
-        if (parsed == null) return say(context, "\"$text\" is not a number.");
-        await guarded(context, () => onSet(parsed.clamp(min, max)));
-      },
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scope = scopeOf(ref, _app);
+    final value = scope.resolve(setting)!;
+    Future<void> set(int? v) => scope.write(setting, v);
+    return ResettableField(
+      onReset: scope.own(setting) == null
+          ? null
+          : () => guarded(context, () => set(null)),
+      resetLabel: "${inK(setting.fallback)} (default)",
+      child: ListTile(
+        title: Text("${inK(value)} tokens"),
+        subtitle: const Text("Tap to change"),
+        onTap: () async {
+          final text = await promptForText(
+            context,
+            title: title,
+            initial: "$value",
+            hint: hint,
+            confirmLabel: "Save",
+          );
+          if (text == null || !context.mounted) return;
+          final parsed = int.tryParse(text.replaceAll(",", "").trim());
+          if (parsed == null) {
+            return say(context, "\"$text\" is not a number.");
+          }
+          await guarded(context, () => set(parsed.clamp(min, max)));
+        },
+      ),
+    );
+  }
 }

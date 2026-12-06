@@ -14,7 +14,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: InheritableSlider(
+          body: ResettableSlider(
             label: "Max generations per round",
             value: value,
             stops: stops,
@@ -61,6 +61,11 @@ void main() {
     await tester.tap(find.byType(IconButton));
     await tester.pump();
     expect(picked, isNull);
+  });
+
+  testWidgets("nothing held offers no reset", (tester) async {
+    await pump(tester, inherited: 20);
+    expect(find.byTooltip("Reset to the default (20)"), findsNothing);
   });
 
   testWidgets("a drag answers the stop snapped to", (tester) async {

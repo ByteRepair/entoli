@@ -6,8 +6,10 @@ says — None where nothing exists, Off where a feature is optional — and
 sharing the loading and failure states every page would otherwise spell out),
 the `Default`-plus-reset pairing,
 `LabelledField` (a field under its caption) and
-`InheritableDropdown` over both (whose first entry stores null and names what
-null resolves to), `Choice` (a round swatch to pick, with the one
+`ResettableSwitch`, `ResettableDropdown` and `ResettableSlider` over both
+(the one control of each shape over a setting: its reset there while the
+level holds a value, and a dropdown's first entry storing null and naming
+what null resolves to where the level inherits), `Choice` (a round swatch to pick, with the one
 selected ring),
 `Nothing`, `CompletionField`, `PromptField` (below), `SearchField`,
 `ListHeading` and `catalog.dart`. What the conversation draws with as well is
@@ -205,8 +207,8 @@ delete and never two; and the field over what is installed. `CatalogAction` owns
 the confirmation as well as the button: *that* deleting asks is the same for
 both, while what is being agreed to is not, so each catalog passes the two
 strings and nothing else. `InstalledPicker` is deliberately **not**
-`InheritableDropdown`, which looks identical and means something else — there
-null is "inherit what the level above says" and comes with a reset button, here
+`ResettableDropdown`, which looks identical and means something else — there
+null is "inherit what the level above says" and comes with a reset, here
 it is either an answer of its own (Android) or nothing picked yet. It also owns
 the one trap both pickers had spelled out separately: a value no item carries is
 what `DropdownButton` asserts on, so a setting naming something since deleted

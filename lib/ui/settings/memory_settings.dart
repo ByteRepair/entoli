@@ -127,18 +127,12 @@ class _AutoMemorySection extends ConsumerWidget {
     final on = scope.resolve(SettingKeys.autoMemory)!;
     // Off with the master switch, and shown off.
     Widget gate(DefaultedSetting<bool> key, String title, String subtitle) =>
-        AdvancedRow(
-          title: title,
-          values: [AdvancedSetting(key)],
+        ScopedSwitch(
+          setting: key,
           at: _app,
-          child: SwitchListTile(
-            title: Text(title),
-            subtitle: Text(subtitle),
-            value: on && scope.resolve(key)!,
-            onChanged: on
-                ? (value) => guarded(context, () => scope.write(key, value))
-                : null,
-          ),
+          title: title,
+          subtitle: subtitle,
+          shownOff: !on,
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

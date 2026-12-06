@@ -9,6 +9,7 @@ import "package:agent_chat/app/settings/scope.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:agent_chat/ui/settings/terminal_settings.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
+import "package:agent_chat/ui/widgets/resettable_field.dart";
 import "package:entoli_core/model/rootfs.dart";
 
 import "../harness.dart";
@@ -301,6 +302,53 @@ void main() {
         isFalse,
       );
       expect(tester.widget<SwitchListTile>(caches).value, isFalse);
+    });
+
+    Finder resetOf(String title) => find.descendant(
+      of: find.ancestor(
+        of: find.widgetWithText(SwitchListTile, title),
+        matching: find.byType(ResettableSwitch),
+      ),
+      matching: find.byTooltip("Reset to Default"),
+    );
+
+    testWidgets("one held at its default still carries a reset, which clears "
+        "it", (tester) async {
+      app = TestApp.create(
+        shell: LocalShell(environment: () => const {}),
+        hostConfinement: Confinement.landlock,
+      );
+      await io(
+        tester,
+        () => app.container.read(projectSettingsProvider(null).notifier).putAll(
+          {SettingKeys.sandboxCaches: true},
+        ),
+      );
+      await pumpTerminal(tester);
+      const caches = "Package and build caches";
+      await scrollTo(tester, find.widgetWithText(SwitchListTile, caches));
+
+      await tester.tap(resetOf(caches));
+      await settleIo(tester);
+
+      expect(
+        app.container
+            .read(projectSettingsProvider(null))
+            .doc
+            .read(SettingKeys.sandboxCaches),
+        isNull,
+      );
+      expect(resetOf(caches), findsNothing);
+    });
+
+    testWidgets("one holding nothing offers no reset", (tester) async {
+      app = TestApp.create(
+        shell: LocalShell(environment: () => const {}),
+        hostConfinement: Confinement.landlock,
+      );
+      await pumpTerminal(tester);
+
+      expect(resetOf("Sandbox"), findsNothing);
     });
 
     testWidgets("a project's inherit the default project's until set", (
