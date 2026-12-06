@@ -17,9 +17,8 @@ sealed class AdvancedValue {
   Map<Setting, Object?> defaultAt(SettingsScope scope);
 }
 
-/// One setting. Its default is the level holding nothing of its own: the
-/// app's level does not write a value equal to its fallback, and a project
-/// holding nothing inherits.
+/// One setting. It is at its default where a reset would change nothing:
+/// nothing held, or at the top level a value equal to the default.
 final class AdvancedSetting extends AdvancedValue {
   const AdvancedSetting(this.setting);
 
@@ -29,7 +28,7 @@ final class AdvancedSetting extends AdvancedValue {
   bool isAdvancedAt(SettingScope level) => setting.advancedAt.contains(level);
 
   @override
-  bool isDefaultAt(SettingsScope scope) => scope.document.read(setting) == null;
+  bool isDefaultAt(SettingsScope scope) => !scope.offersReset(setting);
 
   @override
   Map<Setting, Object?> defaultAt(SettingsScope scope) => {setting: null};

@@ -51,7 +51,7 @@ void main() {
     expect(find.text("Advanced Settings"), findsOneWidget);
     expect(find.text("Environment"), findsNothing);
 
-    await tester.tap(find.widgetWithText(SwitchListTile, "Show"));
+    await tester.tap(settingSwitch("Show"));
     await settleIo(tester);
     expect(settings().showAdvanced, isTrue);
     expect(find.text("Environment"), findsOneWidget);
@@ -123,7 +123,7 @@ void main() {
     expect(tile("Terminal"), findsOneWidget);
   });
 
-  testWidgets("Terminal is listed while the default project holds a default", (
+  testWidgets("a key held at its default does not list Terminal", (
     tester,
   ) async {
     useWindow(tester, const Size(1200, 1600));
@@ -134,7 +134,7 @@ void main() {
           .putAll({SettingKeys.sandbox: true}),
     );
     await pumpSettings(tester, app, SettingsCategory.general);
-    expect(tile("Terminal"), findsOneWidget);
+    expect(tile("Terminal"), findsNothing);
   });
 
   testWidgets("Terminal is listed on a phone with no Linux installed", (

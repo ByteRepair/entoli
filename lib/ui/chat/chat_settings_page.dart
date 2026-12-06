@@ -343,11 +343,18 @@ class ChatSettingsFields extends ConsumerWidget {
               ? "This project keeps no memories."
               : "Off, the agent reads, recalls and keeps no memories in "
                     "this chat.",
-          value: memoryOff ? false : null,
-          unset: true,
+          value: !memoryOff,
           shownOff: taken,
           onChanged: (on) =>
-              scope.write(SettingKeys.memoryOff, on == false ? true : null),
+              scope.write(SettingKeys.memoryOff, on ? null : true),
+          reset: memoryOff
+              ? Reset(
+                  title: "Project memory",
+                  to: const TheLevelAbove("the project's", "on"),
+                  restore: () => scope.write(SettingKeys.memoryOff, null),
+                  undo: () => scope.write(SettingKeys.memoryOff, true),
+                )
+              : null,
         ),
         const Divider(),
         const SectionHeader("Temporary chat"),

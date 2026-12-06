@@ -287,19 +287,35 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       if (draft.global) ...[
         ResettableDropdown<Tone>(
           label: "Tone",
-          // The app's level holds nothing equal to the fallback.
           value: draft.tone ?? Tone.none,
-          held: (draft.tone ?? Tone.none) != Tone.none,
           offersUnset: false,
+          standard: Tone.none,
           options: {for (final tone in Tone.values) tone: tone.label},
           onChanged: (tone) => _edit((d) => d.tone = tone ?? Tone.none),
+          reset: (draft.tone ?? Tone.none) == Tone.none
+              ? null
+              : _reset(
+                  "Tone",
+                  TheDefault(Tone.none.label),
+                  held: draft.tone,
+                  back: Tone.none,
+                  write: (d, tone) => d.tone = tone,
+                ),
         ),
         ResettableSwitch(
           title: references,
           subtitle: referencesDetail,
-          value: draft.citations == true ? true : null,
-          unset: false,
-          onChanged: (on) => _edit((d) => d.citations = on ?? false),
+          value: draft.citations == true,
+          onChanged: (on) => _edit((d) => d.citations = on),
+          reset: draft.citations == true
+              ? _reset(
+                  references,
+                  const TheDefault("off"),
+                  held: true,
+                  back: false,
+                  write: (d, on) => d.citations = on,
+                )
+              : null,
         ),
       ] else ...[
         ResettableDropdown<Tone>(
@@ -308,17 +324,49 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           inherited: draft.appTone.label,
           options: {for (final tone in Tone.values.skip(1)) tone: tone.label},
           onChanged: (tone) => _edit((d) => d.tone = tone),
+          reset: draft.tone == null
+              ? null
+              : _reset(
+                  "Tone",
+                  TheLevelAbove("the app's", draft.appTone.label),
+                  held: draft.tone,
+                  back: null,
+                  write: (d, tone) => d.tone = tone,
+                ),
         ),
         ResettableSwitch(
           title: references,
           subtitle: referencesDetail,
-          value: draft.citations,
-          unset: draft.appCitations,
+          value: draft.citations ?? draft.appCitations,
           onChanged: (on) => _edit((d) => d.citations = on),
+          reset: draft.citations == null
+              ? null
+              : _reset(
+                  references,
+                  TheLevelAbove("the app's", draft.appCitations ? "on" : "off"),
+                  held: draft.citations,
+                  back: null,
+                  write: (d, on) => d.citations = on,
+                ),
         ),
       ],
     ];
   }
+
+  /// A reset of one field of the draft, from [held] to [back]; like every
+  /// edit here, written by Save.
+  Reset _reset<T>(
+    String title,
+    ResetTarget to, {
+    required T held,
+    required T back,
+    required void Function(ProfileDraft draft, T value) write,
+  }) => Reset(
+    title: title,
+    to: to,
+    restore: () => _edit((d) => write(d, back)),
+    undo: () => _edit((d) => write(d, held)),
+  );
 
   List<Widget> _instructions(ProfileDraft draft) => [
     SectionHeader(

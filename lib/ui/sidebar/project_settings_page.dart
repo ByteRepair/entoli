@@ -75,6 +75,10 @@ class ProjectSettingsPage extends ConsumerWidget {
     final config = ref.watch(appConfigProvider);
     final settings = ref.watch(projectSettingsOf(at));
     final omada = builtIn?.omada ?? settings.omada;
+    void setOmada(bool on) => guarded(
+      context,
+      () => ref.read(projectSettingsOf(at).notifier).setOmada(on),
+    );
     final count = ref.watch(projectChatCountProvider(at));
     final rows = <Widget>[
       CopyableRow(
@@ -165,13 +169,17 @@ class ProjectSettingsPage extends ConsumerWidget {
         subtitle:
             "Several named agents take part in a chat's replies, alongside "
             "the main one.",
-        value: builtIn == null && omada ? true : null,
-        unset: omada,
+        value: omada,
         enabled: builtIn == null,
-        onChanged: (on) => guarded(
-          context,
-          () => ref.read(projectSettingsOf(at).notifier).setOmada(on ?? false),
-        ),
+        onChanged: setOmada,
+        reset: builtIn == null && omada
+            ? Reset(
+                title: "Omada",
+                to: const TheDefault("off"),
+                restore: () => setOmada(false),
+                undo: () => setOmada(true),
+              )
+            : null,
       ),
       if (omada) OmadaRows(at: address),
       // A turn is a turn in every project, built-ins included.
@@ -277,10 +285,16 @@ class _DescriptionRow extends ConsumerWidget {
       minLines: 2,
       maxLines: 5,
       allowBlank: true,
-      resetLabel: "the default question",
-      onReset: description == null
+      reset: description == null
           ? null
-          : () => guarded(context, () => notifier.setDescription(null)),
+          : Reset(
+              title: "Description",
+              to: const NamedTarget("the default question"),
+              restore: () =>
+                  guarded(context, () => notifier.setDescription(null)),
+              undo: () =>
+                  guarded(context, () => notifier.setDescription(description)),
+            ),
       onSaved: notifier.setDescription,
     );
   }
@@ -347,13 +361,22 @@ class _MemoryChoice extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ResettableField(
-            onReset: value == Tristate.inherit
+            reset: value == Tristate.inherit
                 ? null
-                : () => set(Tristate.inherit),
+                : Reset(
+                    title: "Project memory",
+                    to: const NamedTarget("Shared"),
+                    restore: () => set(Tristate.inherit),
+                    undo: () => set(value),
+                  ),
             child: SegmentedButton<Tristate>(
               segments: const [
                 ButtonSegment(value: Tristate.off, label: Text("Off")),
-                ButtonSegment(value: Tristate.inherit, label: Text("Shared")),
+                ButtonSegment(
+                  value: Tristate.inherit,
+                  label: Text("Shared"),
+                  tooltip: "Default",
+                ),
                 ButtonSegment(value: Tristate.on, label: Text("Own")),
               ],
               selected: {value},

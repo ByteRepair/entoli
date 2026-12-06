@@ -7,9 +7,10 @@ sharing the loading and failure states every page would otherwise spell out),
 the `Default`-plus-reset pairing,
 `LabelledField` (a field under its caption) and
 `ResettableSwitch`, `ResettableDropdown` and `ResettableSlider` over both
-(the one control of each shape over a setting: its reset there while the
-level holds a value, and a dropdown's first entry storing null and naming
-what null resolves to where the level inherits), `Choice` (a round swatch to pick, with the one
+(the one control of each shape over a setting, each handed its `Reset` —
+see "A reset wherever it would change something" in
+`lib/ui/settings/AGENTS.md` — and a dropdown's first entry storing null and
+naming what null resolves to where the level inherits), `Choice` (a round swatch to pick, with the one
 selected ring),
 `Nothing`, `CompletionField`, `PromptField` (below), `SearchField`,
 `ListHeading`, `catalog.dart`, and the rows below. What the conversation draws with as well is

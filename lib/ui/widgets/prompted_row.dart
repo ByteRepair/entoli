@@ -5,8 +5,8 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "resettable_field.dart";
 
 /// A value set by typing it into a prompt, under its caption: the row shows
-/// [shown], a tap asks for a new one and hands it to [onSaved], and the reset
-/// beside it is live where [onReset] is given — while the level holds one.
+/// [shown], a tap asks for a new one and hands it to [onSaved], and [reset]
+/// sits beside it.
 /// [captioned] off leaves the caption to a group the row is part of.
 class PromptedRow extends StatelessWidget {
   const PromptedRow({
@@ -21,8 +21,7 @@ class PromptedRow extends StatelessWidget {
     this.minLines = 1,
     this.maxLines = 1,
     this.allowBlank = false,
-    this.onReset,
-    this.resetLabel = defaultOptionLabel,
+    this.reset,
     this.trailing,
     this.captioned = true,
   });
@@ -39,16 +38,14 @@ class PromptedRow extends StatelessWidget {
   final int maxLines;
   final bool allowBlank;
   final Future<void> Function(String text) onSaved;
-  final VoidCallback? onReset;
-  final String resetLabel;
+  final Reset? reset;
   final Widget? trailing;
   final bool captioned;
 
   @override
   Widget build(BuildContext context) {
     final row = ResettableField(
-      onReset: onReset,
-      resetLabel: resetLabel,
+      reset: reset,
       child: ListTile(
         title: Text(shown),
         subtitle: subtitle == null ? null : Text(subtitle!),

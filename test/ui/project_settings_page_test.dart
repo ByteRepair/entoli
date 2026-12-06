@@ -61,7 +61,7 @@ void main() {
       await create(tester, "work");
       await open(tester, "work");
       expect(find.text("Add rule"), findsOneWidget);
-      expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsOneWidget);
+      expect(settingSwitch("Sandbox"), findsOneWidget);
       expect(find.text("System temp folders"), findsOneWidget);
       expect(find.text("Max steps per turn"), findsOneWidget);
 
@@ -77,7 +77,7 @@ void main() {
       await open(tester, "research");
       expect(find.text("Default round order"), findsNothing);
 
-      await tester.tap(find.widgetWithText(SwitchListTile, "Omada"));
+      await tester.tap(settingSwitch("Omada"));
       await settleIo(tester);
       expect(find.text("Default round order"), findsOneWidget);
 
@@ -106,9 +106,7 @@ void main() {
       await open(tester, "byte-repair");
       expect(find.text("Description"), findsNothing);
       expect(find.text("Delete Project"), findsNothing);
-      final omada = tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, "Omada"),
-      );
+      final omada = switchOn(tester, settingSwitch("Omada"));
       expect(omada.onChanged, isNull);
       expect(find.text("Default round order"), findsNothing);
       // Its permissions are still its own.
@@ -117,9 +115,7 @@ void main() {
 
     testWidgets("My Team's Omada is on, shown and not offered", (tester) async {
       await open(tester, "my-team");
-      final omada = tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, "Omada"),
-      );
+      final omada = switchOn(tester, settingSwitch("Omada"));
       expect((omada.value, omada.onChanged == null), (true, true));
       expect(find.text("Default round order"), findsOneWidget);
     });
@@ -231,7 +227,7 @@ void main() {
     testWidgets("the sandbox is the project's own", (tester) async {
       await create(tester, "research");
       await open(tester, "research");
-      await tester.tap(find.widgetWithText(SwitchListTile, "Sandbox"));
+      await tester.tap(settingSwitch("Sandbox"));
       await settleIo(tester);
       expect(saved("research").sandbox, isFalse);
     });
@@ -243,7 +239,7 @@ void main() {
       app = TestApp.create();
       await create(tester, "research");
       await open(tester, "research");
-      expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsNothing);
+      expect(settingSwitch("Sandbox"), findsNothing);
       expect(find.text("System temp folders"), findsNothing);
       expect(find.text("Add rule"), findsOneWidget);
     });

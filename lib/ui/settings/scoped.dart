@@ -21,8 +21,35 @@ export "scope_of.dart";
 /// switch, a choice, a count, a model. Each reads its level through
 /// [scopeOf], so what it shows is what that level holds, and writes back
 /// through it. Where unset is offered is the scope's to say
-/// (`SettingsScope.offersUnset`). Each carries a reset while its level holds
-/// a value, whatever the value, and the reset clears it.
+/// (`SettingsScope.offersUnset`), and where a reset would change anything
+/// (`SettingsScope.offersReset`).
+
+/// The reset a control over one setting carries, for every row drawn from
+/// a scope, scoped widget or not.
+extension ScopedReset on SettingsScope {
+  /// The reset of [setting] at this level, null where it would change
+  /// nothing. [describe] names a value the way the control shows it.
+  Reset? resetOf<T extends Object>(
+    Setting<T> setting, {
+    required String title,
+    required void Function(T? value) write,
+    String Function(T value)? describe,
+  }) {
+    if (!offersReset(setting)) return null;
+    final held = own(setting)!;
+    final back = inherited(setting);
+    final value = back == null ? null : describe?.call(back) ?? "$back";
+    return Reset(
+      title: title,
+      to: switch (follows(setting)) {
+        final owner? => TheLevelAbove(owner, value),
+        null => TheDefault(value),
+      },
+      restore: () => write(null),
+      undo: () => write(held),
+    );
+  }
+}
 
 /// [control] as an [AdvancedRow] where [value] is advanced at [scope]'s
 /// level, so the declaration alone decides where a row hides. The control
@@ -85,11 +112,16 @@ class ScopedSwitch extends ConsumerWidget {
       control: ResettableSwitch(
         title: title,
         subtitle: subtitle,
-        value: scope.own(setting),
-        unset: scope.inherited(setting) ?? false,
+        value: scope.resolve(setting) ?? false,
         enabled: enabled,
         shownOff: shownOff,
         onChanged: set,
+        reset: scope.resetOf(
+          setting,
+          title: title,
+          write: set,
+          describe: (on) => on ? "on" : "off",
+        ),
       ),
     );
   }
@@ -147,18 +179,29 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
       () => write?.call(value) ?? scope.write(setting, value),
     );
     final value = scope.shown(setting);
-    final held = scope.own(setting) != null;
+    final inherits = scope.offersUnset(setting);
+    final inherited = scope.inherited(setting) ?? unsetMeans;
+    // A default no option carries, such as a count between two, is named by
+    // its value.
+    String describe(T value) => options[value] ?? "$value";
+    final reset = scope.resetOf(
+      setting,
+      title: title,
+      write: set,
+      describe: describe,
+    );
     if (segmented) {
       return LabelledField(
         label: title,
         child: ResettableField(
-          onReset: held ? () => set(null) : null,
+          reset: reset,
           child: SegmentedButton<T>(
             segments: [
               for (final MapEntry(key: v, value: label) in options.entries)
                 ButtonSegment(
                   value: v,
                   label: Text(label),
+                  tooltip: v == inherited ? "Default" : null,
                   enabled: !disabled.contains(v),
                 ),
             ],
@@ -169,18 +212,13 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
         ),
       );
     }
-    final inherits = scope.offersUnset(setting);
-    final inherited = inherits ? scope.inherited(setting) ?? unsetMeans : null;
     return ResettableDropdown<T>(
       label: title,
       value: value,
-      held: held,
+      reset: reset,
       offersUnset: inherits,
-      // A default no option carries, such as a count between two, is named
-      // by its value.
-      inherited: inherited == null
-          ? unsetLabel
-          : options[inherited] ?? "$inherited",
+      inherited: inherited == null ? unsetLabel : describe(inherited),
+      standard: inherited,
       options: options,
       disabled: disabled,
       description: description,
@@ -229,10 +267,12 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
       control: LabelledField(
         label: title,
         child: ResettableField(
-          onReset: scope.own(setting) == null ? null : () => set(null),
-          resetLabel: inherited == null
-              ? defaultOptionLabel
-              : "$defaultOptionLabel (${stops[inherited]})",
+          reset: scope.resetOf(
+            setting,
+            title: title,
+            write: set,
+            describe: (level) => stops[level] ?? "$level",
+          ),
           child: slider,
         ),
       ),
@@ -260,6 +300,7 @@ class ScopedCount extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
+    void set(int? value) => guarded(context, () => scope.write(setting, value));
     return _hiddenIfAdvanced(
       AdvancedSetting(setting),
       scope: scope,
@@ -267,11 +308,15 @@ class ScopedCount extends ConsumerWidget {
       title: title,
       control: ResettableSlider(
         label: title,
-        value: scope.own(setting),
+        value: scope.resolve(setting) ?? unsetMeans,
         stops: stops,
-        inherited: scope.inherited(setting) ?? unsetMeans,
-        onChanged: (value) =>
-            guarded(context, () => scope.write(setting, value)),
+        onChanged: set,
+        reset: scope.resetOf(
+          setting,
+          title: title,
+          write: set,
+          describe: (count) => "${ResettableSlider.snap(stops, count)}",
+        ),
       ),
     );
   }
@@ -331,6 +376,7 @@ class ScopedModel extends ConsumerWidget {
     return LabelledField(
       label: title,
       child: ModelPicker(
+        title: title,
         choice: (
           // A provider a sync replaced shows as the one turns run on.
           providerId: provider == null

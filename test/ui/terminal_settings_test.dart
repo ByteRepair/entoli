@@ -216,7 +216,7 @@ void main() {
       await pumpTerminal(tester);
 
       expect(find.text(unsupported), findsOneWidget);
-      expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsNothing);
+      expect(settingSwitch("Sandbox"), findsNothing);
       expect(find.text("Package and build caches"), findsNothing);
     });
 
@@ -249,7 +249,7 @@ void main() {
       await pumpTerminal(tester);
       expect(find.text(disabled), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(SwitchListTile, "Sandbox"));
+      await tester.tap(settingSwitch("Sandbox"));
       await settleIo(tester);
 
       expect(find.text(enforced), findsOneWidget);
@@ -285,12 +285,9 @@ void main() {
       );
       await pumpTerminal(tester);
 
-      final caches = find.widgetWithText(
-        SwitchListTile,
-        "Package and build caches",
-      );
+      final caches = settingSwitch("Package and build caches");
       await scrollTo(tester, caches);
-      expect(tester.widget<SwitchListTile>(caches).value, isTrue);
+      expect(switchOn(tester, caches).value, isTrue);
       await tester.tap(caches);
       await settleIo(tester);
 
@@ -301,19 +298,24 @@ void main() {
             .read(SettingKeys.sandboxCaches),
         isFalse,
       );
-      expect(tester.widget<SwitchListTile>(caches).value, isFalse);
+      expect(switchOn(tester, caches).value, isFalse);
     });
 
+    /// The live reset on the switch row titled [title].
     Finder resetOf(String title) => find.descendant(
-      of: find.ancestor(
-        of: find.widgetWithText(SwitchListTile, title),
-        matching: find.byType(ResettableSwitch),
+      of: settingSwitch(title),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is ResetButton && widget.reset != null,
       ),
-      matching: find.byTooltip("Reset to Default"),
     );
 
-    testWidgets("one held at its default still carries a reset, which clears "
-        "it", (tester) async {
+    bool? heldCaches() => app.container
+        .read(projectSettingsProvider(null))
+        .doc
+        .read(SettingKeys.sandboxCaches);
+
+    testWidgets("one held at its default offers no reset: there is nothing "
+        "to change", (tester) async {
       app = TestApp.create(
         shell: LocalShell(environment: () => const {}),
         hostConfinement: Confinement.landlock,
@@ -325,20 +327,38 @@ void main() {
         ),
       );
       await pumpTerminal(tester);
+
+      expect(resetOf("Package and build caches"), findsNothing);
+    });
+
+    testWidgets("a reset says what it went back to, and Undo takes it back", (
+      tester,
+    ) async {
+      app = TestApp.create(
+        shell: LocalShell(environment: () => const {}),
+        hostConfinement: Confinement.landlock,
+      );
+      await io(
+        tester,
+        () => app.container.read(projectSettingsProvider(null).notifier).putAll(
+          {SettingKeys.sandboxCaches: false},
+        ),
+      );
+      await pumpTerminal(tester);
       const caches = "Package and build caches";
-      await scrollTo(tester, find.widgetWithText(SwitchListTile, caches));
+      await scrollTo(tester, settingSwitch(caches));
+      expect(find.byTooltip("Reset to the default (on)"), findsOneWidget);
 
       await tester.tap(resetOf(caches));
       await settleIo(tester);
-
-      expect(
-        app.container
-            .read(projectSettingsProvider(null))
-            .doc
-            .read(SettingKeys.sandboxCaches),
-        isNull,
-      );
+      expect(heldCaches(), isNull);
       expect(resetOf(caches), findsNothing);
+      expect(find.text("$caches is back to the default (on)."), findsOneWidget);
+
+      await tester.tap(find.text("Undo"));
+      await settleIo(tester);
+      expect(heldCaches(), isFalse);
+      expect(resetOf(caches), findsOneWidget);
     });
 
     testWidgets("one holding nothing offers no reset", (tester) async {
@@ -374,16 +394,19 @@ void main() {
       );
       await settleIo(tester);
 
-      final sandbox = find.widgetWithText(SwitchListTile, "Sandbox");
-      expect(tester.widget<SwitchListTile>(sandbox).value, isFalse);
+      final sandbox = settingSwitch("Sandbox");
+      expect(switchOn(tester, sandbox).value, isFalse);
       expect(resetOf("Sandbox"), findsNothing);
-      await tester.tap(find.widgetWithText(SwitchListTile, "Sandbox"));
+      await tester.tap(settingSwitch("Sandbox"));
       await settleIo(tester);
       expect(
         app.container.read(projectSettingsProvider("work")).sandbox,
         isTrue,
       );
-      expect(resetOf("Sandbox"), findsOneWidget);
+      expect(
+        find.byTooltip("Use the default project's setting (off)"),
+        findsOneWidget,
+      );
     });
   });
 }

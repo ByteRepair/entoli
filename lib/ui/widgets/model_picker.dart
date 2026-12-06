@@ -43,6 +43,7 @@ class ModelPicker extends ConsumerWidget {
     this.helperOffText,
     this.role = ModelRole.agent,
     this.resetTo,
+    this.title,
   });
 
   final ModelChoice choice;
@@ -73,6 +74,9 @@ class ModelPicker extends ConsumerWidget {
   /// own default, which may be the device's model.
   final ModelChoice Function()? resetTo;
 
+  /// The setting's name, for the reset's notice.
+  final String? title;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final providers = ref.watch(
@@ -102,9 +106,16 @@ class ModelPicker extends ConsumerWidget {
           },
         };
     final target = reset.target();
+    final held = choice;
     return ResettableField(
-      resetLabel: reset.label,
-      onReset: choice == target ? null : () => onChanged(target),
+      reset: held == target
+          ? null
+          : Reset(
+              title: title,
+              to: NamedTarget(reset.label),
+              restore: () => onChanged(target),
+              undo: () => onChanged(held),
+            ),
       child: InkWell(
         borderRadius: BorderRadius.circular(4),
         onTap: () async {

@@ -7,7 +7,7 @@ import "resettable_field.dart";
 
 /// A field picking one of every project, the default first, under its
 /// caption: where a new chat goes. A name since deleted reads as the default
-/// project. [onReset], where given, clears what the level holds.
+/// project.
 /// `InstallDestination` is the compact one beside an Install button, over the
 /// user's own projects alone.
 class ProjectDropdown extends ConsumerWidget {
@@ -16,13 +16,13 @@ class ProjectDropdown extends ConsumerWidget {
     required this.value,
     required this.onChanged,
     this.label = "Project",
-    this.onReset,
+    this.reset,
   });
 
   final String? value;
   final ValueChanged<String?> onChanged;
   final String label;
-  final VoidCallback? onReset;
+  final Reset? reset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,7 +31,7 @@ class ProjectDropdown extends ConsumerWidget {
     return LabelledField(
       label: label,
       child: ResettableField(
-        onReset: onReset,
+        reset: reset,
         child: DropdownButtonFormField<String?>(
           key: ValueKey(value),
           initialValue: value,

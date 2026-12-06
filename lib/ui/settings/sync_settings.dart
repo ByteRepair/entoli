@@ -43,6 +43,7 @@ class SyncSettings extends ConsumerWidget {
         LabelledField(
           label: "Device name",
           child: _SettingText(
+            "Device name",
             SettingKeys.deviceName,
             hint: hub.defaultDeviceName,
           ),
@@ -123,8 +124,10 @@ const _turn = [
 
 /// An app-level text setting, unset where it is empty.
 class _SettingText extends ConsumerStatefulWidget {
-  const _SettingText(this.setting, {this.hint});
+  const _SettingText(this.title, this.setting, {this.hint});
 
+  /// The field's caption, for the reset's notice.
+  final String title;
   final Setting<String> setting;
   final String? hint;
 
@@ -155,17 +158,25 @@ class _SettingTextState extends ConsumerState<_SettingText> {
       onChanged: _write,
     );
     final held = ref.watch(
-      appSettingsProvider.select((s) => s.doc.read(widget.setting) != null),
+      appSettingsProvider.select((s) => s.doc.read(widget.setting)),
     );
     return ResettableField(
-      onReset: held
-          ? () {
-              _text.clear();
-              _write("");
-            }
-          : null,
+      reset: held == null
+          ? null
+          : Reset(
+              title: widget.title,
+              to: const TheDefault(),
+              restore: () => _type(""),
+              undo: () => _type(held),
+            ),
       child: field,
     );
+  }
+
+  /// Puts [value] in the field and writes it, as typing it would.
+  void _type(String value) {
+    _text.text = value;
+    _write(value);
   }
 }
 
@@ -192,6 +203,7 @@ class RelaySettingsPage extends StatelessWidget {
         const LabelledField(
           label: "Relay URL",
           child: _SettingText(
+            "Relay URL",
             SettingKeys.syncRelayUrl,
             hint: "wss://relay.example.com",
           ),
@@ -236,13 +248,14 @@ class TurnSettingsPage extends ConsumerWidget {
           const LabelledField(
             label: "TURN URL",
             child: _SettingText(
+              "TURN URL",
               SettingKeys.turnUrl,
               hint: "turn:turn.example.com:3478",
             ),
           ),
           const LabelledField(
             label: "TURN username",
-            child: _SettingText(SettingKeys.turnUsername),
+            child: _SettingText("TURN username", SettingKeys.turnUsername),
           ),
           LabelledField(
             label: "TURN password",

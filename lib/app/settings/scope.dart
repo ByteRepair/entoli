@@ -87,6 +87,22 @@ sealed class SettingsScope {
   T? shown<T extends Object>(Setting<T> setting) =>
       offersUnset(setting) ? own(setting) : resolve(setting);
 
+  /// Whose setting this level follows for [setting] while it holds
+  /// nothing — "the app's", "the project's" — or null where no level above
+  /// carries it, so nothing held means the built-in default.
+  String? follows(Setting setting);
+
+  /// Whether a reset here would change anything: the level holds a value
+  /// and, at the top for [setting], one other than the default. Below the
+  /// top a value equal to the level above's is still offered one, since it
+  /// stops following that level.
+  bool offersReset(Setting setting) {
+    final held = own(setting);
+    if (held == null) return false;
+    if (follows(setting) != null) return true;
+    return setting is! DefaultedSetting || held != setting.fallback;
+  }
+
   /// Sets [setting] here, or clears it where [value] is null.
   Future<void> write<T extends Object>(Setting<T> setting, T? value) =>
       writeAll({setting: value});
@@ -111,6 +127,9 @@ final class AppScope extends SettingsScope {
 
   @override
   SettingsScope? get parent => null;
+
+  @override
+  String? follows(Setting setting) => null;
 
   @override
   SettingsDocument get document => _document;
@@ -154,6 +173,12 @@ final class ProjectScope extends SettingsScope {
   }
 
   @override
+  String? follows(Setting setting) {
+    if (setting.scopes.contains(SettingScope.app)) return "the app's";
+    return base == null ? null : "the default project's";
+  }
+
+  @override
   SettingScope get level => SettingScope.project;
 
   @override
@@ -190,6 +215,9 @@ final class ChatScope extends SettingsScope {
 
   @override
   ProjectScope get parent => _parent;
+
+  @override
+  String? follows(Setting setting) => "the project's";
 
   @override
   SettingsDocument get document => _document;

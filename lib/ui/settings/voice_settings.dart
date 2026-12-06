@@ -161,12 +161,14 @@ class _VoiceNameField extends ConsumerWidget {
       initial: name ?? "",
       hint: "As the provider names it",
       allowBlank: true,
-      onReset: scope.own(SettingKeys.voiceSpeechVoice) == null
-          ? null
-          : () => guarded(
-              context,
-              () => scope.write(SettingKeys.voiceSpeechVoice, null),
-            ),
+      reset: scope.resetOf(
+        SettingKeys.voiceSpeechVoice,
+        title: "Voice",
+        write: (voice) => guarded(
+          context,
+          () => scope.write(SettingKeys.voiceSpeechVoice, voice),
+        ),
+      ),
       onSaved: (text) {
         final voice = text.trim();
         return scope.write(
@@ -345,6 +347,10 @@ class _AssistantSection extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final scope = scopeOf(ref, _app);
+    void setProject(String? project) => guarded(
+      context,
+      () => scope.write(SettingKeys.assistantProject, project),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -358,15 +364,11 @@ class _AssistantSection extends ConsumerWidget {
         ),
         ProjectDropdown(
           value: scope.resolve(SettingKeys.assistantProject),
-          onReset: scope.own(SettingKeys.assistantProject) == null
-              ? null
-              : () => guarded(
-                  context,
-                  () => scope.write(SettingKeys.assistantProject, null),
-                ),
-          onChanged: (project) => guarded(
-            context,
-            () => scope.write(SettingKeys.assistantProject, project),
+          onChanged: setProject,
+          reset: scope.resetOf(
+            SettingKeys.assistantProject,
+            title: "Project",
+            write: setProject,
           ),
         ),
         ScopedChoice(

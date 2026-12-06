@@ -674,7 +674,14 @@ class _ThreadsSliderState extends ConsumerState<_ThreadsSlider> {
     return LabelledField(
       label: "CPU cores",
       child: ResettableField(
-        onReset: chosen == null ? null : () => _set(null, max),
+        reset: chosen == null
+            ? null
+            : Reset(
+                title: "CPU cores",
+                to: TheDefault("all $max"),
+                restore: () => _set(null, max),
+                undo: () => _set(chosen, max),
+              ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

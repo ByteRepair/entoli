@@ -36,15 +36,24 @@ Every settings page is a plain widget. The layers under them:
   the key has no fallback even at the app's** (`SettingsScope.offersUnset`);
   a control then shows the level's own value (`shown`) and stands where the
   level above does.
-- **A reset wherever a value is held.** Every control over a setting carries
-  a reset while its level holds a value of its own, whatever the value — one
-  equal to the default included, so a key a file carries can always be
-  cleared, and a category listed for holding it (Terminal) goes again — and
-  none while it holds nothing; the reset clears the key. One widget per shape
-  does it, in `lib/ui/widgets/resettable_field.dart`: `ResettableSwitch`,
-  `ResettableDropdown` and `ResettableSlider`, with `ResettableField` beside
-  any other control. A row over a setting is a scoped widget below rather
-  than a `SwitchListTile` of its page's, so the rule is said once.
+- **A reset wherever it would change something** (`offersReset`). Below the
+  top level for a key — a project, a chat — a held value has a reset whatever
+  it is, since holding one stops following the level above. At the top — the
+  app's level, or the default project's for a key only projects hold — only a
+  value other than the default has one: a value equal to it changes nothing
+  a reset could undo, and it neither lists Terminal nor draws an advanced row.
+  A reset is a `Reset` (`lib/ui/widgets/reset.dart`): what it puts back
+  (`TheDefault`, `TheLevelAbove`, which says whose setting is followed, or a
+  `NamedTarget`), the write, and the write that undoes it. Its tooltip names
+  the value restored, and once run a notice says what it went back to with an
+  Undo. A scoped widget gets one from its scope (`ScopedReset.resetOf`);
+  anything else builds its own. One widget per shape draws it, in
+  `lib/ui/widgets/resettable_field.dart`: `ResettableSwitch` (the reset
+  before the switch, apart from it, a tap elsewhere on the row flipping it),
+  `ResettableDropdown` (the default tagged in its menu at the top level) and
+  `ResettableSlider`, with `ResettableField` beside any other control. A row
+  over a setting is a scoped widget below rather than a `SwitchListTile` of
+  its page's, so the rule is said once.
 - **Scoped widgets** (`scoped.dart`). One setting at one level, drawn as
   the control its value wants: `ScopedSwitch`, `ScopedChoice`,
   `ScopedLevels`, `ScopedCount`, `ScopedModel` and `ScopedEnvironment`,
@@ -119,10 +128,10 @@ A changed advanced setting is drawn even while hidden, so nothing changes a
 turn out of sight; an `AdvancedRow` over a control with no reset of its own
 carries one while anything of the row's is held. A reset
 that puts it back while Advanced Settings is hidden takes the row away, with
-a notice saying where it went. A category can be advanced as a whole:
+a notice saying where it went that keeps the reset's Undo (`ResetListener`). A category can be advanced as a whole:
 Terminal, whose driver the automatic setup picks, is listed only while Show
-is on or the default project holds a sandbox key or a rule, whatever its
-value; the key's reset is how it goes again.
+is on or the default project holds a sandbox key other than its default, or
+a rule; the key's reset is how it goes again.
 
 ## Setting overrides
 

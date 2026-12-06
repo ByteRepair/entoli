@@ -48,12 +48,25 @@ class TempChatTtlField extends ConsumerWidget {
               at,
             ).inherited(SettingKeys.tempChatTtl)!,
           );
+    final held = value;
     return ResettableDropdown<TempChatTtl>(
       label: label,
-      value: value,
+      value: held,
       inherited: inherited.label,
       options: tempChatTtlLabels,
       onChanged: onChanged,
+      reset: held == null
+          ? null
+          : Reset(
+              title: label,
+              // A project's page follows the app; a chat follows its project.
+              to: TheLevelAbove(
+                projectAt == null ? "the project's" : "the app's",
+                inherited.label,
+              ),
+              restore: () => onChanged(null),
+              undo: () => onChanged(held),
+            ),
     );
   }
 }

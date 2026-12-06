@@ -416,10 +416,12 @@ class _TokenCountTile extends ConsumerWidget {
       subtitle: "Tap to change",
       initial: "$value",
       hint: hint,
-      onReset: scope.own(setting) == null
-          ? null
-          : () => guarded(context, () => scope.write(setting, null)),
-      resetLabel: "${inK(setting.fallback)} (default)",
+      reset: scope.resetOf(
+        setting,
+        title: title,
+        write: (tokens) => guarded(context, () => scope.write(setting, tokens)),
+        describe: inK,
+      ),
       onSaved: (text) async {
         final parsed = int.tryParse(text.replaceAll(",", "").trim());
         if (parsed == null) return say(context, "\"$text\" is not a number.");

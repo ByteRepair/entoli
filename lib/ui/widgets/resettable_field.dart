@@ -1,5 +1,9 @@
 import "package:flutter/material.dart";
 
+import "reset.dart";
+
+export "reset.dart";
+
 /// Label of the option that stores `null`, meaning "inherit whatever the next
 /// level up decides" — the app default for a chat, the backend default for the
 /// app. Always the first entry in a list of options.
@@ -9,53 +13,12 @@ const defaultOptionLabel = "Default";
 /// Distinct from [defaultOptionLabel], which resolves to something.
 const noneOptionLabel = "None";
 
-/// The reset affordance itself, shared by [ResettableField]'s layout and by
-/// rows that carry a reset beside what they already trail.
-class ResetButton extends StatelessWidget {
-  const ResetButton({super.key, required this.onReset, this.resetLabel});
-
-  /// Null where nothing is held to reset: the button's slot stays, empty, so
-  /// the row does not shift as a value comes and goes.
-  final VoidCallback? onReset;
-
-  /// What the reset puts the field back on, named in the tooltip. Null is
-  /// [defaultOptionLabel], the pairing's own name for what it restores.
-  final String? resetLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final onReset = this.onReset;
-    final button = IconButton(
-      icon: const Icon(Icons.settings_backup_restore),
-      tooltip: onReset == null
-          ? null
-          : "Reset to ${resetLabel ?? defaultOptionLabel}",
-      onPressed: onReset,
-    );
-    return onReset == null
-        ? Visibility.maintain(visible: false, child: button)
-        : button;
-  }
-}
-
-/// A field paired with a button that puts it back on [resetLabel], drawn
-/// where the level holds a value of its own — whatever that value is, one
-/// equal to the default included, so a key a file carries can always be
-/// cleared — and absent, its slot kept, where [onReset] is null.
+/// A field with its reset beside it, the slot kept while there is none.
 class ResettableField extends StatelessWidget {
-  const ResettableField({
-    super.key,
-    required this.child,
-    required this.onReset,
-    this.resetLabel = defaultOptionLabel,
-  });
+  const ResettableField({super.key, required this.child, required this.reset});
 
   final Widget child;
-  final VoidCallback? onReset;
-
-  /// What the reset puts the field back on, named in the tooltip. The
-  /// provider-default pickers reset to that rather than to [defaultOptionLabel].
-  final String resetLabel;
+  final Reset? reset;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +29,7 @@ class ResettableField extends StatelessWidget {
         const SizedBox(width: 4),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: ResetButton(onReset: onReset, resetLabel: resetLabel),
+          child: ResetButton(reset),
         ),
       ],
     );
@@ -103,16 +66,16 @@ class LabelledField extends StatelessWidget {
   );
 }
 
-/// The one switch over a setting at one level. [value] is what the level
-/// holds and [unset] what it answers holding nothing; the reset beside it,
-/// there while the level holds a value, clears it.
+/// The one switch over a setting: [value] is what it answers, and the
+/// reset sits before the switch, apart from it, so a tap meant for one does
+/// not land on the other. A tap anywhere else on the row flips it.
 class ResettableSwitch extends StatelessWidget {
   const ResettableSwitch({
     super.key,
     required this.title,
     required this.value,
-    required this.unset,
     required this.onChanged,
+    required this.reset,
     this.subtitle,
     this.enabled = true,
     this.shownOff = false,
@@ -120,13 +83,9 @@ class ResettableSwitch extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-
-  /// What the level holds, null where it holds nothing.
-  final bool? value;
-  final bool unset;
-
-  /// Called with null by the reset.
-  final ValueChanged<bool?> onChanged;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Reset? reset;
 
   /// Whether the switch can be flipped; the reset stays live.
   final bool enabled;
@@ -137,22 +96,28 @@ class ResettableSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ResettableField(
-      onReset: value == null ? null : () => onChanged(null),
-      child: SwitchListTile(
-        title: Text(title),
-        subtitle: subtitle == null ? null : Text(subtitle!),
-        value: !shownOff && (value ?? unset),
-        onChanged: enabled && !shownOff ? onChanged : null,
+    final on = !shownOff && value;
+    final flippable = enabled && !shownOff;
+    return ListTile(
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      enabled: flippable,
+      onTap: () => onChanged(!on),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ResetButton(reset),
+          const SizedBox(width: 8),
+          Switch(value: on, onChanged: flippable ? onChanged : null),
+        ],
       ),
     );
   }
 }
 
-/// The one dropdown over a setting at one level. Where [offersUnset], its
-/// first entry stores null and names what null resolves to ([inherited]);
-/// where not, [value] is what the level answers and [held] says whether it
-/// holds it. The reset, there while the level holds a value, clears it.
+/// The one dropdown over a setting. Where [offersUnset], its first entry
+/// stores null and names what null resolves to ([inherited]); where not,
+/// [standard] is the option that is the default, tagged so in the menu.
 class ResettableDropdown<T> extends StatelessWidget {
   const ResettableDropdown({
     super.key,
@@ -160,9 +125,10 @@ class ResettableDropdown<T> extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onChanged,
+    required this.reset,
     this.inherited,
     this.offersUnset = true,
-    this.held,
+    this.standard,
     this.description,
     this.disabled = const {},
   });
@@ -171,27 +137,32 @@ class ResettableDropdown<T> extends StatelessWidget {
   final T? value;
   final String? inherited;
   final bool offersUnset;
-
-  /// Whether the level holds a value; null reads it off [value].
-  final bool? held;
+  final T? standard;
   final String? description;
+  final Reset? reset;
 
   /// In the order they should be offered; the `Default` entry leads them.
   final Map<T, String> options;
 
-  /// Called with null by the reset and the `Default` entry.
+  /// Called with null by the `Default` entry.
   final ValueChanged<T?> onChanged;
 
   /// Options that cannot be selected. The entry is still shown, but greyed
   /// out, so the user knows it exists and what they need to enable it.
   final Set<T> disabled;
 
+  String get _unsetLabel => inherited == null
+      ? defaultOptionLabel
+      : "$defaultOptionLabel ($inherited)";
+
   @override
   Widget build(BuildContext context) {
+    // The field shows the plain label; only the open menu tags the default.
+    final shown = [if (offersUnset) _unsetLabel, ...options.values];
     return LabelledField(
       label: label,
       child: ResettableField(
-        onReset: (held ?? value != null) ? () => onChanged(null) : null,
+        reset: reset,
         child: DropdownButtonFormField<T?>(
           key: ValueKey(value),
           initialValue: value,
@@ -200,21 +171,20 @@ class ResettableDropdown<T> extends StatelessWidget {
             helperText: description,
             helperMaxLines: 3,
           ),
+          selectedItemBuilder: (_) => [
+            for (final text in shown)
+              Text(text, overflow: TextOverflow.ellipsis),
+          ],
           items: [
             if (offersUnset)
+              DropdownMenuItem<T?>(value: null, child: Text(_unsetLabel)),
+            for (final MapEntry(key: option, value: text) in options.entries)
               DropdownMenuItem<T?>(
-                value: null,
+                value: option,
+                enabled: !disabled.contains(option),
                 child: Text(
-                  inherited == null
-                      ? defaultOptionLabel
-                      : "$defaultOptionLabel ($inherited)",
+                  !offersUnset && option == standard ? "$text · default" : text,
                 ),
-              ),
-            for (final entry in options.entries)
-              DropdownMenuItem<T?>(
-                value: entry.key,
-                enabled: !disabled.contains(entry.key),
-                child: Text(entry.value),
               ),
           ],
           onChanged: (picked) {
@@ -226,14 +196,10 @@ class ResettableDropdown<T> extends StatelessWidget {
   }
 }
 
-/// A slider over sparse stops, paired with the reset button that puts it
-/// back on [inherited]. The sibling of [ResettableDropdown]:
-/// a count whose steps are not every number (five waves, ten, twenty) reads
-/// better as a slider whose snaps the value to, and null means "inherit what
-/// the next level up decides", named in the tooltip the same way.
-///
-/// The stops are the slider's own: a value no stop carries — whatever a file
-/// left there — reads as the stop nearest it, so the slider never asserts.
+/// A slider over sparse stops with its reset: a count whose steps are not
+/// every number (five waves, ten, twenty) reads better as a slider whose
+/// thumb snaps to them. A [value] no stop carries — whatever a file left
+/// there — reads as the stop nearest it, so the slider never asserts.
 class ResettableSlider extends StatelessWidget {
   const ResettableSlider({
     super.key,
@@ -241,19 +207,16 @@ class ResettableSlider extends StatelessWidget {
     required this.value,
     required this.stops,
     required this.onChanged,
-    required this.inherited,
+    required this.reset,
   });
 
   final String label;
-
-  /// What the setting currently holds; null names [inherited], which the
-  /// slider then shows and the reset restores.
-  final int? value;
+  final int value;
 
   /// The slider's stops, in the order they sit on the track.
   final List<int> stops;
-  final int inherited;
-  final ValueChanged<int?> onChanged;
+  final ValueChanged<int> onChanged;
+  final Reset? reset;
 
   /// The stop nearest [value], where a stored value reads as.
   static int _index(List<int> stops, int value) {
@@ -266,22 +229,21 @@ class ResettableSlider extends StatelessWidget {
     return best;
   }
 
-  static int _snap(List<int> stops, int value) => stops[_index(stops, value)];
+  /// The stop [value] reads as.
+  static int snap(List<int> stops, int value) => stops[_index(stops, value)];
 
   @override
   Widget build(BuildContext context) {
-    final shown = value ?? inherited;
     return LabelledField(
       label: label,
       child: ResettableField(
-        onReset: value == null ? null : () => onChanged(null),
-        resetLabel: "the default (${_snap(stops, inherited)})",
+        reset: reset,
         child: Slider(
-          value: _index(stops, shown).toDouble(),
+          value: _index(stops, value).toDouble(),
           min: 0,
           max: (stops.length - 1).toDouble(),
           divisions: stops.length - 1,
-          label: "${_snap(stops, shown)}",
+          label: "${snap(stops, value)}",
           onChanged: (position) => onChanged(stops[position.round()]),
         ),
       ),
