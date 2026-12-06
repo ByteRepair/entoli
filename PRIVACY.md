@@ -117,6 +117,18 @@ the system's keyring where the device has one, and neither it nor the server's
 address is in a backup. The server's operator handles your mail and calendar
 under their own privacy policy.
 
+### External Files (iOS, Android)
+
+When you switch on Settings > Integrations > External Files, an agent reaches
+only the folders you pick from the system's file picker, and what is in them:
+it lists, searches and reads them when it asks, and writes to them or copies a
+file into them only with your approval. Where a folder is in a cloud
+provider's storage, such as iCloud Drive, Google Drive or Dropbox, reading it
+goes through that provider's app, under the provider's own privacy policy.
+What an agent reads is sent to your chosen model provider, and is processed
+according to their privacy policy. The folders you picked are kept on the
+device only, out of backups and sync.
+
 ### Android speech recognition and text-to-speech
 
 Voice mode on Android uses the operating system's speech recognition and

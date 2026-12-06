@@ -1,0 +1,589 @@
+import "dart:convert";
+
+import "package:path/path.dart" as p;
+
+import "../../../model/shell.dart" show pathInside, realPath;
+import "../../tools/agent_tool.dart";
+import "../../tools/turn.dart";
+import "../integration.dart";
+
+const externalFilesKind = IntegrationKind(
+  id: "external_files",
+  label: "External Files",
+  description:
+      "Lets the agent read the folders you pick from your files, iCloud "
+      "Drive, Google Drive or Dropbox among them, and change them once you "
+      "approve.",
+);
+
+/// A path the agent names: a picked folder's name, then the path inside it.
+class ExternalPath {
+  const ExternalPath(this.folder, [this.inside = const []]);
+
+  final PickedFolder folder;
+
+  /// The names below [folder], outermost first; none for the folder itself.
+  final List<String> inside;
+
+  String get name => inside.isEmpty ? folder.name : inside.last;
+
+  ExternalPath child(String name) => ExternalPath(folder, [...inside, name]);
+
+  /// The folder holding this; only asked of a path inside a folder.
+  ExternalPath get parent =>
+      ExternalPath(folder, inside.sublist(0, inside.length - 1));
+
+  /// How the agent writes it: `iCloud Drive/Notes/todo.md`.
+  @override
+  String toString() => [folder.name, ...inside].join("/");
+}
+
+/// What a platform throws where a path names nothing. A tool says it as
+/// the reason a call failed; [ExternalFilesIntegration.entryAt] and the
+/// search take it as the answer.
+class NothingAt implements Exception {
+  const NothingAt(this.path);
+
+  final ExternalPath path;
+
+  @override
+  String toString() => "There is nothing at $path.";
+}
+
+/// One thing in a folder.
+class ExternalEntry {
+  const ExternalEntry({
+    required this.name,
+    required this.directory,
+    this.size,
+    this.modified,
+  });
+
+  final String name;
+  final bool directory;
+
+  /// In bytes; null for a folder, and where the provider does not say.
+  final int? size;
+  final DateTime? modified;
+
+  /// Folders first, then by name, ignoring case.
+  static int byKindThenName(ExternalEntry a, ExternalEntry b) =>
+      a.directory == b.directory
+      ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+      : (a.directory ? -1 : 1);
+
+  Map<String, Object> toJson() => {
+    "name": name,
+    "kind": directory ? "folder" : "file",
+    "size": ?size,
+    if (modified case final modified?) "modified": wireTime(modified),
+  };
+}
+
+/// Files outside the app: folders the user picked from the system's file
+/// picker, which is where every cloud provider on a phone hands its files
+/// over, so one picker reaches them all. A phone's alone: a desktop's
+/// providers sync to ordinary folders, which a work folder already grants.
+///
+/// The agent names a file by the picked folder's name and the path inside
+/// it, and sees only folders that still open. A platform's class implements
+/// the picker and four calls on a path; reading, searching and writing text
+/// are built here over those, so both phones mean the same by each tool.
+abstract class ExternalFilesIntegration extends Integration
+    with NeedsSettings
+    implements PicksFolders {
+  static const folders = Setting("folders", FolderListField.codec);
+
+  @override
+  IntegrationKind get kind => externalFilesKind;
+
+  @override
+  List<IntegrationField> get fields => [
+    FolderListField(
+      folders,
+      picker: this,
+      label: "Folders",
+      hint:
+          "The agent sees these folders and what is in them, and nothing else.",
+    ),
+  ];
+
+  /// What is in [folder]; throws [NothingAt] where it is not there.
+  Future<List<ExternalEntry>> list(ExternalPath folder);
+
+  /// Copies the file at [from] to [localPath] on this device, replacing
+  /// what is there.
+  Future<void> copyOut(ExternalPath from, String localPath);
+
+  /// Copies the file at [localPath] to [to], replacing what is there and
+  /// making the folders above it that are missing.
+  Future<void> copyIn(String localPath, ExternalPath to);
+
+  List<PickedFolder> get _picked => settings.read(folders) ?? const [];
+
+  /// The picked folders that open, as the agent sees them.
+  Future<List<PickedFolder>> openFolders() async {
+    final opening = await Future.wait(_picked.map(opens));
+    return [
+      for (final (i, folder) in _picked.indexed)
+        if (opening[i]) folder,
+    ];
+  }
+
+  /// The path [text] names, its first name a picked folder that opens.
+  Future<ExternalPath> resolve(String text) async {
+    final names = text.split("/").where((name) => name.isNotEmpty).toList();
+    if (names.isEmpty) {
+      throw const ToolArgError("Name a path, starting with a folder's name.");
+    }
+    if (names.any((name) => name == "." || name == "..")) {
+      throw const ToolArgError("A path has no `.` or `..` in it.");
+    }
+    for (final folder in _picked) {
+      if (folder.name == names.first && await opens(folder)) {
+        return ExternalPath(folder, names.sublist(1));
+      }
+    }
+    final open = await openFolders();
+    throw ToolArgError(
+      "No folder is named ${names.first}. The folders are: "
+      "${open.map((f) => f.name).join(", ")}.",
+    );
+  }
+
+  /// What [path] names, or null where there is nothing there.
+  Future<ExternalEntry?> entryAt(ExternalPath path) async {
+    if (path.inside.isEmpty) {
+      return ExternalEntry(name: path.name, directory: true);
+    }
+    try {
+      for (final entry in await list(path.parent)) {
+        if (entry.name == path.name) return entry;
+      }
+    } on NothingAt {
+      // The folder above is missing too.
+    }
+    return null;
+  }
+
+  /// The file [text] names, with what its folder's listing says of it.
+  Future<({ExternalPath at, ExternalEntry entry})> fileAt(String text) async {
+    final path = await resolve(text);
+    final entry = await entryAt(path) ?? (throw NothingAt(path));
+    if (entry.directory) {
+      throw ToolArgError(
+        "$text is a folder: `external_files_list` lists what is in it.",
+      );
+    }
+    return (at: path, entry: entry);
+  }
+
+  /// Where [text] names a file to write: a path inside a folder. One that
+  /// is a folder is refused by the platform as it writes.
+  Future<ExternalPath> writableAt(String text) async {
+    final path = await resolve(text);
+    if (path.inside.isEmpty) {
+      throw ToolArgError("$text is a folder; name a file inside it.");
+    }
+    return path;
+  }
+
+  /// The paths under [from] whose names hold [query], ignoring case,
+  /// folders before what is in them. A provider lists one folder per call,
+  /// and may be slow, so the walk stops after [budget] folders.
+  Future<List<String>> search(
+    String query,
+    List<ExternalPath> from, {
+    required int limit,
+    int budget = 500,
+  }) async {
+    final needle = query.toLowerCase();
+    final found = <String>[];
+    final queue = [...from];
+    var walked = 0;
+    while (queue.isNotEmpty && found.length < limit && walked < budget) {
+      final folder = queue.removeAt(0);
+      walked++;
+      final List<ExternalEntry> entries;
+      try {
+        entries = await list(folder);
+      } on NothingAt {
+        continue; // Gone since its folder was listed.
+      }
+      for (final entry in entries) {
+        final path = folder.child(entry.name);
+        if (entry.name.toLowerCase().contains(needle)) {
+          found.add(entry.directory ? "$path/" : "$path");
+          if (found.length == limit) break;
+        }
+        if (entry.directory) queue.add(path);
+      }
+    }
+    return found;
+  }
+
+  @override
+  List<AgentTool> tools(ToolOffer offer) => [
+    _ListTool(offer, this),
+    _SearchTool(offer, this),
+    _ReadTool(offer, this),
+    _WriteTool(offer, this),
+    _FetchTool(offer, this),
+    _PutTool(offer, this),
+  ];
+}
+
+/// The most of a file `external_files_read` reads; past it, the agent
+/// fetches the file into its workspace and works on it there.
+const _readLimit = 256 * 1024;
+
+/// A tool of [ExternalFilesIntegration].
+abstract class _ExternalTool<R> extends IntegrationTurnTool<R> {
+  _ExternalTool(super.offer, this.integration);
+
+  @override
+  final ExternalFilesIntegration integration;
+}
+
+class _ListTool extends _ExternalTool<String?> {
+  _ListTool(super.offer, super.integration);
+
+  @override
+  String get name => "external_files_list";
+
+  @override
+  String get failure => "The folder could not be listed";
+
+  @override
+  String get fragment =>
+      "`external_files_list` and the external files tools for the folders "
+      "the user shared from their files and cloud storage";
+
+  @override
+  String get description =>
+      "List a folder the user shared from their files, iCloud Drive, Google "
+      "Drive and the like: with no `path`, the shared folders themselves. A "
+      "path starts with a shared folder's name, like `iCloud Drive/Notes`. "
+      "These folders are not in your workspace: `external_files_fetch` "
+      "copies a file in for the shell.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "path": {"type": "string"},
+    },
+  };
+
+  @override
+  String? parse(ToolArgs args) => args.string("path");
+
+  @override
+  Future<String?> describe(String? request) async => request;
+
+  @override
+  Future<Object?> performIn(Turn turn, String? request) async {
+    final entries = request == null
+        ? [
+            for (final folder in await integration.openFolders())
+              ExternalEntry(name: folder.name, directory: true),
+          ]
+        : await integration.list(await integration.resolve(request));
+    entries.sort(ExternalEntry.byKindThenName);
+    return [for (final entry in entries) entry.toJson()];
+  }
+}
+
+typedef _Search = ({String query, String? path, int limit});
+
+class _SearchTool extends _ExternalTool<_Search> {
+  _SearchTool(super.offer, super.integration);
+
+  @override
+  String get name => "external_files_search";
+
+  @override
+  String get failure => "The search did not finish";
+
+  @override
+  String get description =>
+      "Find files and folders by name in the folders the user shared, or "
+      "under `path`: every name holding `query`, ignoring case. It matches "
+      "names, not what is in the files.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "query": {"type": "string"},
+      "path": {"type": "string"},
+      "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+    },
+    "required": ["query"],
+  };
+
+  @override
+  _Search parse(ToolArgs args) => (
+    query: args.requireString("query"),
+    path: args.string("path"),
+    limit: args.integer("limit", min: 1, max: 200) ?? 50,
+  );
+
+  @override
+  Future<String?> describe(_Search request) async => request.query;
+
+  @override
+  Future<Object?> performIn(Turn turn, _Search request) async {
+    final from = switch (request.path) {
+      final path? => [await integration.resolve(path)],
+      null => [
+        for (final folder in await integration.openFolders())
+          ExternalPath(folder),
+      ],
+    };
+    final found = await integration.search(
+      request.query,
+      from,
+      limit: request.limit,
+    );
+    return found.isEmpty
+        ? "No name holds \"${request.query}\"."
+        : found.join("\n");
+  }
+}
+
+class _ReadTool extends _ExternalTool<String> {
+  _ReadTool(super.offer, super.integration);
+
+  @override
+  String get name => "external_files_read";
+
+  @override
+  String get failure => "The file could not be read";
+
+  @override
+  String get description =>
+      "Read a text file in a folder the user shared, up to 256 KB. A larger "
+      "file, or one that is not text, is copied into your workspace with "
+      "`external_files_fetch` instead.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "path": {"type": "string"},
+    },
+    "required": ["path"],
+  };
+
+  @override
+  String parse(ToolArgs args) => args.requireString("path");
+
+  @override
+  Future<String?> describe(String request) async => request;
+
+  @override
+  Future<Object?> performIn(Turn turn, String request) async {
+    final file = await integration.fileAt(request);
+    final tooLarge = ToolArgError(
+      "$request is larger than 256 KB: `external_files_fetch` copies it "
+      "into your workspace.",
+    );
+    if ((file.entry.size ?? 0) > _readLimit) throw tooLarge;
+    final bytes = await _throughTemp(turn, (local) async {
+      await integration.copyOut(file.at, local);
+      // A provider may not say a file's size until it is downloaded.
+      final copy = turn.fs.file(local);
+      if (await copy.length() > _readLimit) throw tooLarge;
+      return copy.readAsBytes();
+    });
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      throw ToolArgError(
+        "$request is not text: `external_files_fetch` copies it into your "
+        "workspace.",
+      );
+    }
+  }
+}
+
+typedef _Write = ({String path, String content});
+
+class _WriteTool extends _ExternalTool<_Write> {
+  _WriteTool(super.offer, super.integration);
+
+  @override
+  String get name => "external_files_write";
+
+  @override
+  bool get changes => true;
+
+  @override
+  String get failure => "The file was not written";
+
+  @override
+  String get description =>
+      "Write `content` as the whole of a text file in a folder the user "
+      "shared, replacing what is there and making missing folders.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "path": {"type": "string"},
+      "content": {"type": "string"},
+    },
+    "required": ["path", "content"],
+  };
+
+  @override
+  _Write parse(ToolArgs args) => (
+    path: args.requireString("path"),
+    content:
+        args.string("content", trim: false) ??
+        (throw const ToolArgError("Say `content`.")),
+  );
+
+  @override
+  Future<String?> describe(_Write request) async => "Write ${request.path}";
+
+  @override
+  Future<Object?> performIn(Turn turn, _Write request) async {
+    final to = await integration.writableAt(request.path);
+    await _throughTemp(turn, (local) async {
+      await turn.fs.file(local).writeAsString(request.content);
+      await integration.copyIn(local, to);
+    });
+    return "Wrote $to.";
+  }
+}
+
+typedef _Fetch = ({String path, String? to});
+
+class _FetchTool extends _ExternalTool<_Fetch> {
+  _FetchTool(super.offer, super.integration);
+
+  @override
+  String get name => "external_files_fetch";
+
+  @override
+  String get failure => "The file was not copied";
+
+  @override
+  String get description =>
+      "Copy a file from a folder the user shared into your workspace, at "
+      "`to` (its own name in the chat's folder where you leave it out, and "
+      "inside `to` where that is a folder), so the shell and the file tools "
+      "can work on it. `external_files_put` copies it back.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "path": {"type": "string"},
+      "to": {"type": "string"},
+    },
+    "required": ["path"],
+  };
+
+  @override
+  _Fetch parse(ToolArgs args) =>
+      (path: args.requireString("path"), to: args.string("to"));
+
+  @override
+  Future<String?> describe(_Fetch request) async => request.path;
+
+  @override
+  Future<Object?> performIn(Turn turn, _Fetch request) async {
+    final from = await integration.fileAt(request.path);
+    var local = _inWorkspace(turn, request.to ?? from.at.name);
+    if (turn.fs.isDirectorySync(local)) local = p.join(local, from.at.name);
+    if (turn.fs.isDirectorySync(local)) {
+      throw ToolArgError("$local is a folder.");
+    }
+    await turn.fs.file(local).parent.create(recursive: true);
+    await integration.copyOut(from.at, local);
+    return "Copied ${from.at} to $local.";
+  }
+}
+
+typedef _Put = ({String from, String path});
+
+class _PutTool extends _ExternalTool<_Put> {
+  _PutTool(super.offer, super.integration);
+
+  @override
+  String get name => "external_files_put";
+
+  @override
+  bool get changes => true;
+
+  @override
+  String get failure => "The file was not copied";
+
+  @override
+  String get description =>
+      "Copy a file from your workspace (`from`) to a folder the user shared "
+      "(`path`), replacing what is there and making missing folders.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "from": {"type": "string"},
+      "path": {"type": "string"},
+    },
+    "required": ["from", "path"],
+  };
+
+  @override
+  _Put parse(ToolArgs args) =>
+      (from: args.requireString("from"), path: args.requireString("path"));
+
+  @override
+  Future<String?> describe(_Put request) async =>
+      "Copy ${p.basename(request.from)} to ${request.path}";
+
+  @override
+  Future<Object?> performIn(Turn turn, _Put request) async {
+    final local = _inWorkspace(turn, request.from);
+    if (!turn.fs.isFileSync(local)) {
+      throw ToolArgError("There is no file at ${request.from}.");
+    }
+    final to = await integration.writableAt(request.path);
+    await integration.copyIn(local, to);
+    return "Copied ${request.from} to $to.";
+  }
+}
+
+/// [text] as a path in the turn's workspaces, which is where files are
+/// copied to and from: the shared folders are reached from nowhere else.
+/// Links are followed first, so one the agent made in its workspace cannot
+/// point a copy somewhere else.
+String _inWorkspace(Turn turn, String text) {
+  final path = realPath(turn.fs, turn.resolvePath(text));
+  final inside = [
+    turn.workspace,
+    turn.projectWorkspace,
+  ].any((workspace) => pathInside(path, realPath(turn.fs, workspace)));
+  if (!inside) {
+    throw ToolArgError(
+      "$text is outside the workspace, where files are copied.",
+    );
+  }
+  return path;
+}
+
+/// Runs [work] over a path in a temporary folder of its own, deleted after.
+Future<T> _throughTemp<T>(
+  Turn turn,
+  Future<T> Function(String local) work,
+) async {
+  final temp = await turn.fs.systemTempDirectory.createTemp("entoli-files-");
+  try {
+    return await work(p.join(temp.path, "file"));
+  } finally {
+    await temp.delete(recursive: true);
+  }
+}

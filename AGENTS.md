@@ -38,7 +38,7 @@ named in a cross-reference is findable from this list.
   room's roster, Compaction, The plan, The task list, Memory
 - `packages/entoli_core/lib/agent/integrations/AGENTS.md` — Integrations:
   the classes, sub-integrations, one source per device, switched on and
-  granted, per agent
+  granted, settings, External Files, per agent
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, How
   long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits

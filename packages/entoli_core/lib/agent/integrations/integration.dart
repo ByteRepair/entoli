@@ -14,6 +14,7 @@ import "tool_args.dart";
 
 export "integration_kind.dart";
 export "integration_settings.dart";
+export "picked_folders.dart";
 export "tool_args.dart";
 
 /// What the operating system lets the app reach of an integration.
@@ -131,12 +132,15 @@ abstract class IntegrationTool extends AgentTool {
 }
 
 /// An integration's tool whose work is one call: the arguments read into an
-/// [R], the work done, and its answer handed back as JSON. One that
-/// [changes] something goes through the turn's approval gate first, the
-/// banner showing [describe]'s words; reading is not gated, switching the
-/// integration on having been the consent.
-abstract class IntegrationCallTool<R> extends IntegrationTool {
-  IntegrationCallTool(super.offer);
+/// [R], the work done in the turn it runs in, and its answer handed back as
+/// JSON. One that [changes] something goes through the turn's approval gate
+/// first, the banner showing [describe]'s words; reading is not gated,
+/// switching the integration on having been the consent.
+///
+/// Most tools need nothing of the turn and are an [IntegrationCallTool];
+/// one that copies a file into the workspace needs its paths.
+abstract class IntegrationTurnTool<R> extends IntegrationTool {
+  IntegrationTurnTool(super.offer);
 
   /// Whether a call changes something on the device, and so is gated.
   bool get changes => false;
@@ -152,8 +156,8 @@ abstract class IntegrationCallTool<R> extends IntegrationTool {
   /// by id can say what it is: the user approves a title, not an id.
   Future<String?> describe(R request) async => null;
 
-  /// The work. Its answer is sent as JSON, a string as it is.
-  Future<Object?> perform(R request);
+  /// The work, in [turn]. Its answer is sent as JSON, a string as it is.
+  Future<Object?> performIn(Turn turn, R request);
 
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
@@ -172,7 +176,7 @@ abstract class IntegrationCallTool<R> extends IntegrationTool {
     yield toolCalled(call, described);
     Future<ShellResult> act() async {
       try {
-        final answer = await perform(request);
+        final answer = await performIn(turn, request);
         return ShellResult(
           returnCode: 0,
           output: answer is String ? answer : jsonEncode(answer),
@@ -192,6 +196,17 @@ abstract class IntegrationCallTool<R> extends IntegrationTool {
     yield* turn.gate.decide(call, name, act, outcome, argumentsText: described);
     yield ToolResultEvent(outcome.resultOf(call));
   }
+}
+
+/// An integration's tool whose work needs nothing of the turn it runs in.
+abstract class IntegrationCallTool<R> extends IntegrationTurnTool<R> {
+  IntegrationCallTool(super.offer);
+
+  /// The work. Its answer is sent as JSON, a string as it is.
+  Future<Object?> perform(R request);
+
+  @override
+  Future<Object?> performIn(Turn turn, R request) => perform(request);
 }
 
 /// An integration's tool that reads, and takes no arguments.

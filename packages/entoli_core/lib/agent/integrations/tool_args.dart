@@ -23,11 +23,13 @@ class ToolArgs {
   /// cleared rather than left alone.
   bool named(String key) => _json.containsKey(key);
 
-  String? string(String key) {
+  /// Trimmed, and null where blank; [trim] false keeps it as written, for
+  /// content whose whitespace is part of it.
+  String? string(String key, {bool trim = true}) {
     final value = _json[key];
     if (value == null) return null;
     if (value is! String) throw ToolArgError("`$key` is a string.");
-    return nonBlank(value);
+    return trim ? nonBlank(value) : value;
   }
 
   String requireString(String key) =>
