@@ -1,4 +1,8 @@
 import "package:enough_mail/enough_mail.dart" as mail;
+import "package:entoli_core/model/date_words.dart" show shortMonths;
+import "package:entoli_core/model/html_text.dart";
+import "package:entoli_core/model/log.dart" show logFailure;
+import "package:meta/meta.dart";
 import "package:entoli_core/agent/integrations/compose.dart";
 import "package:entoli_core/agent/integrations/email/email_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
@@ -10,7 +14,7 @@ import "package:entoli_core/model/settings/setting.dart"
 /// send. A connection is opened per call and closed after it.
 class AccountMail extends EmailIntegration
     with NeedsSettings
-    implements ReadsEmail, SendsEmail {
+    implements ReadsEmail, SendsEmail, FilesDrafts {
   static const address = Setting("address", StringCodec());
   static const user = Setting("user", StringCodec());
   static const password = Setting("password", StringCodec());
@@ -66,8 +70,10 @@ class AccountMail extends EmailIntegration
   @override
   Future<void> checkSettings(SettingsDocument values) async {
     final account = _Account(values);
-    await account.imap((client) async {});
-    await account.smtp((client) async {});
+    await Future.wait([
+      account.imap((client) async {}),
+      account.smtp((client) async {}),
+    ]);
   }
 
   _Account get _account => _Account(settings);
@@ -77,16 +83,26 @@ class AccountMail extends EmailIntegration
     final boxes = await client.listMailboxes(recursive: true);
     return [
       for (final box in boxes)
-        if (!box.isNotSelectable)
+        if (!box.isNotSelectable && !box.hasFlag(mail.MailboxFlag.nonExistent))
           Mailbox(
             account: _account.address,
             name: box.path,
-            unread: (await client.statusMailbox(box, [
-              mail.StatusFlags.unseen,
-            ])).messagesUnseen,
+            unread: await _unread(client, box),
           ),
     ];
   });
+
+  /// [box]'s unread count, or null where the server will not say.
+  static Future<int?> _unread(mail.ImapClient client, mail.Mailbox box) async {
+    try {
+      return (await client.statusMailbox(box, [
+        mail.StatusFlags.unseen,
+      ])).messagesUnseen;
+    } on mail.ImapException catch (e) {
+      logFailure("email", "no unread count for a mailbox", e);
+      return null;
+    }
+  }
 
   @override
   Future<List<EmailSummary>> search(EmailQuery query) =>
@@ -94,7 +110,7 @@ class AccountMail extends EmailIntegration
         final path = query.mailbox ?? "INBOX";
         await client.selectMailboxByPath(path);
         final found = await client.uidSearchMessages(
-          searchCriteria: _criteria(query),
+          searchCriteria: criteria(query),
         );
         final uids = found.matchingSequence?.toList() ?? const <int>[];
         if (uids.isEmpty) return const [];
@@ -109,8 +125,9 @@ class AccountMail extends EmailIntegration
       });
 
   /// IMAP's search words for [query], every one of which a message must
-  /// match.
-  static String _criteria(EmailQuery query) {
+  /// match. Text past ASCII needs the charset named first.
+  @visibleForTesting
+  static String criteria(EmailQuery query) {
     String quoted(String text) =>
         '"${text.replaceAll(r"\", r"\\").replaceAll('"', r'\"')}"';
     final since = query.since;
@@ -119,19 +136,16 @@ class AccountMail extends EmailIntegration
       if (query.from case final from?) "FROM ${quoted(from)}",
       if (query.subject case final subject?) "SUBJECT ${quoted(subject)}",
       if (since != null)
-        "SINCE ${since.day}-${_months[since.month - 1]}-${since.year}",
+        "SINCE ${since.day}-${shortMonths[since.month - 1]}-${since.year}",
     ];
-    return words.isEmpty ? "ALL" : words.join(" ");
+    if (words.isEmpty) return "ALL";
+    final text = words.join(" ");
+    return text.codeUnits.any((c) => c > 0x7f) ? "CHARSET UTF-8 $text" : text;
   }
-
-  static const _months = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", //
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-  ];
 
   @override
   Future<EmailMessage> message(String id) => _account.imap((client) async {
-    final (path, uid) = _parseId(id);
+    final (path, uid) = parseId(id);
     await client.selectMailboxByPath(path);
     final fetched = await client.uidFetchMessage(
       uid,
@@ -147,7 +161,7 @@ class AccountMail extends EmailIntegration
       cc: [for (final a in message.cc ?? const []) a.email],
       body:
           message.decodeTextPlainPart() ??
-          _plainOf(message.decodeTextHtmlPart() ?? ""),
+          htmlToText(message.decodeTextHtmlPart() ?? ""),
     );
   });
 
@@ -166,18 +180,24 @@ class AccountMail extends EmailIntegration
   Future<void> send(EmailDraft draft) async {
     final message = _message(draft);
     await _account.smtp((client) => client.sendMessage(message));
-    await _account.imap((client) async {
-      // Gmail files what its SMTP sent by itself; every other server is
-      // told to, where it has a Sent folder.
-      if (client.serverInfo.supports("X-GM-EXT-1")) return;
-      final sent = await _mailboxWhere(client, (box) => box.isSent);
-      if (sent == null) return;
-      await client.appendMessage(
-        message,
-        targetMailbox: sent,
-        flags: const [mail.MessageFlags.seen],
-      );
-    });
+    // Sent is sent: a copy that does not reach the Sent folder is said in
+    // the log, not as a failure the agent would answer by sending again.
+    try {
+      await _account.imap((client) async {
+        // Gmail files what its SMTP sent by itself; every other server is
+        // told to, where it has a Sent folder.
+        if (client.serverInfo.supports("X-GM-EXT-1")) return;
+        final sent = await _mailboxWhere(client, (box) => box.isSent);
+        if (sent == null) return;
+        await client.appendMessage(
+          message,
+          targetMailbox: sent,
+          flags: const [mail.MessageFlags.seen],
+        );
+      });
+    } catch (e) {
+      logFailure("email", "a sent message was not copied to Sent", e);
+    }
   }
 
   mail.MimeMessage _message(EmailDraft draft) {
@@ -223,33 +243,13 @@ class AccountMail extends EmailIntegration
 
   /// A message id's mailbox and UID: `<uid>:<mailbox path>`, the path last
   /// since it may hold anything.
-  static (String, int) _parseId(String id) {
+  @visibleForTesting
+  static (String, int) parseId(String id) {
     final colon = id.indexOf(":");
     final uid = colon < 0 ? null : int.tryParse(id.substring(0, colon));
     if (uid == null) throw ToolArgError("There is no message with the id $id.");
     return (id.substring(colon + 1), uid);
   }
-
-  /// An HTML body's text, for a message that has no plain one.
-  static String _plainOf(String html) => html
-      .replaceAll(
-        RegExp(
-          r"<(script|style)[^>]*>.*?</\1>",
-          dotAll: true,
-          caseSensitive: false,
-        ),
-        "",
-      )
-      .replaceAll(RegExp(r"<br\s*/?>|</p>|</div>", caseSensitive: false), "\n")
-      .replaceAll(RegExp(r"<[^>]+>"), "")
-      .replaceAll("&nbsp;", " ")
-      .replaceAll("&lt;", "<")
-      .replaceAll("&gt;", ">")
-      .replaceAll("&quot;", '"')
-      .replaceAll("&#39;", "'")
-      .replaceAll("&amp;", "&")
-      .replaceAll(RegExp(r"\n{3,}"), "\n\n")
-      .trim();
 }
 
 /// What an account's settings say, and a connection opened with them.

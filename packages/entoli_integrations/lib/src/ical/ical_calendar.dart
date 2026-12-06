@@ -407,14 +407,18 @@ abstract class IcalTasks extends TasksIntegration {
   ];
 
   @override
-  Future<List<TaskItem>> tasks({required bool includeCompleted}) async => [
-    for (final book in await _books())
-      for (final component in await book.todos())
-        if (component.name == "VTODO")
-          if (_task(book.source.uid, component) case final task
-              when includeCompleted || !task.completed)
-            task,
-  ];
+  Future<List<TaskItem>> tasks({required bool includeCompleted}) async {
+    final books = await _books();
+    final answers = await Future.wait([for (final book in books) book.todos()]);
+    return [
+      for (final (i, book) in books.indexed)
+        for (final component in answers[i])
+          if (component.name == "VTODO")
+            if (_task(book.source.uid, component) case final task
+                when includeCompleted || !task.completed)
+              task,
+    ];
+  }
 
   @override
   Future<TaskItem> task(String id) async {

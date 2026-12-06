@@ -194,13 +194,17 @@ class CalDavBook implements IcalBook {
   /// The resource holding [uid], read afresh so its ETag is the server's.
   Future<_Resource> _resource(String uid) async {
     final text = uid.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-    for (final type in ["VEVENT", "VTODO"]) {
+    for (final type
+        in _components.isEmpty ? {"VEVENT", "VTODO"} : _components) {
       final found = await _query(
         '<c:comp-filter name="$type"><c:prop-filter name="UID">'
         '<c:text-match collation="i;octet">$text</c:text-match>'
         "</c:prop-filter></c:comp-filter>",
       );
-      if (found.isNotEmpty) return found.first;
+      // A text-match is a substring match: `review` finds `review-2` too.
+      for (final resource in found) {
+        if (resource.items.any((c) => c["UID"]?.value == uid)) return resource;
+      }
     }
     throw ToolArgError("There is no event or task with the UID $uid.");
   }
@@ -333,8 +337,18 @@ class _Account {
         "does not cross unencrypted.",
       );
     }
-    var principal = await _href(start, "current-user-principal", _dav);
-    if (principal == null && (start.path.isEmpty || start.path == "/")) {
+    final bare = start.path.isEmpty || start.path == "/";
+    Uri? principal;
+    try {
+      principal = await _href(start, "current-user-principal", _dav);
+    } on _Refused {
+      rethrow;
+    } catch (_) {
+      // A bare host that answers nothing useful at its root still has the
+      // well-known address, which the next request asks.
+      if (!bare) rethrow;
+    }
+    if (principal == null && bare) {
       start = start.resolve("/.well-known/caldav");
       principal = await _href(start, "current-user-principal", _dav);
     }
@@ -452,17 +466,22 @@ class _Account {
         headers: streamed.headers,
         request: request,
       );
-      final location = response.headers["location"];
       if (response.statusCode ~/ 100 == 3) {
-        if (location == null) break;
+        final location = response.headers["location"];
+        if (location == null) {
+          throw StateError("The server redirected without saying where.");
+        }
         at = at.resolve(location);
-        if (at.scheme != "https") break;
+        if (at.scheme != "https") {
+          throw StateError("The server redirected away from https.");
+        }
         continue;
       }
       return switch (response.statusCode) {
         >= 200 && < 300 => response,
-        401 || 403 => throw StateError(
-          "The server refused the user name or password.",
+        401 => throw const _Refused(),
+        403 => throw StateError(
+          "The server does not let this account in at $at.",
         ),
         404 => throw const _NotFound(),
         412 => throw StateError(
@@ -471,8 +490,15 @@ class _Account {
         final status => throw StateError("The server answered $status."),
       };
     }
-    throw StateError("The server redirected too often, or away from https.");
+    throw StateError("The server redirected too often.");
   }
+}
+
+class _Refused implements Exception {
+  const _Refused();
+
+  @override
+  String toString() => "The server refused the user name or password.";
 }
 
 class _NotFound implements Exception {

@@ -3,6 +3,7 @@ import "dart:async";
 import "package:http/http.dart" as http;
 import "package:html/parser.dart";
 
+import "../model/html_text.dart";
 import "../model/shell.dart";
 import "../model/web_search.dart";
 
@@ -84,7 +85,7 @@ class DuckDuckGoSearch extends WebSearch {
         );
       }
 
-      final text = _extractText(response.body);
+      final text = htmlToText(response.body);
       if (text.trim().isEmpty) {
         return const ShellResult(
           returnCode: 0,
@@ -140,32 +141,6 @@ class DuckDuckGoSearch extends WebSearch {
     if (href.startsWith("http://") || href.startsWith("https://")) return href;
     return "";
   }
-
-  /// Strip markup and return the page's readable text. `<script>` and
-  /// `<style>` are removed entirely; the rest is collapsed to plain text with
-  /// whitespace normalized.
-  String _extractText(String html) {
-    final doc = parse(html);
-    for (final tag in const [
-      "script",
-      "style",
-      "nav",
-      "header",
-      "footer",
-      "noscript",
-    ]) {
-      doc.querySelectorAll(tag).forEach((e) => e.remove());
-    }
-    final raw = doc.body?.text ?? "";
-    return _collapseWhitespace(raw);
-  }
-
-  String _collapseWhitespace(String s) => s
-      .split("\n")
-      .map((l) => l.trim())
-      .where((l) => l.isNotEmpty)
-      .join("\n")
-      .replaceAll(RegExp(r"[ \t]+"), " ");
 
   static const _userAgent =
       "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0";
