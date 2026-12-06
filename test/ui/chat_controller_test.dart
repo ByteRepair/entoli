@@ -1912,9 +1912,17 @@ void main() {
             limit: const Duration(seconds: 5),
           );
           expect(app.backend.hold?.isCompleted, isFalse);
+          // Each turn loads its settings before reaching the backend, so the
+          // two arrive in either order; the replies open in the order named.
+          expect([
+            for (final p in app.backend.prompts) p.participant,
+          ], unorderedEquals(["explore", "build"]));
           expect(
-            [for (final p in app.backend.prompts) p.participant],
-            ["explore", "build"],
+            [
+              for (final m in messagesOf(id))
+                if (m.role == MessageRole.assistant) m.author,
+            ],
+            ["@explore", "@build"],
           );
 
           app.backend.hold?.complete();
