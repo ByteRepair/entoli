@@ -87,7 +87,6 @@ class ScopedSwitch extends ConsumerWidget {
         subtitle: subtitle,
         value: scope.own(setting),
         unset: scope.inherited(setting) ?? false,
-        inherits: scope.offersUnset(setting),
         enabled: enabled,
         shownOff: shownOff,
         onChanged: set,

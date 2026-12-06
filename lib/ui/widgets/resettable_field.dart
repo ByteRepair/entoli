@@ -105,9 +105,7 @@ class LabelledField extends StatelessWidget {
 
 /// The one switch over a setting at one level. [value] is what the level
 /// holds and [unset] what it answers holding nothing; the reset beside it,
-/// there while the level holds a value, clears it. Where the level
-/// [inherits], the caption names what nothing held resolves to, the way the
-/// dropdown's `Default` entry does.
+/// there while the level holds a value, clears it.
 class ResettableSwitch extends StatelessWidget {
   const ResettableSwitch({
     super.key,
@@ -116,7 +114,6 @@ class ResettableSwitch extends StatelessWidget {
     required this.unset,
     required this.onChanged,
     this.subtitle,
-    this.inherits = false,
     this.enabled = true,
     this.shownOff = false,
   });
@@ -130,7 +127,6 @@ class ResettableSwitch extends StatelessWidget {
 
   /// Called with null by the reset.
   final ValueChanged<bool?> onChanged;
-  final bool inherits;
 
   /// Whether the switch can be flipped; the reset stays live.
   final bool enabled;
@@ -141,7 +137,7 @@ class ResettableSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final field = ResettableField(
+    return ResettableField(
       onReset: value == null ? null : () => onChanged(null),
       child: SwitchListTile(
         title: Text(title),
@@ -149,12 +145,6 @@ class ResettableSwitch extends StatelessWidget {
         value: !shownOff && (value ?? unset),
         onChanged: enabled && !shownOff ? onChanged : null,
       ),
-    );
-    if (!inherits) return field;
-    return LabelledField(
-      label:
-          "$title${value == null ? " — Default (${unset ? "on" : "off"})" : ""}",
-      child: field,
     );
   }
 }

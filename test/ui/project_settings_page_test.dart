@@ -61,7 +61,7 @@ void main() {
       await create(tester, "work");
       await open(tester, "work");
       expect(find.text("Add rule"), findsOneWidget);
-      expect(find.text("Sandbox — Default (on)"), findsOneWidget);
+      expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsOneWidget);
       expect(find.text("System temp folders"), findsOneWidget);
       expect(find.text("Max steps per turn"), findsOneWidget);
 
@@ -243,7 +243,7 @@ void main() {
       app = TestApp.create();
       await create(tester, "research");
       await open(tester, "research");
-      expect(find.text("Sandbox — Default (on)"), findsNothing);
+      expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsNothing);
       expect(find.text("System temp folders"), findsNothing);
       expect(find.text("Add rule"), findsOneWidget);
     });

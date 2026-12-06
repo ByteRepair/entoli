@@ -103,7 +103,7 @@ void main() {
     app.dispose();
     app = TestApp.create();
     await open(tester, await seed(tester));
-    expect(find.text("Sandbox — Default (on)"), findsNothing);
+    expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsNothing);
   });
 
   testWidgets("a chat can turn the sandbox off for itself, and only that", (
@@ -111,7 +111,7 @@ void main() {
   ) async {
     final id = await seed(tester);
     await open(tester, id);
-    expect(find.text("Sandbox — Default (on)"), findsOneWidget);
+    expect(find.widgetWithText(SwitchListTile, "Sandbox"), findsOneWidget);
     // The folders granted beside the workspaces are a project's to set.
     expect(find.text("System temp folders"), findsNothing);
 

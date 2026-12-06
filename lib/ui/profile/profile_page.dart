@@ -314,7 +314,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           subtitle: referencesDetail,
           value: draft.citations,
           unset: draft.appCitations,
-          inherits: true,
           onChanged: (on) => _edit((d) => d.citations = on),
         ),
       ],

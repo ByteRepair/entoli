@@ -374,14 +374,16 @@ void main() {
       );
       await settleIo(tester);
 
-      expect(find.text("Sandbox — Default (off)"), findsOneWidget);
+      final sandbox = find.widgetWithText(SwitchListTile, "Sandbox");
+      expect(tester.widget<SwitchListTile>(sandbox).value, isFalse);
+      expect(resetOf("Sandbox"), findsNothing);
       await tester.tap(find.widgetWithText(SwitchListTile, "Sandbox"));
       await settleIo(tester);
       expect(
         app.container.read(projectSettingsProvider("work")).sandbox,
         isTrue,
       );
-      expect(find.text("Sandbox — Default (off)"), findsNothing);
+      expect(resetOf("Sandbox"), findsOneWidget);
     });
   });
 }
