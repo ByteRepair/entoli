@@ -605,7 +605,7 @@ void main() {
       ) async {
         await openEmpty(tester);
         await pickNeverAsk(tester);
-        await tester.pageBack();
+        await tester.tap(find.byType(CloseButton));
         await settleIo(tester);
         // Leaving with a change asks first.
         await tester.tap(find.text("Discard"));

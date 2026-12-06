@@ -101,6 +101,28 @@ reply and the drawer behind them; the bubble walks the parts and asks the
 `ActivityCatalog` which each one is (see "Activities, on screen" in
 `packages/entoli_core/lib/transcript/AGENTS.md`).
 
+## A drawer
+
+`openDrawer` pushes a page as a `DrawerRoute`: slid in from the right over
+what it is about, which stays in sight under the scrim and takes no input. A
+tap on it, or Escape, is the back key: `Navigator.maybePop`, so a
+`DiscardGuard` inside still asks. It is a route rather than a `Scaffold`'s
+end drawer so `Navigator.pop`, `popUntil` and `toConversation` treat it as
+any page, and a page pushed from inside goes over the whole window. Wide,
+the drawer is a raised `Sheet` 480 wide, the page's own margin, corners and
+shadow; narrower, the same sheet flat and square against the edge. Below
+`compactWidth` (600: a phone, an iPad's narrowest split) it is a plain page,
+the theme's transition and a clear barrier that still keeps the page beneath
+from input and from a screen reader, decided by the window rather than the
+device. A resize moves between the three while it is open: the page is built
+once under a `GlobalKey`, so it keeps its state and is not rebuilt as the
+window changes, and whether it is a drawer is one field on the route, set
+by the layout and handed to the route's scope by `changedInternalState` when
+it flips. `InDrawer` says so to what is inside, which is how `PageBar` draws
+a close in a drawer and a back arrow on a page, with no flag on the page.
+The chat's, a new chat's and a project's settings and the memories
+open in one.
+
 ## Notices
 
 `notify` and `say` show a notice, not a snack bar: a pill at the top of the

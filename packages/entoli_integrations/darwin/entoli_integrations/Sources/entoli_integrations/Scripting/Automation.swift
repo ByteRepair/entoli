@@ -87,16 +87,24 @@
   /// arguments as descriptors: nothing the model wrote is ever pasted into
   /// script source. Every call runs on one serial queue, NSAppleScript being
   /// safe on one thread at a time, and answers on the main thread.
+  ///
+  /// The source compiles as one unit, so a variable named after an
+  /// AppleScript word (`since`, `st`, `named`) or a term of the target's
+  /// dictionary (`kind`) fails every handler; multi-word camelCase avoids both.
   final class Script {
     private static let queue = DispatchQueue(label: "io.byterepair.entoli.scripting")
     private let script: NSAppleScript
+    /// Read and written on `queue` only.
+    private var compileError: ScriptError?
 
     init(_ source: String) {
       script = NSAppleScript(source: source)!
       Script.queue.async {
         var error: NSDictionary?
         if !self.script.compileAndReturnError(&error) {
+          let message = error?[NSAppleScript.errorMessage] as? String ?? "unknown error"
           NSLog("[automation] a script did not compile: %@", "\(error ?? [:])")
+          self.compileError = ScriptError("The integration's script did not compile: \(message)")
         }
       }
     }
@@ -106,6 +114,9 @@
       completion: @escaping (Result<NSAppleEventDescriptor, Error>) -> Void
     ) {
       Script.queue.async {
+        if let compileError = self.compileError {
+          return DispatchQueue.main.async { completion(.failure(compileError)) }
+        }
         let event = NSAppleEventDescriptor(
           eventClass: AEEventClass(kASAppleScriptSuite),
           eventID: AEEventID(kASSubroutineEvent),

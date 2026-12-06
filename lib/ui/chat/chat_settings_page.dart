@@ -16,6 +16,7 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "../widgets/destructive_button.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
+import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
@@ -30,9 +31,7 @@ import "widgets/view_only_bar.dart" show DeviceNotice;
 
 /// Open [chatId]'s settings: its title bar and the app's Chat menu.
 Future<void> openChatSettings(BuildContext context, String chatId) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => ChatSettingsPage(chatId: chatId)),
-    );
+    openDrawer(context, (_) => ChatSettingsPage(chatId: chatId));
 
 /// The settings a chat not made yet will run under, [onSave] handed them on
 /// Save; backed out of, nothing is.
@@ -41,11 +40,10 @@ Future<void> openNewChatSettings(
   required ChatMeta initial,
   required String? project,
   required void Function(ChatMeta meta) onSave,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) =>
-        NewChatSettingsPage(initial: initial, project: project, onSave: onSave),
-  ),
+}) => openDrawer(
+  context,
+  (_) =>
+      NewChatSettingsPage(initial: initial, project: project, onSave: onSave),
 );
 
 /// [chatId]'s settings: what it is and where its files are, the fields, and

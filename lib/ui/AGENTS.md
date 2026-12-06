@@ -132,7 +132,11 @@ one changes the rule here first.
    `packages/entoli_core/lib/view/widgets/AGENTS.md`). A pushed page that is
    navigation over something to read, like the marketplace, gets the same from
    `DeskScaffold`: its bar and search box on the desk, its list on the sheet.
-   A form stays a plain page. The welcome tour is the one walk of pages with
+   A form stays a plain page, except the settings of the thing in front —
+   a chat's, a project's, its memories — which slide in over it as a
+   `DrawerRoute`: lifted paper, raised like the sheet where the window is
+   wide, and a plain page again on a phone-width window, switching as
+   the window is resized. The welcome tour is the one walk of pages with
    a control or two on them that takes it too: its slides are read, and the
    dots and buttons that walk them lie on the desk. In a narrow window the page is the paper, edge
    to edge. What floats over the paper — the composer, a picked row on the

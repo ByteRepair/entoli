@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      applescript: ${{ steps.diff.outputs.applescript }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -37,6 +38,9 @@ jobs:
           if git diff --name-only HEAD^1 HEAD |
             awk '/^assets\// || !/(^|\/)(AGENTS|README)\.md$/ { found = 1 } END { exit !found }'
           then echo code=true; else echo code=false; fi >> "$GITHUB_OUTPUT"
+          if git diff --name-only HEAD^1 HEAD |
+            grep -qE '^packages/entoli_integrations/darwin/|^tool/macos/check-applescripts\.sh$'
+          then echo applescript=true; else echo applescript=false; fi >> "$GITHUB_OUTPUT"
 
   # Format and analyze ahead of the suite, on its runner: a second job would
   # pay for a second Flutter setup.
@@ -71,3 +75,14 @@ jobs:
             case "$dir" in */entoli_core/ | */entoli_share_viewer/) continue ;; esac
             if [ -d "$dir/test" ]; then (cd "$dir" && flutter test) || exit 1; fi
           done
+
+  # The integrations' AppleScripts compile only at runtime, on a Mac with the
+  # apps they script; a broken one fails every call with no build error.
+  applescript:
+    needs: changes
+    if: needs.changes.outputs.applescript == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - run: tool/macos/check-applescripts.sh

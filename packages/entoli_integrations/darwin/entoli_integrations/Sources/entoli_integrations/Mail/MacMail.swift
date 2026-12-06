@@ -20,20 +20,28 @@
         return out
       end listmailboxes
 
+      -- {the account's inbox}, or {} where it has none.
       on inboxof(a)
         tell application "Mail"
           repeat with candidate in {"INBOX", "Inbox"}
             try
-              return mailbox (candidate as text) of a
+              return {mailbox (candidate as text) of a}
+            end try
+          end repeat
+          -- A server may name it otherwise; Mail's unified inbox still holds it.
+          set accountName to name of a
+          repeat with m in mailboxes of inbox
+            try
+              if name of account of m is accountName then return {contents of m}
             end try
           end repeat
         end tell
-        error "The account " & (name of a) & " has no inbox."
+        return {}
       end inboxof
 
-      -- Each mailbox's messages newer than since, or its newest few, with
+      -- Each mailbox's messages newer than sinceDate, or its newest few, with
       -- what a listing shows, read in one event per property.
-      on searchmail(acct, mbox, fromText, subj, unreadOnly, since, lim)
+      on searchmail(acct, mbox, fromText, subj, unreadOnly, sinceDate, lim)
         set out to {}
         tell application "Mail"
           if acct is "" then
@@ -43,33 +51,35 @@
           end if
           repeat with a in targets
             if mbox is "" then
-              set box to my inboxof(a)
+              set boxes to my inboxof(a)
+              -- Across every account, one with no inbox is skipped, not fatal.
+              if (count of boxes) is 0 and acct is not "" then error "The account " & acct & " has no inbox."
             else
-              set box to mailbox mbox of a
+              set boxes to {mailbox mbox of a}
             end if
-            if since is missing value then
-              set total to count of messages of box
-              set n to lim * 4
-              if n > total then set n to total
-              if n is 0 then
-                set spec to {}
-              else
+            if (count of boxes) > 0 then
+              set box to item 1 of boxes
+              -- Counted, not compared with {}: comparing would fetch the messages.
+              if sinceDate is missing value then
+                set n to count of messages of box
+                if n > lim * 4 then set n to lim * 4
                 set spec to a reference to (messages 1 thru n of box)
+              else
+                set spec to a reference to (messages of box whose date received ≥ sinceDate)
+                set n to count of spec
               end if
-            else
-              set spec to a reference to (messages of box whose date received ≥ since)
-            end if
-            if spec is not {} then
-              set {ids, senders, subjects, dates, reads} to {id, sender, subject, date received, read status} of spec
-              repeat with i from 1 to count of ids
-                set keep to true
-                if fromText is not "" and (item i of senders) does not contain fromText then set keep to false
-                if subj is not "" and (item i of subjects) does not contain subj then set keep to false
-                if unreadOnly and (item i of reads) then set keep to false
-                if keep then
-                  set end of out to {(item i of ids) as text, name of a, name of box, item i of senders, item i of subjects, item i of dates, item i of reads}
-                end if
-              end repeat
+              if n > 0 then
+                set {ids, senders, subjects, dates, reads} to {id, sender, subject, date received, read status} of spec
+                repeat with i from 1 to count of ids
+                  set keep to true
+                  if fromText is not "" and (item i of senders) does not contain fromText then set keep to false
+                  if subj is not "" and (item i of subjects) does not contain subj then set keep to false
+                  if unreadOnly and (item i of reads) then set keep to false
+                  if keep then
+                    set end of out to {(item i of ids) as text, name of a, name of box, item i of senders, item i of subjects, item i of dates, item i of reads}
+                  end if
+                end repeat
+              end if
             end if
           end repeat
         end tell
