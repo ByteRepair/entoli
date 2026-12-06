@@ -1912,10 +1912,11 @@ void main() {
             limit: const Duration(seconds: 5),
           );
           expect(app.backend.hold?.isCompleted, isFalse);
-          expect(
-            [for (final p in app.backend.prompts) p.participant],
-            ["explore", "build"],
-          );
+          // Each turn saves before it reaches the backend, so which arrives
+          // first is the disk's call.
+          expect([
+            for (final p in app.backend.prompts) p.participant,
+          ], unorderedEquals(["explore", "build"]));
 
           app.backend.hold?.complete();
           app.backend.hold = null;
