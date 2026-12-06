@@ -27,17 +27,17 @@ class ResetButton extends StatelessWidget {
     return IconButton(
       icon: const Icon(Icons.settings_backup_restore),
       tooltip: "Reset to ${resetLabel ?? defaultOptionLabel}",
-      onPressed: EnabledRows.of(context) ? onReset : null,
+      onPressed: onReset,
     );
   }
 }
 
 /// A field paired with a button that puts it back on [resetLabel]. The button
-/// is live wherever the field is: pressed where the field already sits on the
-/// reset target it rewrites the same value, which is nothing worth a disabled
-/// state — and where a stored pair reads as nothing (a provider removed under
-/// it), it is the cleanup. Under a disabled [EnabledRows] it goes dead with
-/// the field.
+/// is always live: pressed where the field already sits on the reset target
+/// it rewrites the same value, which is nothing worth a disabled state — and
+/// where a stored pair reads as nothing (a provider removed under it), it is
+/// the cleanup. Live under a disabled [EnabledRows] too, being how an
+/// advanced row drawn only for its change is taken away.
 class ResettableField extends StatelessWidget {
   const ResettableField({
     super.key,
@@ -141,7 +141,8 @@ class InheritableSwitch extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
           title: Text(title),
           subtitle: subtitle == null ? null : Text(subtitle!),
-          value: value ?? inherited,
+          // Off while disabled, keeping the setting, as `ScopedSwitch`.
+          value: (value ?? inherited) && EnabledRows.of(context),
           onChanged: EnabledRows.of(context) ? onChanged : null,
         ),
       ),

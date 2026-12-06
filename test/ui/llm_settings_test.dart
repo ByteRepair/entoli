@@ -21,6 +21,20 @@ void main() {
     await scrollTo(tester, find.text("Turns"));
   }
 
+  /// Whether the slider under the field captioned [label] takes a drag.
+  bool sliderLive(WidgetTester tester, String label) =>
+      tester
+          .widget<Slider>(
+            find.descendant(
+              of: find
+                  .ancestor(of: find.text(label), matching: find.byType(Column))
+                  .first,
+              matching: find.byType(Slider),
+            ),
+          )
+          .onChanged !=
+      null;
+
   Future<void> typeTotalContext(WidgetTester tester, String text) async {
     await scrollTo(tester, find.text("256k tokens"));
     await tester.tap(find.text("256k tokens"));
@@ -52,6 +66,20 @@ void main() {
 
     expect(settings().turnRetries, 0);
     expect(find.textContaining("Carried on automatically"), findsNothing);
+    // The count stays drawn, dead until retrying is back on.
+    expect(sliderLive(tester, "Automatic retry"), isFalse);
+  });
+
+  testWidgets("compact at is dead while auto-compact is off", (tester) async {
+    await pumpTurns(tester);
+    await scrollTo(tester, find.text("Compact at"));
+    expect(sliderLive(tester, "Compact at"), isTrue);
+
+    await tester.tap(find.text("Summarize long conversations"));
+    await settleIo(tester);
+
+    expect(settings().autoCompact, isFalse);
+    expect(sliderLive(tester, "Compact at"), isFalse);
   });
 
   testWidgets("total context is typed, and held to its bounds", (tester) async {

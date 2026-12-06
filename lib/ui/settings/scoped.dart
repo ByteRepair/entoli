@@ -83,7 +83,9 @@ class ScopedSwitch extends ConsumerWidget {
           : SwitchListTile(
               title: Text(title),
               subtitle: subtitle == null ? null : Text(subtitle),
-              value: effective,
+              // Off while disabled, as what it turns on is; the setting
+              // is kept for when it is live again.
+              value: effective && EnabledRows.of(context),
               onChanged: EnabledRows.of(context) ? set : null,
             ),
     );

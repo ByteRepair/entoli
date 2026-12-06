@@ -82,7 +82,8 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
       _pick((x / width * _keys.length).floor());
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+    if (!EnabledRows.of(context) ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
       return KeyEventResult.ignored;
     }
     final step = switch (event.logicalKey) {
@@ -114,6 +115,7 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
           : null,
       onDecrease: enabled && index > 0 ? () => _pick(index - 1) : null,
       child: Focus(
+        canRequestFocus: enabled,
         onKeyEvent: _key,
         // The labels sit under their points, so a tap on one picks it too.
         child: LayoutBuilder(

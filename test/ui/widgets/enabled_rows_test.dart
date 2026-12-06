@@ -21,14 +21,15 @@ void main() {
   bool resetLive(WidgetTester tester) =>
       tester.widget<IconButton>(find.byType(IconButton)).onPressed != null;
 
-  testWidgets("a control and its reset go dead under rows turned off", (
+  // The reset stays: it is how a changed advanced row leaves the page.
+  testWidgets("a control goes dead under rows turned off, its reset does not", (
     tester,
   ) async {
     await pump(tester, slider());
     expect((sliderLive(tester), resetLive(tester)), (true, true));
 
     await pump(tester, EnabledRows(enabled: false, child: slider()));
-    expect((sliderLive(tester), resetLive(tester)), (false, false));
+    expect((sliderLive(tester), resetLive(tester)), (false, true));
   });
 
   testWidgets("an inner one cannot turn back on what an outer one turned off", (

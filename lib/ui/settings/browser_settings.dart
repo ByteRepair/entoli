@@ -78,7 +78,9 @@ class BrowserSettings extends ConsumerWidget {
                 "Off, it runs hidden. The agent can still "
                 "open a window when it needs you to finish a check.",
               ),
-              value: scope.resolve(SettingKeys.agentBrowserVisible)!,
+              value:
+                  browser.configured &&
+                  scope.resolve(SettingKeys.agentBrowserVisible)!,
               onChanged: !browser.configured
                   ? null
                   : (visible) => guarded(
@@ -124,10 +126,11 @@ class BrowserSettings extends ConsumerWidget {
                       "Apart from the setting above: take uploads from the agent "
                       "and leave it the rest.",
                 ),
-              const _BrowserProcess(),
             ],
           ),
         ),
+        // Not disabled with the rest: a process left running can still quit.
+        const _BrowserProcess(),
         ListTile(
           title: const Text("Browser data"),
           subtitle: const Text(
@@ -249,13 +252,15 @@ class _BrowserProcess extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final running = ref.watch(browserRunningProvider);
+    final configured = ref.watch(agentBrowserProvider).configured;
     return ListTile(
-      enabled: EnabledRows.of(context),
       title: const Text("Browser process"),
       subtitle: Text(
         running
             ? "Running. It quits by itself after ten idle minutes."
-            : "Not running. It starts when the agent opens a page.",
+            : configured
+            ? "Not running. It starts when the agent opens a page."
+            : "Not running.",
       ),
       trailing: OutlinedButton(
         onPressed: running

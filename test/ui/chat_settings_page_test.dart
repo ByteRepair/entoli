@@ -5,6 +5,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/confinement.dart";
+import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/tristate.dart";
 import "package:agent_chat/ui/chat/chat_settings_page.dart";
 import "package:agent_chat/ui/chat/context_page.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
@@ -55,6 +57,11 @@ void main() {
 
   final saveButton = find.widgetWithText(FilledButton, "Save");
 
+  SwitchListTile memorySwitch(WidgetTester tester) =>
+      tester.widget<SwitchListTile>(
+        find.widgetWithText(SwitchListTile, "Project memory"),
+      );
+
   Future<void> save(WidgetTester tester) async {
     await tester.tap(saveButton);
     await settleIo(tester);
@@ -95,6 +102,36 @@ void main() {
     );
     expect(memory.value, isFalse);
     expect(memory.onChanged, isNull);
+  });
+
+  testWidgets("memory off above the chat says where, and takes nothing", (
+    tester,
+  ) async {
+    await io(tester, () async {
+      await app.repo.createProject("work");
+      await ProjectSettings(
+        memory: Tristate.off,
+      ).save(app.config, project: "work");
+    });
+    await open(tester, await seed(tester, project: "work"));
+    expect(
+      find.text("Project memory is off in this project's settings."),
+      findsOneWidget,
+    );
+    expect(memorySwitch(tester).onChanged, isNull);
+  });
+
+  testWidgets("keep memories off in Settings says so on every chat", (
+    tester,
+  ) async {
+    app.seedSettings(AppSettings(autoMemory: false));
+    await open(tester, await seed(tester));
+    expect(
+      find.text("Keep memories is off in Settings > Memory."),
+      findsOneWidget,
+    );
+    final memory = memorySwitch(tester);
+    expect((memory.value, memory.onChanged), (false, null));
   });
 
   testWidgets("a host that enforces no sandbox offers a chat no switch", (

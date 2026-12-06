@@ -242,7 +242,7 @@ class _SandboxToggle extends StatelessWidget {
       return SwitchListTile(
         title: Text(title),
         subtitle: subtitle == null ? null : Text(subtitle),
-        value: scope.own(setting) ?? true,
+        value: (scope.own(setting) ?? true) && EnabledRows.of(context),
         onChanged: EnabledRows.of(context) ? set : null,
       );
     }
