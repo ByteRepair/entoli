@@ -14,6 +14,7 @@ import "../widgets/destructive_button.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
 import "scoped.dart";
+import "package:entoli_core/view/widgets/busy.dart";
 
 const _app = AppAddress();
 
@@ -304,12 +305,12 @@ class _DeleteAllChats extends ConsumerWidget {
                     confirmLabel: "Delete all",
                   );
           },
-          onConfirmed: () async {
+          onConfirmed: () => guarded(context, () async {
             final repository = ref.read(chatRepositoryProvider);
             // The sidebar's list follows the repository's deletions.
             ref.read(selectedChatIdProvider.notifier).select(null);
             await repository.deleteAllChats();
-          },
+          }),
         ),
       ],
     );

@@ -108,7 +108,12 @@ class ResettableSwitch extends StatelessWidget {
         children: [
           ResetButton(reset),
           const SizedBox(width: 8),
-          Switch(value: on, onChanged: flippable ? onChanged : null),
+          // ListTile does not merge the title into a trailing switch the
+          // way SwitchListTile did.
+          Semantics(
+            label: title,
+            child: Switch(value: on, onChanged: flippable ? onChanged : null),
+          ),
         ],
       ),
     );
