@@ -30,6 +30,15 @@ class ToolArgs {
     return nonBlank(value);
   }
 
+  /// [key]'s string exactly as written, for content whose whitespace is
+  /// part of it.
+  String? verbatim(String key) {
+    final value = _json[key];
+    if (value == null) return null;
+    if (value is! String) throw ToolArgError("`$key` is a string.");
+    return value;
+  }
+
   String requireString(String key) =>
       string(key) ?? (throw ToolArgError("Say `$key`."));
 

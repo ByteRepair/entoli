@@ -18,7 +18,11 @@ import "builtin_fakes.dart";
 /// External Files over directories on this machine: a folder's ref is its
 /// path, and one in [lost] no longer opens.
 class _Disk extends ExternalFilesIntegration {
-  _Disk(Map<String, Directory> folders, {this.lost = const {}}) {
+  _Disk(
+    Map<String, Directory> folders, {
+    this.lost = const {},
+    this.sized = true,
+  }) {
     settings.set(ExternalFilesIntegration.folders, [
       for (final MapEntry(key: name, value: dir) in folders.entries)
         PickedFolder(name: name, ref: dir.path),
@@ -26,6 +30,10 @@ class _Disk extends ExternalFilesIntegration {
   }
 
   final Set<String> lost;
+
+  /// Whether a listing says how large a file is, which a provider may not
+  /// know before it downloads one.
+  final bool sized;
 
   String _local(ExternalPath path) =>
       p.joinAll([path.folder.ref, ...path.inside]);
@@ -45,7 +53,7 @@ class _Disk extends ExternalFilesIntegration {
         ExternalEntry(
           name: p.basename(entity.path),
           directory: entity is Directory,
-          size: entity is File ? entity.lengthSync() : null,
+          size: entity is File && sized ? entity.lengthSync() : null,
         ),
     ];
   }
@@ -65,12 +73,12 @@ class _Disk extends ExternalFilesIntegration {
 
 /// A shared folder holding notes and a photo, and the chat's workspace.
 class _World {
-  _World({Set<String> lost = const {}}) {
+  _World({Set<String> lost = const {}, bool sized = true}) {
     File(p.join(notes.path, "todo.md")).writeAsStringSync("- buy milk\n");
     Directory(p.join(notes.path, "Trips")).createSync();
     File(p.join(notes.path, "Trips", "rome.md")).writeAsStringSync("Rome");
     File(p.join(notes.path, "photo.jpg")).writeAsBytesSync([0xff, 0xd8, 0xc3]);
-    disk = _Disk({"Notes": notes, "Old": tempDir()}, lost: lost);
+    disk = _Disk({"Notes": notes, "Old": tempDir()}, lost: lost, sized: sized);
   }
 
   final notes = tempDir();
@@ -141,6 +149,17 @@ void main() {
     expect(said(folder), contains("is a folder"));
   });
 
+  test("a file too large to read is refused, its size known or not", () async {
+    final world = _World(sized: false);
+    File(
+      p.join(world.notes.path, "log.txt"),
+    ).writeAsStringSync("x" * (300 * 1024));
+    final [log] = await world.run([
+      ("external_files_read", {"path": "Notes/log.txt"}),
+    ]);
+    expect(said(log), contains("larger than 256 KB"));
+  });
+
   test("search finds names under every shared folder", () async {
     final world = _World();
     final [found] = await world.run([
@@ -154,10 +173,18 @@ void main() {
     () async {
       final world = _World();
       File(p.join(world.workspace.path, "plan.md")).writeAsStringSync("Plan");
-      final outside = File(p.join(tempDir().path, "secret.txt"))
+      final elsewhere = tempDir();
+      final outside = File(p.join(elsewhere.path, "secret.txt"))
         ..writeAsStringSync("secret");
-      final [fetched, put, refused] = await world.run([
+      Link(p.join(world.workspace.path, "away")).createSync(elsewhere.path);
+      Directory(p.join(world.workspace.path, "docs")).createSync();
+      File(
+        p.join(world.workspace.path, "docs", "keep.md"),
+      ).writeAsStringSync("");
+      final [fetched, intoFolder, linked, put, refused] = await world.run([
         ("external_files_fetch", {"path": "Notes/photo.jpg", "to": "in/p.jpg"}),
+        ("external_files_fetch", {"path": "Notes/todo.md", "to": "docs"}),
+        ("external_files_fetch", {"path": "Notes/todo.md", "to": "away/t.md"}),
         (
           "external_files_put",
           {"from": "plan.md", "path": "Notes/New/plan.md"},
@@ -169,6 +196,14 @@ void main() {
         File(p.join(world.workspace.path, "in", "p.jpg")).readAsBytesSync(),
         [0xff, 0xd8, 0xc3],
       );
+      expect(intoFolder.returnCode, 0, reason: said(intoFolder));
+      expect(
+        Directory(p.join(world.workspace.path, "docs")).listSync().length,
+        2,
+        reason: "the file lands beside what the folder held",
+      );
+      expect(said(linked), contains("outside the workspace"));
+      expect(File(p.join(elsewhere.path, "t.md")).existsSync(), isFalse);
       expect(put.returnCode, 0, reason: said(put));
       expect(
         File(p.join(world.notes.path, "New", "plan.md")).readAsStringSync(),
@@ -183,7 +218,7 @@ void main() {
     final world = _World();
     final write = (
       "external_files_write",
-      {"path": "Notes/todo.md", "content": "done"},
+      {"path": "Notes/todo.md", "content": "  done\n"},
     );
     await world.run([write], approve: false);
     expect(
@@ -194,7 +229,8 @@ void main() {
     await world.run([write]);
     expect(
       File(p.join(world.notes.path, "todo.md")).readAsStringSync(),
-      "done",
+      "  done\n",
+      reason: "the content is written as given",
     );
   });
 }

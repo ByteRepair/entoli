@@ -1,5 +1,6 @@
 import "dart:convert";
 
+import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
 import "../../tools/agent_tool.dart";
@@ -167,7 +168,13 @@ abstract class ExternalFilesIntegration extends Integration
     while (queue.isNotEmpty && found.length < limit && walked < budget) {
       final folder = queue.removeAt(0);
       walked++;
-      for (final entry in await list(folder)) {
+      final List<ExternalEntry> entries;
+      try {
+        entries = await list(folder);
+      } on NothingAt {
+        continue; // Gone since its folder was listed.
+      }
+      for (final entry in entries) {
         final path = folder.child(entry.name);
         if (entry.name.toLowerCase().contains(needle)) {
           found.add(entry.directory ? "$path/" : "$path");
@@ -352,15 +359,17 @@ class ExternalReadTool extends IntegrationTurnTool<String> {
   @override
   Future<Object?> performIn(Turn turn, String request) async {
     final path = await _fileAt(integration, request);
-    if ((path.entry.size ?? 0) > _readLimit) {
-      throw ToolArgError(
-        "$request is larger than 256 KB: `external_files_fetch` copies it "
-        "into your workspace.",
-      );
-    }
+    final tooLarge = ToolArgError(
+      "$request is larger than 256 KB: `external_files_fetch` copies it "
+      "into your workspace.",
+    );
+    if ((path.entry.size ?? 0) > _readLimit) throw tooLarge;
     final bytes = await _throughTemp(turn, (local) async {
       await integration.copyOut(path.at, local);
-      return turn.fs.file(local).readAsBytes();
+      // A provider may not say a file's size until it is downloaded.
+      final file = turn.fs.file(local);
+      if (await file.length() > _readLimit) throw tooLarge;
+      return file.readAsBytes();
     });
     try {
       return utf8.decode(bytes);
@@ -405,8 +414,10 @@ class ExternalWriteTool
   };
 
   @override
-  ({String path, String content}) parse(ToolArgs args) =>
-      (path: args.requireString("path"), content: args.string("content") ?? "");
+  ({String path, String content}) parse(ToolArgs args) => (
+    path: args.requireString("path"),
+    content: args.verbatim("content") ?? "",
+  );
 
   @override
   Future<String?> describe(({String path, String content}) request) async =>
@@ -470,7 +481,11 @@ class ExternalFetchTool
     ({String path, String? to}) request,
   ) async {
     final from = await _fileAt(integration, request.path);
-    final local = _inWorkspace(turn, request.to ?? from.at.name);
+    var local = _inWorkspace(turn, request.to ?? from.at.name);
+    if (turn.fs.isDirectorySync(local)) local = p.join(local, from.at.name);
+    if (turn.fs.isDirectorySync(local)) {
+      throw ToolArgError("$local is a folder.");
+    }
     await turn.fs.file(local).parent.create(recursive: true);
     await integration.copyOut(from.at, local);
     return "Copied ${from.at} to $local.";
@@ -575,18 +590,36 @@ Future<ExternalPath> _writableAt(
 
 /// [text] as a path in the turn's workspaces, which is where files are
 /// copied to and from: the shared folders are reached from nowhere else.
+///
+/// Links are followed first, so one the agent made in its workspace cannot
+/// point a copy somewhere else.
 String _inWorkspace(Turn turn, String text) {
   final path = turn.resolvePath(text);
+  final real = _realPath(turn.fs, path);
   final inside = [
     turn.workspace,
     turn.projectWorkspace,
-  ].any((workspace) => p.isWithin(workspace, path));
+  ].any((workspace) => p.isWithin(_realPath(turn.fs, workspace), real));
   if (!inside) {
     throw ToolArgError(
       "$text is outside the workspace, where files are copied.",
     );
   }
   return path;
+}
+
+/// [path] with every link in it followed, as far as it exists; the names
+/// past that are kept as written.
+String _realPath(FileSystem fs, String path) {
+  final missing = <String>[];
+  var at = p.normalize(path);
+  while (fs.typeSync(at, followLinks: false) == FileSystemEntityType.notFound) {
+    final up = p.dirname(at);
+    if (up == at) return path;
+    missing.insert(0, p.basename(at));
+    at = up;
+  }
+  return p.joinAll([fs.file(at).resolveSymbolicLinksSync(), ...missing]);
 }
 
 /// Runs [work] over a path in a temporary folder of its own, deleted after.

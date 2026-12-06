@@ -50,14 +50,16 @@ class ExternalFiles(private val context: Context) :
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != PICK_REQUEST) return false
         val tree = data?.data
-        if (resultCode != Activity.RESULT_OK || tree == null) {
+        if (resultCode != Activity.RESULT_OK || data == null || tree == null) {
             answerPick(Result.success(null))
             return true
         }
         val callback = picking ?: return true
         picking = null
+        // A provider may grant reading alone, and asking for more throws.
+        val granted = data.flags and READ_WRITE
         background(callback) {
-            context.contentResolver.takePersistableUriPermission(tree, READ_WRITE)
+            context.contentResolver.takePersistableUriPermission(tree, granted)
             PickedFolderMessage(name = rootOf(tree).name, ref = tree.toString())
         }
         return true
