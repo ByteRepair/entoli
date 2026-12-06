@@ -20,6 +20,7 @@ import "src/location/apple_location.dart";
 import "src/messages/apple_messages.dart";
 import "src/music/android_music.dart";
 import "src/music/apple_music.dart";
+import "src/music/windows_music.dart";
 
 /// The integrations this device implements, one per kind. Where the
 /// platform has its own source the core's fallback is not offered beside
@@ -44,7 +45,9 @@ List<Integration> deviceIntegrations() => [
   else if (Platform.isAndroid)
     AndroidMusic()
   else if (Platform.isLinux)
-    MprisMusic(),
+    MprisMusic()
+  else if (Platform.isWindows)
+    WindowsMusic(),
   if (Platform.isMacOS)
     MacMail()
   else if (Platform.isIOS)
