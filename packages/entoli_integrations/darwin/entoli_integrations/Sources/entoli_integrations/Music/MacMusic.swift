@@ -14,7 +14,12 @@
         tell application "Music"
           set playerState to player state as text
           if playerState is "stopped" then return {playerState}
-          set t to current track
+          -- Paused on an emptied queue, or on a source with no track.
+          try
+            set t to current track
+          on error
+            return {playerState}
+          end try
           return {playerState, name of t, artist of t, album of t, player position, duration of t, shuffle enabled}
         end tell
       end nowplaying
@@ -41,11 +46,14 @@
         set out to {}
         tell application "Music"
           if wantSongs then
+            -- No match may be missing value rather than {}.
             set found to search library playlist 1 for q only songs
-            repeat with t in found
-              if (count of out) ≥ lim then exit repeat
-              set end of out to {"song", persistent ID of t, name of t, artist of t, album of t}
-            end repeat
+            if found is not missing value then
+              repeat with t in found
+                if (count of out) ≥ lim then exit repeat
+                set end of out to {"song", persistent ID of t, name of t, artist of t, album of t}
+              end repeat
+            end if
           end if
           if wantPlaylists then
             repeat with p in (user playlists whose name contains q)
@@ -87,7 +95,7 @@
             return true
           end if
           set found to search library playlist 1 for q
-          if found is {} then return false
+          if found is missing value or found is {} then return false
           play item 1 of found
           return true
         end tell
