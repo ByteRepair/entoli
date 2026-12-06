@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 /// What a confirmation says, read when pressed: a null `confirmLabel` is
@@ -67,7 +68,7 @@ class DestructiveButton extends StatelessWidget {
                   destructive: true,
                 );
                 if (!confirmed) return;
-                await onConfirmed();
+                if (context.mounted) await guarded(context, onConfirmed);
               },
       ),
     );

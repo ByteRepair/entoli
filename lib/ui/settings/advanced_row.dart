@@ -82,7 +82,11 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
       if (!sight.drawn) return const SizedBox.shrink();
     }
     final child = Listener(
-      onPointerDown: (_) => _pointers++,
+      onPointerDown: (_) {
+        _pointers++;
+        // A new touch is a new change: an earlier reset's Undo is not its.
+        _undo = null;
+      },
       onPointerUp: (_) => _released(),
       onPointerCancel: (_) => _released(),
       child: _Inside(child: widget.child),
