@@ -12,7 +12,7 @@ level holds a value, and a dropdown's first entry storing null and naming
 what null resolves to where the level inherits), `Choice` (a round swatch to pick, with the one
 selected ring),
 `Nothing`, `CompletionField`, `PromptField` (below), `SearchField`,
-`ListHeading` and `catalog.dart`. What the conversation draws with as well is
+`ListHeading`, `catalog.dart`, and the rows below. What the conversation draws with as well is
 the core's, in `packages/entoli_core/lib/view/widgets/` (see its `AGENTS.md`),
 and so is the frame every page with a sidebar is drawn in.
 
@@ -29,7 +29,25 @@ edited in the chat opens the same page, its Save called Send.
 
 `SearchField` is the rounded search box over a list — the sidebar's, the
 marketplace's and the project palette's — and `ListHeading` the caption a list's
-groups sit under. Two were copies of the sidebar's, one had drifted.
+groups sit under. Two were copies of the sidebar's, one had drifted. Its
+`onChanged` is for a caller that filters as it is typed in (memories, the
+model catalog) and fires on a change of text alone, the clear button's
+included.
+
+The settings rows, each the one of its look:
+
+- `PromptedRow` — a value shown on a row that a tap edits in a text prompt,
+  with the reset beside it (a token count, a voice's name, a description).
+- `OpenerRow` — a row that opens another page, its chevron trailing.
+- `CopyableRow` — a value with a copy button (an id, a path).
+- `EditableRow` — one entry of a list that a tap changes and a cross drops,
+  its icon and the error colour of an entry that no longer reaches anything
+  optional, and no cross where the list is read-only.
+- `ProjectDropdown` — the field over every project, the default included.
+- `DestructiveButton` — the danger-coloured button that confirms first; its
+  `confirmOf` words the dialog when pressed, for a count read then.
+- `SectionHeader` and `Footnote` — the caption over a section and the muted
+  paragraph under a control, `mutedParagraph` being the text of both.
 
 `LogPanel` is a task's output folded under a Log row, hidden while empty: Byte
 Repair's setup and delete, and Data's export. The task writes to the
@@ -203,7 +221,8 @@ costs no second read of the file.
 `CatalogTile`, `CatalogAction` and `InstalledPicker` in
 `ui/widgets/catalog.dart` are the same again for what is drawn: a row with its
 optional note, failure and bar; the one button that is download *or* cancel *or*
-delete and never two; and the field over what is installed. `CatalogAction` owns
+delete and never two, except an installed item that can be updated, which
+draws Update beside Delete; and the field over what is installed. `CatalogAction` owns
 the confirmation as well as the button: *that* deleting asks is the same for
 both, while what is being agreed to is not, so each catalog passes the two
 strings and nothing else. `InstalledPicker` is deliberately **not**

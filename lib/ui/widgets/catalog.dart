@@ -86,7 +86,9 @@ class CatalogTile extends StatelessWidget {
             Text(
               progress!.unpacking
                   ? "Unpacking…"
-                  : "${formatSize(progress!.received)} of ${formatSize(progress!.total)}",
+                  : progress!.total > 0
+                  ? "${formatSize(progress!.received)} of ${formatSize(progress!.total)}"
+                  : "Downloading…",
               style: small,
             ),
           ],
@@ -100,7 +102,8 @@ class CatalogTile extends StatelessWidget {
 /// The one button a row gets: download, cancel, or delete, and **never more
 /// than one at a time** — which is the whole of what this class is for. A null
 /// [onDownload] is a row this device cannot fetch, drawn dead rather than left
-/// out, so the reader can see it exists.
+/// out, so the reader can see it exists. The one exception is [onUpdate]: an
+/// installed build a newer one can replace has Update beside its Delete.
 ///
 /// Deleting asks first, here rather than at each call site: what is being
 /// agreed to differs between catalogs and *that it is asked at all* does not.
@@ -115,6 +118,7 @@ class CatalogAction extends StatelessWidget {
     required this.deleteTitle,
     required this.deleteMessage,
     this.onDownload,
+    this.onUpdate,
   });
 
   final bool downloading;
@@ -124,6 +128,7 @@ class CatalogAction extends StatelessWidget {
   final String deleteTitle;
   final String deleteMessage;
   final VoidCallback? onDownload;
+  final VoidCallback? onUpdate;
 
   @override
   Widget build(BuildContext context) {
@@ -135,10 +140,23 @@ class CatalogAction extends StatelessWidget {
       );
     }
     if (installed) {
-      return IconButton(
+      final delete = IconButton(
         icon: const Icon(Icons.delete_outline),
         tooltip: "Delete",
         onPressed: () => _confirmDelete(context),
+      );
+      final update = onUpdate;
+      if (update == null) return delete;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: const Icon(Icons.update),
+            tooltip: "Update",
+            onPressed: update,
+          ),
+          delete,
+        ],
       );
     }
     return IconButton(

@@ -14,6 +14,7 @@ import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
+import "../widgets/catalog.dart";
 import "scoped.dart";
 
 const _app = AppAddress();
@@ -256,49 +257,22 @@ class _Helium extends ConsumerWidget {
     final installed = ref.watch(agentBrowserProvider).embedded.installedVersion;
     final progress = downloads.active[id];
     final failure = downloads.failures[id];
-    return ListTile(
+    return CatalogTile(
       title: const Text("Helium"),
-      subtitle: progress != null
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  progress.unpacking
-                      ? "Installing…"
-                      : progress.total > 0
-                      ? "Downloading · ${progress.received >> 20} of "
-                            "${progress.total >> 20} MB"
-                      : "Downloading…",
-                ),
-                const SizedBox(height: 4),
-                LinearProgressIndicator(value: progress.bar),
-              ],
-            )
-          : Text(
-              failure ??
-                  (installed == null ? "Not downloaded" : "Version $installed"),
-            ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (progress != null)
-            TextButton(
-              onPressed: () => notifier.cancel(id),
-              child: const Text("Cancel"),
-            )
-          else ...[
-            if (installed != null)
-              IconButton(
-                tooltip: "Delete",
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => guarded(context, () => notifier.delete(id)),
-              ),
-            FilledButton.tonal(
-              onPressed: () => notifier.install(id),
-              child: Text(installed == null ? "Download" : "Update"),
-            ),
-          ],
-        ],
+      summary: installed == null ? "Not downloaded" : "Version $installed",
+      failure: failure,
+      progress: progress,
+      trailing: CatalogAction(
+        downloading: progress != null,
+        installed: installed != null,
+        onCancel: () => notifier.cancel(id),
+        onDelete: () => guarded(context, () => notifier.delete(id)),
+        deleteTitle: "Delete Helium?",
+        deleteMessage:
+            "The agent has no embedded browser until it is downloaded "
+            "again.",
+        onDownload: () => notifier.install(id),
+        onUpdate: () => notifier.install(id),
       ),
     );
   }

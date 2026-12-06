@@ -14,6 +14,7 @@ import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show classifierRole;
 import "../../app/settings/scope.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
+import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
@@ -203,7 +204,6 @@ class _TurnsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, _app);
-    final small = Theme.of(context).textTheme.bodySmall;
     void write<T extends Object>(Setting<T> setting, T? value) =>
         guarded(context, () => scope.write(setting, value));
 
@@ -262,11 +262,11 @@ class _TurnsSection extends ConsumerWidget {
                     onChanged: (value) =>
                         write(SettingKeys.turnRetries, value.round()),
                   ),
-                  Text(
+                  mutedParagraph(
+                    context,
                     "Carried on automatically up to ${plural(retries, "time")} "
                     "when a connection drops or the provider fails. Off, a "
                     "failed turn waits for you to press Continue.",
-                    style: small,
                   ),
                 ],
               ],
@@ -287,17 +287,14 @@ class _TurnsSection extends ConsumerWidget {
           values: const [AdvancedSetting(SettingKeys.totalContext)],
           at: _app,
           ownReset: true,
-          child: LabelledField(
-            label: "Total Context",
-            child: const _TokenCountTile(
-              setting: SettingKeys.totalContext,
-              title: "Total Context",
-              hint:
-                  "The most context a chat grows to before it compacts, in "
-                  "tokens",
-              min: SettingKeys.minTotalContext,
-              max: SettingKeys.maxTotalContext,
-            ),
+          child: const _TokenCountTile(
+            setting: SettingKeys.totalContext,
+            title: "Total Context",
+            hint:
+                "The most context a chat grows to before it compacts, in "
+                "tokens",
+            min: SettingKeys.minTotalContext,
+            max: SettingKeys.maxTotalContext,
           ),
         ),
         // Off, a long chat grows until the provider refuses it.
@@ -327,12 +324,12 @@ class _TurnsSection extends ConsumerWidget {
                     stops: SettingKeys.autoCompactPercentStops,
                     unsetMeans: SettingKeys.defaultAutoCompactPercent,
                   ),
-                  Text(
+                  mutedParagraph(
+                    context,
                     "When a chat's context reaches $percent% of ${inK(total)} "
                     "tokens — the Total Context above — the earlier part of it "
                     "is summarized for the model; the conversation you read is "
                     "unchanged. /compact does it by hand.",
-                    style: small,
                   ),
                 ],
               ],
@@ -367,8 +364,10 @@ class _TurnsSection extends ConsumerWidget {
                   hint: "Tokens, at least ${SettingKeys.minResponseLength}",
                   min: SettingKeys.minResponseLength,
                   max: SettingKeys.maxResponseLength,
+                  captioned: false,
                 ),
-                Text(
+                mutedParagraph(
+                  context,
                   capped
                       ? "Every reply is cut off at ${inK(length)} tokens, "
                             "whatever the model could write. Not applied to "
@@ -376,7 +375,6 @@ class _TurnsSection extends ConsumerWidget {
                       : "Each model writes up to its own limit. ${inK(length)} "
                             "tokens is used for a model whose limit isn't "
                             "known.",
-                  style: small,
                 ),
               ],
             ),
@@ -397,9 +395,11 @@ class _TokenCountTile extends ConsumerWidget {
     required this.hint,
     required this.min,
     required this.max,
+    this.captioned = true,
   });
 
   final DefaultedSetting<int> setting;
+  final bool captioned;
   final String title;
   final String hint;
   final int min;
@@ -409,31 +409,22 @@ class _TokenCountTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, _app);
     final value = scope.resolve(setting)!;
-    Future<void> set(int? v) => scope.write(setting, v);
-    return ResettableField(
+    return PromptedRow(
+      label: title,
+      captioned: captioned,
+      shown: "${inK(value)} tokens",
+      subtitle: "Tap to change",
+      initial: "$value",
+      hint: hint,
       onReset: scope.own(setting) == null
           ? null
-          : () => guarded(context, () => set(null)),
+          : () => guarded(context, () => scope.write(setting, null)),
       resetLabel: "${inK(setting.fallback)} (default)",
-      child: ListTile(
-        title: Text("${inK(value)} tokens"),
-        subtitle: const Text("Tap to change"),
-        onTap: () async {
-          final text = await promptForText(
-            context,
-            title: title,
-            initial: "$value",
-            hint: hint,
-            confirmLabel: "Save",
-          );
-          if (text == null || !context.mounted) return;
-          final parsed = int.tryParse(text.replaceAll(",", "").trim());
-          if (parsed == null) {
-            return say(context, "\"$text\" is not a number.");
-          }
-          await guarded(context, () => set(parsed.clamp(min, max)));
-        },
-      ),
+      onSaved: (text) async {
+        final parsed = int.tryParse(text.replaceAll(",", "").trim());
+        if (parsed == null) return say(context, "\"$text\" is not a number.");
+        await scope.write(setting, parsed.clamp(min, max));
+      },
     );
   }
 }

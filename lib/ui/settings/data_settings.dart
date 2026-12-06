@@ -88,10 +88,7 @@ class DataSettings extends ConsumerWidget {
             ],
           ),
         ),
-        SizedBox(
-          height: 2,
-          child: busy ? const LinearProgressIndicator(minHeight: 2) : null,
-        ),
+        BusyBar.showing(busy),
         LogPanel(ref.read(backupBusyProvider.notifier).log),
         ScopedSwitch(
           setting: SettingKeys.backupProviderKeys,

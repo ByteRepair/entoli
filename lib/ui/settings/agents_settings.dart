@@ -271,14 +271,14 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
     );
   }
 
-  /// The variable part of the trailing slot stands first and Export last:
-  /// the slot is right-aligned, so nothing flashes sideways when the scan
-  /// lands.
   Widget _row(PromptDocument agent, Set<String>? own) {
     final inDir = own?.contains(agent.name);
     final owned = inDir == true && _writable;
-    return ListTile(
-      dense: true,
+    return PromptLibraryRow(
+      kind: CompletionKind.agent,
+      name: agent.name,
+      project: _project,
+      guard: _guard,
       // Live, and happy at a tap: a row scrolled out of view is not
       // painted, which stops its ticker until it is back.
       leading: _local
@@ -289,46 +289,17 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
               reactToTap: true,
             )
           : null,
-      title: Text(agent.name),
       subtitle: switch (agent.description) {
-        final words? when words.isNotEmpty => Text(
-          words,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        final words? when words.isNotEmpty => words,
         _ => null,
       },
       onTap: owned ? () => _edit(agent) : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (owned) ...[
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: "Edit ${agent.name}",
-              onPressed: () => _edit(agent),
-            ),
-            IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: "Remove ${agent.name}",
-              onPressed: () => _delete(agent),
-            ),
-          ] else if (inDir == false)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Text(
-                promptOrigin(CompletionKind.agent, agent.name, _project),
-              ),
-            ),
-          if (_local)
-            PromptRowActions(
-              kind: CompletionKind.agent,
-              name: agent.name,
-              project: _project,
-              guard: _guard,
-            ),
-        ],
-      ),
+      onEdit: owned ? () => _edit(agent) : null,
+      onRemove: owned ? () => _delete(agent) : null,
+      origin: inDir == false
+          ? promptOrigin(CompletionKind.agent, agent.name, _project)
+          : null,
+      actions: _local,
     );
   }
 }
@@ -633,27 +604,22 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               padding: EdgeInsets.zero,
               onChanged: (body) => setState(() => _body = body),
             ),
-            const SizedBox(height: 16),
-            Text("Tools", style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            mutedParagraph(
-              context,
-              "What this agent can use when it runs as a sub-agent or a "
-              "team member. A tool this device cannot run stays off "
-              "whatever is set here.",
+            const SectionHeader(
+              "Tools",
+              description:
+                  "What this agent can use when it runs as a sub-agent or a "
+                  "team member. A tool this device cannot run stays off "
+                  "whatever is set here.",
+              padding: EdgeInsets.only(top: 16),
             ),
             for (final group in ToolGroup.values) ..._group(group),
-            const SizedBox(height: 16),
-            Text(
+            const SectionHeader(
               "Integrations",
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            mutedParagraph(
-              context,
-              "What of the device this agent may reach. An integration "
-              "reaches nothing on a device where it is not switched on "
-              "under Settings > Integrations.",
+              description:
+                  "What of the device this agent may reach. An integration "
+                  "reaches nothing on a device where it is not switched on "
+                  "under Settings > Integrations.",
+              padding: EdgeInsets.only(top: 16),
             ),
             ..._integrations(),
           ],

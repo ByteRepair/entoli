@@ -10,6 +10,7 @@ import "package:entoli_core/agent/memory/store.dart";
 import "../../app/memories.dart";
 import "../../providers.dart";
 import "../chat/widgets/view_only_bar.dart" show MirrorStrip;
+import "../widgets/search_field.dart";
 
 /// Opens [project]'s memories, the bar saying [title].
 Future<void> openMemories(
@@ -140,16 +141,11 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
               frozen
                   ? MirrorStrip.offline(deviceName: name)
                   : MirrorStrip.remote(deviceName: name),
-          Padding(
+          SearchField(
+            controller: _search,
+            hint: "Search memories",
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: TextField(
-              controller: _search,
-              onChanged: _list.search,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: "Search memories",
-              ),
-            ),
+            onChanged: _list.search,
           ),
           Expanded(
             child: entries == null

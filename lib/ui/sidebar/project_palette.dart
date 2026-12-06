@@ -13,6 +13,7 @@ import "../../providers.dart";
 import "package:entoli_core/view/widgets/nav_drawer.dart";
 import "../widgets/palette_dialog.dart";
 import "../widgets/search_field.dart";
+import "../widgets/nothing.dart";
 import "../../app/palette.dart";
 import "../../app/remote_projects.dart";
 export "../../app/palette.dart";
@@ -340,7 +341,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             const Divider(height: 1),
             Expanded(
               child: choices.isEmpty
-                  ? const Center(child: Text("Nothing matches that."))
+                  ? const Nothing("Nothing matches that.")
                   : SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Column(

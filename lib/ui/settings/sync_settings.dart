@@ -13,6 +13,7 @@ import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
+import "../widgets/opener_row.dart";
 import "advanced_row.dart";
 import "scoped.dart";
 import "paired_device_page.dart";
@@ -81,10 +82,9 @@ class SyncSettings extends ConsumerWidget {
           title: "Internet relay",
           values: const [_relay],
           at: const AppAddress(),
-          child: ListTile(
-            title: const Text("Internet relay"),
-            subtitle: Text(settings.syncRelayUrl ?? "Not set"),
-            trailing: const Icon(Icons.chevron_right),
+          child: OpenerRow(
+            title: "Internet relay",
+            subtitle: settings.syncRelayUrl ?? "Not set",
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const RelaySettingsPage()),
             ),
@@ -102,10 +102,9 @@ class SyncSettings extends ConsumerWidget {
             });
             await ref.read(appSecretsProvider).setTurnPassword(null);
           },
-          child: ListTile(
-            title: const Text("TURN server"),
-            subtitle: Text(settings.turnUrl ?? "Not set"),
-            trailing: const Icon(Icons.chevron_right),
+          child: OpenerRow(
+            title: "TURN server",
+            subtitle: settings.turnUrl ?? "Not set",
             onTap: () => Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),

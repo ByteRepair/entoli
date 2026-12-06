@@ -217,6 +217,19 @@ twenty-odd times. A field that wants its own border still passes one and
 wins: the composer, which is borderless inside its card; the shell
 composer's teal outline; and the search box's hairline.
 
+## One control per look
+
+**A control that already looks and behaves as needed is used, not rebuilt.**
+Before composing widgets into a control — a switch with its reset, a field
+under its caption, a row that opens a prompt — look in `lib/ui/widgets/`,
+`lib/ui/settings/scoped.dart` and the core's `view/widgets/` for one that
+does it. Where none matches, make a reusable one there, or refactor the
+nearest one until it covers both uses; never a second copy in a page. Two
+copies drift: the settings rows were four ways of drawing a switch, and only
+some of them had a reset. A control that looks the same but means something
+else (`InstalledPicker` beside `ResettableDropdown`) stays apart, and its
+doc says why.
+
 ## What the settings page can change about it
 
 Light, Dark or Auto (`AppTheme`, stored as `system`, `light` and `dark`),

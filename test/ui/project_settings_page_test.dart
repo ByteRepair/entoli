@@ -9,6 +9,7 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/work_folders.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/project_actions.dart";
+import "package:agent_chat/ui/widgets/prompted_row.dart";
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
 
 import "package:entoli_shell/host_project_folders.dart";
@@ -170,7 +171,12 @@ void main() {
       expect(find.byTooltip("Reset to the default question"), findsNothing);
 
       Future<void> describe(String text) async {
-        await tester.tap(find.text("Description"));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(PromptedRow),
+            matching: find.byType(ListTile),
+          ),
+        );
         await tester.pumpAndSettle();
         await tester.enterText(
           find.descendant(
@@ -207,7 +213,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.widgetWithText(ListTile, "Project name"),
-          matching: find.text("Copy"),
+          matching: find.byTooltip("Copy"),
         ),
       );
       await settleIo(tester);

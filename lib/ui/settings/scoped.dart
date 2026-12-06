@@ -106,6 +106,7 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
     required this.title,
     required this.options,
     this.unsetMeans,
+    this.unsetLabel,
     this.description,
     this.segmented = false,
     this.disabled = const {},
@@ -121,6 +122,9 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
 
   /// What nothing set stands for where no level above says.
   final T? unsetMeans;
+
+  /// How nothing set reads where no option names it: "Per model".
+  final String? unsetLabel;
   final String? description;
   final bool segmented;
   final Set<T> disabled;
@@ -173,7 +177,11 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
       value: value,
       held: held,
       offersUnset: inherits,
-      inherited: inherited == null ? null : options[inherited],
+      // A default no option carries, such as a count between two, is named
+      // by its value.
+      inherited: inherited == null
+          ? unsetLabel
+          : options[inherited] ?? "$inherited",
       options: options,
       disabled: disabled,
       description: description,

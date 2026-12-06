@@ -16,6 +16,7 @@ class SearchField extends StatefulWidget {
     this.autofocus = false,
     this.textInputAction = TextInputAction.search,
     this.onSubmitted,
+    this.onChanged,
     this.trailing,
   });
 
@@ -28,6 +29,9 @@ class SearchField extends StatefulWidget {
   final bool autofocus;
   final TextInputAction textInputAction;
   final ValueChanged<String>? onSubmitted;
+
+  /// Told each change of the text, the clear button's included.
+  final ValueChanged<String>? onChanged;
   final Widget Function(bool empty)? trailing;
 
   @override
@@ -36,6 +40,7 @@ class SearchField extends StatefulWidget {
 
 class _SearchFieldState extends State<SearchField> {
   late bool _empty = widget.controller.text.isEmpty;
+  late String _text = widget.controller.text;
 
   @override
   void initState() {
@@ -50,6 +55,7 @@ class _SearchFieldState extends State<SearchField> {
     old.controller.removeListener(_changed);
     widget.controller.addListener(_changed);
     _empty = widget.controller.text.isEmpty;
+    _text = widget.controller.text;
   }
 
   @override
@@ -59,8 +65,12 @@ class _SearchFieldState extends State<SearchField> {
   }
 
   void _changed() {
-    final empty = widget.controller.text.isEmpty;
-    if (empty != _empty) setState(() => _empty = empty);
+    final text = widget.controller.text;
+    // The controller also notifies a moved caret.
+    if (text == _text) return;
+    _text = text;
+    widget.onChanged?.call(text);
+    if (text.isEmpty != _empty) setState(() => _empty = text.isEmpty);
   }
 
   @override

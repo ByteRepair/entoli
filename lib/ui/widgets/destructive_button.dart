@@ -2,6 +2,10 @@ import "package:flutter/material.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
+/// What a confirmation says, read when pressed: a null `confirmLabel` is
+/// nothing to confirm, the dialog left with only its dismissal.
+typedef ConfirmWords = ({String message, String? confirmLabel});
+
 /// A danger-colored filled button that asks for confirmation before running
 /// [onConfirmed]. Used by the chat, project, and "delete all" settings entries
 /// so the styling and confirmation flow are not reimplemented per page.
@@ -12,7 +16,7 @@ class DestructiveButton extends StatelessWidget {
     required this.label,
     required this.confirmTitle,
     required this.confirmMessage,
-    this.confirmMessageOf,
+    this.confirmOf,
     this.confirmLabel = "Delete",
     required this.onConfirmed,
     this.enabled = true,
@@ -23,9 +27,9 @@ class DestructiveButton extends StatelessWidget {
   final String confirmTitle;
   final String confirmMessage;
 
-  /// In place of [confirmMessage], asked for when pressed: a count read then
-  /// rather than when the button was drawn.
-  final Future<String> Function()? confirmMessageOf;
+  /// In place of [confirmMessage] and [confirmLabel], asked for when
+  /// pressed: a count read then rather than when the button was drawn.
+  final Future<ConfirmWords> Function()? confirmOf;
   final String confirmLabel;
   final Future<void> Function() onConfirmed;
   final bool enabled;
@@ -44,9 +48,12 @@ class DestructiveButton extends StatelessWidget {
         onPressed: !enabled
             ? null
             : () async {
-                var message = confirmMessage;
+                ConfirmWords words = (
+                  message: confirmMessage,
+                  confirmLabel: confirmLabel,
+                );
                 try {
-                  message = await confirmMessageOf?.call() ?? message;
+                  words = await confirmOf?.call() ?? words;
                 } catch (e) {
                   // The plain wording still asks; only the count is lost.
                   logFailure("ui", "could not word a confirmation", e);
@@ -55,8 +62,8 @@ class DestructiveButton extends StatelessWidget {
                 final confirmed = await confirm(
                   context,
                   title: confirmTitle,
-                  message: message,
-                  confirmLabel: confirmLabel,
+                  message: words.message,
+                  confirmLabel: words.confirmLabel,
                   destructive: true,
                 );
                 if (!confirmed) return;
