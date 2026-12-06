@@ -234,14 +234,20 @@ void main() {
       final location = FakeLocation(answers: IntegrationAccess.denied);
       final device = DeviceIntegrations(config, [location]);
 
-      expect(await device.switchOn(location), IntegrationAccess.denied);
+      expect(
+        (await device.switchOn(location)).access,
+        IntegrationAccess.denied,
+      );
       expect(location.asked, 1);
       expect(await switchedOn(device), isEmpty);
 
       location
         ..now = IntegrationAccess.notAsked
         ..answers = IntegrationAccess.granted;
-      expect(await device.switchOn(location), IntegrationAccess.granted);
+      expect(
+        (await device.switchOn(location)).access,
+        IntegrationAccess.granted,
+      );
       expect(await switchedOn(device), {"location"});
       expect(
         [

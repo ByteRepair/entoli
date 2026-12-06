@@ -1,10 +1,6 @@
 import "dart:async";
-import "dart:convert";
 
-import "../../../model/agent_backend.dart";
-import "../../llm/llm_client.dart";
 import "../../tools/agent_tool.dart";
-import "../../tools/turn.dart";
 import "../integration.dart";
 
 const locationKind = IntegrationKind(
@@ -113,7 +109,7 @@ abstract class LocationIntegration extends Integration {
 /// Reads the location. Not gated: switching the integration on was the
 /// consent, and a banner before every weather question would make it
 /// useless.
-class LocationGetTool extends IntegrationTool {
+class LocationGetTool extends IntegrationReadTool {
   LocationGetTool(super.offer, this.integration);
 
   @override
@@ -139,16 +135,9 @@ class LocationGetTool extends IntegrationTool {
       "is good to a city at best.";
 
   @override
-  Map<String, dynamic> get schema => const {"type": "object", "properties": {}};
+  String get failure => "The location could not be read";
 
   @override
-  Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
-    yield toolCalled(call);
-    try {
-      final location = await integration.current();
-      yield toolOk(call, jsonEncode(location.toJson()));
-    } catch (e) {
-      yield toolFailed(call, "The location could not be read: $e");
-    }
-  }
+  Future<Object?> perform(void request) async =>
+      (await integration.current()).toJson();
 }

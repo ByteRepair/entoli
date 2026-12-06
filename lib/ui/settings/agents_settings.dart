@@ -494,16 +494,21 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   }
 
   /// One switch per integration this build knows, whichever this device
-  /// runs: the agent's file reaches the user's other devices too.
+  /// runs: the agent's file reaches the user's other devices too. A
+  /// sub-integration sits indented under its parent and is granted only
+  /// with it.
   List<Widget> _integrations() {
     final here = {
-      for (final row in ref.watch(integrationStatesProvider).value ?? const [])
-        if (row.live) row.integration.kind.id,
+      for (final state
+          in ref.watch(integrationStatesProvider).value ?? const [])
+        if (state.live) state.integration.kind.id,
     };
     return [
       for (final kind in integrationKinds)
         SwitchListTile(
-          contentPadding: EdgeInsets.zero,
+          contentPadding: EdgeInsetsDirectional.only(
+            start: 32.0 * (kind.lineage.length - 1),
+          ),
           title: Text(kind.label),
           subtitle: Text(
             here.contains(kind.id)
@@ -511,7 +516,9 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
                 : "${kind.description} Not switched on on this device.",
           ),
           value: _tools.grants(kind),
-          onChanged: (on) => setState(() => _tools.grant(kind, on)),
+          onChanged: kind.parent == null || _tools.grants(kind.parent!)
+              ? (on) => setState(() => _tools.grant(kind, on))
+              : null,
         ),
     ];
   }

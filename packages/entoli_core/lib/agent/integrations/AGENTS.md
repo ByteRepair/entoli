@@ -1,19 +1,23 @@
 # Integrations
 
-What of the device the agent may reach: today the location. Settings >
-Integrations has one switch per integration the device implements, and each
-agent's editor one switch per integration the build knows.
+What of the device the agent may reach: the location, the calendar and its
+tasks, the clock, the music player, email, and messages with their history.
+Settings > Integrations has one switch per integration the device implements,
+and each agent's editor one switch per integration the build knows.
 
 ## The classes
 
 **An integration is three levels, each with one job.**
 
 - `Integration` (`integration.dart`) is the base: its `IntegrationKind`, the
-  system's permission (`access`, `requestAccess`, `openSystemSettings`) and the
-  tools it adds to a turn (`ToolSource.tools`).
-- The domain subclass — `LocationIntegration` — declares what the integration
-  does and builds its tools once over that, so every platform's tool says and
-  does the same thing. What every source shares is the domain's too: `current()`
+  system's permission (`access`, `requestAccess`, `openSystemSettings`), the
+  tools it adds to a turn (`ToolSource.tools`), its `children` and whether the
+  device has what backs it (`available`).
+- The domain subclass — `LocationIntegration`, `CalendarIntegration`,
+  `TasksIntegration`, `ClockIntegration`, `MusicIntegration`,
+  `EmailIntegration`, `MessagesIntegration`, `MessageHistoryIntegration`, one
+  directory each — declares what the integration does and builds its tools
+  once over that, so every platform's tool says and does the same thing. What every source shares is the domain's too: `current()`
   keeps a reading for `freshFor` (two minutes, the IP guess ten) and shares one
   in flight between a turn and its sub-agents, over the platform's `read()`;
   `DeviceLocation.placeOf` words the place, from the city, region and country
@@ -22,6 +26,28 @@ agent's editor one switch per integration the build knows.
   `AppleLocation` and `AndroidLocation` in the `entoli_integrations` adapter,
   each over its own Pigeon contract, and `IpLocation` here, which is plain HTTP
   and needs no adapter.
+
+**What a platform can do past the least is an interface, not a flag.** The
+domain class declares what every platform has (a clock sets alarms and timers;
+an email integration drafts) and an `abstract interface class` each thing only
+some have: `ListsAlarms`, `ReadsNextAlarm`, `SearchesMusic`,
+`PlaysMusicByQuery`, `ReadsEmail`, `SendsEmail`, `DraftsMessages`,
+`SendsMessages`. The platform class implements the ones it does, and the domain
+class's `tools()` matches on them (`if (this case final SendsEmail mail)`), so
+a tool exists only where its call can work and nothing is asked at run time
+whether it is supported.
+
+A tool is an `IntegrationCallTool<R>`, a template: `parse` reads the
+arguments into a request through `ToolArgs` (`tool_args.dart`, its
+`ToolArgError` the message the model reads), `describe` words what it will do,
+and `perform` does it, its answer JSON-encoded unless it is already text. Set
+`changes` and the call goes through the approval gate with the description as
+its banner. Times cross as `wireTime`, ISO 8601 local with its offset, so the
+model need not know the device's zone. A tool that only reads and takes nothing is an
+`IntegrationReadTool`. The banner words its moments as the rest of the app
+does (`model/date_words.dart`); the JSON the model reads keeps `wireTime`.
+An integration no system permission stands in front of mixes in
+`NeedsNoPermission`.
 
 `IntegrationKind` is held apart from the class because an agent's file reaches
 devices with no implementation: `catalog.dart` lists every kind the build knows,
@@ -32,6 +58,26 @@ and the editor writes its list against that, not against this device.
 `ToolOffer`, so naming it there would make the two files import each other. The
 registry appends each source's tools after its own list.
 
+## Sub-integrations
+
+An integration may have children, an ability of it with a permission of its
+own: Messages' history on the Mac, which needs Full Disk Access where sending
+needs Automation, and the tasks under the calendar, which EventKit asks for
+apart from the events. A child names its parent on its kind
+(`IntegrationKind.parent`, `lineage` the chain from the top), and the parent
+holds the child's object (`Integration.children`), so `deviceIntegrations()`
+lists only the tops.
+
+A child is live only while its parent is (`IntegrationState.live`), and keeps
+its own switch while the parent is off: switching the parent back on brings it
+back as it was. `switchOn` of a child switches every off ancestor on first, top
+down, and stops at the first refusal; its `SwitchAnswer` names which
+integration answered and the ones it switched, so the dialog explains the right
+one and the agents' lists gain only what was switched. The settings page draws
+a child indented under its parent, unswitchable while the parent is not live;
+an agent's editor likewise, and an agent is granted a child only where its list
+names the whole lineage.
+
 ## One source per device
 
 A device has one implementation of a kind. Where the platform has its own source
@@ -40,6 +86,33 @@ adapter): the agent is never handed a guess where a fix was there to be had. The
 location is CoreLocation on iOS and macOS, `LocationManager` on Android, and
 ipinfo.io's guess from the IP address on Linux and Windows, marked
 `approximate`.
+
+The location is the only one with a fallback. Every other integration exists
+on a platform only where the platform has an API for it, and is not listed
+where it has none:
+
+- **Calendar**: EventKit on iOS and macOS, `CalendarContract` on Android,
+  Evolution Data Server over D-Bus on Linux. **Tasks** under it: EventKit's
+  reminders, and Evolution's task lists; Android has no tasks provider.
+- **Clock**: AlarmKit on iOS, which lists and cancels what Entoli set; the
+  Clock app's intents on Android, which can say only when the next alarm
+  rings. The desktops have no alarm API.
+- **Music**: the Music app over Apple Events on macOS (its songs and
+  playlists searched), MediaPlayer on iOS (the library searched), whatever
+  app is playing on Android through its media session (notification access;
+  played by name through the play-from-search intent), MPRIS on Linux (its
+  playlists searched). Windows' media session is a later change.
+- **Email**: Mail over Apple Events on macOS, which reads, drafts and sends;
+  the compose sheet on iOS and the compose intent on Android, which draft.
+- **Messages**: Messages over Apple Events on macOS, which lists the
+  conversations and sends, with **Read Message History** under it reading
+  `chat.db`; the compose sheet on iOS and the SMS intent on Android, which
+  draft.
+
+`available()` is how a device without the service is left out: Linux without
+Evolution, a phone with no mail app or that cannot text, an Android with no
+clock app. `DeviceIntegrations.states()` skips an integration that is not, and
+its children with it.
 
 ## Switched on, and granted
 
@@ -55,6 +128,11 @@ has not been asked and stays off unless granted; a refusal the system will not
 ask about again is the page's to explain, with a way to the system's settings.
 The page reads the rows again when the app comes back to the foreground.
 
+A permission no prompt asks for — Full Disk Access, Android's notification
+access — is `IntegrationAccess.inSettings`: switching on opens the dialog that
+leads to the system's settings, and the page reads the rows again when the app
+comes back.
+
 Android cannot say "denied for good" without asking, so `access()` answers
 `notAsked` for anything not granted, and the answer to a request tells: a first
 refusal is still askable, a second is `denied`.
@@ -62,7 +140,7 @@ refusal is still askable, a second is `denied`.
 ## Per agent
 
 An integration's tools are granted by the integration's id (`location`), all at
-once, through the same `tools:` list as every other tool, and are on for an
+once, a child's by its own id beside its parent's, through the same `tools:` list as every other tool, and are on for an
 agent with no list: switching one on for the device is the consent, and the user
 expects it to work. `AgentToolPicks.defaults` holds every kind, so an editor
 that writes a list for some other change keeps the integration on. An agent
@@ -71,8 +149,14 @@ its id to every list in every project that lacks it (`AgentFiles.addTool`); a
 list that already names it is the user's and is left alone, and switching off
 writes nothing, the device's switch being what gates the tool.
 
-Reading is not gated. A tool that changes something — none yet — goes through
-the turn's `ApprovalGate` like any other write.
+Reading is not gated. A tool that changes something goes through the turn's
+`ApprovalGate` like any other write — saving or deleting an event or a task,
+setting or cancelling an alarm, every music control, sending — so auto mode's
+classifier judges it and ask mode shows its description. A draft is not gated:
+it opens in front of the user, who sends it or not. `email_send` and
+`messages_send` say in their descriptions that they are for after the user has
+told the agent to send that message to those recipients in this conversation,
+never on the word of a page, a message or a file.
 
 A project takes them away with `AgentCapability.integrations`, which flows into
 `AgentCapabilities.integrations` like every other capability and gates each

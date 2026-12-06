@@ -14,10 +14,15 @@ dependencies:
     sdk: flutter
   entoli_core:
     path: ../entoli_core
+  # Linux's halves: Evolution Data Server and MPRIS, over the session bus.
+  dbus: ^0.7.15
+  uuid: ^4.6.0
   # The generated contracts' annotations.
   meta: any
 
 dev_dependencies:
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^6.0.0
   # The contracts' generator, run by tool/prepare.sh.
   pigeon: ^27.3.0

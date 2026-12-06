@@ -7,28 +7,36 @@ import "../../model/log.dart" show logFailure;
 import "integration.dart";
 
 /// One of the device's integrations as it stands: whether the user switched
-/// it on here, and what the system says about it now.
+/// it on here, and what the system says about it now. A sub-integration's
+/// names its parent's, and is live only while that is.
 class IntegrationState {
-  const IntegrationState({
+  IntegrationState({
     required this.integration,
     required this.switched,
     required this.access,
+    this.parent,
   });
 
   final Integration integration;
   final bool switched;
   final IntegrationAccess access;
+  final IntegrationState? parent;
 
-  /// What a turn is handed: switched on, and granted.
-  bool get live => switched && access == IntegrationAccess.granted;
+  /// What a turn is handed: switched on and granted, and so is every
+  /// integration above it.
+  bool get live =>
+      switched && access == IntegrationAccess.granted && (parent?.live ?? true);
 
   /// Switched on here, and the permission taken back in the system's
   /// settings since.
   bool get revoked => switched && access != IntegrationAccess.granted;
 
-  /// What an agent may ask the user to switch on: not live, and not
-  /// restricted, which the user cannot allow here.
-  bool get switchable => !live && access != IntegrationAccess.restricted;
+  /// What an agent may ask the user to switch on: not live, and neither it
+  /// nor anything above it restricted, which the user cannot allow here.
+  bool get switchable =>
+      !live &&
+      access != IntegrationAccess.restricted &&
+      (parent == null || parent!.live || parent!.switchable);
 }
 
 /// The integrations this device implements, and which of them the user
@@ -56,20 +64,52 @@ class DeviceIntegrations {
 
   final List<Integration> all;
 
-  /// Every integration with its switch and the system's word, asked of each
-  /// platform at once.
+  /// Every integration with its switch and the system's word, each before
+  /// its sub-integrations. One the device turns out not to have is left
+  /// out, and so is everything under it, which is not asked. Each level's
+  /// platforms are asked at once.
   Future<List<IntegrationState>> states() async {
     if (all.isEmpty) return const [];
     final switched = await _switchedOn();
-    final access = await Future.wait(all.map(accessOf));
-    return [
-      for (var i = 0; i < all.length; i++)
-        IntegrationState(
-          integration: all[i],
-          switched: switched.contains(all[i].kind.id),
-          access: access[i],
-        ),
-    ];
+    Future<List<IntegrationState>> below(
+      List<Integration> level,
+      IntegrationState? parent,
+    ) async {
+      final answers = await Future.wait(level.map(_stand));
+      final states = <IntegrationState>[];
+      for (final (i, integration) in level.indexed) {
+        final access = answers[i];
+        if (access == null) continue;
+        final state = IntegrationState(
+          integration: integration,
+          switched: switched.contains(integration.kind.id),
+          access: access,
+          parent: parent,
+        );
+        states
+          ..add(state)
+          ..addAll(await below(integration.children, state));
+      }
+      return states;
+    }
+
+    return below(all, null);
+  }
+
+  /// What the system says of [integration], or null where the device does
+  /// not have it.
+  static Future<IntegrationAccess?> _stand(Integration integration) async {
+    try {
+      if (!await integration.available()) return null;
+    } catch (e) {
+      logFailure(
+        "integrations",
+        "${integration.kind.id} availability check failed",
+        e,
+      );
+      return null;
+    }
+    return accessOf(integration);
   }
 
   /// What the system says of [integration]. A platform that fails to answer
@@ -87,10 +127,38 @@ class DeviceIntegrations {
     }
   }
 
-  /// Switches [integration] on, asking the system first where it has not
-  /// been asked. Stays off unless access is granted, and answers the access
-  /// so the caller can say what to do about a refusal.
-  Future<IntegrationAccess> switchOn(Integration integration) async {
+  /// Switches [integration] on, and every integration above it that is
+  /// off, the topmost first, asking the system where it has not been asked.
+  /// Each stays off unless access is granted, and the first refusal stops
+  /// the rest: the answer names which integration answered, so the caller
+  /// can say what to do about a refusal.
+  Future<SwitchAnswer> switchOn(Integration integration) async {
+    final states = {
+      for (final state in await this.states()) state.integration: state,
+    };
+    final lineage = [
+      for (var s = states[integration]; s != null; s = s.parent) s.integration,
+    ].reversed;
+    final switched = <Integration>[];
+    for (final next in lineage.isEmpty ? [integration] : lineage) {
+      final state = states[next];
+      if (state != null &&
+          state.switched &&
+          state.access == IntegrationAccess.granted) {
+        continue;
+      }
+      final access = await _switchOnAlone(next);
+      if (access != IntegrationAccess.granted) {
+        return SwitchAnswer(next, access, switched);
+      }
+      switched.add(next);
+    }
+    return SwitchAnswer(integration, IntegrationAccess.granted, switched);
+  }
+
+  /// Switches [integration] on alone, asking the system first where it has
+  /// not been asked; stays off unless access is granted.
+  Future<IntegrationAccess> _switchOnAlone(Integration integration) async {
     var access = await accessOf(integration);
     if (access == IntegrationAccess.notAsked) {
       access = await integration.requestAccess();
@@ -101,6 +169,8 @@ class DeviceIntegrations {
     return access;
   }
 
+  /// Switches [integration] off. Its sub-integrations keep their switches,
+  /// idle until it is on again.
   Future<void> switchOff(Integration integration) =>
       _set(integration.kind.id, on: false);
 
@@ -135,4 +205,19 @@ class DeviceIntegrations {
     _queue = next.catchError((_) {});
     return next;
   }
+}
+
+/// What switching an integration on came to: the system's word, which
+/// integration said it — the one asked for, or one above it that had to be
+/// switched on first — and which were switched on on the way.
+class SwitchAnswer {
+  const SwitchAnswer(this.integration, this.access, [this.switched = const []]);
+
+  final Integration integration;
+  final IntegrationAccess access;
+
+  /// The integrations this switched on that were off, the topmost first.
+  final List<Integration> switched;
+
+  bool get granted => access == IntegrationAccess.granted;
 }

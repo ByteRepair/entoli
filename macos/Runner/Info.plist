@@ -76,17 +76,21 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Entoli runs commands for you and the agent. A command such as osascript can ask another app to do something, and macOS asks you first, once for each app.</string>
+	<string>Entoli asks Music, Mail or Messages to do something when you switch on that integration, and a command the agent runs, such as osascript, can ask another app too. macOS asks you first, once for each app. Data is sent to your chosen model provider, and is processed according to their privacy policy.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Entoli reads your calendar only when you switch on the Calendar integration and an agent asks, and changes it only once you approve each change. Data is sent to your chosen model provider, and is processed according to their privacy policy.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Entoli connects to devices on your local network when you sync with your other devices, or when you use a model or service you run on this network.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>Entoli reads where you are only when you switch on the Location integration and an agent asks, for questions like the weather. The location is sent to the model you've chosen, like a typed message.</string>
+	<string>Entoli reads where you are only when you switch on the Location integration and an agent asks, for questions like the weather. Data is sent to your chosen model provider, and is processed according to their privacy policy.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Entoli reads where you are only when you switch on the Location integration and an agent asks, for questions like the weather. The location is sent to the model you've chosen, like a typed message.</string>
+	<string>Entoli reads where you are only when you switch on the Location integration and an agent asks, for questions like the weather. Data is sent to your chosen model provider, and is processed according to their privacy policy.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Entoli listens only during a voice conversation. Your speech is turned into text on this Mac unless you picked a provider's model to listen with, and that text is sent to the model you've chosen, like a typed message.</string>
+	<string>Entoli listens only during a voice conversation. Your speech is turned into text on this Mac unless you picked a provider's model to listen with. The text is sent to your chosen model provider, and is processed according to their privacy policy.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Entoli reads your reminders only when you switch on the Tasks integration and an agent asks, and changes them only once you approve each change. Data is sent to your chosen model provider, and is processed according to their privacy policy.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Entoli turns your speech into text on this Mac during a voice conversation. The audio never leaves the Mac; the text goes to the model you've chosen, like a typed message.</string>
+	<string>Entoli turns your speech into text on this Mac during a voice conversation. The audio never leaves the Mac. The text is sent to your chosen model provider, and is processed according to their privacy policy.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

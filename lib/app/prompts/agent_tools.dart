@@ -59,7 +59,7 @@ class AgentToolPicks {
   }
 
   /// An integration is granted by its id, all its tools at once.
-  bool grants(IntegrationKind kind) => _on.contains(kind.id);
+  bool grants(IntegrationKind kind) => kind.grantedBy(_on.contains);
 
   void grant(IntegrationKind kind, bool on) =>
       on ? _on.add(kind.id) : _on.remove(kind.id);

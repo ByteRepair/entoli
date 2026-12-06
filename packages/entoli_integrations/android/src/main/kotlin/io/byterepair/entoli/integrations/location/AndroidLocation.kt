@@ -3,102 +3,58 @@ package io.byterepair.entoli.integrations.location
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.util.Log
+import io.byterepair.entoli.integrations.permission.RuntimePermission
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
-import io.flutter.plugin.common.PluginRegistry
 import kotlin.concurrent.thread
 
 // The location integration over LocationManager, not Play services' fused
 // client: a phone without Google's services still has a location. Every call
 // arrives on the main looper and every answer is posted back to it.
-class AndroidLocation(private val context: Context) :
-    AndroidLocationApi, PluginRegistry.RequestPermissionsResultListener {
+class AndroidLocation(private val context: Context) : AndroidLocationApi {
 
     private val main = Handler(Looper.getMainLooper())
-    private var activity: ActivityPluginBinding? = null
-    private val accessWaiters = mutableListOf<(Result<AndroidLocationAccess>) -> Unit>()
 
-    fun attach(binding: ActivityPluginBinding) {
-        activity = binding
-        binding.addRequestPermissionsResultListener(this)
-    }
+    // Both, so the user picks precise or approximate in one prompt.
+    private val permission = RuntimePermission(
+        context,
+        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+        needsAll = false,
+        rationale = Manifest.permission.ACCESS_COARSE_LOCATION,
+        // Apart from MainActivity's notification request, which is 0.
+        requestCode = 0x10C4,
+        refusedKey = "location_refused_once",
+    )
 
-    // A prompt the activity took with it never answers: its waiters are told,
-    // or the next request would queue behind them for good.
-    fun detach() {
-        activity?.removeRequestPermissionsResultListener(this)
-        activity = null
-        answerWaiters(Result.failure(AndroidLocationError("no-activity", "Entoli left the screen before you answered.")))
-    }
+    fun attach(binding: ActivityPluginBinding) = permission.attach(binding)
 
-    // Android cannot say "denied for good" without asking: a request it will
-    // no longer show answers at once, and onRequestPermissionsResult tells.
-    override fun access(): AndroidLocationAccess =
-        if (granted()) AndroidLocationAccess.GRANTED else AndroidLocationAccess.NOT_ASKED
+    fun detach() = permission.detach()
+
+    override fun access(): AndroidLocationAccess = wire(permission.access())
 
     override fun requestAccess(callback: (Result<AndroidLocationAccess>) -> Unit) {
-        if (granted()) return callback(Result.success(AndroidLocationAccess.GRANTED))
-        val activity = activity?.activity
-            ?: return callback(Result.failure(AndroidLocationError("no-activity", "Entoli is not on screen to ask.")))
-        accessWaiters += callback
-        // Both, so the user picks precise or approximate in one prompt.
-        if (accessWaiters.size == 1) activity.requestPermissions(PERMISSIONS, REQUEST_CODE)
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ): Boolean {
-        if (requestCode != REQUEST_CODE) return false
-        answerWaiters(Result.success(answerTo(grantResults)))
-        return true
-    }
-
-    // A first refusal leaves the prompt askable, which the rationale flag
-    // says; a second is the system's settings to undo. A prompt dismissed
-    // without a choice reads the same as the second, so the first refusal
-    // is remembered to tell the two apart.
-    private fun answerTo(grantResults: IntArray): AndroidLocationAccess {
-        if (granted()) return AndroidLocationAccess.GRANTED
-        if (grantResults.isEmpty()) return AndroidLocationAccess.NOT_ASKED
-        val askable = activity?.activity?.shouldShowRequestPermissionRationale(
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-        ) == true
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (askable) {
-            prefs.edit().putBoolean(REFUSED_ONCE, true).apply()
-            return AndroidLocationAccess.NOT_ASKED
+        permission.request { access ->
+            callback(
+                if (access == null) {
+                    Result.failure(AndroidLocationError("no-activity", "Entoli is not on screen to ask."))
+                } else {
+                    Result.success(wire(access))
+                },
+            )
         }
-        return if (prefs.getBoolean(REFUSED_ONCE, false)) AndroidLocationAccess.DENIED else AndroidLocationAccess.NOT_ASKED
     }
 
-    private fun answerWaiters(answer: Result<AndroidLocationAccess>) {
-        val waiters = accessWaiters.toList()
-        accessWaiters.clear()
-        waiters.forEach { it(answer) }
-    }
-
-    override fun openSystemSettings() {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", context.packageName, null),
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-    }
+    override fun openSystemSettings() = RuntimePermission.openAppSettings(context)
 
     override fun current(callback: (Result<AndroidLocationFix>) -> Unit) {
         if (!granted()) {
@@ -129,8 +85,12 @@ class AndroidLocation(private val context: Context) :
         }
     }
 
-    private fun granted(): Boolean = PERMISSIONS.any {
-        context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    private fun granted(): Boolean = permission.granted()
+
+    private fun wire(access: RuntimePermission.Access): AndroidLocationAccess = when (access) {
+        RuntimePermission.Access.GRANTED -> AndroidLocationAccess.GRANTED
+        RuntimePermission.Access.NOT_ASKED -> AndroidLocationAccess.NOT_ASKED
+        RuntimePermission.Access.DENIED -> AndroidLocationAccess.DENIED
     }
 
     // The fused provider where there is one; GPS only with precise access,
@@ -211,17 +171,7 @@ class AndroidLocation(private val context: Context) :
     }
 
     private companion object {
-        val PERMISSIONS = arrayOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-        )
-
         const val TAG = "location"
-        const val PREFS = "entoli_integrations"
-        const val REFUSED_ONCE = "location_refused_once"
-
-        // Apart from MainActivity's notification request, which is 0.
-        const val REQUEST_CODE = 0x10C4
         const val FIX_TIMEOUT_MS = 30_000L
     }
 }

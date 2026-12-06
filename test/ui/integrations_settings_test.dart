@@ -3,11 +3,38 @@ import "dart:io";
 import "package:agent_chat/ui/settings/settings_category.dart";
 import "package:agent_chat/ui/settings/settings_page.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
+import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
+import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
+
+/// An integration granted as soon as it is asked.
+class _Plain extends Integration {
+  _Plain(this.kind, [this.children = const []]);
+
+  @override
+  final IntegrationKind kind;
+  @override
+  final List<Integration> children;
+  var _now = IntegrationAccess.notAsked;
+
+  @override
+  Future<IntegrationAccess> access() async => _now;
+
+  @override
+  Future<IntegrationAccess> requestAccess() async =>
+      _now = IntegrationAccess.granted;
+
+  @override
+  Future<void> openSystemSettings() async {}
+
+  @override
+  List<AgentTool> tools(ToolOffer offer) => const [];
+}
 
 void main() {
   late TestApp app;
@@ -91,5 +118,35 @@ void main() {
     await tester.tap(locationSwitch());
     await settleUntil(tester, () => !isOn(tester), what: "switched off");
     expect(location.asked, 0);
+  });
+
+  testWidgets("a sub-integration waits under its parent until it is on", (
+    tester,
+  ) async {
+    final messages = _Plain(messagesKind, [_Plain(messageHistoryKind)]);
+    app = TestApp.create(integrations: [messages]);
+    Finder row(String label) => find.widgetWithText(SwitchListTile, label);
+    await pumpSettings(tester, app, SettingsCategory.integrations);
+    await settleUntil(
+      tester,
+      () => row("Read Message History").evaluate().isNotEmpty,
+      what: "the rows",
+    );
+    SwitchListTile history() =>
+        tester.widget<SwitchListTile>(row("Read Message History"));
+    expect(history().onChanged, isNull);
+    expect(find.textContaining("Works once Messages is on."), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text("Read Message History")).dx,
+      greaterThan(tester.getTopLeft(find.text("Messages")).dx),
+    );
+
+    await tester.tap(row("Messages"));
+    await settleUntil(
+      tester,
+      () => history().onChanged != null,
+      what: "the parent on",
+    );
+    expect(history().value, isFalse);
   });
 }

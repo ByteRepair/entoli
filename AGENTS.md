@@ -37,7 +37,8 @@ named in a cross-reference is findable from this list.
   on, Web search, The browser (the tools), Images, Attachments, Skills, The
   room's roster, Compaction, The plan, The task list, Memory
 - `packages/entoli_core/lib/agent/integrations/AGENTS.md` — Integrations:
-  the classes, one source per device, switched on and granted, per agent
+  the classes, sub-integrations, one source per device, switched on and
+  granted, per agent
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, How
   long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits
@@ -100,8 +101,8 @@ named in a cross-reference is findable from this list.
   it, Helium, hidden, the view and input, On Android, On iOS, the file
   chooser, Downloads
 - `packages/entoli_integrations/lib/AGENTS.md` — The integrations' platform
-  halves: one Pigeon contract per platform's integration, CoreLocation and
-  Android's location
+  halves: one Pigeon contract per platform's integration, Android's
+  permissions, Apple Events on macOS, Linux's Evolution and MPRIS
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS:
   the core's port, the Pigeon contract, the SwiftUI commands and their traps
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
