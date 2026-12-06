@@ -30,9 +30,9 @@ void main() {
                 underneath++;
                 openDrawer<void>(
                   context,
-                  (_) => Scaffold(
-                    appBar: const PageBar(title: "Drawer"),
-                    body: const Text("inside"),
+                  (_) => const Scaffold(
+                    appBar: PageBar(title: "Drawer"),
+                    body: Column(children: [Text("inside"), TextField()]),
                   ),
                 );
               },
@@ -72,22 +72,52 @@ void main() {
     expect(find.text("inside"), findsNothing);
   });
 
-  testWidgets("wide it is a raised sheet, narrow paper to the edge", (
+  testWidgets("wide it is a raised sheet, narrower paper to the edge", (
     tester,
   ) async {
     await openOver(tester, const Size(1200, 800));
-    var paper = tester.widget<Paper>(find.byType(Paper));
-    expect(paper.radius, Corners.sheet);
+    expect(tester.widget<Paper>(find.byType(Paper)).radius, Corners.sheet);
     expect(tester.getTopRight(find.byType(Paper)), const Offset(1190, 10));
 
     await tester.tapAt(const Offset(10, 300));
     await tester.pumpAndSettle();
-    await openOver(tester, const Size(360, 700));
-    paper = tester.widget<Paper>(find.byType(Paper));
-    expect(paper.radius, 0);
+    await openOver(tester, const Size(700, 700));
+    expect(tester.widget<Paper>(find.byType(Paper)).radius, 0);
     expect(
       tester.getRect(find.byType(Paper)),
-      const Rect.fromLTRB(kMinInteractiveDimension, 0, 360, 700),
+      const Rect.fromLTRB(700 - DrawerRoute.width, 0, 700, 700),
     );
+  });
+
+  testWidgets("a phone's window gets a plain page instead", (tester) async {
+    await openOver(tester, const Size(360, 700));
+    expect(find.byType(Paper), findsNothing);
+    expect(tester.getRect(find.byType(TextField)).width, 360);
+    // A page, Escape leaves alone, as it does any other.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text("inside"), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text("inside"), findsNothing);
+  });
+
+  testWidgets("a resize moves between drawer and page, keeping what it holds", (
+    tester,
+  ) async {
+    await openOver(tester, const Size(800, 600));
+    await tester.enterText(find.byType(TextField), "typed");
+
+    useWindow(tester, const Size(360, 700));
+    await tester.pumpAndSettle();
+    expect(find.byType(Paper), findsNothing);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.text("typed"), findsOneWidget);
+
+    useWindow(tester, const Size(800, 600));
+    await tester.pumpAndSettle();
+    expect(find.byType(Paper), findsOneWidget);
+    expect(find.byType(CloseButton), findsOneWidget);
+    expect(find.text("typed"), findsOneWidget);
   });
 }

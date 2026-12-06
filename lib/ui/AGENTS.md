@@ -135,7 +135,8 @@ one changes the rule here first.
    A form stays a plain page, except the settings of the thing in front —
    a chat's, a project's, its memories — which slide in over it as a
    `DrawerRoute`: lifted paper, raised like the sheet where the window is
-   wide. The welcome tour is the one walk of pages with
+   wide, and a plain page again on a phone-width window, switching as
+   the window is resized. The welcome tour is the one walk of pages with
    a control or two on them that takes it too: its slides are read, and the
    dots and buttons that walk them lie on the desk. In a narrow window the page is the paper, edge
    to edge. What floats over the paper — the composer, a picked row on the
