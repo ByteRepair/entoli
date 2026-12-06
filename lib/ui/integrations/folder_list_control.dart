@@ -2,6 +2,8 @@ import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:flutter/material.dart";
 
+import "../widgets/editable_row.dart";
+
 /// The folders a [FolderListField] holds, one row each: drawn in the error
 /// colour where it no longer opens, with an X that removes it, and a button
 /// that adds one from the field's picker. A folder that no longer opens is
@@ -54,20 +56,16 @@ class _FolderListControlState extends State<FolderListControl> {
           FutureBuilder(
             future: _opensOf(folder),
             builder: (context, opens) {
-              final lost = opens.data == false;
-              final colour = lost ? theme.colorScheme.error : null;
-              return ListTile(
+              return EditableRow(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.folder_outlined, color: colour),
-                title: Text(folder.name, style: TextStyle(color: colour)),
-                trailing: IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: "Remove ${folder.name}",
-                  onPressed: () => widget.onChanged([
-                    for (final kept in widget.folders)
-                      if (kept != folder) kept,
-                  ]),
-                ),
+                leading: Icons.folder_outlined,
+                lost: opens.data == false,
+                title: folder.name,
+                removeLabel: "Remove ${folder.name}",
+                onRemove: () => widget.onChanged([
+                  for (final kept in widget.folders)
+                    if (kept != folder) kept,
+                ]),
               );
             },
           ),

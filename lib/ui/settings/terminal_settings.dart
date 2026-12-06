@@ -4,7 +4,6 @@ import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/sandbox_grant.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/downloads/rootfs_downloads.dart";
@@ -12,7 +11,6 @@ import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart";
-import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/settings_warning_banner.dart";
 import "permissions_section.dart";
@@ -129,8 +127,7 @@ class SandboxStatusCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final supported = ref.watch(sandboxSupportedProvider);
-    final enabled =
-        scopeOf(ref, _defaultProject).own(SettingKeys.sandbox) ?? true;
+    final enabled = scopeOf(ref, _defaultProject).resolve(SettingKeys.sandbox)!;
     final (icon, colour, text) = !supported
         ? (
             Icons.warning_amber_rounded,
@@ -173,35 +170,16 @@ class SandboxSettings extends ConsumerWidget {
     }
     final scope = scopeOf(ref, at);
     final base = scope is ProjectScope && scope.project == null;
-    final sandboxed = scope.resolve(SettingKeys.sandbox) ?? true;
+    final sandboxed = scope.resolve(SettingKeys.sandbox)!;
     final chat = scope is ChatScope;
-    Widget toggle(Setting<bool> setting, String title, String? subtitle) {
-      void set(bool? value) =>
-          guarded(context, () => scope.write(setting, value));
-      if (base) {
-        return SwitchListTile(
-          title: Text(title),
-          subtitle: subtitle == null ? null : Text(subtitle),
-          value: scope.own(setting) ?? true,
-          onChanged: set,
-        );
-      }
-      return InheritableSwitch(
-        title: title,
-        subtitle: subtitle,
-        value: scope.own(setting),
-        inherited: scope.inherited(setting) ?? true,
-        onChanged: set,
-      );
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        toggle(
-          SettingKeys.sandbox,
-          "Sandbox",
-          base
+        ScopedSwitch(
+          setting: SettingKeys.sandbox,
+          at: at,
+          title: "Sandbox",
+          subtitle: base
               ? "Commands may write only to the workspaces and the "
                     "directories granted. A project can override this."
               : sandboxed
@@ -212,7 +190,12 @@ class SandboxSettings extends ConsumerWidget {
         ),
         if (!chat)
           for (final grant in SandboxGrant.values)
-            toggle(grant.setting, grant.title, grant.description),
+            ScopedSwitch(
+              setting: grant.setting,
+              at: at,
+              title: grant.title,
+              subtitle: grant.description,
+            ),
       ],
     );
   }

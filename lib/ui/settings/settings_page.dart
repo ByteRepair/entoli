@@ -191,32 +191,43 @@ class _Categories extends ConsumerWidget {
   final ValueChanged<SettingsCategory> onSelect;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Material(
-    type: MaterialType.transparency,
-    child: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        children: [
-          ProfileCard(
-            selected: selected == SettingsCategory.profile,
-            onTap: () => onSelect(SettingsCategory.profile),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tiles = <Widget>[];
+    // A group's divider belongs to its first offered tile, which is not the
+    // one declaring it when that one is hidden.
+    var dividerPending = false;
+    for (final category in SettingsCategory.values) {
+      if (category == SettingsCategory.profile) continue;
+      dividerPending |= category.dividerAbove;
+      if (!category.offered(ref)) continue;
+      if (dividerPending) tiles.add(const Divider());
+      dividerPending = false;
+      tiles.add(
+        PaperSlip(
+          raised: category == selected,
+          child: ListTile(
+            selected: category == selected,
+            leading: Icon(category.icon),
+            title: Text(category.label),
+            onTap: () => onSelect(category),
           ),
-          for (final category in SettingsCategory.values)
-            if (category != SettingsCategory.profile &&
-                category.offered(ref)) ...[
-              if (category.dividerAbove) const Divider(),
-              PaperSlip(
-                raised: category == selected,
-                child: ListTile(
-                  selected: category == selected,
-                  leading: Icon(category.icon),
-                  title: Text(category.label),
-                  onTap: () => onSelect(category),
-                ),
-              ),
-            ],
-        ],
+        ),
+      );
+    }
+    return Material(
+      type: MaterialType.transparency,
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          children: [
+            ProfileCard(
+              selected: selected == SettingsCategory.profile,
+              onTap: () => onSelect(SettingsCategory.profile),
+            ),
+            ...tiles,
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

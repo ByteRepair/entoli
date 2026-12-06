@@ -487,7 +487,7 @@ void main() {
 
   group("running commands", () {
     Future<void> openModeDropdown(WidgetTester tester) async {
-      final field = find.byType(DropdownButtonFormField<ApproveMode>);
+      final field = find.byType(DropdownButtonFormField<ApproveMode?>);
       await scrollTo(tester, field);
       await tester.tap(field);
       await settleIo(tester);

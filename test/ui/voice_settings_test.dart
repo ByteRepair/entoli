@@ -241,7 +241,7 @@ void main() {
     app = TestApp.create();
     await pumpVoice(tester);
 
-    final toggle = find.widgetWithText(SwitchListTile, "Touch to speak");
+    final toggle = settingSwitch("Touch to speak");
     await scrollTo(tester, toggle);
     expect(app.container.read(appSettingsProvider).voicePushToTalk, isFalse);
 

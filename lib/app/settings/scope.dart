@@ -64,10 +64,14 @@ sealed class SettingsScope {
   /// What this level holds, or null where it holds nothing.
   T? own<T extends Object>(Setting<T> setting) => document.read(setting);
 
+  /// The level this one follows for [setting] while it holds nothing, null
+  /// at the top for it, where nothing held means the built-in default.
+  SettingsScope? above(Setting setting) => parent;
+
   /// What this level would take from those above it.
   T? inherited<T extends Object>(Setting<T> setting) {
-    final above = parent;
-    if (above != null) return above.resolve(setting);
+    final level = above(setting);
+    if (level != null) return level.resolve(setting);
     return setting is DefaultedSetting<T> ? setting.fallback : null;
   }
 
@@ -75,17 +79,28 @@ sealed class SettingsScope {
   T? resolve<T extends Object>(Setting<T> setting) =>
       own(setting) ?? inherited(setting);
 
-  /// Whether unset is offered for [setting] here: where the level inherits —
-  /// a project, a chat — or where the key has no fallback even at the app's.
-  /// A control then stands where the level above does, with a reset back to
-  /// it once this level picks.
+  /// Whether unset is offered for [setting] here: where a level above
+  /// carries it, or where the key has no fallback even at the top. A control
+  /// then stands where the level above does, with a reset back to it once
+  /// this level picks.
   bool offersUnset(Setting setting) =>
-      parent != null || setting is! DefaultedSetting;
+      above(setting) != null || setting is! DefaultedSetting;
 
   /// What a control over [setting] shows: this level's own value where
   /// unset is offered, else what it answers.
   T? shown<T extends Object>(Setting<T> setting) =>
       offersUnset(setting) ? own(setting) : resolve(setting);
+
+  /// Whether a reset here would change anything: the level holds a value
+  /// and, at the top for [setting], one other than the default. Below the
+  /// top a value equal to the level above's is still offered one, since it
+  /// stops following that level.
+  bool offersReset(Setting setting) {
+    final held = own(setting);
+    if (held == null) return false;
+    if (above(setting) != null) return true;
+    return setting is! DefaultedSetting || held != setting.fallback;
+  }
 
   /// Sets [setting] here, or clears it where [value] is null.
   Future<void> write<T extends Object>(Setting<T> setting, T? value) =>
@@ -144,14 +159,11 @@ final class ProjectScope extends SettingsScope {
   /// The default project's, for a project that is not it.
   final ProjectScope? base;
 
+  /// A key only projects hold follows the default project's, which is the
+  /// top for it.
   @override
-  T? inherited<T extends Object>(Setting<T> setting) {
-    if (!setting.scopes.contains(SettingScope.app)) {
-      return base?.own(setting) ??
-          (setting is DefaultedSetting<T> ? setting.fallback : null);
-    }
-    return super.inherited(setting);
-  }
+  SettingsScope? above(Setting setting) =>
+      setting.scopes.contains(SettingScope.app) ? parent : base;
 
   @override
   SettingScope get level => SettingScope.project;

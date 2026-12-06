@@ -21,6 +21,8 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/temp_chat_ttl_field.dart";
+import "../widgets/copyable_row.dart";
+import "../widgets/opener_row.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 import "../../app/app_items.dart" show AppAction, onMirror;
 import "../chat_actions.dart" show shareChat;
@@ -161,35 +163,25 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                       deviceName: device.name,
                       online: device.online,
                     ),
-                  ListTile(
-                    title: const Text("Chat ID"),
-                    subtitle: Text(chatId),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.copy),
-                      tooltip: "Copy",
-                      onPressed: () => copyToClipboard(
-                        context,
-                        chatId,
-                        said: "Copied chat ID",
-                      ),
-                    ),
+                  CopyableRow(
+                    title: "Chat ID",
+                    value: chatId,
+                    said: "Copied chat ID",
                   ),
                   if (draft.workspace case final workspace?)
-                    ListTile(
-                      leading: const Icon(Icons.folder_outlined),
-                      title: const Text("Chat workspace"),
-                      trailing: const Icon(Icons.chevron_right),
+                    OpenerRow(
+                      icon: Icons.folder_outlined,
+                      title: "Chat workspace",
                       onTap: () => openWorkspace(
                         context,
                         root: workspace,
                         title: "Chat workspace",
                       ),
                     ),
-                  ListTile(
-                    leading: const Icon(Icons.info_outline),
-                    title: const Text("Context"),
-                    subtitle: const Text("What fills the model's window"),
-                    trailing: const Icon(Icons.chevron_right),
+                  OpenerRow(
+                    icon: Icons.info_outline,
+                    title: "Context",
+                    subtitle: "What fills the model's window",
                     onTap: () => openContext(
                       context,
                       chatId: chatId,
@@ -199,11 +191,10 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                   if (device == null ||
                       onMirror(AppAction.shareChat).isAvailable)
                     Builder(
-                      builder: (tile) => ListTile(
-                        leading: const Icon(Icons.ios_share),
-                        title: const Text("Share"),
-                        subtitle: const Text("A link anyone can read it from"),
-                        trailing: const Icon(Icons.chevron_right),
+                      builder: (tile) => OpenerRow(
+                        icon: Icons.ios_share,
+                        title: "Share",
+                        subtitle: "A link anyone can read it from",
                         onTap: () => catchAndSay(context, () async {
                           final state = await ref
                               .read(chatRepositoryProvider)
@@ -346,18 +337,28 @@ class ChatSettingsFields extends ConsumerWidget {
         const SectionHeader("Memory"),
         // On stores nothing, the chat following the project, and off stores
         // the off.
-        SwitchListTile(
-          title: const Text("Project memory"),
-          subtitle: Text(
-            taken
-                ? "This project keeps no memories."
-                : "Off, the agent reads, recalls and keeps no memories in "
-                      "this chat.",
-          ),
-          value: !taken && !memoryOff,
-          onChanged: taken
-              ? null
-              : (on) => scope.write(SettingKeys.memoryOff, on ? null : true),
+        ResettableSwitch(
+          title: "Project memory",
+          subtitle: taken
+              ? "This project keeps no memories."
+              : "Off, the agent reads, recalls and keeps no memories in "
+                    "this chat.",
+          value: !memoryOff,
+          shownOff: taken,
+          onChanged: (on) =>
+              scope.write(SettingKeys.memoryOff, on ? null : true),
+          reset: memoryOff
+              ? Reset(
+                  title: "Project memory",
+                  // A project that keeps none has no "on" to go back to.
+                  to: TheLevelAbove(
+                    whoseSetting(scope.above(SettingKeys.memoryOff)!),
+                    taken ? null : "on",
+                  ),
+                  restore: () => scope.write(SettingKeys.memoryOff, null),
+                  undo: () => scope.write(SettingKeys.memoryOff, true),
+                )
+              : null,
         ),
         const Divider(),
         const SectionHeader("Temporary chat"),

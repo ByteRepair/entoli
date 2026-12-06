@@ -8,21 +8,31 @@ import "notice.dart";
 /// it. A bar rather than a spinner over the page: the work here is a file being
 /// read or written and there is nothing to do in the meantime.
 ///
-/// A `ValueListenable` rather than a bool, since the pages holding one keep it
-/// as a notifier so that a toggle does not rebuild what is above the bar.
+/// A `ValueListenable` where the page keeps one as a notifier, so that a
+/// toggle does not rebuild what is above the bar; [BusyBar.showing] where it
+/// already watches a flag.
 class BusyBar extends StatelessWidget {
-  const BusyBar(this.busy, {super.key});
+  const BusyBar(ValueListenable<bool> this.busy, {super.key}) : running = false;
 
-  final ValueListenable<bool> busy;
+  /// Over a flag the caller already watches.
+  const BusyBar.showing(this.running, {super.key}) : busy = null;
+
+  final ValueListenable<bool>? busy;
+  final bool running;
+
+  static Widget _bar(bool running) => SizedBox(
+    height: 2,
+    child: running ? const LinearProgressIndicator(minHeight: 2) : null,
+  );
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: busy,
-    builder: (context, running, _) => SizedBox(
-      height: 2,
-      child: running ? const LinearProgressIndicator(minHeight: 2) : null,
+  Widget build(BuildContext context) => switch (busy) {
+    final busy? => ValueListenableBuilder(
+      valueListenable: busy,
+      builder: (context, running, _) => _bar(running),
     ),
-  );
+    null => _bar(running),
+  };
 }
 
 /// Run [work] with [busy] raised, one at a time, saying what went wrong rather

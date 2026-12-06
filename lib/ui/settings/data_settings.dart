@@ -6,14 +6,12 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/backup_actions.dart";
-import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart" show AppAddress;
 import "../../data/backup.dart" show Backup, BackupFormatException;
-import "../../providers.dart";
 import "../widgets/add_button_row.dart";
 import "../widgets/live_log.dart";
 import "../widgets/section_header.dart";
-import "advanced_row.dart";
+import "scoped.dart";
 
 /// Settings > Data: everything as one file, out and back in. The work is
 /// [BackupBusy]'s; this is the two buttons and the confirm between picking a
@@ -90,34 +88,17 @@ class DataSettings extends ConsumerWidget {
             ],
           ),
         ),
-        SizedBox(
-          height: 2,
-          child: busy ? const LinearProgressIndicator(minHeight: 2) : null,
-        ),
+        BusyBar.showing(busy),
         LogPanel(ref.read(backupBusyProvider.notifier).log),
-        AdvancedRow(
-          title: "Include provider keys",
-          values: const [AdvancedSetting(SettingKeys.backupProviderKeys)],
+        ScopedSwitch(
+          setting: SettingKeys.backupProviderKeys,
           at: const AppAddress(),
-          child: SwitchListTile(
-            title: const Text("Include provider keys"),
-            subtitle: const Text(
+          title: "Include provider keys",
+          subtitle:
               "Exports carry the providers' API keys, so a restore on another "
               "device needs none typed again. Anyone holding the file can use "
               "them.",
-            ),
-            value: ref.watch(
-              appSettingsProvider.select((s) => s.backupProviderKeys),
-            ),
-            onChanged: busy
-                ? null
-                : (value) => guarded(
-                    context,
-                    () => ref
-                        .read(appSettingsProvider.notifier)
-                        .setBackupProviderKeys(value),
-                  ),
-          ),
+          enabled: !busy,
         ),
       ],
     );

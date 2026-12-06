@@ -113,7 +113,8 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `lib/ui/share/AGENTS.md` — Sharing to Entoli
 - `lib/ui/AGENTS.md` — Opening a link, Links into Entoli, The theme (Morning
-  Edition, the design rules every change follows), What the settings page can
+  Edition, the design rules every change follows), One control per look,
+  What the settings page can
   change about it, The keyboard and the caret, The app's commands, The menu
   bar, The composer and the page bars
 - `lib/ui/settings/AGENTS.md` — How Settings is built, Setting overrides,

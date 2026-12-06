@@ -14,9 +14,12 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../app/settings/triggers.dart";
 import "../../providers.dart";
 import "../widgets/prompt_field.dart";
+import "../widgets/project_dropdown.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/temp_chat_ttl_field.dart";
+import "../widgets/opener_row.dart";
+import "../widgets/editable_row.dart";
 
 /// The Triggers category: a prompt that a schedule, a countdown or a file
 /// change sends to a chat. Where the platform has no clock to fire one the
@@ -50,22 +53,19 @@ class TriggersSection extends ConsumerWidget {
                     "is caught up at the next launch.",
         ),
         if (allowed?.notifications == false)
-          ListTile(
-            leading: const Icon(Icons.notifications_off_outlined),
-            title: const Text("Notifications are off"),
-            subtitle: const Text("Allow them to see when a trigger finishes."),
-            trailing: const Icon(Icons.chevron_right),
+          OpenerRow(
+            icon: Icons.notifications_off_outlined,
+            title: "Notifications are off",
+            subtitle: "Allow them to see when a trigger finishes.",
             onTap: () => guarded(context, alarms.requestNotifications),
           ),
         if (allowed?.exact == false)
-          ListTile(
-            leading: const Icon(Icons.alarm_off_outlined),
-            title: const Text("Exact times are not granted"),
-            subtitle: const Text(
-              "Without them a schedule may fire minutes late, and its turn can "
-              "be cut short while the app is closed.",
-            ),
-            trailing: const Icon(Icons.chevron_right),
+          OpenerRow(
+            icon: Icons.alarm_off_outlined,
+            title: "Exact times are not granted",
+            subtitle:
+                "Without them a schedule may fire minutes late, and its turn "
+                "can be cut short while the app is closed.",
             onTap: () => guarded(context, alarms.requestExact),
           ),
         for (final trigger in triggers)
@@ -261,20 +261,9 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
                 project: project,
               ),
               if (named != null)
-                LabelledField(
-                  label: "Project",
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: project,
-                    isExpanded: true,
-                    items: [
-                      for (final project in everyProject(named))
-                        DropdownMenuItem(
-                          value: project,
-                          child: Text(projectLabel(project)),
-                        ),
-                    ],
-                    onChanged: (project) => _edit((d) => d.project = project),
-                  ),
+                ProjectDropdown(
+                  value: project,
+                  onChanged: (project) => _edit((d) => d.project = project),
                 ),
             ],
           ],
@@ -322,12 +311,8 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
           ),
         ),
         if (vanished)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              "This agent no longer exists; a fire will reach the whole room.",
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+          const Footnote(
+            "This agent no longer exists; a fire will reach the whole room.",
           ),
       ],
     );
@@ -558,17 +543,12 @@ class _FileSourceFieldState extends State<_FileSourceField> {
           ),
         ),
         for (final path in source.paths)
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.insert_drive_file_outlined, size: 18),
-            title: Text(path),
-            trailing: editable
-                ? IconButton(
-                    icon: const Icon(Icons.close),
-                    tooltip: "Remove path",
-                    onPressed: () =>
-                        _emit(paths: [...source.paths]..remove(path)),
-                  )
+          EditableRow(
+            leading: Icons.insert_drive_file_outlined,
+            title: path,
+            removeLabel: "Remove path",
+            onRemove: editable
+                ? () => _emit(paths: [...source.paths]..remove(path))
                 : null,
           ),
         LabelledField(

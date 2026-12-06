@@ -15,6 +15,7 @@ import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/widgets/model_catalog_page.dart"
     show catalogEntries;
 import "package:agent_chat/ui/widgets/model_picker.dart";
+import "package:agent_chat/ui/widgets/search_field.dart";
 import "package:agent_chat/ui/widgets/resettable_field.dart"
     show defaultOptionLabel, noneOptionLabel;
 
@@ -558,7 +559,7 @@ void main() {
         ],
       );
       await openModelCatalog(tester);
-      await tester.enterText(find.byType(SearchBar), "acme");
+      await tester.enterText(find.byType(SearchField), "acme");
       await tester.pumpAndSettle();
     }
 

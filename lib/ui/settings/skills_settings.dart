@@ -194,9 +194,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
   }
 
   /// No subtitle: the description is the view page's, and the row the way
-  /// in. The variable part of the trailing slot stands first and Export
-  /// last, so nothing flashes sideways when the scan lands. A paired
-  /// device's files are not here to open or export.
+  /// in. A paired device's files are not here to open or export.
   Widget _row(
     String name,
     Map<String, List<String>>? own, {
@@ -207,44 +205,18 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     final origin = !loaded
         ? "Not loaded"
         : promptOrigin(CompletionKind.skill, name, _project);
-    return ListTile(
-      dense: true,
-      title: Text(name),
-      subtitle: loaded ? null : const Text("Not loaded"),
+    return PromptLibraryRow(
+      kind: CompletionKind.skill,
+      name: name,
+      project: _project,
+      guard: _guard,
+      subtitle: loaded ? null : "Not loaded",
       onTap: _local ? () => _open(name, origin) : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (inDir == true && _writable)
-            IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: "Remove $name",
-              onPressed: () => _delete(name),
-            )
-          else if (inDir == false)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Text(origin),
-            ),
-          if (problems.isNotEmpty || !loaded)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Icon(
-                Icons.warning_amber_rounded,
-                size: 20,
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-          if (_local)
-            PromptRowActions(
-              kind: CompletionKind.skill,
-              name: name,
-              project: _project,
-              guard: _guard,
-              linkable: loaded,
-            ),
-        ],
-      ),
+      onRemove: inDir == true && _writable ? () => _delete(name) : null,
+      origin: inDir == false ? origin : null,
+      warning: problems.isNotEmpty || !loaded,
+      actions: _local,
+      linkable: loaded,
     );
   }
 }

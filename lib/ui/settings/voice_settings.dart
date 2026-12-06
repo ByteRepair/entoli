@@ -2,17 +2,17 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
-import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/view/widgets/busy.dart";
-import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/catalog.dart";
 import "../widgets/model_picker.dart";
+import "../widgets/project_dropdown.dart";
+import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "scoped.dart";
@@ -152,36 +152,31 @@ class _VoiceNameField extends ConsumerWidget {
     }
     final scope = scopeOf(ref, _app);
     final name = scope.resolve(SettingKeys.voiceSpeechVoice);
-    return LabelledField(
+    return PromptedRow(
       label: "Voice",
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        title: Text(name ?? "None sent"),
-        subtitle: const Text(
+      shown: name ?? "None sent",
+      subtitle:
           "The provider's own name for one, such as alloy "
           "for OpenAI. Some providers refuse a request without one.",
+      initial: name ?? "",
+      hint: "As the provider names it",
+      allowBlank: true,
+      reset: scope.resetOf(
+        SettingKeys.voiceSpeechVoice,
+        title: "Voice",
+        write: (voice) => guarded(
+          context,
+          () => scope.write(SettingKeys.voiceSpeechVoice, voice),
         ),
-        onTap: () async {
-          final text = await promptForText(
-            context,
-            title: "Voice",
-            initial: name ?? "",
-            hint: "As the provider names it",
-            confirmLabel: "Save",
-            allowBlank: true,
-          );
-          if (text == null || !context.mounted) return;
-          final voice = text.trim();
-          await guarded(
-            context,
-            () => scope.write(
-              SettingKeys.voiceSpeechVoice,
-              voice.isEmpty ? null : voice,
-            ),
-          );
-        },
-        trailing: _PreviewButton(enabled: ref.watch(speechReadyProvider)),
       ),
+      onSaved: (text) {
+        final voice = text.trim();
+        return scope.write(
+          SettingKeys.voiceSpeechVoice,
+          voice.isEmpty ? null : voice,
+        );
+      },
+      trailing: _PreviewButton(enabled: ref.watch(speechReadyProvider)),
     );
   }
 }
@@ -352,7 +347,10 @@ class _AssistantSection extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final scope = scopeOf(ref, _app);
-    final named = ref.watch(projectListProvider).value ?? const <String>[];
+    void setProject(String? project) => guarded(
+      context,
+      () => scope.write(SettingKeys.assistantProject, project),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -364,25 +362,13 @@ class _AssistantSection extends ConsumerWidget {
               "once Entoli is picked as the assistant in the system's "
               "settings. Nothing else uses these.",
         ),
-        LabelledField(
-          label: "Project",
-          child: DropdownButtonFormField<String?>(
-            initialValue: projectOrDefault(
-              scope.resolve(SettingKeys.assistantProject),
-              named,
-            ),
-            isExpanded: true,
-            items: [
-              for (final project in everyProject(named))
-                DropdownMenuItem(
-                  value: project,
-                  child: Text(projectLabel(project)),
-                ),
-            ],
-            onChanged: (project) => guarded(
-              context,
-              () => scope.write(SettingKeys.assistantProject, project),
-            ),
+        ProjectDropdown(
+          value: scope.resolve(SettingKeys.assistantProject),
+          onChanged: setProject,
+          reset: scope.resetOf(
+            SettingKeys.assistantProject,
+            title: "Project",
+            write: setProject,
           ),
         ),
         ScopedChoice(

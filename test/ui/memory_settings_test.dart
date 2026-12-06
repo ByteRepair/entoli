@@ -24,11 +24,8 @@ void main() {
       // The model picker is behind the master: off, it is not drawn.
       expect(find.text("Memory LLM"), findsNothing);
       // The sub-gates are dead while the master is off.
-      final switchTile = find.widgetWithText(
-        SwitchListTile,
-        "Recall relevant memories",
-      );
-      expect(tester.widget<SwitchListTile>(switchTile).onChanged, isNull);
+      final switchTile = settingSwitch("Recall relevant memories");
+      expect(switchOn(tester, switchTile).onChanged, isNull);
       expect(
         app.container.read(appSettingsProvider).memoryRecall,
         isTrue,

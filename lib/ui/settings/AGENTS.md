@@ -32,13 +32,34 @@ Every settings page is a plain widget. The layers under them:
   sandbox, the rules — a project other than the default inherits from the
   default project's, the tier every other project builds on. A chat's scope
   is a draft over the page's copy of its `meta.json`, saved whole by Save.
-  **Unset is offered where the level inherits — a project, a chat — or where
-  the key has no fallback even at the app's** (`SettingsScope.offersUnset`);
+  **Unset is offered where a level above carries the key
+  (`SettingsScope.above`: the default project's for a project-only key, the
+  app's otherwise) or where the key has no fallback even at the app's**
+  (`SettingsScope.offersUnset`);
   a control then shows the level's own value (`shown`) and stands where the
-  level above does, with a reset back to it once this level picks.
+  level above does.
+- **A reset wherever it would change something** (`offersReset`). Below the
+  top level for a key — a project, a chat — a held value has a reset whatever
+  it is, since holding one stops following the level above. At the top — the
+  app's level, or the default project's for a key only projects hold — only a
+  value other than the default has one: a value equal to it changes nothing
+  a reset could undo, and it neither lists Terminal nor draws an advanced row.
+  A reset is a `Reset` (`lib/ui/widgets/reset.dart`): what it puts back
+  (`TheDefault`, `TheLevelAbove`, which says whose setting is followed, or a
+  `NamedTarget`), the write, and the write that undoes it. Its tooltip names
+  the value restored, and once run a notice says what it went back to with an
+  Undo. A scoped widget gets one from its scope (`ScopedReset.resetOf`);
+  anything else builds its own. One widget per shape draws it, in
+  `lib/ui/widgets/resettable_field.dart`: `ResettableSwitch` (the reset
+  before the switch, apart from it, a tap elsewhere on the row flipping it),
+  `ResettableDropdown` (the default tagged in its menu at the top level) and
+  `ResettableSlider`, with `ResettableField` beside any other control. A row
+  over a setting is a scoped widget below rather than a `SwitchListTile` of
+  its page's, so the rule is said once.
 - **Scoped widgets** (`scoped.dart`). One setting at one level, drawn as
   the control its value wants: `ScopedSwitch`, `ScopedChoice`,
-  `ScopedLevels`, `ScopedCount`, `ScopedModel` and `ScopedEnvironment`. Each
+  `ScopedLevels`, `ScopedCount`, `ScopedModel` and `ScopedEnvironment`,
+  each over the one resettable widget of its shape. Each
   reads its level through `scopeOf` — `scopeAt` over the widget's ref
   (`WidgetReader`, `packages/entoli_core/lib/transcript/reader.dart`), so it rebuilds
   as the documents change — and writes back through it. What a change sets off
@@ -76,9 +97,9 @@ level is a `ChatAddress`: its draft's `meta.json` (`ChatSettingsDraft` in
 `lib/app/chat_settings_draft.dart`), written as the page changes it and saved
 whole by Save. What a project's page does beyond its settings — counting and
 deleting it, here or on a paired device, and its work folders — is
-`ProjectEdits` (`lib/app/project_edits.dart`). Every row of a level that
-inherits carries its reset, and a choice shows where it stands unset — the
-thinking slider at the level above's answer. While a paired device is away,
+`ProjectEdits` (`lib/app/project_edits.dart`). Every row that holds a value
+carries its reset, and a choice shows where it stands unset — the thinking
+slider at the level above's answer. While a paired device is away,
 its project's rows are drawn and do nothing.
 
 ## Advanced settings
@@ -105,18 +126,20 @@ provider that suggests one), so Off while a provider suggests a model counts
 as changed; or an action, never changed. `AdvancedSight` turns them into
 whether the row is drawn and whether it carries a reset.
 
-A changed advanced setting is drawn even while hidden, with a reset beside it
-where its control has none, so nothing changes a turn out of sight. A reset
+A changed advanced setting is drawn even while hidden, so nothing changes a
+turn out of sight; an `AdvancedRow` over a control with no reset of its own
+carries one while anything of the row's is held. A reset
 that puts it back while Advanced Settings is hidden takes the row away, with
-a notice saying where it went. A category can be advanced as a whole:
+a notice saying where it went that keeps the reset's Undo (`ResetListener`). A category can be advanced as a whole:
 Terminal, whose driver the automatic setup picks, is listed only while Show
-is on or the default project holds a sandbox or a rule.
+is on or the default project holds a sandbox key other than its default, or
+a rule; the key's reset is how it goes again.
 
 ## Setting overrides
 
 A chat's `meta.json` overrides the app default in `settings.json`. Each level
 stores `null` to mean "inherit", shown in the UI as the `Default` option —
-always first in its list, with a reset button beside the field.
+always first in its list, with a reset beside the field while it holds one.
 
 **A provider is never picked on its own.** Every field here is one list of every
 configured model, and the model brings the provider that offers it. There was a

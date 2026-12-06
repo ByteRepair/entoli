@@ -277,6 +277,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     const references = "Numbered references";
     const referencesDetail =
         "Number the web pages a reply used and list them at the end";
+    // The app's level stores none as nothing.
+    final tone = draft.tone ?? Tone.none;
     return [
       SectionHeader(
         "How replies are worded",
@@ -285,41 +287,88 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             : "In place of the app's answer, in this project's chats.",
       ),
       if (draft.global) ...[
-        LabelledField(
+        ResettableDropdown<Tone>(
           label: "Tone",
-          child: DropdownButtonFormField<Tone>(
-            initialValue: draft.tone ?? Tone.none,
-            items: [
-              for (final tone in Tone.values)
-                DropdownMenuItem(value: tone, child: Text(tone.label)),
-            ],
-            onChanged: (tone) => _edit((d) => d.tone = tone ?? Tone.none),
-          ),
+          value: tone,
+          offersUnset: false,
+          standard: Tone.none,
+          options: {for (final tone in Tone.values) tone: tone.label},
+          onChanged: (tone) => _edit((d) => d.tone = tone),
+          reset: tone == Tone.none
+              ? null
+              : _reset(
+                  "Tone",
+                  TheDefault(Tone.none.label),
+                  held: draft.tone,
+                  back: Tone.none,
+                  write: (d, tone) => d.tone = tone,
+                ),
         ),
-        SwitchListTile(
-          title: const Text(references),
-          subtitle: const Text(referencesDetail),
-          value: draft.citations ?? false,
+        ResettableSwitch(
+          title: references,
+          subtitle: referencesDetail,
+          value: draft.citations == true,
           onChanged: (on) => _edit((d) => d.citations = on),
+          reset: draft.citations == true
+              ? _reset(
+                  references,
+                  const TheDefault("off"),
+                  held: true,
+                  back: false,
+                  write: (d, on) => d.citations = on,
+                )
+              : null,
         ),
       ] else ...[
-        InheritableDropdown<Tone>(
+        ResettableDropdown<Tone>(
           label: "Tone",
           value: draft.tone,
           inherited: draft.appTone.label,
           options: {for (final tone in Tone.values.skip(1)) tone: tone.label},
           onChanged: (tone) => _edit((d) => d.tone = tone),
+          reset: draft.tone == null
+              ? null
+              : _reset(
+                  "Tone",
+                  TheLevelAbove("the app's", draft.appTone.label),
+                  held: draft.tone,
+                  back: null,
+                  write: (d, tone) => d.tone = tone,
+                ),
         ),
-        InheritableSwitch(
+        ResettableSwitch(
           title: references,
           subtitle: referencesDetail,
-          value: draft.citations,
-          inherited: draft.appCitations,
+          value: draft.citations ?? draft.appCitations,
           onChanged: (on) => _edit((d) => d.citations = on),
+          reset: draft.citations == null
+              ? null
+              : _reset(
+                  references,
+                  TheLevelAbove("the app's", draft.appCitations ? "on" : "off"),
+                  held: draft.citations,
+                  back: null,
+                  write: (d, on) => d.citations = on,
+                ),
         ),
       ],
     ];
   }
+
+  /// A reset of one field of the draft, from [held] to [back]; like every
+  /// edit here, written by Save.
+  Reset _reset<T>(
+    String title,
+    ResetTarget to, {
+    required T held,
+    required T back,
+    required void Function(ProfileDraft draft, T value) write,
+  }) => Reset(
+    title: title,
+    to: to,
+    restore: () => _edit((d) => write(d, back)),
+    undo: () => _edit((d) => write(d, held)),
+  );
 
   List<Widget> _instructions(ProfileDraft draft) => [
     SectionHeader(

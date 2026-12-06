@@ -15,6 +15,7 @@ import "../../app/share_targets.dart";
 import "../../providers.dart" show backupHandoffProvider, shareSheetProvider;
 import "../widgets/palette_dialog.dart";
 import "../widgets/search_field.dart";
+import "../widgets/nothing.dart";
 
 /// Share on a chat: which of its files go with it, as a link or a file, then
 /// the system's share sheet with the link or a save for the file. Framed as
@@ -399,8 +400,8 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
                         : i <= items.length
                         ? item(items[i - 1])
                         : const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Center(child: Text("No file matches")),
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Nothing("No file matches"),
                           ),
                   ),
           ),
