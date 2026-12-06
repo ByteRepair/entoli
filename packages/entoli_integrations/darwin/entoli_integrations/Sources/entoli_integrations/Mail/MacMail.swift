@@ -147,7 +147,7 @@
       let since =
         query.sinceMs.map {
           NSAppleEventDescriptor(date: Date(timeIntervalSince1970: Double($0) / 1000))
-        } ?? NSAppleEventDescriptor.null()
+        } ?? .missingValue
       script.call(
         "searchmail",
         [

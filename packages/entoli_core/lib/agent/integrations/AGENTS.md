@@ -43,7 +43,11 @@ arguments into a request through `ToolArgs` (`tool_args.dart`, its
 and `perform` does it, its answer JSON-encoded unless it is already text. Set
 `changes` and the call goes through the approval gate with the description as
 its banner. Times cross as `wireTime`, ISO 8601 local with its offset, so the
-model need not know the device's zone.
+model need not know the device's zone. A tool that only reads and takes nothing is an
+`IntegrationReadTool`. The banner words its moments as the rest of the app
+does (`model/date_words.dart`); the JSON the model reads keeps `wireTime`.
+An integration no system permission stands in front of mixes in
+`NeedsNoPermission`.
 
 `IntegrationKind` is held apart from the class because an agent's file reaches
 devices with no implementation: `catalog.dart` lists every kind the build knows,

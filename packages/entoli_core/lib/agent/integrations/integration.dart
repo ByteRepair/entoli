@@ -90,8 +90,8 @@ abstract class IntegrationTool extends AgentTool {
   @override
   bool get handed =>
       offered &&
-      integration.kind.lineage.every(
-        (kind) => offer.agent.offers(kind.id, byDefault: onByDefault),
+      integration.kind.grantedBy(
+        (id) => offer.agent.offers(id, byDefault: onByDefault),
       );
 }
 
@@ -157,4 +157,28 @@ abstract class IntegrationCallTool<R> extends IntegrationTool {
     yield* turn.gate.decide(call, name, act, outcome, argumentsText: described);
     yield ToolResultEvent(outcome.resultOf(call));
   }
+}
+
+/// An integration's tool that reads, and takes no arguments.
+abstract class IntegrationReadTool extends IntegrationCallTool<void> {
+  IntegrationReadTool(super.offer);
+
+  @override
+  Map<String, dynamic> get schema => const {"type": "object", "properties": {}};
+
+  @override
+  void parse(ToolArgs args) {}
+}
+
+/// An integration no system permission stands in front of: switching it on
+/// is the consent.
+mixin NeedsNoPermission on Integration {
+  @override
+  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
+
+  @override
+  Future<IntegrationAccess> requestAccess() => access();
+
+  @override
+  Future<void> openSystemSettings() async {}
 }

@@ -1,9 +1,9 @@
 import "dart:convert";
-import "dart:math";
 
 import "package:entoli_core/agent/integrations/calendar/calendar_integration.dart";
 import "package:entoli_core/agent/integrations/calendar/tasks_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:uuid/uuid.dart";
 
 import "eds.dart";
 import "ical.dart";
@@ -35,23 +35,10 @@ class _Ref {
   }
 }
 
-/// Evolution Data Server needs no permission: the session's own bus is the
-/// user's, and the switch is the consent.
-mixin _NoPermission on Integration {
-  @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
-
-  @override
-  Future<IntegrationAccess> requestAccess() => access();
-
-  @override
-  Future<void> openSystemSettings() async {}
-}
-
 /// The calendar on Linux: Evolution Data Server over D-Bus, the store GNOME
 /// Calendar, Evolution and GNOME's online accounts share, with its task
 /// lists as the tasks under it.
-class EdsCalendar extends CalendarIntegration with _NoPermission {
+class EdsCalendar extends CalendarIntegration with NeedsNoPermission {
   EdsCalendar([Eds? eds]) : _eds = eds ?? Eds();
 
   final Eds _eds;
@@ -73,33 +60,35 @@ class EdsCalendar extends CalendarIntegration with _NoPermission {
       ),
   ];
 
-  Future<List<EdsBook>> _books() async => [
-    for (final source in await _eds.sources(EdsKind.calendar))
-      await _eds.open(source, EdsKind.calendar),
-  ];
+  Future<List<EdsBook>> _books() => _eds.books(EdsKind.calendar);
 
-  Future<EdsBook> _book(String uid) async {
-    for (final source in await _eds.sources(EdsKind.calendar)) {
-      if (source.uid == uid) return _eds.open(source, EdsKind.calendar);
-    }
-    throw ToolArgError("There is no calendar with the id $uid.");
-  }
+  Future<EdsBook> _book(String uid) async =>
+      await _eds.book(EdsKind.calendar, uid) ??
+      (throw ToolArgError("There is no calendar with the id $uid."));
 
   @override
   Future<List<CalendarEvent>> events(DateTime from, DateTime to) async {
     final query =
         '(occur-in-time-range? (make-time "${_utcStamp(from)}") '
         '(make-time "${_utcStamp(to)}"))';
+    final books = await _books();
+    final answers = await Future.wait([
+      for (final book in books) book.objects(query),
+    ]);
     final events = <CalendarEvent>[];
-    for (final book in await _books()) {
-      final components = (await book.objects(
-        query,
-      )).where((c) => c.name == "VEVENT").toList();
-      final overridden = {
-        for (final c in components)
-          if (c["RECURRENCE-ID"] case final rid?)
-            "${c["UID"]?.value}|${rid.value}",
-      };
+    for (final (i, book) in books.indexed) {
+      final components = answers[i].where((c) => c.name == "VEVENT").toList();
+      // Each series' moved or changed occurrences, by the instant each
+      // replaced: a RECURRENCE-ID may be written in another form than its
+      // series' start.
+      final overridden = <String, Set<DateTime>>{};
+      for (final c in components) {
+        if (c["RECURRENCE-ID"] case final rid?) {
+          overridden
+              .putIfAbsent(c["UID"]?.value ?? "", () => {})
+              .add(_instant(IcalTime.parse(rid)));
+        }
+      }
       for (final component in components) {
         events.addAll(
           _occurrences(book.source.uid, component, from, to, overridden),
@@ -117,7 +106,7 @@ class EdsCalendar extends CalendarIntegration with _NoPermission {
     IcalComponent component,
     DateTime from,
     DateTime to,
-    Set<String> overridden,
+    Map<String, Set<DateTime>> overridden,
   ) sync* {
     if (component["STATUS"]?.value == "CANCELLED") return;
     final uid = component["UID"]?.value ?? "";
@@ -149,14 +138,20 @@ class EdsCalendar extends CalendarIntegration with _NoPermission {
             IcalTime.parse(IcalProperty("EXDATE", value, exdate.params)),
           ),
     };
+    final replaced = overridden[uid] ?? const {};
+    final length = _length(component);
+    // Every occurrence from the first is walked, so one that has ended is
+    // passed over before anything is built for it.
     for (final wall in recurrence.occurrences(first.wall)) {
       final at = first.withWall(wall);
-      if (!_instant(at).isBefore(to)) return;
-      if (excluded.contains(wall) || overridden.contains("$uid|${at.value}")) {
-        continue;
-      }
-      final event = _event(_Ref(source, uid, at.value), component, at);
-      if (event.end.isAfter(from)) yield event;
+      final instant = _instant(at);
+      if (!instant.isBefore(to)) return;
+      final ends = at.date
+          ? _instant(at.withWall(wall.add(length)))
+          : instant.add(length);
+      if (!ends.isAfter(from)) continue;
+      if (excluded.contains(wall) || replaced.contains(instant)) continue;
+      yield _event(_Ref(source, uid, at.value), component, at);
     }
   }
 
@@ -331,10 +326,12 @@ class EdsCalendar extends CalendarIntegration with _NoPermission {
   }
 
   /// An iCalendar DURATION: `P1D`, `PT1H30M`, `P2W`.
+  static final _durationPattern = RegExp(
+    r"^([-+])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$",
+  );
+
   static Duration _duration(String value) {
-    final match = RegExp(
-      r"^([-+])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$",
-    ).firstMatch(value);
+    final match = _durationPattern.firstMatch(value);
     if (match == null) return Duration.zero;
     int at(int i) => int.parse(match.group(i) ?? "0");
     final duration = Duration(
@@ -348,22 +345,16 @@ class EdsCalendar extends CalendarIntegration with _NoPermission {
 }
 
 /// Evolution's task lists, under the calendar.
-class EdsTasks extends TasksIntegration with _NoPermission {
+class EdsTasks extends TasksIntegration with NeedsNoPermission {
   EdsTasks(this._eds);
 
   final Eds _eds;
 
-  Future<List<EdsBook>> _books() async => [
-    for (final source in await _eds.sources(EdsKind.tasks))
-      await _eds.open(source, EdsKind.tasks),
-  ];
+  Future<List<EdsBook>> _books() => _eds.books(EdsKind.tasks);
 
-  Future<EdsBook> _book(String uid) async {
-    for (final source in await _eds.sources(EdsKind.tasks)) {
-      if (source.uid == uid) return _eds.open(source, EdsKind.tasks);
-    }
-    throw ToolArgError("There is no task list with the id $uid.");
-  }
+  Future<EdsBook> _book(String uid) async =>
+      await _eds.book(EdsKind.tasks, uid) ??
+      (throw ToolArgError("There is no task list with the id $uid."));
 
   @override
   Future<List<TaskList>> lists() async => [
@@ -540,8 +531,4 @@ DateTime _wallIn(IcalTime frame, IcalTime other) {
 
 String _utcStamp(DateTime time) => IcalTime(time.toUtc(), utc: true).value;
 
-final _random = Random.secure();
-
-String _newUid() =>
-    "${List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, "0")).join()}"
-    "@entoli";
+String _newUid() => "${const Uuid().v4()}@entoli";

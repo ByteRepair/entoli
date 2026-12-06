@@ -7,21 +7,11 @@ import "android_compose.g.dart";
 
 /// Email on Android: a draft handed to the mail app, which says nothing
 /// back. Android lets no app read the user's mail.
-class AndroidMail extends EmailIntegration {
+class AndroidMail extends EmailIntegration with NeedsNoPermission {
   final _api = AndroidComposeApi();
 
   @override
   Future<bool> available() => _api.canEmail();
-
-  /// Handing over a draft needs no permission.
-  @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
-
-  @override
-  Future<IntegrationAccess> requestAccess() => access();
-
-  @override
-  Future<void> openSystemSettings() async {}
 
   @override
   Future<DraftOutcome> draft(EmailDraft draft) async {
@@ -32,20 +22,13 @@ class AndroidMail extends EmailIntegration {
 
 /// Text messages on Android: a draft handed to the messages app. Reading
 /// and sending texts are the default SMS app's alone.
-class AndroidMessages extends MessagesIntegration implements DraftsMessages {
+class AndroidMessages extends MessagesIntegration
+    with NeedsNoPermission
+    implements DraftsMessages {
   final _api = AndroidComposeApi();
 
   @override
   Future<bool> available() => _api.canText();
-
-  @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
-
-  @override
-  Future<IntegrationAccess> requestAccess() => access();
-
-  @override
-  Future<void> openSystemSettings() async {}
 
   @override
   Future<DraftOutcome> draft(MessageDraft draft) async {

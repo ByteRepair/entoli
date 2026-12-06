@@ -6,21 +6,13 @@ import "android_clock.g.dart";
 /// Alarms and timers handed to the Clock app over Android's `AlarmClock`
 /// intents. The Clock app keeps them, so Entoli cannot list or cancel them;
 /// all Android lets an app read is when the next alarm rings.
-class AndroidClock extends ClockIntegration implements ReadsNextAlarm {
+class AndroidClock extends ClockIntegration
+    with NeedsNoPermission
+    implements ReadsNextAlarm {
   final _api = AndroidClockApi();
 
   @override
   Future<bool> available() => _api.available();
-
-  /// Setting an alarm is a permission granted at install.
-  @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
-
-  @override
-  Future<IntegrationAccess> requestAccess() => access();
-
-  @override
-  Future<void> openSystemSettings() async {}
 
   @override
   Future<ClockAlarm?> setAlarm(

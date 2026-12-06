@@ -15,7 +15,7 @@ import io.byterepair.entoli.integrations.permission.RuntimePermission
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import java.util.Calendar
 import java.util.TimeZone
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 
 // The calendar integration over CalendarContract. An occurrence is named by
 // its event's id and the instant it begins as the provider keeps it, which
@@ -24,6 +24,9 @@ import kotlin.concurrent.thread
 class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
 
     private val main = Handler(Looper.getMainLooper())
+
+    // One worker, so the model's calls queue rather than each taking a thread.
+    private val worker = Executors.newSingleThreadExecutor()
     private val resolver get() = context.contentResolver
 
     private val permission = RuntimePermission(
@@ -77,7 +80,7 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
 
     override fun create(fields: AndroidEventFields, callback: (Result<AndroidEvent>) -> Unit) = work(callback) {
         val calendar = fields.calendarId?.toLong() ?: defaultCalendar()
-        val values = values(fields, allDay = fields.allDay ?: false, repeating = false)
+        val values = values(fields, allDay = fields.allDay ?: false, repeatingFrom = null)
         values.put(Events.CALENDAR_ID, calendar)
         if (!values.containsKey(Events.EVENT_TIMEZONE)) values.put(Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
         val uri = resolver.insert(Events.CONTENT_URI, values) ?: fail("The calendar did not take the event.")
@@ -98,16 +101,16 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
         if (series || row.rule == null) {
             resolver.update(
                 ContentUris.withAppendedId(Events.CONTENT_URI, eventId),
-                values(fields, allDay, repeating = row.rule != null),
+                values(fields, allDay, repeatingFrom = row.rule?.let { begin }),
                 null,
                 null,
             )
             fields.alertMinutes?.let { setAlerts(eventId, it) }
-            val start = fields.startMs?.let { stored(it, allDay) } ?: begin
-            find("$eventId:${if (series) row.start else start}")
+            val start = fields.startMs?.let { stored(it, allDay) }
+            find("$eventId:${start ?: if (series) row.start else begin}")
         } else {
             // One occurrence of a series: an exception keyed by when it began.
-            val values = values(fields, allDay, repeating = false)
+            val values = values(fields, allDay, repeatingFrom = null)
             values.put(Events.ORIGINAL_INSTANCE_TIME, begin)
             val uri = resolver.insert(
                 ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, eventId),
@@ -179,8 +182,9 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
         ?: fail("There is no event with the id $eventId.")
 
     // The fields given, as provider columns. A repeating event's length is a
-    // DURATION, never a DTEND.
-    private fun values(fields: AndroidEventFields, allDay: Boolean, repeating: Boolean) = ContentValues().apply {
+    // DURATION, never a DTEND, measured from [repeatingFrom] where no new
+    // start is given: the start of the occurrence the end was given for.
+    private fun values(fields: AndroidEventFields, allDay: Boolean, repeatingFrom: Long?) = ContentValues().apply {
         fields.title?.let { put(Events.TITLE, it) }
         fields.location?.let { put(Events.EVENT_LOCATION, it) }
         fields.notes?.let { put(Events.DESCRIPTION, it) }
@@ -190,9 +194,9 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
         val end = fields.endMs?.let { stored(it, allDay) }
         start?.let { put(Events.DTSTART, it) }
         if (end != null) {
-            if (repeating && start != null) {
-                put(Events.DURATION, "P${(end - start) / 1000}S")
-            } else if (!repeating) {
+            if (repeatingFrom != null) {
+                put(Events.DURATION, "P${(end - (start ?: repeatingFrom)) / 1000}S")
+            } else {
                 put(Events.DTEND, end)
             }
         }
@@ -244,7 +248,7 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
         if (!permission.granted()) {
             return callback(Result.failure(AndroidCalendarError("denied", "Calendar access is off for Entoli.")))
         }
-        thread {
+        worker.execute {
             val result = try {
                 Result.success(task())
             } catch (e: AndroidCalendarError) {

@@ -186,11 +186,13 @@ class IcalTime {
   final String? zone;
   final bool date;
 
+  static final _pattern = RegExp(
+    r"^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$",
+  );
+
   static IcalTime parse(IcalProperty property) {
     final v = property.value.trim();
-    final match = RegExp(
-      r"^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$",
-    ).firstMatch(v);
+    final match = _pattern.firstMatch(v);
     if (match == null) throw FormatException("not an iCalendar time: $v");
     int at(int i) => int.parse(match.group(i) ?? "0");
     return IcalTime(

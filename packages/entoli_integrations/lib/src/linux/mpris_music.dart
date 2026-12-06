@@ -8,7 +8,9 @@ import "package:entoli_core/agent/integrations/music/music_integration.dart";
 /// D-Bus interface every desktop player speaks. The library is searched as
 /// far as MPRIS shares one, which is the player's playlists, where it
 /// offers them.
-class MprisMusic extends MusicIntegration implements SearchesMusic {
+class MprisMusic extends MusicIntegration
+    with NeedsNoPermission
+    implements SearchesMusic {
   MprisMusic([DBusClient? bus]) : _bus = bus ?? DBusClient.session();
 
   static const _prefix = "org.mpris.MediaPlayer2.";
@@ -18,16 +20,6 @@ class MprisMusic extends MusicIntegration implements SearchesMusic {
   static final _path = DBusObjectPath("/org/mpris/MediaPlayer2");
 
   final DBusClient _bus;
-
-  /// The session's own bus needs no permission.
-  @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
-
-  @override
-  Future<IntegrationAccess> requestAccess() => access();
-
-  @override
-  Future<void> openSystemSettings() async {}
 
   /// The players running, the one playing first, then one paused.
   Future<List<DBusRemoteObject>> _players() async {
@@ -137,38 +129,43 @@ class MprisMusic extends MusicIntegration implements SearchesMusic {
   @override
   Set<MusicItemKind> get searchable => const {MusicItemKind.playlist};
 
-  /// Every player's playlists, with the id that plays one: the player's bus
-  /// name and the playlist's path, encoded.
-  Future<List<MusicItem>> _allPlaylists() async {
-    final items = <MusicItem>[];
-    for (final player in await _players()) {
-      final DBusMethodSuccessResponse reply;
-      try {
-        reply = await player.callMethod(_playlists, "GetPlaylists", [
-          const DBusUint32(0),
-          const DBusUint32(500),
-          const DBusString("Alphabetical"),
-          const DBusBoolean(false),
-        ], replySignature: DBusSignature("a(oss)"));
-      } catch (_) {
-        continue; // A player with no playlists to share.
-      }
-      for (final entry in reply.returnValues.single.asArray()) {
-        final fields = entry.asStruct();
-        items.add(
-          MusicItem(
-            id: base64Url.encode(
-              utf8.encode(
-                "${player.name}\u0000${fields[0].asObjectPath().value}",
-              ),
-            ),
-            kind: MusicItemKind.playlist,
-            title: fields[1].asString(),
-          ),
-        );
-      }
+  /// [player]'s playlists, each with the id that plays it: the player's bus
+  /// name and the playlist's path, encoded. None where it shares none.
+  Future<List<MusicItem>> _playlistsOf(DBusRemoteObject player) async {
+    final DBusMethodSuccessResponse reply;
+    try {
+      reply = await player.callMethod(_playlists, "GetPlaylists", [
+        const DBusUint32(0),
+        const DBusUint32(500),
+        const DBusString("Alphabetical"),
+        const DBusBoolean(false),
+      ], replySignature: DBusSignature("a(oss)"));
+    } catch (_) {
+      return const []; // A player with no playlists to share.
     }
-    return items;
+    return [
+      for (final entry in reply.returnValues.single.asArray())
+        MusicItem(
+          id: base64Url.encode(
+            utf8.encode(
+              "${player.name}\u0000${entry.asStruct()[0].asObjectPath().value}",
+            ),
+          ),
+          kind: MusicItemKind.playlist,
+          title: entry.asStruct()[1].asString(),
+        ),
+    ];
+  }
+
+  /// The player and playlist path [id] names.
+  static (String, String) _decode(String id) {
+    try {
+      final parts = utf8.decode(base64Url.decode(id)).split("\u0000");
+      if (parts.length == 2) return (parts[0], parts[1]);
+    } on FormatException {
+      // Answered below.
+    }
+    throw ToolArgError("No playlist has the id $id.");
   }
 
   @override
@@ -178,15 +175,19 @@ class MprisMusic extends MusicIntegration implements SearchesMusic {
     required int limit,
   }) async {
     final needle = query.toLowerCase();
+    final every = await Future.wait((await _players()).map(_playlistsOf));
     return [
-      for (final item in await _allPlaylists())
-        if (item.title.toLowerCase().contains(needle)) item,
+      for (final items in every)
+        for (final item in items)
+          if (item.title.toLowerCase().contains(needle)) item,
     ].take(limit).toList();
   }
 
   @override
   Future<MusicItem> item(String id) async {
-    for (final item in await _allPlaylists()) {
+    final (name, _) = _decode(id);
+    final player = DBusRemoteObject(_bus, name: name, path: _path);
+    for (final item in await _playlistsOf(player)) {
       if (item.id == id) return item;
     }
     throw ToolArgError("No playlist has the id $id.");
@@ -194,17 +195,11 @@ class MprisMusic extends MusicIntegration implements SearchesMusic {
 
   @override
   Future<void> playItem(String id) async {
-    final List<String> parts;
-    try {
-      parts = utf8.decode(base64Url.decode(id)).split("\u0000");
-    } on FormatException {
-      throw ToolArgError("No playlist has the id $id.");
-    }
-    if (parts.length != 2) throw ToolArgError("No playlist has the id $id.");
+    final (name, path) = _decode(id);
     await DBusRemoteObject(
       _bus,
-      name: parts[0],
+      name: name,
       path: _path,
-    ).callMethod(_playlists, "ActivatePlaylist", [DBusObjectPath(parts[1])]);
+    ).callMethod(_playlists, "ActivatePlaylist", [DBusObjectPath(path)]);
   }
 }

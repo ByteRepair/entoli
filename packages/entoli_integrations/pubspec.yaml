@@ -16,6 +16,7 @@ dependencies:
     path: ../entoli_core
   # Linux's halves: Evolution Data Server and MPRIS, over the session bus.
   dbus: ^0.7.15
+  uuid: ^4.6.0
   # The generated contracts' annotations.
   meta: any
 
