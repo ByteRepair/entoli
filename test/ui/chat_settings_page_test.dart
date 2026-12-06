@@ -189,20 +189,21 @@ void main() {
   ) async {
     final id = await seed(tester);
     await open(tester, id);
-    await tester.pageBack();
+    await tester.tap(find.byType(CloseButton));
     await settleIo(tester);
-    expect(find.text("host"), findsOneWidget);
+    expect(find.byType(ChatSettingsPage), findsNothing);
 
     await tester.tap(find.text("host"));
     await settleIo(tester);
     await tester.tap(find.text("Project memory"));
     await tester.pump();
-    await tester.pageBack();
+    // Beside the drawer, over the host page.
+    await tester.tapAt(const Offset(10, 300));
     await tester.pumpAndSettle();
     expect(find.text("Discard"), findsOneWidget);
     await tester.tap(find.text("Discard"));
     await settleIo(tester);
-    expect(find.text("host"), findsOneWidget);
+    expect(find.byType(ChatSettingsPage), findsNothing);
     expect((await saved(tester, id)).memoryOff, isNull);
   });
 
