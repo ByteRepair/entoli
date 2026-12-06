@@ -57,8 +57,10 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
               "What of this device the agent may reach. An agent with no "
               "tool list of its own can use every integration switched on "
               "here; one with its own list needs it switched on in that "
-              "list, under Agents. These switches are this device's own: "
-              "sync and backups do not carry them.",
+              "list, under Agents. What an agent reads through them is "
+              "sent to your chosen model provider, and is processed "
+              "according to their privacy policy. These switches are this "
+              "device's own: sync and backups do not carry them.",
         ),
         for (final state in rows) _IntegrationTile(state),
       ],
