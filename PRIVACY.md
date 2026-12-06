@@ -137,7 +137,9 @@ server binds to localhost and makes no network calls.
 
 The app requests the following permissions, each used only for its feature:
 
-- **Microphone** — voice mode listening.
+- **Microphone** — voice mode listening. What you say is turned into text,
+  which is sent to your chosen model provider, and is processed according to
+  their privacy policy.
 - **Speech recognition** (iOS) — hearing voice mode, on the device only.
 - **Camera** — taking a photo to attach to a message, and scanning a sync
   pairing QR code.
@@ -147,8 +149,7 @@ The app requests the following permissions, each used only for its feature:
 - **Local network** (iOS) — syncing with your other devices on the same
   network, and reaching a model or service you run on it.
 - **Location** — only when you switch on Settings > Integrations > Location,
-  read when an agent asks, for questions like the weather. The location is
-  sent to your configured LLM provider like the rest of the conversation.
+  read when an agent asks, for questions like the weather.
 - **Calendars and reminders** — only when you switch on Settings >
   Integrations > Calendar, and Tasks under it: an agent reads your events and
   tasks when it asks, and adds, changes or deletes one only with your approval.
@@ -166,8 +167,8 @@ The app requests the following permissions, each used only for its feature:
   Message History and grant it in System Settings: an agent reads your
   Messages history when it asks.
 
-  What an agent reads through these is sent to your configured LLM provider
-  like the rest of the conversation.
+  What an agent reads through these is sent to your chosen model provider,
+  and is processed according to their privacy policy.
 - **Notifications** — announcing reminders and finished turns.
 - **Exact alarms** (Android) — firing reminders on time.
 - **Boot-completed** (Android) — re-arming reminders after device restart.
