@@ -157,7 +157,14 @@ class ProjectSettingsPage extends ConsumerWidget {
       if (builtIn == null) ...[
         const Divider(),
         const SectionHeader("Memory"),
-        _MemoryChoice(at: at),
+        // A paired device's project answers to that device's switch, which
+        // this one cannot read.
+        EnabledRows(
+          enabled:
+              _remote ||
+              ref.watch(appSettingsProvider.select((s) => s.autoMemory)),
+          child: _MemoryChoice(at: at),
+        ),
         _Opener(
           icon: Icons.psychology_outlined,
           title: "Memories",
@@ -398,49 +405,42 @@ class _MemoryChoice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(projectSettingsOf(at).select((s) => s.memory));
-    // A paired device's project answers to that device's switch, which this
-    // one cannot read.
-    final appOff =
-        at.device == null &&
-        !ref.watch(appSettingsProvider.select((s) => s.autoMemory));
-    return EnabledRows(
-      enabled: !appOff,
-      child: LabelledField(
-        label: "Project memory",
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SegmentedButton<Tristate>(
-              segments: const [
-                ButtonSegment(value: Tristate.off, label: Text("Off")),
-                ButtonSegment(value: Tristate.inherit, label: Text("Shared")),
-                ButtonSegment(value: Tristate.on, label: Text("Own")),
-              ],
-              selected: {value},
-              onSelectionChanged: appOff
-                  ? null
-                  : (picked) => guarded(
-                      context,
-                      () => ref
-                          .read(projectSettingsOf(at).notifier)
-                          .setMemory(picked.first),
-                    ),
-            ),
-            const SizedBox(height: 8),
-            mutedParagraph(
-              context,
-              appOff
-                  ? "Keep memories is off in Settings > Memory."
-                  : switch (value) {
-                      Tristate.off => "This project's chats have no memory.",
-                      Tristate.inherit =>
-                        "This project's chats share the default project's "
-                            "memories.",
-                      Tristate.on => "This project keeps memories of its own.",
-                    },
-            ),
-          ],
-        ),
+    final enabled = EnabledRows.of(context);
+    return LabelledField(
+      label: "Project memory",
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SegmentedButton<Tristate>(
+            segments: const [
+              ButtonSegment(value: Tristate.off, label: Text("Off")),
+              ButtonSegment(value: Tristate.inherit, label: Text("Shared")),
+              ButtonSegment(value: Tristate.on, label: Text("Own")),
+            ],
+            selected: {value},
+            onSelectionChanged: !enabled
+                ? null
+                : (picked) => guarded(
+                    context,
+                    () => ref
+                        .read(projectSettingsOf(at).notifier)
+                        .setMemory(picked.first),
+                  ),
+          ),
+          const SizedBox(height: 8),
+          mutedParagraph(
+            context,
+            !enabled
+                ? "Keep memories is off in Settings > Memory."
+                : switch (value) {
+                    Tristate.off => "This project's chats have no memory.",
+                    Tristate.inherit =>
+                      "This project's chats share the default project's "
+                          "memories.",
+                    Tristate.on => "This project keeps memories of its own.",
+                  },
+          ),
+        ],
       ),
     );
   }

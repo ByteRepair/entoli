@@ -93,18 +93,47 @@ class LabelledField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(
-            fontSize: 12,
-            color: EnabledRows.of(context)
-                ? null
-                : Theme.of(context).disabledColor,
-          ),
+          style: EnabledRows.of(context)
+              ? const TextStyle(fontSize: 12)
+              : TextStyle(fontSize: 12, color: Theme.of(context).disabledColor),
         ),
         const SizedBox(height: 4),
         child,
       ],
     ),
   );
+}
+
+/// A settings switch under [EnabledRows]: disabled, it reads off, as what it
+/// turns on is, while the setting behind [value] is kept for when it is live.
+class RowSwitch extends StatelessWidget {
+  const RowSwitch({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+    this.contentPadding,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = EnabledRows.of(context);
+    final subtitle = this.subtitle;
+    return SwitchListTile(
+      contentPadding: contentPadding,
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      value: value && enabled,
+      onChanged: enabled ? onChanged : null,
+    );
+  }
 }
 
 /// The switch-shaped sibling of [InheritableDropdown]: an on/off override
@@ -137,13 +166,12 @@ class InheritableSwitch extends StatelessWidget {
           "$title${value == null ? " — Default (${inherited ? "on" : "off"})" : ""}",
       child: ResettableField(
         onReset: () => onChanged(null),
-        child: SwitchListTile(
+        child: RowSwitch(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-          title: Text(title),
-          subtitle: subtitle == null ? null : Text(subtitle!),
-          // Off while disabled, keeping the setting, as `ScopedSwitch`.
-          value: (value ?? inherited) && EnabledRows.of(context),
-          onChanged: EnabledRows.of(context) ? onChanged : null,
+          title: title,
+          subtitle: subtitle,
+          value: value ?? inherited,
+          onChanged: onChanged,
         ),
       ),
     );

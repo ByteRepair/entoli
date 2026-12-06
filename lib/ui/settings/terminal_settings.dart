@@ -237,13 +237,12 @@ class _SandboxToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     void set(bool? value) =>
         guarded(context, () => scope.write(setting, value));
-    final subtitle = this.subtitle;
     if (base) {
-      return SwitchListTile(
-        title: Text(title),
-        subtitle: subtitle == null ? null : Text(subtitle),
-        value: (scope.own(setting) ?? true) && EnabledRows.of(context),
-        onChanged: EnabledRows.of(context) ? set : null,
+      return RowSwitch(
+        title: title,
+        subtitle: subtitle,
+        value: scope.own(setting) ?? true,
+        onChanged: set,
       );
     }
     return InheritableSwitch(

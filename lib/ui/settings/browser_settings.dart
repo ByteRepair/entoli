@@ -62,42 +62,39 @@ class BrowserSettings extends ConsumerWidget {
                   .setAgentBrowser(on ? webViewBrowserId : browserOffId),
             ),
           )
-        else ...[
+        else
           const _BrowserPicker(),
-          AdvancedRow(
-            title: "Show the browser window",
-            values: const [AdvancedSetting(SettingKeys.agentBrowserVisible)],
-            at: _app,
-            // Restarts the browser, which a plain write would not.
-            reset: () => ref
-                .read(browserPickProvider.notifier)
-                .setVisible(SettingKeys.agentBrowserVisible.fallback),
-            child: SwitchListTile(
-              title: const Text("Show the browser window"),
-              subtitle: const Text(
-                "Off, it runs hidden. The agent can still "
-                "open a window when it needs you to finish a check.",
-              ),
-              value:
-                  browser.configured &&
-                  scope.resolve(SettingKeys.agentBrowserVisible)!,
-              onChanged: !browser.configured
-                  ? null
-                  : (visible) => guarded(
-                      context,
-                      () => ref
-                          .read(browserPickProvider.notifier)
-                          .setVisible(visible),
-                    ),
-            ),
-          ),
-        ],
         // What the agent's browser does, meaning nothing with none picked.
         EnabledRows(
           enabled: browser.configured,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (!browser.inApp)
+                AdvancedRow(
+                  title: "Show the browser window",
+                  values: const [
+                    AdvancedSetting(SettingKeys.agentBrowserVisible),
+                  ],
+                  at: _app,
+                  // Restarts the browser, which a plain write would not.
+                  reset: () => ref
+                      .read(browserPickProvider.notifier)
+                      .setVisible(SettingKeys.agentBrowserVisible.fallback),
+                  child: RowSwitch(
+                    title: "Show the browser window",
+                    subtitle:
+                        "Off, it runs hidden. The agent can still "
+                        "open a window when it needs you to finish a check.",
+                    value: scope.resolve(SettingKeys.agentBrowserVisible)!,
+                    onChanged: (visible) => guarded(
+                      context,
+                      () => ref
+                          .read(browserPickProvider.notifier)
+                          .setVisible(visible),
+                    ),
+                  ),
+                ),
               const ScopedChoice(
                 setting: SettingKeys.agentBrowserApproval,
                 at: _app,

@@ -201,7 +201,7 @@ void main() {
     expect(find.textContaining("Default ("), findsWidgets);
   });
 
-  testWidgets("a pinned chat says so in place of how long it lives", (
+  testWidgets("a pinned chat says so over how long it lives, drawn dead", (
     tester,
   ) async {
     await open(tester, await seed(tester, pinned: true));
@@ -209,7 +209,21 @@ void main() {
       find.text("This chat is pinned and cannot be temporary."),
       findsOneWidget,
     );
-    expect(find.text("Delete after"), findsNothing);
+    final field = find.ancestor(
+      of: find.text("Delete after"),
+      matching: find.byType(Column),
+    );
+    expect(
+      tester
+          .widget<DropdownButton>(
+            find.descendant(
+              of: field.first,
+              matching: find.byWidgetPredicate((w) => w is DropdownButton),
+            ),
+          )
+          .onChanged,
+      isNull,
+    );
   });
 
   testWidgets("an unpinned chat picks how long it lives", (tester) async {

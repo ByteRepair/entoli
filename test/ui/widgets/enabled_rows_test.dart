@@ -3,6 +3,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:agent_chat/ui/widgets/enabled_rows.dart";
 import "package:agent_chat/ui/widgets/resettable_field.dart";
 
+import "../../harness.dart";
+
 void main() {
   Future<void> pump(WidgetTester tester, Widget rows) =>
       tester.pumpWidget(MaterialApp(home: Scaffold(body: rows)));
@@ -19,7 +21,7 @@ void main() {
       tester.widget<Slider>(find.byType(Slider)).onChanged != null;
 
   bool resetLive(WidgetTester tester) =>
-      tester.widget<IconButton>(find.byType(IconButton)).onPressed != null;
+      enabled(tester, find.byType(IconButton));
 
   // The reset stays: it is how a changed advanced row leaves the page.
   testWidgets("a control goes dead under rows turned off, its reset does not", (

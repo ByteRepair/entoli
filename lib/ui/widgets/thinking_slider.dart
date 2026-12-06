@@ -43,14 +43,18 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
   late final Ticker _ticker = createTicker(_tick);
   var _last = Duration.zero;
 
+  /// [EnabledRows] at this slider, read when the dependencies change.
+  var _enabled = true;
+
   List<T> get _keys => widget.stops.keys.toList();
   int get _index => math.max(0, _keys.indexOf(widget.value));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _enabled = EnabledRows.of(context);
     // A disabled bar holds still, as it holds its value.
-    final still = !DecorativeMotion.of(context) || !EnabledRows.of(context);
+    final still = !DecorativeMotion.of(context) || !_enabled;
     if (still && _ticker.isActive) {
       _ticker.stop();
     } else if (!still && !_ticker.isActive) {
@@ -72,7 +76,6 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
   }
 
   void _pick(int index) {
-    if (!EnabledRows.of(context)) return;
     final keys = _keys;
     final key = keys[index.clamp(0, keys.length - 1)];
     if (key != widget.value) widget.onChanged(key);
@@ -82,8 +85,7 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
       _pick((x / width * _keys.length).floor());
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (!EnabledRows.of(context) ||
-        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
     final step = switch (event.logicalKey) {
@@ -102,7 +104,7 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
     final scheme = theme.colorScheme;
     final labels = widget.stops.values.toList();
     final index = _index;
-    final enabled = EnabledRows.of(context);
+    final enabled = _enabled;
     return Semantics(
       slider: true,
       enabled: enabled,
@@ -116,17 +118,19 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
       onDecrease: enabled && index > 0 ? () => _pick(index - 1) : null,
       child: Focus(
         canRequestFocus: enabled,
-        onKeyEvent: _key,
+        onKeyEvent: enabled ? _key : null,
         // The labels sit under their points, so a tap on one picks it too.
         child: LayoutBuilder(
           builder: (context, constraints) => MouseRegion(
             cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapDown: (d) =>
-                  _pickAt(d.localPosition.dx, constraints.maxWidth),
-              onHorizontalDragUpdate: (d) =>
-                  _pickAt(d.localPosition.dx, constraints.maxWidth),
+              onTapDown: enabled
+                  ? (d) => _pickAt(d.localPosition.dx, constraints.maxWidth)
+                  : null,
+              onHorizontalDragUpdate: enabled
+                  ? (d) => _pickAt(d.localPosition.dx, constraints.maxWidth)
+                  : null,
               child: Opacity(
                 opacity: enabled ? 1 : 0.38,
                 child: Column(
