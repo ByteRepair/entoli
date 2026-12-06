@@ -12,6 +12,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../app/chat_controller.dart";
 import "../../app/settings/integrations.dart";
 import "../../providers.dart";
+import "integration_settings_dialog.dart";
 
 /// The requests whose dialog is open or whose answer is on its way, so a
 /// second tap on the card does nothing.
@@ -107,21 +108,42 @@ Future<void> _answer(
     ),
   );
   if (allowed == null) return;
-  final answer = allowed
-      ? await container.read(integrationSwitchesProvider).switchOn(integration)
+  final answer = allowed && context.mounted
+      ? await switchOnWithSetup(context, integration)
       : null;
   await chat.answerIntegration(request.requestId, switch (answer?.access) {
     null => IntegrationAnswer.cancelled,
     IntegrationAccess.granted => IntegrationAnswer.allowed,
     // The system's own prompt, dismissed, or one only its settings give.
     IntegrationAccess.notAsked ||
-    IntegrationAccess.inSettings => IntegrationAnswer.cancelled,
+    IntegrationAccess.inSettings ||
+    IntegrationAccess.unset => IntegrationAnswer.cancelled,
     IntegrationAccess.denied ||
     IntegrationAccess.restricted => IntegrationAnswer.refused,
   });
   if (answer != null && context.mounted) {
     await explainRefusal(context, answer);
   }
+}
+
+/// Switches [integration] on, and every integration above it, opening the
+/// settings of the first that has its fields to fill in before it can be.
+/// A form closed without saving leaves it off.
+Future<SwitchAnswer> switchOnWithSetup(
+  BuildContext context,
+  Integration integration,
+) async {
+  final switches = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(integrationSwitchesProvider);
+  var answer = await switches.switchOn(integration);
+  while (answer.access == IntegrationAccess.unset) {
+    if (!context.mounted) break;
+    if (!await editIntegrationSettings(context, answer.integration)) break;
+    answer = await switches.switchOn(integration);
+  }
+  return answer;
 }
 
 /// What to do about a refusal the system will not ask about again, or a
@@ -134,6 +156,7 @@ Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
   switch (answer.access) {
     case IntegrationAccess.granted:
     case IntegrationAccess.notAsked:
+    case IntegrationAccess.unset:
       return;
     case IntegrationAccess.inSettings:
       final open = await confirm(

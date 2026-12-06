@@ -4,7 +4,9 @@
 /// [now] rather than reading the clock, so a test's own idea of today
 /// steers it the way everything else date-shaped here is steered.
 const _weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const _months = [
+
+/// The months' three-letter English names, January first.
+const shortMonths = [
   "Jan",
   "Feb",
   "Mar",
@@ -37,7 +39,7 @@ String describeFire(DateTime at, DateTime now) {
 
 /// The date alone, weekday first: "Mon 3 Jan".
 String shortDate(DateTime at) =>
-    "${_weekdays[at.weekday - 1]} ${at.day} ${_months[at.month - 1]}";
+    "${_weekdays[at.weekday - 1]} ${at.day} ${shortMonths[at.month - 1]}";
 
 /// The time alone, twelve-hour: "9:00 AM".
 String timeOfDay(DateTime at) {

@@ -85,6 +85,19 @@ class IcalComponent {
   /// The first component in [text], unfolded. Evolution hands one component
   /// per string, sometimes wrapped in a VCALENDAR.
   static IcalComponent parse(String text) {
+    final root = parseAll(text);
+    if (root.name == "VCALENDAR") {
+      return root.components.firstWhere(
+        (c) => c.name == "VEVENT" || c.name == "VTODO",
+        orElse: () => throw const FormatException("no event or task"),
+      );
+    }
+    return root;
+  }
+
+  /// [text]'s outermost component, a VCALENDAR with all it holds where it
+  /// is wrapped in one.
+  static IcalComponent parseAll(String text) {
     final lines = text
         .replaceAll("\r\n", "\n")
         .replaceAll(RegExp("\n[ \t]"), "")
@@ -109,12 +122,6 @@ class IcalComponent {
       }
     }
     if (root == null) throw const FormatException("no iCalendar component");
-    if (root.name == "VCALENDAR") {
-      return root.components.firstWhere(
-        (c) => c.name == "VEVENT" || c.name == "VTODO",
-        orElse: () => throw const FormatException("no event or task"),
-      );
-    }
     return root;
   }
 

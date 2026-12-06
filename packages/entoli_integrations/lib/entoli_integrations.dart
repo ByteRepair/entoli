@@ -7,6 +7,8 @@ import "dart:io";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/ip_location.dart";
 
+import "src/accounts/account_calendar.dart";
+import "src/accounts/account_mail.dart";
 import "src/calendar/android_calendar.dart";
 import "src/calendar/apple_calendar.dart";
 import "src/clock/android_clock.dart";
@@ -23,9 +25,10 @@ import "src/music/apple_music.dart";
 import "src/music/windows_music.dart";
 
 /// The integrations this device implements, one per kind. Where the
-/// platform has its own source the core's fallback is not offered beside
-/// it: the agent is never handed a guess where a fix was there to be had.
-/// A platform with no API for a kind has no integration of it.
+/// platform has its own source the fallback is not offered beside it: the
+/// agent is never handed a guess where a fix was there to be had. Where it
+/// has none, email and the calendar reach the user's account itself, which
+/// they sign in to under the integration's pencil.
 List<Integration> deviceIntegrations() => [
   if (Platform.isIOS || Platform.isMacOS)
     AppleLocation()
@@ -38,7 +41,9 @@ List<Integration> deviceIntegrations() => [
   else if (Platform.isAndroid)
     AndroidCalendar()
   else if (Platform.isLinux)
-    EdsCalendar(),
+    EdsCalendar()
+  else
+    AccountCalendar(),
   if (Platform.isIOS) AppleClock() else if (Platform.isAndroid) AndroidClock(),
   if (Platform.isIOS || Platform.isMacOS)
     AppleMusic()
@@ -53,7 +58,9 @@ List<Integration> deviceIntegrations() => [
   else if (Platform.isIOS)
     AppleMail()
   else if (Platform.isAndroid)
-    AndroidMail(),
+    AndroidMail()
+  else
+    AccountMail(),
   if (Platform.isMacOS)
     MacMessages()
   else if (Platform.isIOS)

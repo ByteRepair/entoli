@@ -106,6 +106,17 @@ you switch on Settings > Integrations > Location, the app asks ipinfo.io where
 your IP address is when an agent reads your location. ipinfo.io sees your IP
 address; the answer is kept in memory for ten minutes.
 
+### Email and calendar accounts (desktop)
+
+Where the device has no mail or calendar app the app can reach (email on Linux
+and Windows, the calendar on Windows) and you set one up under Settings >
+Integrations, the app signs in to the mail or calendar server you name,
+directly, with the user name and password you give it: IMAP and SMTP for email,
+CalDAV for the calendar. Your password is kept with the app's other secrets, in
+the system's keyring where the device has one, and neither it nor the server's
+address is in a backup. The server's operator handles your mail and calendar
+under their own privacy policy.
+
 ### Android speech recognition and text-to-speech
 
 Voice mode on Android uses the operating system's speech recognition and
@@ -160,9 +171,10 @@ The app requests the following permissions, each used only for its feature:
   with your approval. On Android this needs notification access, which is how
   Android shares the media sessions, and the app reads no notification.
 - **Mail and Messages** — only when you switch them on. On iOS and Android an
-  agent opens a draft you send or discard yourself. On macOS the app drives
-  Mail and Messages through Automation (Apple Events): an agent reads mail and
-  lists conversations, and sends only with your approval.
+  agent opens a draft you send or discard yourself. On macOS the app drives Mail
+  and Messages through Automation (Apple Events): an agent reads mail and lists
+  conversations, and sends only with your approval. On Linux and Windows, email
+  signs in to the account you set up under its settings.
 - **Full Disk Access** (macOS) — only when you switch on Messages > Read
   Message History and grant it in System Settings: an agent reads your
   Messages history when it asks.

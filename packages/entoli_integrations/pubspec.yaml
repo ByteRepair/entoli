@@ -17,6 +17,13 @@ dependencies:
   # Linux's halves: Evolution Data Server and MPRIS, over the session bus.
   dbus: ^0.7.15
   uuid: ^4.6.0
+  collection: any
+  # The account fallbacks: IMAP and SMTP, and CalDAV over HTTP.
+  enough_mail: ^3.0.0
+  http: ^1.6.0
+  xml: ^7.0.1
+  # The tz database where the system has none to read (Windows).
+  timezone: ^0.11.2
   # The generated contracts' annotations.
   meta: any
 

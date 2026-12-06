@@ -9,9 +9,11 @@ import "../tool_outcome.dart" show toolRan;
 import "../tools/agent_tool.dart";
 import "../tools/turn.dart";
 import "integration_kind.dart";
+import "integration_settings.dart";
 import "tool_args.dart";
 
 export "integration_kind.dart";
+export "integration_settings.dart";
 export "tool_args.dart";
 
 /// What the operating system lets the app reach of an integration.
@@ -30,6 +32,10 @@ enum IntegrationAccess {
 
   /// Out of the user's hands: parental controls or device management.
   restricted,
+
+  /// Its settings are not filled in: an account to sign in to, under the
+  /// pencil beside its switch.
+  unset,
 }
 
 /// Something on the device the agent may reach — the location, the
@@ -66,6 +72,35 @@ abstract class Integration implements ToolSource {
   /// Opens the system's settings at this app, where a denied permission is
   /// given back.
   Future<void> openSystemSettings();
+
+  /// What the user fills in for it, under the pencil beside its switch.
+  List<IntegrationField> get fields => const [];
+
+  /// What the user set for [fields], the secrets among them: handed over by
+  /// `DeviceIntegrations` before anything is asked of this integration, and
+  /// again on each save.
+  SettingsDocument settings = SettingsDocument(root: true);
+
+  /// Puts [values] to work before they are saved, signing in with them,
+  /// and throws what the user is told where they do not work.
+  Future<void> checkSettings(SettingsDocument values) async {}
+}
+
+/// An integration reached with what the user filled in rather than through
+/// the system: no permission to ask for, and [IntegrationAccess.unset] until
+/// every field it needs is filled.
+mixin NeedsSettings on Integration {
+  @override
+  Future<IntegrationAccess> access() async =>
+      fields.every((field) => field.filledIn(settings))
+      ? IntegrationAccess.granted
+      : IntegrationAccess.unset;
+
+  @override
+  Future<IntegrationAccess> requestAccess() => access();
+
+  @override
+  Future<void> openSystemSettings() async {}
 }
 
 /// A tool of an integration. It is granted by the integration's id rather

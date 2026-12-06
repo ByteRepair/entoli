@@ -14,6 +14,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
 import "../integrations/integration_dialogs.dart";
+import "../integrations/integration_settings_dialog.dart";
 import "../widgets/section_header.dart";
 
 /// Settings > Integrations: what of this device the agent may reach, one
@@ -82,32 +83,54 @@ class _IntegrationTile extends ConsumerWidget {
     final switches = ref.read(integrationSwitchesProvider);
     final parent = row.parent;
     final idle = parent != null && !parent.live;
-    return SwitchListTile(
+    return ListTile(
       contentPadding: EdgeInsetsDirectional.only(
         start: 16.0 + 40 * (_integration.kind.lineage.length - 1),
         end: 24,
       ),
-      secondary: Icon(_iconOf(_integration.kind)),
+      leading: Icon(_iconOf(_integration.kind)),
       title: Text(_integration.kind.label),
       subtitle: Text(
         idle
             ? "${_integration.description} Works once "
                   "${parent.integration.kind.label} is on."
+            : row.access == IntegrationAccess.unset
+            ? "${_integration.description} Fill in its settings to switch "
+                  "it on."
             : row.revoked
             ? "Entoli no longer has access, so no agent can use it. "
                   "Allow it in the system's settings, or switch it off here."
             : _integration.description,
       ),
-      // The app's own switch, which stays the user's to turn off while the
-      // system has taken the permission back.
-      value: row.switched,
-      onChanged: idle && !row.switched
-          ? null
-          : (on) => guarded(context, () async {
-              if (!on) return switches.switchOff(_integration);
-              final answer = await switches.switchOn(_integration);
-              if (context.mounted) await explainRefusal(context, answer);
-            }),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_integration.fields.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: "${_integration.kind.label} settings",
+              onPressed: () => guarded(
+                context,
+                () => editIntegrationSettings(context, _integration),
+              ),
+            ),
+          // The app's own switch, which stays the user's to turn off while
+          // the system has taken the permission back.
+          Switch(
+            value: row.switched,
+            onChanged: idle && !row.switched
+                ? null
+                : (on) => guarded(context, () async {
+                    if (!on) return switches.switchOff(_integration);
+                    final answer = await switchOnWithSetup(
+                      context,
+                      _integration,
+                    );
+                    if (context.mounted) await explainRefusal(context, answer);
+                  }),
+          ),
+        ],
+      ),
     );
   }
 

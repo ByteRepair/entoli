@@ -1,5 +1,6 @@
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/model/settings/setting.dart" show IntCodec;
 import "package:entoli_core/model/project.dart" show everyProject;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -39,6 +40,13 @@ class IntegrationSwitches {
     _ref.invalidate(integrationStatesProvider);
   }
 
+  /// Saves what [draft] filled in once the integration has put it to work,
+  /// throwing what it said where it did not.
+  Future<void> saveSettings(IntegrationSettingsDraft draft) async {
+    await _device.saveSettings(draft.integration, draft.values);
+    _ref.invalidate(integrationStatesProvider);
+  }
+
   Future<void> _addToAgents(String id) async {
     final config = _ref.read(appConfigProvider);
     final changes = _ref.read(promptChangesProvider);
@@ -58,3 +66,40 @@ final integrationStatesProvider =
     FutureProvider.autoDispose<List<IntegrationState>>(
       (ref) => ref.watch(deviceIntegrationsProvider).states(),
     );
+
+/// What the settings form of an integration is filling in, over a copy of
+/// what is saved: each field read from the text typed into it.
+class IntegrationSettingsDraft {
+  IntegrationSettingsDraft(this.integration)
+    : values = integration.settings.copy();
+
+  final Integration integration;
+  final SettingsDocument values;
+
+  List<IntegrationField> get fields => integration.fields;
+
+  /// What [field] holds now, as the form shows it.
+  Object? valueOf(IntegrationField field) => switch (field.setting) {
+    final DefaultedSetting setting => values.read(setting) ?? setting.fallback,
+    final setting => values.read(setting),
+  };
+
+  /// What [field]'s text box starts with.
+  String textOf(IntegrationField field) => valueOf(field)?.toString() ?? "";
+
+  /// Reads [text] into [field]: a number for a number, trimmed text for
+  /// text, nothing where it is empty or does not read.
+  void setText(IntegrationField field, String text) {
+    final trimmed = text.trim();
+    set(field, switch (field.setting.codec) {
+      IntCodec() => int.tryParse(trimmed),
+      _ => trimmed.isEmpty ? null : trimmed,
+    });
+  }
+
+  void set(IntegrationField field, Object? value) =>
+      values.setAll({field.setting: value});
+
+  /// Whether every field the integration needs is filled in.
+  bool get ready => fields.every((field) => field.filledIn(values));
+}

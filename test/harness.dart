@@ -299,7 +299,7 @@ class TestApp {
           if (browser != null)
             agentBrowserProvider.overrideWithValue(browser(config)),
           deviceIntegrationsProvider.overrideWithValue(
-            DeviceIntegrations(config, integrations),
+            DeviceIntegrations(config, integrations, secrets: appSecrets),
           ),
           appSecretsProvider.overrideWithValue(appSecrets),
           filePickerProvider.overrideWithValue(chooser),

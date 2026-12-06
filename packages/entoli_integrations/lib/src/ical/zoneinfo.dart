@@ -1,13 +1,24 @@
 import "dart:io";
 import "dart:typed_data";
 
+import "package:timezone/data/latest_all.dart" as tzdata;
+import "package:timezone/timezone.dart" as tz;
+
 /// A time zone from the system's tz database (`/usr/share/zoneinfo`), read
 /// from its TZif file: an event written in a zone other than the device's
 /// says its times in that zone's wall clock, and Dart knows only the
 /// device's own. The transitions the file lists, then its footer's rule for
 /// every year after them, which a slim file relies on for all of today.
+/// Where the system has no database (Windows), the copy the `timezone`
+/// package carries.
 class Zone {
-  Zone._(this._transitions, this._offsets, this._rule);
+  Zone._(this._transitions, this._offsets, this._rule) : _location = null;
+
+  Zone._carried(tz.Location location)
+    : _location = location,
+      _transitions = const [],
+      _offsets = const [],
+      _rule = null;
 
   static const _root = "/usr/share/zoneinfo";
   static final _cache = <String, Zone?>{};
@@ -16,6 +27,13 @@ class Zone {
   final List<int> _transitions;
   final List<int> _offsets;
   final _PosixRule? _rule;
+  final tz.Location? _location;
+
+  static final _system = Directory(_root).existsSync();
+  static final _database = () {
+    tzdata.initializeTimeZones();
+    return tz.timeZoneDatabase;
+  }();
 
   /// The zone [tzid] names, or null where the database has none. Evolution
   /// writes Olson names, sometimes behind a prefix
@@ -23,6 +41,13 @@ class Zone {
   /// the database knows wins.
   static Zone? named(String tzid) => _cache.putIfAbsent(tzid, () {
     final parts = tzid.split("/").where((p) => p.isNotEmpty).toList();
+    if (!_system) {
+      for (var i = 0; i < parts.length; i++) {
+        final location = _database.locations[parts.sublist(i).join("/")];
+        if (location != null) return Zone._carried(location);
+      }
+      return null;
+    }
     for (var i = 0; i < parts.length; i++) {
       final file = File("$_root/${parts.sublist(i).join("/")}");
       if (file.existsSync()) {
@@ -38,6 +63,9 @@ class Zone {
 
   /// The offset from UTC at the instant [utc].
   Duration offsetAt(DateTime utc) {
+    if (_location case final location?) {
+      return location.timeZone(utc.millisecondsSinceEpoch).offset;
+    }
     final seconds = utc.millisecondsSinceEpoch ~/ 1000;
     final rule = _rule;
     if (rule != null &&

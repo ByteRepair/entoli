@@ -6,12 +6,18 @@ enum DraftOutcome {
   opened,
   saved,
   sent,
-  cancelled;
+  cancelled,
+
+  /// Put in the account's Drafts folder, where the user's mail app finds
+  /// it.
+  filed;
 
   String get wire => switch (this) {
     opened => "The draft is open for the user to finish and send.",
     saved => "The user saved the draft without sending it.",
     sent => "The user sent it.",
     cancelled => "The user closed the draft without sending it.",
+    filed =>
+      "The draft is in the Drafts folder for the user to finish and send.",
   };
 }

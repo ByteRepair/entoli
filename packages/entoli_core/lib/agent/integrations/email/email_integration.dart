@@ -151,6 +151,11 @@ abstract interface class SendsEmail {
   Future<void> send(EmailDraft draft);
 }
 
+/// An email integration whose draft is written into the account's Drafts
+/// folder rather than handed to the user: a change to the account, so
+/// asked first.
+abstract interface class FilesDrafts {}
+
 /// [key]'s addresses, refused where one is not an address: a draft sent to
 /// "Mum" goes nowhere.
 List<String> _addresses(ToolArgs args, String key) {
@@ -317,13 +322,21 @@ class EmailDraftTool extends IntegrationCallTool<EmailDraft> {
   @override
   String get name => "email_draft";
 
+  bool get _files => integration is FilesDrafts;
+
+  @override
+  bool get changes => _files;
+
   @override
   String get failure => "The draft could not be opened";
 
   @override
-  String get description =>
-      "Open an email draft on the user's device for them to read, change "
-      "and send themselves. Nothing is sent by this.";
+  String get description => _files
+      ? "Put an email draft in the Drafts folder of the user's account, "
+            "for them to read, change and send themselves. Nothing is sent "
+            "by this."
+      : "Open an email draft on the user's device for them to read, change "
+            "and send themselves. Nothing is sent by this.";
 
   @override
   Map<String, dynamic> get schema => const {

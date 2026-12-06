@@ -85,14 +85,18 @@ argument. The source registry lists the sources, each a keyfile whose
 one, starting its backend, and the opened book is kept, opened again only after
 a failure. Without EDS the integration is not available.
 
-EDS speaks iCalendar text, so `ical.dart` reads and writes just enough of it,
+EDS speaks iCalendar text, as CalDAV does, so what is shared lives in
+`src/ical/`: the calendar itself (`IcalCalendar`, `IcalTasks`, over the
+`IcalBook`s an `IcalBooks` lists, which `Eds` and `CalDav` both are), and
+`ical.dart`, which reads and writes just enough of the format,
 keeping every property it does not understand as it came, and a repeating
 event is expanded here (`recurrence.dart`): `GetObjectList` answers the
 series, not its occurrences. The rule parts beyond the common ones (`BYSETPOS`,
 `BYWEEKNO`, finer than a day) are not expanded: such an event is listed once,
 as repeating. An event written in a zone other than the device's is placed
 through the system's tz database (`zoneinfo.dart`, TZif and its POSIX footer),
-since Dart knows only the device's zone. An occurrence is changed alone as an
+since Dart knows only the device's zone; where there is none on disk
+(Windows), the copy `package:timezone` carries. An occurrence is changed alone as an
 object of its own, built from the series where EDS keeps none
 (`RECURRENCE-ID`, mod `this`). Ids are the source, UID and recurrence id,
 base64url, so they stay opaque to the model.
@@ -120,3 +124,31 @@ delegate answers the channel on the platform thread. The window is found per
 call: plugins register before the runner parents the view. The plugin does not
 take `apply_standard_settings`, which pins C++17 and turns the standard
 library's exceptions off; C++/WinRT wants C++20 and both.
+
+## The accounts
+
+Where a platform has no source of its own, email and the calendar reach the
+user's account (`src/accounts/`), set up under the integration's pencil (see
+"Settings" in `packages/entoli_core/lib/agent/integrations/AGENTS.md`).
+
+**Email is IMAP and SMTP** (`AccountMail`, over `package:enough_mail`), on
+Linux and Windows. A connection is opened per call and closed after it. Ports
+993 and 465 are TLS from the first byte; any other is upgraded with STARTTLS,
+and a server that offers none is refused rather than sent the password in
+the clear. A draft is appended to the folder flagged `\Drafts`; a sent
+message is appended to the one flagged `\Sent`, except on Gmail
+(`X-GM-EXT-1`), which files what its SMTP sent by itself. A message id is
+`<uid>:<mailbox path>`, the path last since it may hold anything.
+
+**The calendar is CalDAV** (`CalDav`, over `package:http` and
+`package:xml`), on Windows. The address the user gives is asked for its
+principal, the principal for its calendar home, and the home for its
+collections, each with the component types it takes and whether the user may
+write it; a bare host is tried again at `/.well-known/caldav`. Only https is
+spoken. `package:http` follows redirects for GET alone, so a PROPFIND or
+REPORT follows them here. A resource holds one UID — the series and every
+occurrence changed on its own — so changing or removing one occurrence
+rewrites the whole resource, read afresh and put back under `If-Match` with
+its ETag; removing one is an `EXDATE` on the series. iCloud keeps its
+reminders out of CalDAV, so Tasks finds none there, and Google's CalDAV wants
+OAuth, which this does not speak.

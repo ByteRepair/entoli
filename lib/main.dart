@@ -220,7 +220,11 @@ class AppSession {
     // injects it on PATH are built from.
     final byteRepairBin = platform.byteRepairBinDir(cache);
     final browser = platform.createAgentBrowser(config, cache);
-    final integrations = DeviceIntegrations(config, deviceIntegrations());
+    final integrations = DeviceIntegrations(
+      config,
+      deviceIntegrations(),
+      secrets: secrets,
+    );
     // The registry the trigger tools run against, assigned like
     // [settingsHome] is: read only from a running app, after the container
     // exists.
