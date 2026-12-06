@@ -2,10 +2,12 @@ import "dart:io";
 
 import "package:agent_chat/ui/settings/settings_category.dart";
 import "package:agent_chat/ui/settings/settings_page.dart";
+import "package:entoli_core/agent/integrations/email/email_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
+import "package:entoli_core/model/settings/setting.dart" show StringCodec;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -36,15 +38,46 @@ class _Plain extends Integration {
   List<AgentTool> tools(ToolOffer offer) => const [];
 }
 
+/// An account the user signs in to, whose password is "right".
+class _Account extends Integration with NeedsSettings {
+  static const address = Setting("address", StringCodec());
+  static const password = Setting("password", StringCodec());
+
+  @override
+  IntegrationKind get kind => emailKind;
+
+  @override
+  List<IntegrationField> get fields => const [
+    IntegrationField(address, label: "Email address"),
+    IntegrationField(password, label: "Password", secret: true),
+  ];
+
+  @override
+  Future<void> checkSettings(SettingsDocument values) async {
+    if (values.read(password) != "right") {
+      throw StateError("The server refused the password.");
+    }
+  }
+
+  @override
+  List<AgentTool> tools(ToolOffer offer) => const [];
+}
+
+/// The switch on [label]'s row.
+Finder switchOf(String label) => find.descendant(
+  of: find.widgetWithText(ListTile, label),
+  matching: find.byType(Switch),
+);
+
 void main() {
   late TestApp app;
 
   tearDown(() => app.dispose());
 
-  Finder locationSwitch() => find.widgetWithText(SwitchListTile, "Location");
+  Finder locationSwitch() => switchOf("Location");
 
   bool isOn(WidgetTester tester) =>
-      tester.widget<SwitchListTile>(locationSwitch()).value;
+      tester.widget<Switch>(locationSwitch()).value;
 
   /// The page over the real temp disk: its rows are read and written
   /// outside the test's fake clock.
@@ -125,15 +158,14 @@ void main() {
   ) async {
     final messages = _Plain(messagesKind, [_Plain(messageHistoryKind)]);
     app = TestApp.create(integrations: [messages]);
-    Finder row(String label) => find.widgetWithText(SwitchListTile, label);
+    Finder row(String label) => switchOf(label);
     await pumpSettings(tester, app, SettingsCategory.integrations);
     await settleUntil(
       tester,
       () => row("Read Message History").evaluate().isNotEmpty,
       what: "the rows",
     );
-    SwitchListTile history() =>
-        tester.widget<SwitchListTile>(row("Read Message History"));
+    Switch history() => tester.widget<Switch>(row("Read Message History"));
     expect(history().onChanged, isNull);
     expect(find.textContaining("Works once Messages is on."), findsOneWidget);
     expect(
@@ -148,5 +180,51 @@ void main() {
       what: "the parent on",
     );
     expect(history().value, isFalse);
+  });
+
+  testWidgets("an integration with settings asks for them before it is on", (
+    tester,
+  ) async {
+    app = TestApp.create(integrations: [FakeLocation(), _Account()]);
+    await open(tester);
+    final pencil = find.byTooltip("Email settings");
+    expect(pencil, findsOneWidget);
+    expect(find.byTooltip("Location settings"), findsNothing);
+
+    await tester.tap(switchOf("Email"));
+    await settleUntil(
+      tester,
+      () => find.byType(AlertDialog).evaluate().isNotEmpty,
+      what: "the form",
+    );
+    final save = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text("Save"),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, "Email address"),
+      "me@example.com",
+    );
+    await tester.enterText(find.widgetWithText(TextField, "Password"), "wrong");
+    await tester.pump();
+    await tester.tap(save);
+    await settleUntil(
+      tester,
+      () => find.text("The server refused the password.").evaluate().isNotEmpty,
+      what: "the refusal",
+    );
+
+    await tester.enterText(find.widgetWithText(TextField, "Password"), "right");
+    await tester.pump();
+    await tester.tap(save);
+    await settleUntil(
+      tester,
+      () => tester.widget<Switch>(switchOf("Email")).value,
+      what: "switched on",
+    );
+    final file = File(app.config.integrationsFile).readAsStringSync();
+    expect(file, contains("me@example.com"));
+    expect(file, isNot(contains("right")), reason: "the password is secret");
+    expect(app.secrets.integrationSecret("email.password"), "right");
   });
 }

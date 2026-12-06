@@ -5,8 +5,8 @@ import "package:collection/collection.dart";
 
 import "secret_store.dart";
 
-/// The secrets that are not sync's: every provider's API key and the TURN
-/// relay's password, held beside the two sync items in the same store.
+/// The secrets that are not sync's: every provider's API key, the
+/// integrations' secret fields and the TURN relay's password, held beside the two sync items in the same store.
 ///
 /// The keys cross as a single map under one item — [secretMapOf] is the codec
 /// the pairing secrets share — because one item per key would make a user
@@ -23,14 +23,19 @@ class AppSecrets {
   final SecretStore _store;
 
   Map<String, String> _providers = const {};
+  Map<String, String> _integrations = const {};
   String? _turnPassword;
 
   Future<void> load() async {
-    final (keys, turn) = await (
+    final (keys, integrations, turn) = await (
       _store.read(providerKeysKey),
+      _store.read(integrationSecretsKey),
       _store.read(turnPasswordKey),
     ).wait;
     _providers = keys == null || keys.isEmpty ? const {} : secretMapOf(keys);
+    _integrations = integrations == null || integrations.isEmpty
+        ? const {}
+        : secretMapOf(integrations);
     _turnPassword = turn == null || turn.isEmpty ? null : utf8.decode(turn);
   }
 
@@ -81,6 +86,24 @@ class AppSecrets {
       return;
     }
     await _store.write(providerKeysKey, secretBytesOf(_providers));
+  }
+
+  /// An integration's secret field, keyed `<integration id>.<field key>`,
+  /// or null for none.
+  String? integrationSecret(String key) => _integrations[key];
+
+  /// [secrets] stored or, where null, cleared, in one write of the store.
+  Future<void> setIntegrationSecrets(Map<String, String?> secrets) async {
+    final next = {..._integrations};
+    for (final MapEntry(:key, :value) in secrets.entries) {
+      value == null || value.isEmpty ? next.remove(key) : next[key] = value;
+    }
+    if (const MapEquality<String, String>().equals(next, _integrations)) {
+      return;
+    }
+    _integrations = next;
+    if (next.isEmpty) return _store.delete(integrationSecretsKey);
+    await _store.write(integrationSecretsKey, secretBytesOf(next));
   }
 
   /// The TURN credential, or null for none. Sync, like the provider keys.

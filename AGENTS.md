@@ -102,7 +102,8 @@ named in a cross-reference is findable from this list.
   chooser, Downloads
 - `packages/entoli_integrations/lib/AGENTS.md` — The integrations' platform
   halves: one Pigeon contract per platform's integration, Android's
-  permissions, Apple Events on macOS, Linux's Evolution and MPRIS
+  permissions, Apple Events on macOS, Linux's Evolution and MPRIS, the
+  accounts over IMAP and CalDAV where a platform has no source
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS:
   the core's port, the Pigeon contract, the SwiftUI commands and their traps
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
@@ -318,7 +319,9 @@ linked by path and which projects switched each off — out of backups and sync,
 being this machine's paths; see "Workspace instructions" in
 `packages/entoli_core/lib/agent/AGENTS.md`.
 `<dataDir>/integrations.json` is which of this device's integrations the user
-switched on — out of backups and sync, like the instruction files; see
+switched on, and what was filled in for those that sign in to an account, its
+passwords in the secret store — out of backups and sync, like the instruction
+files; see
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`.
 `<dataDir>/bot_avatars.json` is the Bot Avatar definitions the user imported,
 one JSON list, offered in the avatar editor beside the presets; see

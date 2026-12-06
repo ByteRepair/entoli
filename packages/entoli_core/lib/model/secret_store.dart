@@ -13,6 +13,10 @@ const pairingSecretsKey = "pairing-secrets";
 /// `llmProviders`.
 const providerKeysKey = "provider-keys";
 
+/// Map of `<integration id>.<field key>` → value, for the integrations'
+/// secret fields: an account's password.
+const integrationSecretsKey = "integration-secrets";
+
 /// The TURN relay's credential, held beside the username that names it in
 /// `settings.json` — the username is not a secret.
 const turnPasswordKey = "turn-password";

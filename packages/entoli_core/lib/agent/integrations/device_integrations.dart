@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "../../model/app_secrets.dart";
 import "../../model/config.dart";
 import "../../model/documents.dart" show RenameWriter;
 import "../../model/log.dart" show logFailure;
@@ -39,24 +40,27 @@ class IntegrationState {
       (parent == null || parent!.live || parent!.switchable);
 }
 
-/// The integrations this device implements, and which of them the user
-/// switched on here. The switches are `<dataDir>/integrations.json`, one of
-/// the machine-local files: a backup leaves it out and sync never carries
-/// it, since what a device lets the agent reach is that device's to say.
+/// The integrations this device implements, which of them the user
+/// switched on here, and what was filled in for those with settings. Both
+/// are `<dataDir>/integrations.json`, one of the machine-local files: a
+/// backup leaves it out and sync never carries it, since what a device lets
+/// the agent reach is that device's to say. A secret field is in [AppSecrets]
+/// instead, out of backups too.
 ///
 /// A switch is the app's own and the system's permission is the platform's,
 /// and a turn is handed an integration only where both say yes: the
 /// permission may have been granted for some other reason, and taken back in
 /// the system's settings since.
 class DeviceIntegrations {
-  DeviceIntegrations(this._config, this.all)
+  DeviceIntegrations(this._config, this.all, {this._secrets})
     : _write = RenameWriter(_config.fs);
 
   final AppConfig _config;
+  final AppSecrets? _secrets;
   final RenameWriter _write;
 
   /// The only writer of the file, so it is read once and kept.
-  Future<Set<String>>? _switched;
+  Future<_File>? _file;
 
   /// Changes one at a time, so two flipped at once do not each write back
   /// what the other had not seen.
@@ -70,7 +74,7 @@ class DeviceIntegrations {
   /// platforms are asked at once.
   Future<List<IntegrationState>> states() async {
     if (all.isEmpty) return const [];
-    final switched = await _switchedOn();
+    final switched = (await _read()).on;
     Future<List<IntegrationState>> below(
       List<Integration> level,
       IntegrationState? parent,
@@ -174,37 +178,95 @@ class DeviceIntegrations {
   Future<void> switchOff(Integration integration) =>
       _set(integration.kind.id, on: false);
 
-  Future<Set<String>> _switchedOn() => _switched ??= _read();
-
-  Future<Set<String>> _read() async {
-    try {
-      final file = _config.fs.file(_config.integrationsFile);
-      if (!file.existsSync()) return {};
-      final json = jsonDecode(await file.readAsString());
-      return {...(json["on"] as List).cast<String>()};
-    } catch (e) {
-      logFailure(
-        "integrations",
-        "the integration switches could not be read",
-        e,
-      );
-      return {};
-    }
+  /// Saves [values] as [integration]'s settings once it has put them to
+  /// work, throwing what it said where they do not.
+  Future<void> saveSettings(
+    Integration integration,
+    SettingsDocument values,
+  ) async {
+    await integration.checkSettings(values);
+    await _change((file) async {
+      final id = integration.kind.id;
+      final plain = values.copy();
+      final secrets = <String, String?>{};
+      for (final field in integration.fields.where((f) => f.secret)) {
+        secrets["$id.${field.key}"] = values.read(field.setting) as String?;
+        plain.set(field.setting, null);
+      }
+      await _secrets?.setIntegrationSecrets(secrets);
+      if (plain.isEmpty) {
+        file.settings.remove(id);
+      } else {
+        file.settings[id] = plain.toJson();
+      }
+      integration.settings = values.copy();
+      return true;
+    });
   }
 
-  Future<void> _set(String id, {required bool on}) {
+  Future<_File> _read() => _file ??= () async {
+    final file = _File({}, {});
+    try {
+      final disk = _config.fs.file(_config.integrationsFile);
+      if (disk.existsSync()) {
+        final json = jsonDecode(await disk.readAsString()) as Map;
+        file.on.addAll((json["on"] as List? ?? const []).cast<String>());
+        for (final MapEntry(:key, :value)
+            in (json["settings"] as Map? ?? const {}).entries) {
+          file.settings[key as String] = (value as Map).cast<String, Object?>();
+        }
+      }
+    } catch (e) {
+      logFailure("integrations", "the integrations file could not be read", e);
+    }
+    void configure(List<Integration> level) {
+      for (final integration in level) {
+        if (integration.fields.isNotEmpty) {
+          final id = integration.kind.id;
+          final values = SettingsDocument(json: file.settings[id], root: true);
+          for (final field in integration.fields.where((f) => f.secret)) {
+            final secret = _secrets?.integrationSecret("$id.${field.key}");
+            values.set(field.setting as Setting<String>, secret);
+          }
+          integration.settings = values;
+        }
+        configure(integration.children);
+      }
+    }
+
+    configure(all);
+    return file;
+  }();
+
+  Future<void> _set(String id, {required bool on}) =>
+      _change((file) async => on ? file.on.add(id) : file.on.remove(id));
+
+  /// Applies [change] to the file and writes it where it says it changed
+  /// something, one change at a time.
+  Future<void> _change(Future<bool> Function(_File file) change) {
     final next = _queue.then((_) async {
-      final switched = await _switchedOn();
-      final changed = on ? switched.add(id) : switched.remove(id);
-      if (!changed) return;
+      final file = await _read();
+      if (!await change(file)) return;
       await _write.write(
         _config.integrationsFile,
-        jsonEncode({"on": switched.toList()..sort()}),
+        jsonEncode({
+          "on": file.on.toList()..sort(),
+          if (file.settings.isNotEmpty) "settings": file.settings,
+        }),
       );
     });
     _queue = next.catchError((_) {});
     return next;
   }
+}
+
+/// What `integrations.json` holds: the switches, and each integration's
+/// settings but its secrets.
+class _File {
+  _File(this.on, this.settings);
+
+  final Set<String> on;
+  final Map<String, Map<String, Object?>> settings;
 }
 
 /// What switching an integration on came to: the system's word, which

@@ -1,28 +1,20 @@
 import "package:dbus/dbus.dart";
 
-import "ical.dart";
+import "../ical/ical.dart";
+import "../ical/ical_calendar.dart";
 
-/// Which of Evolution's books a source is.
-enum EdsKind {
-  calendar("Calendar", "OpenCalendar"),
-  tasks("Task List", "OpenTaskList");
+extension on IcalKind {
+  /// The source file's section that makes a source one.
+  String get section => switch (this) {
+    IcalKind.calendar => "Calendar",
+    IcalKind.tasks => "Task List",
+  };
 
-  const EdsKind(this.section, this.opener);
-
-  /// The source file's section that makes it one.
-  final String section;
-
-  /// The factory's method that opens it.
-  final String opener;
-}
-
-/// A calendar or task list Evolution knows, from its source file.
-class EdsSource {
-  const EdsSource({required this.uid, required this.name, this.account});
-
-  final String uid;
-  final String name;
-  final String? account;
+  /// The factory's method that opens one.
+  String get opener => switch (this) {
+    IcalKind.calendar => "OpenCalendar",
+    IcalKind.tasks => "OpenTaskList",
+  };
 }
 
 /// Evolution Data Server over the session bus: GNOME's store of calendars
@@ -30,7 +22,7 @@ class EdsSource {
 /// all share. Its sources are listed by the source registry, and one is
 /// opened by the calendar factory, which starts its backend; the bus names
 /// carry a version, and the newest each side offers is used.
-class Eds {
+class Eds implements IcalBooks {
   Eds([DBusClient? bus]) : _bus = bus ?? DBusClient.session();
 
   static const _prefix = "org.gnome.evolution.dataserver.";
@@ -81,7 +73,7 @@ class Eds {
       (throw StateError("Evolution Data Server is not installed."));
 
   /// The enabled sources of [kind], each with the account it belongs to.
-  Future<List<EdsSource>> sources(EdsKind kind) async {
+  Future<List<IcalSource>> sources(IcalKind kind) async {
     final names = await _require();
     final reply = await _bus.callMethod(
       destination: names.sources,
@@ -105,7 +97,7 @@ class Eds {
       for (final MapEntry(key: uid, value: file) in files.entries)
         if (file.containsKey(kind.section) &&
             file["Data Source"]?["Enabled"] != "false")
-          EdsSource(
+          IcalSource(
             uid: uid,
             name: file["Data Source"]?["DisplayName"] ?? uid,
             account:
@@ -115,13 +107,15 @@ class Eds {
   }
 
   /// Every enabled source of [kind], opened.
-  Future<List<EdsBook>> books(EdsKind kind) async => Future.wait([
+  @override
+  Future<List<EdsBook>> books(IcalKind kind) async => Future.wait([
     for (final source in await sources(kind)) open(source, kind),
   ]);
 
   /// The source of [kind] that [uid] names, opened, or null where there is
   /// none: one already open is not looked up again.
-  Future<EdsBook?> book(EdsKind kind, String uid) async {
+  @override
+  Future<EdsBook?> book(IcalKind kind, String uid) async {
     if (_open[uid] case final opening?) {
       try {
         return await opening;
@@ -137,7 +131,7 @@ class Eds {
 
   /// [source] opened, once per process: the backend stays up while this
   /// connection holds it.
-  Future<EdsBook> open(EdsSource source, EdsKind kind) async {
+  Future<EdsBook> open(IcalSource source, IcalKind kind) async {
     final opening = _open[source.uid] ??= _openBook(source, kind);
     try {
       return await opening;
@@ -148,7 +142,7 @@ class Eds {
     }
   }
 
-  Future<EdsBook> _openBook(EdsSource source, EdsKind kind) async {
+  Future<EdsBook> _openBook(IcalSource source, IcalKind kind) async {
     final names = await _require();
     final reply = await _bus.callMethod(
       destination: names.calendars,
@@ -192,19 +186,30 @@ class Eds {
 }
 
 /// One opened calendar or task list: its components, as iCalendar text.
-class EdsBook {
+class EdsBook implements IcalBook {
   EdsBook._(this.source, this._object, this.writable, {required this.opFlags});
 
   static const _interface = "org.gnome.evolution.dataserver.Calendar";
 
-  final EdsSource source;
+  @override
+  final IcalSource source;
   final DBusRemoteObject _object;
+  @override
   final bool writable;
 
   /// The newer interface takes a flags argument on every write.
   final bool opFlags;
 
   List<DBusValue> get _flags => opFlags ? const [DBusUint32(0)] : const [];
+
+  @override
+  Future<List<IcalComponent>> events(DateTime from, DateTime to) => objects(
+    '(occur-in-time-range? (make-time "${utcStamp(from)}") '
+    '(make-time "${utcStamp(to)}"))',
+  );
+
+  @override
+  Future<List<IcalComponent>> todos() => objects("#t");
 
   /// The components an S-expression query matches: `#t` for all.
   Future<List<IcalComponent>> objects(String sexp) async {
@@ -217,8 +222,7 @@ class EdsBook {
     ];
   }
 
-  /// The component [uid] names: the series where [rid] is empty, else the
-  /// one occurrence.
+  @override
   Future<IcalComponent> object(String uid, String rid) async {
     final reply = await _object.callMethod(_interface, "GetObject", [
       DBusString(uid),
@@ -227,7 +231,7 @@ class EdsBook {
     return IcalComponent.parse(reply.returnValues.single.asString());
   }
 
-  /// Adds [component], answering its UID.
+  @override
   Future<String> create(IcalComponent component) async {
     _mustWrite();
     final reply = await _object.callMethod(_interface, "CreateObjects", [
@@ -237,26 +241,37 @@ class EdsBook {
     return reply.returnValues.single.asStringArray().first;
   }
 
-  /// [mod] is Evolution's: `all` for a series, `this` for one occurrence.
-  Future<void> modify(IcalComponent component, String mod) async {
+  @override
+  Future<void> modify(
+    IcalComponent component, {
+    required bool occurrence,
+  }) async {
     _mustWrite();
     await _object.callMethod(_interface, "ModifyObjects", [
       DBusArray.string([component.text]),
-      DBusString(mod),
+      DBusString(_mod(occurrence)),
       ..._flags,
     ]);
   }
 
-  Future<void> remove(String uid, String rid, String mod) async {
+  @override
+  Future<void> remove(
+    String uid,
+    String rid, {
+    required bool occurrence,
+  }) async {
     _mustWrite();
     await _object.callMethod(_interface, "RemoveObjects", [
       DBusArray(DBusSignature("(ss)"), [
         DBusStruct([DBusString(uid), DBusString(rid)]),
       ]),
-      DBusString(mod),
+      DBusString(_mod(occurrence)),
       ..._flags,
     ]);
   }
+
+  /// Evolution's word for how much a change reaches.
+  static String _mod(bool occurrence) => occurrence ? "this" : "all";
 
   void _mustWrite() {
     if (!writable) throw StateError("“${source.name}” is read-only.");

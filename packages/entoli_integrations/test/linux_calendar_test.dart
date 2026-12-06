@@ -1,28 +1,29 @@
 import "package:entoli_core/agent/integrations/calendar/calendar_integration.dart";
-import "package:entoli_integrations/src/linux/eds.dart";
-import "package:entoli_integrations/src/linux/eds_calendar.dart";
-import "package:entoli_integrations/src/linux/ical.dart";
-import "package:entoli_integrations/src/linux/recurrence.dart";
-import "package:entoli_integrations/src/linux/zoneinfo.dart";
+import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_integrations/src/ical/ical.dart";
+import "package:entoli_integrations/src/ical/ical_calendar.dart";
+import "package:entoli_integrations/src/ical/recurrence.dart";
+import "package:entoli_integrations/src/ical/zoneinfo.dart";
 import "package:flutter_test/flutter_test.dart";
 
 /// One calendar's components, answering every query with all of them, and
 /// keeping what was written.
-class _Book implements EdsBook {
+class _Book implements IcalBook {
   _Book(List<String> components)
     : _components = components.map(IcalComponent.parse).toList();
 
   final List<IcalComponent> _components;
-  final modified = <(IcalComponent, String)>[];
+  final modified = <(IcalComponent, bool)>[];
 
   @override
-  final source = const EdsSource(uid: "work", name: "Work");
+  final source = const IcalSource(uid: "work", name: "Work");
 
   @override
   bool get writable => true;
 
   @override
-  Future<List<IcalComponent>> objects(String sexp) async => _components;
+  Future<List<IcalComponent>> events(DateTime from, DateTime to) async =>
+      _components;
 
   @override
   Future<IcalComponent> object(String uid, String rid) async =>
@@ -32,30 +33,35 @@ class _Book implements EdsBook {
       );
 
   @override
-  Future<void> modify(IcalComponent component, String mod) async =>
-      modified.add((component, mod));
+  Future<void> modify(
+    IcalComponent component, {
+    required bool occurrence,
+  }) async => modified.add((component, occurrence));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
-class _Eds implements Eds {
-  _Eds(this._calendar);
+/// One calendar's store.
+class _Store implements IcalBooks {
+  _Store(this._calendar);
 
   final _Book _calendar;
 
   @override
-  Future<List<EdsBook>> books(EdsKind kind) async =>
-      kind == EdsKind.calendar ? [_calendar] : const [];
+  Future<List<IcalBook>> books(IcalKind kind) async =>
+      kind == IcalKind.calendar ? [_calendar] : const [];
 
   @override
-  Future<EdsBook?> book(EdsKind kind, String uid) async =>
-      kind == EdsKind.calendar && uid == _calendar.source.uid
+  Future<IcalBook?> book(IcalKind kind, String uid) async =>
+      kind == IcalKind.calendar && uid == _calendar.source.uid
       ? _calendar
       : null;
+}
 
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+/// The calendar Evolution's and a CalDAV server's share, over [_Store].
+class _Calendar extends IcalCalendar with NeedsNoPermission {
+  _Calendar(_Book book) : super(_Store(book));
 }
 
 DateTime _utc(int y, int m, int d, [int h = 0, int min = 0]) =>
@@ -199,7 +205,7 @@ void main() {
         "DTSTART:20261221T110000Z\r\nDTEND:20261221T111500Z\r\nEND:VEVENT\r\n";
 
     test("lists each occurrence, less the excluded and the moved", () async {
-      final calendar = EdsCalendar(_Eds(_Book([series, moved])));
+      final calendar = _Calendar((_Book([series, moved])));
       final events = await calendar.events(
         _utc(2026, 12, 6).toLocal(),
         _utc(2026, 12, 29).toLocal(),
@@ -234,7 +240,7 @@ void main() {
             "BEGIN:VEVENT\r\nUID:review\r\nSUMMARY:Review, moved\r\n"
             "RECURRENCE-ID:20261214T090000Z\r\n"
             "DTSTART:20261215T090000Z\r\nDTEND:20261215T100000Z\r\nEND:VEVENT\r\n";
-        final calendar = EdsCalendar(_Eds(_Book([zoned, movedUtc])));
+        final calendar = _Calendar((_Book([zoned, movedUtc])));
         final events = await calendar.events(
           _utc(2026, 12, 6).toLocal(),
           _utc(2026, 12, 29).toLocal(),
@@ -249,7 +255,7 @@ void main() {
 
     test("changes one occurrence alone, as an object of its own", () async {
       final book = _Book([series]);
-      final calendar = EdsCalendar(_Eds(book));
+      final calendar = _Calendar((book));
       final occurrence = (await calendar.events(
         _utc(2026, 12, 27).toLocal(),
         _utc(2026, 12, 29).toLocal(),
@@ -259,8 +265,8 @@ void main() {
         const EventFields(title: "Standup, short"),
         EventSpan.occurrence,
       );
-      final (written, mod) = book.modified.single;
-      expect(mod, "this");
+      final (written, alone) = book.modified.single;
+      expect(alone, isTrue);
       expect(written["RECURRENCE-ID"]!.value, "20261228T090000Z");
       expect(written["DTSTART"]!.value, "20261228T090000Z");
       expect(written["RRULE"], isNull);

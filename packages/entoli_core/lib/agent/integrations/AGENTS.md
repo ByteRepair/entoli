@@ -103,11 +103,18 @@ where it has none:
   played by name through the play-from-search intent), MPRIS on Linux (its
   playlists searched). Windows' media session is a later change.
 - **Email**: Mail over Apple Events on macOS, which reads, drafts and sends;
-  the compose sheet on iOS and the compose intent on Android, which draft.
+  the compose sheet on iOS and the compose intent on Android, which draft;
+  the user's account over IMAP and SMTP on Linux and Windows, which reads,
+  files drafts in the Drafts folder and sends.
 - **Messages**: Messages over Apple Events on macOS, which lists the
   conversations and sends, with **Read Message History** under it reading
   `chat.db`; the compose sheet on iOS and the SMS intent on Android, which
   draft.
+
+Where a platform has no source of its own for the calendar (Windows), the
+user's account over CalDAV stands in, its task lists as Tasks. Evolution's
+calendar and a CalDAV server's are one class, `IcalCalendar` in the adapter,
+over the books of an `IcalBooks`.
 
 `available()` is how a device without the service is left out: Linux without
 Evolution, a phone with no mail app or that cannot text, an Android with no
@@ -136,6 +143,30 @@ comes back.
 Android cannot say "denied for good" without asking, so `access()` answers
 `notAsked` for anything not granted, and the answer to a request tells: a first
 refusal is still askable, a second is `denied`.
+
+## Settings
+
+An integration that reaches an account rather than a system service declares
+what the user fills in: `Integration.fields`, each an `IntegrationField` over
+a `Setting` of the settings schema (`model/settings/setting.dart`), so a field
+is a key and a codec like every other setting, plus the words the form asks
+with. Settings > Integrations draws a pencil beside the switch of every
+integration with fields, and the form is built from them: a text box for text
+and numbers, hidden for a `secret` field, a list for an enum (named by
+`FieldChoice.label` where the enum has one).
+
+What was filled in is kept by `DeviceIntegrations` in `integrations.json`
+under `settings`, by integration id, but a secret field, which goes to
+`AppSecrets` (`integration-secrets`, keyed `<id>.<field>`) — out of backups
+either way, being this device's account. It is handed to the integration as
+its `settings`, secrets merged back in, before anything is asked of it and
+again on each save. Saving first calls `checkSettings`, which signs in, so
+what does not work is said in the form and nothing is kept.
+
+`NeedsSettings` is the access of such an integration: `unset` until every
+field it needs is filled, then granted, with no system prompt. Switching an
+unset integration on, from the page or from an agent's request, opens its
+form first (`switchOnWithSetup`), and a form closed unsaved leaves it off.
 
 ## Per agent
 
