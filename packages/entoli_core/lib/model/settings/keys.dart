@@ -238,17 +238,18 @@ abstract final class SettingKeys {
 
   /// Whether the auto-memory subsystem runs: a per-project store of markdown
   /// memories the agent reads, recalls and writes with a background model.
-  /// Off by default, and inert beside it until [memoryModelId] is set.
+  /// On by default; extraction is inert beside it until [memoryModelId] is
+  /// set, which a new provider fills with its light model.
   static const autoMemory = DefaultedSetting<bool>(
     "autoMemory",
     BoolCodec(),
-    fallback: false,
+    fallback: true,
   );
 
   /// What writes memories in the background (extraction after a turn,
   /// consolidation between chats). Both halves or neither: with nothing here
-  /// auto-memory stays read-only — nothing is written on the user's behalf
-  /// by a model they have not chosen.
+  /// auto-memory stays read-only. A new provider fills it with its light
+  /// model, as it fills the title's.
   static const memoryModelId = Setting<String>(
     "memoryModelId",
     StringCodec(),

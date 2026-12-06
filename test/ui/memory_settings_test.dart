@@ -21,8 +21,8 @@ void main() {
 
       expect(find.text("Instructions"), findsOneWidget);
       expect(find.text("Auto memory"), findsOneWidget);
-      // The model picker is behind the master: off, it is not drawn.
-      expect(find.text("Memory LLM"), findsNothing);
+      // The model picker is drawn whatever the master says.
+      expect(find.text("Memory LLM"), findsOneWidget);
       // The sub-gates are dead while the master is off.
       final switchTile = find.widgetWithText(
         SwitchListTile,
@@ -36,9 +36,7 @@ void main() {
       );
     });
 
-    testWidgets("turning the master on offers the sub-gates and the model", (
-      tester,
-    ) async {
+    testWidgets("turning the master on offers the sub-gates", (tester) async {
       app.seedSettings(AppSettings(autoMemory: true));
       await pumpSettings(tester, app, SettingsCategory.memory);
 
@@ -46,7 +44,6 @@ void main() {
       expect(find.text("Recall relevant memories"), findsOneWidget);
       expect(find.text("Write memories after a turn"), findsOneWidget);
       expect(find.text("Memory tools"), findsOneWidget);
-      expect(find.text("Memory LLM"), findsOneWidget);
     });
 
     testWidgets("excluded files are one pattern a line, and clear at once", (

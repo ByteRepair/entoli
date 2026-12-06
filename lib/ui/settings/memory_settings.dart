@@ -8,6 +8,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/model_role.dart";
 import "../../app/settings/advanced.dart";
+import "../../app/settings/model_roles.dart" show memoryRole;
 import "../../app/settings/scope.dart";
 import "../widgets/editable_row.dart";
 import "../widgets/section_header.dart";
@@ -172,22 +173,18 @@ class _AutoMemorySection extends ConsumerWidget {
           "The agent can save a memory it judges worth keeping, and "
               "search the store while a turn runs.",
         ),
-        if (on)
-          const ScopedModel(
-            keys: (
-              provider: SettingKeys.memoryProviderId,
-              model: SettingKeys.memoryModelId,
-            ),
-            at: _app,
-            title: "Memory LLM",
-            nullLabel: "Off",
-            defaultOf: LlmProviderConfig.lightDefaultOf,
-            role: ModelRole.text,
-            description:
-                "What writes memories in the background. Off, "
-                "extraction is inert and the store only ever holds what the "
-                "agent or you saved.",
-          ),
+        const ScopedModel(
+          keys: memoryRole,
+          at: _app,
+          title: "Memory LLM",
+          nullLabel: "Off",
+          defaultOf: LlmProviderConfig.lightDefaultOf,
+          role: ModelRole.text,
+          description:
+              "What writes memories in the background. Off, "
+              "extraction is inert and the store only ever holds what the "
+              "agent or you saved.",
+        ),
       ],
     );
   }
