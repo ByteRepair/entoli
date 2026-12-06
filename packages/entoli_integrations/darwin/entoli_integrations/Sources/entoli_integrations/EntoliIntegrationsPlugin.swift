@@ -30,8 +30,10 @@ public final class EntoliIntegrationsPlugin: NSObject, FlutterPlugin {
       let music = PhoneMusic()
       let mail = PhoneMail()
       let messages = PhoneMessages()
+      let files = ExternalFiles()
       AppleClockApiSetup.setUp(binaryMessenger: messenger, api: clock)
-      integrations = [location, calendar, tasks, clock, music, mail, messages]
+      ExternalFilesApiSetup.setUp(binaryMessenger: messenger, api: files)
+      integrations = [location, calendar, tasks, clock, music, mail, messages, files]
     #else
       let music = MacMusic()
       let mail = MacMail()

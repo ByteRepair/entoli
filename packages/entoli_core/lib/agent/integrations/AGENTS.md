@@ -1,7 +1,8 @@
 # Integrations
 
 What of the device the agent may reach: the location, the calendar and its
-tasks, the clock, the music player, email, and messages with their history.
+tasks, the clock, the music player, email, messages with their history, and
+on the phones the folders the user shares from their files.
 Settings > Integrations has one switch per integration the device implements,
 and each agent's editor one switch per integration the build knows.
 
@@ -111,6 +112,12 @@ where it has none:
   `chat.db`; the compose sheet on iOS and the SMS intent on Android, which
   draft.
 
+- **External Files**: folders picked from the system's file picker on iOS
+  and Android, which is where every cloud provider on a phone hands its
+  files over (iCloud Drive, Google Drive, Dropbox, Nextcloud), so one picker
+  reaches them all with no account of ours. The desktops have none and need
+  none: their providers sync to ordinary folders, which a work folder grants.
+
 Where a platform has no source of its own for the calendar (Windows), the
 user's account over CalDAV stands in, its task lists as Tasks. Evolution's
 calendar and a CalDAV server's are one class, `IcalCalendar` in the adapter,
@@ -163,10 +170,47 @@ its `settings`, secrets merged back in, before anything is asked of it and
 again on each save. Saving first calls `checkSettings`, which signs in, so
 what does not work is said in the form and nothing is kept.
 
+A field may also be a list of folders (`FolderListField`), which the form
+fills from the integration's own picker (`PicksFolders`) rather than from
+typing: a row per folder, drawn in the error colour where it no longer opens,
+an X that removes it, and Add folder. A folder that stops opening — moved,
+deleted, its provider's app removed — is the user's to remove and pick again;
+nothing repairs it. Each is a `PickedFolder`, the name it is shown and
+addressed by (`Name (2)` where it is taken) and the platform's handle, which
+only the platform reads.
+
 `NeedsSettings` is the access of such an integration: `unset` until every
 field it needs is filled, then granted, with no system prompt. Switching an
 unset integration on, from the page or from an agent's request, opens its
 form first (`switchOnWithSetup`), and a form closed unsaved leaves it off.
+
+## External Files
+
+`ExternalFilesIntegration` is the domain: its one field is the folders, and
+it is `unset` until one is picked. The agent names a file by its folder's
+name and the path inside it, `iCloud Drive/Notes/todo.md`; a path with `.`
+or `..` is refused, and a folder that no longer opens is not there at all.
+A platform implements the picker and four calls on a path — `opens`,
+`list`, `copyOut` and `copyIn` — and throws `NothingAt` where a path names
+nothing. Reading, searching and writing text are built here over those, so
+both phones mean the same by each tool.
+
+The tools: `external_files_list`, `external_files_search` (by name, a
+breadth-first walk that stops after 500 folders, since a provider lists one
+folder per call and may be slow), `external_files_read` (text up to 256 KB),
+`external_files_write`, and `external_files_fetch` and `external_files_put`,
+which copy a file between a shared folder and the turn's workspaces. Neither
+phone's shell can see a picked folder, so a copy in the workspace is how
+`bash` and the file tools work on one; and a copy goes only to and from the
+workspaces, so nothing else on the device reaches a shared folder. Writing and
+putting are gated; fetching only writes the workspace, which is the agent's
+already. Read and write go through a temporary file, so a platform copies
+files and never hands their bytes over its channel.
+
+Those two copy tools need the turn's paths, which is what
+`IntegrationTurnTool` is: the call tool's template with the turn handed to
+its work. Every other integration tool is an `IntegrationCallTool`, which
+needs nothing of the turn.
 
 ## Per agent
 

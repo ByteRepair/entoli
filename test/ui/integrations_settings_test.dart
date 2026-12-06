@@ -3,6 +3,7 @@ import "dart:io";
 import "package:agent_chat/ui/settings/settings_category.dart";
 import "package:agent_chat/ui/settings/settings_page.dart";
 import "package:entoli_core/agent/integrations/email/email_integration.dart";
+import "package:entoli_core/agent/integrations/files/external_files_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
@@ -61,6 +62,30 @@ class _Account extends Integration with NeedsSettings {
 
   @override
   List<AgentTool> tools(ToolOffer offer) => const [];
+}
+
+/// External Files whose picker hands over [picks] in turn, and where a
+/// folder named in [lost] no longer opens.
+class _Files extends ExternalFilesIntegration {
+  _Files(this.picks, {this.lost = const {}});
+
+  final List<PickedFolder> picks;
+  final Set<String> lost;
+
+  @override
+  Future<PickedFolder?> pickFolder() async => picks.removeAt(0);
+
+  @override
+  Future<bool> opens(PickedFolder folder) async => !lost.contains(folder.ref);
+
+  @override
+  Future<List<ExternalEntry>> list(ExternalPath folder) async => const [];
+
+  @override
+  Future<void> copyOut(ExternalPath from, String localPath) async {}
+
+  @override
+  Future<void> copyIn(String localPath, ExternalPath to) async {}
 }
 
 /// The switch on [label]'s row.
@@ -226,5 +251,63 @@ void main() {
     expect(file, contains("me@example.com"));
     expect(file, isNot(contains("right")), reason: "the password is secret");
     expect(app.secrets.integrationSecret("email.password"), "right");
+  });
+
+  testWidgets("External Files is switched on once folders are picked, a "
+      "lost one drawn as such", (tester) async {
+    final files = _Files(
+      [
+        const PickedFolder(name: "Notes", ref: "a"),
+        const PickedFolder(name: "Notes", ref: "b"),
+      ],
+      lost: {"b"},
+    );
+    app = TestApp.create(integrations: [FakeLocation(), files]);
+    await open(tester);
+
+    await tester.tap(switchOf("External Files"));
+    await settleUntil(
+      tester,
+      () => find.text("Add folder").evaluate().isNotEmpty,
+      what: "the form",
+    );
+    final save = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text("Save"),
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.ancestor(of: save, matching: find.byType(FilledButton)),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text("Add folder"));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text("Notes"), findsOneWidget);
+    final lost = tester.widget<Text>(find.text("Notes (2)"));
+    expect(
+      lost.style?.color,
+      Theme.of(tester.element(find.text("Notes (2)"))).colorScheme.error,
+    );
+
+    await tester.tap(find.byTooltip("Remove Notes (2)"));
+    await tester.pumpAndSettle();
+    expect(find.text("Notes (2)"), findsNothing);
+
+    await tester.tap(save);
+    await settleUntil(
+      tester,
+      () => tester.widget<Switch>(switchOf("External Files")).value,
+      what: "switched on",
+    );
+    expect(
+      files.settings.read(ExternalFilesIntegration.folders)?.single.ref,
+      "a",
+    );
   });
 }

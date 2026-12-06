@@ -2,6 +2,7 @@ import "calendar/calendar_integration.dart";
 import "calendar/tasks_integration.dart";
 import "clock/clock_integration.dart";
 import "email/email_integration.dart";
+import "files/external_files_integration.dart";
 import "integration.dart";
 import "location/location_integration.dart";
 import "messages/message_history_integration.dart";
@@ -21,4 +22,5 @@ const List<IntegrationKind> integrationKinds = [
   emailKind,
   messagesKind,
   messageHistoryKind,
+  externalFilesKind,
 ];

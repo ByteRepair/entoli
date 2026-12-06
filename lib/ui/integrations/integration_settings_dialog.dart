@@ -5,6 +5,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
+import "folder_list_control.dart";
 
 /// Opens [integration]'s settings form, answering whether it saved.
 Future<bool> editIntegrationSettings(
@@ -18,7 +19,8 @@ Future<bool> editIntegrationSettings(
     false;
 
 /// An integration's settings, one control per field it declares: a text box
-/// for text and numbers, hidden for a secret, a list for a choice. Save puts
+/// for text and numbers, hidden for a secret, a list for a choice, rows of
+/// folders for a folder list. Save puts
 /// them to work first, signing in with them, and a refusal keeps the form
 /// open, saying why.
 class IntegrationSettingsDialog extends ConsumerStatefulWidget {
@@ -36,10 +38,15 @@ class _IntegrationSettingsDialogState
   late final _draft = IntegrationSettingsDraft(widget.integration);
   late final _text = {
     for (final field in _draft.fields)
-      if (field.setting.codec is! EnumCodec &&
-          field.setting.codec is! BoolCodec)
+      if (_typed(field))
         field: TextEditingController(text: _draft.textOf(field)),
   };
+
+  /// Whether [field] is filled in by typing, rather than by picking.
+  static bool _typed(IntegrationField field) =>
+      field is! FolderListField &&
+      field.setting.codec is! EnumCodec &&
+      field.setting.codec is! BoolCodec;
 
   var _saving = false;
   String? _refused;
@@ -106,13 +113,24 @@ class _IntegrationSettingsDialogState
         ),
         FilledButton(
           onPressed: _saving || !_draft.ready ? null : _save,
-          child: Text(_saving ? "Signing in…" : "Save"),
+          child: Text(_saving ? "Saving…" : "Save"),
         ),
       ],
     );
   }
 
   Widget _control(IntegrationField field) {
+    if ((field, widget.integration) case (
+      final FolderListField field,
+      final PicksFolders picker,
+    )) {
+      return FolderListControl(
+        field: field,
+        picker: picker,
+        folders: _draft.values.read(field.setting) ?? const [],
+        onChanged: (folders) => setState(() => _draft.set(field, folders)),
+      );
+    }
     final decoration = InputDecoration(
       labelText: field.label,
       helperText: field.hint,
