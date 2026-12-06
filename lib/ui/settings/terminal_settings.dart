@@ -12,6 +12,7 @@ import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/settings_warning_banner.dart";
@@ -175,33 +176,15 @@ class SandboxSettings extends ConsumerWidget {
     final base = scope is ProjectScope && scope.project == null;
     final sandboxed = scope.resolve(SettingKeys.sandbox) ?? true;
     final chat = scope is ChatScope;
-    Widget toggle(Setting<bool> setting, String title, String? subtitle) {
-      void set(bool? value) =>
-          guarded(context, () => scope.write(setting, value));
-      if (base) {
-        return SwitchListTile(
-          title: Text(title),
-          subtitle: subtitle == null ? null : Text(subtitle),
-          value: scope.own(setting) ?? true,
-          onChanged: set,
-        );
-      }
-      return InheritableSwitch(
-        title: title,
-        subtitle: subtitle,
-        value: scope.own(setting),
-        inherited: scope.inherited(setting) ?? true,
-        onChanged: set,
-      );
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        toggle(
-          SettingKeys.sandbox,
-          "Sandbox",
-          base
+        _SandboxToggle(
+          scope: scope,
+          setting: SettingKeys.sandbox,
+          base: base,
+          title: "Sandbox",
+          subtitle: base
               ? "Commands may write only to the workspaces and the "
                     "directories granted. A project can override this."
               : sandboxed
@@ -210,10 +193,65 @@ class SandboxSettings extends ConsumerWidget {
               ? "Off: this chat's commands write wherever you can."
               : "Off: commands write wherever you can.",
         ),
+        // What a sandbox grants means nothing with none.
         if (!chat)
-          for (final grant in SandboxGrant.values)
-            toggle(grant.setting, grant.title, grant.description),
+          EnabledRows(
+            enabled: sandboxed,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final grant in SandboxGrant.values)
+                  _SandboxToggle(
+                    scope: scope,
+                    setting: grant.setting,
+                    base: base,
+                    title: grant.title,
+                    subtitle: grant.description,
+                  ),
+              ],
+            ),
+          ),
       ],
+    );
+  }
+}
+
+/// One of [SandboxSettings]' switches: plain in the default project, the
+/// tier every project inherits, and inheriting below it until set.
+class _SandboxToggle extends StatelessWidget {
+  const _SandboxToggle({
+    required this.scope,
+    required this.setting,
+    required this.base,
+    required this.title,
+    this.subtitle,
+  });
+
+  final SettingsScope scope;
+  final Setting<bool> setting;
+  final bool base;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    void set(bool? value) =>
+        guarded(context, () => scope.write(setting, value));
+    final subtitle = this.subtitle;
+    if (base) {
+      return SwitchListTile(
+        title: Text(title),
+        subtitle: subtitle == null ? null : Text(subtitle),
+        value: scope.own(setting) ?? true,
+        onChanged: EnabledRows.of(context) ? set : null,
+      );
+    }
+    return InheritableSwitch(
+      title: title,
+      subtitle: subtitle,
+      value: scope.own(setting),
+      inherited: scope.inherited(setting) ?? true,
+      onChanged: set,
     );
   }
 }

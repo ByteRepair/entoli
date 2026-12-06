@@ -50,6 +50,23 @@ void main() {
   ProjectSettings saved(String project) =>
       ProjectSettings.load(app.config, project: project);
 
+  /// Whether the round order's dropdown takes a pick, rather than drawn dead.
+  bool roundOrderLive(WidgetTester tester) =>
+      tester
+          .widget<DropdownButton>(
+            find.descendant(
+              of: find
+                  .ancestor(
+                    of: find.text("Default round order"),
+                    matching: find.byType(Column),
+                  )
+                  .first,
+              matching: find.byWidgetPredicate((w) => w is DropdownButton),
+            ),
+          )
+          .onChanged !=
+      null;
+
   Finder inDialog(String text) =>
       find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
 
@@ -74,11 +91,12 @@ void main() {
         "project's", (tester) async {
       await create(tester, "research");
       await open(tester, "research");
-      expect(find.text("Default round order"), findsNothing);
+      // Drawn and dead while Omada is off.
+      expect(roundOrderLive(tester), isFalse);
 
       await tester.tap(find.widgetWithText(SwitchListTile, "Omada"));
       await settleIo(tester);
-      expect(find.text("Default round order"), findsOneWidget);
+      expect(roundOrderLive(tester), isTrue);
 
       await tester.tap(
         find.descendant(
@@ -109,7 +127,7 @@ void main() {
         find.widgetWithText(SwitchListTile, "Omada"),
       );
       expect(omada.onChanged, isNull);
-      expect(find.text("Default round order"), findsNothing);
+      expect(roundOrderLive(tester), isFalse);
       // Its permissions are still its own.
       expect(find.text("Add rule"), findsOneWidget);
     });

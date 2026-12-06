@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 
+import "enabled_rows.dart";
+
 /// Label of the option that stores `null`, meaning "inherit whatever the next
 /// level up decides" — the app default for a chat, the backend default for the
 /// app. Always the first entry in a list of options.
@@ -25,16 +27,17 @@ class ResetButton extends StatelessWidget {
     return IconButton(
       icon: const Icon(Icons.settings_backup_restore),
       tooltip: "Reset to ${resetLabel ?? defaultOptionLabel}",
-      onPressed: onReset,
+      onPressed: EnabledRows.of(context) ? onReset : null,
     );
   }
 }
 
 /// A field paired with a button that puts it back on [resetLabel]. The button
-/// is always live: pressed where the field already sits on the reset target
-/// it rewrites the same value, which is nothing worth a disabled state — and
-/// where a stored pair reads as nothing (a provider removed under it), it is
-/// the cleanup.
+/// is live wherever the field is: pressed where the field already sits on the
+/// reset target it rewrites the same value, which is nothing worth a disabled
+/// state — and where a stored pair reads as nothing (a provider removed under
+/// it), it is the cleanup. Under a disabled [EnabledRows] it goes dead with
+/// the field.
 class ResettableField extends StatelessWidget {
   const ResettableField({
     super.key,
@@ -88,7 +91,15 @@ class LabelledField extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: EnabledRows.of(context)
+                ? null
+                : Theme.of(context).disabledColor,
+          ),
+        ),
         const SizedBox(height: 4),
         child,
       ],
@@ -108,14 +119,10 @@ class InheritableSwitch extends StatelessWidget {
     required this.inherited,
     required this.onChanged,
     this.subtitle,
-    this.enabled = true,
   });
 
   final String title;
   final String? subtitle;
-
-  /// Whether the switch can be flipped; the reset stays live, as everywhere.
-  final bool enabled;
 
   /// The setting currently held; null names [inherited] and the reset
   /// restores it.
@@ -135,7 +142,7 @@ class InheritableSwitch extends StatelessWidget {
           title: Text(title),
           subtitle: subtitle == null ? null : Text(subtitle!),
           value: value ?? inherited,
-          onChanged: enabled ? onChanged : null,
+          onChanged: EnabledRows.of(context) ? onChanged : null,
         ),
       ),
     );
@@ -193,7 +200,7 @@ class InheritableDropdown<T> extends StatelessWidget {
                 child: Text(entry.value),
               ),
           ],
-          onChanged: onChanged,
+          onChanged: EnabledRows.of(context) ? onChanged : null,
         ),
       ),
     );
@@ -256,7 +263,9 @@ class InheritableSlider extends StatelessWidget {
           max: (stops.length - 1).toDouble(),
           divisions: stops.length - 1,
           label: "${_snap(stops, shown)}",
-          onChanged: (position) => onChanged(stops[position.round()]),
+          onChanged: EnabledRows.of(context)
+              ? (position) => onChanged(stops[position.round()])
+              : null,
         ),
       ),
     );

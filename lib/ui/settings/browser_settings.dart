@@ -13,6 +13,7 @@ import "../../app/downloads/browser_downloads.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
@@ -78,43 +79,55 @@ class BrowserSettings extends ConsumerWidget {
                 "open a window when it needs you to finish a check.",
               ),
               value: scope.resolve(SettingKeys.agentBrowserVisible)!,
-              onChanged: (visible) => guarded(
-                context,
-                () =>
-                    ref.read(browserPickProvider.notifier).setVisible(visible),
-              ),
+              onChanged: !browser.configured
+                  ? null
+                  : (visible) => guarded(
+                      context,
+                      () => ref
+                          .read(browserPickProvider.notifier)
+                          .setVisible(visible),
+                    ),
             ),
           ),
         ],
-        const ScopedChoice(
-          setting: SettingKeys.agentBrowserApproval,
-          at: _app,
-          title: "Before the agent acts",
-          options: {
-            BrowserApproval.never: "Don't ask",
-            BrowserApproval.classifier: "Let the classifier decide",
-            BrowserApproval.always: "Ask every time",
-          },
-          description:
-              "Opening a page, clicking, typing and dragging. A "
-              "site you have denied in a permission rule stays denied.",
-        ),
-        if (browser.trustedInput)
-          const ScopedChoice(
-            setting: SettingKeys.agentBrowserUploads,
-            at: _app,
-            title: "File uploads",
-            options: {
-              BrowserUploadPolicy.classifier: "Let the classifier decide",
-              BrowserUploadPolicy.allow: "Don't ask",
-              BrowserUploadPolicy.user: "I choose the file",
-            },
-            description:
-                "Who picks a file the agent uploads to a page. "
-                "Apart from the setting above: take uploads from the agent "
-                "and leave it the rest.",
+        // What the agent's browser does, meaning nothing with none picked.
+        EnabledRows(
+          enabled: browser.configured,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ScopedChoice(
+                setting: SettingKeys.agentBrowserApproval,
+                at: _app,
+                title: "Before the agent acts",
+                options: {
+                  BrowserApproval.never: "Don't ask",
+                  BrowserApproval.classifier: "Let the classifier decide",
+                  BrowserApproval.always: "Ask every time",
+                },
+                description:
+                    "Opening a page, clicking, typing and dragging. A "
+                    "site you have denied in a permission rule stays denied.",
+              ),
+              if (browser.trustedInput)
+                const ScopedChoice(
+                  setting: SettingKeys.agentBrowserUploads,
+                  at: _app,
+                  title: "File uploads",
+                  options: {
+                    BrowserUploadPolicy.classifier: "Let the classifier decide",
+                    BrowserUploadPolicy.allow: "Don't ask",
+                    BrowserUploadPolicy.user: "I choose the file",
+                  },
+                  description:
+                      "Who picks a file the agent uploads to a page. "
+                      "Apart from the setting above: take uploads from the agent "
+                      "and leave it the rest.",
+                ),
+              const _BrowserProcess(),
+            ],
           ),
-        const _BrowserProcess(),
+        ),
         ListTile(
           title: const Text("Browser data"),
           subtitle: const Text(
@@ -237,6 +250,7 @@ class _BrowserProcess extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final running = ref.watch(browserRunningProvider);
     return ListTile(
+      enabled: EnabledRows.of(context),
       title: const Text("Browser process"),
       subtitle: Text(
         running

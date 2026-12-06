@@ -4,6 +4,7 @@ import "package:entoli_core/model/installable.dart" show ModelFacts;
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/model/formatting.dart";
 
+import "enabled_rows.dart";
 import "resettable_field.dart";
 
 // What both catalogs on the settings pages are made of: a row per thing that
@@ -226,7 +227,7 @@ class InstalledPicker extends StatelessWidget {
               child: Text(entry.value),
             ),
         ],
-        onChanged: onPick,
+        onChanged: EnabledRows.of(context) ? onPick : null,
       ),
     );
   }

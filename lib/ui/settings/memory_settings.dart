@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
@@ -11,6 +10,7 @@ import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show memoryRole;
 import "../../app/settings/scope.dart";
 import "../widgets/editable_row.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
 import "scoped.dart";
@@ -117,30 +117,14 @@ class _InstructionsSection extends ConsumerWidget {
   }
 }
 
-/// The master gate, its three sub-gates and the background model that
-/// writes memories.
+/// The master gate, and its three sub-gates and the background model that
+/// writes memories, drawn disabled while it is off.
 class _AutoMemorySection extends ConsumerWidget {
   const _AutoMemorySection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scope = scopeOf(ref, _app);
-    final on = scope.resolve(SettingKeys.autoMemory)!;
-    // Off with the master switch, and shown off.
-    Widget gate(DefaultedSetting<bool> key, String title, String subtitle) =>
-        AdvancedRow(
-          title: title,
-          values: [AdvancedSetting(key)],
-          at: _app,
-          child: SwitchListTile(
-            title: Text(title),
-            subtitle: Text(subtitle),
-            value: on && scope.resolve(key)!,
-            onChanged: on
-                ? (value) => guarded(context, () => scope.write(key, value))
-                : null,
-          ),
-        );
+    final on = scopeOf(ref, _app).resolve(SettingKeys.autoMemory)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -156,34 +140,48 @@ class _AutoMemorySection extends ConsumerWidget {
           title: "Keep memories",
           subtitle: "Off, the agent keeps no memories and recalls none.",
         ),
-        gate(
-          SettingKeys.memoryRecall,
-          "Recall relevant memories",
-          "Each turn is offered the memories its prompt is about.",
-        ),
-        gate(
-          SettingKeys.memoryExtraction,
-          "Write memories after a turn",
-          "A background model keeps the facts a finished turn leaves "
-              "behind. Needs a model below.",
-        ),
-        gate(
-          SettingKeys.memoryAgentTool,
-          "Memory tools",
-          "The agent can save a memory it judges worth keeping, and "
-              "search the store while a turn runs.",
-        ),
-        const ScopedModel(
-          keys: memoryRole,
-          at: _app,
-          title: "Memory LLM",
-          nullLabel: "Off",
-          defaultOf: LlmProviderConfig.lightDefaultOf,
-          role: ModelRole.text,
-          description:
-              "What writes memories in the background. Off, "
-              "extraction is inert and the store only ever holds what the "
-              "agent or you saved.",
+        EnabledRows(
+          enabled: on,
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ScopedSwitch(
+                setting: SettingKeys.memoryRecall,
+                at: _app,
+                title: "Recall relevant memories",
+                subtitle:
+                    "Each turn is offered the memories its prompt is about.",
+              ),
+              ScopedSwitch(
+                setting: SettingKeys.memoryExtraction,
+                at: _app,
+                title: "Write memories after a turn",
+                subtitle:
+                    "A background model keeps the facts a finished turn "
+                    "leaves behind. Needs a model below.",
+              ),
+              ScopedSwitch(
+                setting: SettingKeys.memoryAgentTool,
+                at: _app,
+                title: "Memory tools",
+                subtitle:
+                    "The agent can save a memory it judges worth keeping, and "
+                    "search the store while a turn runs.",
+              ),
+              ScopedModel(
+                keys: memoryRole,
+                at: _app,
+                title: "Memory LLM",
+                nullLabel: "Off",
+                defaultOf: LlmProviderConfig.lightDefaultOf,
+                role: ModelRole.text,
+                description:
+                    "What writes memories in the background. Off, "
+                    "extraction is inert and the store only ever holds what "
+                    "the agent or you saved.",
+              ),
+            ],
+          ),
         ),
       ],
     );

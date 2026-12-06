@@ -8,6 +8,7 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/model_options.dart"
     show reasoningEffortLabels;
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/tristate.dart";
 import "../../providers.dart";
 import "../settings/llm_settings.dart" show ApproveModeChoice;
 import "../settings/scoped.dart";
@@ -314,8 +315,19 @@ class ChatSettingsFields extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final at = draft.at;
     final scope = scopeOf(ref, at);
-    final taken = builtinProjectOf(draft.project)?.memory == MemoryPolicy.off;
     final memoryOff = scope.own(SettingKeys.memoryOff) == true;
+    // Why the chat cannot keep memories whatever it says, if it cannot. A
+    // mirror's answer is its home device's, which this one cannot read.
+    final takenBy = builtinProjectOf(draft.project)?.memory == MemoryPolicy.off
+        ? "This project keeps no memories."
+        : mirrored
+        ? null
+        : !ref.watch(appSettingsProvider.select((s) => s.autoMemory))
+        ? "Keep memories is off in Settings > Memory."
+        : ref.watch(projectSettingsProvider(draft.project)).memory ==
+              Tristate.off
+        ? "Project memory is off in this project's settings."
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -349,13 +361,14 @@ class ChatSettingsFields extends ConsumerWidget {
         SwitchListTile(
           title: const Text("Project memory"),
           subtitle: Text(
-            taken
-                ? "This project keeps no memories."
-                : "Off, the agent reads, recalls and keeps no memories in "
-                      "this chat.",
+            takenBy ??
+                "Off, the agent reads, recalls and keeps no memories in "
+                    "this chat.",
           ),
-          value: !taken && !memoryOff,
-          onChanged: taken
+          // Off while something above takes it away: the chat's own answer is
+          // kept, but on would say this chat remembers.
+          value: takenBy == null && !memoryOff,
+          onChanged: takenBy != null
               ? null
               : (on) => scope.write(SettingKeys.memoryOff, on ? null : true),
         ),

@@ -12,6 +12,7 @@ import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/catalog.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/model_picker.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
@@ -73,14 +74,20 @@ class _VoiceSection extends ConsumerWidget {
         // For a room where listening the whole time does not work. It
         // replaces Mute with Talk: the same promise about the microphone,
         // made the other way round.
-        const ScopedSwitch(
-          setting: SettingKeys.voicePushToTalk,
-          at: _app,
-          title: "Touch to speak",
-          subtitle:
-              "Open the microphone only while the Talk button is held, "
-              "instead of listening the whole time. For noisy rooms, where "
-              "anything loud enough is transcribed and answered.",
+        // Without a picker, the system's engine always listens.
+        EnabledRows(
+          enabled:
+              !voice.hasModelCatalog ||
+              voiceRecognitionChoice(settings).modelId != null,
+          child: const ScopedSwitch(
+            setting: SettingKeys.voicePushToTalk,
+            at: _app,
+            title: "Touch to speak",
+            subtitle:
+                "Open the microphone only while the Talk button is held, "
+                "instead of listening the whole time. For noisy rooms, where "
+                "anything loud enough is transcribed and answered.",
+          ),
         ),
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],

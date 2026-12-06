@@ -30,6 +30,7 @@ import "../settings/terminal_settings.dart" show SandboxSettings;
 import "../widgets/add_button_row.dart";
 import "../widgets/destructive_button.dart";
 import "../widgets/editable_row.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 
@@ -182,7 +183,10 @@ class ProjectSettingsPage extends ConsumerWidget {
                 () => ref.read(projectSettingsOf(at).notifier).setOmada(on),
               ),
       ),
-      if (omada) OmadaRows(at: address),
+      EnabledRows(
+        enabled: omada,
+        child: OmadaRows(at: address),
+      ),
       // A turn is a turn in every project, built-ins included.
       ScopedCount(
         setting: SettingKeys.turnMaxSteps,
@@ -394,33 +398,49 @@ class _MemoryChoice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(projectSettingsOf(at).select((s) => s.memory));
-    return LabelledField(
-      label: "Project memory",
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SegmentedButton<Tristate>(
-            segments: const [
-              ButtonSegment(value: Tristate.off, label: Text("Off")),
-              ButtonSegment(value: Tristate.inherit, label: Text("Shared")),
-              ButtonSegment(value: Tristate.on, label: Text("Own")),
-            ],
-            selected: {value},
-            onSelectionChanged: (picked) => guarded(
-              context,
-              () => ref
-                  .read(projectSettingsOf(at).notifier)
-                  .setMemory(picked.first),
+    // A paired device's project answers to that device's switch, which this
+    // one cannot read.
+    final appOff =
+        at.device == null &&
+        !ref.watch(appSettingsProvider.select((s) => s.autoMemory));
+    return EnabledRows(
+      enabled: !appOff,
+      child: LabelledField(
+        label: "Project memory",
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SegmentedButton<Tristate>(
+              segments: const [
+                ButtonSegment(value: Tristate.off, label: Text("Off")),
+                ButtonSegment(value: Tristate.inherit, label: Text("Shared")),
+                ButtonSegment(value: Tristate.on, label: Text("Own")),
+              ],
+              selected: {value},
+              onSelectionChanged: appOff
+                  ? null
+                  : (picked) => guarded(
+                      context,
+                      () => ref
+                          .read(projectSettingsOf(at).notifier)
+                          .setMemory(picked.first),
+                    ),
             ),
-          ),
-          const SizedBox(height: 8),
-          mutedParagraph(context, switch (value) {
-            Tristate.off => "This project's chats have no memory.",
-            Tristate.inherit =>
-              "This project's chats share the default project's memories.",
-            Tristate.on => "This project keeps memories of its own.",
-          }),
-        ],
+            const SizedBox(height: 8),
+            mutedParagraph(
+              context,
+              appOff
+                  ? "Keep memories is off in Settings > Memory."
+                  : switch (value) {
+                      Tristate.off => "This project's chats have no memory.",
+                      Tristate.inherit =>
+                        "This project's chats share the default project's "
+                            "memories.",
+                      Tristate.on => "This project keeps memories of its own.",
+                    },
+            ),
+          ],
+        ),
       ),
     );
   }

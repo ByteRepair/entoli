@@ -13,6 +13,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/settings/triggers.dart";
 import "../../providers.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/prompt_field.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
@@ -254,29 +255,37 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
               onChanged: (prompt) => _edit((d) => d.prompt = prompt),
             ),
             const Divider(height: 1),
-            if (editable) ...[
-              TempChatTtlField(
-                value: _draft.tempChatTtl,
-                onChanged: (ttl) => _edit((d) => d.tempChatTtl = ttl),
-                project: project,
-              ),
-              if (named != null)
-                LabelledField(
-                  label: "Project",
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: project,
-                    isExpanded: true,
-                    items: [
-                      for (final project in everyProject(named))
-                        DropdownMenuItem(
-                          value: project,
-                          child: Text(projectLabel(project)),
-                        ),
-                    ],
-                    onChanged: (project) => _edit((d) => d.project = project),
+            EnabledRows(
+              enabled: editable,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TempChatTtlField(
+                    value: _draft.tempChatTtl,
+                    onChanged: (ttl) => _edit((d) => d.tempChatTtl = ttl),
+                    project: project,
                   ),
-                ),
-            ],
+                  if (named != null)
+                    LabelledField(
+                      label: "Project",
+                      child: DropdownButtonFormField<String?>(
+                        initialValue: project,
+                        isExpanded: true,
+                        items: [
+                          for (final project in everyProject(named))
+                            DropdownMenuItem(
+                              value: project,
+                              child: Text(projectLabel(project)),
+                            ),
+                        ],
+                        onChanged: editable
+                            ? (project) => _edit((d) => d.project = project)
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

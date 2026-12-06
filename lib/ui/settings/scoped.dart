@@ -8,6 +8,7 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart" show appSettingsProvider;
+import "../widgets/enabled_rows.dart";
 import "../widgets/environment_section.dart";
 import "../widgets/model_picker.dart";
 import "../widgets/resettable_field.dart";
@@ -83,7 +84,7 @@ class ScopedSwitch extends ConsumerWidget {
               title: Text(title),
               subtitle: subtitle == null ? null : Text(subtitle),
               value: effective,
-              onChanged: set,
+              onChanged: EnabledRows.of(context) ? set : null,
             ),
     );
   }
@@ -152,7 +153,9 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
           ],
           selected: {?value},
           emptySelectionAllowed: value == null,
-          onSelectionChanged: (picked) => set(picked.first),
+          onSelectionChanged: EnabledRows.of(context)
+              ? (picked) => set(picked.first)
+              : null,
         ),
       );
     }
@@ -197,9 +200,11 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
               child: Text(label),
             ),
         ],
-        onChanged: (picked) {
-          if (picked != null) set(picked);
-        },
+        onChanged: !EnabledRows.of(context)
+            ? null
+            : (picked) {
+                if (picked != null) set(picked);
+              },
       ),
     );
   }

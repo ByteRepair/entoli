@@ -7,6 +7,7 @@ import "package:flutter/scheduler.dart";
 import "package:flutter/services.dart";
 import "package:entoli_core/view/widgets/decorative_motion.dart";
 
+import "enabled_rows.dart";
 import "noise.dart";
 
 /// A choice of how hard something thinks, as a bar of points: the left is the
@@ -48,7 +49,8 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final still = !DecorativeMotion.of(context);
+    // A disabled bar holds still, as it holds its value.
+    final still = !DecorativeMotion.of(context) || !EnabledRows.of(context);
     if (still && _ticker.isActive) {
       _ticker.stop();
     } else if (!still && !_ticker.isActive) {
@@ -70,6 +72,7 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
   }
 
   void _pick(int index) {
+    if (!EnabledRows.of(context)) return;
     final keys = _keys;
     final key = keys[index.clamp(0, keys.length - 1)];
     if (key != widget.value) widget.onChanged(key);
@@ -98,66 +101,73 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
     final scheme = theme.colorScheme;
     final labels = widget.stops.values.toList();
     final index = _index;
+    final enabled = EnabledRows.of(context);
     return Semantics(
       slider: true,
+      enabled: enabled,
       value: labels[index],
       // Each end offers only the way it can still go.
       increasedValue: index + 1 < labels.length ? labels[index + 1] : null,
       decreasedValue: index > 0 ? labels[index - 1] : null,
-      onIncrease: index + 1 < labels.length ? () => _pick(index + 1) : null,
-      onDecrease: index > 0 ? () => _pick(index - 1) : null,
+      onIncrease: enabled && index + 1 < labels.length
+          ? () => _pick(index + 1)
+          : null,
+      onDecrease: enabled && index > 0 ? () => _pick(index - 1) : null,
       child: Focus(
         onKeyEvent: _key,
         // The labels sit under their points, so a tap on one picks it too.
         child: LayoutBuilder(
           builder: (context, constraints) => MouseRegion(
-            cursor: SystemMouseCursors.click,
+            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (d) =>
                   _pickAt(d.localPosition.dx, constraints.maxWidth),
               onHorizontalDragUpdate: (d) =>
                   _pickAt(d.localPosition.dx, constraints.maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Repainted every frame while it moves, without the text
-                  // around it.
-                  RepaintBoundary(
-                    child: CustomPaint(
-                      size: Size(constraints.maxWidth, 44),
-                      painter: _ThoughtPainter(
-                        phase: _phase,
-                        count: labels.length,
-                        index: index,
-                        scheme: scheme,
+              child: Opacity(
+                opacity: enabled ? 1 : 0.38,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Repainted every frame while it moves, without the text
+                    // around it.
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size(constraints.maxWidth, 44),
+                        painter: _ThoughtPainter(
+                          phase: _phase,
+                          count: labels.length,
+                          index: index,
+                          scheme: scheme,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      for (final (i, label) in labels.indexed)
-                        Expanded(
-                          child: Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: i == index
-                                  ? scheme.primary
-                                  : scheme.onSurfaceVariant,
-                              fontWeight: i == index ? FontWeight.w600 : null,
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        for (final (i, label) in labels.indexed)
+                          Expanded(
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: i == index
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                                fontWeight: i == index ? FontWeight.w600 : null,
+                              ),
                             ),
                           ),
-                        ),
+                      ],
+                    ),
+                    if (widget.help case final help?) ...[
+                      const SizedBox(height: 8),
+                      Text(help, style: theme.textTheme.bodySmall),
                     ],
-                  ),
-                  if (widget.help case final help?) ...[
-                    const SizedBox(height: 8),
-                    Text(help, style: theme.textTheme.bodySmall),
                   ],
-                ],
+                ),
               ),
             ),
           ),

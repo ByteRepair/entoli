@@ -3,6 +3,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
+import "package:agent_chat/ui/widgets/model_picker.dart";
 
 import "../harness.dart";
 
@@ -21,8 +22,17 @@ void main() {
 
       expect(find.text("Instructions"), findsOneWidget);
       expect(find.text("Auto memory"), findsOneWidget);
-      // The model picker is drawn whatever the master says.
-      expect(find.text("Memory LLM"), findsOneWidget);
+      // The model picker is drawn whatever the master says, and dead with it.
+      final picker = find
+          .ancestor(
+            of: find.descendant(
+              of: find.byType(ModelPicker),
+              matching: find.byType(InputDecorator),
+            ),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      expect(tester.widget<InkWell>(picker).onTap, isNull);
       // The sub-gates are dead while the master is off.
       final switchTile = find.widgetWithText(
         SwitchListTile,
