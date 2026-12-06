@@ -120,13 +120,9 @@ class _IntegrationSettingsDialogState
   }
 
   Widget _control(IntegrationField field) {
-    if ((field, widget.integration) case (
-      final FolderListField field,
-      final PicksFolders picker,
-    )) {
+    if (field is FolderListField) {
       return FolderListControl(
         field: field,
-        picker: picker,
         folders: _draft.values.read(field.setting) ?? const [],
         onChanged: (folders) => setState(() => _draft.set(field, folders)),
       );

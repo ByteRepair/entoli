@@ -14,6 +14,7 @@ import "tool_args.dart";
 
 export "integration_kind.dart";
 export "integration_settings.dart";
+export "picked_folders.dart";
 export "tool_args.dart";
 
 /// What the operating system lets the app reach of an integration.

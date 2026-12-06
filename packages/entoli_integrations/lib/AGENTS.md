@@ -83,7 +83,9 @@ On iOS a folder is picked with `UIDocumentPickerViewController` for `.folder`
 and kept as a bookmark, which carries its security scope: every call
 resolves it and opens the scope for the call's length. Every read and write
 goes through `NSFileCoordinator`, which is what has a file provider download
-a file that is only a placeholder, and runs on a queue of its own. A file
+a file that is only a placeholder, and runs on a concurrent queue of its
+own (a pool of four threads on Android), so one slow download holds up
+nothing else. A file
 iCloud has not downloaded may be listed as `.name.icloud`; it is named as
 itself, and every other hidden file left out. A stale bookmark still
 resolves, and is not refreshed: a folder that stops opening is the user's to

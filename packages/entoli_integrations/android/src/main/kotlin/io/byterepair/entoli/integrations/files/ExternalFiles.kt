@@ -24,7 +24,8 @@ class ExternalFiles(private val context: Context) :
 
     private var activity: ActivityPluginBinding? = null
     private var picking: ((Result<PickedFolderMessage?>) -> Unit)? = null
-    private val io = Executors.newSingleThreadExecutor()
+    // A few at once, so a slow download does not hold up listing a folder.
+    private val io = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
 
     fun attach(binding: ActivityPluginBinding) {
@@ -115,7 +116,6 @@ class ExternalFiles(private val context: Context) :
     // One document of a tree, as a query of it answers.
     private class Doc(
         val uri: Uri,
-        val id: String,
         val name: String,
         val directory: Boolean,
         val size: Long?,
@@ -129,7 +129,7 @@ class ExternalFiles(private val context: Context) :
     }
 
     private fun childrenOf(tree: Uri, folder: Doc): List<Doc> =
-        query(tree, DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder.id))
+        query(tree, DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(folder.uri)))
 
     private fun find(tree: Uri, path: List<String>): Doc? =
         path.fold(rootOf(tree)) { doc, name ->
@@ -141,8 +141,7 @@ class ExternalFiles(private val context: Context) :
     private fun folderIn(tree: Uri, parent: Doc, name: String): Doc {
         val found = childrenOf(tree, parent).find { it.name == name }
         if (found != null) return if (found.directory) found else throw fault("not-folder")
-        val uri = create(parent, Document.MIME_TYPE_DIR, name)
-        return Doc(uri, DocumentsContract.getDocumentId(uri), name, true, null, null)
+        return query(tree, create(parent, Document.MIME_TYPE_DIR, name)).firstOrNull() ?: throw fault("unreachable")
     }
 
     private fun create(parent: Doc, mime: String, name: String): Uri =
@@ -166,7 +165,6 @@ class ExternalFiles(private val context: Context) :
                     add(
                         Doc(
                             uri = DocumentsContract.buildDocumentUriUsingTree(tree, id),
-                            id = id,
                             name = it.getString(1),
                             directory = directory,
                             size = if (directory || it.isNull(3)) null else it.getLong(3),

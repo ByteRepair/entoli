@@ -9,7 +9,9 @@
   /// thread.
   final class ExternalFiles: NSObject, ExternalFilesApi, UIDocumentPickerDelegate {
     private var picking: ((Result<PickedFolderMessage?, Error>) -> Void)?
-    private let queue = DispatchQueue(label: "io.byterepair.entoli.files", qos: .userInitiated)
+    // Concurrent, so a slow download does not hold up listing another folder.
+    private let queue = DispatchQueue(
+      label: "io.byterepair.entoli.files", qos: .userInitiated, attributes: .concurrent)
 
     func pick(completion: @escaping (Result<PickedFolderMessage?, Error>) -> Void) {
       guard picking == nil else { return completion(.failure(fault("busy"))) }
@@ -60,7 +62,7 @@
     ) {
       run(completion) {
         try self.inFolder(ref, path) { url in
-          try self.coordinated(reading: url) { url in
+          try self.coordinated(url) { url in
             guard try url.isDirectory else { throw self.fault("not-folder") }
             let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
             return try FileManager.default
@@ -77,7 +79,7 @@
     ) {
       run(completion) {
         try self.inFolder(ref, path) { url in
-          try self.coordinated(reading: url) { url in
+          try self.coordinated(url) { url in
             guard !(try url.isDirectory) else { throw self.fault("is-folder") }
             try self.replace(URL(fileURLWithPath: localPath), with: url)
           }
@@ -93,7 +95,7 @@
         try self.inFolder(ref, path) { url in
           try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-          try self.coordinated(writing: url) { url in
+          try self.coordinated(url, writing: true) { url in
             if (try? url.isDirectory) == true { throw self.fault("is-folder") }
             try self.replace(url, with: URL(fileURLWithPath: localPath))
           }
@@ -113,30 +115,19 @@
       return try work(path.reduce(root) { $0.appendingPathComponent($1) })
     }
 
-    private func coordinated<T>(reading url: URL, _ work: (URL) throws -> T) throws -> T {
-      try coordinate(
-        { coordinator, error, body in
-          coordinator.coordinate(readingItemAt: url, options: [], error: error, byAccessor: body)
-        }, work)
-    }
-
-    private func coordinated<T>(writing url: URL, _ work: (URL) throws -> T) throws -> T {
-      try coordinate(
-        { coordinator, error, body in
-          coordinator.coordinate(
-            writingItemAt: url, options: .forReplacing, error: error, byAccessor: body)
-        }, work)
-    }
-
-    /// Runs [work] inside the coordination [start] asks for. A file that is
-    /// missing is said as `not-found`, whichever step found it missing.
-    private func coordinate<T>(
-      _ start: (NSFileCoordinator, NSErrorPointer, (URL) -> Void) -> Void,
-      _ work: (URL) throws -> T
-    ) throws -> T {
+    /// [work] on [url] under a coordinated read, or a write where
+    /// [writing]. A file that is missing is said as `not-found`, whichever
+    /// step found it missing.
+    private func coordinated<T>(_ url: URL, writing: Bool = false, _ work: (URL) throws -> T) throws -> T {
       var refused: NSError?
       var answer: Result<T, Error>?
-      start(NSFileCoordinator(), &refused) { url in answer = Result { try work(url) } }
+      let accessor = { (url: URL) in answer = Result { try work(url) } }
+      let coordinator = NSFileCoordinator()
+      if writing {
+        coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &refused, byAccessor: accessor)
+      } else {
+        coordinator.coordinate(readingItemAt: url, options: [], error: &refused, byAccessor: accessor)
+      }
       do {
         if let refused { throw refused }
         return try answer!.get()

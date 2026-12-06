@@ -111,7 +111,6 @@ where it has none:
   conversations and sends, with **Read Message History** under it reading
   `chat.db`; the compose sheet on iOS and the SMS intent on Android, which
   draft.
-
 - **External Files**: folders picked from the system's file picker on iOS
   and Android, which is where every cloud provider on a phone hands its
   files over (iCloud Drive, Google Drive, Dropbox, Nextcloud), so one picker
@@ -170,9 +169,9 @@ its `settings`, secrets merged back in, before anything is asked of it and
 again on each save. Saving first calls `checkSettings`, which signs in, so
 what does not work is said in the form and nothing is kept.
 
-A field may also be a list of folders (`FolderListField`), which the form
-fills from the integration's own picker (`PicksFolders`) rather than from
-typing: a row per folder, drawn in the error colour where it no longer opens,
+A field may also be a list of folders (`FolderListField`,
+`picked_folders.dart`), which the form fills from the picker the field
+carries (`PicksFolders`) rather than from typing: a row per folder, drawn in the error colour where it no longer opens,
 an X that removes it, and Add folder. A folder that stops opening — moved,
 deleted, its provider's app removed — is the user's to remove and pick again;
 nothing repairs it. Each is a `PickedFolder`, the name it is shown and
@@ -207,10 +206,13 @@ putting are gated; fetching only writes the workspace, which is the agent's
 already. Read and write go through a temporary file, so a platform copies
 files and never hands their bytes over its channel.
 
-Those two copy tools need the turn's paths, which is what
-`IntegrationTurnTool` is: the call tool's template with the turn handed to
-its work. Every other integration tool is an `IntegrationCallTool`, which
-needs nothing of the turn.
+A copy goes where `realPath` says, so a link the agent made in its workspace
+cannot point one elsewhere, and a fetch to a folder lands inside it.
+
+Those tools need the turn's paths, which is what `IntegrationTurnTool` is:
+the call tool's template with the turn handed to its work. Every other
+integration tool is an `IntegrationCallTool`, which needs nothing of the
+turn.
 
 ## Per agent
 

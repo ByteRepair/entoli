@@ -4,19 +4,17 @@ import "package:flutter/material.dart";
 
 /// The folders a [FolderListField] holds, one row each: drawn in the error
 /// colour where it no longer opens, with an X that removes it, and a button
-/// that adds one from the system's picker. A folder that no longer opens is
+/// that adds one from the field's picker. A folder that no longer opens is
 /// removed and picked again; nothing here repairs it.
 class FolderListControl extends StatefulWidget {
   const FolderListControl({
     super.key,
     required this.field,
-    required this.picker,
     required this.folders,
     required this.onChanged,
   });
 
   final FolderListField field;
-  final PicksFolders picker;
   final List<PickedFolder> folders;
   final ValueChanged<List<PickedFolder>> onChanged;
 
@@ -29,12 +27,12 @@ class _FolderListControlState extends State<FolderListControl> {
   final _opens = <String, Future<bool>>{};
 
   Future<bool> _opensOf(PickedFolder folder) =>
-      _opens[folder.ref] ??= widget.picker.opens(folder);
+      _opens[folder.ref] ??= widget.field.picker.opens(folder);
 
   Future<void> _add() async {
     final PickedFolder? picked;
     try {
-      picked = await widget.picker.pickFolder();
+      picked = await widget.field.picker.pickFolder();
     } catch (e) {
       logFailure("integrations", "the folder picker failed", e);
       return;
