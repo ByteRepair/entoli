@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show safeCut;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/view/widgets/dialogs.dart";
+import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/empty_pane.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/agent/memory/store.dart";
@@ -16,11 +17,7 @@ Future<void> openMemories(
   BuildContext context, {
   required ProjectRef project,
   required String title,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => MemoryPage(project: project, title: title),
-  ),
-);
+}) => openDrawer(context, (_) => MemoryPage(project: project, title: title));
 
 /// A project's memories: what they are, and what can be done with them — add
 /// one, pin one, delete one, and a search that matches the way a turn's

@@ -9,6 +9,7 @@ library;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart";
+import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../providers.dart";
@@ -34,10 +35,7 @@ void openProjectMemories(BuildContext context, ProjectRef at) => openMemories(
   title: "Memories",
 );
 
-void openProjectSettings(BuildContext context, ProjectRef at) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            ProjectSettingsPage(project: at.project!, device: at.device),
-      ),
-    );
+void openProjectSettings(BuildContext context, ProjectRef at) => openDrawer(
+  context,
+  (_) => ProjectSettingsPage(project: at.project!, device: at.device),
+);

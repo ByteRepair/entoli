@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 
 import "discard_guard.dart";
+import "drawer_route.dart" show InDrawer;
 
 /// A pushed page's bar, said as what it holds rather than drawn: a [title],
 /// the line under it, how the page is left, and its [actions]. It is an
@@ -37,6 +38,9 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
     automaticallyImplyLeading: leading != PageLeading.none,
     leading: switch (leading) {
       PageLeading.close => const DiscardButton(),
+      PageLeading.back when InDrawer.of(context) => CloseButton(
+        onPressed: onBack,
+      ),
       PageLeading.back when onBack != null => BackButton(onPressed: onBack),
       PageLeading.back || PageLeading.none => null,
     },
