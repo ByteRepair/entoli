@@ -46,3 +46,5 @@ flutter:
       macos:
         pluginClass: EntoliIntegrationsPlugin
         sharedDarwinSource: true
+      windows:
+        pluginClass: EntoliIntegrationsPluginCApi
