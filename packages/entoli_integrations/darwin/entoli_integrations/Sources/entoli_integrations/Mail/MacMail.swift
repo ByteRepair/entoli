@@ -33,7 +33,6 @@
 
       -- Each mailbox's messages newer than sinceDate, or its newest few, with
       -- what a listing shows, read in one event per property.
-      -- (Not `since`: AppleScript reserves it, and the whole script then fails to compile.)
       on searchmail(acct, mbox, fromText, subj, unreadOnly, sinceDate, lim)
         set out to {}
         tell application "Mail"
