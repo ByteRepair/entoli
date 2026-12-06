@@ -101,7 +101,9 @@ where it has none:
   playlists searched), MediaPlayer on iOS (the library searched), whatever
   app is playing on Android through its media session (notification access;
   played by name through the play-from-search intent), MPRIS on Linux (its
-  playlists searched). Windows' media session is a later change.
+  playlists searched), and the Global System Media Transport Controls on
+  Windows (whichever app has a media session; no library is shared, so
+  nothing is searched or played by name).
 - **Email**: Mail over Apple Events on macOS, which reads, drafts and sends;
   the compose sheet on iOS and the compose intent on Android, which draft;
   the user's account over IMAP and SMTP on Linux and Windows, which reads,
