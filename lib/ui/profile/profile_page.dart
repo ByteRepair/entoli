@@ -277,6 +277,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     const references = "Numbered references";
     const referencesDetail =
         "Number the web pages a reply used and list them at the end";
+    // The app's level stores none as nothing.
+    final tone = draft.tone ?? Tone.none;
     return [
       SectionHeader(
         "How replies are worded",
@@ -287,12 +289,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       if (draft.global) ...[
         ResettableDropdown<Tone>(
           label: "Tone",
-          value: draft.tone ?? Tone.none,
+          value: tone,
           offersUnset: false,
           standard: Tone.none,
           options: {for (final tone in Tone.values) tone: tone.label},
-          onChanged: (tone) => _edit((d) => d.tone = tone ?? Tone.none),
-          reset: (draft.tone ?? Tone.none) == Tone.none
+          onChanged: (tone) => _edit((d) => d.tone = tone),
+          reset: tone == Tone.none
               ? null
               : _reset(
                   "Tone",

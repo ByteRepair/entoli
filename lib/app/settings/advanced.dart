@@ -94,8 +94,8 @@ final class AdvancedSight {
     return AdvancedSight._(
       advanced: advanced.isNotEmpty,
       changed: advanced.any((v) => !v.isDefaultAt(scope)),
-      held: values.any((v) => !v.isDefaultAt(scope)),
-      holds: values.any((v) => v is! AdvancedAction),
+      offersReset: values.any((v) => !v.isDefaultAt(scope)),
+      hasReset: values.any((v) => v is! AdvancedAction),
       showAll: showAll,
     );
   }
@@ -103,8 +103,8 @@ final class AdvancedSight {
   const AdvancedSight._({
     required this.advanced,
     required this.changed,
-    required this.held,
-    required this.holds,
+    required this.offersReset,
+    required this.hasReset,
     required this.showAll,
   });
 
@@ -114,24 +114,19 @@ final class AdvancedSight {
   /// Whether the level holds something other than an advanced default.
   final bool changed;
 
-  /// Whether the level holds anything of the row's, advanced here or not.
-  final bool held;
+  /// Whether the reset is live: the level holds something of the row's,
+  /// advanced here or not.
+  final bool offersReset;
 
-  /// Whether the row stands for anything a level can hold: not only
-  /// actions.
-  final bool holds;
+  /// Whether the row has a reset's place: it stands for something a level
+  /// can hold, not only actions.
+  final bool hasReset;
 
   /// Whether Advanced Settings is shown.
   final bool showAll;
 
   /// A row that is not advanced, or is while it is shown or changed.
   bool get drawn => !advanced || showAll || changed;
-
-  /// A row that can hold a value has a reset's place, live while it does.
-  bool get hasReset => holds;
-
-  /// Whether the reset is live: the level holds something of the row's.
-  bool get offersReset => held;
 
   /// Drawn only because it is changed: back at its default, it goes.
   bool get drawnOnlyForChange => advanced && !showAll && changed;

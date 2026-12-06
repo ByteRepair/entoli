@@ -350,7 +350,11 @@ class ChatSettingsFields extends ConsumerWidget {
           reset: memoryOff
               ? Reset(
                   title: "Project memory",
-                  to: const TheLevelAbove("the project's", "on"),
+                  // A project that keeps none has no "on" to go back to.
+                  to: TheLevelAbove(
+                    whoseSetting(scope.above(SettingKeys.memoryOff)!),
+                    taken ? null : "on",
+                  ),
                   restore: () => scope.write(SettingKeys.memoryOff, null),
                   undo: () => scope.write(SettingKeys.memoryOff, true),
                 )

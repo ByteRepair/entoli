@@ -150,7 +150,6 @@ class OmadaRows extends ConsumerWidget {
                 at: at,
                 title: "Max generations per round",
                 stops: SettingKeys.omadaGenerationStops,
-                unsetMeans: SettingKeys.defaultOmadaMaxGenerations,
               ),
               Footnote(
                 "How many waves of agent-to-agent work one round may run "

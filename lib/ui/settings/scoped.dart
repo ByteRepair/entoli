@@ -24,6 +24,14 @@ export "scope_of.dart";
 /// (`SettingsScope.offersUnset`), and where a reset would change anything
 /// (`SettingsScope.offersReset`).
 
+/// How a level is named where a lower one follows it: "the app's".
+String whoseSetting(SettingsScope level) => switch (level) {
+  AppScope() => "the app's",
+  ProjectScope(project: null) => "the default project's",
+  ProjectScope() => "the project's",
+  ChatScope() => "the chat's",
+};
+
 /// The reset a control over one setting carries, for every row drawn from
 /// a scope, scoped widget or not.
 extension ScopedReset on SettingsScope {
@@ -41,8 +49,8 @@ extension ScopedReset on SettingsScope {
     final value = back == null ? null : describe?.call(back) ?? "$back";
     return Reset(
       title: title,
-      to: switch (follows(setting)) {
-        final owner? => TheLevelAbove(owner, value),
+      to: switch (above(setting)) {
+        final level? => TheLevelAbove(whoseSetting(level), value),
         null => TheDefault(value),
       },
       restore: () => write(null),

@@ -39,8 +39,9 @@ class SearchField extends StatefulWidget {
 }
 
 class _SearchFieldState extends State<SearchField> {
-  late bool _empty = widget.controller.text.isEmpty;
   late String _text = widget.controller.text;
+
+  bool get _empty => _text.isEmpty;
 
   @override
   void initState() {
@@ -54,7 +55,6 @@ class _SearchFieldState extends State<SearchField> {
     if (old.controller == widget.controller) return;
     old.controller.removeListener(_changed);
     widget.controller.addListener(_changed);
-    _empty = widget.controller.text.isEmpty;
     _text = widget.controller.text;
   }
 
@@ -68,9 +68,10 @@ class _SearchFieldState extends State<SearchField> {
     final text = widget.controller.text;
     // The controller also notifies a moved caret.
     if (text == _text) return;
+    final emptied = text.isEmpty != _empty;
     _text = text;
     widget.onChanged?.call(text);
-    if (text.isEmpty != _empty) setState(() => _empty = text.isEmpty);
+    if (emptied) setState(() {});
   }
 
   @override

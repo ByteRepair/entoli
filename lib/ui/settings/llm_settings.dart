@@ -322,7 +322,6 @@ class _TurnsSection extends ConsumerWidget {
                     at: _app,
                     title: "Compact at",
                     stops: SettingKeys.autoCompactPercentStops,
-                    unsetMeans: SettingKeys.defaultAutoCompactPercent,
                   ),
                   mutedParagraph(
                     context,
@@ -385,9 +384,9 @@ class _TurnsSection extends ConsumerWidget {
   }
 }
 
-/// A count of tokens, typed in a dialog rather than slid to — a value set
-/// occasionally — kept within [min] and [max], with a reset to its default.
-/// A token count over [setting] at the app's level, typed rather than slid.
+/// A token count over [setting] at the app's level, typed in a dialog
+/// rather than slid to — a value set occasionally — and kept within [min]
+/// and [max].
 class _TokenCountTile extends ConsumerWidget {
   const _TokenCountTile({
     required this.setting,

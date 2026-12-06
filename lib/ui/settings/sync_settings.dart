@@ -40,13 +40,10 @@ class SyncSettings extends ConsumerWidget {
         ),
         // The name the other device would file this one under with nothing
         // typed here, rather than a stand-in for it.
-        LabelledField(
-          label: "Device name",
-          child: _SettingText(
-            "Device name",
-            SettingKeys.deviceName,
-            hint: hub.defaultDeviceName,
-          ),
+        _SettingText(
+          "Device name",
+          SettingKeys.deviceName,
+          hint: hub.defaultDeviceName,
         ),
         const Divider(),
         // Always here: a pairing in flight is its own screen, so pairing
@@ -122,11 +119,10 @@ const _turn = [
   AdvancedSetting(SettingKeys.turnUsername),
 ];
 
-/// An app-level text setting, unset where it is empty.
+/// An app-level text setting under its caption, unset where it is empty.
 class _SettingText extends ConsumerStatefulWidget {
   const _SettingText(this.title, this.setting, {this.hint});
 
-  /// The field's caption, for the reset's notice.
   final String title;
   final Setting<String> setting;
   final String? hint;
@@ -157,19 +153,16 @@ class _SettingTextState extends ConsumerState<_SettingText> {
       decoration: InputDecoration(hintText: widget.hint, isDense: true),
       onChanged: _write,
     );
-    final held = ref.watch(
-      appSettingsProvider.select((s) => s.doc.read(widget.setting)),
-    );
-    return ResettableField(
-      reset: held == null
-          ? null
-          : Reset(
-              title: widget.title,
-              to: const TheDefault(),
-              restore: () => _type(""),
-              undo: () => _type(held),
-            ),
-      child: field,
+    return LabelledField(
+      label: widget.title,
+      child: ResettableField(
+        reset: scopeOf(ref, const AppAddress()).resetOf(
+          widget.setting,
+          title: widget.title,
+          write: (value) => _type(value ?? ""),
+        ),
+        child: field,
+      ),
     );
   }
 
@@ -200,13 +193,10 @@ class RelaySettingsPage extends StatelessWidget {
             "pairing secret, so the relay sees nothing readable.",
           ),
         ),
-        const LabelledField(
-          label: "Relay URL",
-          child: _SettingText(
-            "Relay URL",
-            SettingKeys.syncRelayUrl,
-            hint: "wss://relay.example.com",
-          ),
+        const _SettingText(
+          "Relay URL",
+          SettingKeys.syncRelayUrl,
+          hint: "wss://relay.example.com",
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -245,18 +235,12 @@ class TurnSettingsPage extends ConsumerWidget {
               "honestly.",
             ),
           ),
-          const LabelledField(
-            label: "TURN URL",
-            child: _SettingText(
-              "TURN URL",
-              SettingKeys.turnUrl,
-              hint: "turn:turn.example.com:3478",
-            ),
+          const _SettingText(
+            "TURN URL",
+            SettingKeys.turnUrl,
+            hint: "turn:turn.example.com:3478",
           ),
-          const LabelledField(
-            label: "TURN username",
-            child: _SettingText("TURN username", SettingKeys.turnUsername),
-          ),
+          const _SettingText("TURN username", SettingKeys.turnUsername),
           LabelledField(
             label: "TURN password",
             // In the secret store, not settings, so it does not ride a

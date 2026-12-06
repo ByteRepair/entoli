@@ -46,13 +46,15 @@ class BrowserSettings extends ConsumerWidget {
         ),
         // The phones' is the app's own WebView: on or off, nothing to pick.
         if (browser.inApp)
-          SwitchListTile(
-            title: const Text("Let the agent use a browser"),
-            subtitle: const Text(
-              "A WebView kept off screen. The chat's "
-              "browser card shows its page.",
-            ),
+          // A pick between two browsers, not a setting with a default to
+          // go back to: no reset, its slot kept so it lines up with the rest.
+          ResettableSwitch(
+            title: "Let the agent use a browser",
+            subtitle:
+                "A WebView kept off screen. The chat's browser card shows its "
+                "page.",
             value: browser.configured,
+            reset: null,
             onChanged: (on) => guarded(
               context,
               () => ref
