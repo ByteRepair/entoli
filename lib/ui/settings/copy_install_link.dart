@@ -88,3 +88,102 @@ Future<void> _copyInstallLink(
     said: "Copied an install link for $name.",
   );
 }
+
+/// One skill or agent in a library list: its name, what it says of itself,
+/// and the trailing slot — edit and remove where it is this level's own, the
+/// level it comes from where not, a warning where it did not load, then
+/// [PromptRowActions] where its files are here. The variable part stands
+/// first and the actions last: the slot is right-aligned, so nothing flashes
+/// sideways when the scan lands.
+class PromptLibraryRow extends StatelessWidget {
+  const PromptLibraryRow({
+    super.key,
+    required this.kind,
+    required this.name,
+    required this.project,
+    required this.guard,
+    this.leading,
+    this.subtitle,
+    this.onTap,
+    this.onEdit,
+    this.onRemove,
+    this.origin,
+    this.warning = false,
+    this.actions = true,
+    this.linkable = true,
+  });
+
+  final CompletionKind kind;
+  final String name;
+  final String? project;
+  final Future<void> Function(Future<void> Function() work) guard;
+  final Widget? leading;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final VoidCallback? onEdit;
+
+  /// Where the entry is this level's own to remove.
+  final VoidCallback? onRemove;
+
+  /// Where it comes from, shown where it is not this level's own.
+  final String? origin;
+  final bool warning;
+
+  /// Whether its files are on this device to export and link.
+  final bool actions;
+  final bool linkable;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
+    final origin = this.origin;
+    return ListTile(
+      dense: true,
+      leading: leading,
+      title: Text(name),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      onTap: onTap,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onEdit case final edit?)
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: "Edit $name",
+              onPressed: edit,
+            ),
+          if (onRemove case final remove?)
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: "Remove $name",
+              onPressed: remove,
+            )
+          else if (origin != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Text(origin),
+            ),
+          if (warning)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(
+                Icons.warning_amber_rounded,
+                size: 20,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          if (actions)
+            PromptRowActions(
+              kind: kind,
+              name: name,
+              project: project,
+              guard: guard,
+              linkable: linkable,
+            ),
+        ],
+      ),
+    );
+  }
+}

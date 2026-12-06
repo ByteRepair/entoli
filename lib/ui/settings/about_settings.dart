@@ -7,6 +7,7 @@ import "../../providers.dart";
 import "../app_command.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/section_header.dart";
+import "../widgets/opener_row.dart";
 import "privacy_policy_page.dart";
 
 final _repository = Uri.parse("https://github.com/ByteRepair/entoli");
@@ -39,21 +40,17 @@ class AboutSettings extends ConsumerWidget {
           trailing: const Icon(Icons.open_in_new, size: 18),
           onTap: () => ref.read(linkOpenerProvider).open(context, _repository),
         ),
-        ListTile(
-          leading: const Icon(Icons.privacy_tip_outlined),
-          title: const Text("Privacy policy"),
-          trailing: const Icon(Icons.chevron_right),
+        OpenerRow(
+          icon: Icons.privacy_tip_outlined,
+          title: "Privacy policy",
           onTap: () => Navigator.of(
             context,
           ).push(MaterialPageRoute(builder: (_) => const PrivacyPolicyPage())),
         ),
-        ListTile(
-          leading: const Icon(Icons.balance_outlined),
-          title: const Text("Open source libraries"),
-          subtitle: const Text(
-            "Everything Entoli is built on, and its licence.",
-          ),
-          trailing: const Icon(Icons.chevron_right),
+        OpenerRow(
+          icon: Icons.balance_outlined,
+          title: "Open source libraries",
+          subtitle: "Everything Entoli is built on, and its licence.",
           onTap: () => showLicensePage(
             context: context,
             applicationName: appTitle,

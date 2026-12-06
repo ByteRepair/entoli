@@ -241,9 +241,9 @@ void main() {
     app = TestApp.create();
     await pumpVoice(tester);
 
-    final toggle = find.widgetWithText(SwitchListTile, "Touch to speak");
+    final toggle = settingSwitch("Touch to speak");
     await scrollTo(tester, toggle);
-    expect(tester.widget<SwitchListTile>(toggle).onChanged, isNull);
+    expect(switchOn(tester, toggle).onChanged, isNull);
   });
 
   testWidgets("touch to speak is offered, and off until it is asked for", (
@@ -253,7 +253,7 @@ void main() {
     await pick(tester, recognition: "whisper-tiny");
     await pumpVoice(tester);
 
-    final toggle = find.widgetWithText(SwitchListTile, "Touch to speak");
+    final toggle = settingSwitch("Touch to speak");
     await scrollTo(tester, toggle);
     expect(app.container.read(appSettingsProvider).voicePushToTalk, isFalse);
 

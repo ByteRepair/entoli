@@ -132,7 +132,8 @@ reach gestures. The notice hit-tests only itself, so the page under it stays
 usable; it goes on a tap, an upward swipe or its timer, which a pointer over it
 holds. One per overlay, the newest replacing the last rather than queueing
 behind it. An error's waits longer and copies its text, which a snack bar did by
-being selectable.
+being selectable. A notice may carry one button (`NoticeAction`), such as a
+reset's Undo; it waits as long as an error's, and pressing it closes it.
 
 ## The side panel frame
 

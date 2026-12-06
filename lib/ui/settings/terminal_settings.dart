@@ -4,7 +4,6 @@ import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/sandbox_grant.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/downloads/rootfs_downloads.dart";
@@ -13,7 +12,6 @@ import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart";
 import "../widgets/enabled_rows.dart";
-import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/settings_warning_banner.dart";
 import "permissions_section.dart";
@@ -130,8 +128,7 @@ class SandboxStatusCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final supported = ref.watch(sandboxSupportedProvider);
-    final enabled =
-        scopeOf(ref, _defaultProject).own(SettingKeys.sandbox) ?? true;
+    final enabled = scopeOf(ref, _defaultProject).resolve(SettingKeys.sandbox)!;
     final (icon, colour, text) = !supported
         ? (
             Icons.warning_amber_rounded,
@@ -174,15 +171,14 @@ class SandboxSettings extends ConsumerWidget {
     }
     final scope = scopeOf(ref, at);
     final base = scope is ProjectScope && scope.project == null;
-    final sandboxed = scope.resolve(SettingKeys.sandbox) ?? true;
+    final sandboxed = scope.resolve(SettingKeys.sandbox)!;
     final chat = scope is ChatScope;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SandboxToggle(
-          scope: scope,
+        ScopedSwitch(
           setting: SettingKeys.sandbox,
-          base: base,
+          at: at,
           title: "Sandbox",
           subtitle: base
               ? "Commands may write only to the workspaces and the "
@@ -193,7 +189,6 @@ class SandboxSettings extends ConsumerWidget {
               ? "Off: this chat's commands write wherever you can."
               : "Off: commands write wherever you can.",
         ),
-        // What a sandbox grants means nothing with none.
         if (!chat)
           EnabledRows(
             enabled: sandboxed,
@@ -201,10 +196,9 @@ class SandboxSettings extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final grant in SandboxGrant.values)
-                  _SandboxToggle(
-                    scope: scope,
+                  ScopedSwitch(
                     setting: grant.setting,
-                    base: base,
+                    at: at,
                     title: grant.title,
                     subtitle: grant.description,
                   ),
@@ -212,45 +206,6 @@ class SandboxSettings extends ConsumerWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// One of [SandboxSettings]' switches: plain in the default project, the
-/// tier every project inherits, and inheriting below it until set.
-class _SandboxToggle extends StatelessWidget {
-  const _SandboxToggle({
-    required this.scope,
-    required this.setting,
-    required this.base,
-    required this.title,
-    this.subtitle,
-  });
-
-  final SettingsScope scope;
-  final Setting<bool> setting;
-  final bool base;
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    void set(bool? value) =>
-        guarded(context, () => scope.write(setting, value));
-    if (base) {
-      return RowSwitch(
-        title: title,
-        subtitle: subtitle,
-        value: scope.own(setting) ?? true,
-        onChanged: set,
-      );
-    }
-    return InheritableSwitch(
-      title: title,
-      subtitle: subtitle,
-      value: scope.own(setting),
-      inherited: scope.inherited(setting) ?? true,
-      onChanged: set,
     );
   }
 }

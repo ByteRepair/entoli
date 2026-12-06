@@ -10,13 +10,12 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/browser_settings.dart";
 import "../../app/downloads/browser_downloads.dart";
-import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
-import "../widgets/enabled_rows.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
-import "advanced_row.dart";
+import "../widgets/catalog.dart";
+import "../widgets/enabled_rows.dart";
 import "scoped.dart";
 
 const _app = AppAddress();
@@ -33,9 +32,9 @@ class BrowserSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final browser = ref.watch(agentBrowserProvider);
-    // The browser reads its pick off disk; watching the settings is what
+    // The browser reads its pick off disk; watching the setting is what
     // redraws the switch once it changes.
-    final scope = scopeOf(ref, _app);
+    ref.watch(appSettingsProvider.select((s) => s.agentBrowser));
     return ListView(
       children: [
         const SectionHeader(
@@ -48,13 +47,15 @@ class BrowserSettings extends ConsumerWidget {
         ),
         // The phones' is the app's own WebView: on or off, nothing to pick.
         if (browser.inApp)
-          SwitchListTile(
-            title: const Text("Let the agent use a browser"),
-            subtitle: const Text(
-              "A WebView kept off screen. The chat's "
-              "browser card shows its page.",
-            ),
+          // A pick between two browsers, not a setting with a default to
+          // go back to: no reset, its slot kept so it lines up with the rest.
+          ResettableSwitch(
+            title: "Let the agent use a browser",
+            subtitle:
+                "A WebView kept off screen. The chat's browser card shows its "
+                "page.",
             value: browser.configured,
+            reset: null,
             onChanged: (on) => guarded(
               context,
               () => ref
@@ -71,29 +72,19 @@ class BrowserSettings extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!browser.inApp)
-                AdvancedRow(
-                  title: "Show the browser window",
-                  values: const [
-                    AdvancedSetting(SettingKeys.agentBrowserVisible),
-                  ],
+                ScopedSwitch(
+                  setting: SettingKeys.agentBrowserVisible,
                   at: _app,
+                  title: "Show the browser window",
+                  subtitle:
+                      "Off, it runs hidden. The agent can still "
+                      "open a window when it needs you to finish a check.",
                   // Restarts the browser, which a plain write would not.
-                  reset: () => ref
+                  write: (visible) => ref
                       .read(browserPickProvider.notifier)
-                      .setVisible(SettingKeys.agentBrowserVisible.fallback),
-                  child: RowSwitch(
-                    title: "Show the browser window",
-                    subtitle:
-                        "Off, it runs hidden. The agent can still "
-                        "open a window when it needs you to finish a check.",
-                    value: scope.resolve(SettingKeys.agentBrowserVisible)!,
-                    onChanged: (visible) => guarded(
-                      context,
-                      () => ref
-                          .read(browserPickProvider.notifier)
-                          .setVisible(visible),
-                    ),
-                  ),
+                      .setVisible(
+                        visible ?? SettingKeys.agentBrowserVisible.fallback,
+                      ),
                 ),
               const ScopedChoice(
                 setting: SettingKeys.agentBrowserApproval,
@@ -120,8 +111,8 @@ class BrowserSettings extends ConsumerWidget {
                   },
                   description:
                       "Who picks a file the agent uploads to a page. "
-                      "Apart from the setting above: take uploads from the agent "
-                      "and leave it the rest.",
+                      "Apart from the setting above: take uploads from the "
+                      "agent and leave it the rest.",
                 ),
             ],
           ),
@@ -282,49 +273,22 @@ class _Helium extends ConsumerWidget {
     final installed = ref.watch(agentBrowserProvider).embedded.installedVersion;
     final progress = downloads.active[id];
     final failure = downloads.failures[id];
-    return ListTile(
+    return CatalogTile(
       title: const Text("Helium"),
-      subtitle: progress != null
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  progress.unpacking
-                      ? "Installing…"
-                      : progress.total > 0
-                      ? "Downloading · ${progress.received >> 20} of "
-                            "${progress.total >> 20} MB"
-                      : "Downloading…",
-                ),
-                const SizedBox(height: 4),
-                LinearProgressIndicator(value: progress.bar),
-              ],
-            )
-          : Text(
-              failure ??
-                  (installed == null ? "Not downloaded" : "Version $installed"),
-            ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (progress != null)
-            TextButton(
-              onPressed: () => notifier.cancel(id),
-              child: const Text("Cancel"),
-            )
-          else ...[
-            if (installed != null)
-              IconButton(
-                tooltip: "Delete",
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => guarded(context, () => notifier.delete(id)),
-              ),
-            FilledButton.tonal(
-              onPressed: () => notifier.install(id),
-              child: Text(installed == null ? "Download" : "Update"),
-            ),
-          ],
-        ],
+      summary: installed == null ? "Not downloaded" : "Version $installed",
+      failure: failure,
+      progress: progress,
+      trailing: CatalogAction(
+        downloading: progress != null,
+        installed: installed != null,
+        onCancel: () => notifier.cancel(id),
+        onDelete: () => guarded(context, () => notifier.delete(id)),
+        deleteTitle: "Delete Helium?",
+        deleteMessage:
+            "The agent has no embedded browser until it is downloaded "
+            "again.",
+        onDownload: () => notifier.install(id),
+        onUpdate: () => notifier.install(id),
       ),
     );
   }

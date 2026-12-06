@@ -49,7 +49,8 @@ import "package:agent_chat/app/settings/scope.dart" show ProjectAddress;
 import "package:agent_chat/ui/settings/project_prompts_page.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:agent_chat/core/app_transcript_bindings.dart";
-import "package:agent_chat/ui/widgets/resettable_field.dart" show LabelledField;
+import "package:agent_chat/ui/widgets/resettable_field.dart"
+    show LabelledField, ResettableSwitch;
 import "package:agent_chat/ui/app_routes.dart";
 import "package:agent_chat/ui/routes.dart";
 import "package:agent_chat/ui/widgets/model_picker.dart";
@@ -1075,6 +1076,15 @@ Future<void> openCategory(
   await tester.tap(categoryTile);
   await settleIo(tester);
 }
+
+/// The settings switch row titled [title]; a tap on it flips the switch.
+Finder settingSwitch(String title) =>
+    find.widgetWithText(ResettableSwitch, title);
+
+/// The switch on the row [row] finds: its value, and whether it can flip.
+Switch switchOn(WidgetTester tester, Finder row) => tester.widget<Switch>(
+  find.descendant(of: row, matching: find.byType(Switch)),
+);
 
 /// Open the model dropdown. Scoped to the field labelled [label] — the LLMs
 /// page has two pickers of the same type, and the chat settings page three —

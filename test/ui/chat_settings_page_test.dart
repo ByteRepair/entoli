@@ -57,10 +57,8 @@ void main() {
 
   final saveButton = find.widgetWithText(FilledButton, "Save");
 
-  SwitchListTile memorySwitch(WidgetTester tester) =>
-      tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, "Project memory"),
-      );
+  Switch memorySwitch(WidgetTester tester) =>
+      switchOn(tester, settingSwitch("Project memory"));
 
   Future<void> save(WidgetTester tester) async {
     await tester.tap(saveButton);
@@ -97,9 +95,7 @@ void main() {
   ) async {
     await open(tester, await seed(tester, project: "anonymous"));
     expect(find.text("This project keeps no memories."), findsOneWidget);
-    final memory = tester.widget<SwitchListTile>(
-      find.widgetWithText(SwitchListTile, "Project memory"),
-    );
+    final memory = switchOn(tester, settingSwitch("Project memory"));
     expect(memory.value, isFalse);
     expect(memory.onChanged, isNull);
   });
@@ -140,7 +136,7 @@ void main() {
     app.dispose();
     app = TestApp.create();
     await open(tester, await seed(tester));
-    expect(find.text("Sandbox — Default (on)"), findsNothing);
+    expect(settingSwitch("Sandbox"), findsNothing);
   });
 
   testWidgets("a chat can turn the sandbox off for itself, and only that", (
@@ -148,11 +144,11 @@ void main() {
   ) async {
     final id = await seed(tester);
     await open(tester, id);
-    expect(find.text("Sandbox — Default (on)"), findsOneWidget);
+    expect(settingSwitch("Sandbox"), findsOneWidget);
     // The folders granted beside the workspaces are a project's to set.
     expect(find.text("System temp folders"), findsNothing);
 
-    await tester.tap(find.widgetWithText(SwitchListTile, "Sandbox"));
+    await tester.tap(settingSwitch("Sandbox"));
     await tester.pump();
     expect(
       find.text("Off: this chat's commands write wherever you can."),
@@ -336,7 +332,7 @@ void main() {
     expect(find.text("Chat ID"), findsNothing);
     expect(find.text("Delete Chat"), findsNothing);
 
-    await tester.tap(find.widgetWithText(SwitchListTile, "Sandbox"));
+    await tester.tap(settingSwitch("Sandbox"));
     await tester.pump();
     await save(tester);
 

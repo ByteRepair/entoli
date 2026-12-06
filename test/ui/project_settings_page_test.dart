@@ -9,6 +9,7 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/work_folders.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/project_actions.dart";
+import "package:agent_chat/ui/widgets/prompted_row.dart";
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
 
 import "package:entoli_shell/host_project_folders.dart";
@@ -77,7 +78,7 @@ void main() {
       await create(tester, "work");
       await open(tester, "work");
       expect(find.text("Add rule"), findsOneWidget);
-      expect(find.text("Sandbox — Default (on)"), findsOneWidget);
+      expect(settingSwitch("Sandbox"), findsOneWidget);
       expect(find.text("System temp folders"), findsOneWidget);
       expect(find.text("Max steps per turn"), findsOneWidget);
 
@@ -94,7 +95,7 @@ void main() {
       // Drawn and dead while Omada is off.
       expect(roundOrderLive(tester), isFalse);
 
-      await tester.tap(find.widgetWithText(SwitchListTile, "Omada"));
+      await tester.tap(settingSwitch("Omada"));
       await settleIo(tester);
       expect(roundOrderLive(tester), isTrue);
 
@@ -123,9 +124,7 @@ void main() {
       await open(tester, "byte-repair");
       expect(find.text("Description"), findsNothing);
       expect(find.text("Delete Project"), findsNothing);
-      final omada = tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, "Omada"),
-      );
+      final omada = switchOn(tester, settingSwitch("Omada"));
       expect(omada.onChanged, isNull);
       expect(roundOrderLive(tester), isFalse);
       // Its permissions are still its own.
@@ -134,9 +133,7 @@ void main() {
 
     testWidgets("My Team's Omada is on, shown and not offered", (tester) async {
       await open(tester, "my-team");
-      final omada = tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, "Omada"),
-      );
+      final omada = switchOn(tester, settingSwitch("Omada"));
       expect((omada.value, omada.onChanged == null), (true, true));
       expect(find.text("Default round order"), findsOneWidget);
     });
@@ -188,7 +185,12 @@ void main() {
       expect(find.byTooltip("Reset to the default question"), findsNothing);
 
       Future<void> describe(String text) async {
-        await tester.tap(find.text("Description"));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(PromptedRow),
+            matching: find.byType(ListTile),
+          ),
+        );
         await tester.pumpAndSettle();
         await tester.enterText(
           find.descendant(
@@ -225,7 +227,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.widgetWithText(ListTile, "Project name"),
-          matching: find.text("Copy"),
+          matching: find.byTooltip("Copy"),
         ),
       );
       await settleIo(tester);
@@ -243,7 +245,7 @@ void main() {
     testWidgets("the sandbox is the project's own", (tester) async {
       await create(tester, "research");
       await open(tester, "research");
-      await tester.tap(find.widgetWithText(SwitchListTile, "Sandbox"));
+      await tester.tap(settingSwitch("Sandbox"));
       await settleIo(tester);
       expect(saved("research").sandbox, isFalse);
     });
@@ -255,7 +257,7 @@ void main() {
       app = TestApp.create();
       await create(tester, "research");
       await open(tester, "research");
-      expect(find.text("Sandbox — Default (on)"), findsNothing);
+      expect(settingSwitch("Sandbox"), findsNothing);
       expect(find.text("System temp folders"), findsNothing);
       expect(find.text("Add rule"), findsOneWidget);
     });

@@ -94,7 +94,7 @@ void main() {
       await open(tester, hostname: "yiannis-laptop", deviceName: "Desk");
       expect(find.widgetWithText(TextFormField, "Desk"), findsOneWidget);
 
-      await tester.tap(find.byTooltip("Reset to Default"));
+      await tester.tap(find.byTooltip("Reset to the default"));
       await settleIo(tester);
 
       expect(app.container.read(appSettingsProvider).deviceName, isNull);

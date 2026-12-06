@@ -26,7 +26,7 @@ AdvancedSight _sightOf(
 
 /// A row of advanced settings: drawn while Advanced Settings is shown, or
 /// while its level holds something other than the default, with a reset
-/// then. Put back to its default with Advanced Settings hidden, it goes,
+/// while it holds anything. Put back to its default with Advanced Settings hidden, it goes,
 /// and a notice says where it went.
 ///
 /// Inside another, it draws [child] as it is: the outer row, which holds
@@ -66,6 +66,10 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   /// passing its default must not take the row out from under the finger.
   int _pointers = 0;
 
+  /// The Undo of the last reset run in the row, for the notice that says
+  /// it hid.
+  VoidCallback? _undo;
+
   @override
   Widget build(BuildContext context) {
     if (_Inside.isAbove(context)) return widget.child;
@@ -78,15 +82,40 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
       if (!sight.drawn) return const SizedBox.shrink();
     }
     final child = Listener(
-      onPointerDown: (_) => _pointers++,
+      onPointerDown: (_) {
+        _pointers++;
+        // A new touch is a new change: an earlier reset's Undo is not its.
+        _undo = null;
+      },
       onPointerUp: (_) => _released(),
       onPointerCancel: (_) => _released(),
       child: _Inside(child: widget.child),
     );
-    if (!sight.offersReset || widget.ownReset) return child;
-    return ResettableField(
-      onReset: () => guarded(context, () => _reset(scope)),
-      child: child,
+    return ResetListener(
+      onReset: (reset) => _undo = reset.undo,
+      child: !sight.hasReset || widget.ownReset
+          ? child
+          : ResettableField(
+              reset: sight.offersReset ? _resetOf(scope) : null,
+              child: child,
+            ),
+    );
+  }
+
+  /// The row's own reset: every value back to its default, and an Undo
+  /// where that is all it does.
+  Reset _resetOf(SettingsScope scope) {
+    final held = {
+      for (final value in widget.values)
+        for (final key in value.defaultAt(scope).keys) key: scope.own(key),
+    };
+    return Reset(
+      title: widget.title,
+      to: const TheDefault(),
+      restore: () => guarded(context, () => _reset(scope)),
+      undo: widget.reset == null
+          ? () => guarded(context, () => scope.writeAll(held))
+          : null,
     );
   }
 
@@ -103,10 +132,13 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
 
   void _sayHidden() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
+    final undo = _undo;
+    _undo = null;
     notify(
       context,
       "${widget.title} is an advanced setting. It is back to its default "
       "and hidden; Settings > General > Advanced Settings shows it.",
+      action: undo == null ? null : (label: "Undo", onPressed: undo),
     );
   });
 }

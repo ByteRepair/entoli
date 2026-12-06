@@ -55,7 +55,7 @@ void main() {
   testWidgets("picking the voice view is written down", (tester) async {
     await pumpAssistant(tester);
 
-    await tester.tap(find.byType(DropdownButtonFormField<AssistantView>));
+    await tester.tap(find.byType(DropdownButtonFormField<AssistantView?>));
     await tester.pumpAndSettle();
     await tester.tap(find.text("Voice view").last);
     await settleIo(tester);

@@ -112,7 +112,7 @@ void main() {
   });
 
   group("its sandbox is the device's to enforce", () {
-    final sandbox = find.widgetWithText(SwitchListTile, "Sandbox");
+    final sandbox = settingSwitch("Sandbox");
 
     testWidgets("one that enforces it offers it here, where nothing does", (
       tester,

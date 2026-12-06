@@ -84,7 +84,7 @@ enum SettingsCategory {
     final setUp = linux.runsLinux ? linux.catalog.first.id : null;
     if (rootfs != setUp) return true;
     final defaultProject = scopeOf(ref, const ProjectAddress(null));
-    return _terminalSettings.any((s) => defaultProject.own(s) != null);
+    return _terminalSettings.any(defaultProject.offersReset);
   }
 
   /// Whether the category may not be left now: Byte Repair while its setup

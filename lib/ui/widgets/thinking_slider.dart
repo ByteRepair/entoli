@@ -9,6 +9,7 @@ import "package:entoli_core/view/widgets/decorative_motion.dart";
 
 import "enabled_rows.dart";
 import "noise.dart";
+import "section_header.dart" show mutedParagraph;
 
 /// A choice of how hard something thinks, as a bar of points: the left is the
 /// least thought and the right the most. The bar is a field of dots drawn from
@@ -170,7 +171,7 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
                     ),
                     if (widget.help case final help?) ...[
                       const SizedBox(height: 8),
-                      Text(help, style: theme.textTheme.bodySmall),
+                      mutedParagraph(context, help),
                     ],
                   ],
                 ),

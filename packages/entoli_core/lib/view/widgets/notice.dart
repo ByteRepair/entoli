@@ -7,8 +7,13 @@ import "../rich_clipboard.dart";
 // Why a notice rather than a snack bar, and how it behaves, is "Notices" in
 // this directory's AGENTS.md.
 
-/// Says [message] in passing, in a notice.
-void notify(BuildContext context, String message) => _show(context, message);
+/// A button on a notice, such as Undo: pressing it runs [onPressed] and
+/// closes the notice.
+typedef NoticeAction = ({String label, VoidCallback onPressed});
+
+/// Says [message] in passing, in a notice, with [action] beside it.
+void notify(BuildContext context, String message, {NoticeAction? action}) =>
+    _show(context, message, action: action);
 
 /// Report [error] in a notice. The one-line form several pages spell out
 /// for a caught failure, hoisted so they stop duplicating it. The notice
@@ -28,18 +33,31 @@ void Function(Object error) sayLater(BuildContext context) {
   };
 }
 
-void _show(BuildContext context, String message, {bool error = false}) {
+void _show(
+  BuildContext context,
+  String message, {
+  bool error = false,
+  NoticeAction? action,
+}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  if (overlay != null) _showIn(overlay, message, error: error);
+  if (overlay != null) {
+    _showIn(overlay, message, error: error, action: action);
+  }
 }
 
-void _showIn(OverlayState overlay, String message, {required bool error}) {
+void _showIn(
+  OverlayState overlay,
+  String message, {
+  required bool error,
+  NoticeAction? action,
+}) {
   _shown[overlay]?.remove();
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (_) => _Notice(
       message: message,
       error: error,
+      action: action,
       onGone: () {
         _shown[overlay] = null;
         entry.remove();
@@ -59,11 +77,13 @@ class _Notice extends StatefulWidget {
     required this.message,
     required this.error,
     required this.onGone,
+    this.action,
   });
 
   final String message;
   final bool error;
   final VoidCallback onGone;
+  final NoticeAction? action;
 
   @override
   State<_Notice> createState() => _NoticeState();
@@ -88,7 +108,8 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
 
   bool get _leaving => !_motion.isForwardOrCompleted;
 
-  Duration get _stay => widget.error
+  // An error, or a notice with a button, waits long enough to be acted on.
+  Duration get _stay => widget.error || widget.action != null
       ? const Duration(seconds: 8)
       : const Duration(milliseconds: 3500);
 
@@ -155,7 +176,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
                         child: InkWell(
                           onTap: _leave,
                           child: Padding(
-                            padding: widget.error
+                            padding: widget.error || widget.action != null
                                 ? const EdgeInsets.fromLTRB(16, 10, 4, 10)
                                 : const EdgeInsets.symmetric(
                                     horizontal: 16,
@@ -187,6 +208,15 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
           style: TextStyle(color: ink),
         ),
       ),
+      if (widget.action case final action?)
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: ink),
+          onPressed: () {
+            action.onPressed();
+            _leave();
+          },
+          child: Text(action.label),
+        ),
       if (widget.error)
         IconButton(
           tooltip: "Copy",

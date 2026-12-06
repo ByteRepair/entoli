@@ -13,7 +13,9 @@ import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
+import "../widgets/opener_row.dart";
 import "advanced_row.dart";
+import "scoped.dart";
 import "paired_device_page.dart";
 import "sync_pairing.dart";
 
@@ -38,13 +40,10 @@ class SyncSettings extends ConsumerWidget {
         ),
         // The name the other device would file this one under with nothing
         // typed here, rather than a stand-in for it.
-        LabelledField(
-          label: "Device name",
-          child: _SettingText(
-            SettingKeys.deviceName,
-            hint: hub.defaultDeviceName,
-            resettable: true,
-          ),
+        _SettingText(
+          "Device name",
+          SettingKeys.deviceName,
+          hint: hub.defaultDeviceName,
         ),
         const Divider(),
         // Always here: a pairing in flight is its own screen, so pairing
@@ -62,17 +61,14 @@ class SyncSettings extends ConsumerWidget {
         // keep-alive to switch.
         if (isPhone) ...[
           const Divider(),
-          SwitchListTile(
-            title: const Text("Keep connected off screen"),
-            subtitle: Text(
-              "While a device is connected, hold the app open off screen "
-              "${isAndroid ? "with a notification naming it and a Disconnect action" : "with a Live Activity naming it, whose stop disconnects off screen"}. "
-              "Costs battery for as long as the connection lasts.",
-            ),
-            value: settings.syncKeepAlive,
-            onChanged: (value) => ref
-                .read(appSettingsProvider.notifier)
-                .put(SettingKeys.syncKeepAlive, value),
+          ScopedSwitch(
+            setting: SettingKeys.syncKeepAlive,
+            at: const AppAddress(),
+            title: "Keep connected off screen",
+            subtitle:
+                "While a device is connected, hold the app open off screen "
+                "${isAndroid ? "with a notification naming it and a Disconnect action" : "with a Live Activity naming it, whose stop disconnects off screen"}. "
+                "Costs battery for as long as the connection lasts.",
           ),
         ],
         const AdvancedHeader(
@@ -84,10 +80,9 @@ class SyncSettings extends ConsumerWidget {
           title: "Internet relay",
           values: const [_relay],
           at: const AppAddress(),
-          child: ListTile(
-            title: const Text("Internet relay"),
-            subtitle: Text(settings.syncRelayUrl ?? "Not set"),
-            trailing: const Icon(Icons.chevron_right),
+          child: OpenerRow(
+            title: "Internet relay",
+            subtitle: settings.syncRelayUrl ?? "Not set",
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const RelaySettingsPage()),
             ),
@@ -105,10 +100,9 @@ class SyncSettings extends ConsumerWidget {
             });
             await ref.read(appSecretsProvider).setTurnPassword(null);
           },
-          child: ListTile(
-            title: const Text("TURN server"),
-            subtitle: Text(settings.turnUrl ?? "Not set"),
-            trailing: const Icon(Icons.chevron_right),
+          child: OpenerRow(
+            title: "TURN server",
+            subtitle: settings.turnUrl ?? "Not set",
             onTap: () => Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
@@ -125,13 +119,13 @@ const _turn = [
   AdvancedSetting(SettingKeys.turnUsername),
 ];
 
-/// An app-level text setting, unset where it is empty.
+/// An app-level text setting under its caption, unset where it is empty.
 class _SettingText extends ConsumerStatefulWidget {
-  const _SettingText(this.setting, {this.hint, this.resettable = false});
+  const _SettingText(this.title, this.setting, {this.hint});
 
+  final String title;
   final Setting<String> setting;
   final String? hint;
-  final bool resettable;
 
   @override
   ConsumerState<_SettingText> createState() => _SettingTextState();
@@ -159,14 +153,23 @@ class _SettingTextState extends ConsumerState<_SettingText> {
       decoration: InputDecoration(hintText: widget.hint, isDense: true),
       onChanged: _write,
     );
-    if (!widget.resettable) return field;
-    return ResettableField(
-      onReset: () {
-        _text.clear();
-        _write("");
-      },
-      child: field,
+    return LabelledField(
+      label: widget.title,
+      child: ResettableField(
+        reset: scopeOf(ref, const AppAddress()).resetOf(
+          widget.setting,
+          title: widget.title,
+          write: (value) => _type(value ?? ""),
+        ),
+        child: field,
+      ),
     );
+  }
+
+  /// Puts [value] in the field and writes it, as typing it would.
+  void _type(String value) {
+    _text.text = value;
+    _write(value);
   }
 }
 
@@ -190,12 +193,10 @@ class RelaySettingsPage extends StatelessWidget {
             "pairing secret, so the relay sees nothing readable.",
           ),
         ),
-        const LabelledField(
-          label: "Relay URL",
-          child: _SettingText(
-            SettingKeys.syncRelayUrl,
-            hint: "wss://relay.example.com",
-          ),
+        const _SettingText(
+          "Relay URL",
+          SettingKeys.syncRelayUrl,
+          hint: "wss://relay.example.com",
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -234,17 +235,12 @@ class TurnSettingsPage extends ConsumerWidget {
               "honestly.",
             ),
           ),
-          const LabelledField(
-            label: "TURN URL",
-            child: _SettingText(
-              SettingKeys.turnUrl,
-              hint: "turn:turn.example.com:3478",
-            ),
+          const _SettingText(
+            "TURN URL",
+            SettingKeys.turnUrl,
+            hint: "turn:turn.example.com:3478",
           ),
-          const LabelledField(
-            label: "TURN username",
-            child: _SettingText(SettingKeys.turnUsername),
-          ),
+          const _SettingText("TURN username", SettingKeys.turnUsername),
           LabelledField(
             label: "TURN password",
             // In the secret store, not settings, so it does not ride a

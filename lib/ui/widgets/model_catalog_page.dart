@@ -22,6 +22,8 @@ import "../../app/model_role.dart";
 import "../../providers.dart";
 import "catalog.dart" show InfoTag;
 import "provider_mark.dart";
+import "search_field.dart";
+import "toggle_chip.dart";
 export "../../app/model_picker.dart" show CatalogEntry, catalogEntries;
 export "../../app/model_role.dart";
 
@@ -192,20 +194,11 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                       child: Column(
                         children: [
-                          SearchBar(
+                          SearchField(
                             controller: _search,
-                            autoFocus: true,
-                            hintText: "Search ${all.length} models",
-                            leading: const Icon(Icons.search),
-                            trailing: [
-                              if (searching)
-                                IconButton(
-                                  tooltip: "Clear",
-                                  icon: const Icon(Icons.close),
-                                  onPressed: () => setState(_search.clear),
-                                ),
-                            ],
-                            elevation: const WidgetStatePropertyAll(0),
+                            autofocus: true,
+                            hint: "Search ${all.length} models",
+                            padding: EdgeInsets.zero,
                             onChanged: (_) => setState(() {}),
                           ),
                           const SizedBox(height: 8),
@@ -388,8 +381,8 @@ class _Filter extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: FilterChip(
-      avatar: selected ? null : Icon(icon, size: 18),
+    child: ToggleChip(
+      leading: Icon(icon, size: 18),
       label: Text(label),
       selected: selected,
       onSelected: onSelected,

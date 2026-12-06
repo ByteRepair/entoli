@@ -799,34 +799,39 @@ abstract final class SettingKeys {
   );
 
   /// Whether commands on the machine run under Landlock at all. Unset
-  /// inherits, and the app's default is on. A guest's rootfs is its own
+  /// inherits, and the default project's unset is on. A guest's rootfs is its own
   /// boundary and this does not reach it.
-  static const sandbox = Setting<bool>(
+  static const sandbox = DefaultedSetting<bool>(
     "sandbox",
     BoolCodec(),
+    fallback: true,
     scopes: {SettingScope.project, SettingScope.chat},
   );
 
   /// Whether each `SandboxGrant` is granted. Unset inherits, and the
   /// default project's unset is on.
-  static const sandboxTemps = Setting<bool>(
+  static const sandboxTemps = DefaultedSetting<bool>(
     "sandboxTemps",
     BoolCodec(),
+    fallback: true,
     scopes: {SettingScope.project},
   );
-  static const sandboxCaches = Setting<bool>(
+  static const sandboxCaches = DefaultedSetting<bool>(
     "sandboxCaches",
     BoolCodec(),
+    fallback: true,
     scopes: {SettingScope.project},
   );
-  static const sandboxToolchains = Setting<bool>(
+  static const sandboxToolchains = DefaultedSetting<bool>(
     "sandboxToolchains",
     BoolCodec(),
+    fallback: true,
     scopes: {SettingScope.project},
   );
-  static const sandboxGit = Setting<bool>(
+  static const sandboxGit = DefaultedSetting<bool>(
     "sandboxGit",
     BoolCodec(),
+    fallback: true,
     scopes: {SettingScope.project},
   );
 

@@ -134,7 +134,7 @@ class ByteRepairSettings extends ConsumerWidget {
           label: "Delete Byte Repair Data",
           confirmTitle: "Delete Byte Repair environment?",
           confirmMessage: store.deleteConfirmMessage,
-          onConfirmed: () => guarded(context, runner.delete),
+          onConfirmed: runner.delete,
           enabled: !run.running,
         ),
         // Setup's and the delete's alike, so it is outside the branch that

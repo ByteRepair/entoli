@@ -17,9 +17,8 @@ sealed class AdvancedValue {
   Map<Setting, Object?> defaultAt(SettingsScope scope);
 }
 
-/// One setting. Its default is the level holding nothing of its own: the
-/// app's level does not write a value equal to its fallback, and a project
-/// holding nothing inherits.
+/// One setting. It is at its default where a reset would change nothing:
+/// nothing held, or at the top level a value equal to the default.
 final class AdvancedSetting extends AdvancedValue {
   const AdvancedSetting(this.setting);
 
@@ -29,7 +28,7 @@ final class AdvancedSetting extends AdvancedValue {
   bool isAdvancedAt(SettingScope level) => setting.advancedAt.contains(level);
 
   @override
-  bool isDefaultAt(SettingsScope scope) => scope.document.read(setting) == null;
+  bool isDefaultAt(SettingsScope scope) => !scope.offersReset(setting);
 
   @override
   Map<Setting, Object?> defaultAt(SettingsScope scope) => {setting: null};
@@ -95,6 +94,8 @@ final class AdvancedSight {
     return AdvancedSight._(
       advanced: advanced.isNotEmpty,
       changed: advanced.any((v) => !v.isDefaultAt(scope)),
+      offersReset: values.any((v) => !v.isDefaultAt(scope)),
+      hasReset: values.any((v) => v is! AdvancedAction),
       showAll: showAll,
     );
   }
@@ -102,6 +103,8 @@ final class AdvancedSight {
   const AdvancedSight._({
     required this.advanced,
     required this.changed,
+    required this.offersReset,
+    required this.hasReset,
     required this.showAll,
   });
 
@@ -111,14 +114,19 @@ final class AdvancedSight {
   /// Whether the level holds something other than an advanced default.
   final bool changed;
 
+  /// Whether the reset is live: the level holds something of the row's,
+  /// advanced here or not.
+  final bool offersReset;
+
+  /// Whether the row has a reset's place: it stands for something a level
+  /// can hold, not only actions.
+  final bool hasReset;
+
   /// Whether Advanced Settings is shown.
   final bool showAll;
 
   /// A row that is not advanced, or is while it is shown or changed.
   bool get drawn => !advanced || showAll || changed;
-
-  /// A changed advanced row carries a reset to its default.
-  bool get offersReset => advanced && changed;
 
   /// Drawn only because it is changed: back at its default, it goes.
   bool get drawnOnlyForChange => advanced && !showAll && changed;

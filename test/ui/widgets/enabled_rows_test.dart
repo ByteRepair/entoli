@@ -9,12 +9,12 @@ void main() {
   Future<void> pump(WidgetTester tester, Widget rows) =>
       tester.pumpWidget(MaterialApp(home: Scaffold(body: rows)));
 
-  Widget slider() => InheritableSlider(
+  Widget slider() => ResettableSlider(
     label: "Compact at",
-    value: null,
+    value: 90,
     stops: const [50, 75, 90],
-    inherited: 75,
     onChanged: (_) {},
+    reset: Reset(to: const NamedTarget("75%"), restore: () {}),
   );
 
   bool sliderLive(WidgetTester tester) =>

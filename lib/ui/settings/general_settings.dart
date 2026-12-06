@@ -5,13 +5,12 @@ import "package:entoli_core/model/app_theme.dart";
 import "package:entoli_core/model/omada_ordering.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
-import "package:entoli_core/view/widgets/busy.dart";
-import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/selection.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
+import "../widgets/destructive_button.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
 import "scoped.dart";
@@ -98,11 +97,7 @@ class _OmadaSection extends StatelessWidget {
               "The new-project dialog starts with team chats switched on. "
               "Existing projects are untouched.",
         ),
-        OmadaRows(
-          at: _app,
-          footnotePadding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          footnoteMuted: false,
-        ),
+        OmadaRows(at: _app),
       ],
     );
   }
@@ -111,28 +106,15 @@ class _OmadaSection extends StatelessWidget {
 /// How rounds run at [at] where Omada is on: their order, and how many
 /// waves one may run.
 class OmadaRows extends ConsumerWidget {
-  const OmadaRows({
-    super.key,
-    required this.at,
-    this.footnotePadding = const EdgeInsets.fromLTRB(16, 0, 16, 8),
-    this.footnoteMuted = true,
-  });
+  const OmadaRows({super.key, required this.at});
 
   final ScopeAddress at;
-  final EdgeInsets footnotePadding;
-  final bool footnoteMuted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ordering =
         scopeOf(ref, at).resolve(SettingKeys.omadaOrdering) ??
         defaultOmadaOrdering;
-    Widget footnote(String text) => Padding(
-      padding: footnotePadding,
-      child: footnoteMuted
-          ? mutedParagraph(context, text)
-          : Text(text, style: Theme.of(context).textTheme.bodySmall),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -151,7 +133,7 @@ class OmadaRows extends ConsumerWidget {
                 options: omadaOrderingLabels,
                 unsetMeans: defaultOmadaOrdering,
               ),
-              footnote(omadaOrderingDescriptions[ordering]!),
+              Footnote(omadaOrderingDescriptions[ordering]!),
             ],
           ),
         ),
@@ -168,9 +150,8 @@ class OmadaRows extends ConsumerWidget {
                 at: at,
                 title: "Max generations per round",
                 stops: SettingKeys.omadaGenerationStops,
-                unsetMeans: SettingKeys.defaultOmadaMaxGenerations,
               ),
-              footnote(
+              Footnote(
                 "How many waves of agent-to-agent work one round may run "
                 "before it stops for you — your message starts the round, "
                 "and a member handing off to another starts the next wave. "
@@ -301,45 +282,34 @@ class _UpdatesSection extends ConsumerWidget {
 class _DeleteAllChats extends ConsumerWidget {
   const _DeleteAllChats();
 
-  Future<void> _confirmAndDelete(BuildContext context, WidgetRef ref) async {
-    final repository = ref.read(chatRepositoryProvider);
-    final count = (await ref.read(chatListProvider.future)).length;
-    if (!context.mounted) return;
-    final confirmed = await confirm(
-      context,
-      title: "Delete all chats?",
-      message: count == 0
-          ? "There are no chats to delete."
-          : "This permanently removes ${plural(count, "chat")}, "
-                "including their workspaces. It cannot be undone.",
-      confirmLabel: count == 0 ? null : "Delete all",
-      destructive: true,
-    );
-    if (!confirmed) return;
-    // The sidebar's list follows the repository's deletions.
-    ref.read(selectedChatIdProvider.notifier).select(null);
-    await repository.deleteAllChats();
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionHeader("Danger Zone"),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: colors.error,
-              foregroundColor: colors.onError,
-            ),
-            icon: const Icon(Icons.delete_forever),
-            label: const Text("Delete all chats"),
-            onPressed: () =>
-                guarded(context, () => _confirmAndDelete(context, ref)),
-          ),
+        DestructiveButton(
+          icon: Icons.delete_forever,
+          label: "Delete all chats",
+          confirmTitle: "Delete all chats?",
+          confirmMessage: "This permanently removes every chat.",
+          confirmOf: () async {
+            final count = (await ref.read(chatListProvider.future)).length;
+            return count == 0
+                ? (message: "There are no chats to delete.", confirmLabel: null)
+                : (
+                    message:
+                        "This permanently removes ${plural(count, "chat")}, "
+                        "including their workspaces. It cannot be undone.",
+                    confirmLabel: "Delete all",
+                  );
+          },
+          onConfirmed: () async {
+            final repository = ref.read(chatRepositoryProvider);
+            // The sidebar's list follows the repository's deletions.
+            ref.read(selectedChatIdProvider.notifier).select(null);
+            await repository.deleteAllChats();
+          },
         ),
       ],
     );

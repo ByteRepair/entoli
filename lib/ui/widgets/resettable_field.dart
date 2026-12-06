@@ -1,6 +1,9 @@
 import "package:flutter/material.dart";
 
 import "enabled_rows.dart";
+import "reset.dart";
+
+export "reset.dart";
 
 /// Label of the option that stores `null`, meaning "inherit whatever the next
 /// level up decides" — the app default for a chat, the backend default for the
@@ -11,47 +14,12 @@ const defaultOptionLabel = "Default";
 /// Distinct from [defaultOptionLabel], which resolves to something.
 const noneOptionLabel = "None";
 
-/// The reset affordance itself, shared by [ResettableField]'s layout and by
-/// rows that carry a reset beside what they already trail.
-class ResetButton extends StatelessWidget {
-  const ResetButton({super.key, required this.onReset, this.resetLabel});
-
-  final VoidCallback onReset;
-
-  /// What the reset puts the field back on, named in the tooltip. Null is
-  /// [defaultOptionLabel], the pairing's own name for what it restores.
-  final String? resetLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      icon: const Icon(Icons.settings_backup_restore),
-      tooltip: "Reset to ${resetLabel ?? defaultOptionLabel}",
-      onPressed: onReset,
-    );
-  }
-}
-
-/// A field paired with a button that puts it back on [resetLabel]. The button
-/// is always live: pressed where the field already sits on the reset target
-/// it rewrites the same value, which is nothing worth a disabled state — and
-/// where a stored pair reads as nothing (a provider removed under it), it is
-/// the cleanup. Live under a disabled [EnabledRows] too, being how an
-/// advanced row drawn only for its change is taken away.
+/// A field with its reset beside it, the slot kept while there is none.
 class ResettableField extends StatelessWidget {
-  const ResettableField({
-    super.key,
-    required this.child,
-    required this.onReset,
-    this.resetLabel = defaultOptionLabel,
-  });
+  const ResettableField({super.key, required this.child, required this.reset});
 
   final Widget child;
-  final VoidCallback onReset;
-
-  /// What the reset puts the field back on, named in the tooltip. The
-  /// provider-default pickers reset to that rather than to [defaultOptionLabel].
-  final String resetLabel;
+  final Reset? reset;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +30,7 @@ class ResettableField extends StatelessWidget {
         const SizedBox(width: 4),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: ResetButton(onReset: onReset, resetLabel: resetLabel),
+          child: ResetButton(reset),
         ),
       ],
     );
@@ -104,166 +72,163 @@ class LabelledField extends StatelessWidget {
   );
 }
 
-/// A settings switch under [EnabledRows]: disabled, it reads off, as what it
-/// turns on is, while the setting behind [value] is kept for when it is live.
-class RowSwitch extends StatelessWidget {
-  const RowSwitch({
+/// The one switch over a setting: [value] is what it answers, and the
+/// reset sits before the switch, apart from it, so a tap meant for one does
+/// not land on the other. A tap anywhere else on the row flips it. Under a
+/// disabled [EnabledRows] it is drawn off and unflippable whatever is held,
+/// as what it turns on is off; the reset stays live.
+class ResettableSwitch extends StatelessWidget {
+  const ResettableSwitch({
     super.key,
     required this.title,
     required this.value,
     required this.onChanged,
+    required this.reset,
     this.subtitle,
-    this.contentPadding,
+    this.enabled = true,
   });
 
   final String title;
   final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
-  final EdgeInsetsGeometry? contentPadding;
+  final Reset? reset;
+
+  /// Whether the switch can be flipped, while something runs; the reset
+  /// stays live.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = EnabledRows.of(context);
-    final subtitle = this.subtitle;
-    return SwitchListTile(
-      contentPadding: contentPadding,
+    final live = EnabledRows.of(context);
+    final on = live && value;
+    final flippable = enabled && live;
+    return ListTile(
       title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      value: value && enabled,
-      onChanged: enabled ? onChanged : null,
-    );
-  }
-}
-
-/// The switch-shaped sibling of [InheritableDropdown]: an on/off override
-/// whose null means "inherit what the next level up decides", paired with the
-/// button that puts it back there. The subtitle and the trailing button name
-/// what null resolves to, the way the dropdown's `Default` entry does.
-class InheritableSwitch extends StatelessWidget {
-  const InheritableSwitch({
-    super.key,
-    required this.title,
-    required this.value,
-    required this.inherited,
-    required this.onChanged,
-    this.subtitle,
-  });
-
-  final String title;
-  final String? subtitle;
-
-  /// The setting currently held; null names [inherited] and the reset
-  /// restores it.
-  final bool? value;
-  final bool inherited;
-  final ValueChanged<bool?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return LabelledField(
-      label:
-          "$title${value == null ? " — Default (${inherited ? "on" : "off"})" : ""}",
-      child: ResettableField(
-        onReset: () => onChanged(null),
-        child: RowSwitch(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-          title: title,
-          subtitle: subtitle,
-          value: value ?? inherited,
-          onChanged: onChanged,
-        ),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      enabled: flippable,
+      onTap: () => onChanged(!on),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ResetButton(reset),
+          const SizedBox(width: 8),
+          // ListTile does not merge the title into a trailing switch the
+          // way SwitchListTile did.
+          Semantics(
+            label: title,
+            child: Switch(value: on, onChanged: flippable ? onChanged : null),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// A labelled dropdown whose first entry stores null and means "inherit",
-/// paired with the button that puts it back there. [inherited] names what null
-/// currently resolves to, so `Default` is never a mystery.
-class InheritableDropdown<T> extends StatelessWidget {
-  const InheritableDropdown({
+/// The one dropdown over a setting. Where [offersUnset], its first entry
+/// stores null and names what null resolves to ([inherited]); where not,
+/// [standard] is the option that is the default, tagged so in the menu.
+class ResettableDropdown<T> extends StatelessWidget {
+  const ResettableDropdown({
     super.key,
     required this.label,
     required this.value,
     required this.options,
     required this.onChanged,
+    required this.reset,
     this.inherited,
+    this.offersUnset = true,
+    this.standard,
+    this.description,
     this.disabled = const {},
   });
 
   final String label;
   final T? value;
   final String? inherited;
+  final bool offersUnset;
+  final T? standard;
+  final String? description;
+  final Reset? reset;
 
   /// In the order they should be offered; the `Default` entry leads them.
   final Map<T, String> options;
+
+  /// Called with null by the `Default` entry.
   final ValueChanged<T?> onChanged;
 
   /// Options that cannot be selected. The entry is still shown, but greyed
   /// out, so the user knows it exists and what they need to enable it.
   final Set<T> disabled;
 
+  String get _unsetLabel => inherited == null
+      ? defaultOptionLabel
+      : "$defaultOptionLabel ($inherited)";
+
   @override
   Widget build(BuildContext context) {
+    // The field shows the plain label; only the open menu tags the default.
+    final shown = [if (offersUnset) _unsetLabel, ...options.values];
     return LabelledField(
       label: label,
       child: ResettableField(
-        onReset: () => onChanged(null),
+        reset: reset,
         child: DropdownButtonFormField<T?>(
+          key: ValueKey(value),
           initialValue: value,
           isExpanded: true,
+          decoration: InputDecoration(
+            helperText: description,
+            helperMaxLines: 3,
+          ),
+          selectedItemBuilder: (_) => [
+            for (final text in shown)
+              Text(text, overflow: TextOverflow.ellipsis),
+          ],
           items: [
-            DropdownMenuItem<T?>(
-              value: null,
-              child: Text(
-                inherited == null
-                    ? defaultOptionLabel
-                    : "$defaultOptionLabel ($inherited)",
-              ),
-            ),
-            for (final entry in options.entries)
+            if (offersUnset)
+              DropdownMenuItem<T?>(value: null, child: Text(_unsetLabel)),
+            for (final MapEntry(key: option, value: text) in options.entries)
               DropdownMenuItem<T?>(
-                value: entry.key,
-                enabled: !disabled.contains(entry.key),
-                child: Text(entry.value),
+                value: option,
+                enabled: !disabled.contains(option),
+                child: Text(
+                  !offersUnset && option == standard ? "$text · default" : text,
+                ),
               ),
           ],
-          onChanged: EnabledRows.of(context) ? onChanged : null,
+          onChanged: !EnabledRows.of(context)
+              ? null
+              : (picked) {
+                  if (offersUnset || picked != null) onChanged(picked);
+                },
         ),
       ),
     );
   }
 }
 
-/// A slider over sparse stops, paired with the reset button that puts it
-/// back on [inherited]. The dropdown-shaped sibling of [InheritableDropdown]:
-/// a count whose steps are not every number (five waves, ten, twenty) reads
-/// better as a slider whose snaps the value to, and null means "inherit what
-/// the next level up decides", named in the tooltip the same way.
-///
-/// The stops are the slider's own: a value no stop carries — whatever a file
-/// left there — reads as the stop nearest it, so the slider never asserts.
-class InheritableSlider extends StatelessWidget {
-  const InheritableSlider({
+/// A slider over sparse stops with its reset: a count whose steps are not
+/// every number (five waves, ten, twenty) reads better as a slider whose
+/// thumb snaps to them. A [value] no stop carries — whatever a file left
+/// there — reads as the stop nearest it, so the slider never asserts.
+class ResettableSlider extends StatelessWidget {
+  const ResettableSlider({
     super.key,
     required this.label,
     required this.value,
     required this.stops,
     required this.onChanged,
-    required this.inherited,
+    required this.reset,
   });
 
   final String label;
-
-  /// What the setting currently holds; null names [inherited], which the
-  /// slider then shows and the reset restores.
-  final int? value;
+  final int value;
 
   /// The slider's stops, in the order they sit on the track.
   final List<int> stops;
-  final int inherited;
-  final ValueChanged<int?> onChanged;
+  final ValueChanged<int> onChanged;
+  final Reset? reset;
 
   /// The stop nearest [value], where a stored value reads as.
   static int _index(List<int> stops, int value) {
@@ -276,22 +241,21 @@ class InheritableSlider extends StatelessWidget {
     return best;
   }
 
-  static int _snap(List<int> stops, int value) => stops[_index(stops, value)];
+  /// The stop [value] reads as.
+  static int snap(List<int> stops, int value) => stops[_index(stops, value)];
 
   @override
   Widget build(BuildContext context) {
-    final shown = value ?? inherited;
     return LabelledField(
       label: label,
       child: ResettableField(
-        onReset: () => onChanged(null),
-        resetLabel: "the default (${_snap(stops, inherited)})",
+        reset: reset,
         child: Slider(
-          value: _index(stops, shown).toDouble(),
+          value: _index(stops, value).toDouble(),
           min: 0,
           max: (stops.length - 1).toDouble(),
           divisions: stops.length - 1,
-          label: "${_snap(stops, shown)}",
+          label: "${snap(stops, value)}",
           onChanged: EnabledRows.of(context)
               ? (position) => onChanged(stops[position.round()])
               : null,

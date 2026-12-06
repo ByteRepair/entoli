@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:collection/collection.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -28,7 +26,9 @@ import "../widgets/catalog.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/segmented_meter.dart";
+import "../widgets/opener_row.dart";
 import "advanced_row.dart";
+import "scoped.dart";
 
 /// The On-device category: what is loaded first, since it is what is most
 /// often come here for, then the row to how text models run, then every
@@ -60,10 +60,9 @@ class OnDeviceSection extends ConsumerWidget {
             at: const AppAddress(),
             child: Column(
               children: [
-                ListTile(
-                  title: const Text("LLM settings"),
-                  subtitle: const Text("Hardware, context and caching"),
-                  trailing: const Icon(Icons.chevron_right),
+                OpenerRow(
+                  title: "LLM settings",
+                  subtitle: "Hardware, context and caching",
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const LocalLlmSettingsPage(),
@@ -513,9 +512,7 @@ class LocalLlmSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controls = ref.watch(localEngineProvider).controls;
     final prefill = ref.watch(localPrefillProvider) != null;
-    final settings = ref.watch(appSettingsProvider);
     final notifier = ref.read(appSettingsProvider.notifier);
-    void write(Future<void> Function() change) => guarded(context, change);
     return Scaffold(
       appBar: PageBar(title: "LLM settings"),
       body: ListView(
@@ -524,73 +521,69 @@ class LocalLlmSettingsPage extends ConsumerWidget {
           // About the device rather than the model: each is its own process
           // holding its own weights and KV cache.
           if (controls.contains(LocalControl.maxRunning))
-            InstalledPicker(
-              label: "Max LLMs running",
+            ScopedChoice(
+              setting: SettingKeys.maxLocalModels,
+              at: const AppAddress(),
+              title: "Max LLMs running",
               options: const {
-                "1": "One at a time",
-                "2":
+                1: "One at a time",
+                2:
                     "Two — a small model naming chats beside a large one "
                     "answering them",
               },
-              value: "${settings.maxLocalModels}",
-              onPick: (count) => write(
-                () =>
-                    notifier.setMaxLocalModels(int.tryParse(count ?? "") ?? 1),
+              write: (count) => notifier.setMaxLocalModels(
+                count ?? SettingKeys.maxLocalModels.fallback,
               ),
             ),
           const _DevicePicker(),
           // The setting here that is really about memory. Unset is per
           // model: what a token of its KV cache costs divided into the budget.
           if (controls.contains(LocalControl.context))
-            InstalledPicker(
-              label: "Context",
-              none: "Per model",
+            ScopedChoice(
+              setting: SettingKeys.localModelContext,
+              at: const AppAddress(),
+              title: "Context",
+              unsetLabel: "Per model",
               options: {
                 for (final size in const [2048, 4096, 8192, 16384, 32768])
-                  "$size": "$size tokens",
+                  size: "$size tokens",
               },
-              value: settings.localModelContext?.toString(),
-              onPick: (size) => write(
-                () => notifier.setLocalContext(
-                  size == null ? null : int.parse(size),
-                ),
-              ),
+              write: notifier.setLocalContext,
             ),
           const _ThreadsSlider(),
           if (prefill)
-            SwitchListTile(
-              title: const Text("Prefill the prompt"),
-              subtitle: const Text(
-                "Warm the default model's system prompt in the background so "
-                "the first chat starts sooner. Costs a few minutes of the "
-                "processor when the model is set, and shows a notification "
-                "while it runs.",
+            ScopedSwitch(
+              setting: SettingKeys.localModelPrefill,
+              at: const AppAddress(),
+              title: "Prefill the prompt",
+              subtitle:
+                  "Warm the default model's system prompt in the background "
+                  "so the first chat starts sooner. Costs a few minutes of "
+                  "the processor when the model is set, and shows a "
+                  "notification while it runs.",
+              write: (on) => notifier.setLocalPrefill(
+                on ?? SettingKeys.localModelPrefill.fallback,
               ),
-              value: settings.localModelPrefill,
-              onChanged: (on) => write(() => notifier.setLocalPrefill(on)),
             ),
           // One dump is one request to the model, so a turn that runs five
           // commands writes five.
           if (controls.contains(LocalControl.kvCache))
-            InstalledPicker(
-              label: "Cached prompts",
+            ScopedChoice(
+              setting: SettingKeys.localModelKvCachePrompts,
+              at: const AppAddress(),
+              title: "Cached prompts",
               description:
                   "Kept across every chat, and a turn writes one for each step "
                   "it takes. The disk budget behind this may allow fewer.",
-              none: "Default (${AppSettings.defaultKvCachePrompts})",
+              unsetMeans: AppSettings.defaultKvCachePrompts,
               options: const {
-                "0": "Off",
-                "5": "5 prompts",
-                "20": "20 prompts",
-                "30": "30 prompts",
-                "50": "50 prompts",
+                0: "Off",
+                5: "5 prompts",
+                20: "20 prompts",
+                30: "30 prompts",
+                50: "50 prompts",
               },
-              value: settings.localModelKvCachePrompts?.toString(),
-              onPick: (prompts) => write(
-                () => notifier.setLocalKvCachePrompts(
-                  prompts == null ? null : int.parse(prompts),
-                ),
-              ),
+              write: notifier.setLocalKvCachePrompts,
             ),
         ],
       ),
@@ -681,7 +674,14 @@ class _ThreadsSliderState extends ConsumerState<_ThreadsSlider> {
     return LabelledField(
       label: "CPU cores",
       child: ResettableField(
-        onReset: () => _set(null, max),
+        reset: chosen == null
+            ? null
+            : Reset(
+                title: "CPU cores",
+                to: TheDefault("all $max"),
+                restore: () => _set(null, max),
+                undo: () => _set(chosen, max),
+              ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -697,11 +697,11 @@ class _ThreadsSliderState extends ConsumerState<_ThreadsSlider> {
                 _set(v.round(), max);
               },
             ),
-            Text(
+            mutedParagraph(
+              context,
               chosen == null
                   ? "All $max cores. Fewer is slower but easier on the battery."
                   : "$chosen of $max cores.",
-              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),

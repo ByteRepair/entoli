@@ -7,7 +7,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/shell.dart" show isTildePath;
-import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/work_folders.dart" show FolderRefusal;
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -31,8 +30,12 @@ import "../widgets/add_button_row.dart";
 import "../widgets/destructive_button.dart";
 import "../widgets/editable_row.dart";
 import "../widgets/enabled_rows.dart";
+import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
+import "../widgets/temp_chat_ttl_field.dart";
+import "../widgets/copyable_row.dart";
+import "../widgets/opener_row.dart";
 
 /// A project's settings: what it is, what its turns are told and may do,
 /// its memory, its rounds and how long its chats live, and deleting it. A
@@ -73,37 +76,29 @@ class ProjectSettingsPage extends ConsumerWidget {
     final config = ref.watch(appConfigProvider);
     final settings = ref.watch(projectSettingsOf(at));
     final omada = builtIn?.omada ?? settings.omada;
+    void setOmada(bool on) => guarded(
+      context,
+      () => ref.read(projectSettingsOf(at).notifier).setOmada(on),
+    );
     final count = ref.watch(projectChatCountProvider(at));
     final rows = <Widget>[
-      ListTile(
-        title: const Text("Project name"),
-        subtitle: Text(project),
-        trailing: OutlinedButton(
-          onPressed: () =>
-              copyToClipboard(context, project, said: "Copied project name"),
-          child: const Text("Copy"),
-        ),
+      CopyableRow(
+        title: "Project name",
+        value: project,
+        said: "Copied project name",
       ),
       if (!_remote)
-        ListTile(
-          title: const Text("Path"),
-          subtitle: Text(config.projectDir(project: project)),
-          trailing: OutlinedButton(
-            onPressed: () => copyToClipboard(
-              context,
-              config.projectDir(project: project),
-              said: "Copied project path",
-            ),
-            child: const Text("Copy"),
-          ),
+        CopyableRow(
+          title: "Path",
+          value: config.projectDir(project: project),
+          said: "Copied project path",
         ),
       if (builtIn == null) _DescriptionRow(at: at),
       if (!_remote)
-        ListTile(
-          leading: const Icon(Icons.folder_outlined),
-          title: const Text("Workspace"),
-          subtitle: const Text("Browse files"),
-          trailing: const Icon(Icons.chevron_right),
+        OpenerRow(
+          icon: Icons.folder_outlined,
+          title: "Workspace",
+          subtitle: "Browse files",
           onTap: () => openWorkspace(
             context,
             root: config.projectWorkspaceDir(project: project),
@@ -122,7 +117,7 @@ class ProjectSettingsPage extends ConsumerWidget {
               builtIn?.includesUserInstructions == true))
         _InstructionsRow(project: project),
       for (final kind in CompletionKind.values)
-        _Opener(
+        OpenerRow(
           icon: kind == CompletionKind.skill
               ? Icons.extension_outlined
               : Icons.smart_toy_outlined,
@@ -165,7 +160,7 @@ class ProjectSettingsPage extends ConsumerWidget {
               ref.watch(appSettingsProvider.select((s) => s.autoMemory)),
           child: _MemoryChoice(at: at),
         ),
-        _Opener(
+        OpenerRow(
           icon: Icons.psychology_outlined,
           title: "Memories",
           subtitle: "Browse, add, pin, delete",
@@ -175,20 +170,24 @@ class ProjectSettingsPage extends ConsumerWidget {
       ],
       const Divider(),
       const SectionHeader("Rounds"),
-      // A built-in's answer is its spec: the state shown, not offered.
-      SwitchListTile(
-        title: const Text("Omada"),
-        subtitle: const Text(
-          "Several named agents take part in a chat's replies, alongside "
-          "the main one.",
-        ),
+      // A built-in's answer is its spec: the state shown, not offered. Off
+      // stores nothing.
+      ResettableSwitch(
+        title: "Omada",
+        subtitle:
+            "Several named agents take part in a chat's replies, alongside "
+            "the main one.",
         value: omada,
-        onChanged: builtIn != null
-            ? null
-            : (on) => guarded(
-                context,
-                () => ref.read(projectSettingsOf(at).notifier).setOmada(on),
-              ),
+        enabled: builtIn == null,
+        onChanged: setOmada,
+        reset: builtIn == null && omada
+            ? Reset(
+                title: "Omada",
+                to: const TheDefault("off"),
+                restore: () => setOmada(false),
+                undo: () => setOmada(true),
+              )
+            : null,
       ),
       EnabledRows(
         enabled: omada,
@@ -204,15 +203,11 @@ class ProjectSettingsPage extends ConsumerWidget {
       ),
       const Divider(),
       const SectionHeader("Temporary chats"),
-      InheritableDropdown<TempChatTtl>(
+      TempChatTtlField(
         label: "Delete chats after",
         value: settings.tempChatTtl,
-        // What `ChatRepository._resolveTempTtl` falls to below this level.
-        inherited: inheritedTempTtl(
-          project,
-          app: scopeOf(ref, address).inherited(SettingKeys.tempChatTtl)!,
-        ).label,
-        options: tempChatTtlLabels,
+        project: project,
+        projectAt: address,
         // The notifier's, which a remote project's sends to its device.
         onChanged: (ttl) => guarded(
           context,
@@ -226,9 +221,12 @@ class ProjectSettingsPage extends ConsumerWidget {
           label: "Delete Project",
           confirmTitle: "Delete project?",
           confirmMessage: deleteProjectMessage(project, count),
-          confirmMessageOf: () async => deleteProjectMessage(
-            project,
-            await ref.read(projectEditsProvider).chatCount(at),
+          confirmOf: () async => (
+            message: deleteProjectMessage(
+              project,
+              await ref.read(projectEditsProvider).chatCount(at),
+            ),
+            confirmLabel: "Delete",
           ),
           onConfirmed: () => _delete(context, ref),
         ),
@@ -274,42 +272,6 @@ class ProjectSettingsPage extends ConsumerWidget {
   }
 }
 
-/// A row that opens a page over this one, saying what it holds.
-class _Opener extends StatelessWidget {
-  const _Opener({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-    this.subtitle,
-    this.label,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final String? label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = this.subtitle;
-    final label = this.label;
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (label != null) Text(label),
-          const Icon(Icons.chevron_right),
-        ],
-      ),
-      onTap: onTap,
-    );
-  }
-}
-
 /// What the new-chat screen asks over the project's badge. Blank is an
 /// answer of its own, the screen asking nothing; the reset is the way back
 /// to the app's question.
@@ -324,33 +286,27 @@ class _DescriptionRow extends ConsumerWidget {
       projectSettingsOf(at).select((s) => s.description),
     );
     final notifier = ref.read(projectSettingsOf(at).notifier);
-    return ListTile(
-      title: const Text("Description"),
-      subtitle: Text(
-        emptyChatQuestionFor(at.project, description: description) ?? "Empty",
-      ),
-      trailing: description == null
+    return PromptedRow(
+      label: "Description",
+      shown:
+          emptyChatQuestionFor(at.project, description: description) ?? "Empty",
+      initial: description ?? "",
+      hint: defaultEmptyChatQuestion,
+      helper: projectDescriptionHelp,
+      minLines: 2,
+      maxLines: 5,
+      allowBlank: true,
+      reset: description == null
           ? null
-          : ResetButton(
-              resetLabel: "the default question",
-              onReset: () =>
+          : Reset(
+              title: "Description",
+              to: const NamedTarget("the default question"),
+              restore: () =>
                   guarded(context, () => notifier.setDescription(null)),
+              undo: () =>
+                  guarded(context, () => notifier.setDescription(description)),
             ),
-      onTap: () async {
-        final text = await promptForText(
-          context,
-          title: "Description",
-          initial: description ?? "",
-          hint: defaultEmptyChatQuestion,
-          helper: projectDescriptionHelp,
-          minLines: 2,
-          maxLines: 5,
-          confirmLabel: "Save",
-          allowBlank: true,
-        );
-        if (text == null || !context.mounted) return;
-        await guarded(context, () => notifier.setDescription(text));
-      },
+      onSaved: notifier.setDescription,
     );
   }
 }
@@ -383,7 +339,7 @@ class _InstructionsRowState extends ConsumerState<_InstructionsRow> {
 
   @override
   Widget build(BuildContext context) {
-    return _Opener(
+    return OpenerRow(
       icon: Icons.edit_outlined,
       title: "Instructions",
       label: _set ? "Set" : "Not set",
@@ -406,40 +362,48 @@ class _MemoryChoice extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(projectSettingsOf(at).select((s) => s.memory));
     final enabled = EnabledRows.of(context);
+    // Shared stores nothing.
+    void set(Tristate memory) => guarded(
+      context,
+      () => ref.read(projectSettingsOf(at).notifier).setMemory(memory),
+    );
     return LabelledField(
       label: "Project memory",
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SegmentedButton<Tristate>(
-            segments: const [
-              ButtonSegment(value: Tristate.off, label: Text("Off")),
-              ButtonSegment(value: Tristate.inherit, label: Text("Shared")),
-              ButtonSegment(value: Tristate.on, label: Text("Own")),
-            ],
-            selected: {value},
-            onSelectionChanged: !enabled
+          ResettableField(
+            reset: value == Tristate.inherit
                 ? null
-                : (picked) => guarded(
-                    context,
-                    () => ref
-                        .read(projectSettingsOf(at).notifier)
-                        .setMemory(picked.first),
+                : Reset(
+                    title: "Project memory",
+                    to: const NamedTarget("Shared"),
+                    restore: () => set(Tristate.inherit),
+                    undo: () => set(value),
                   ),
+            child: SegmentedButton<Tristate>(
+              segments: const [
+                ButtonSegment(value: Tristate.off, label: Text("Off")),
+                ButtonSegment(
+                  value: Tristate.inherit,
+                  label: Text("Shared"),
+                  tooltip: "Default",
+                ),
+                ButtonSegment(value: Tristate.on, label: Text("Own")),
+              ],
+              selected: {value},
+              onSelectionChanged: enabled
+                  ? (picked) => set(picked.first)
+                  : null,
+            ),
           ),
-          const SizedBox(height: 8),
-          mutedParagraph(
-            context,
-            !enabled
-                ? "Keep memories is off in Settings > Memory."
-                : switch (value) {
-                    Tristate.off => "This project's chats have no memory.",
-                    Tristate.inherit =>
-                      "This project's chats share the default project's "
-                          "memories.",
-                    Tristate.on => "This project keeps memories of its own.",
-                  },
-          ),
+          Footnote(padding: const EdgeInsets.only(top: 8), switch (value) {
+            _ when !enabled => "Keep memories is off in Settings > Memory.",
+            Tristate.off => "This project's chats have no memory.",
+            Tristate.inherit =>
+              "This project's chats share the default project's memories.",
+            Tristate.on => "This project keeps memories of its own.",
+          }),
         ],
       ),
     );
