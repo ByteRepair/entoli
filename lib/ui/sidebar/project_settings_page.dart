@@ -29,6 +29,7 @@ import "../settings/terminal_settings.dart" show SandboxSettings;
 import "../widgets/add_button_row.dart";
 import "../widgets/destructive_button.dart";
 import "../widgets/editable_row.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
@@ -151,7 +152,14 @@ class ProjectSettingsPage extends ConsumerWidget {
       if (builtIn == null) ...[
         const Divider(),
         const SectionHeader("Memory"),
-        _MemoryChoice(at: at),
+        // A paired device's project answers to that device's switch, which
+        // this one cannot read.
+        EnabledRows(
+          enabled:
+              _remote ||
+              ref.watch(appSettingsProvider.select((s) => s.autoMemory)),
+          child: _MemoryChoice(at: at),
+        ),
         OpenerRow(
           icon: Icons.psychology_outlined,
           title: "Memories",
@@ -181,7 +189,10 @@ class ProjectSettingsPage extends ConsumerWidget {
               )
             : null,
       ),
-      if (omada) OmadaRows(at: address),
+      EnabledRows(
+        enabled: omada,
+        child: OmadaRows(at: address),
+      ),
       // A turn is a turn in every project, built-ins included.
       ScopedCount(
         setting: SettingKeys.turnMaxSteps,
@@ -350,6 +361,7 @@ class _MemoryChoice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(projectSettingsOf(at).select((s) => s.memory));
+    final enabled = EnabledRows.of(context);
     // Shared stores nothing.
     void set(Tristate memory) => guarded(
       context,
@@ -380,10 +392,13 @@ class _MemoryChoice extends ConsumerWidget {
                 ButtonSegment(value: Tristate.on, label: Text("Own")),
               ],
               selected: {value},
-              onSelectionChanged: (picked) => set(picked.first),
+              onSelectionChanged: enabled
+                  ? (picked) => set(picked.first)
+                  : null,
             ),
           ),
           Footnote(padding: const EdgeInsets.only(top: 8), switch (value) {
+            _ when !enabled => "Keep memories is off in Settings > Memory.",
             Tristate.off => "This project's chats have no memory.",
             Tristate.inherit =>
               "This project's chats share the default project's memories.",

@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart";
 
 import "../../providers.dart";
+import "enabled_rows.dart";
 import "resettable_field.dart";
 
 /// A field picking one of every project, the default first, under its
@@ -43,7 +44,7 @@ class ProjectDropdown extends ConsumerWidget {
                 child: Text(projectLabel(project)),
               ),
           ],
-          onChanged: onChanged,
+          onChanged: EnabledRows.of(context) ? onChanged : null,
         ),
       ),
     );

@@ -7,6 +7,7 @@ import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 
 import "../../providers.dart";
 import "../../app/model_picker.dart" show ModelField;
+import "enabled_rows.dart";
 import "model_catalog_page.dart";
 import "resettable_field.dart";
 export "model_catalog_page.dart" show ModelRole;
@@ -91,6 +92,7 @@ class ModelPicker extends ConsumerWidget {
       inherited: inherited,
     );
     final none = choice.providerId == null && choice.modelId == null;
+    final enabled = EnabledRows.of(context);
     // Back to the level above where there is one, else the first provider's
     // Default, else nothing.
     final ({String label, ModelChoice Function() target}) reset =
@@ -117,21 +119,24 @@ class ModelPicker extends ConsumerWidget {
             ),
       child: InkWell(
         borderRadius: BorderRadius.circular(4),
-        onTap: () async {
-          final picked = await Navigator.of(context).push<ModelChoice>(
-            MaterialPageRoute(
-              builder: (_) => ModelCatalogPage(
-                choice: choice,
-                nullEntry: field.nullEntry,
-                defaultOf: defaultOf,
-                role: role,
-              ),
-            ),
-          );
-          if (picked != null) onChanged(picked);
-        },
+        onTap: !enabled
+            ? null
+            : () async {
+                final picked = await Navigator.of(context).push<ModelChoice>(
+                  MaterialPageRoute(
+                    builder: (_) => ModelCatalogPage(
+                      choice: choice,
+                      nullEntry: field.nullEntry,
+                      defaultOf: defaultOf,
+                      role: role,
+                    ),
+                  ),
+                );
+                if (picked != null) onChanged(picked);
+              },
         child: InputDecorator(
           decoration: InputDecoration(
+            enabled: enabled,
             helperText: none ? helperOffText ?? field.using : null,
             helperMaxLines: 3,
             errorText: field.error,

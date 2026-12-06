@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "enabled_rows.dart";
 import "reset.dart";
 
 export "reset.dart";
@@ -58,7 +59,12 @@ class LabelledField extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12)),
+        Text(
+          label,
+          style: EnabledRows.of(context)
+              ? const TextStyle(fontSize: 12)
+              : TextStyle(fontSize: 12, color: Theme.of(context).disabledColor),
+        ),
         const SizedBox(height: 4),
         child,
       ],
@@ -68,7 +74,9 @@ class LabelledField extends StatelessWidget {
 
 /// The one switch over a setting: [value] is what it answers, and the
 /// reset sits before the switch, apart from it, so a tap meant for one does
-/// not land on the other. A tap anywhere else on the row flips it.
+/// not land on the other. A tap anywhere else on the row flips it. Under a
+/// disabled [EnabledRows] it is drawn off and unflippable whatever is held,
+/// as what it turns on is off; the reset stays live.
 class ResettableSwitch extends StatelessWidget {
   const ResettableSwitch({
     super.key,
@@ -78,7 +86,6 @@ class ResettableSwitch extends StatelessWidget {
     required this.reset,
     this.subtitle,
     this.enabled = true,
-    this.shownOff = false,
   });
 
   final String title;
@@ -87,17 +94,15 @@ class ResettableSwitch extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final Reset? reset;
 
-  /// Whether the switch can be flipped; the reset stays live.
+  /// Whether the switch can be flipped, while something runs; the reset
+  /// stays live.
   final bool enabled;
-
-  /// Drawn off and unflippable whatever is held: a switch under a master
-  /// switch that is off. The reset stays live.
-  final bool shownOff;
 
   @override
   Widget build(BuildContext context) {
-    final on = !shownOff && value;
-    final flippable = enabled && !shownOff;
+    final live = EnabledRows.of(context);
+    final on = live && value;
+    final flippable = enabled && live;
     return ListTile(
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle!),
@@ -192,9 +197,11 @@ class ResettableDropdown<T> extends StatelessWidget {
                 ),
               ),
           ],
-          onChanged: (picked) {
-            if (offersUnset || picked != null) onChanged(picked);
-          },
+          onChanged: !EnabledRows.of(context)
+              ? null
+              : (picked) {
+                  if (offersUnset || picked != null) onChanged(picked);
+                },
         ),
       ),
     );
@@ -249,7 +256,9 @@ class ResettableSlider extends StatelessWidget {
           max: (stops.length - 1).toDouble(),
           divisions: stops.length - 1,
           label: "${snap(stops, value)}",
-          onChanged: (position) => onChanged(stops[position.round()]),
+          onChanged: EnabledRows.of(context)
+              ? (position) => onChanged(stops[position.round()])
+              : null,
         ),
       ),
     );

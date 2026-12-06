@@ -20,6 +20,7 @@ import "../widgets/section_header.dart";
 import "../widgets/temp_chat_ttl_field.dart";
 import "../widgets/opener_row.dart";
 import "../widgets/editable_row.dart";
+import "../widgets/enabled_rows.dart";
 
 /// The Triggers category: a prompt that a schedule, a countdown or a file
 /// change sends to a chat. Where the platform has no clock to fire one the
@@ -254,18 +255,24 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
               onChanged: (prompt) => _edit((d) => d.prompt = prompt),
             ),
             const Divider(height: 1),
-            if (editable) ...[
-              TempChatTtlField(
-                value: _draft.tempChatTtl,
-                onChanged: (ttl) => _edit((d) => d.tempChatTtl = ttl),
-                project: project,
+            EnabledRows(
+              enabled: editable,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TempChatTtlField(
+                    value: _draft.tempChatTtl,
+                    onChanged: (ttl) => _edit((d) => d.tempChatTtl = ttl),
+                    project: project,
+                  ),
+                  if (named != null)
+                    ProjectDropdown(
+                      value: project,
+                      onChanged: (project) => _edit((d) => d.project = project),
+                    ),
+                ],
               ),
-              if (named != null)
-                ProjectDropdown(
-                  value: project,
-                  onChanged: (project) => _edit((d) => d.project = project),
-                ),
-            ],
+            ),
           ],
         ),
       ),

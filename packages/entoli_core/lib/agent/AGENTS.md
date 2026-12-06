@@ -1809,7 +1809,7 @@ resolves a `MemorySettings` per turn from it: the value is always built — a
 turn with the subsystem off still carries the imports, nested and excludes
 answers, since the files it reads do not ride on the store — and it is `off`
 where a built-in project or the chat's own say so. The subsystem hangs off
-`autoMemory`, which is off by default and owns the store; the sub-gates —
+`autoMemory`, which is on by default and owns the store; the sub-gates —
 recall, extraction, the agent tools — default on and mean nothing while it is
 off, which is how the settings page draws them dead under a dead master.
 Which project's store answers is the project's own question, its `memory`
@@ -1817,7 +1817,9 @@ tristate: `off` has none, as a chat's `memoryOff` does; `on` keeps a store of
 its own; `inherit`, the default, shares the default project's, so a named
 project's chats share those memories until the user says otherwise. The Memory
 LLM — the half of extraction that writes — travels with its provider or not at
-all, and until one is picked nothing in the subsystem writes.
+all, and until one is picked nothing in the subsystem writes. It is a model
+role like the title's: a new provider fills it with its light model where it
+was unset and no other provider suggests one.
 
 A single chat can keep out of it too: its `meta.json` carries a `memoryOff`,
 and where it is set `_turnSettings` resolves `off` for that chat alone, before

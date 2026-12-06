@@ -11,6 +11,7 @@ import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart";
+import "../widgets/enabled_rows.dart";
 import "../widgets/section_header.dart";
 import "../widgets/settings_warning_banner.dart";
 import "permissions_section.dart";
@@ -189,13 +190,21 @@ class SandboxSettings extends ConsumerWidget {
               : "Off: commands write wherever you can.",
         ),
         if (!chat)
-          for (final grant in SandboxGrant.values)
-            ScopedSwitch(
-              setting: grant.setting,
-              at: at,
-              title: grant.title,
-              subtitle: grant.description,
+          EnabledRows(
+            enabled: sandboxed,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final grant in SandboxGrant.values)
+                  ScopedSwitch(
+                    setting: grant.setting,
+                    at: at,
+                    title: grant.title,
+                    subtitle: grant.description,
+                  ),
+              ],
             ),
+          ),
       ],
     );
   }

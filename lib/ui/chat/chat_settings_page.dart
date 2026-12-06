@@ -8,12 +8,14 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/model_options.dart"
     show reasoningEffortLabels;
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/tristate.dart";
 import "../../providers.dart";
 import "../settings/llm_settings.dart" show ApproveModeChoice;
 import "../settings/scoped.dart";
 import "../settings/terminal_settings.dart" show SandboxSettings;
 import "package:entoli_core/view/widgets/busy.dart";
 import "../widgets/destructive_button.dart";
+import "../widgets/enabled_rows.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
@@ -305,8 +307,23 @@ class ChatSettingsFields extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final at = draft.at;
     final scope = scopeOf(ref, at);
-    final taken = builtinProjectOf(draft.project)?.memory == MemoryPolicy.off;
     final memoryOff = scope.own(SettingKeys.memoryOff) == true;
+    final keepsNone =
+        builtinProjectOf(draft.project)?.memory == MemoryPolicy.off;
+    // Why the chat cannot keep memories whatever it says, if it cannot. A
+    // mirror's answer is its home device's, which this one cannot read.
+    final takenBy = keepsNone
+        ? "This project keeps no memories."
+        : mirrored
+        ? null
+        : !ref.watch(appSettingsProvider.select((s) => s.autoMemory))
+        ? "Keep memories is off in Settings > Memory."
+        : ref.watch(
+                projectSettingsProvider(draft.project).select((s) => s.memory),
+              ) ==
+              Tristate.off
+        ? "Project memory is off in this project's settings."
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -337,46 +354,50 @@ class ChatSettingsFields extends ConsumerWidget {
         const SectionHeader("Memory"),
         // On stores nothing, the chat following the project, and off stores
         // the off.
-        ResettableSwitch(
-          title: "Project memory",
-          subtitle: taken
-              ? "This project keeps no memories."
-              : "Off, the agent reads, recalls and keeps no memories in "
+        EnabledRows(
+          enabled: takenBy == null,
+          child: ResettableSwitch(
+            title: "Project memory",
+            subtitle:
+                takenBy ??
+                "Off, the agent reads, recalls and keeps no memories in "
                     "this chat.",
-          value: !memoryOff,
-          shownOff: taken,
-          onChanged: (on) =>
-              scope.write(SettingKeys.memoryOff, on ? null : true),
-          reset: memoryOff
-              ? Reset(
-                  title: "Project memory",
-                  // A project that keeps none has no "on" to go back to.
-                  to: TheLevelAbove(
-                    whoseSetting(scope.above(SettingKeys.memoryOff)!),
-                    taken ? null : "on",
-                  ),
-                  restore: () => scope.write(SettingKeys.memoryOff, null),
-                  undo: () => scope.write(SettingKeys.memoryOff, true),
-                )
-              : null,
+            value: !memoryOff,
+            onChanged: (on) =>
+                scope.write(SettingKeys.memoryOff, on ? null : true),
+            reset: memoryOff
+                ? Reset(
+                    title: "Project memory",
+                    // A project that keeps none has no "on" to go back to.
+                    to: TheLevelAbove(
+                      whoseSetting(scope.above(SettingKeys.memoryOff)!),
+                      keepsNone ? null : "on",
+                    ),
+                    restore: () => scope.write(SettingKeys.memoryOff, null),
+                    undo: () => scope.write(SettingKeys.memoryOff, true),
+                  )
+                : null,
+          ),
         ),
         const Divider(),
         const SectionHeader("Temporary chat"),
         if (draft.pinned)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: mutedParagraph(
               context,
               "This chat is pinned and cannot be temporary.",
             ),
-          )
-        else
-          TempChatTtlField(
+          ),
+        EnabledRows(
+          enabled: !draft.pinned,
+          child: TempChatTtlField(
             label: "Delete after",
             value: scope.own(SettingKeys.tempChatTtl),
             project: draft.project,
             onChanged: (ttl) => scope.write(SettingKeys.tempChatTtl, ttl),
           ),
+        ),
       ],
     );
   }

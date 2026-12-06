@@ -8,6 +8,7 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart" show appSettingsProvider;
+import "../widgets/enabled_rows.dart";
 import "../widgets/environment_section.dart";
 import "../widgets/model_picker.dart";
 import "../widgets/resettable_field.dart";
@@ -87,7 +88,6 @@ class ScopedSwitch extends ConsumerWidget {
     required this.title,
     this.subtitle,
     this.enabled = true,
-    this.shownOff = false,
     this.write,
   });
 
@@ -98,9 +98,6 @@ class ScopedSwitch extends ConsumerWidget {
 
   /// Whether the switch can be flipped; the reset stays live.
   final bool enabled;
-
-  /// Drawn off and unflippable: a gate under a master switch that is off.
-  final bool shownOff;
 
   /// The write where a change sets off more than the key, null clearing it.
   final Future<void> Function(bool? value)? write;
@@ -122,7 +119,6 @@ class ScopedSwitch extends ConsumerWidget {
         subtitle: subtitle,
         value: scope.resolve(setting) ?? false,
         enabled: enabled,
-        shownOff: shownOff,
         onChanged: set,
         reset: scope.resetOf(
           setting,
@@ -215,7 +211,9 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
             ],
             selected: {?value},
             emptySelectionAllowed: value == null,
-            onSelectionChanged: (picked) => set(picked.first),
+            onSelectionChanged: EnabledRows.of(context)
+                ? (picked) => set(picked.first)
+                : null,
           ),
         ),
       );

@@ -235,10 +235,22 @@ void main() {
     expect(find.text("Voice 2"), findsNothing);
   });
 
-  testWidgets("touch to speak is offered, and off until it is asked for", (
+  testWidgets("touch to speak is dead with nothing to listen with", (
     tester,
   ) async {
     app = TestApp.create();
+    await pumpVoice(tester);
+
+    final toggle = settingSwitch("Touch to speak");
+    await scrollTo(tester, toggle);
+    expect(switchOn(tester, toggle).onChanged, isNull);
+  });
+
+  testWidgets("touch to speak is offered, and off until it is asked for", (
+    tester,
+  ) async {
+    app = TestApp.create(voiceModels: const {"whisper-tiny"});
+    await pick(tester, recognition: "whisper-tiny");
     await pumpVoice(tester);
 
     final toggle = settingSwitch("Touch to speak");

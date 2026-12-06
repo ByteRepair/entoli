@@ -5,6 +5,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/confinement.dart";
+import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/tristate.dart";
 import "package:agent_chat/ui/chat/chat_settings_page.dart";
 import "package:agent_chat/ui/chat/context_page.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
@@ -55,6 +57,9 @@ void main() {
 
   final saveButton = find.widgetWithText(FilledButton, "Save");
 
+  Switch memorySwitch(WidgetTester tester) =>
+      switchOn(tester, settingSwitch("Project memory"));
+
   Future<void> save(WidgetTester tester) async {
     await tester.tap(saveButton);
     await settleIo(tester);
@@ -93,6 +98,36 @@ void main() {
     final memory = switchOn(tester, settingSwitch("Project memory"));
     expect(memory.value, isFalse);
     expect(memory.onChanged, isNull);
+  });
+
+  testWidgets("memory off above the chat says where, and takes nothing", (
+    tester,
+  ) async {
+    await io(tester, () async {
+      await app.repo.createProject("work");
+      await ProjectSettings(
+        memory: Tristate.off,
+      ).save(app.config, project: "work");
+    });
+    await open(tester, await seed(tester, project: "work"));
+    expect(
+      find.text("Project memory is off in this project's settings."),
+      findsOneWidget,
+    );
+    expect(memorySwitch(tester).onChanged, isNull);
+  });
+
+  testWidgets("keep memories off in Settings says so on every chat", (
+    tester,
+  ) async {
+    app.seedSettings(AppSettings(autoMemory: false));
+    await open(tester, await seed(tester));
+    expect(
+      find.text("Keep memories is off in Settings > Memory."),
+      findsOneWidget,
+    );
+    final memory = memorySwitch(tester);
+    expect((memory.value, memory.onChanged), (false, null));
   });
 
   testWidgets("a host that enforces no sandbox offers a chat no switch", (
@@ -162,7 +197,7 @@ void main() {
     expect(find.textContaining("Default ("), findsWidgets);
   });
 
-  testWidgets("a pinned chat says so in place of how long it lives", (
+  testWidgets("a pinned chat says so over how long it lives, drawn dead", (
     tester,
   ) async {
     await open(tester, await seed(tester, pinned: true));
@@ -170,7 +205,21 @@ void main() {
       find.text("This chat is pinned and cannot be temporary."),
       findsOneWidget,
     );
-    expect(find.text("Delete after"), findsNothing);
+    final field = find.ancestor(
+      of: find.text("Delete after"),
+      matching: find.byType(Column),
+    );
+    expect(
+      tester
+          .widget<DropdownButton>(
+            find.descendant(
+              of: field.first,
+              matching: find.byWidgetPredicate((w) => w is DropdownButton),
+            ),
+          )
+          .onChanged,
+      isNull,
+    );
   });
 
   testWidgets("an unpinned chat picks how long it lives", (tester) async {

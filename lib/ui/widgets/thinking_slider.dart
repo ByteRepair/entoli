@@ -7,6 +7,7 @@ import "package:flutter/scheduler.dart";
 import "package:flutter/services.dart";
 import "package:entoli_core/view/widgets/decorative_motion.dart";
 
+import "enabled_rows.dart";
 import "noise.dart";
 import "section_header.dart" show mutedParagraph;
 
@@ -43,13 +44,18 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
   late final Ticker _ticker = createTicker(_tick);
   var _last = Duration.zero;
 
+  /// [EnabledRows] at this slider, read when the dependencies change.
+  var _enabled = true;
+
   List<T> get _keys => widget.stops.keys.toList();
   int get _index => math.max(0, _keys.indexOf(widget.value));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final still = !DecorativeMotion.of(context);
+    _enabled = EnabledRows.of(context);
+    // A disabled bar holds still, as it holds its value.
+    final still = !DecorativeMotion.of(context) || !_enabled;
     if (still && _ticker.isActive) {
       _ticker.stop();
     } else if (!still && !_ticker.isActive) {
@@ -99,66 +105,76 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
     final scheme = theme.colorScheme;
     final labels = widget.stops.values.toList();
     final index = _index;
+    final enabled = _enabled;
     return Semantics(
       slider: true,
+      enabled: enabled,
       value: labels[index],
       // Each end offers only the way it can still go.
       increasedValue: index + 1 < labels.length ? labels[index + 1] : null,
       decreasedValue: index > 0 ? labels[index - 1] : null,
-      onIncrease: index + 1 < labels.length ? () => _pick(index + 1) : null,
-      onDecrease: index > 0 ? () => _pick(index - 1) : null,
+      onIncrease: enabled && index + 1 < labels.length
+          ? () => _pick(index + 1)
+          : null,
+      onDecrease: enabled && index > 0 ? () => _pick(index - 1) : null,
       child: Focus(
-        onKeyEvent: _key,
+        canRequestFocus: enabled,
+        onKeyEvent: enabled ? _key : null,
         // The labels sit under their points, so a tap on one picks it too.
         child: LayoutBuilder(
           builder: (context, constraints) => MouseRegion(
-            cursor: SystemMouseCursors.click,
+            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapDown: (d) =>
-                  _pickAt(d.localPosition.dx, constraints.maxWidth),
-              onHorizontalDragUpdate: (d) =>
-                  _pickAt(d.localPosition.dx, constraints.maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Repainted every frame while it moves, without the text
-                  // around it.
-                  RepaintBoundary(
-                    child: CustomPaint(
-                      size: Size(constraints.maxWidth, 44),
-                      painter: _ThoughtPainter(
-                        phase: _phase,
-                        count: labels.length,
-                        index: index,
-                        scheme: scheme,
+              onTapDown: enabled
+                  ? (d) => _pickAt(d.localPosition.dx, constraints.maxWidth)
+                  : null,
+              onHorizontalDragUpdate: enabled
+                  ? (d) => _pickAt(d.localPosition.dx, constraints.maxWidth)
+                  : null,
+              child: Opacity(
+                opacity: enabled ? 1 : 0.38,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Repainted every frame while it moves, without the text
+                    // around it.
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size(constraints.maxWidth, 44),
+                        painter: _ThoughtPainter(
+                          phase: _phase,
+                          count: labels.length,
+                          index: index,
+                          scheme: scheme,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      for (final (i, label) in labels.indexed)
-                        Expanded(
-                          child: Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: i == index
-                                  ? scheme.primary
-                                  : scheme.onSurfaceVariant,
-                              fontWeight: i == index ? FontWeight.w600 : null,
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        for (final (i, label) in labels.indexed)
+                          Expanded(
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: i == index
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                                fontWeight: i == index ? FontWeight.w600 : null,
+                              ),
                             ),
                           ),
-                        ),
+                      ],
+                    ),
+                    if (widget.help case final help?) ...[
+                      const SizedBox(height: 8),
+                      mutedParagraph(context, help),
                     ],
-                  ),
-                  if (widget.help case final help?) ...[
-                    const SizedBox(height: 8),
-                    mutedParagraph(context, help),
                   ],
-                ],
+                ),
               ),
             ),
           ),

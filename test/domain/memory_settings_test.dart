@@ -66,8 +66,8 @@ void main() {
   });
 
   group("turn-time resolution", () {
-    test("nothing on resolves to a turn with no store", () async {
-      final repo = repoWith(AppSettings());
+    test("auto-memory off resolves to a turn with no store", () async {
+      final repo = repoWith(AppSettings(autoMemory: false));
       final chat = await repo.createChat();
 
       await repo
@@ -86,7 +86,11 @@ void main() {
 
     test("the instruction answers travel with the turn", () async {
       final repo = repoWith(
-        AppSettings(instructionImports: false, nestedInstructions: false),
+        AppSettings(
+          instructionImports: false,
+          nestedInstructions: false,
+          autoMemory: false,
+        ),
       );
       final chat = await repo.createChat();
 
@@ -101,35 +105,29 @@ void main() {
       expect(memory.memoryDir, isNull);
     });
 
-    test(
-      "the default store answers the default project and a toggle-less one",
-      () async {
-        final repo = repoWith(AppSettings(autoMemory: true));
-        final chat = await repo.createChat();
+    test("by default the store is on, the default project's, and a toggle-less "
+        "project's too", () async {
+      final repo = repoWith(AppSettings());
+      final chat = await repo.createChat();
 
-        await repo
-            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
-            .toList();
+      await repo
+          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .toList();
 
-        final memory = backend.prompts.single.settings.memory;
-        expect(memory.autoMemory, isTrue);
-        expect(memory.memoryDir, config.memoryDir());
+      final memory = backend.prompts.single.settings.memory;
+      expect(memory.autoMemory, isTrue);
+      expect(memory.memoryDir, config.memoryDir());
 
-        // A project without its own toggle shares the default store.
-        final other = await repo.createChat(project: "proj");
-        await repo
-            .sendPrompt(
-              participant: "athena",
-              other.state.id,
-              userMessage("hi"),
-            )
-            .toList();
-        expect(
-          backend.prompts.last.settings.memory.memoryDir,
-          config.memoryDir(),
-        );
-      },
-    );
+      // A project without its own toggle shares the default store.
+      final other = await repo.createChat(project: "proj");
+      await repo
+          .sendPrompt(participant: "athena", other.state.id, userMessage("hi"))
+          .toList();
+      expect(
+        backend.prompts.last.settings.memory.memoryDir,
+        config.memoryDir(),
+      );
+    });
 
     test("a project with its own toggle keeps its own store", () async {
       makeProject("proj");
@@ -167,7 +165,7 @@ void main() {
         await ProjectSettings(
           memory: Tristate.on,
         ).save(config, project: "proj");
-        final repo = repoWith(AppSettings());
+        final repo = repoWith(AppSettings(autoMemory: false));
         final chat = await repo.createChat(project: "proj");
 
         await repo

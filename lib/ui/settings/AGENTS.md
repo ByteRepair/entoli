@@ -102,6 +102,33 @@ carries its reset, and a choice shows where it stands unset — the thinking
 slider at the level above's answer. While a paired device is away,
 its project's rows are drawn and do nothing.
 
+## Disabled or hidden
+
+A row that cannot be used now is one of two things, and nothing else:
+
+- **Disabled** — another row turns it off: the sub-gates and the Memory LLM
+  under Keep memories, Compact at under auto-compact, image Quality under an
+  Image LLM, a project's round rows under its Omada, the sandbox grants under
+  the sandbox, the browser's rows under no browser. It is drawn greyed and
+  keeps its setting, so the page does not jump and turning the switch back
+  on restores what was there. A disabled switch reads off, as what it turns
+  on is; a choice or a count shows what it keeps. A line on the row or the
+  switch says what turns it off where the switch is not beside it. Its reset
+  stays live: it is how an advanced row drawn only for its change leaves.
+- **Hidden** — this platform cannot do it: a phone's sandbox, a build with no
+  model server, an engine that names no voices. Settings > Terminal is the one
+  place a missing security feature says so, the sandbox being one.
+
+A row is never left live while it does nothing. Disabled is `EnabledRows`
+(`lib/ui/widgets/enabled_rows.dart`) around the rows a switch governs: the
+shared controls under it — the scoped widgets, the `Resettable` switch,
+dropdown and slider, `ProjectDropdown`, the model picker, `InstalledPicker`,
+the thinking slider — read it and
+draw themselves disabled, so a page wraps the rows rather than threading a
+flag. A control put under one for the first time reads `EnabledRows.of` the
+same way; `EditableRow` and `PromptField` do not yet. The advanced settings
+are apart from both: hidden because the user chose not to see them.
+
 ## Advanced settings
 
 Settings > General > Advanced Settings > Show, off by default, hides the

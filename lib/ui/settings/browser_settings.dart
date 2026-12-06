@@ -15,6 +15,7 @@ import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/catalog.dart";
+import "../widgets/enabled_rows.dart";
 import "scoped.dart";
 
 const _app = AppAddress();
@@ -62,51 +63,61 @@ class BrowserSettings extends ConsumerWidget {
                   .setAgentBrowser(on ? webViewBrowserId : browserOffId),
             ),
           )
-        else ...[
+        else
           const _BrowserPicker(),
-          ScopedSwitch(
-            setting: SettingKeys.agentBrowserVisible,
-            at: _app,
-            title: "Show the browser window",
-            subtitle:
-                "Off, it runs hidden. The agent can still "
-                "open a window when it needs you to finish a check.",
-            // Restarts the browser, which a plain write would not.
-            write: (visible) => ref
-                .read(browserPickProvider.notifier)
-                .setVisible(
-                  visible ?? SettingKeys.agentBrowserVisible.fallback,
+        // What the agent's browser does, meaning nothing with none picked.
+        EnabledRows(
+          enabled: browser.configured,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!browser.inApp)
+                ScopedSwitch(
+                  setting: SettingKeys.agentBrowserVisible,
+                  at: _app,
+                  title: "Show the browser window",
+                  subtitle:
+                      "Off, it runs hidden. The agent can still "
+                      "open a window when it needs you to finish a check.",
+                  // Restarts the browser, which a plain write would not.
+                  write: (visible) => ref
+                      .read(browserPickProvider.notifier)
+                      .setVisible(
+                        visible ?? SettingKeys.agentBrowserVisible.fallback,
+                      ),
                 ),
+              const ScopedChoice(
+                setting: SettingKeys.agentBrowserApproval,
+                at: _app,
+                title: "Before the agent acts",
+                options: {
+                  BrowserApproval.never: "Don't ask",
+                  BrowserApproval.classifier: "Let the classifier decide",
+                  BrowserApproval.always: "Ask every time",
+                },
+                description:
+                    "Opening a page, clicking, typing and dragging. A "
+                    "site you have denied in a permission rule stays denied.",
+              ),
+              if (browser.trustedInput)
+                const ScopedChoice(
+                  setting: SettingKeys.agentBrowserUploads,
+                  at: _app,
+                  title: "File uploads",
+                  options: {
+                    BrowserUploadPolicy.classifier: "Let the classifier decide",
+                    BrowserUploadPolicy.allow: "Don't ask",
+                    BrowserUploadPolicy.user: "I choose the file",
+                  },
+                  description:
+                      "Who picks a file the agent uploads to a page. "
+                      "Apart from the setting above: take uploads from the "
+                      "agent and leave it the rest.",
+                ),
+            ],
           ),
-        ],
-        const ScopedChoice(
-          setting: SettingKeys.agentBrowserApproval,
-          at: _app,
-          title: "Before the agent acts",
-          options: {
-            BrowserApproval.never: "Don't ask",
-            BrowserApproval.classifier: "Let the classifier decide",
-            BrowserApproval.always: "Ask every time",
-          },
-          description:
-              "Opening a page, clicking, typing and dragging. A "
-              "site you have denied in a permission rule stays denied.",
         ),
-        if (browser.trustedInput)
-          const ScopedChoice(
-            setting: SettingKeys.agentBrowserUploads,
-            at: _app,
-            title: "File uploads",
-            options: {
-              BrowserUploadPolicy.classifier: "Let the classifier decide",
-              BrowserUploadPolicy.allow: "Don't ask",
-              BrowserUploadPolicy.user: "I choose the file",
-            },
-            description:
-                "Who picks a file the agent uploads to a page. "
-                "Apart from the setting above: take uploads from the agent "
-                "and leave it the rest.",
-          ),
+        // Not disabled with the rest: a process left running can still quit.
         const _BrowserProcess(),
         ListTile(
           title: const Text("Browser data"),
@@ -229,12 +240,15 @@ class _BrowserProcess extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final running = ref.watch(browserRunningProvider);
+    final configured = ref.watch(agentBrowserProvider).configured;
     return ListTile(
       title: const Text("Browser process"),
       subtitle: Text(
         running
             ? "Running. It quits by itself after ten idle minutes."
-            : "Not running. It starts when the agent opens a page.",
+            : configured
+            ? "Not running. It starts when the agent opens a page."
+            : "Not running.",
       ),
       trailing: OutlinedButton(
         onPressed: running

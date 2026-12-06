@@ -14,6 +14,7 @@ import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show classifierRole;
 import "../../app/settings/scope.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
+import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
@@ -104,8 +105,9 @@ class ImageSettings extends ConsumerWidget {
               "Each one is a paid request to the image model. OpenAI, "
               "Google and OpenRouter have defaults.",
         ),
-        if (picked)
-          const ScopedLevels(
+        EnabledRows(
+          enabled: picked,
+          child: const ScopedLevels(
             setting: SettingKeys.imageQuality,
             at: _app,
             title: "Quality",
@@ -114,6 +116,7 @@ class ImageSettings extends ConsumerWidget {
                 "Higher costs more and takes longer. Some providers may not "
                 "accept a quality setting, and it may have no effect.",
           ),
+        ),
       ],
     );
   }
@@ -252,23 +255,26 @@ class _TurnsSection extends ConsumerWidget {
                     on ? SettingKeys.defaultTurnRetries : 0,
                   ),
                 ),
-                if (retrying) ...[
-                  Slider(
-                    value: retries.toDouble(),
-                    min: 1,
-                    max: SettingKeys.maxTurnRetries.toDouble(),
-                    divisions: SettingKeys.maxTurnRetries - 1,
-                    label: "$retries",
-                    onChanged: (value) =>
-                        write(SettingKeys.turnRetries, value.round()),
-                  ),
-                  mutedParagraph(
-                    context,
-                    "Carried on automatically up to ${plural(retries, "time")} "
-                    "when a connection drops or the provider fails. Off, a "
-                    "failed turn waits for you to press Continue.",
-                  ),
-                ],
+                // Off stores 0, so the slider shows what on would start at.
+                Slider(
+                  value: (retrying ? retries : SettingKeys.defaultTurnRetries)
+                      .toDouble(),
+                  min: 1,
+                  max: SettingKeys.maxTurnRetries.toDouble(),
+                  divisions: SettingKeys.maxTurnRetries - 1,
+                  label: "$retries",
+                  onChanged: retrying
+                      ? (value) => write(SettingKeys.turnRetries, value.round())
+                      : null,
+                ),
+                mutedParagraph(
+                  context,
+                  retrying
+                      ? "Carried on automatically up to "
+                            "${plural(retries, "time")} when a connection "
+                            "drops or the provider fails."
+                      : "Off, a failed turn waits for you to press Continue.",
+                ),
               ],
             ),
           ),
@@ -316,21 +322,26 @@ class _TurnsSection extends ConsumerWidget {
                   at: _app,
                   title: "Summarize long conversations",
                 ),
-                if (compacting) ...[
-                  const ScopedCount(
+                EnabledRows(
+                  enabled: compacting,
+                  child: const ScopedCount(
                     setting: SettingKeys.autoCompactPercent,
                     at: _app,
                     title: "Compact at",
                     stops: SettingKeys.autoCompactPercentStops,
                   ),
-                  mutedParagraph(
-                    context,
-                    "When a chat's context reaches $percent% of ${inK(total)} "
-                    "tokens — the Total Context above — the earlier part of it "
-                    "is summarized for the model; the conversation you read is "
-                    "unchanged. /compact does it by hand.",
-                  ),
-                ],
+                ),
+                mutedParagraph(
+                  context,
+                  compacting
+                      ? "When a chat's context reaches $percent% of "
+                            "${inK(total)} tokens — the Total Context above "
+                            "— the earlier part of it is summarized for the "
+                            "model; the conversation you read is unchanged. "
+                            "/compact does it by hand."
+                      : "Off, a long chat grows until the provider refuses "
+                            "it. /compact still summarizes it by hand.",
+                ),
               ],
             ),
           ),
