@@ -31,9 +31,9 @@
         error "The account " & (name of a) & " has no inbox."
       end inboxof
 
-      -- Each mailbox's messages newer than since, or its newest few, with
+      -- Each mailbox's messages newer than sinceDate, or its newest few, with
       -- what a listing shows, read in one event per property.
-      on searchmail(acct, mbox, fromText, subj, unreadOnly, since, lim)
+      on searchmail(acct, mbox, fromText, subj, unreadOnly, sinceDate, lim)
         set out to {}
         tell application "Mail"
           if acct is "" then
@@ -47,7 +47,7 @@
             else
               set box to mailbox mbox of a
             end if
-            if since is missing value then
+            if sinceDate is missing value then
               set total to count of messages of box
               set n to lim * 4
               if n > total then set n to total
@@ -57,7 +57,7 @@
                 set spec to a reference to (messages 1 thru n of box)
               end if
             else
-              set spec to a reference to (messages of box whose date received ≥ since)
+              set spec to a reference to (messages of box whose date received ≥ sinceDate)
             end if
             if spec is not {} then
               set {ids, senders, subjects, dates, reads} to {id, sender, subject, date received, read status} of spec

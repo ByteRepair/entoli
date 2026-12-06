@@ -12,10 +12,10 @@
       on nowplaying()
         if application "Music" is not running then return {"stopped"}
         tell application "Music"
-          set st to player state as text
-          if st is "stopped" then return {st}
+          set playerState to player state as text
+          if playerState is "stopped" then return {playerState}
           set t to current track
-          return {st, name of t, artist of t, album of t, player position, duration of t, shuffle enabled}
+          return {playerState, name of t, artist of t, album of t, player position, duration of t, shuffle enabled}
         end tell
       end nowplaying
 
@@ -57,9 +57,9 @@
         return out
       end searchlibrary
 
-      on describeitem(kind, pid)
+      on describeitem(itemKind, pid)
         tell application "Music"
-          if kind is "song" then
+          if itemKind is "song" then
             set t to first track of library playlist 1 whose persistent ID is pid
             return {"song", pid, name of t, artist of t, album of t}
           else
@@ -69,9 +69,9 @@
         end tell
       end describeitem
 
-      on playitem(kind, pid)
+      on playitem(itemKind, pid)
         tell application "Music"
-          if kind is "song" then
+          if itemKind is "song" then
             play (first track of library playlist 1 whose persistent ID is pid)
           else
             play (first playlist whose persistent ID is pid)
@@ -81,9 +81,9 @@
 
       on playquery(q)
         tell application "Music"
-          set named to (user playlists whose name is q)
-          if named is not {} then
-            play item 1 of named
+          set matches to (user playlists whose name is q)
+          if matches is not {} then
+            play item 1 of matches
             return true
           end if
           set found to search library playlist 1 for q
