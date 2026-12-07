@@ -8,15 +8,12 @@ import "package:entoli_core/model/attachment_picker.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show promptsDirUserWritable;
 import "package:entoli_core/model/prompt_library.dart";
-import "package:entoli_core/agent/integrations/catalog.dart";
-import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/store/prompts/skill_import.dart" show isFolderName;
 
 import "../../app/marketplace/install.dart" show PromptInstall;
 import "../../app/prompts/agent_files.dart";
 import "../../app/prompts/agent_tools.dart";
 import "../../app/prompts/own_prompts.dart";
-import "../../app/settings/integrations.dart";
 import "../../app/settings/scope.dart";
 import "../../data/prompts/agent_pictures.dart" show readOwnAgentFace;
 import "../../providers.dart";
@@ -30,6 +27,8 @@ import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/prompt_field.dart";
 import "../widgets/section_header.dart";
+import "agent_tool_switches.dart";
+import "agent_view_page.dart";
 import "copy_install_link.dart";
 
 const _agentFiles = FileTypes(
@@ -41,7 +40,7 @@ const _agentFiles = FileTypes(
 
 /// The agents a message can address by name, at [at]: the default project's
 /// on the app's page, a project's on its own. A bundled or inherited agent
-/// is listed and not editable; the project's own are written here. A
+/// is listed and opens read-only; the project's own are written here. A
 /// built-in project's and a paired device's are shown read-only.
 ///
 /// Add, Import and View Bot Avatars are the footer, fixed to the bottom of
@@ -124,6 +123,14 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
       face: edit.face,
     );
   }
+
+  void _view(PromptDocument agent, String? origin) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              AgentViewPage(agent: agent, project: _project, origin: origin),
+        ),
+      );
 
   /// The one write the page makes, editor save and import alike. An agent
   /// written over another does not keep the face of the one it replaced.
@@ -274,6 +281,9 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
   Widget _row(PromptDocument agent, Set<String>? own) {
     final inDir = own?.contains(agent.name);
     final owned = inDir == true && _writable;
+    final origin = inDir == false
+        ? promptOrigin(CompletionKind.agent, agent.name, _project)
+        : null;
     return PromptLibraryRow(
       kind: CompletionKind.agent,
       name: agent.name,
@@ -293,12 +303,15 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
         final words? when words.isNotEmpty => words,
         _ => null,
       },
-      onTap: owned ? () => _edit(agent) : null,
+      // Null until the scan lands, so a tap then cannot open the wrong page.
+      onTap: !_local || own == null
+          ? null
+          : owned
+          ? () => _edit(agent)
+          : () => _view(agent, origin),
       onEdit: owned ? () => _edit(agent) : null,
       onRemove: owned ? () => _delete(agent) : null,
-      origin: inDir == false
-          ? promptOrigin(CompletionKind.agent, agent.name, _project)
-          : null,
+      origin: origin,
       actions: _local,
     );
   }
@@ -435,65 +448,6 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     ));
   }
 
-  List<Widget> _group(ToolGroup group) {
-    final tools = [
-      for (final tool in grantableAgentTools)
-        if (tool.group == group) tool,
-    ];
-    if (tools.isEmpty) return const [];
-    return [
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(group.label),
-        value: _tools.groupOn(group),
-        onChanged: (on) => setState(() => _tools.setGroup(group, on)),
-      ),
-      for (final tool in tools)
-        SwitchListTile(
-          dense: true,
-          contentPadding: const EdgeInsets.only(left: 16),
-          title: Text(tool.id),
-          subtitle: Text(
-            tool.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          value: _tools.isOn(tool),
-          onChanged: (on) => setState(() => _tools.set(tool, on)),
-        ),
-    ];
-  }
-
-  /// One switch per integration this build knows, whichever this device
-  /// runs: the agent's file reaches the user's other devices too. A
-  /// sub-integration sits indented under its parent and is granted only
-  /// with it.
-  List<Widget> _integrations() {
-    final here = {
-      for (final state
-          in ref.watch(integrationStatesProvider).value ?? const [])
-        if (state.live) state.integration.kind.id,
-    };
-    return [
-      for (final kind in integrationKinds)
-        SwitchListTile(
-          contentPadding: EdgeInsetsDirectional.only(
-            start: 32.0 * (kind.lineage.length - 1),
-          ),
-          title: Text(kind.label),
-          subtitle: Text(
-            here.contains(kind.id)
-                ? kind.description
-                : "${kind.description} Not switched on on this device.",
-          ),
-          value: _tools.grants(kind),
-          onChanged: kind.parent == null || _tools.grants(kind.parent!)
-              ? (on) => setState(() => _tools.grant(kind, on))
-              : null,
-        ),
-    ];
-  }
-
   /// The face, which is also the button that changes it.
   Widget _faceRow() {
     final face = _face;
@@ -604,24 +558,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               padding: EdgeInsets.zero,
               onChanged: (body) => setState(() => _body = body),
             ),
-            const SectionHeader(
-              "Tools",
-              description:
-                  "What this agent can use when it runs as a sub-agent or a "
-                  "team member. A tool this device cannot run stays off "
-                  "whatever is set here.",
-              padding: EdgeInsets.only(top: 16),
-            ),
-            for (final group in ToolGroup.values) ..._group(group),
-            const SectionHeader(
-              "Integrations",
-              description:
-                  "What of the device this agent may reach. An integration "
-                  "reaches nothing on a device where it is not switched on "
-                  "under Settings > Integrations.",
-              padding: EdgeInsets.only(top: 16),
-            ),
-            ..._integrations(),
+            AgentToolSwitches(picks: _tools),
           ],
         ),
       ),

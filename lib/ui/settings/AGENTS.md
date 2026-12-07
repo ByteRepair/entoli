@@ -387,7 +387,12 @@ agents page is the same page with `@name` prose: add, edit and delete against
 the project's directory, inherited rows badged. See "Skills and agents" in
 `packages/entoli_core/lib/model/AGENTS.md`. **Agents** is the list of what a
 message can address by name — the bundled ones, which ship with the app and are
-read-only, and the user's own, written in-app and editable or removable. An
+read-only, and the user's own, written in-app and editable or removable. A
+row the page cannot edit (bundled, inherited, a built-in project's) opens
+`AgentViewPage`, the agent's tools and integrations as a turn resolves them,
+switches disabled; editing a bundled agent's tools would have nowhere to
+save. The tool switches are one widget, `AgentToolSwitches`, shared with the
+editor, each group folded under its switch until opened. An
 agent is one flat `.md` file (a system prompt with `description` frontmatter),
 so it is written on `AgentEditorPage` rather than imported the way a skill's
 directory is; the name is the file name, and editing it on an existing agent

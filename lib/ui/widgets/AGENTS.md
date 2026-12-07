@@ -58,6 +58,10 @@ Repair's setup and delete, and Data's export. The task writes to the
 `LiveLog` (`lib/app/live_log.dart`, a `StringSink`) its notifier owns, so the
 log outlives the page and a writer needs no widget to write.
 
+`UnfoldingSwitchTile` is a switch over a set of rows, folded until its
+chevron opens it (`Unfold`): the switch sets the whole set, and the chevron
+still works with the switch disabled.
+
 `CompletionField` is the field a prompt is written in: the menu of `/skills` and
 `@agents` that matches what has been typed, the arrows and tab and return that
 take one, and escape. The menu grows out of the field's edge as it opens and

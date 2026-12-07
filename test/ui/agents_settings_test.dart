@@ -17,6 +17,7 @@ import "package:entoli_core/view/widgets/agent_picture.dart";
 
 import "../fakes.dart" show onePixelPng, testAttachment;
 import "../harness.dart";
+import "package:agent_chat/ui/settings/agent_view_page.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
 
 void main() {
@@ -115,7 +116,17 @@ void main() {
         await tester.pump();
       }
 
+      // The groups start folded: a tool's own switch is not there until
+      // its group is opened.
+      expect(
+        find.widgetWithText(SwitchListTile, "bash(readonly)"),
+        findsNothing,
+      );
       await flip("Files");
+      final expand = find.byTooltip("Expand Shell");
+      await tester.ensureVisible(expand);
+      await tester.tap(expand);
+      await tester.pumpAndSettle();
       await flip("bash(readonly)");
       await tester.tap(find.text("Save"));
       await settleIo(tester, least: 15);
@@ -130,6 +141,35 @@ void main() {
       expect(tools, contains("websearch"));
       expect(tools, isNot(contains("bash")));
       expect(tools.intersection({"read", "write", "edit"}), isEmpty);
+    });
+
+    testWidgets("a bundled agent opens read-only, its tools as it resolves", (
+      tester,
+    ) async {
+      await pumpSettings(tester, app, SettingsCategory.agents);
+      await reloadLibrary(tester, app);
+
+      await tester.tap(find.text("athena"));
+      await settleIo(tester);
+
+      expect(find.byType(AgentViewPage), findsOneWidget);
+      expect(find.text("Save"), findsNothing);
+
+      final expand = find.byTooltip("Expand Shell");
+      await tester.scrollUntilVisible(
+        expand,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(expand);
+      await tester.pumpAndSettle();
+
+      SwitchListTile tile(String label) =>
+          tester.widget(find.widgetWithText(SwitchListTile, label));
+      // athena lists no tools, so each is at its own default.
+      expect(tile("bash").value, isTrue);
+      expect(tile("bash").onChanged, isNull);
+      expect(tile("bash(readonly)").value, isFalse);
     });
 
     testWidgets("editing a user agent rewrites its file", (tester) async {
