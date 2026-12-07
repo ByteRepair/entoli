@@ -1,3 +1,4 @@
+import "package:agent_chat/ui/widgets/palette_drawer.dart";
 import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
@@ -17,7 +18,11 @@ void main() {
 
   /// A page whose whole body is a button, so a tap anywhere beside the
   /// drawer would land on it were the drawer to let it through.
-  Future<void> openOver(WidgetTester tester, Size window) async {
+  Future<void> openOver(
+    WidgetTester tester,
+    Size window, {
+    DrawerAnchor anchor = DrawerAnchor.right,
+  }) async {
     useWindow(tester, window);
     underneath = 0;
     await app.pump(
@@ -34,6 +39,7 @@ void main() {
                     appBar: PageBar(title: "Drawer"),
                     body: Column(children: [Text("inside"), TextField()]),
                   ),
+                  anchor: anchor,
                 );
               },
               child: const Text("page"),
@@ -51,7 +57,7 @@ void main() {
     tester,
   ) async {
     await openOver(tester, const Size(800, 600));
-    expect(tester.getTopLeft(find.byType(Paper)).dx, 800 - DrawerRoute.width);
+    expect(tester.getTopLeft(find.byType(Paper)).dx, 800 - RightAnchor.width);
 
     await tester.tapAt(const Offset(10, 300));
     await tester.pumpAndSettle();
@@ -85,8 +91,131 @@ void main() {
     expect(tester.widget<Paper>(find.byType(Paper)).radius, 0);
     expect(
       tester.getRect(find.byType(Paper)),
-      const Rect.fromLTRB(700 - DrawerRoute.width, 0, 700, 700),
+      const Rect.fromLTRB(700 - RightAnchor.width, 0, 700, 700),
     );
+  });
+
+  testWidgets("centred, it is a box in the middle a tap beside closes", (
+    tester,
+  ) async {
+    await openOver(tester, const Size(1200, 800), anchor: DrawerAnchor.center);
+    expect(
+      tester.getRect(find.byType(Paper)),
+      Rect.fromCenter(
+        center: const Offset(600, 400),
+        width: CenterAnchor.size.width,
+        height: CenterAnchor.size.height,
+      ),
+    );
+
+    await tester.tapAt(const Offset(10, 300));
+    await tester.pumpAndSettle();
+    expect(find.text("inside"), findsNothing);
+    expect(underneath, 1);
+  });
+
+  testWidgets("a centred box spans the height where it cannot float", (
+    tester,
+  ) async {
+    await openOver(tester, const Size(800, 900), anchor: DrawerAnchor.center);
+    expect(
+      tester.getRect(find.byType(Paper)),
+      const Rect.fromLTRB(120, 0, 680, 900),
+    );
+    expect(tester.widget<Paper>(find.byType(Paper)).radius, 0);
+
+    // Dragged within fill mode, the box keeps to the window on the same frame.
+    useWindow(tester, const Size(800, 700));
+    await tester.pump();
+    expect(tester.getRect(find.byType(Paper)).height, 700);
+
+    useWindow(tester, const Size(1200, 500));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byType(Paper)),
+      const Rect.fromLTRB(320, 0, 880, 500),
+    );
+
+    useWindow(tester, const Size(1200, 800));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byType(Paper)),
+      const Rect.fromLTRB(320, 120, 880, 680),
+    );
+    expect(tester.widget<Paper>(find.byType(Paper)).radius, Corners.sheet);
+  });
+
+  testWidgets("a centred box is a page on a phone, and back when wider", (
+    tester,
+  ) async {
+    await openOver(tester, const Size(800, 600), anchor: DrawerAnchor.center);
+    await tester.enterText(find.byType(TextField), "typed");
+
+    useWindow(tester, const Size(360, 700));
+    await tester.pumpAndSettle();
+    expect(find.byType(Paper), findsNothing);
+    expect(tester.getRect(find.byType(TextField)).width, 360);
+    expect(find.text("typed"), findsOneWidget);
+
+    useWindow(tester, const Size(800, 600));
+    await tester.pumpAndSettle();
+    expect(find.byType(Paper), findsOneWidget);
+    expect(find.text("typed"), findsOneWidget);
+  });
+
+  testWidgets("a centred box over a right drawer dims it and closes", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1200, 800));
+    await app.pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => openDrawer<void>(
+            context,
+            (context) => Scaffold(
+              appBar: const PageBar(title: "Right"),
+              body: TextButton(
+                onPressed: () => openDrawer<void>(
+                  context,
+                  (_) => const Scaffold(body: Text("box")),
+                  anchor: DrawerAnchor.center,
+                ),
+                child: const Text("open box"),
+              ),
+            ),
+          ),
+          child: const Text("open right"),
+        ),
+      ),
+    );
+    await tester.tap(find.text("open right"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("open box"));
+    await tester.pumpAndSettle();
+    final box = ModalRoute.of(tester.element(find.text("box")))!;
+    expect(box.barrierColor, isNotNull);
+    expect(InDrawer.of(tester.element(find.text("box"))), isTrue);
+  });
+
+  testWidgets("a palette carries a back arrow only as a page", (tester) async {
+    useWindow(tester, const Size(800, 600));
+    await app.pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => openPalette<void>(context, const PaletteBack()),
+          child: const Text("open"),
+        ),
+      ),
+    );
+    await tester.tap(find.text("open"));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsNothing);
+
+    useWindow(tester, const Size(360, 700));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsOneWidget);
   });
 
   testWidgets("a phone's window gets a plain page instead", (tester) async {

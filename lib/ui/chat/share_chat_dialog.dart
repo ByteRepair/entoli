@@ -13,7 +13,7 @@ import "../../app/chat_shares.dart";
 import "../../app/share_choices.dart";
 import "../../app/share_targets.dart";
 import "../../providers.dart" show backupHandoffProvider, shareSheetProvider;
-import "../widgets/palette_dialog.dart";
+import "../widgets/palette_drawer.dart";
 import "../widgets/search_field.dart";
 import "../widgets/nothing.dart";
 
@@ -25,9 +25,9 @@ Future<void> showShareChat(
   ChatState chat, {
   Rect? origin,
 }) async {
-  final result = await showPaletteDialog<ShareResult>(
+  final result = await openPalette<ShareResult>(
     context,
-    (compact) => ShareChatDialog(chat: chat, compact: compact),
+    ShareChatDialog(chat: chat),
   );
   if (result == null || !context.mounted) return;
   switch (result) {
@@ -81,10 +81,9 @@ Future<void> _saveFile(BuildContext context, SharedFile file) async {
 
 /// The dialog's choices, and what it pops with: a [ShareResult].
 class ShareChatDialog extends ConsumerStatefulWidget {
-  const ShareChatDialog({super.key, required this.chat, this.compact = false});
+  const ShareChatDialog({super.key, required this.chat});
 
   final ChatState chat;
-  final bool compact;
 
   @override
   ConsumerState<ShareChatDialog> createState() => _ShareChatDialogState();
@@ -356,12 +355,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
         children: [
           Row(
             children: [
-              if (widget.compact)
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  tooltip: "Close",
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
+              const PaletteBack(),
               Expanded(
                 child: TabBar(
                   controller: _tabs,

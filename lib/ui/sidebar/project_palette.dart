@@ -11,7 +11,7 @@ import "package:entoli_core/view/widgets/dialogs.dart" show notify;
 
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/nav_drawer.dart";
-import "../widgets/palette_dialog.dart";
+import "../widgets/palette_drawer.dart";
 import "../widgets/search_field.dart";
 import "../widgets/nothing.dart";
 import "../../app/palette.dart";
@@ -29,9 +29,9 @@ typedef PaletteAction =
 /// The project switcher: the whole screen on a phone, a box in the middle of
 /// anything wider.
 Future<void> showProjectPalette(BuildContext context, WidgetRef ref) async {
-  final action = await showPaletteDialog<PaletteAction>(
+  final action = await openPalette<PaletteAction>(
     context,
-    (compact) => ProjectPalette(compact: compact),
+    const ProjectPalette(),
   );
   if (action == null || !context.mounted) return;
   // A pick changes what the pane shows, so the pages over it close first —
@@ -117,10 +117,7 @@ class _Choice extends _Item {
 }
 
 class ProjectPalette extends ConsumerStatefulWidget {
-  const ProjectPalette({super.key, this.compact = false});
-
-  /// Full screen, so it carries its own way out.
-  final bool compact;
+  const ProjectPalette({super.key});
 
   @override
   ConsumerState<ProjectPalette> createState() => _ProjectPaletteState();
@@ -382,12 +379,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          if (widget.compact)
-            IconButton(
-              icon: const Icon(Icons.arrow_back),
-              tooltip: "Close",
-              onPressed: () => Navigator.of(context).pop(),
-            ),
+          const PaletteBack(),
           Expanded(
             child: CallbackShortcuts(
               bindings: {

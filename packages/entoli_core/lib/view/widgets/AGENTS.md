@@ -139,6 +139,19 @@ The chat's, a new chat's and a project's settings, the memories, a chat's
 context and a project's instructions, skills and agents open in one; one
 opened from inside another stacks over it.
 
+Where a drawer sits is its `DrawerAnchor` (`drawer_anchor.dart`), a sealed
+class whose two cases each place the page and bring it in: `right`, the
+sheet above, and `center`, a lifted box at most 560 square in the middle,
+faded and grown in, which the project palette and the share dialog use.
+Where the right sheet goes flat (narrower than `navBreakpoint`), or where the
+window is too short to float it, the box runs top to bottom, square, the
+change animated as the sheet's margin is. Whether a drawer stacks is its
+anchor's to say (`stacksOver`): only over one in the same place, so a box
+over a right sheet dims it and closes. The
+route owns everything else — the barrier, stacking, the page below
+`compactWidth` — so an anchor is only a layout and a transition, and a third
+is one more case.
+
 ## Autocomplete in the editor
 
 `editor_completion.dart` gives `DocumentEditor` a completion menu the way a
