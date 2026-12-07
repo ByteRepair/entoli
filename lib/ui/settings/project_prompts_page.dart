@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show projectLabel;
+import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/settings/scope.dart";
@@ -31,8 +32,4 @@ Future<void> openProjectPrompts(
   BuildContext context,
   CompletionKind kind,
   ProjectAddress at,
-) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => ProjectPromptsPage(kind: kind, at: at),
-  ),
-);
+) => openDrawer(context, (_) => ProjectPromptsPage(kind: kind, at: at));
