@@ -26,7 +26,7 @@ Future<void> openNewSkill(BuildContext context, {String? project}) =>
 /// written, and this page gives way to the workspace explorer over the
 /// skill's own folder, where its SKILL.md and anything beside it are
 /// written. The skills directory is read-only between the app's writes, so
-/// it is writable for as long as that explorer is open.
+/// each of the explorer's writes unlocks it for that write alone.
 class NewSkillPage extends ConsumerStatefulWidget {
   const NewSkillPage({super.key, this.project});
 
@@ -110,13 +110,14 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
       created = true;
     });
     if (!created || !mounted) return;
-    await files.whileWritable(
-      () => navigator.pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => WorkspacePage(root: root, title: name),
+    await navigator.pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkspacePage(
+          root: root,
+          title: name,
+          writeGuard: (write) => files.whileWritable(write, target: project),
         ),
       ),
-      target: project,
     );
     await changes.reload(project);
   }

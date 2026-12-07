@@ -93,12 +93,12 @@ class DocumentEditor extends ConsumerWidget {
           listenable: Listenable.merge([
             scale,
             DocumentReading.wrap,
-            ?completion,
+            ?completion?.opened,
           ]),
           builder: (context, _) {
             final text = controller.text;
             if (text.isEmpty && !editing) {
-              return const Center(child: Text("This file is empty"));
+              return Center(child: Text(placeholder ?? "This file is empty"));
             }
             if (!editing && markdown) return _markdown(context, ref, text);
             return switch (completion) {

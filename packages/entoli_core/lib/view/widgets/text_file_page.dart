@@ -150,7 +150,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   late final _markdown = grammarOfFile(_grammarName)?.name == "markdown";
 
   /// A draft is opened to be written; a file to be read first.
-  late bool _editing = widget.document is DraftDocument;
+  late bool _editing = widget.document.opensEditing;
 
   /// What is on disk, as the editor would write it back: the controller
   /// normalises line breaks to the one it was given, so comparing against the
@@ -232,11 +232,16 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     if (dirty != _dirty) setState(() => _markDirty(dirty));
   }
 
-  Future<void> _handOff(FileDocument file) => whileBusy(
-    context,
-    _busy,
-    () => ref.read(fileHandoffProvider).open(file.path),
-  );
+  /// Only a file has somewhere else to open.
+  Future<void> _handOff() async {
+    if (widget.document case final FileDocument file) {
+      await whileBusy(
+        context,
+        _busy,
+        () => ref.read(fileHandoffProvider).open(file.path),
+      );
+    }
+  }
 
   /// A file is written and stays open; a draft goes back to its page.
   Future<void> _save() async {
@@ -258,11 +263,6 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
         Navigator.of(context).pop(text);
     }
   }
-
-  String get _saveLabel => switch (widget.document) {
-    DraftDocument(:final saveLabel) => saveLabel,
-    FileDocument() => "Save",
-  };
 
   /// Past the cap only the head was read, which is not the file, so nothing of
   /// it is shown or edited.
@@ -312,10 +312,9 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
               pinned: [
                 if (_editing) ...[
                   PageMenuItem(
-                    label: _saveLabel,
+                    label: widget.document.saveLabel,
                     icon: Icons.save_outlined,
-                    // A draft is handed back even unchanged: Send sends it.
-                    enabled: _dirty || widget.document is DraftDocument,
+                    enabled: _dirty || widget.document.savableUnchanged,
                     onSelected: _save,
                   ),
                   PageMenuItem(
@@ -364,11 +363,11 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       icon: Icons.copy_all_outlined,
       onSelected: _copy,
     ),
-    if (widget.document case final FileDocument file)
+    if (widget.document is FileDocument)
       PageMenuItem(
         label: "Open in another app",
         icon: Icons.open_in_new,
-        onSelected: () => _handOff(file),
+        onSelected: _handOff,
       ),
   ];
 
@@ -429,7 +428,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
           alignment: WrapAlignment.center,
           children: [
             FilledButton.icon(
-              onPressed: () => _handOff(widget.document as FileDocument),
+              onPressed: _handOff,
               icon: const Icon(Icons.open_in_new),
               label: const Text("Open in another app"),
             ),
@@ -449,10 +448,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       markdown: _markdown,
       editing: _editing,
       completion: _completion,
-      placeholder: switch (widget.document) {
-        DraftDocument(:final hint) => hint,
-        FileDocument() => null,
-      },
+      placeholder: widget.document.hint,
       shortcuts: {
         SingleActivator(LogicalKeyboardKey.keyS, control: !mod, meta: mod): () {
           if (_editing && _dirty) _save();

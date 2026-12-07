@@ -137,6 +137,10 @@ class EditorCompletion extends ChangeNotifier {
   }
 
   bool get isOpen => _items.isNotEmpty;
+
+  /// Whether the menu is open, told only when that changes: what the
+  /// editor's keys depend on, rather than every move of the highlight.
+  final opened = ValueNotifier(false);
   List<CompletionItem> get items => _items;
   int get highlighted => _highlighted;
   List<CompletionStarter> get starters => _source.starters;
@@ -171,32 +175,31 @@ class EditorCompletion extends ChangeNotifier {
   /// What the editor's shortcuts run instead while the menu is open, for
   /// `CodeEditor.shortcutOverrideActions`; null while it is shut, which
   /// leaves every key to the editor.
-  Map<Type, Action<Intent>>? get keyActions {
-    if (!isOpen) return null;
-    return {
-      CodeShortcutCursorMoveIntent:
-          CallbackAction<CodeShortcutCursorMoveIntent>(
-            onInvoke: (intent) => switch (intent.direction) {
-              AxisDirection.up => move(-1),
-              AxisDirection.down => move(1),
-              final sideways => _editor.moveCursor(sideways),
-            },
-          ),
-      CodeShortcutNewLineIntent: CallbackAction<CodeShortcutNewLineIntent>(
-        onInvoke: (_) => accept(),
-      ),
-      CodeShortcutIndentIntent: CallbackAction<CodeShortcutIndentIntent>(
-        onInvoke: (_) => accept(),
-      ),
-      CodeShortcutEscIntent: CallbackAction<CodeShortcutEscIntent>(
-        onInvoke: (_) => dismiss(),
-      ),
-    };
-  }
+  Map<Type, Action<Intent>>? get keyActions => isOpen ? _keyActions : null;
+
+  late final Map<Type, Action<Intent>> _keyActions = {
+    CodeShortcutCursorMoveIntent: CallbackAction<CodeShortcutCursorMoveIntent>(
+      onInvoke: (intent) => switch (intent.direction) {
+        AxisDirection.up => move(-1),
+        AxisDirection.down => move(1),
+        final sideways => _editor.moveCursor(sideways),
+      },
+    ),
+    CodeShortcutNewLineIntent: CallbackAction<CodeShortcutNewLineIntent>(
+      onInvoke: (_) => accept(),
+    ),
+    CodeShortcutIndentIntent: CallbackAction<CodeShortcutIndentIntent>(
+      onInvoke: (_) => accept(),
+    ),
+    CodeShortcutEscIntent: CallbackAction<CodeShortcutEscIntent>(
+      onInvoke: (_) => dismiss(),
+    ),
+  };
 
   @override
   void dispose() {
     _editor.removeListener(_refresh);
+    opened.dispose();
     super.dispose();
   }
 
@@ -215,6 +218,7 @@ class EditorCompletion extends ChangeNotifier {
     if (items.isEmpty && _items.isEmpty) return;
     _items = items;
     _highlighted = 0;
+    opened.value = isOpen;
     notifyListeners();
   }
 

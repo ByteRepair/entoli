@@ -357,9 +357,10 @@ still waits for one. **New skill** (`lib/ui/skills/new_skill_page.dart`) asks
 for a name, held to the spec's rule and refused where the project already has
 it, and a description; Edit skill writes the SKILL.md and the page gives way to
 the workspace explorer over the skill's folder, so the rest is written there.
-The skills directory is read-only between the app's writes, so the explorer
-runs inside the directory's own write (`SkillFiles.whileWritable`): writable
-for as long as it is open, relocked and the library reloaded once it is left. **Every row opens the skill view page**
+The skills directory is read-only between the app's writes, so each of the
+explorer's writes — a save, a folder, a rename, a delete — runs through its
+`writeGuard`, the directory's own write (`SkillFiles.whileWritable`), unlocked
+for that write alone; the library is reloaded once the explorer is left. **Every row opens the skill view page**
 (`lib/ui/skills/skill_view.dart`) — the description, the SKILL.md body rendered
 the way a reply is, the files, and the conformance problems where there are any,
 since the loader skips a skill that does not conform to the Agent Skills spec

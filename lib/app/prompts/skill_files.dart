@@ -76,7 +76,7 @@ class SkillFiles {
       );
 
   /// [work] with [target]'s skills directory writable, relocked after:
-  /// what an editor open on one of its skills runs under.
+  /// what each write of an editor open on one of its skills runs under.
   Future<T> whileWritable<T>(Future<T> Function() work, {String? target}) =>
       platform.readOnlyDirs.skills(_dir(target)).write(work);
 

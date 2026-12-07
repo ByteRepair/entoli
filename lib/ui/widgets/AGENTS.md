@@ -62,9 +62,8 @@ log outlives the page and a writer needs no widget to write.
 `@agents` that matches what has been typed, the arrows and tab and return that
 take one, and escape. The menu grows out of the field's edge as it opens and
 folds back as it closes (`Unfold`), so in the composer it pushes the
-conversation up. Where the menu goes is the caller's, through `layout`, which
-says too whether the menu is over the field or under it
-(`CompletionLayout.menuOver`, `.menuUnder`), the edge it grows from: the
+conversation up. Where the menu goes is the caller's, through `layout`
+(`CompletionLayout.menuOver`, the menu always over the field): the
 composer's spans the whole composer rather than the field, since the `+` and
 Send are either side of it. Where a trigger is typed from a menu is the core's
 (`triggerOpened` in `lib/app/composer.dart`), and `reopen` shows the menu for

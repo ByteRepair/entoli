@@ -81,21 +81,13 @@ void acceptCompletion(
   ),
 );
 
-/// Where the menu goes relative to the field. The default stacks them, which is
-/// the composer's arrangement of one field with a menu over it; a caller with a
-/// row of buttons around the field passes its own.
+/// Where the menu goes relative to the field, always over it and growing up
+/// off it. The default stacks them; a caller with a row of buttons around the
+/// field passes its own.
 class CompletionLayout {
-  /// The menu over the field, growing up off it.
-  const CompletionLayout.menuOver(this.arrange)
-    : menuEdge = UnfoldAnchor.bottom;
-
-  /// The menu under the field, growing down off it.
-  const CompletionLayout.menuUnder(this.arrange) : menuEdge = UnfoldAnchor.top;
+  const CompletionLayout.menuOver(this.arrange);
 
   final Widget Function(Widget menu, Widget field) arrange;
-
-  /// The menu's edge against the field, which stays put as it unfolds.
-  final UnfoldAnchor menuEdge;
 }
 
 const _stacked = CompletionLayout.menuOver(_stack);
@@ -105,9 +97,8 @@ Widget _stack(Widget menu, Widget field) =>
 
 /// A text field that offers the app's `/skills` and `@agents` as they are
 /// typed: a menu of what matches, arrows and tab and return to take one, and
-/// escape to close it. Everywhere a prompt is written — the composer, and the
-/// trigger editor — writes it into this, so the two cannot come to disagree
-/// about what a trigger character does.
+/// escape to close it. The composer's; a prompt written anywhere else is
+/// written in the document editor, through `PromptCompletions`.
 ///
 /// Nothing here asks for the field's focus unless [autofocus] is passed. On
 /// Android that is the keyboard coming up, and beside a conversation it comes
@@ -123,10 +114,8 @@ class CompletionField extends ConsumerStatefulWidget {
     this.strutStyle,
     this.minLines,
     this.maxLines = 1,
-    this.expands = false,
     this.autofocus = false,
     this.focusNode,
-    this.textAlignVertical,
     this.shortcuts = const <ShortcutActivator, Intent>{},
     this.actions = const <Type, Action<Intent>>{},
     this.contentInsertionConfiguration,
@@ -136,8 +125,7 @@ class CompletionField extends ConsumerStatefulWidget {
   final TextEditingController controller;
 
   /// The project whose library the `/` and `@` menus offer. Null is the
-  /// default project, the way it is everywhere a project is named. The
-  /// composer passes the chat's own; a trigger editor passes the trigger's.
+  /// default project, the way it is everywhere a project is named.
   final String? project;
 
   /// The paired device [project] is on, null for this one.
@@ -149,12 +137,10 @@ class CompletionField extends ConsumerStatefulWidget {
   final StrutStyle? strutStyle;
   final int? minLines;
   final int? maxLines;
-  final bool expands;
   final bool autofocus;
 
   /// The field's, where the caller has to put the caret in it.
   final FocusNode? focusNode;
-  final TextAlignVertical? textAlignVertical;
 
   /// The caller's own bindings, added to the menu's. The menu's win where both
   /// name a key, and it only binds any while it has something to pick.
@@ -283,10 +269,8 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
           controller: widget.controller,
           minLines: widget.minLines,
           maxLines: widget.maxLines,
-          expands: widget.expands,
           autofocus: widget.autofocus,
           focusNode: widget.focusNode,
-          textAlignVertical: widget.textAlignVertical,
           style: widget.style,
           strutStyle: widget.strutStyle,
           decoration: widget.decoration,
@@ -300,7 +284,7 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
       // landing over it, and folds back the same way.
       Unfold(
         open: token != null && matches.isNotEmpty,
-        anchor: widget.layout.menuEdge,
+        anchor: UnfoldAnchor.bottom,
         builder: (_) => _menu(token!.kind, matches),
       ),
       // Strictly outside the bindings above, so Tab reaches the indent only
