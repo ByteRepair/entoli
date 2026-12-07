@@ -129,6 +129,7 @@ named in a cross-reference is findable from this list.
 - `.github/workflows/AGENTS.md` — Releasing
 - `tool/linux/AGENTS.md` — The Linux AppImage
 - `test/AGENTS.md` — how the tests are written and what they fake
+- `docs/AGENTS.md` — how the user-facing docs in `docs/` are written
 
 ## Architecture
 
