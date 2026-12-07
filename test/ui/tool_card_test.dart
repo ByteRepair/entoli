@@ -5,6 +5,7 @@ import "package:entoli_core/model/date_words.dart" show shortDate;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/activities/weather.dart";
 import "package:entoli_core/transcript/activity.dart";
+import "package:entoli_core/view/chat/cards/card_frame.dart";
 import "package:entoli_core/view/chat/cards/card_node_view.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -107,5 +108,52 @@ void main() {
     expect(find.text(shortDate(first)), findsOneWidget);
     expect(find.text(shortDate(DateTime(2030, 3, 2))), findsNothing);
     expect(find.text("Conference"), findsOneWidget);
+  });
+
+  group("a skill's card", () {
+    ToolCard skillCard(String layout, Map<String, dynamic> data) =>
+        ToolCard(kind: "notes.list", data: data, layout: layout);
+
+    testWidgets("is drawn from the layout it carries", (tester) async {
+      await draw(
+        tester,
+        skillCard(
+          """
+<card>
+  <text style="title">{title}</text>
+  <text if="subtitle">{subtitle}</text>
+  <fold after="2">
+    <list each="items" as="item"><text>{item.name}</text></list>
+  </fold>
+</card>""",
+          {
+            "title": "Groceries",
+            "items": [
+              {"name": "eggs"},
+              {"name": "milk"},
+              {"name": "bread"},
+            ],
+          },
+        ),
+      );
+
+      expect(find.text("Groceries"), findsOneWidget);
+      expect(find.text("milk"), findsOneWidget);
+      expect(find.text("bread"), findsNothing);
+
+      await tester.tap(find.text("Show 1 more"));
+      await tester.pump();
+
+      expect(find.text("bread"), findsOneWidget);
+    });
+
+    testWidgets("whose layout does not parse leaves the label alone", (
+      tester,
+    ) async {
+      await draw(tester, skillCard("<card><img/></card>", {}));
+
+      expect(find.text("the label"), findsOneWidget);
+      expect(find.byType(CardFrame), findsNothing);
+    });
   });
 }

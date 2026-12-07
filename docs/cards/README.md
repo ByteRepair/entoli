@@ -48,9 +48,9 @@ Kinds are named by who ships them. `entoli.*` is the app's own.
 
 ## Cards from skills
 
-Not built yet. Skills from the marketplace will be able to ship their own
-cards, described in a layout file inside the skill and drawn with the app's
-own widgets. The elements they can use are in [elements.md](elements.md).
+A skill can ship its own cards: layout files in its `ui/` folder, drawn with
+the app's own widgets. The model shows one with `show_card`. How to write
+one is in [elements.md](elements.md).
 
 ## For contributors
 

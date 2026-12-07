@@ -47,13 +47,26 @@ class SkillFiles {
     final file = File(p.join(path, "SKILL.md"));
     if (!file.existsSync()) return ["no SKILL.md in it"];
     try {
-      return skillFrontmatterProblems(
-        Frontmatter.parse(await file.readAsString()),
-        folderName,
-      );
+      return [
+        ...skillFrontmatterProblems(
+          Frontmatter.parse(await file.readAsString()),
+          folderName,
+        ),
+        ...skillCardProblems(await _cardsIn(path)),
+      ];
     } catch (e) {
       return ["SKILL.md could not be read: $e"];
     }
+  }
+
+  static Future<Map<String, String>> _cardsIn(String skillDir) async {
+    final dir = Directory(p.join(skillDir, skillCardsDir));
+    if (!dir.existsSync()) return const {};
+    return skillCardsIn([
+      await for (final entity in dir.list())
+        if (entity is File)
+          (p.relative(entity.path, from: skillDir), await entity.readAsBytes()),
+    ]);
   }
 
   /// Whether [name] is already installed in [target].
@@ -127,12 +140,15 @@ SkillDetail skillDetailOf(String name, List<(String, Uint8List)> entries) {
     skillMd: parsed,
     problems: parsed == null
         ? const <String>[]
-        : skillProblems(
-            name: parsed.name ?? name,
-            description: parsed.description,
-            frontmatter: parsed.scalars,
-            folderName: name,
-          ),
+        : [
+            ...skillProblems(
+              name: parsed.name ?? name,
+              description: parsed.description,
+              frontmatter: parsed.scalars,
+              folderName: name,
+            ),
+            ...skillCardProblems(skillCardsIn(entries)),
+          ],
     files: entries.where((e) => e.$1 != "SKILL.md").toList()
       ..sort((a, b) => a.$1.compareTo(b.$1)),
   );

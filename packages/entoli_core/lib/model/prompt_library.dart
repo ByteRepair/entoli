@@ -10,6 +10,7 @@ class PromptDocument {
     required this.frontmatter,
     required this.body,
     this.metadata = const {},
+    this.cards = const {},
   });
 
   final CompletionKind kind;
@@ -21,6 +22,10 @@ class PromptDocument {
   /// Entoli's own per-client keys live (`argument-hint`, `user-invocable`,
   /// `disable-model-invocation`).
   final Map<String, String> metadata;
+
+  /// A skill's cards, its `ui/<name>.xml` layouts by name. See
+  /// `docs/cards/elements.md`.
+  final Map<String, String> cards;
 
   String? get description => frontmatter["description"];
 
@@ -79,6 +84,7 @@ class PromptDocument {
     "frontmatter": frontmatter,
     "metadata": metadata,
     "body": body,
+    "cards": cards,
   };
 
   factory PromptDocument.fromJson(Map<String, dynamic> json) => PromptDocument(
@@ -87,6 +93,7 @@ class PromptDocument {
     frontmatter: (json["frontmatter"] as Map).cast<String, String>(),
     metadata: (json["metadata"] as Map).cast<String, String>(),
     body: json["body"] as String,
+    cards: (json["cards"] as Map?)?.cast<String, String>() ?? const {},
   );
 }
 

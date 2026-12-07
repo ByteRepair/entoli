@@ -140,6 +140,13 @@ still gets the line; today every card a tool writes is one the app ships.
   the result had none. A card is a `surfaceContainerLow` wash at
   `Corners.card`, set apart within the reply the way code is.
 
+- **A skill's card** is `show_card`'s (`agent/tools/show_card_tool.dart`).
+  The record carries the layout XML as well as the data, so it draws
+  without the skill, and `CardCatalog` sends any card with a layout to
+  `layout_card.dart` whatever its kind. The layout is `model/cards/layout.dart`,
+  parsed strictly; the skill loader and importer refuse a skill whose card
+  does not parse (`skillCardProblems`). The format is `docs/cards/elements.md`.
+
 A card can change inside itself (a section that opens, a timer ticking), and
 links open through the `LinkOpener`. It never acts on the agent; a card that
 sends a prompt back would be a new port.

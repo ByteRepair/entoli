@@ -10,6 +10,7 @@ import "task.dart";
 import "thinking.dart";
 import "todo.dart";
 import "tool_run.dart";
+import "show_card.dart";
 import "weather.dart";
 import "web.dart";
 
@@ -22,6 +23,7 @@ const toolActivities = <ToolActivity>[
   WebSearchActivity(),
   WebFetchActivity(),
   WeatherActivity(),
+  ShowCardActivity(),
   TaskActivity(),
   AskActivity(),
   ArtifactToolActivity(),

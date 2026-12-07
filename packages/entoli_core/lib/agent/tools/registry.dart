@@ -14,6 +14,7 @@ import "memory_tools.dart";
 import "participants_tool.dart";
 import "plan_tools.dart";
 import "skill_create_tool.dart";
+import "show_card_tool.dart";
 import "skill_tool.dart";
 import "task_tool.dart";
 import "todo_tool.dart";
@@ -36,6 +37,7 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   WebFetchTool(offer),
   WeatherTool(offer),
   SkillTool(offer),
+  ShowCardTool(offer),
   ListParticipantsTool(offer),
   EndTurnTool(offer),
   ArtifactTool(offer),

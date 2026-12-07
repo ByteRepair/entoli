@@ -1,11 +1,10 @@
 # Card elements
 
-The elements a skill's card is made of. This is the planned design; skills
-cannot ship cards yet.
+The elements a skill's card is made of.
 
-A card is an XML file in the skill, `ui/<name>.xml`. Its kind is
-`<publisher>.<skill>.<name>`. The app draws each element with its own widgets,
-so a card looks like the rest of the app without any styling of its own.
+A card is an XML file in the skill, `ui/<name>.xml`. The app draws each
+element with its own widgets, so a card looks like the rest of the app
+without any styling of its own.
 
 ```xml
 <card>
@@ -23,6 +22,22 @@ so a card looks like the rest of the app without any styling of its own.
 </card>
 ```
 
+## Showing one
+
+The skill's instructions tell the model to call `show_card` with the skill's
+name, the card's name, and the data:
+
+- `file`: a JSON file a script wrote. Prefer this: the card then shows what
+  the script produced, not the model's retelling of it.
+- `data`: the JSON inline, for data the model put together itself.
+
+Give one of the two. If the data lacks a field the card needs, the model is
+told which, and no card is shown.
+
+The card is saved with its layout, so it draws the same later, on a synced
+device and in a shared chat, even where the skill is not installed or has
+changed since.
+
 ## Elements
 
 | Element      | What it draws                    | Attributes                                    |
@@ -31,12 +46,10 @@ so a card looks like the rest of the app without any styling of its own.
 | `<row>`      | Its children side by side.       |                                               |
 | `<column>`   | Its children one under another.  |                                               |
 | `<text>`     | A line of text.                  | `style`: `title`, `body` (default), `caption` |
-| `<icon>`     | An icon from the app's set.      | `name`                                        |
-| `<image>`    | A picture.                       | `src`: a file in the skill or an https URL    |
-|              |                                  | `alt`: what it shows                          |
+| `<icon>`     | An icon from the list below.     | `name`                                        |
 | `<rule>`     | A thin line between parts.       |                                               |
 | `<progress>` | A bar, part filled.              | `value`: 0 to 1                               |
-| `<link>`     | Text that opens a URL.           | `href`                                        |
+| `<link>`     | Text that opens a web address.   | `href`                                        |
 | `<list>`     | Its children once per item.      | `each`: a list in the data                    |
 |              |                                  | `as`: the name for one item                   |
 | `<fold>`     | Hides children after the first   | `after`: how many to show                     |
@@ -45,13 +58,17 @@ so a card looks like the rest of the app without any styling of its own.
 Any element can take `if="field"`, and is drawn only when that field is
 present and not false or empty.
 
+Icons: `sun`, `cloud`, `rain`, `snow`, `storm`, `fog`, `wind`, `calendar`,
+`clock`, `location`, `person`, `mail`, `link`, `search`, `star`, `check`,
+`warning`, `info`.
+
 ## Data
 
 `{field}` puts a value from the card's data into an attribute or text.
-`{a.b}` reaches into an object.
+`{a.b}` reaches into an object. A missing value shows as nothing.
 
-A filter after `|` formats a value. The app formats it for the user's
-language and region.
+A filter after `|` formats a value. Dates are ISO 8601; a time with an offset
+is shown in the device's time zone.
 
 | Filter    | Shows                          |
 | --------- | ------------------------------ |
@@ -68,6 +85,7 @@ compute anything.
 
 - Cards are static: no element updates after the card is drawn. See
   [the overview](README.md).
-- An unknown element, attribute or filter is an error when the skill is
-  installed, not when the card is drawn.
+- An unknown element, attribute, filter or icon is an error when the skill is
+  installed or loaded, not when the card is drawn. A skill with a broken card
+  is not loaded, and its page says why.
 - Elements are added when a real card needs one.

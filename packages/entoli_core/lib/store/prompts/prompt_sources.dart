@@ -147,6 +147,10 @@ class BundledPrompts implements PromptSource {
             skillName,
             skillMd.content,
             p.join(baseDir, skillName),
+            cards: {
+              for (final file in entry.value)
+                ?skillCardName(file.relativePath): file.content,
+            },
           );
           final problems = skillDocumentProblems(document, skillName);
           if (problems.isNotEmpty) {
@@ -262,6 +266,7 @@ Future<List<PromptDocument>> loadSkillDirectories(
         folderName,
         await file.readAsString(),
         entity.path,
+        cards: await _cardsIn(fs, entity.path),
       );
       final problems = skillDocumentProblems(document, folderName);
       if (problems.isNotEmpty) {
@@ -284,8 +289,9 @@ Future<List<PromptDocument>> loadSkillDirectories(
 PromptDocument _skillDocument(
   String folderName,
   String skillMd,
-  String baseDir,
-) {
+  String baseDir, {
+  Map<String, String> cards = const {},
+}) {
   final parsed = PromptDocument.parse(
     CompletionKind.skill,
     folderName,
@@ -297,5 +303,19 @@ PromptDocument _skillDocument(
     frontmatter: parsed.frontmatter,
     metadata: parsed.metadata,
     body: "Base directory for this skill: $baseDir\n\n${parsed.body}",
+    cards: cards,
   );
+}
+
+/// The cards in the skill at [skillDir], by name.
+Future<Map<String, String>> _cardsIn(FileSystem fs, String skillDir) async {
+  final dir = fs.directory(p.join(skillDir, skillCardsDir));
+  if (!dir.existsSync()) return const {};
+  final cards = <String, String>{};
+  await for (final entity in dir.list()) {
+    if (entity is! File) continue;
+    final name = skillCardName(p.relative(entity.path, from: skillDir));
+    if (name != null) cards[name] = await entity.readAsString();
+  }
+  return cards;
 }

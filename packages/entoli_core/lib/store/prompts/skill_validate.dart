@@ -6,6 +6,12 @@
 // `disable-model-invocation`) live under the spec's `metadata:` map, which is
 // the spec's own extension point, so conforming skills carry them and nothing
 // here reads a key the spec does not name.
+import "dart:convert";
+import "dart:typed_data";
+
+import "package:path/path.dart" as p;
+
+import "../../model/cards/layout.dart";
 import "../../model/frontmatter.dart";
 import "../../model/prompt_library.dart";
 
@@ -117,9 +123,42 @@ List<String> skillFrontmatterProblems(Frontmatter parsed, String folderName) =>
 List<String> skillDocumentProblems(
   PromptDocument document,
   String folderName,
-) => skillProblems(
-  name: document.name,
-  description: document.description,
-  frontmatter: document.frontmatter,
-  folderName: folderName,
-);
+) => [
+  ...skillProblems(
+    name: document.name,
+    description: document.description,
+    frontmatter: document.frontmatter,
+    folderName: folderName,
+  ),
+  ...skillCardProblems(document.cards),
+];
+
+/// The folder a skill's cards are in, one `<name>.xml` each.
+const skillCardsDir = "ui";
+
+/// The name of the card at [relativePath] in a skill, or null where it is
+/// not a card's file.
+String? skillCardName(String relativePath) {
+  final parts = p.posix.split(relativePath.replaceAll(r"\", "/"));
+  if (parts.length != 2 || parts.first != skillCardsDir) return null;
+  if (p.extension(parts.last) != ".xml") return null;
+  return p.basenameWithoutExtension(parts.last);
+}
+
+/// A skill's cards out of its files, each a path inside the skill and its
+/// bytes, as a package and the skill view page hold them.
+Map<String, String> skillCardsIn(Iterable<(String, Uint8List)> files) => {
+  for (final (path, bytes) in files)
+    ?skillCardName(path): utf8.decode(bytes, allowMalformed: true),
+};
+
+/// Why a skill's cards would not draw, each problem naming its file.
+List<String> skillCardProblems(Map<String, String> cards) => [
+  for (final MapEntry(key: name, value: xml) in cards.entries) ...[
+    if (!skillNameOk(name))
+      "$skillCardsDir/$name.xml: a card's name is lowercase letters, digits "
+          "and hyphens",
+    for (final problem in CardLayout.problemsOf(xml))
+      "$skillCardsDir/$name.xml: $problem",
+  ],
+];
