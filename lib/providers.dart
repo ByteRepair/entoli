@@ -870,8 +870,11 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// How many may be loaded at once. Lowering it does not stop anything: the
   /// cap is read when a model is asked for, so the extra one goes at the next
   /// turn rather than being killed under a chat that is mid-reply.
-  Future<void> setMaxLocalModels(int count) => _applyLocal(
-    (s) => s.maxLocalModels = count.clamp(1, maxLocalModelsAllowed),
+  Future<void> setMaxLocalModels(int? count) => _applyLocal(
+    (s) => s.doc.set(
+      SettingKeys.maxLocalModels,
+      count?.clamp(1, maxLocalModelsAllowed),
+    ),
   );
 
   /// Which accelerator it is offloaded to, by the name `--list-devices` gave
@@ -882,8 +885,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setLocalContext(int? tokens) =>
       _applyLocal((s) => s.localModelContext = tokens);
 
-  Future<void> setLocalPrefill(bool on) =>
-      _applyLocal((s) => s.localModelPrefill = on);
+  Future<void> setLocalPrefill(bool? on) =>
+      _applyLocal((s) => s.doc.set(SettingKeys.localModelPrefill, on));
 
   /// How many cores the server runs on, or null for every big core. Reaches the
   /// next server, not the running one — the cap is read when a model loads.
