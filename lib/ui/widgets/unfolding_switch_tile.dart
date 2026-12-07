@@ -37,7 +37,7 @@ class _UnfoldingSwitchTileState extends State<UnfoldingSwitchTile> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(widget.title),
-        onTap: () => widget.onChanged(TristateSwitch.next(widget.value)),
+        onTap: () => widget.onChanged(widget.value != true),
         trailing: TristateSwitch(
           value: widget.value,
           onChanged: widget.onChanged,

@@ -12,67 +12,61 @@ class TristateSwitch extends Switch {
   }) : mixed = value == null,
        super(value: value ?? false);
 
+  /// Whether it is in the middle; [value] then reads false.
   final bool mixed;
 
-  /// What a tap on [value] turns it to.
-  static bool next(bool? value) => value != true;
-
+  /// The real switch stays in the tree in every state, hidden under the
+  /// middle track, so its size, tap target, focus and toggle role are the
+  /// ones it always has and nothing remounts as the state changes.
   @override
-  Widget build(BuildContext context) =>
-      mixed ? _MixedSwitch(onChanged: onChanged) : super.build(context);
+  Widget build(BuildContext context) => Semantics(
+    value: mixed ? "Partly on" : null,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Opacity(opacity: mixed ? 0 : 1, child: super.build(context)),
+        if (mixed)
+          IgnorePointer(child: _MiddleTrack(enabled: onChanged != null)),
+      ],
+    ),
+  );
 }
 
-/// The middle state, drawn to the Material 3 switch's measures: an off
-/// track with the thumb between the off and on sizes, centred. Flutter's
-/// switch has no third position to put its own thumb in.
-class _MixedSwitch extends StatelessWidget {
-  const _MixedSwitch({required this.onChanged});
+/// An off track with the thumb centred, between the off and on thumb sizes:
+/// Flutter's switch has no third position to put its own thumb in.
+class _MiddleTrack extends StatelessWidget {
+  const _MiddleTrack({required this.enabled});
 
-  final ValueChanged<bool>? onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme;
-    final enabled = onChanged != null;
-    final outline = enabled
-        ? colours.outline
-        : colours.onSurface.withValues(alpha: 0.12);
-    return Semantics(
-      toggled: false,
-      mixed: true,
-      enabled: enabled,
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        child: GestureDetector(
-          onTap: enabled ? () => onChanged!(true) : null,
-          child: SizedBox(
-            width: 52,
-            height: 48,
-            child: Center(
-              child: Container(
-                width: 52,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colours.surfaceContainerHighest.withValues(
-                    alpha: enabled ? 1 : 0.12,
-                  ),
-                  border: Border.all(color: outline, width: 2),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: enabled
-                        ? colours.outline
-                        : colours.onSurface.withValues(alpha: 0.38),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            ),
+    return Container(
+      width: 52,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: colours.surfaceContainerHighest.withValues(
+          alpha: enabled ? 1 : 0.12,
+        ),
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: enabled
+                ? colours.outline
+                : colours.onSurface.withValues(alpha: 0.12),
+            width: 2,
           ),
+        ),
+      ),
+      child: Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: enabled
+              ? colours.outline
+              : colours.onSurface.withValues(alpha: 0.38),
+          shape: BoxShape.circle,
         ),
       ),
     );

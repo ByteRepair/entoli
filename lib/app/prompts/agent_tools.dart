@@ -1,3 +1,4 @@
+import "package:flutter/foundation.dart" show setEquals;
 import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/agent/integrations/catalog.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
@@ -74,8 +75,7 @@ class AgentToolPicks {
         if (_on.contains(tool.id)) tool.id,
     };
     if (on.isEmpty) return false;
-    final full = _firstForms(tools);
-    return on.length == full.length && on.containsAll(full) ? true : null;
+    return setEquals(on, _firstForms(tools)) ? true : null;
   }
 
   /// Switching a group on picks each name's first form.
