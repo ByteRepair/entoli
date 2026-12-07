@@ -21,6 +21,7 @@ import "package:agent_chat/ui/chat/share_chat_dialog.dart";
 import "package:agent_chat/ui/selection.dart";
 import "package:agent_chat/ui/widgets/search_field.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
+import "package:entoli_core/view/widgets/paper_slip.dart";
 
 import "../harness.dart";
 
@@ -99,10 +100,16 @@ void main() {
   Finder listed(String title) =>
       find.descendant(of: find.byType(Sidebar), matching: find.text(title));
 
-  /// Open a chat row's context menu. Shared by the pinning and deleting groups,
-  /// which both tap the same `more_vert` trigger.
+  /// Open the first chat row's menu with a long press, as touch does.
   Future<void> openMenu(WidgetTester tester) async {
-    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.longPress(
+      find
+          .descendant(
+            of: find.byType(Sidebar),
+            matching: find.byType(PaperSlip),
+          )
+          .first,
+    );
     await settleIo(tester);
   }
 
@@ -830,8 +837,7 @@ void main() {
       await io(tester, () => app.seedChat(title: "at home"));
       await pumpBeside(tester);
 
-      await tester.tap(find.byIcon(Icons.more_vert));
-      await settleIo(tester);
+      await openMenu(tester);
       await tester.tap(find.text("Share…"));
       await pumpUntil(tester, find.byType(ShareChatDialog));
       await settleIo(tester);
@@ -846,8 +852,7 @@ void main() {
       await io(tester, () => app.repo.createProject("work"));
       await pumpBeside(tester);
 
-      await tester.tap(find.byIcon(Icons.more_vert));
-      await settleIo(tester);
+      await openMenu(tester);
       await tester.tap(find.text("Move to project…"));
       await settleIo(tester, least: 20);
       await tester.tap(find.text("work"));
@@ -884,8 +889,7 @@ void main() {
       await settleIo(tester);
       expect(find.text("Default"), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.more_vert));
-      await settleIo(tester);
+      await openMenu(tester);
       await tester.tap(find.text("Move to project…"));
       await settleIo(tester, least: 20);
       await tester.tap(find.text("work").last);
