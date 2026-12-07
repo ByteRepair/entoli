@@ -93,7 +93,7 @@ void main() {
           isA<SkillImportException>().having(
             (e) => e.message,
             "message",
-            "ui/summary.xml: unknown element <img>",
+            "ui/summary.xml: unknown element <img> (in card)",
           ),
         ),
       );

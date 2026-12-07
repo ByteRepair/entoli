@@ -65,7 +65,8 @@ Icons: `sun`, `cloud`, `rain`, `snow`, `storm`, `fog`, `wind`, `calendar`,
 ## Data
 
 `{field}` puts a value from the card's data into an attribute or text.
-`{a.b}` reaches into an object. A missing value shows as nothing.
+`{a.b}` reaches into an object. A missing value shows as nothing. Write `{{`
+and `}}` for a brace itself.
 
 A filter after `|` formats a value. Dates are ISO 8601; a time with an offset
 is shown in the device's time zone.

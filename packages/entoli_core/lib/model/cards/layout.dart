@@ -1,6 +1,8 @@
 import "package:xml/xml.dart";
 
-import "../date_words.dart";
+import "template.dart";
+
+export "template.dart";
 
 /// The tool a skill's card is shown through.
 const showCardToolName = "show_card";
@@ -184,234 +186,145 @@ final class LayoutFold extends LayoutElement {
   final int after;
 }
 
-/// Text with `{field}` and `{field|filter}` in it.
-class Template {
-  const Template(this._parts);
+/// What an element may hold: nothing, words alone, or other elements.
+enum _Content { nothing, words, elements }
 
-  final List<Object> _parts;
+/// The grammar of the elements: what each takes as attributes and holds.
+/// The rest of `docs/cards/elements.md` is the meaning of each.
+typedef _Shape = ({Set<String> attributes, _Content holds});
 
-  List<Binding> get bindings => _parts.whereType<Binding>().toList();
+const Map<String, _Shape> _shapes = {
+  "card": (attributes: {}, holds: _Content.elements),
+  "row": (attributes: {"if"}, holds: _Content.elements),
+  "column": (attributes: {"if"}, holds: _Content.elements),
+  "text": (attributes: {"if", "style"}, holds: _Content.words),
+  "icon": (attributes: {"if", "name"}, holds: _Content.nothing),
+  "rule": (attributes: {"if"}, holds: _Content.nothing),
+  "progress": (attributes: {"if", "value"}, holds: _Content.nothing),
+  "link": (attributes: {"if", "href"}, holds: _Content.words),
+  "list": (attributes: {"if", "each", "as"}, holds: _Content.elements),
+  "fold": (attributes: {"if", "after"}, holds: _Content.elements),
+};
 
-  /// Filled in from [scope], a missing value as nothing.
-  String fill(Scope scope) => [
-    for (final part in _parts)
-      part is Binding ? part.format(scope) : part as String,
-  ].join();
-}
-
-/// One `{a.b|filter}`.
-class Binding {
-  const Binding(this.path, [this.filter]);
-
-  final List<String> path;
-  final Filter? filter;
-
-  Object? valueIn(Scope scope) => scope.lookup(path);
-
-  String format(Scope scope) {
-    final value = valueIn(scope);
-    if (value == null) return "";
-    return filter?.apply(value, scope.now) ?? "$value";
-  }
-}
-
-/// How a value is worded. Dates are read as ISO 8601: a date alone is that
-/// day, a time with an offset is shown in the device's time zone.
-enum Filter {
-  date,
-  weekday,
-  day,
-  time,
-  number;
-
-  /// [value] worded, or as it is where it is not what this filter reads.
-  String apply(Object value, DateTime now) {
-    if (this == number) {
-      return value is num ? _grouped(value) : "$value";
-    }
-    final at = value is String ? DateTime.tryParse(value)?.toLocal() : null;
-    if (at == null) return "$value";
-    return switch (this) {
-      date => shortDate(at),
-      weekday => shortWeekday(at),
-      day => dayWord(at, now),
-      time => timeOfDay(at),
-      number => "$value",
-    };
-  }
-
-  static String _grouped(num value) {
-    final fixed = value is int
-        ? "$value"
-        : value.toStringAsFixed(2).replaceFirst(RegExp(r"\.?0+$"), "");
-    final [whole, ...fraction] = fixed.split(".");
-    final digits = whole.replaceFirst("-", "");
-    final grouped = digits.replaceAllMapped(
-      RegExp(r"\B(?=(\d{3})+(?!\d))"),
-      (_) => ",",
-    );
-    return [
-      "${whole.startsWith("-") ? "-" : ""}$grouped",
-      ...fraction,
-    ].join(".");
-  }
-}
-
-/// The values a binding can reach: the card's data, and the items of the
-/// lists it is inside.
-class Scope {
-  Scope(this.data, {DateTime? now})
-    : now = now ?? DateTime.now(),
-      _items = const {};
-
-  Scope._(this.data, this.now, this._items);
-
-  final Map<String, dynamic> data;
-  final DateTime now;
-  final Map<String, Object?> _items;
-
-  /// Inside a list's item, named [name].
-  Scope withItem(String name, Object? item) =>
-      Scope._(data, now, {..._items, name: item});
-
-  Object? lookup(List<String> path) {
-    final [first, ...rest] = path;
-    Object? value = _items.containsKey(first) ? _items[first] : data[first];
-    for (final key in rest) {
-      value = value is Map ? value[key] : null;
-    }
-    return value;
-  }
-
-  /// An `if`'s test: present, and not false, blank or empty.
-  bool holds(Binding binding) => switch (binding.valueIn(this)) {
-    null || false => false,
-    final String text => text.trim().isNotEmpty,
-    final Iterable<Object?> items => items.isNotEmpty,
-    final Map<Object?, Object?> map => map.isNotEmpty,
-    _ => true,
-  };
-}
-
-/// Builds the tree, collecting every problem rather than stopping at the
-/// first, so a skill author sees them all at once.
+/// Builds the tree against [_shapes] and the template grammar, collecting
+/// every problem rather than stopping at the first, so a skill author sees
+/// them all at once. Each problem says where it is, as the elements above it.
 class _Reader {
   final problems = <String>[];
 
-  static const _attributes = {
-    "card": <String>{},
-    "row": {"if"},
-    "column": {"if"},
-    "text": {"if", "style"},
-    "icon": {"if", "name"},
-    "rule": {"if"},
-    "progress": {"if", "value"},
-    "link": {"if", "href"},
-    "list": {"if", "each", "as"},
-    "fold": {"if", "after"},
-  };
+  /// The elements from the root down to the one being read.
+  final _at = <String>[];
 
-  static final _binding = RegExp(r"\{([^{}]*)\}");
-  static final _name = RegExp(r"^[A-Za-z_][\w-]*$");
-  static final _path = RegExp(r"^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)*$");
+  void _problem(String problem) =>
+      problems.add(_at.isEmpty ? problem : "$problem (in ${_at.join(" > ")})");
 
   LayoutCard? root(XmlElement element) {
     if (element.localName != "card") {
-      problems.add("the root element is <${element.localName}>, not <card>");
+      _problem("the root element is <${element.localName}>, not <card>");
       return null;
     }
-    _checkAttributes(element);
-    return LayoutCard(children: _children(element));
+    return _within(element, () => LayoutCard(children: _children(element)));
   }
 
-  List<LayoutElement> _children(XmlElement parent) => [
-    for (final child in parent.children)
-      if (child is XmlElement)
-        ?_element(child)
-      else if (child is XmlText && child.value.trim().isNotEmpty)
-        ?_strayText(parent, child),
-  ];
-
-  LayoutElement? _strayText(XmlElement parent, XmlText text) {
-    problems.add(
-      "text \"${text.value.trim()}\" in <${parent.localName}>; "
-      "put text in a <text>",
-    );
-    return null;
-  }
-
-  LayoutElement? _element(XmlElement element) {
-    final name = element.localName;
-    if (name == "card") {
-      problems.add("<card> is the root alone");
-      return null;
+  /// [read] with [element] as where problems are, its attributes and
+  /// content checked against its shape first.
+  T _within<T>(XmlElement element, T Function() read) {
+    _at.add(element.localName);
+    try {
+      final shape = _shapes[element.localName]!;
+      _checkAttributes(element, shape.attributes);
+      _checkContent(element, shape.holds);
+      return read();
+    } finally {
+      _at.removeLast();
     }
-    if (!_attributes.containsKey(name)) {
-      problems.add("unknown element <$name>");
-      return null;
-    }
-    _checkAttributes(element);
-    final when = _optionalBinding(element, "if");
-    return switch (name) {
-      "row" => LayoutRow(when: when, children: _children(element)),
-      "column" => LayoutColumn(when: when, children: _children(element)),
-      "text" => LayoutText(
-        _template(_textOf(element)),
-        role: _role(element),
-        when: when,
-      ),
-      "icon" => LayoutIcon(_icon(element), when: when),
-      "rule" => LayoutRule(when: when),
-      "progress" => LayoutProgress(
-        _template(_required(element, "value")),
-        when: when,
-      ),
-      "link" => LayoutLink(
-        _template(_required(element, "href")),
-        _template(_textOf(element)),
-        when: when,
-      ),
-      "list" => _list(element, when),
-      "fold" => _fold(element, when),
-      _ => null,
-    };
   }
 
-  void _checkAttributes(XmlElement element) {
-    final allowed = _attributes[element.localName]!;
+  void _checkAttributes(XmlElement element, Set<String> allowed) {
     for (final attribute in element.attributes) {
       if (!allowed.contains(attribute.localName)) {
-        problems.add(
-          "unknown attribute \"${attribute.localName}\" on "
-          "<${element.localName}>",
-        );
+        _problem("unknown attribute \"${attribute.localName}\"");
       }
     }
   }
 
+  void _checkContent(XmlElement element, _Content holds) {
+    final name = element.localName;
+    final words = element.children.whereType<XmlText>().map((t) => t.value);
+    final hasWords = words.any((w) => w.trim().isNotEmpty);
+    final hasElements = element.childElements.isNotEmpty;
+    switch (holds) {
+      case _Content.nothing when hasWords || hasElements:
+        _problem("<$name> holds nothing");
+      case _Content.words when hasElements:
+        _problem("<$name> holds words, not elements");
+      case _Content.elements when hasWords:
+        _problem(
+          "words \"${words.join().trim()}\" in <$name>; put words in a <text>",
+        );
+      case _:
+    }
+  }
+
+  List<LayoutElement> _children(XmlElement parent) => [
+    for (final child in parent.childElements) ?_element(child),
+  ];
+
+  LayoutElement? _element(XmlElement element) {
+    final name = element.localName;
+    if (name == "card") {
+      _problem("<card> is the root alone");
+      return null;
+    }
+    if (!_shapes.containsKey(name)) {
+      _problem("unknown element <$name>");
+      return null;
+    }
+    return _within(element, () {
+      final when = _field(element.getAttribute("if"));
+      return switch (name) {
+        "row" => LayoutRow(when: when, children: _children(element)),
+        "column" => LayoutColumn(when: when, children: _children(element)),
+        "text" => LayoutText(
+          _template(_words(element)),
+          role: _role(element),
+          when: when,
+        ),
+        "icon" => LayoutIcon(_icon(element), when: when),
+        "rule" => LayoutRule(when: when),
+        "progress" => LayoutProgress(
+          _template(_required(element, "value")),
+          when: when,
+        ),
+        "link" => LayoutLink(
+          _template(_required(element, "href")),
+          _template(_words(element)),
+          when: when,
+        ),
+        "list" => _list(element, when),
+        "fold" => _fold(element, when),
+        _ => throw StateError("<$name> has a shape but no reader"),
+      };
+    });
+  }
+
   String _required(XmlElement element, String attribute) {
     final value = element.getAttribute(attribute);
-    if (value == null) {
-      problems.add("<${element.localName}> needs \"$attribute\"");
-    }
+    if (value == null) _problem("<${element.localName}> needs \"$attribute\"");
     return value ?? "";
   }
 
-  /// The words of a `<text>` or `<link>`, whose content is text alone.
-  String _textOf(XmlElement element) {
-    if (element.childElements.isNotEmpty) {
-      problems.add("<${element.localName}> holds text only, not elements");
-    }
-    return element.innerText.trim().replaceAll(RegExp(r"\s+"), " ");
-  }
+  /// A `<text>` or `<link>`'s words, their runs of space made one.
+  String _words(XmlElement element) =>
+      element.innerText.trim().replaceAll(RegExp(r"\s+"), " ");
 
   TextRole _role(XmlElement element) {
     final style = element.getAttribute("style");
     if (style == null) return TextRole.body;
     final role = TextRole.values.asNameMap()[style];
     if (role == null) {
-      problems.add(
-        "<text> style \"$style\" is not one of "
+      _problem(
+        "style \"$style\" is not one of "
         "${TextRole.values.map((r) => r.name).join(", ")}",
       );
     }
@@ -424,18 +337,20 @@ class _Reader {
     if (literal != null &&
         name.bindings.isEmpty &&
         CardIcon.values.asNameMap()[literal] == null) {
-      problems.add("there is no icon \"$literal\"");
+      _problem("there is no icon \"$literal\"");
     }
     return name;
   }
 
   LayoutElement _list(XmlElement element, Binding? when) {
+    final each = _field(_required(element, "each"));
     final as = _required(element, "as");
-    if (as.isNotEmpty && !_name.hasMatch(as)) {
-      problems.add("<list> as=\"$as\" is not a name");
+    final item = _field(as);
+    if (item != null && item.path.length > 1) {
+      _problem("as=\"$as\" is one name, with no dots");
     }
     return LayoutList(
-      _fieldAttribute(element, "each") ?? const Binding(["_"]),
+      each ?? const Binding([""]),
       as,
       when: when,
       children: _children(element),
@@ -445,65 +360,29 @@ class _Reader {
   LayoutElement _fold(XmlElement element, Binding? when) {
     final after = int.tryParse(_required(element, "after"));
     if (after == null || after < 1) {
-      problems.add("<fold> after=\"…\" is a whole number from 1");
+      _problem("after=\"…\" is a whole number from 1");
     }
     return LayoutFold(after ?? 1, when: when, children: _children(element));
   }
 
-  /// An attribute that names a field outright, like `each` and `if`.
-  Binding? _fieldAttribute(XmlElement element, String attribute) {
-    final value = _required(element, attribute);
-    return value.isEmpty ? null : _bindingIn(value, element);
-  }
-
-  Binding? _optionalBinding(XmlElement element, String attribute) {
-    final value = element.getAttribute(attribute);
-    return value == null ? null : _bindingIn(value, element);
-  }
-
-  Binding? _bindingIn(String path, XmlElement element) {
-    if (!_path.hasMatch(path)) {
-      problems.add(
-        "\"$path\" on <${element.localName}> is not a field name; "
-        "write it without braces",
-      );
+  /// A field named outright, as `if`, `each` and `as` name one; null where
+  /// there is none or it is wrong.
+  Binding? _field(String? path) {
+    if (path == null || path.isEmpty) return null;
+    try {
+      return fieldNamed(path);
+    } on TemplateError catch (e) {
+      _problem(e.problem);
       return null;
     }
-    return Binding(path.split("."));
   }
 
   Template _template(String text) {
-    final parts = <Object>[];
-    var at = 0;
-    for (final match in _binding.allMatches(text)) {
-      if (match.start > at) parts.add(text.substring(at, match.start));
-      parts.add(_bindingOf(match.group(1)!.trim()));
-      at = match.end;
+    try {
+      return Template.parse(text);
+    } on TemplateError catch (e) {
+      _problem(e.problem);
+      return const Template([]);
     }
-    final rest = text.substring(at);
-    if (rest.contains("{") || rest.contains("}")) {
-      problems.add("unmatched brace in \"$text\"");
-    }
-    if (rest.isNotEmpty) parts.add(rest);
-    return Template(parts);
-  }
-
-  Binding _bindingOf(String inside) {
-    final [path, ...filters] = inside.split("|").map((s) => s.trim()).toList();
-    if (!_path.hasMatch(path)) problems.add("\"{$inside}\" names no field");
-    if (filters.length > 1) {
-      problems.add("\"{$inside}\" has more than one filter");
-    }
-    Filter? filter;
-    if (filters.isNotEmpty) {
-      filter = Filter.values.asNameMap()[filters.first];
-      if (filter == null) {
-        problems.add(
-          "unknown filter \"${filters.first}\" (filters: "
-          "${Filter.values.map((f) => f.name).join(", ")})",
-        );
-      }
-    }
-    return Binding(path.split("."), filter);
   }
 }

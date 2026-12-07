@@ -41,13 +41,41 @@ void main() {
     );
     test(
       "text outside a <text>",
-      () => refuses("<card>hello</card>", "put text in a <text>"),
+      () => refuses("<card>hello</card>", "put words in a <text>"),
     );
     test(
       "a list with no item name",
       () => refuses('<card><list each="xs"/></card>', 'needs "as"'),
     );
     test("XML that is not well-formed", () => refuses("<card>", "XML"));
+    test(
+      "an element that holds nothing holding something",
+      () => refuses(
+        "<card><rule><text>x</text></rule></card>",
+        "<rule> holds nothing",
+      ),
+    );
+    test(
+      "words holding an element",
+      () => refuses(
+        "<card><text>a <rule/></text></card>",
+        "holds words, not elements",
+      ),
+    );
+    test(
+      "a field name with braces where one is named outright",
+      () => refuses(
+        '<card><text if="{x}">a</text></card>',
+        '"{x}" is not a field name',
+      ),
+    );
+    test(
+      "and says where",
+      () => refuses(
+        '<card><list each="xs" as="x"><row><img/></row></list></card>',
+        "unknown element <img> (in card > list > row)",
+      ),
+    );
 
     test("and says every problem at once", () {
       expect(
@@ -112,5 +140,46 @@ void main() {
       [false, false, false, false],
     );
     expect(holds("yes"), isTrue);
+  });
+
+  group("the text grammar", () {
+    String fill(String text, [Map<String, dynamic> data = const {}]) =>
+        Template.parse(text).fill(Scope(data));
+
+    String refusal(String text) {
+      try {
+        Template.parse(text);
+      } on TemplateError catch (e) {
+        return e.problem;
+      }
+      fail("\"$text\" parsed");
+    }
+
+    test("reads fields, filters and the space around them", () {
+      expect(
+        fill("{ a.b | number }!", {
+          "a": {"b": 1200},
+        }),
+        "1,200!",
+      );
+    });
+
+    test("reads a doubled brace as a brace", () {
+      expect(fill("{{x}} is {x}", {"x": 1}), "{x} is 1");
+    });
+
+    test("refuses a stray brace anywhere, saying where", () {
+      expect(refusal("a { b {c}"), contains('"{" at column 3'));
+      expect(refusal("{c} b }"), contains('"}" at column 7'));
+    });
+
+    test("refuses a field that is not a name", () {
+      expect(refusal("{a b}"), contains('"{" at column 1'));
+      expect(refusal("{1st}"), contains('"{" at column 1'));
+    });
+
+    test("refuses a filter the app does not have", () {
+      expect(refusal("{at|ago}"), contains('unknown filter "ago"'));
+    });
   });
 }
