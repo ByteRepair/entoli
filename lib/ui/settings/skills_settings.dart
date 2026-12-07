@@ -133,7 +133,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     project: _global ? ref.read(skillDestinationProvider) : _project,
   );
 
-  void _open(String name, String origin, {required bool own}) =>
+  void _open(String name, String? origin, {required bool own}) =>
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => SkillViewPage(
@@ -229,7 +229,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     final origin = !loaded
         ? "Not loaded"
         : inDir == true
-        ? "Yours"
+        ? null
         : promptOrigin(CompletionKind.skill, name, _project);
     return PromptLibraryRow(
       kind: CompletionKind.skill,

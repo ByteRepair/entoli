@@ -363,7 +363,10 @@ explorer's writes — a save, a folder, a rename, a delete — runs through its
 for that write alone; the library is reloaded once the explorer is left.
 `skillEditorRoute` (`lib/ui/skills/skill_editor.dart`) is that explorer, and
 the skill view page opens it too, by Edit, for a skill the project's own
-directory holds (badged Yours there) where the directory is writable. **Every row opens the skill view page**
+directory holds where the directory is writable. That page is laid out
+with the marketplace preview's parts (`ReadingColumn`, `MarketplaceHeading`,
+`FactTable`) and never repeats the name its bar says; it badges only an entry
+that is not the project's own (Inherited, Bundled, Not loaded). **Every row opens the skill view page**
 (`lib/ui/skills/skill_view.dart`) — the description, the SKILL.md body rendered
 the way a reply is, the files, and the conformance problems where there are any,
 since the loader skips a skill that does not conform to the Agent Skills spec

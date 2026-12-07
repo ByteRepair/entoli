@@ -63,8 +63,8 @@ void main() {
       expect(find.text("Inherited"), findsOneWidget);
     });
 
-    testWidgets("an own skill's page says Yours and edits it in the "
-        "explorer; an inherited one's says Inherited and does not", (
+    testWidgets("an own skill's page says nothing of where it came from and "
+        "edits it in the explorer; an inherited one's says so and does not", (
       tester,
     ) async {
       await io(tester, () async {
@@ -78,8 +78,8 @@ void main() {
       await scrollTo(tester, find.text("local-note"));
       await tester.tap(find.text("local-note"));
       await settleIo(tester);
-      expect(find.text("Yours · local-note"), findsOneWidget);
-      await tester.tap(find.byTooltip("Edit"));
+      expect(find.text("Inherited"), findsNothing);
+      await tester.tap(find.text("Edit skill"));
       await settleIo(tester, least: 15);
       expect(find.byType(WorkspacePage), findsOneWidget);
       expect(find.text("SKILL.md"), findsOneWidget);
@@ -92,8 +92,8 @@ void main() {
       await scrollTo(tester, find.text("review"));
       await tester.tap(find.text("review"));
       await settleIo(tester);
-      expect(find.text("Inherited · review"), findsOneWidget);
-      expect(find.byTooltip("Edit"), findsNothing);
+      expect(find.text("Inherited"), findsOneWidget);
+      expect(find.text("Edit skill"), findsNothing);
     });
 
     testWidgets("New skill writes the skill and opens its folder in the "

@@ -15,7 +15,7 @@ void main() {
     WidgetTester tester,
     String name, {
     String? project,
-    String origin = "Bundled",
+    String? origin = "Bundled",
   }) async {
     await app.pump(
       tester,
@@ -34,16 +34,18 @@ void main() {
 
     await openSkill(tester, "letterbox");
 
+    // Named once, by the bar.
     expect(find.text("letterbox"), findsOneWidget);
+    expect(find.text("Bundled"), findsOneWidget);
     expect(find.text("do letterbox"), findsOneWidget);
     expect(find.textContaining("Do letterbox."), findsOneWidget);
-    expect(find.text("Metadata"), findsOneWidget);
-    expect(find.textContaining("author: me"), findsOneWidget);
+    expect(find.text("author"), findsOneWidget);
+    expect(find.text("me"), findsOneWidget);
     // No optional spec field is set, so no spec-field row is drawn.
-    expect(find.textContaining("License:"), findsNothing);
-    expect(find.textContaining("Compatibility:"), findsNothing);
-    expect(find.textContaining("Allowed tools:"), findsNothing);
-    expect(find.textContaining("Not loaded — does not conform"), findsNothing);
+    expect(find.text("License"), findsNothing);
+    expect(find.text("Compatibility"), findsNothing);
+    expect(find.text("Allowed tools"), findsNothing);
+    expect(find.textContaining("does not conform"), findsNothing);
   });
 
   testWidgets("the optional spec fields are shown where the frontmatter "
@@ -62,9 +64,9 @@ void main() {
 
     await openSkill(tester, "letterbox");
 
-    expect(find.text("License: MIT"), findsOneWidget);
-    expect(find.text("Compatibility: Requires git"), findsOneWidget);
-    expect(find.text("Allowed tools: Bash(git:*)"), findsOneWidget);
+    expect(find.text("MIT"), findsOneWidget);
+    expect(find.text("Requires git"), findsOneWidget);
+    expect(find.text("Bash(git:*)"), findsOneWidget);
   });
 
   testWidgets("a bundled skill's entries come from the embedded const", (
@@ -94,10 +96,8 @@ void main() {
 
     await openSkill(tester, "Bad-Name", origin: "Not loaded");
 
-    expect(
-      find.textContaining("Not loaded — does not conform"),
-      findsOneWidget,
-    );
+    expect(find.text("Not loaded"), findsWidgets);
+    expect(find.textContaining("does not conform"), findsOneWidget);
     expect(find.textContaining("name \"Bad-Name\""), findsOneWidget);
     expect(find.textContaining("no description"), findsOneWidget);
     expect(find.textContaining("Fix the SKILL.md"), findsOneWidget);
