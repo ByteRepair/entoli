@@ -1,4 +1,6 @@
 import "../integrations/integration_enable_tool.dart";
+import "../llm/llm_client.dart";
+import "../templates.dart" show whereHanded;
 import "agent_tool.dart";
 import "artifact_tool.dart";
 import "ask_tool.dart";
@@ -79,5 +81,37 @@ List<AgentTool> offeredTools(ToolOffer offer) {
   return [
     for (final tool in agentTools(offer))
       if (tool.handed && names.add(tool.name)) tool,
+  ];
+}
+
+/// Resolves prose's `{{#tool}}` blocks for [offer], whose offered tools are
+/// [tools]: what the system prompt and every definition are read through,
+/// so prose names only the tools the turn is handed.
+String Function(String) handedProse(ToolOffer offer, List<AgentTool> tools) {
+  final known = {for (final tool in agentTools(offer)) tool.name};
+  final handed = {for (final tool in tools) tool.name};
+  return (text) => whereHanded(text, known: known, handed: handed);
+}
+
+/// [tools], offered under [offer], as the request carries them.
+List<LlmTool> toolDefinitions(ToolOffer offer, List<AgentTool> tools) {
+  final prose = handedProse(offer, tools);
+  Object? resolve(Object? value) => switch (value) {
+    Map() => <String, dynamic>{
+      for (final MapEntry(:key, :value) in value.entries)
+        key as String: key == "description" && value is String
+            ? prose(value)
+            : resolve(value),
+    },
+    List() => [for (final item in value) resolve(item)],
+    _ => value,
+  };
+  return [
+    for (final tool in tools)
+      LlmTool(
+        name: tool.name,
+        description: prose(tool.description),
+        schema: resolve(tool.schema) as Map<String, dynamic>,
+      ),
   ];
 }

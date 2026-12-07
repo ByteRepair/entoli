@@ -1,13 +1,13 @@
 import "dart:async";
 
 import "../../model/agent_backend.dart";
+import "../../model/shell.dart" show bashToolName;
 import "../../model/tool_arg.dart";
+import "../../model/web_search.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart"
     show notStarted, substitute, systemProse, turnStopped;
 import "agent_tool.dart";
-import "bash_tool.dart";
-import "websearch_tool.dart";
 import "turn.dart";
 import "../tool_outcome.dart";
 
@@ -46,25 +46,12 @@ class TaskTool extends AgentTool {
       "sub-agent has its own conversation, runs under the named agent's "
       "prompt, and returns its final output when it finishes. Use it to fan "
       "out work: each call runs independently, so several `task` calls in one "
-      "message run concurrently. ${_inherits()}Prefer it for anything that "
-      "would crowd the main conversation — a search, an extraction, a "
+      "message run concurrently. {{#$bashToolName}}The sub-agent can call "
+      "`$bashToolName`{{#$websearchToolName}} and `$websearchToolName`"
+      "{{/$websearchToolName}}{{#$webfetchToolName}} and `$webfetchToolName`"
+      "{{/$webfetchToolName}} itself. {{/$bashToolName}}Prefer it for anything "
+      "that would crowd the main conversation — a search, an extraction, a "
       "verification.";
-
-  /// The tools this turn and its sub-agent share, named only where handed.
-  String _inherits() {
-    final names = {
-      for (final tool in [
-        BashTool(offer),
-        ReadOnlyBashTool(offer),
-        WebSearchTool(offer),
-        WebFetchTool(offer),
-      ])
-        if (tool.handed) "`${tool.name}`",
-    };
-    return names.isEmpty
-        ? ""
-        : "The sub-agent can call ${names.join(", ")} itself. ";
-  }
 
   @override
   Map<String, dynamic> get schema => const {

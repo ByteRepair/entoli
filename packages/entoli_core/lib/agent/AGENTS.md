@@ -130,13 +130,13 @@ read the parent's capabilities through `unattended`, which zeroes `ask` and
 
 **Prompt text names only tools the turn is handed.** A name the model reads
 and cannot call gets guessed around: a description naming `location_get` on a
-device without it had the model invent the user's city. So a description,
-schema, fragment or section that names another tool checks that tool's
-`handed` first (`ArtifactTool(offer).handed`), words a group shares come from
-`sharedFragment`, and the prose under `assets/prompts/projects/default/system/`
-puts a name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for the words
-without it), which `systemPrompt` resolves against the handed set
-(`whereHanded`).
+device without it had the model invent the user's city. So text that names
+another tool puts the name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for
+the words without it), in the markdown prose and in a tool's description and
+schema alike. `handedProse` resolves the blocks against what the turn is
+handed, for the system prompt and for `toolDefinitions`, which is the only
+way a tool reaches a request. A fragment several tools share comes from
+`sharedFragment`, so it lists only the handed members.
 `test/data/builtin/tool_mentions_test.dart` holds this over the offers that
 differ, every agent list of one tool and of all but one included.
 

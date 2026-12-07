@@ -5,7 +5,6 @@ import "package:entoli_core/agent/integrations/catalog.dart";
 import "package:entoli_core/agent/integrations/clock/clock_integration.dart";
 import "package:entoli_core/agent/integrations/email/email_integration.dart";
 import "package:entoli_core/agent/integrations/files/external_files_integration.dart";
-import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/integrations/music/music_integration.dart";
@@ -20,54 +19,32 @@ import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart" show bashToolName;
 import "package:flutter_test/flutter_test.dart";
 
+import "../../fakes.dart";
+
 // Only their tools are built here, so nothing else of them is ever called.
-class _Location extends LocationIntegration {
+mixin _Unbuilt {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
-class _Calendar extends CalendarIntegration {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
+class _Calendar extends CalendarIntegration with _Unbuilt {}
 
-class _Tasks extends TasksIntegration {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
+class _Tasks extends TasksIntegration with _Unbuilt {}
 
-class _Clock extends ClockIntegration {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
+class _Clock extends ClockIntegration with _Unbuilt {}
 
-class _Music extends MusicIntegration {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
+class _Music extends MusicIntegration with _Unbuilt {}
 
-class _Email extends EmailIntegration {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
+class _Email extends EmailIntegration with _Unbuilt {}
 
-class _Messages extends MessagesIntegration {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
+class _Messages extends MessagesIntegration with _Unbuilt {}
 
-class _MessageHistory extends MessageHistoryIntegration {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
+class _MessageHistory extends MessageHistoryIntegration with _Unbuilt {}
 
-class _Files extends ExternalFilesIntegration {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
+class _Files extends ExternalFilesIntegration with _Unbuilt {}
 
 final _every = <ToolSource>[
-  _Location(),
+  FakeLocation(),
   _Calendar(),
   _Tasks(),
   _Clock(),
@@ -162,7 +139,7 @@ Map<String, String> _texts(ToolOffer offer) {
   final tools = offeredTools(offer);
   return {
     "system prompt": agentSystemMessage(platform: "Linux", offer: offer).text,
-    for (final tool in tools) ...{
+    for (final tool in toolDefinitions(offer, tools)) ...{
       "${tool.name} description": tool.description,
       "${tool.name} schema": _strings(tool.schema).join("\n"),
     },
@@ -207,7 +184,7 @@ void main() {
         caps: _with(disabled: {cap}, browser: true),
       ),
     },
-    "a few integrations": _rich(integrations: [_Location(), _Calendar()]),
+    "a few integrations": _rich(integrations: [FakeLocation(), _Calendar()]),
     "every integration": _rich(
       caps: _with(browser: true),
       integrations: _every,

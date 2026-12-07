@@ -9,7 +9,6 @@ import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
 import "../../model/artifact.dart" show artifactToolName;
 import "agent_tool.dart";
-import "artifact_tool.dart";
 import "ask_tool.dart";
 import "file_tools.dart" show gatedFileRun;
 import "turn.dart";
@@ -322,8 +321,9 @@ class PresentPlanTool extends AgentTool {
       "task is recorded. The chat shows every task with its details, then "
       "asks the user: Go, or type the changes they want. Do not start "
       "executing until the answer is Go; on changes, revise the plan as they "
-      "asked and call this again. It publishes nothing"
-      "${ArtifactTool(offer).handed ? ": where a diagram would explain the plan better than prose, publish one with `$artifactToolName` first" : ""}.";
+      "asked and call this again. It publishes nothing{{#$artifactToolName}}: "
+      "where a diagram would explain the plan better than prose, publish one "
+      "with `$artifactToolName` first{{/$artifactToolName}}.";
 
   @override
   Map<String, dynamic> get schema => const {

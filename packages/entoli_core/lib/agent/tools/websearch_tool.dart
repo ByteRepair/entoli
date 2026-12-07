@@ -30,12 +30,12 @@ class WebSearchTool extends AgentTool {
   @override
   String get runningLabel => "Searching the web";
 
-  /// Said for both where both are handed, by whichever is.
+  /// Said for both where both are handed; [WebFetchTool] says its own
+  /// otherwise.
   @override
-  String get fragment => [
-    "`$websearchToolName` to search the web",
-    if (WebFetchTool(offer).handed) "`$webfetchToolName` to read a page",
-  ].join(", ");
+  String get fragment =>
+      "`$websearchToolName` to search the web{{#$webfetchToolName}}, "
+      "`$webfetchToolName` to read a page{{/$webfetchToolName}}";
 
   @override
   String get section => systemProse("websearch");
@@ -44,8 +44,9 @@ class WebSearchTool extends AgentTool {
   String get description =>
       "Search the web. Returns up to 10 results with "
       "titles, URLs, and snippets. Use it to find sources, check facts, or "
-      "discover what is out there."
-      "${WebFetchTool(offer).handed ? " Extract URLs from the results and pass them to `$webfetchToolName` to read the full page." : ""}";
+      "discover what is out there.{{#$webfetchToolName}} Extract URLs from the "
+      "results and pass them to `$webfetchToolName` to read the full "
+      "page.{{/$webfetchToolName}}";
 
   @override
   Map<String, dynamic> get schema => const {
@@ -133,8 +134,8 @@ class WebFetchTool extends AgentTool {
       "Fetch a web page and return its text content. "
       "HTML is stripped to readable text, so what you get is the page's words "
       "rather than its markup. Use it to read a source in full"
-      "${WebSearchTool(offer).handed ? " after `$websearchToolName` found it" : ""}, "
-      "or any URL you need the content of.";
+      "{{#$websearchToolName}} after `$websearchToolName` found "
+      "it{{/$websearchToolName}}, or any URL you need the content of.";
 
   @override
   String? get fragment =>

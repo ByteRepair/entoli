@@ -32,14 +32,20 @@ String substitute(String content, Map<String, String> values) {
   values.forEach((name, value) {
     result = result.replaceAll("{{$name}}", value);
   });
-  if (RegExp(r"\{\{[^#^/]").firstMatch(result) case final left?) {
-    throw StateError(
-      "unsubstituted placeholder in prompt prose: "
-      "${RegExp(r"\{\{[^}]+\}\}").firstMatch(result.substring(left.start))!.group(0)}",
-    );
+  if (RegExp(r"\{\{(?![#^/])[^}]+\}\}").firstMatch(result) case final left?) {
+    throw StateError("unsubstituted placeholder in prompt prose: ${left[0]}");
   }
   return result;
 }
+
+/// [items] as one sentence's list joined by [word]: "a", "a or b",
+/// "a, b, or c".
+String sentenceList(List<String> items, String word) => switch (items) {
+  [] => "",
+  [final only] => only,
+  [final a, final b] => "$a $word $b",
+  _ => "${items.sublist(0, items.length - 1).join(", ")}, $word ${items.last}",
+};
 
 /// [content] with each `{{#name}}…{{/name}}` kept where the turn is handed
 /// the tool [name] and each `{{^name}}…{{/name}}` where it is not, the
@@ -51,6 +57,7 @@ String whereHanded(
   required Set<String> known,
   required Set<String> handed,
 }) {
+  if (!content.contains("{{")) return content;
   final block = RegExp(r"\{\{([#^])(\w+)\}\}(.*?)\{\{/\2\}\}", dotAll: true);
   var result = content;
   while (true) {

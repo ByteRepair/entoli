@@ -101,16 +101,16 @@ const _setSchema = {
   "required": ["source", "prompt"],
 };
 
-/// Register a trigger whose fire sends into this chat: a message this
-/// conversation sends itself at a time, after a countdown, or when a file
-/// changes. The prompt is worded for this conversation, since it is this
-/// conversation that will read it, and the registration is watched the
 String? _triggerFragment(AgentTool tool) => sharedFragment(tool, [
   TriggerSetTool(tool.offer),
   TriggerListTool(tool.offer),
   TriggerRemoveTool(tool.offer),
 ], "to set what sends a message into this chat later");
 
+/// Register a trigger whose fire sends into this chat: a message this
+/// conversation sends itself at a time, after a countdown, or when a file
+/// changes. The prompt is worded for this conversation, since it is this
+/// conversation that will read it, and the registration is watched the
 /// moment the list lands.
 class TriggerSetTool extends _TriggerTool {
   TriggerSetTool(super.offer);
