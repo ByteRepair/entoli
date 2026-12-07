@@ -216,7 +216,7 @@ LocalPrefill? createLocalPrefill(
           ),
           const LlmMessage(role: LlmRole.user, text: "Hello"),
         ],
-        tools: [for (final tool in offeredTools(offer)) tool.definition],
+        tools: toolDefinitions(offer, offeredTools(offer)),
       );
     },
   );

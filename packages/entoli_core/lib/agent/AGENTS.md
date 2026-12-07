@@ -128,6 +128,18 @@ through — `bash` and the prompt around it change with the shell. Sub-agents
 read the parent's capabilities through `unattended`, which zeroes `ask` and
 `task`: a worker has nothing to ask and nothing to fan out to.
 
+**Prompt text names only tools the turn is handed.** A name the model reads
+and cannot call gets guessed around: a description naming `location_get` on a
+device without it had the model invent the user's city. So text that names
+another tool puts the name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for
+the words without it), in the markdown prose and in a tool's description and
+schema alike. `handedProse` resolves the blocks against what the turn is
+handed, for the system prompt and for `toolDefinitions`, which is the only
+way a tool reaches a request. A fragment several tools share comes from
+`sharedFragment`, so it lists only the handed members.
+`test/data/builtin/tool_mentions_test.dart` holds this over the offers that
+differ, every agent list of one tool and of all but one included.
+
 **Then the agent picks.** A tool with a `group` is one an agent may be
 granted, and the offer's `AgentDefinition` decides it by `id` (see "Tools per
 agent" in `packages/entoli_core/lib/model/AGENTS.md`); a tool with none —

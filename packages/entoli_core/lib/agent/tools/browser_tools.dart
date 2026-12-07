@@ -240,9 +240,9 @@ class BrowserGotoTool extends PageTool {
   @override
   String get description =>
       "Open a URL in the browser, a real one with the "
-      "user's window and logins, and return what is in view. Use it over "
-      "`webfetch` for a page that needs JavaScript, a login, or one that "
-      "refused `webfetch`.";
+      "user's window and logins, and return what is in view. Use it for a "
+      "page that needs JavaScript or a login, or one a plain fetch could "
+      "not read.";
 
   @override
   Map<String, dynamic> get schema => const {

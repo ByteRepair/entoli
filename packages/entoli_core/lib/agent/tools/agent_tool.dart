@@ -300,10 +300,21 @@ abstract class AgentTool {
       yield* run(call, turn);
     }
   }
+}
 
-  /// The tool as the request carries it.
-  LlmTool get definition =>
-      LlmTool(name: name, description: description, schema: schema);
+/// The names of [tools] the turn is handed, in order.
+List<String> handedNames(List<AgentTool> tools) => {
+  for (final tool in tools)
+    if (tool.handed) tool.name,
+}.toList();
+
+/// Words several tools share, said once, by the first of [group] handed,
+/// with the handed ones' names in backticks joined by "/": null from any
+/// other member, so an agent's list that leaves some out never has them named.
+String? sharedFragment(AgentTool tool, List<AgentTool> group, String what) {
+  final names = handedNames(group);
+  if (names.firstOrNull != tool.name) return null;
+  return "${names.map((n) => "`$n`").join("/")} $what";
 }
 
 /// [call] as reported, with [text] as what the label shows of it.

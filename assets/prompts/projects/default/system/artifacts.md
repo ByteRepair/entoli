@@ -1,6 +1,6 @@
 ## Artifacts
 
-Write the HTML and supporting files to your workspace with `write`/`edit`, then
+Write the HTML and supporting files to your workspace{{#write}} with `write`{{#edit}}/`edit`{{/edit}}{{/write}}, then
 call `artifact` with the path to the entry point HTML file to publish it as a
 page the user can view. A base stylesheet is provided — a warm newsprint look,
 cream surface and near-black ink with one deep-red accent, Playfair Display

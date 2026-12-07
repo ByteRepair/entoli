@@ -16,7 +16,8 @@ import "tools/registry.dart";
 ///
 /// What the turn can call is said by the tools it is offered: each one's
 /// fragment in the sentence about calling a tool, and each one's section in
-/// registry order, so a tool the turn is not offered is not named.
+/// registry order, so a tool the turn is not offered is not named. The prose
+/// names one only inside a `{{#tool}}` block, read by [handedProse].
 String systemPrompt({
   required String platform,
   Profile? profile,
@@ -25,7 +26,7 @@ String systemPrompt({
   ToolOffer offer = const ToolOffer(),
 }) {
   final tools = offeredTools(offer);
-  final calls = _either([for (final tool in tools) ?tool.fragment]);
+  final calls = sentenceList([for (final tool in tools) ?tool.fragment], "or");
   final sections = [
     for (final tool in tools)
       if (tool.section case final section? when section.isNotEmpty)
@@ -51,14 +52,7 @@ String systemPrompt({
       : "You are a helpful assistant.\n\n"
             "${substitute(systemProse("no-shell"), {"tools": calls})}\n\n"
             "${sections.join("\n\n")}\n";
-  return body + profileSection(profile) + styleSection(tone, citations);
-}
-
-/// [items] as one sentence's list: "a", "a or b", "a, b, or c".
-String _either(List<String> items) {
-  if (items.length <= 1) return items.join();
-  final head = items.sublist(0, items.length - 1).join(", ");
-  return items.length == 2
-      ? "$head or ${items.last}"
-      : "$head, or ${items.last}";
+  return handedProse(offer, tools)(body) +
+      profileSection(profile) +
+      styleSection(tone, citations);
 }

@@ -26,19 +26,52 @@ String systemProse(String name) =>
 /// Substitutes [values] into [content]'s `{{name}}` slots. Every placeholder
 /// in the markdown must be named here: one left over ships the literal
 /// `{{name}}` to the model, so an unknown name is a broken build, not a
-/// prompt.
+/// prompt. A `{{#tool}}` block is not a slot: [whereHanded] reads those.
 String substitute(String content, Map<String, String> values) {
   var result = content;
   values.forEach((name, value) {
     result = result.replaceAll("{{$name}}", value);
   });
-  if (result.contains("{{")) {
-    throw StateError(
-      "unsubstituted placeholder in prompt prose: "
-      "${RegExp(r"\{\{[^}]+\}\}").firstMatch(result)!.group(0)}",
-    );
+  if (RegExp(r"\{\{(?![#^/])[^}]+\}\}").firstMatch(result) case final left?) {
+    throw StateError("unsubstituted placeholder in prompt prose: ${left[0]}");
   }
   return result;
+}
+
+/// [items] as one sentence's list joined by [word]: "a", "a or b",
+/// "a, b, or c".
+String sentenceList(List<String> items, String word) => switch (items) {
+  [] => "",
+  [final only] => only,
+  [final a, final b] => "$a $word $b",
+  _ => "${items.sublist(0, items.length - 1).join(", ")}, $word ${items.last}",
+};
+
+/// [content] with each `{{#name}}…{{/name}}` kept where the turn is handed
+/// the tool [name] and each `{{^name}}…{{/name}}` where it is not, the
+/// other dropped: prose names only the tools the turn can call. Blocks nest.
+/// Only [known] tool names are blocks, and nothing throws: the prompt carries
+/// user text too (a skill's description), and a stray brace there is text.
+String whereHanded(
+  String content, {
+  required Set<String> known,
+  required Set<String> handed,
+}) {
+  if (!content.contains("{{")) return content;
+  final block = RegExp(r"\{\{([#^])(\w+)\}\}(.*?)\{\{/\2\}\}", dotAll: true);
+  var result = content;
+  while (true) {
+    final next = result.replaceAllMapped(
+      block,
+      (m) => !known.contains(m[2])
+          ? m[0]!
+          : (m[1] == "#") == handed.contains(m[2])
+          ? m[3]!
+          : "",
+    );
+    if (next == result) return result;
+    result = next;
+  }
 }
 
 /// The half that changes: where this conversation's files are, and whom an

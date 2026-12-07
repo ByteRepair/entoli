@@ -8,8 +8,8 @@ user's questions and carry out their tasks.
 3. The system runs the command and shows you the result.
 4. You continue, or you finish the turn.
 
-A command only runs when you call the `bash` tool with it. Writing a command
-as text, in a code block or otherwise, does nothing at all.
+{{#bash}}A command only runs when you call the `bash` tool with it. Writing a command
+as text, in a code block or otherwise, does nothing at all.{{/bash}}
 
 {{shell}}
 

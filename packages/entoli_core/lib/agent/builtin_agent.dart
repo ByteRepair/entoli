@@ -47,6 +47,7 @@ import "tools/grant_nudge.dart";
 import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
 import "tools/skill_tool.dart" show skillToolName;
+import "tools/task_tool.dart" show TaskTool;
 import "tools/turn.dart";
 import "builtin_options.dart";
 import "system_prompt.dart";
@@ -687,6 +688,9 @@ class BuiltinAgent implements Turn {
   /// by the request, the context count and the dispatch alike.
   List<AgentTool> _tools = const [];
 
+  /// [_tools] as the request carries them, their prose resolved.
+  List<LlmTool> _definitions = const [];
+
   /// Which persisted writable directories grant anything this turn, each
   /// looked up once: the policy is read at every call, and a folder does not
   /// come and go under one turn often enough to stat it per call.
@@ -1052,6 +1056,7 @@ class BuiltinAgent implements Turn {
       _completion = null;
       _queryError = null;
       _tools = offeredTools(offer);
+      _definitions = toolDefinitions(offer, _tools);
       yield* _query();
       if (_cancelled) break;
       if (_queryError case (:final error, :final trace)?) {
@@ -1289,7 +1294,7 @@ class BuiltinAgent implements Turn {
       agentPrompt: viewer == null
           ? (agent.instructions.isEmpty ? null : agent.instructions)
           : participantInstructions(viewer, agent.instructions),
-      delegates: offer.caps.task
+      delegates: TaskTool(offer).handed
           ? [
               for (final name in mentions)
                 if (name != viewer) name,
@@ -1471,7 +1476,7 @@ class BuiltinAgent implements Turn {
         .takeWhile((m) => m.role == LlmRole.system)
         .toList();
     final tools = [
-      for (final t in _tools)
+      for (final t in _definitions)
         {"name": t.name, "description": t.description, "schema": t.schema},
     ];
     return ContextUsage(
@@ -1517,7 +1522,7 @@ class BuiltinAgent implements Turn {
           client.stream(
             session.messages,
             model: model,
-            tools: [for (final tool in _tools) tool.definition],
+            tools: _definitions,
             temperature: temperature,
             reasoningEffort: reasoningEffort,
             outputLimit: outputLimit,
