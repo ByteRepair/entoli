@@ -32,24 +32,25 @@ Future<void> openSkillPage(BuildContext context, SkillViewPage page) =>
 
 /// What a [SkillSource] read: the skill as its page shows it.
 class SkillContent {
-  const SkillContent({
-    this.detail,
-    this.package,
+  /// A skill the library serves, with nothing to install.
+  const SkillContent.ofLibrary(SkillDetail this.detail, {this.badge})
+    : package = null,
+      refusal = null,
+      standfirst = null,
+      about = const [],
+      readme = null;
+
+  /// [package] as it would be installed, or [refusal] where there is none.
+  SkillContent.ofPackage(
+    this.package, {
     this.refusal,
     this.badge,
     this.standfirst,
     this.about = const [],
     this.readme,
-  });
-
-  /// A package as it would be installed.
-  SkillContent.ofPackage(SkillPackage this.package)
-    : detail = skillDetailOf(package.name, package.entries),
-      refusal = null,
-      badge = null,
-      standfirst = null,
-      about = const [],
-      readme = null;
+  }) : detail = package == null
+           ? null
+           : skillDetailOf(package.name, package.entries);
 
   /// Its SKILL.md, what does not conform and its other files; null where
   /// there is no package to read them from.
@@ -119,7 +120,9 @@ final class LibrarySkill extends SkillSource {
       name,
       project: project,
     );
-    return detail == null ? null : SkillContent(detail: detail, badge: origin);
+    return detail == null
+        ? null
+        : SkillContent.ofLibrary(detail, badge: origin);
   }
 }
 
@@ -136,6 +139,9 @@ final class PickedSkill extends InstallableSkill {
   const PickedSkill(this.package);
 
   final SkillPackage package;
+
+  @override
+  String get title => "Import skill";
 
   @override
   Future<SkillContent?> load(WidgetRef ref) async =>
@@ -185,12 +191,8 @@ final class MarketplaceSkill extends InstallableSkill {
           CompletionKind.skill,
           entry,
         );
-    final package = preview.package;
-    return SkillContent(
-      detail: package == null
-          ? null
-          : skillDetailOf(package.name, package.entries),
-      package: package,
+    return SkillContent.ofPackage(
+      preview.package,
       refusal: preview.packageProblem,
       badge: entry.external ? externalBadge : null,
       standfirst: entry.description,
@@ -257,7 +259,10 @@ class SkillViewPage extends ConsumerStatefulWidget {
   /// A skill the library serves, with Edit skill where [editable].
   SkillViewPage.library(LibrarySkill skill, {super.key, bool editable = false})
     : source = skill,
-      action = editable ? EditSkill(skill) : null;
+      action = editable ? EditSkill(skill) : null,
+      fix = editable
+          ? "Fix it with Edit skill."
+          : "Fix the SKILL.md and import the skill again.";
 
   /// A skill not yet installed, with Install.
   SkillViewPage.install(
@@ -271,10 +276,14 @@ class SkillViewPage extends ConsumerStatefulWidget {
          destination: destination,
          choosable: choosable,
          importing: importing,
-       );
+       ),
+       fix = null;
 
   final SkillSource source;
   final SkillAction? action;
+
+  /// How a skill that does not conform gets fixed, where the page can say.
+  final String? fix;
 
   @override
   ConsumerState<SkillViewPage> createState() => _SkillViewPageState();
@@ -292,6 +301,7 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -315,11 +325,14 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
         title: content?.detail?.skillMd?.name ?? source.title,
         subtitle: source.subtitle,
       ),
-      body: switch ((_loading, _error, content)) {
-        (true, _, _) => const Center(child: CircularProgressIndicator()),
-        (_, final error?, _) => source.failure(error, _load),
-        (_, _, null) => Nothing(source.unreadable),
-        (_, _, final content?) => ReadingColumn(
+      // A reload keeps what it read on screen until the new read lands.
+      body: switch ((_error, content)) {
+        _ when _loading && content == null => const Center(
+          child: CircularProgressIndicator(),
+        ),
+        (final error?, _) => source.failure(error, _load),
+        (_, null) => Nothing(source.unreadable),
+        (_, final content?) => ReadingColumn(
           slivers: [
             for (final part in _parts(context, content))
               SliverToBoxAdapter(child: part),
@@ -386,13 +399,11 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
             padding: const EdgeInsets.only(top: 4),
             child: Text("• $problem", style: theme.textTheme.bodyMedium),
           ),
-        if (widget.source is LibrarySkill)
+        if (widget.fix case final fix?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              widget.action is EditSkill
-                  ? "Fix it with Edit skill."
-                  : "Fix the SKILL.md and import the skill again.",
+              fix,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
