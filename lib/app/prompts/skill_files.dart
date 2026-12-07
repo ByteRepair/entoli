@@ -63,7 +63,7 @@ class SkillFiles {
     final dir = Directory(p.join(skillDir, skillCardsDir));
     if (!dir.existsSync()) return const {};
     return skillCardsIn([
-      await for (final entity in dir.list())
+      await for (final entity in dir.list(recursive: true))
         if (entity is File)
           (p.relative(entity.path, from: skillDir), await entity.readAsBytes()),
     ]);

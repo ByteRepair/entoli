@@ -118,9 +118,8 @@ still gets the line; today every card a tool writes is one the app ships.
 
 - **The record** is `ToolCard`: a `kind`, a `version` and the card's own
   JSON, kept in `conv.jsonl` with the result, so a reloaded chat, a mirror and
-  the share viewer all draw it. Kinds are namespaced by who ships them:
-  `entoli.*` is the app's own, and a marketplace card will use its
-  publisher's.
+  the share viewer all draw it. Kinds are named by who ships them:
+  `entoli.*` is the app's own, and a skill's is `<skill>.<card>`.
 - **The data** is one `CardData` class per kind (`model/cards/`). It writes
   the JSON and reads it back (`from`), so the tool that writes a card and the
   view that draws it share one shape. `from` returns null for another kind, a

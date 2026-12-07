@@ -4,6 +4,44 @@ import "template.dart";
 
 export "template.dart";
 
+/// The most an `<svg>` in a card may be, its markup counted.
+const maxSvgLength = 32 * 1024;
+
+/// [xml], a card's layout, with each `<svg src="…">` replaced by the file it
+/// names, so the card carries its drawings wherever it goes. [read] answers
+/// for a path relative to the card's own file, or null where there is none.
+/// A file that is missing or not SVG is left as a `src`, which parsing then
+/// refuses.
+String inlineSvgFiles(String xml, String? Function(String src) read) {
+  final XmlDocument document;
+  try {
+    document = XmlDocument.parse(xml);
+  } on XmlException {
+    return xml;
+  }
+  final references = [
+    for (final element in document.descendantElements)
+      if (element.localName == "svg" && element.getAttribute("src") != null)
+        element,
+  ];
+  for (final reference in references) {
+    final text = read(reference.getAttribute("src")!);
+    if (text == null) continue;
+    final XmlElement drawing;
+    try {
+      drawing = XmlDocument.parse(text).rootElement.copy();
+    } on XmlException {
+      continue;
+    }
+    if (drawing.localName != "svg") continue;
+    if (reference.getAttribute("if") case final test?) {
+      drawing.setAttribute("if", test);
+    }
+    reference.replace(drawing);
+  }
+  return document.toXmlString();
+}
+
 /// The tool a skill's card is shown through.
 const showCardToolName = "show_card";
 
@@ -186,12 +224,22 @@ final class LayoutFold extends LayoutElement {
   final int after;
 }
 
-/// What an element may hold: nothing, words alone, or other elements.
-enum _Content { nothing, words, elements }
+/// An SVG drawing, its markup whole: written in the card, or read in from
+/// a file in the skill when the skill loaded (see [inlineSvgFiles]).
+final class LayoutSvg extends LayoutElement {
+  const LayoutSvg(this.svg, {super.when});
+
+  final String svg;
+}
+
+/// What an element may hold: nothing, words alone, other elements, or an
+/// SVG drawing.
+enum _Content { nothing, words, elements, drawing }
 
 /// The grammar of the elements: what each takes as attributes and holds.
 /// The rest of `docs/cards/elements.md` is the meaning of each.
-typedef _Shape = ({Set<String> attributes, _Content holds});
+/// Null attributes are any: an `<svg>`'s are SVG's own.
+typedef _Shape = ({Set<String>? attributes, _Content holds});
 
 const Map<String, _Shape> _shapes = {
   "card": (attributes: {}, holds: _Content.elements),
@@ -204,6 +252,7 @@ const Map<String, _Shape> _shapes = {
   "link": (attributes: {"if", "href"}, holds: _Content.words),
   "list": (attributes: {"if", "each", "as"}, holds: _Content.elements),
   "fold": (attributes: {"if", "after"}, holds: _Content.elements),
+  "svg": (attributes: null, holds: _Content.drawing),
 };
 
 /// Builds the tree against [_shapes] and the template grammar, collecting
@@ -240,7 +289,8 @@ class _Reader {
     }
   }
 
-  void _checkAttributes(XmlElement element, Set<String> allowed) {
+  void _checkAttributes(XmlElement element, Set<String>? allowed) {
+    if (allowed == null) return;
     for (final attribute in element.attributes) {
       if (!allowed.contains(attribute.localName)) {
         _problem("unknown attribute \"${attribute.localName}\"");
@@ -303,6 +353,7 @@ class _Reader {
         ),
         "list" => _list(element, when),
         "fold" => _fold(element, when),
+        "svg" => _svg(element, when),
         _ => throw StateError("<$name> has a shape but no reader"),
       };
     });
@@ -363,6 +414,41 @@ class _Reader {
       _problem("after=\"…\" is a whole number from 1");
     }
     return LayoutFold(after ?? 1, when: when, children: _children(element));
+  }
+
+  /// An `<svg>`, kept as its markup once checked to draw from itself alone:
+  /// nothing that runs, and nothing it links to outside itself, since a
+  /// card that reached out would do so wherever the chat is opened.
+  LayoutElement _svg(XmlElement element, Binding? when) {
+    if (element.getAttribute("src") case final src?) {
+      _problem("src=\"$src\" is not an SVG file in the skill");
+      return LayoutSvg("", when: when);
+    }
+    for (final node in [element, ...element.descendantElements]) {
+      if (const {"script", "foreignObject"}.contains(node.localName)) {
+        _problem("an <svg> holds no <${node.localName}>");
+      }
+      for (final attribute in node.attributes) {
+        final value = attribute.value.trim();
+        if (attribute.localName == "href" &&
+            !value.startsWith("#") &&
+            !value.startsWith("data:image/")) {
+          _problem("an <svg> links to nothing outside itself (\"$value\")");
+        }
+      }
+    }
+    final drawing = element.copy()..removeAttribute("if");
+    if (drawing.getAttribute("xmlns") == null) {
+      drawing.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    }
+    final svg = drawing.toXmlString();
+    if (svg.length > maxSvgLength) {
+      _problem(
+        "an <svg> is ${svg.length ~/ 1024} KB, over the "
+        "${maxSvgLength ~/ 1024} KB a card's drawing may be",
+      );
+    }
+    return LayoutSvg(svg, when: when);
   }
 
   /// A field named outright, as `if`, `each` and `as` name one; null where

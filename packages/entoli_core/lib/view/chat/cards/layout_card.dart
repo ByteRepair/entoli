@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_svg/flutter_svg.dart";
 
 import "../../../model/cards/layout.dart";
 import "../../../model/models.dart" show ToolCard;
@@ -93,6 +94,13 @@ class _LayoutElementView extends ConsumerWidget {
         null => const SizedBox.shrink(),
       },
       LayoutRule() => const CardRule(),
+      // currentColor is the text's colour, so a one-colour drawing follows
+      // the theme the way the app's own icons do.
+      LayoutSvg(:final svg) => SvgPicture.string(
+        svg,
+        theme: SvgTheme(currentColor: theme.colorScheme.onSurface),
+        alignment: Alignment.centerLeft,
+      ),
       LayoutProgress(:final value) => LinearProgressIndicator(
         value: (double.tryParse(value.fill(scope)) ?? 0).clamp(0, 1),
       ),

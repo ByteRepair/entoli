@@ -48,6 +48,7 @@ changed since.
 | `<text>`     | A line of text.                  | `style`: `title`, `body` (default), `caption` |
 | `<icon>`     | An icon from the list below.     | `name`                                        |
 | `<rule>`     | A thin line between parts.       |                                               |
+| `<svg>`      | A drawing. See below.            | `src`, or SVG's own                           |
 | `<progress>` | A bar, part filled.              | `value`: 0 to 1                               |
 | `<link>`     | Text that opens a web address.   | `href`                                        |
 | `<list>`     | Its children once per item.      | `each`: a list in the data                    |
@@ -57,6 +58,20 @@ changed since.
 
 Any element can take `if="field"`, and is drawn only when that field is
 present and not false or empty.
+
+An `<svg>` is either written inside the card, as SVG, or names a file in
+the skill with `src`, relative to the card's file:
+
+```xml
+<svg src="icons/sun.svg"/>
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>
+```
+
+A file is read into the card when the skill loads, so the drawing travels
+with the card. A drawing can be at most 32 KB, can hold no `<script>` or
+`<foreignObject>`, and can link to nothing outside itself, though a picture
+inside it as a `data:` URL is fine. `currentColor` is the colour of the
+card's text, so a one-colour drawing follows the light and dark themes.
 
 Icons: `sun`, `cloud`, `rain`, `snow`, `storm`, `fog`, `wind`, `calendar`,
 `clock`, `location`, `person`, `mail`, `link`, `search`, `star`, `check`,

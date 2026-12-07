@@ -9,6 +9,7 @@ import "package:entoli_core/view/chat/cards/card_frame.dart";
 import "package:entoli_core/view/chat/cards/card_node_view.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_svg/flutter_svg.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
@@ -145,6 +146,18 @@ void main() {
       await tester.pump();
 
       expect(find.text("bread"), findsOneWidget);
+    });
+
+    testWidgets("draws its svg", (tester) async {
+      await draw(
+        tester,
+        skillCard(
+          '<card><svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg></card>',
+          {},
+        ),
+      );
+
+      expect(find.byType(SvgPicture), findsOneWidget);
     });
 
     testWidgets("whose layout does not parse leaves the label alone", (

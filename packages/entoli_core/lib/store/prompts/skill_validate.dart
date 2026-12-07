@@ -147,10 +147,31 @@ String? skillCardName(String relativePath) {
 
 /// A skill's cards out of its files, each a path inside the skill and its
 /// bytes, as a package and the skill view page hold them.
-Map<String, String> skillCardsIn(Iterable<(String, Uint8List)> files) => {
-  for (final (path, bytes) in files)
-    ?skillCardName(path): utf8.decode(bytes, allowMalformed: true),
-};
+Map<String, String> skillCardsIn(Iterable<(String, Uint8List)> files) {
+  final byPath = {
+    for (final (path, bytes) in files) path.replaceAll(r"\", "/"): bytes,
+  };
+  String? text(String path) => switch (byPath[path]) {
+    final bytes? => utf8.decode(bytes, allowMalformed: true),
+    null => null,
+  };
+  return {
+    for (final path in byPath.keys)
+      ?skillCardName(path): skillCardWithFiles(text(path)!, text),
+  };
+}
+
+/// [xml], a skill's card, with the files its `<svg src="…">` name read in by
+/// [file], which answers for a path inside the skill. `src` is relative to
+/// the card's own folder, and cannot reach outside the skill.
+String skillCardWithFiles(
+  String xml,
+  String? Function(String skillPath) file,
+) => inlineSvgFiles(xml, (src) {
+  final path = p.posix.normalize(p.posix.join(skillCardsDir, src));
+  if (p.posix.isAbsolute(src) || path.startsWith("..")) return null;
+  return file(path);
+});
 
 /// Why a skill's cards would not draw, each problem naming its file.
 List<String> skillCardProblems(Map<String, String> cards) => [

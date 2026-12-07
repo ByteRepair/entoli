@@ -239,6 +239,33 @@ void main() {
       expect(skill.cards, {"summary": "<card><text>{title}</text></card>"});
     });
 
+    test("reads in the drawings a card names", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/summary.xml", '<card><svg src="icons/sun.svg"/></card>');
+      write("ui/icons/sun.svg", '<svg viewBox="0 0 1 1"><rect/></svg>');
+
+      final [skill] = await loadSkillDirectories(
+        const LocalFileSystem(),
+        skills.path,
+      );
+
+      expect(skill.cards["summary"], contains("<rect/>"));
+      expect(skill.cards["summary"], isNot(contains("src=")));
+    });
+
+    test("does not read in a file outside the skill", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/summary.xml", '<card><svg src="../../other.svg"/></card>');
+      File(
+        p.join(skills.path, "other.svg"),
+      ).writeAsStringSync("<svg><rect/></svg>");
+
+      expect(
+        await loadSkillDirectories(const LocalFileSystem(), skills.path),
+        isEmpty,
+      );
+    });
+
     test("skips a skill whose card would not draw", () async {
       write("SKILL.md", _skillMd);
       write("ui/summary.xml", "<card><img/></card>");

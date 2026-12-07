@@ -24,6 +24,8 @@ dependencies:
   flutter_markdown_plus: ^1.0.12
   flutter_math_fork: ^0.7.4
   flutter_riverpod: ^3.4.2
+  # A skill's card drawings.
+  flutter_svg: ^2.3.0
   freezed_annotation: ^3.1.0
   # The model calls and web search: HTTP, which a browser has too.
   html: ^0.15.6

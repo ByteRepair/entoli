@@ -182,4 +182,60 @@ void main() {
       expect(refusal("{at|ago}"), contains('unknown filter "ago"'));
     });
   });
+
+  group("an svg", () {
+    const sun = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+
+    test("is kept whole, ready to draw", () {
+      final svg = CardLayout.parse("<card>$sun</card>").root.children.single;
+
+      expect((svg as LayoutSvg).svg, contains("<circle"));
+      expect(svg.svg, contains('xmlns="http://www.w3.org/2000/svg"'));
+    });
+
+    test("may hold a picture of its own as data", () {
+      expect(
+        CardLayout.problemsOf(
+          '<card><svg><image href="data:image/png;base64,AA=="/></svg></card>',
+        ),
+        isEmpty,
+      );
+    });
+
+    group("refuses", () {
+      void refuses(String xml, String problem) =>
+          expect(CardLayout.problemsOf(xml), contains(contains(problem)));
+
+      test(
+        "a script",
+        () => refuses("<card><svg><script>x</script></svg></card>", "<script>"),
+      );
+      test(
+        "a link out of itself",
+        () => refuses(
+          '<card><svg><image href="https://example.com/a.png"/></svg></card>',
+          "links to nothing outside itself",
+        ),
+      );
+      test(
+        "a src no file was read in for",
+        () => refuses('<card><svg src="gone.svg"/></card>', '"gone.svg"'),
+      );
+      test("one too large", () {
+        final big = "<card><svg>${"<g/>" * (maxSvgLength ~/ 4)}</svg></card>";
+        refuses(big, "KB a card's drawing may be");
+      });
+    });
+
+    test("named by src is read in, keeping its `if`", () {
+      final xml = inlineSvgFiles(
+        '<card><svg src="sun.svg" if="sunny"/></card>',
+        (src) => src == "sun.svg" ? sun : null,
+      );
+
+      final svg = CardLayout.parse(xml).root.children.single as LayoutSvg;
+      expect(svg.svg, contains("<circle"));
+      expect(svg.when!.path, ["sunny"]);
+    });
+  });
 }
