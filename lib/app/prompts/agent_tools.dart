@@ -64,25 +64,33 @@ class AgentToolPicks {
   void grant(IntegrationKind kind, bool on) =>
       on ? _on.add(kind.id) : _on.remove(kind.id);
 
-  /// On is every name in [group] on in one of its forms.
-  bool groupOn(ToolGroup group) {
+  /// On is exactly what switching [group] on picks, off is none of it, and
+  /// null is anything between: a name in another form counts as between,
+  /// since switching the group on would replace it.
+  bool? groupOn(ToolGroup group) {
     final tools = _of(group);
-    return tools.every(
-      (tool) => tools.any(
-        (other) => other.name == tool.name && _on.contains(other.id),
-      ),
-    );
+    final on = {
+      for (final tool in tools)
+        if (_on.contains(tool.id)) tool.id,
+    };
+    if (on.isEmpty) return false;
+    final full = _firstForms(tools);
+    return on.length == full.length && on.containsAll(full) ? true : null;
   }
 
   /// Switching a group on picks each name's first form.
   void setGroup(ToolGroup group, bool on) {
     final tools = _of(group);
     _on.removeAll(tools.map((tool) => tool.id));
-    if (!on) return;
+    if (on) _on.addAll(_firstForms(tools));
+  }
+
+  static Set<String> _firstForms(List<AgentTool> tools) {
     final names = <String>{};
-    for (final tool in tools) {
-      if (names.add(tool.name)) _on.add(tool.id);
-    }
+    return {
+      for (final tool in tools)
+        if (names.add(tool.name)) tool.id,
+    };
   }
 
   static List<AgentTool> _of(ToolGroup group) => [

@@ -18,6 +18,7 @@ import "package:entoli_core/view/widgets/agent_picture.dart";
 import "../fakes.dart" show onePixelPng, testAttachment;
 import "../harness.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
+import "package:agent_chat/ui/widgets/tristate_switch.dart";
 
 void main() {
   late TestApp app;
@@ -105,7 +106,7 @@ void main() {
       await writePrompt(tester, "You look.", label: "System prompt");
 
       Future<void> flip(String label) async {
-        final tile = find.widgetWithText(SwitchListTile, label);
+        final tile = find.widgetWithText(ListTile, label);
         await tester.scrollUntilVisible(
           tile,
           200,
@@ -115,8 +116,31 @@ void main() {
         await tester.pump();
       }
 
+      // The groups start folded: a tool's own switch is not there until
+      // its group is opened.
+      expect(
+        find.widgetWithText(SwitchListTile, "bash(readonly)"),
+        findsNothing,
+      );
       await flip("Files");
+      final expand = find.byTooltip("Expand Shell");
+      await tester.ensureVisible(expand);
+      await tester.tap(expand);
+      await tester.pumpAndSettle();
       await flip("bash(readonly)");
+      // The read-only form is not what switching Shell on picks, so the
+      // group sits in the middle rather than reading as on.
+      expect(
+        tester
+            .widget<TristateSwitch>(
+              find.descendant(
+                of: find.widgetWithText(ListTile, "Shell"),
+                matching: find.byType(TristateSwitch),
+              ),
+            )
+            .mixed,
+        isTrue,
+      );
       await tester.tap(find.text("Save"));
       await settleIo(tester, least: 15);
 

@@ -30,6 +30,7 @@ import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/prompt_field.dart";
 import "../widgets/section_header.dart";
+import "../widgets/unfolding_switch_tile.dart";
 import "copy_install_link.dart";
 
 const _agentFiles = FileTypes(
@@ -435,33 +436,32 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     ));
   }
 
-  List<Widget> _group(ToolGroup group) {
+  Widget? _group(ToolGroup group) {
     final tools = [
       for (final tool in grantableAgentTools)
         if (tool.group == group) tool,
     ];
-    if (tools.isEmpty) return const [];
-    return [
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(group.label),
-        value: _tools.groupOn(group),
-        onChanged: (on) => setState(() => _tools.setGroup(group, on)),
-      ),
-      for (final tool in tools)
-        SwitchListTile(
-          dense: true,
-          contentPadding: const EdgeInsets.only(left: 16),
-          title: Text(tool.id),
-          subtitle: Text(
-            tool.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+    if (tools.isEmpty) return null;
+    return UnfoldingSwitchTile(
+      title: group.label,
+      value: _tools.groupOn(group),
+      onChanged: (on) => setState(() => _tools.setGroup(group, on)),
+      children: [
+        for (final tool in tools)
+          SwitchListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.only(left: 16),
+            title: Text(tool.id),
+            subtitle: Text(
+              tool.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            value: _tools.isOn(tool),
+            onChanged: (on) => setState(() => _tools.set(tool, on)),
           ),
-          value: _tools.isOn(tool),
-          onChanged: (on) => setState(() => _tools.set(tool, on)),
-        ),
-    ];
+      ],
+    );
   }
 
   /// One switch per integration this build knows, whichever this device
@@ -612,7 +612,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
                   "whatever is set here.",
               padding: EdgeInsets.only(top: 16),
             ),
-            for (final group in ToolGroup.values) ..._group(group),
+            for (final group in ToolGroup.values) ?_group(group),
             const SectionHeader(
               "Integrations",
               description:
