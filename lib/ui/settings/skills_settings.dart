@@ -133,12 +133,17 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     project: _global ? ref.read(skillDestinationProvider) : _project,
   );
 
-  void _open(String name, String origin) => Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) =>
-          SkillViewPage(name: name, project: _project, origin: origin),
-    ),
-  );
+  void _open(String name, String origin, {required bool own}) =>
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SkillViewPage(
+            name: name,
+            project: _project,
+            origin: origin,
+            editable: own && _writable,
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -223,6 +228,8 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     final problems = own?[name] ?? const [];
     final origin = !loaded
         ? "Not loaded"
+        : inDir == true
+        ? "Yours"
         : promptOrigin(CompletionKind.skill, name, _project);
     return PromptLibraryRow(
       kind: CompletionKind.skill,
@@ -230,7 +237,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
       project: _project,
       guard: _guard,
       subtitle: loaded ? null : "Not loaded",
-      onTap: _local ? () => _open(name, origin) : null,
+      onTap: _local ? () => _open(name, origin, own: inDir == true) : null,
       onRemove: inDir == true && _writable ? () => _delete(name) : null,
       origin: inDir == false ? origin : null,
       warning: problems.isNotEmpty || !loaded,

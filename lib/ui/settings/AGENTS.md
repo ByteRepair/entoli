@@ -360,7 +360,10 @@ the workspace explorer over the skill's folder, so the rest is written there.
 The skills directory is read-only between the app's writes, so each of the
 explorer's writes — a save, a folder, a rename, a delete — runs through its
 `writeGuard`, the directory's own write (`SkillFiles.whileWritable`), unlocked
-for that write alone; the library is reloaded once the explorer is left. **Every row opens the skill view page**
+for that write alone; the library is reloaded once the explorer is left.
+`skillEditorRoute` (`lib/ui/skills/skill_editor.dart`) is that explorer, and
+the skill view page opens it too, by Edit, for a skill the project's own
+directory holds (badged Yours there) where the directory is writable. **Every row opens the skill view page**
 (`lib/ui/skills/skill_view.dart`) — the description, the SKILL.md body rendered
 the way a reply is, the files, and the conformance problems where there are any,
 since the loader skips a skill that does not conform to the Agent Skills spec

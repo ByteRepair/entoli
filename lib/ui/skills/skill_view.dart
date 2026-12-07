@@ -7,9 +7,11 @@ import "package:entoli_core/model/frontmatter.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
 import "../../providers.dart";
 import "../widgets/install_bar.dart";
+import "skill_editor.dart";
 
 /// A full page showing one skill the library offers: its description, the
 /// SKILL.md body rendered, its files, and — where its frontmatter does not
@@ -22,6 +24,7 @@ class SkillViewPage extends ConsumerStatefulWidget {
     required this.name,
     this.project,
     required this.origin,
+    this.editable = false,
   });
 
   final String name;
@@ -32,6 +35,9 @@ class SkillViewPage extends ConsumerStatefulWidget {
 
   /// Where the entry came from — the settings row's own label, repeated here.
   final String origin;
+
+  /// The project's own and writable: Edit opens its folder in the explorer.
+  final bool editable;
 
   @override
   ConsumerState<SkillViewPage> createState() => _SkillViewPageState();
@@ -69,6 +75,16 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     });
   }
 
+  /// Read again once the explorer is left, here and in the library.
+  Future<void> _edit() async {
+    final changes = ref.read(promptChangesProvider);
+    await Navigator.of(
+      context,
+    ).push(skillEditorRoute(ref, widget.name, project: widget.project));
+    await changes.reload(widget.project);
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -98,7 +114,17 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     final name = parsed?.name ?? widget.name;
 
     return Scaffold(
-      appBar: PageBar(title: name),
+      appBar: PageBar(
+        title: name,
+        actions: [
+          if (widget.editable)
+            PageAction.icon(
+              icon: Icons.edit_outlined,
+              label: "Edit",
+              onPressed: _edit,
+            ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

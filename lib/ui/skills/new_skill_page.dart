@@ -1,19 +1,17 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart" show projectLabel;
-import "package:entoli_core/store/prompts/skill_import.dart"
-    show skillDirectory;
 import "package:entoli_core/store/prompts/skill_validate.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
-import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart" show LabelledField;
 import "../widgets/section_header.dart";
+import "skill_editor.dart";
 
 /// Open the page that makes a skill in [project], the default project's
 /// where it is null.
@@ -98,11 +96,6 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
     final files = _files;
     final changes = ref.read(promptChangesProvider);
     final navigator = Navigator.of(context);
-    final root = skillDirectory(
-      ref.read(appConfigProvider),
-      name,
-      project: project,
-    );
     var created = false;
     await whileBusy(context, _busy, () async {
       await files.create(name, _typedDescription, target: project);
@@ -111,13 +104,7 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
     });
     if (!created || !mounted) return;
     await navigator.pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => WorkspacePage(
-          root: root,
-          title: name,
-          writeGuard: (write) => files.whileWritable(write, target: project),
-        ),
-      ),
+      skillEditorRoute(ref, name, project: project),
     );
     await changes.reload(project);
   }
