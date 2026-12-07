@@ -1,3 +1,5 @@
+import "dart:ui" show lerpDouble;
+
 import "package:flutter/material.dart";
 
 import "../edition.dart";
@@ -17,6 +19,12 @@ sealed class DrawerAnchor {
   /// A box in the middle: a picker over whatever is open.
   static const center = CenterAnchor();
 
+  /// Whether this drawer, pushed straight over one at [below], hides it
+  /// enough to be stacked on it: no scrim of its own, and gone back from.
+  /// Only one in the same place does; a box in the middle leaves most of a
+  /// right sheet in sight, to be dimmed.
+  bool stacksOver(DrawerAnchor below) => below == this;
+
   /// [page] placed in the window, coming in as [entering] runs from 0 to 1.
   /// Only the page is hit, so a tap beside it falls to the barrier.
   Widget place(BuildContext context, Widget page, Animation<double> entering);
@@ -28,6 +36,9 @@ final class RightAnchor extends DrawerAnchor {
   static const double width = 480;
 
   static final _offscreen = Tween(begin: const Offset(1, 0), end: Offset.zero);
+
+  // One per route's animation, since [place] runs on every frame of a resize.
+  static final _slides = Expando<Animation<Offset>>();
 
   @override
   Widget place(BuildContext context, Widget page, Animation<double> entering) {
@@ -48,7 +59,7 @@ final class RightAnchor extends DrawerAnchor {
       // The sheet's own slide, so it travels the drawer's width rather than
       // the window's.
       child: SlideTransition(
-        position: entering.drive(_offscreen),
+        position: _slides[entering] ??= entering.drive(_offscreen),
         child: sheet,
       ),
     );
@@ -65,23 +76,31 @@ final class CenterAnchor extends DrawerAnchor {
 
   static final _grow = Tween(begin: 0.96, end: 1.0);
 
+  // One per route's animation, since [place] runs on every frame of a resize.
+  static final _growths = Expando<Animation<double>>();
+
   /// Whether the box runs the window's height, flat against top and bottom:
   /// where the right drawer goes flat, or where the window is too short to
   /// float it.
-  static bool fills(Size window) =>
+  static bool _fills(Size window) =>
       window.width < navBreakpoint || window.height < size.height + 2 * margin;
 
   @override
   Widget place(BuildContext context, Widget page, Animation<double> entering) {
     final window = MediaQuery.sizeOf(context);
-    final fill = fills(window);
-    // Sized explicitly rather than constrained, so crossing into or out of
-    // [fills] animates like the sheet's margin does.
-    final box = AnimatedContainer(
+    final fill = _fills(window);
+    final width = (window.width - 2 * margin).clamp(0.0, size.width);
+    // Only the switch between floating and filling animates; within either,
+    // the box follows the window as it is dragged.
+    final box = TweenAnimationBuilder<double>(
+      tween: Tween(end: fill ? 1 : 0),
       duration: Sheet.slide,
       curve: Sheet.slideCurve,
-      width: (window.width - 2 * margin).clamp(0, size.width),
-      height: fill ? window.height : size.height,
+      builder: (context, filled, child) => SizedBox(
+        width: width,
+        height: lerpDouble(size.height, window.height, filled),
+        child: child,
+      ),
       child: Paper(
         radius: fill ? 0 : Corners.sheet,
         child: MediaQuery.removePadding(
@@ -97,7 +116,10 @@ final class CenterAnchor extends DrawerAnchor {
     return Center(
       child: FadeTransition(
         opacity: entering,
-        child: ScaleTransition(scale: entering.drive(_grow), child: box),
+        child: ScaleTransition(
+          scale: _growths[entering] ??= entering.drive(_grow),
+          child: box,
+        ),
       ),
     );
   }

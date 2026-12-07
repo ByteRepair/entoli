@@ -145,7 +145,9 @@ sheet above, and `center`, a lifted box at most 560 square in the middle,
 faded and grown in, which the project palette and the share dialog use.
 Where the right sheet goes flat (narrower than `navBreakpoint`), or where the
 window is too short to float it, the box runs top to bottom, square, the
-change animated as the sheet's margin is. The
+change animated as the sheet's margin is. Whether a drawer stacks is its
+anchor's to say (`stacksOver`): only over one in the same place, so a box
+over a right sheet dims it and closes. The
 route owns everything else — the barrier, stacking, the page below
 `compactWidth` — so an anchor is only a layout and a transition, and a third
 is one more case.

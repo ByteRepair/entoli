@@ -27,7 +27,7 @@ Future<void> showShareChat(
 }) async {
   final result = await openPalette<ShareResult>(
     context,
-    (_) => ShareChatDialog(chat: chat),
+    ShareChatDialog(chat: chat),
   );
   if (result == null || !context.mounted) return;
   switch (result) {

@@ -83,7 +83,8 @@ class DrawerRoute<T> extends PageRoute<T> {
   @override
   void didChangePrevious(Route<dynamic>? previousRoute) {
     super.didChangePrevious(previousRoute);
-    final stacked = previousRoute is DrawerRoute;
+    final stacked =
+        previousRoute is DrawerRoute && anchor.stacksOver(previousRoute.anchor);
     if (stacked == _stacked.value) return;
     _stacked.value = stacked;
     _rebuildScope();

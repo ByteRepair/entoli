@@ -31,7 +31,7 @@ typedef PaletteAction =
 Future<void> showProjectPalette(BuildContext context, WidgetRef ref) async {
   final action = await openPalette<PaletteAction>(
     context,
-    (_) => const ProjectPalette(),
+    const ProjectPalette(),
   );
   if (action == null || !context.mounted) return;
   // A pick changes what the pane shows, so the pages over it close first —

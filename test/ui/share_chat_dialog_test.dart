@@ -109,7 +109,7 @@ void main() {
           builder: (context) => TextButton(
             onPressed: () async => closed = await openPalette<ShareResult>(
               context,
-              (_) => ShareChatDialog(chat: chat),
+              ShareChatDialog(chat: chat),
             ),
             child: const Text("open"),
           ),

@@ -1,3 +1,4 @@
+import "package:agent_chat/ui/widgets/palette_drawer.dart";
 import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
@@ -123,6 +124,11 @@ void main() {
     );
     expect(tester.widget<Paper>(find.byType(Paper)).radius, 0);
 
+    // Dragged within fill mode, the box keeps to the window on the same frame.
+    useWindow(tester, const Size(800, 700));
+    await tester.pump();
+    expect(tester.getRect(find.byType(Paper)).height, 700);
+
     useWindow(tester, const Size(1200, 500));
     await tester.pumpAndSettle();
     expect(
@@ -155,6 +161,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Paper), findsOneWidget);
     expect(find.text("typed"), findsOneWidget);
+  });
+
+  testWidgets("a centred box over a right drawer dims it and closes", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1200, 800));
+    await app.pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => openDrawer<void>(
+            context,
+            (context) => Scaffold(
+              appBar: const PageBar(title: "Right"),
+              body: TextButton(
+                onPressed: () => openDrawer<void>(
+                  context,
+                  (_) => const Scaffold(body: Text("box")),
+                  anchor: DrawerAnchor.center,
+                ),
+                child: const Text("open box"),
+              ),
+            ),
+          ),
+          child: const Text("open right"),
+        ),
+      ),
+    );
+    await tester.tap(find.text("open right"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("open box"));
+    await tester.pumpAndSettle();
+    final box = ModalRoute.of(tester.element(find.text("box")))!;
+    expect(box.barrierColor, isNotNull);
+    expect(InDrawer.of(tester.element(find.text("box"))), isTrue);
+  });
+
+  testWidgets("a palette carries a back arrow only as a page", (tester) async {
+    useWindow(tester, const Size(800, 600));
+    await app.pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => openPalette<void>(context, const PaletteBack()),
+          child: const Text("open"),
+        ),
+      ),
+    );
+    await tester.tap(find.text("open"));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsNothing);
+
+    useWindow(tester, const Size(360, 700));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsOneWidget);
   });
 
   testWidgets("a phone's window gets a plain page instead", (tester) async {
