@@ -265,6 +265,18 @@ void main() {
     });
   });
 
+  group("making a file", () {
+    test("one whose name is taken is refused, its contents kept", () async {
+      File("$dir/notes.md").writeAsStringSync("kept");
+
+      await expectLater(
+        const Workspace(LocalFileSystem()).createFile(dir, "notes.md"),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(File("$dir/notes.md").readAsStringSync(), "kept");
+    });
+  });
+
   group("deleting", () {
     // The page's own deleting tests drive the same `deleteEntries` over the
     // real disk: a file gone with its neighbours standing, a folder gone

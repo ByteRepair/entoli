@@ -16,13 +16,14 @@ narrow, it keeps the menu.
 
 The sidebar's header is the way out and the title, and nothing else. Under
 it is a bar for what acts on the root, which has no row of its own: New
-folder, Select, and Show in the file manager where there is one; while
+folder, New file, Select, and Show in the file manager where there is one; while
 selecting, the same bar cancels, says how many are picked and holds what
 acts on them. It is at the top, under the header, rather than under a long
 tree. Docked beside the editor the sidebar is too narrow for the labels, so
-New folder and Select are icons there, named by their tooltips. An entry's own actions are in its ⋮ menu,
-each item with its icon: a file's Open in another app, a folder's New folder
-and Show in the file manager, and Rename, Share and Delete where they lead
+New folder, New file and Select are icons there, named by their tooltips. An entry's own actions are in its ⋮ menu,
+each item with its icon: a file's Open in another app, a folder's New folder,
+New file — empty, opened in the view, refused where the name is taken — and
+Show in the file manager, and Rename, Share and Delete where they lead
 anywhere.
 
 The pieces each own one thing. `WorkspaceTree` (`workspace_tree.dart`, a

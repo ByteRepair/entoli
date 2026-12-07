@@ -208,6 +208,50 @@ void main() {
     expect(find.text("lib"), findsOneWidget);
   });
 
+  testWidgets("a new file lands in the folder it was asked of, open", (
+    tester,
+  ) async {
+    start();
+    seed(folders: ["src"]);
+    await open(tester);
+
+    await menu(tester, "src", "New file…");
+    await tester.enterText(find.byType(TextField), "main.dart");
+    await tester.tap(find.text("Create"));
+    await settleIo(tester);
+
+    expect(File("$root/src/main.dart").readAsStringSync(), "");
+    expect(find.text("main.dart"), findsWidgets);
+    expect(find.byType(TextFileView), findsOneWidget);
+  });
+
+  testWidgets("the root's bar makes a file at the top, and a taken name is "
+      "refused", (tester) async {
+    start();
+    seed(files: ["notes.md"]);
+    File("$root/notes.md").writeAsStringSync("kept");
+    await open(tester);
+
+    Future<void> make(String name) async {
+      await tester.tap(find.text("New file"));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), name);
+      await tester.tap(find.text("Create"));
+      await settleIo(tester);
+    }
+
+    await make("notes.md");
+    expect(find.textContaining("already there"), findsOneWidget);
+    expect(File("$root/notes.md").readAsStringSync(), "kept");
+    // The notice sits over the bar until it times out.
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+
+    await make("todo.md");
+    expect(File("$root/todo.md").existsSync(), isTrue);
+    expect(find.byType(TextFileView), findsOneWidget);
+  });
+
   testWidgets("deleting an entry asks, and a folder goes with its files", (
     tester,
   ) async {

@@ -131,6 +131,17 @@ class Workspace {
   Future<void> createFolder(String dir, String name) =>
       fs.directory(p.join(dir, safeRelativePath(name))).create(recursive: true);
 
+  /// An empty file named [name] in [dir], and its path. Refused where the
+  /// name is taken, since creating over a file would leave it looking new.
+  Future<String> createFile(String dir, String name) async {
+    final path = p.join(dir, safeRelativePath(name));
+    if (await fs.type(path) != FileSystemEntityType.notFound) {
+      throw FileSystemException("\"$name\" is already there", path);
+    }
+    await fs.file(path).create(recursive: true, exclusive: true);
+    return path;
+  }
+
   /// Remove [paths], each with whatever is under it. One already gone is a
   /// deletion that happened.
   ///

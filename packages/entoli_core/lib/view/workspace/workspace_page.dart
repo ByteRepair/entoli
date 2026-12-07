@@ -145,28 +145,53 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   /// A text file is read here and everything else is another app's; the
   /// name is all this can decide on, and the view hands back what is not.
   @override
-  Future<void> openFile(WorkspaceNode file) async {
-    if (!looksTextual(file.name)) return _guard(() => _handoff.open(file.path));
-    if (file.path == _tree.opened) return;
+  Future<void> openFile(WorkspaceNode file) => _open(file.path);
+
+  Future<void> _open(String path) async {
+    if (!looksTextual(p.basename(path))) {
+      return _guard(() => _handoff.open(path));
+    }
+    if (path == _tree.opened) return;
     if (_tree.opened != null && !await _mayLeaveFile()) return;
-    if (mounted) _show(file.path);
+    if (mounted) _show(path);
   }
 
   @override
   Future<void> newFolder(String dir) async {
-    final name = await promptForText(
-      context,
-      title: "New folder",
-      initial: "",
-      hint: "Name",
-      confirmLabel: "Create",
-    );
+    final name = await _askName("New folder");
     if (name == null || !mounted) return;
     await _guard(() async {
       await _write(() => ref.read(workspaceProvider).createFolder(dir, name));
       await _tree.reveal(dir);
     });
   }
+
+  @override
+  Future<void> newFile(String dir) async {
+    final name = await _askName("New file");
+    if (name == null || !mounted) return;
+    String? made;
+    await _guard(() async {
+      await _write(
+        () async =>
+            made = await ref.read(workspaceProvider).createFile(dir, name),
+      );
+      // A name with a slash made folders on the way; the file's own shows.
+      await _tree.reveal(p.dirname(made!));
+    });
+    // An empty file of a kind not read here is nothing to hand another app.
+    if (made case final path? when mounted && looksTextual(p.basename(path))) {
+      await _open(path);
+    }
+  }
+
+  Future<String?> _askName(String title) => promptForText(
+    context,
+    title: title,
+    initial: "",
+    hint: "Name",
+    confirmLabel: "Create",
+  );
 
   @override
   Future<void> delete(List<String> paths, {bool folder = true}) async {
