@@ -105,6 +105,12 @@ const _setSchema = {
 /// conversation sends itself at a time, after a countdown, or when a file
 /// changes. The prompt is worded for this conversation, since it is this
 /// conversation that will read it, and the registration is watched the
+String? _triggerFragment(AgentTool tool) => sharedFragment(tool, [
+  TriggerSetTool(tool.offer),
+  TriggerListTool(tool.offer),
+  TriggerRemoveTool(tool.offer),
+], "to set what sends a message into this chat later");
+
 /// moment the list lands.
 class TriggerSetTool extends _TriggerTool {
   TriggerSetTool(super.offer);
@@ -116,9 +122,7 @@ class TriggerSetTool extends _TriggerTool {
   String get runningLabel => "Setting a trigger";
 
   @override
-  String get fragment =>
-      "`$triggerSetName`/`$triggerListName`/"
-      "`$triggerRemoveName` to set what sends a message into this chat later";
+  String? get fragment => _triggerFragment(this);
 
   @override
   String get description =>

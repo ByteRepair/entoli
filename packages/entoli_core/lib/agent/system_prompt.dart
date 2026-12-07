@@ -1,4 +1,5 @@
 import "../model/profile.dart";
+import "../model/shell.dart" show bashToolName;
 import "../model/tone.dart";
 import "templates.dart";
 import "tools/agent_tool.dart";
@@ -16,7 +17,8 @@ import "tools/registry.dart";
 ///
 /// What the turn can call is said by the tools it is offered: each one's
 /// fragment in the sentence about calling a tool, and each one's section in
-/// registry order, so a tool the turn is not offered is not named.
+/// registry order, so a tool the turn is not offered is not named. The prose
+/// names one only inside a `{{#tool}}` block, read by [whereHanded].
 String systemPrompt({
   required String platform,
   Profile? profile,
@@ -32,7 +34,9 @@ String systemPrompt({
         section.trim(),
     systemProse("style"),
   ];
-  final body = offer.caps.commands
+  final handed = {for (final tool in tools) tool.name};
+  // An agent whose list leaves out `bash` has no shell either.
+  final body = handed.contains(bashToolName)
       ? substitute(systemProse("shell"), {
           "tools": calls,
           "shell": systemProse(
@@ -51,7 +55,9 @@ String systemPrompt({
       : "You are a helpful assistant.\n\n"
             "${substitute(systemProse("no-shell"), {"tools": calls})}\n\n"
             "${sections.join("\n\n")}\n";
-  return body + profileSection(profile) + styleSection(tone, citations);
+  return whereHanded(body, handed) +
+      profileSection(profile) +
+      styleSection(tone, citations);
 }
 
 /// [items] as one sentence's list: "a", "a or b", "a, b, or c".

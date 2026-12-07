@@ -18,7 +18,7 @@ import "../compact_prompt.dart" show charsPerToken;
 import "../llm/llm_client.dart";
 import "../llm/readable_client.dart" show pdfBudgetBytes;
 import "../memory/instructions.dart";
-import "../templates.dart" show systemProse;
+import "../templates.dart" show substitute, systemProse;
 import "agent_tool.dart";
 import "turn.dart";
 
@@ -106,6 +106,48 @@ Stream<AgentEvent> gatedFileRun(
   yield ToolResultEvent(outcome.resultOf(call));
 }
 
+/// Of `read`, `write` and `edit`, the ones [offer] hands, in that order.
+List<String> _fileTools(ToolOffer offer) => [
+  for (final tool in [ReadTool(offer), WriteTool(offer), EditTool(offer)])
+    if (tool.handed) tool.name,
+];
+
+/// The file tools' shared words, said by the first of them handed, naming
+/// only the handed ones: an agent's list may grant any of the three.
+String? _filesFragment(AgentTool tool) => sharedFragment(tool, [
+  ReadTool(tool.offer),
+  WriteTool(tool.offer),
+  EditTool(tool.offer),
+], "to work with files in the workspace");
+
+String? _filesSection(AgentTool tool) {
+  final names = _fileTools(tool.offer);
+  if (names.firstOrNull != tool.name) return null;
+  final uses = [
+    if (names.contains(writeToolName))
+      "`$writeToolName` to create or overwrite a file",
+    if (names.contains(editToolName)) "`$editToolName` for targeted changes",
+    if (names.contains(readToolName))
+      "`$readToolName` to look at what is there",
+  ];
+  return substitute(systemProse("files"), {
+    "tools": _and(names.map((n) => "`$n`").toList()),
+    "uses": _and(uses),
+  });
+}
+
+/// [items] as one sentence's list: "a", "a and b", "a, b, and c".
+String _and(List<String> items) => switch (items.length) {
+  0 => "",
+  1 => items.single,
+  2 => "${items.first} and ${items.last}",
+  _ => "${items.sublist(0, items.length - 1).join(", ")}, and ${items.last}",
+};
+
+/// " with `read`" where the turn has it to read with.
+String _withRead(ToolOffer offer) =>
+    ReadTool(offer).handed ? " with `$readToolName`" : "";
+
 /// Read a file. A path the workspaces hold runs without asking, the way
 /// `bash` reads in `never` mode; one that reaches past them is offered to
 /// the user first, on the same terms a command is. An image or a PDF comes
@@ -130,12 +172,10 @@ class ReadTool extends AgentTool {
   String get name => readToolName;
 
   @override
-  String get fragment =>
-      "`read`/`write`/`edit` to work with files in the "
-      "workspace";
+  String? get fragment => _filesFragment(this);
 
   @override
-  String get section => systemProse("files");
+  String? get section => _filesSection(this);
 
   @override
   String get description =>
@@ -418,14 +458,21 @@ class WriteTool extends AgentTool {
   String get name => writeToolName;
 
   @override
+  String? get fragment => _filesFragment(this);
+
+  @override
+  String? get section => _filesSection(this);
+
+  @override
   String get description =>
       "Write a file to the workspace, creating or "
       "overwriting it. Paths are relative to the workspace; prefix with "
       "`project:` to write to the project workspace; an absolute path writes "
       "the machine directly, and the user is asked before it runs. The "
-      "content is the full file — no append or merge. Use `edit` for partial "
-      "changes to an existing file. An existing file must be read with `read` "
-      "first, and read again if it has changed since.";
+      "content is the full file — no append or merge. "
+      "${EditTool(offer).handed ? "Use `$editToolName` for partial changes to an existing file. " : ""}"
+      "An existing file must be read${_withRead(offer)} first, and read again "
+      "if it has changed since.";
 
   @override
   Map<String, dynamic> get schema => const {
@@ -494,15 +541,22 @@ class EditTool extends AgentTool {
   String get name => editToolName;
 
   @override
+  String? get fragment => _filesFragment(this);
+
+  @override
+  String? get section => _filesSection(this);
+
+  @override
   String get description =>
       "Edit a file by replacing `old_string` with "
       "`new_string`. The `old_string` must appear exactly once in the file, "
       "or set `replace_all` to replace every occurrence. Paths are relative "
       "to the workspace; prefix with `project:` to edit in the project "
       "workspace; an absolute path edits the machine directly, and the user "
-      "is asked before it runs. Use `write` to create a new file or overwrite "
-      "one entirely. The file must be read with `read` first, and read again "
-      "if it has changed since.";
+      "is asked before it runs. "
+      "${WriteTool(offer).handed ? "Use `$writeToolName` to create a new file or overwrite one entirely. " : ""}"
+      "The file must be read${_withRead(offer)} first, and read again if it "
+      "has changed since.";
 
   @override
   Map<String, dynamic> get schema => const {

@@ -5,6 +5,7 @@ import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show systemProse;
 import "agent_tool.dart";
+import "file_tools.dart" show EditTool, WriteTool;
 import "turn.dart";
 
 /// Publish an HTML page the user can view in the app. The model writes the
@@ -39,12 +40,17 @@ class ArtifactTool extends AgentTool {
   @override
   String get description =>
       "Publish an HTML page the user can view in the "
-      "app. Write the HTML and supporting files to your workspace with "
-      "`write`/`edit`, then call this tool with the path to the entry point "
-      "HTML file. The harness copies the file's directory and opens it in the "
+      "app. Write the HTML and supporting files to your workspace"
+      "${_authoring.isEmpty ? "" : " with ${_authoring.join("/")}"}, then "
+      "call this tool with the path to the entry point HTML file. The harness copies the file's directory and opens it in the "
       "app's viewer. The viewer has no network, so inline or include "
       "everything the page needs. To update an artifact, edit the files and "
       "call this tool again with the same `artifact_id`.";
+
+  List<String> get _authoring => [
+    for (final tool in [WriteTool(offer), EditTool(offer)])
+      if (tool.handed) "`${tool.name}`",
+  ];
 
   @override
   Map<String, dynamic> get schema => const {

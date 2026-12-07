@@ -1,6 +1,7 @@
 import "../../model/agent_backend.dart";
 import "../../model/models.dart" show ToolResult;
-import "../../model/permission.dart" show PermissionDecision, PermissionSource;
+import "../../model/permission.dart"
+    show PermissionDecision, PermissionSource, addDirectoryName;
 import "../../model/safe_command.dart" show readsOnly;
 import "../../model/shell.dart";
 import "../../model/shell_command_analysis.dart";
@@ -89,7 +90,7 @@ class BashTool extends AgentTool {
       "description": _description,
       "timeout": _timeout(background: !offer.oneShot && offer.background),
       if (!offer.oneShot) ..._restart,
-      if (leavesSandbox) ..._unsandboxed,
+      if (leavesSandbox) "unsandboxed": _unsandboxed(grantsDirectories(offer)),
       if (!offer.oneShot && offer.background) ..._background,
     },
     "required": ["command"],
@@ -151,27 +152,27 @@ class BashTool extends AgentTool {
     },
   };
 
-  static const _unsandboxed = {
-    "unsandboxed": {
-      "type": "boolean",
-      "description":
-          "Run this command outside the sandbox. Commands normally run "
-          "sandboxed: they can write only to the workspaces and the folders "
-          "the user granted, and a write anywhere else fails with "
-          "\"Permission denied\" or \"Operation not permitted\". Work that "
-          "keeps writing in one folder outside the workspaces — a repository, "
-          "a worktree, a build directory — calls for `add_directory` on that "
-          "folder once, where it is offered: after one approval every "
-          "command there runs sandboxed without asking. Set this for a "
-          "one-off need to write elsewhere: container tools like podman or "
-          "toolbox, installers, caches under ~. Package and build caches "
-          "(~/.cache, ~/.pub-cache, ~/.npm, "
-          "the Flutter SDK's cache and the like) are already writable. A "
-          "setuid program such as `ps` cannot start sandboxed at all: use "
-          "`pgrep`, or set this. The user is asked to approve it unless a "
-          "rule already allows it. Never set it to get around a failure the "
-          "sandbox did not cause.",
-    },
+  static Map<String, dynamic> _unsandboxed(bool grants) => {
+    "type": "boolean",
+    "description":
+        "Run this command outside the sandbox. Commands normally run "
+        "sandboxed: they can write only to the workspaces and the folders "
+        "the user granted, and a write anywhere else fails with "
+        "\"Permission denied\" or \"Operation not permitted\". "
+        "${grants ? "Work that keeps writing in one folder outside the "
+                  "workspaces — a repository, a worktree, a build directory "
+                  "— calls for `$addDirectoryName` on that folder once: "
+                  "after one approval every command there runs sandboxed "
+                  "without asking. " : ""}"
+        "Set this for a "
+        "one-off need to write elsewhere: container tools like podman or "
+        "toolbox, installers, caches under ~. Package and build caches "
+        "(~/.cache, ~/.pub-cache, ~/.npm, "
+        "the Flutter SDK's cache and the like) are already writable. A "
+        "setuid program such as `ps` cannot start sandboxed at all: use "
+        "`pgrep`, or set this. The user is asked to approve it unless a "
+        "rule already allows it. Never set it to get around a failure the "
+        "sandbox did not cause.",
   };
 
   static const _background = {

@@ -47,6 +47,7 @@ import "tools/grant_nudge.dart";
 import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
 import "tools/skill_tool.dart" show skillToolName;
+import "tools/task_tool.dart" show TaskTool;
 import "tools/turn.dart";
 import "builtin_options.dart";
 import "system_prompt.dart";
@@ -1289,7 +1290,7 @@ class BuiltinAgent implements Turn {
       agentPrompt: viewer == null
           ? (agent.instructions.isEmpty ? null : agent.instructions)
           : participantInstructions(viewer, agent.instructions),
-      delegates: offer.caps.task
+      delegates: TaskTool(offer).handed
           ? [
               for (final name in mentions)
                 if (name != viewer) name,

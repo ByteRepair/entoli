@@ -7,7 +7,10 @@ import "../../model/shell.dart";
 import "../../model/system_notification.dart";
 import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
+import "../../model/artifact.dart" show artifactToolName;
 import "agent_tool.dart";
+import "artifact_tool.dart";
+import "ask_tool.dart";
 import "file_tools.dart" show gatedFileRun;
 import "turn.dart";
 
@@ -51,6 +54,12 @@ String? _planMissing(String? plan) {
       : null;
 }
 
+String? _planFragment(AgentTool tool) => sharedFragment(tool, [
+  PlanAddTool(tool.offer),
+  PlanNextTool(tool.offer),
+  PlanDoneTool(tool.offer),
+], "to work through a plan ($planFileName in the workspace)");
+
 /// Record a task. One call per task, in the order the work goes, so the plan
 /// reads as an order rather than a heap; the call is reported with the task
 /// as its text, so the chat's label reads the plan growing.
@@ -61,10 +70,7 @@ class PlanAddTool extends _PlanTool {
   String get name => planAddToolName;
 
   @override
-  String get fragment =>
-      "`$planAddToolName`/`$planNextToolName`/"
-      "`$planDoneToolName` to work through a plan ($planFileName in the "
-      "workspace)";
+  String? get fragment => _planFragment(this);
 
   @override
   String get description =>
@@ -279,9 +285,9 @@ class PlanDoneTool extends _PlanTool {
     return systemNotification([
       "The approved plan still has ${open.length} task(s) not done:",
       ...open,
-      "Carry on with the work. If you are blocked or need a decision, ask "
-          "the user with $askToolName; if a task turned out unnecessary, "
-          "mark it done and say why.",
+      "Carry on with the work. "
+          "${AskTool(offer).handed ? "If you are blocked or need a decision, ask the user with $askToolName; if" : "If"} "
+          "a task turned out unnecessary, mark it done and say why.",
     ]);
   }
 }
@@ -316,9 +322,8 @@ class PresentPlanTool extends AgentTool {
       "task is recorded. The chat shows every task with its details, then "
       "asks the user: Go, or type the changes they want. Do not start "
       "executing until the answer is Go; on changes, revise the plan as they "
-      "asked and call this again. It publishes nothing: where a diagram would "
-      "explain the plan better than prose and `artifact` is offered, publish "
-      "one first.";
+      "asked and call this again. It publishes nothing"
+      "${ArtifactTool(offer).handed ? ": where a diagram would explain the plan better than prose, publish one with `$artifactToolName` first" : ""}.";
 
   @override
   Map<String, dynamic> get schema => const {

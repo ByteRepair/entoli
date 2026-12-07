@@ -7,7 +7,7 @@ import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show systemProse;
 import "agent_tool.dart";
-import "browser_tools.dart" show browserGotoToolName;
+import "browser_tools.dart" show BrowserGotoTool, browserGotoToolName;
 import "turn.dart";
 import "../tool_outcome.dart";
 
@@ -30,9 +30,12 @@ class WebSearchTool extends AgentTool {
   @override
   String get runningLabel => "Searching the web";
 
+  /// Said for both where both are handed, by whichever is.
   @override
-  String get fragment =>
-      "`websearch` to search the web, `webfetch` to read a page";
+  String get fragment => [
+    "`$websearchToolName` to search the web",
+    if (WebFetchTool(offer).handed) "`$webfetchToolName` to read a page",
+  ].join(", ");
 
   @override
   String get section => systemProse("websearch");
@@ -41,8 +44,8 @@ class WebSearchTool extends AgentTool {
   String get description =>
       "Search the web. Returns up to 10 results with "
       "titles, URLs, and snippets. Use it to find sources, check facts, or "
-      "discover what is out there. Extract URLs from the results and pass them "
-      "to `webfetch` to read the full page.";
+      "discover what is out there."
+      "${WebFetchTool(offer).handed ? " Extract URLs from the results and pass them to `$webfetchToolName` to read the full page." : ""}";
 
   @override
   Map<String, dynamic> get schema => const {
@@ -129,8 +132,13 @@ class WebFetchTool extends AgentTool {
   String get description =>
       "Fetch a web page and return its text content. "
       "HTML is stripped to readable text, so what you get is the page's words "
-      "rather than its markup. Use it to read a source in full after "
-      "`websearch` found it, or any URL you need the content of.";
+      "rather than its markup. Use it to read a source in full"
+      "${WebSearchTool(offer).handed ? " after `$websearchToolName` found it" : ""}, "
+      "or any URL you need the content of.";
+
+  @override
+  String? get fragment =>
+      WebSearchTool(offer).handed ? null : "`$webfetchToolName` to read a page";
 
   @override
   Map<String, dynamic> get schema => const {
@@ -169,7 +177,7 @@ class WebFetchTool extends AgentTool {
   /// a page that is nothing until its script runs. Pointed at the browser
   /// where this turn has one.
   ShellResult _withBrowserHint(ShellResult result) {
-    if (!offer.caps.browser) return result;
+    if (!BrowserGotoTool(offer).handed) return result;
     final text = "${result.output}\n${result.exceptionInfo ?? ""}";
     final walled =
         RegExp(r"HTTP (401|403|429|503)\b").hasMatch(text) ||

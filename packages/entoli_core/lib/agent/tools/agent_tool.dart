@@ -306,6 +306,18 @@ abstract class AgentTool {
       LlmTool(name: name, description: description, schema: schema);
 }
 
+/// Words several tools share, said once, by the first of [group] handed,
+/// with the handed ones' names in backticks joined by "/": null from any
+/// other member, so an agent's list that leaves some out never has them named.
+String? sharedFragment(AgentTool tool, List<AgentTool> group, String what) {
+  final names = {
+    for (final member in group)
+      if (member.handed) member.name,
+  };
+  if (names.firstOrNull != tool.name) return null;
+  return "${names.map((n) => "`$n`").join("/")} $what";
+}
+
 /// [call] as reported, with [text] as what the label shows of it.
 ToolCallEvent toolCalled(LlmToolCall call, [String? text]) => ToolCallEvent(
   ToolCall(

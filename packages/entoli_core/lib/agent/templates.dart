@@ -26,17 +26,37 @@ String systemProse(String name) =>
 /// Substitutes [values] into [content]'s `{{name}}` slots. Every placeholder
 /// in the markdown must be named here: one left over ships the literal
 /// `{{name}}` to the model, so an unknown name is a broken build, not a
-/// prompt.
+/// prompt. A `{{#tool}}` block is not a slot: [whereHanded] reads those.
 String substitute(String content, Map<String, String> values) {
   var result = content;
   values.forEach((name, value) {
     result = result.replaceAll("{{$name}}", value);
   });
-  if (result.contains("{{")) {
+  if (RegExp(r"\{\{[^#^/]").firstMatch(result) case final left?) {
     throw StateError(
       "unsubstituted placeholder in prompt prose: "
-      "${RegExp(r"\{\{[^}]+\}\}").firstMatch(result)!.group(0)}",
+      "${RegExp(r"\{\{[^}]+\}\}").firstMatch(result.substring(left.start))!.group(0)}",
     );
+  }
+  return result;
+}
+
+/// [content] with each `{{#name}}…{{/name}}` kept where the turn is handed
+/// the tool [name] and each `{{^name}}…{{/name}}` where it is not, the
+/// other dropped: prose names only the tools the turn can call. Blocks nest.
+String whereHanded(String content, Set<String> handed) {
+  final block = RegExp(r"\{\{([#^])(\w+)\}\}(.*?)\{\{/\2\}\}", dotAll: true);
+  var result = content;
+  while (true) {
+    final next = result.replaceAllMapped(
+      block,
+      (m) => (m[1] == "#") == handed.contains(m[2]) ? m[3]! : "",
+    );
+    if (next == result) break;
+    result = next;
+  }
+  if (RegExp(r"\{\{[#^/]\w+\}\}").firstMatch(result) case final left?) {
+    throw StateError("unmatched block in prompt prose: ${left[0]}");
   }
   return result;
 }
