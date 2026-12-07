@@ -117,9 +117,12 @@ reply and the drawer behind them; the bubble walks the parts and asks the
 `openDrawer` pushes a page as a `DrawerRoute`: slid in from the right over
 what it is about, which stays in sight under the scrim and takes no input. A
 tap on it, or Escape, is the back key: `Navigator.maybePop`, so a
-`DiscardGuard` inside still asks. It is a route rather than a `Scaffold`'s
-end drawer so `Navigator.pop`, `popUntil` and `toConversation` treat it as
-any page, and a page pushed from inside goes over the whole window. Wide,
+`DiscardGuard` inside still asks. Escape is the drawer's own shortcut, not
+the app's `DismissIntent`, which a `Scaffold` in the page claims for its own
+drawer and, disabled, still swallows while a field in it has focus. It is a
+route rather than a `Scaffold`'s end drawer so `Navigator.pop`, `popUntil`
+and `toConversation` treat it as any page, and a page pushed from inside
+goes over the whole window. Wide,
 the drawer is a raised `Sheet` 480 wide, the page's own margin, corners and
 shadow; narrower, the same sheet flat and square against the edge. Below
 `compactWidth` (600: a phone, an iPad's narrowest split) it is a plain page,

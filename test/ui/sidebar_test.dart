@@ -694,6 +694,8 @@ void main() {
         app.container.read(selectedProjectProvider).project,
         "My-Side-Project",
       );
+      // Made, the page and the palette under it both go.
+      expect(find.byType(ProjectPalette), findsNothing);
       expect(
         Directory(
           app.config.projectWorkspaceDir(project: "My-Side-Project"),

@@ -71,8 +71,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("inside"), findsNothing);
 
+    // With a field focused, which a Scaffold's own Escape would otherwise
+    // swallow.
     await tester.tap(find.text("page"));
     await tester.pumpAndSettle();
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text("inside"), findsNothing);
@@ -217,6 +221,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BackButton), findsOneWidget);
   });
+
+  testWidgets(
+    "on an iPhone a swipe from the edge goes back from a palette over another",
+    (tester) async {
+      useWindow(tester, const Size(390, 800));
+      await app.pump(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => openPalette<void>(
+              context,
+              Builder(
+                builder: (context) => TextButton(
+                  onPressed: () =>
+                      openPalette<void>(context, const Text("top")),
+                  child: const Text("list"),
+                ),
+              ),
+            ),
+            child: const Text("open"),
+          ),
+        ),
+      );
+      await tester.tap(find.text("open"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("list"));
+      await tester.pumpAndSettle();
+      expect(find.text("top"), findsOneWidget);
+
+      await tester.dragFrom(const Offset(5, 400), const Offset(300, 0));
+      await tester.pumpAndSettle();
+      expect(find.text("top"), findsNothing);
+      expect(find.text("list"), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   testWidgets("a phone's window gets a plain page instead", (tester) async {
     await openOver(tester, const Size(360, 700));

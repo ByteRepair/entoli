@@ -92,9 +92,6 @@ PaletteAction createProject(NewProjectAnswer answer, String? device) =>
       selectProject(ref, localProject(answer.name));
     };
 
-const _listPage = "list";
-const _newPage = "new";
-
 sealed class _Item {
   const _Item();
 }
@@ -127,10 +124,6 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
   final TextEditingController _search = TextEditingController();
   final GlobalKey _activeKey = GlobalKey();
   String _query = "";
-
-  /// The new-project page is showing in place of the list. Back from it is
-  /// back to the list, not out of the palette.
-  bool _creating = false;
 
   /// Which choice the arrow keys are on, counting choices only. Null until a
   /// key or a query moves it, and then the row of the scope being shown.
@@ -171,55 +164,14 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: !_creating,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _creating = false);
-      },
-      child: ClipRect(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          layoutBuilder: (current, previous) =>
-              Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          // The new-project page sits to the right of the list. The outgoing
-          // child runs its animation backwards, so keying the side on the
-          // child alone slides both pages the same way in either direction.
-          transitionBuilder: (child, animation) => SlideTransition(
-            position: Tween(
-              begin: Offset(child.key == const ValueKey(_newPage) ? 1 : -1, 0),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
-          child: _creating
-              ? _NewProject(
-                  key: const ValueKey(_newPage),
-                  omadaByDefault: ref.watch(appSettingsProvider).omadaByDefault,
-                  onBack: () => setState(() => _creating = false),
-                  // Made before the palette goes, so the page can say it is
-                  // waiting on a paired device.
-                  onCreate: (answer) async {
-                    await createProject(
-                      answer,
-                      ref.read(selectedProjectProvider).device,
-                    )(context, ref);
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
-                )
-              : KeyedSubtree(
-                  key: const ValueKey(_listPage),
-                  child: _list(context),
-                ),
-        ),
-      ),
-    );
+  /// Over the list rather than in its place, so every way back is the list.
+  Future<void> _newProject() async {
+    final made = await openPalette<bool>(context, const _NewProject());
+    if (made == true && mounted) Navigator.of(context).pop();
   }
 
-  Widget _list(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final selected = ref.watch(selectedProjectProvider);
     final selectedChat = ref.watch(selectedChatIdProvider);
     final named = ref.watch(projectListProvider).value ?? const <String>[];
@@ -404,7 +356,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
           FilledButton.icon(
             icon: const Icon(Icons.add),
             label: const Text("New Project"),
-            onPressed: () => setState(() => _creating = true),
+            onPressed: _newProject,
           ),
         ],
       ),
@@ -525,27 +477,20 @@ class _ProjectTag extends StatelessWidget {
   }
 }
 
-/// The new-project page, in the palette's place.
-class _NewProject extends StatefulWidget {
-  const _NewProject({
-    super.key,
-    required this.omadaByDefault,
-    required this.onBack,
-    required this.onCreate,
-  });
-
-  final bool omadaByDefault;
-  final VoidCallback onBack;
-  final Future<void> Function(NewProjectAnswer) onCreate;
+/// The new-project page, over the palette. It pops with true once the
+/// project is made — on a paired device, once that device lists it — and
+/// waits there, spinning, until then.
+class _NewProject extends ConsumerStatefulWidget {
+  const _NewProject();
 
   @override
-  State<_NewProject> createState() => _NewProjectState();
+  ConsumerState<_NewProject> createState() => _NewProjectState();
 }
 
-class _NewProjectState extends State<_NewProject> {
+class _NewProjectState extends ConsumerState<_NewProject> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _description = TextEditingController();
-  late bool _omada = widget.omadaByDefault;
+  late bool _omada = ref.read(appSettingsProvider).omadaByDefault;
 
   /// [projectNameFrom]'s answer is the only name that leaves.
   String? get _dir => projectNameFrom(_name.text);
@@ -570,11 +515,12 @@ class _NewProjectState extends State<_NewProject> {
     if (dir == null || _making) return;
     setState(() => _making = true);
     try {
-      await widget.onCreate((
+      await createProject((
         name: dir,
         description: _description.text,
         omada: _omada,
-      ));
+      ), ref.read(selectedProjectProvider).device)(context, ref);
+      if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       logFailure("palette", "could not create $dir", e);
       if (!mounted) return;
@@ -596,11 +542,7 @@ class _NewProjectState extends State<_NewProject> {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back),
-                tooltip: "Back",
-                onPressed: widget.onBack,
-              ),
+              const BackButton(),
               const SizedBox(width: 4),
               Expanded(
                 child: Text("New project", style: theme.textTheme.titleLarge),
