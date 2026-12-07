@@ -387,10 +387,11 @@ agents page is the same page with `@name` prose: add, edit and delete against
 the project's directory, inherited rows badged. See "Skills and agents" in
 `packages/entoli_core/lib/model/AGENTS.md`. **Agents** is the list of what a
 message can address by name — the bundled ones, which ship with the app and are
-read-only, and the user's own, written in-app and editable or removable. An
-agent is one flat `.md` file (a system prompt with `description` frontmatter),
-so it is written on `AgentEditorPage` rather than imported the way a skill's
-directory is; the name is the file name, and editing it on an existing agent
+read-only, and the user's own, written in-app and editable or removable. The
+editor's tool groups start folded under their switches
+(`UnfoldingSwitchTile`). An agent is one flat `.md` file (a system prompt with
+`description` frontmatter), so it is written on `AgentEditorPage` rather than
+imported the way a skill's directory is; the name is the file name, and editing it on an existing agent
 renames the file — the new `.md` is written before the old one is taken away, a
 rename onto a name another agent holds is refused in the editor, an add onto one
 asks to replace it, an agent with no system prompt is not saved, and the only
