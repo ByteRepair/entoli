@@ -1,42 +1,44 @@
 import "package:flutter/material.dart";
 
-import "desk.dart";
-import "nav_drawer.dart" show compactWidth, navBreakpoint;
+import "drawer_anchor.dart";
+import "nav_drawer.dart" show compactWidth;
+
+export "drawer_anchor.dart";
 
 /// Opens [page] in a [DrawerRoute] over [context]'s navigator.
 Future<T?> openDrawer<T>(
   BuildContext context,
-  WidgetBuilder page,
-) => Navigator.of(context).push(
+  WidgetBuilder page, {
+  DrawerAnchor anchor = DrawerAnchor.right,
+}) => Navigator.of(context).push(
   DrawerRoute<T>(
     builder: page,
+    anchor: anchor,
     barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.54),
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
   ),
 );
 
-/// A page slid in from the right over the one beneath, which is dimmed and
-/// takes no input: a tap on it, or Escape, leaves the way back does, so a
-/// `DiscardGuard` inside still asks first.
+/// A page over the one beneath, which is dimmed and takes no input: a tap on
+/// it, or Escape, leaves the way back does, so a `DiscardGuard` inside still
+/// asks first.
 ///
-/// Wide, the drawer is a [Sheet] raised off the window's edge like the
-/// page's own; narrower, it is the paper to the edge; narrower than
-/// [compactWidth], it is a plain page pushed the platform's way. A resize
-/// moves between the three, the page keeping its state. Pushed straight over
+/// Where it sits is its [anchor]'s; narrower than [compactWidth], it is a
+/// plain page pushed the platform's way whatever the anchor. A resize moves
+/// between the two, the page keeping its state. Pushed straight over
 /// another drawer it is stacked: no scrim of its own, the one below already
 /// dimming the page, and gone back from rather than closed.
 class DrawerRoute<T> extends PageRoute<T> {
   DrawerRoute({
     required this.builder,
+    this.anchor = DrawerAnchor.right,
     required Color barrierColor,
     required this.barrierLabel,
     super.settings,
   }) : _scrim = barrierColor;
 
   final WidgetBuilder builder;
-
-  /// How wide the drawer is.
-  static const double width = 480;
+  final DrawerAnchor anchor;
 
   /// Whether it is a drawer rather than a page: kept by [_Drawer] from the
   /// window, and a field because the framework reads the barrier's getters
@@ -122,9 +124,6 @@ class DrawerRoute<T> extends PageRoute<T> {
     curve: Curves.easeOutCubic,
     reverseCurve: Curves.easeInCubic,
   );
-  late final _slide = _curve.drive(
-    Tween(begin: const Offset(1, 0), end: Offset.zero),
-  );
 
   @override
   Widget buildPage(
@@ -133,8 +132,7 @@ class DrawerRoute<T> extends PageRoute<T> {
     Animation<double> secondaryAnimation,
   ) => _Drawer(route: this);
 
-  // A drawer's slide is the sheet's own, in [_Drawer], so it travels the
-  // drawer's width rather than the window's.
+  // A drawer comes in by its anchor's transition, in [_Drawer].
   @override
   Widget buildTransitions(
     BuildContext context,
@@ -193,33 +191,20 @@ class _DrawerState extends State<_Drawer> {
 
   @override
   Widget build(BuildContext context) {
-    final window = MediaQuery.sizeOf(context).width;
-    final drawn = window >= compactWidth;
-    widget.route._setDrawn(drawn);
+    final route = widget.route;
+    final drawn = MediaQuery.sizeOf(context).width >= compactWidth;
+    route._setDrawn(drawn);
     final page = ValueListenableBuilder(
-      valueListenable: widget.route._stacked,
-      builder: (_, _, _) =>
-          InDrawer(closes: widget.route._closes, child: _page),
+      valueListenable: route._stacked,
+      builder: (_, _, _) => InDrawer(closes: route._closes, child: _page),
     );
     if (!drawn) return page;
-    final sheet = SizedBox(
-      width: DrawerRoute.width,
-      height: double.infinity,
-      child: Sheet(
-        raised: window >= navBreakpoint,
-        child: MediaQuery.removePadding(
-          context: context,
-          removeLeft: true,
-          child: page,
-        ),
-      ),
-    );
-    // Align hits only the sheet, so a tap beside it falls to the barrier.
-    return Align(
-      alignment: Alignment.centerRight,
-      child: MediaQuery.disableAnimationsOf(context)
-          ? sheet
-          : SlideTransition(position: widget.route._slide, child: sheet),
+    return route.anchor.place(
+      context,
+      page,
+      MediaQuery.disableAnimationsOf(context)
+          ? kAlwaysCompleteAnimation
+          : route._curve,
     );
   }
 }

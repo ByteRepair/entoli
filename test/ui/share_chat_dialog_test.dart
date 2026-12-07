@@ -13,6 +13,7 @@ import "package:entoli_core/model/link_bytes.dart" show appLinkMaxLength;
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/app/share_targets.dart";
 import "package:agent_chat/ui/chat/share_chat_dialog.dart";
+import "package:agent_chat/ui/widgets/palette_drawer.dart";
 
 import "../harness.dart";
 
@@ -106,9 +107,9 @@ void main() {
       Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () async => closed = await showDialog<ShareResult>(
-              context: context,
-              builder: (_) => Dialog(child: ShareChatDialog(chat: chat)),
+            onPressed: () async => closed = await openPalette<ShareResult>(
+              context,
+              (_) => ShareChatDialog(chat: chat),
             ),
             child: const Text("open"),
           ),
