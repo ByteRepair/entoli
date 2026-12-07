@@ -1,5 +1,3 @@
-import "dart:async";
-
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/chat_search.dart";
@@ -16,6 +14,7 @@ import "../selection.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "../../app/chat_groups.dart";
+import "package:entoli_core/view/widgets/context_menu_region.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "project_palette.dart";
 import "../../app/remote_projects.dart";
@@ -380,18 +379,16 @@ class _ChatTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: GestureDetector(
-        onSecondaryTapUp: !mutable
-            ? null
-            : (details) => _contextMenu(context, ref, details.globalPosition),
+      child: ContextMenuRegion<AppAction>(
+        items: mutable ? _items : null,
+        onSelected: (command) => runOnChat(context, ref, chat, command),
         child: PaperSlip(
           raised: selected,
           child: ListTile(
             selected: selected,
-            contentPadding: const EdgeInsets.only(left: 12, right: 4),
+            contentPadding: const EdgeInsets.only(left: 12, right: 12),
             minLeadingWidth: 16,
             horizontalTitleGap: 8,
             // The slot is there whether or not a turn is, so the title does not
@@ -409,24 +406,12 @@ class _ChatTile extends ConsumerWidget {
             title: Text(chat.title.orUntitled, overflow: TextOverflow.ellipsis),
             subtitle: subtitle,
             onTap: () => openChat(context, ref, chat.id),
-            trailing: !mutable
+            trailing: !mutable || chat.tempTtlExpiresAt == null
                 ? null
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (chat.tempTtlExpiresAt != null)
-                        Icon(
-                          Icons.hourglass_empty,
-                          size: 14,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      PopupMenuButton<AppAction>(
-                        icon: const Icon(Icons.more_vert),
-                        onSelected: (command) =>
-                            runOnChat(context, ref, chat, command),
-                        itemBuilder: (_) => _items,
-                      ),
-                    ],
+                : Icon(
+                    Icons.hourglass_empty,
+                    size: 14,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
           ),
         ),
@@ -434,9 +419,8 @@ class _ChatTile extends ConsumerWidget {
     );
   }
 
-  /// The row's menu, the same from the button and from a right-click: the
-  /// chat commands, in the row's own shorter words, less what a mirror cannot
-  /// have here ([onMirror]).
+  /// The row's menu: the chat commands, in the row's own shorter words, less
+  /// what a mirror cannot have here ([onMirror]).
   List<PopupMenuEntry<AppAction>> get _items => [
     for (final command in chatCommands)
       if (!remote || onMirror(command).isAvailable)
@@ -451,21 +435,6 @@ class _ChatTile extends ConsumerWidget {
           }),
         ),
   ];
-
-  Future<void> _contextMenu(
-    BuildContext context,
-    WidgetRef ref,
-    Offset at,
-  ) async {
-    final command = await showMenu<AppAction>(
-      context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
-      items: _items,
-    );
-    if (command != null && context.mounted) {
-      await runOnChat(context, ref, chat, command);
-    }
-  }
 }
 
 /// The project being shown, and the way to the palette that changes it.

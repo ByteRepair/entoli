@@ -8,7 +8,7 @@ import "package:entoli_core/model/bot_avatar/import.dart";
 import "package:entoli_core/model/bot_avatar/pose.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/view/fonts.dart";
-import "package:entoli_core/view/widgets/anchored_menu.dart";
+import "package:entoli_core/view/widgets/context_menu_region.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
@@ -103,17 +103,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     }
   }
 
-  Future<void> _menu(BotAvatarEntry entry, Offset at) async {
-    final choice = await showMenuAt(context, at, [
-      PopupMenuItem(
-        value: "delete",
-        child: ListTile(
-          leading: const Icon(Icons.delete_outline),
-          title: Text("Delete ${entry.definition.name}"),
-        ),
-      ),
-    ]);
-    if (choice != "delete" || !mounted) return;
+  Future<void> _delete(BotAvatarEntry entry) async {
     await ref
         .read(importedBotAvatarsProvider.notifier)
         .remove(entry.definition.id);
@@ -280,13 +270,19 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           ? "${entry.definition.name} — yours"
           : entry.definition.name,
       waitDuration: const Duration(milliseconds: 500),
-      child: GestureDetector(
-        onLongPressStart: removable
-            ? (d) => _menu(entry, d.globalPosition)
+      child: ContextMenuRegion<String>(
+        items: removable
+            ? [
+                PopupMenuItem(
+                  value: "delete",
+                  child: ListTile(
+                    leading: const Icon(Icons.delete_outline),
+                    title: Text("Delete ${entry.definition.name}"),
+                  ),
+                ),
+              ]
             : null,
-        onSecondaryTapUp: removable
-            ? (d) => _menu(entry, d.globalPosition)
-            : null,
+        onSelected: (_) => _delete(entry),
         child: Material(
           color: selected
               ? theme.colorScheme.secondaryContainer

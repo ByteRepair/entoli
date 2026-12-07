@@ -3,7 +3,8 @@
 `packages/entoli_core/lib/view/widgets/` holds what more than one page needs
 and the core draws too: the `promptForText` / `promptForPair` / `confirm` /
 `pickProject` dialogs and `copyToClipboard` beside them, `notify` and `say`
-(notices, below), `showAnchoredMenu` and `showMenuAt`, `ActionIcon`,
+(notices, below), `showAnchoredMenu` and `showMenuAt`, `ContextMenuRegion`,
+`ActionIcon`,
 `AttachmentChip` / `AttachmentStrip`, `DiscardGuard`, `PageBar` and its
 `PageAction`s — every pushed page's bar, said as data and drawn as an
 `AppBar` — `scrolling.dart` and `text_input.dart` — the sections below. The
@@ -28,6 +29,16 @@ shuts, and a tap on a row folding away would take an option that no longer
 matches. `anchor` is the edge that stays put: the top for a folder's
 contents, the bottom for the composer's menu, which rises off the field and so
 pushes the conversation up rather than covering it.
+
+`ContextMenuRegion` is how a row offers its menu with no button for it: a
+right-click from any pointer, a held finger or stylus, a screen reader's long
+press, and the Menu key or Shift+F10 while focus is inside. A pointer opens it
+where it landed through `showMenuAt`, the rest over the row's middle. A held
+mouse button does nothing, the mouse having right-click; that is a detector of
+its own, since `supportedDevices` filters every recognizer in one. The region
+is merged into one semantics node, or the long press would land on the node
+above the row's and a screen reader would never offer it. The sidebar's chats
+and the avatar editor's imported bots use it.
 
 `DiscardGuard` is every editor page's way out: a pop with something to lose
 asks, one with nothing leaves, and Save leaves by `Navigator.pop`, which the

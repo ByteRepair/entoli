@@ -313,7 +313,7 @@ void main() {
       app = appWith(online: true);
       await pickRemote(tester);
 
-      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.longPress(find.text("On the desktop"));
       await settleIo(tester);
       for (final action in ["Pin", "Rename", "Delete"]) {
         expect(find.text(action), findsOneWidget, reason: action);
@@ -326,7 +326,9 @@ void main() {
       app = appWith(online: false);
       await pickRemote(tester);
 
-      expect(find.byIcon(Icons.more_vert), findsNothing);
+      await tester.longPress(find.text("On the desktop"));
+      await settleIo(tester);
+      expect(find.byWidgetPredicate((w) => w is PopupMenuItem), findsNothing);
     });
 
     testWidgets("tapping one selects it", (tester) async {
