@@ -262,17 +262,12 @@ void main() {
     await tester.tap(find.text("Context"));
     await settleIo(tester);
     expect(find.byType(ContextPage), findsOneWidget);
-    // A drawer over the settings drawer, left by its close.
+    // A drawer stacked on the settings drawer, gone back from.
     expect(
       ModalRoute.of(tester.element(find.byType(ContextPage))),
       isA<DrawerRoute<void>>(),
     );
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ContextPage),
-        matching: find.byType(CloseButton),
-      ),
-    );
+    await tester.pageBack();
     await settleIo(tester);
 
     await tester.tap(find.text("Chat workspace"));

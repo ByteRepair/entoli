@@ -22,7 +22,9 @@ Future<T?> openDrawer<T>(
 /// Wide, the drawer is a [Sheet] raised off the window's edge like the
 /// page's own; narrower, it is the paper to the edge; narrower than
 /// [compactWidth], it is a plain page pushed the platform's way. A resize
-/// moves between the three, the page keeping its state.
+/// moves between the three, the page keeping its state. Pushed straight over
+/// another drawer it is stacked: no scrim of its own, the one below already
+/// dimming the page, and gone back from rather than closed.
 class DrawerRoute<T> extends PageRoute<T> {
   DrawerRoute({
     required this.builder,
@@ -63,13 +65,28 @@ class DrawerRoute<T> extends PageRoute<T> {
     });
   }
 
+  /// Whether the route below is a drawer too. A notifier, since [_Drawer]
+  /// is built once and the route below can change under it.
+  final _stacked = ValueNotifier(false);
+
+  @override
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    final stacked = previousRoute is DrawerRoute;
+    if (stacked == _stacked.value) return;
+    _stacked.value = stacked;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (isActive) changedInternalState();
+    });
+  }
+
   final Color _scrim;
 
   // As a page there is nothing beside it to dim, and nothing to tap or press
   // Escape at; the barrier stays, to keep the page beneath from input and
   // from a screen reader.
   @override
-  Color? get barrierColor => _drawn ? _scrim : null;
+  Color? get barrierColor => _drawn && !_stacked.value ? _scrim : null;
 
   @override
   bool get barrierDismissible => _drawn;
@@ -126,22 +143,24 @@ class DrawerRoute<T> extends PageRoute<T> {
   @override
   void dispose() {
     _curve.dispose();
+    _stacked.dispose();
     super.dispose();
   }
 }
 
-/// Whether the page below is in a drawer, which is left by closing rather
-/// than gone back from: what [PageBar] draws its way out by.
+/// Whether the page below is in a drawer that is left by closing rather than
+/// gone back from — one over a page, not stacked on another drawer: what
+/// [PageBar] draws its way out by.
 class InDrawer extends InheritedWidget {
-  const InDrawer({super.key, required this.drawn, required super.child});
+  const InDrawer({super.key, required this.closes, required super.child});
 
-  final bool drawn;
+  final bool closes;
 
   static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<InDrawer>()?.drawn ?? false;
+      context.dependOnInheritedWidgetOfExactType<InDrawer>()?.closes ?? false;
 
   @override
-  bool updateShouldNotify(InDrawer old) => drawn != old.drawn;
+  bool updateShouldNotify(InDrawer old) => closes != old.closes;
 }
 
 class _Drawer extends StatefulWidget {
@@ -166,7 +185,11 @@ class _DrawerState extends State<_Drawer> {
     final window = MediaQuery.sizeOf(context).width;
     final drawn = window >= compactWidth;
     widget.route._setDrawn(drawn);
-    final page = InDrawer(drawn: drawn, child: _page);
+    final page = ValueListenableBuilder(
+      valueListenable: widget.route._stacked,
+      builder: (_, stacked, _) =>
+          InDrawer(closes: drawn && !stacked, child: _page),
+    );
     if (!drawn) return page;
     final sheet = SizedBox(
       width: DrawerRoute.width,
