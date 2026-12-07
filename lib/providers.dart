@@ -909,10 +909,10 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   }
 
   /// How long a temporary chat lives. App-level default; a project and a chat
-  /// can override it. Re-anchors every chat to now so the badges appear
-  /// immediately and the sidebar filter is current.
-  Future<void> setTempChatTtl(TempChatTtl ttl) async {
-    await _update((s) => s.tempChatTtl = ttl);
+  /// can override it, null clearing it. Re-anchors every chat to now so the
+  /// badges appear immediately and the sidebar filter is current.
+  Future<void> setTempChatTtl(TempChatTtl? ttl) async {
+    await _update((s) => s.doc.set(SettingKeys.tempChatTtl, ttl));
     await ref.read(chatRepositoryProvider).reanchorAllTtl();
     ref.invalidate(chatListProvider);
   }

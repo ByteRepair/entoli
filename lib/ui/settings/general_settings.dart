@@ -188,9 +188,7 @@ class _TempChatSection extends ConsumerWidget {
           options: tempChatTtlLabels,
           // The setter re-anchors every chat to now, so the badges appear at
           // once.
-          write: (ttl) async {
-            if (ttl != null) await notifier.setTempChatTtl(ttl);
-          },
+          write: notifier.setTempChatTtl,
         ),
       ],
     );
