@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 
 import "../../../transcript/activity.dart";
+import "../cards/card_node_view.dart";
 import "card.dart";
 import "nodes.dart";
 
@@ -22,6 +23,10 @@ class ActivityNodeView extends StatelessWidget {
       final DiffNode diff => DiffNodeView(diff, onTap: open),
       final PlanNode plan => PlanNodeView(plan, onTap: open),
       final OutputNode output => OutputNodeView(output, onTap: open),
+      final CardNode card => CardNodeView(
+        card,
+        label: ActivityNodeView(card.label),
+      ),
     };
   }
 }

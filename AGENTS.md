@@ -76,7 +76,8 @@ named in a cross-reference is findable from this list.
   Selecting a reply, and copying it, How a reply is set, Formulas, Code blocks,
   A compact turn, and its divider, The plan, on screen, The scrolling list
 - `packages/entoli_core/lib/transcript/AGENTS.md` — Activities, on screen (the
-  transcript core), Background jobs, in the reply
+  transcript core), Background jobs, in the reply, Cards (what a tool result
+  shows the user beside what the model reads)
 - `packages/entoli_share_viewer/AGENTS.md` — The shared-chat viewer: the web
   page a share link opens where the app is not installed, the app's code over
   an in-memory disk

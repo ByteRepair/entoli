@@ -1,5 +1,6 @@
 import "../../model/log.dart";
 import "../../model/agent_backend.dart";
+import "../../model/cards/search_results.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
@@ -64,9 +65,16 @@ class WebSearchTool extends AgentTool {
       return;
     }
     yield toolCalled(call, query);
-    var result = await turn.webSearch!.search(query);
-    if (result.returnCode != 0) result = await _inBrowser(turn, query, result);
-    yield ToolResultEvent(toolRan(call, result));
+    final found = await turn.webSearch!.search(query);
+    if (found.failed) {
+      final result = await _inBrowser(turn, query, found.worded);
+      yield ToolResultEvent(toolRan(call, result));
+      return;
+    }
+    final card = found.hits.isEmpty
+        ? null
+        : SearchResults(query: query, hits: found.hits).card;
+    yield ToolResultEvent(toolRan(call, found.worded, card: card));
   }
 
   /// The same search run in the agent's browser, where a direct request was

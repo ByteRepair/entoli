@@ -291,13 +291,19 @@ class _Assembler {
             IntegrationRequestPart():
           final activity = layout.catalog.of(part)!;
           final run = _runOf(part, i, results, live: i == liveAt);
+          final card = run.result?.shownCard;
           // What breaks a run of activities: one important of itself, the
-          // call the live turn is on, and a run that came back failed.
+          // call the live turn is on, a run that came back failed, and a
+          // card, which is what the turn stopped to show.
           final important =
               activity.important(run) ||
               (i == liveAt && part is ToolCallPart) ||
-              run.failed;
-          final node = activity.node(reader, run);
+              run.failed ||
+              card != null;
+          final label = activity.node(reader, run);
+          final node = card == null
+              ? label
+              : CardNode(activity, run, label: label, card: card);
           if (important) {
             _flushRun();
             _out.add(ActivityBlock(node));

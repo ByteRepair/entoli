@@ -5,6 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/cards/search_results.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/shell.dart";
@@ -103,10 +104,13 @@ void main() {
         ],
         [finish],
       ]);
-      web.searchResult = (q) => const ShellResult(
-        returnCode: 0,
-        output: "1. Flutter\n   https://flutter.dev\n   A framework.",
-      );
+      web.searchResult = (q) => const WebSearchResult([
+        SearchHit(
+          title: "Flutter",
+          url: "https://flutter.dev",
+          snippet: "A framework.",
+        ),
+      ]);
       web.fetchResult = (url) =>
           const ShellResult(returnCode: 0, output: "Example Domain");
       final results = await resultsOf(client);
@@ -115,6 +119,9 @@ void main() {
       expect(web.fetched, ["https://example.com"]);
       expect(results["s1"]!.returnCode, 0);
       expect(results["s1"]!.output, contains("https://flutter.dev"));
+      final card = SearchResults.from(results["s1"]!.card!)!;
+      expect(card.query, "flutter dart");
+      expect(card.hits.single.url, "https://flutter.dev");
       expect(results["f1"]!.returnCode, 0);
       expect(results["f1"]!.output, contains("Example Domain"));
       final toolMessages = session.messages.where(
@@ -153,12 +160,13 @@ void main() {
         ],
         [finish],
       ]);
-      web.searchResult = (_) => const ShellResult.failed("Network error.");
+      web.searchResult = (_) => const WebSearchResult.failed("Network error.");
       web.fetchResult = (_) => const ShellResult.failed("HTTP 404.");
       final results = await resultsOf(client);
 
       expect(results["s1"]!.returnCode, -1);
       expect(results["s1"]!.exceptionInfo, contains("Network error"));
+      expect(results["s1"]!.card, isNull);
       expect(results["f1"]!.returnCode, -1);
       expect(results["f1"]!.exceptionInfo, contains("HTTP 404"));
     });

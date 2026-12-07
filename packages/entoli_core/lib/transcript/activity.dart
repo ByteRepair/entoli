@@ -27,6 +27,7 @@ enum TranscriptGlyph {
   artifact,
   skill,
   folderAdd,
+  weather,
   shield,
   error,
   goalActive,
@@ -323,6 +324,21 @@ final class PlanNode extends ActivityNode {
     TranscriptHandOff handOff, {
     ProviderListenable<LiveMessage>? source,
   }) => handOff.openPlan(run.chatId);
+}
+
+/// A tool run whose result carries a card: the call's own [label], and the
+/// [card] drawn under it. A build with no renderer for [card] draws the
+/// label alone, as though the result had none.
+final class CardNode extends ActivityNode {
+  const CardNode(
+    super.activity,
+    super.run, {
+    required this.label,
+    required this.card,
+  });
+
+  final ActivityNode label;
+  final ToolCard card;
 }
 
 enum OutputKind {

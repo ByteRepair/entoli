@@ -2,6 +2,8 @@ import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/agent/integrations/calendar/calendar_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/cards/agenda.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:file/local.dart";
@@ -63,23 +65,29 @@ class _Calendar extends CalendarIntegration {
 }
 
 Future<void> _save(_Calendar calendar, Map<String, Object?> arguments) =>
-    BuiltinAgent(
-      fs: const LocalFileSystem(),
-      session: BuiltinSession(),
-      client: FakeLlmClient([
-        [fileCall("calendar_save_event", arguments, id: "c1")],
-        [saidOnly("done")],
-      ]),
-      shell: FakeShell((_) => ok("")),
-      workspace: ".",
-      projectWorkspace: ".",
-      model: "fake-model",
-      options: const BuiltinOptions(),
-      approveMode: ApproveMode.ask,
-      approve: (_) async => ApprovalResponse.allow,
-      answer: (request) async => request.unanswered,
-      integrations: [calendar],
-    ).run(userMessage("hi")).drain<void>();
+    _call(calendar, "calendar_save_event", arguments).drain<void>();
+
+Stream<AgentEvent> _call(
+  _Calendar calendar,
+  String tool,
+  Map<String, Object?> arguments,
+) => BuiltinAgent(
+  fs: const LocalFileSystem(),
+  session: BuiltinSession(),
+  client: FakeLlmClient([
+    [fileCall(tool, arguments, id: "c1")],
+    [saidOnly("done")],
+  ]),
+  shell: FakeShell((_) => ok("")),
+  workspace: ".",
+  projectWorkspace: ".",
+  model: "fake-model",
+  options: const BuiltinOptions(),
+  approveMode: ApproveMode.ask,
+  approve: (_) async => ApprovalResponse.allow,
+  answer: (request) async => request.unanswered,
+  integrations: [calendar],
+).run(userMessage("hi"));
 
 void main() {
   group("an all-day event's end, given as its last day,", () {
@@ -105,5 +113,15 @@ void main() {
       });
       expect(calendar.updates.single.end, DateTime(2026, 12, 11, 10));
     });
+  });
+
+  test("a read of the calendar shows its events as an agenda", () async {
+    final events = await _call(_Calendar(), "calendar_events", {}).toList();
+
+    final result = events.whereType<ToolResultEvent>().single.result;
+    final agenda = Agenda.from(result.card!)!;
+    expect(agenda.events.single.title, "Conference");
+    expect(agenda.events.single.allDay, isTrue);
+    expect(result.output, isNot(contains("entoli.agenda")));
   });
 }

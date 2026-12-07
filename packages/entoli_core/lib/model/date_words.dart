@@ -22,24 +22,32 @@ const shortMonths = [
 ];
 
 /// A moment relative to [now]: today and tomorrow by name, then the date.
-String describeFire(DateTime at, DateTime now) {
+String describeFire(DateTime at, DateTime now) =>
+    "${dayWord(at, now)} ${timeOfDay(at)}";
+
+/// [at]'s day relative to [now]: "Today", "Tomorrow", then the date.
+String dayWord(DateTime at, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(at.year, at.month, at.day);
   // Whole days, round()ed: both are local midnights and the hours between
   // them sit a whole day off by one hour per DST boundary crossed, which
   // truncation would word as today (a 23-hour day before spring-forward).
-  final difference = (day.difference(today).inHours / 24).round();
-  final when = timeOfDay(at);
-  return switch (difference) {
-    0 => "Today $when",
-    1 => "Tomorrow $when",
-    _ => "${shortDate(at)} $when",
+  return switch ((day.difference(today).inHours / 24).round()) {
+    0 => "Today",
+    1 => "Tomorrow",
+    _ => shortDate(at),
   };
 }
 
 /// The date alone, weekday first: "Mon 3 Jan".
 String shortDate(DateTime at) =>
-    "${_weekdays[at.weekday - 1]} ${at.day} ${shortMonths[at.month - 1]}";
+    "${shortWeekday(at)} ${at.day} ${shortMonths[at.month - 1]}";
+
+/// The weekday alone: "Mon".
+String shortWeekday(DateTime at) => _weekdays[at.weekday - 1];
+
+/// [date] as a calendar date, for what has no time of day: "2026-12-07".
+String wireDate(DateTime date) => date.toIso8601String().split("T").first;
 
 /// The time alone, twelve-hour: "9:00 AM".
 String timeOfDay(DateTime at) {

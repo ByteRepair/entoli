@@ -16,6 +16,7 @@ import "skill_tool.dart";
 import "task_tool.dart";
 import "todo_tool.dart";
 import "trigger_tool.dart";
+import "weather_tool.dart";
 import "websearch_tool.dart";
 
 /// Every tool there is, built over [offer]. The order is the order the model
@@ -31,6 +32,7 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   TaskTool(offer),
   WebSearchTool(offer),
   WebFetchTool(offer),
+  WeatherTool(offer),
   SkillTool(offer),
   ListParticipantsTool(offer),
   EndTurnTool(offer),

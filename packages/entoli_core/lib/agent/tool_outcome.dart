@@ -17,6 +17,7 @@ ToolResult toolRan(
   LlmToolCall call,
   ShellResult result, {
   Decision? decision,
+  ToolCard? card,
 }) => ToolResult(
   callId: call.id,
   returnCode: result.returnCode,
@@ -28,4 +29,5 @@ ToolResult toolRan(
   decidedBy: decision?.source,
   decidedTier: decision?.tiers ?? const [],
   decided: decision?.decided,
+  card: card,
 );

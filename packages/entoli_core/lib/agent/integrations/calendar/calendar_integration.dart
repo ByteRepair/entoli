@@ -1,3 +1,4 @@
+import "../../../model/cards/agenda.dart";
 import "../../../model/date_words.dart" show describeFire, shortDate;
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
@@ -282,12 +283,32 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
             (request.text == null || event.mentions(request.text!)))
           event,
     ]..sort((a, b) => a.start.compareTo(b.start));
-    return {
+    final answer = {
       "events": [for (final event in events.take(_limit)) event.toJson()],
       if (events.length > _limit)
         "note": "${events.length - _limit} more; ask for a shorter span.",
     };
+    if (events.isEmpty) return answer;
+    return WithCard(answer, _agendaOf(request.from, events));
   }
+
+  /// Fewer than the model is sent: a card is glanced at, not read through.
+  static const _shown = 30;
+
+  static Agenda _agendaOf(DateTime from, List<CalendarEvent> events) => Agenda(
+    firstDay: from,
+    events: [
+      for (final event in events.take(_shown))
+        AgendaEvent(
+          title: event.title,
+          start: event.start,
+          end: event.end,
+          allDay: event.allDay,
+          location: event.location,
+        ),
+    ],
+    more: events.length > _shown ? events.length - _shown : 0,
+  );
 }
 
 /// [existing] is the event a change names, fetched once for the banner and

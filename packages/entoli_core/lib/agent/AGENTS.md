@@ -1038,8 +1038,19 @@ classifier gates `webfetch` (it reaches a URL the model chose) but not
 wherever the app runs, a fake in a test. A turn with none wired is offered no
 `websearch`/`webfetch`, the way `Shell.canRunCommands` drops `bash`. The
 search page is HTML, not JSON, so results are parsed out of the table it
-renders. Both return a `ShellResult`, so the agent words a search's outcome
-the same way it words a command's — the model reads one shape, whatever ran.
+renders. A fetch returns a `ShellResult`, so the agent words it the same way
+it words a command's outcome. A search returns its hits (`WebSearchResult`):
+the model reads them worded the same way, and the chat draws them as a card
+(see "Cards" in `packages/entoli_core/lib/transcript/AGENTS.md`).
+
+`weather` asks Open-Meteo (`agent/open_meteo.dart`), free and keyless: a place
+by name goes through its geocoder first, coordinates from `location_get` go
+straight to the forecast. Its description never names `location_get`, which a
+turn has only where Location is switched on and granted: a prompt naming a
+tool the list does not carry had the model guess the city from the profile.
+It is offered with the web tools, since it sends the place to a service on
+the web. The model reads the forecast as JSON, and the
+user sees it as a card, which the projection tells the model about.
 
 DuckDuckGo does limit, whatever it once seemed: a client it takes for a bot
 gets HTTP 202 and no results, often after the first few searches of a

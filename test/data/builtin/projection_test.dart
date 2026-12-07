@@ -278,6 +278,39 @@ void main() {
     expect(projected.last.text, observation(returnCode: 1, output: "nope"));
   });
 
+  test("a result shown as a card says so after it, unless it failed", () async {
+    const card = ToolCard(kind: "entoli.weather", data: {});
+    final projected = await project([
+      said(MessageRole.assistant, [
+        call("w1", "weather", '{"place":"Athens"}', response: "r1"),
+        const MessagePart.toolResult(
+          result: ToolResult(
+            callId: "w1",
+            returnCode: 0,
+            output: "{}",
+            card: card,
+          ),
+        ),
+        call("w2", "weather", '{"place":"Nowhere"}', response: "r1"),
+        const MessagePart.toolResult(
+          result: ToolResult(
+            callId: "w2",
+            returnCode: -1,
+            output: "",
+            card: card,
+          ),
+        ),
+        call("s1", "websearch", '{"query":"dart"}', response: "r1"),
+        ran("s1", "No results found."),
+      ]),
+    ]);
+
+    final answers = projected.where((m) => m.role == LlmRole.tool).toList();
+    expect(answers[0].text, endsWith("\n\n$cardShownNote"));
+    expect(answers[1].text, isNot(contains(cardShownNote)));
+    expect(answers[2].text, isNot(contains(cardShownNote)));
+  });
+
   test("a result saved to a file is worded as its preview and the path, on "
       "every reading", () async {
     final output = "${"a" * 2500}\n";

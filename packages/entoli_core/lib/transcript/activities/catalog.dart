@@ -10,6 +10,7 @@ import "task.dart";
 import "thinking.dart";
 import "todo.dart";
 import "tool_run.dart";
+import "weather.dart";
 import "web.dart";
 
 /// Every tool that shows anything of its own.
@@ -20,6 +21,7 @@ const toolActivities = <ToolActivity>[
   EditActivity(),
   WebSearchActivity(),
   WebFetchActivity(),
+  WeatherActivity(),
   TaskActivity(),
   AskActivity(),
   ArtifactToolActivity(),
