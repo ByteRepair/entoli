@@ -62,6 +62,9 @@ Binding fieldNamed(String path) {
   return Binding(result.value);
 }
 
+/// Whether [text] is one name, as a field's segment is.
+bool isFieldName(String text) => _name.end().accept(text);
+
 final _space = char(" ");
 final _name = (pattern("A-Za-z_") & pattern("A-Za-z0-9_-").star()).flatten(
   message: "a field name",

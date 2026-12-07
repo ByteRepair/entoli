@@ -335,11 +335,24 @@ final class CardNode extends ActivityNode {
     super.run, {
     required this.label,
     required this.card,
+    this.state,
+    this.write,
   });
 
   final ActivityNode label;
   final ToolCard card;
+
+  /// The data a dynamic card was moved to, drawn in place of [card]'s own;
+  /// null where it stands as shown.
+  final Map<String, dynamic>? state;
+
+  /// Moves it, or resets it with null; null where the transcript is shown
+  /// read-only, which draws its state but does not move.
+  final CardWrite? write;
 }
+
+/// Moves a dynamic card to a state, or back to its own data with null.
+typedef CardWrite = Future<void> Function(Map<String, dynamic>? state);
 
 enum OutputKind {
   artifact("Artifact"),

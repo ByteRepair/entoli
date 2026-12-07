@@ -147,10 +147,27 @@ still gets the line; today every card a tool writes is one the app ships.
   element takes and holds, and the text inside is a petitparser grammar
   (`model/cards/template.dart`); the skill loader and importer refuse a skill whose card
   does not parse (`skillCardProblems`). The format is `docs/cards/elements.md`.
+  A skill's cards are `SkillCard`s (`model/cards/skill_card.dart`), read by
+  one function wherever the skill's files are (`skillCardsFrom`).
+- **A dynamic card** also carries its script (`ToolCard.script`, the skill's
+  `ui/<name>.lua`). A `<button>` press runs `update(data, event)` in the view
+  (`CardScript`, `model/cards/card_script.dart`, over the pure-Dart `lua`
+  package, interpreted as iOS requires), and the data it returns is written
+  as a `cardState` call event (see "The conversation log" in
+  `packages/entoli_core/lib/model/AGENTS.md`). The script only ever returns
+  data, which the layout fills in with the same escaping as any data, so
+  nothing it does reaches the drawing. The state reaches the card as
+  `CardNode.state`, from `MessageRow.cardStates`; the move as
+  `CardNode.write`, from `TurnDriver.setCardState`, so a mirror moves the
+  home device's card (`SyncMessage.cardState`) and a read-only transcript
+  (a sub-agent's, the share viewer) draws the state without moving it.
+  Reset writes an empty event, which reads as no state. The format is
+  `docs/cards/scripts.md`.
 
-A card can change inside itself (a section that opens, a timer ticking), and
-links open through the `LinkOpener`. It never acts on the agent; a card that
-sends a prompt back would be a new port.
+A card can change inside itself (a section that opens, a timer ticking, a
+dynamic card's press), and links open through the `LinkOpener`. It never acts
+on the agent: a press is not told to the model. Telling it, as the app's
+notification, is a later decision.
 
 The app ships four: `entoli.agenda` (`calendar_events`), `entoli.countdown`
 (`clock_set_timer`), `entoli.search` (`websearch`) and `entoli.weather`

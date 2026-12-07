@@ -492,8 +492,8 @@ whole reason the chat has a home device at all.
 
 **There is no lock.** A paired device is the user's own, so any device
 following a chat may drive it: every arm that drives a turn — `promptSend`,
-`turnResume`, `turnAbort`, `approvalRespond`, `questionsRespond`, and the
-edit verbs — is taken at the home device from a peer that has the chat open
+`turnResume`, `turnAbort`, `approvalRespond`, `questionsRespond`, the
+edit verbs and `cardState`, a dynamic card's move — is taken at the home device from a peer that has the chat open
 (`_follows`, its subscription) and dropped from one that does not, since an id
 it was never shown names nothing to drive. There was a control lock, one
 holder at a time with Take control and Hand back; it guarded nothing a paired

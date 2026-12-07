@@ -27,13 +27,16 @@ A card is drawn only when:
 
 Otherwise the chat shows the call's usual label, as if there were no card.
 
-## Cards are static
+## Static and dynamic cards
 
-A card shows the data it was made with and nothing else. It does not fetch
-anything or update itself later. It can still have parts that open and close,
-and links that open.
+A card shows the data it was made with. It does not fetch anything or update
+itself later. It can still have parts that open and close, and links that
+open. The app's own timer card counts down.
 
-The one exception is the app's own timer card, which counts down.
+A skill's card can also be dynamic: it has buttons, and a script that decides
+what the card shows after each press. What it shows is saved in the chat and
+synced, and a reset button puts it back to how it was shown. See
+[scripts.md](scripts.md).
 
 ## The cards the app ships
 
@@ -49,8 +52,9 @@ Kinds are named by who ships them. `entoli.*` is the app's own.
 ## Cards from skills
 
 A skill can ship its own cards: layout files in its `ui/` folder, drawn with
-the app's own widgets. The model shows one with `show_card`. How to write
-one is in [elements.md](elements.md).
+the app's own widgets, and a Lua script beside a layout for a dynamic card.
+The model shows one with `show_card`. How to write one is in
+[elements.md](elements.md), and its script in [scripts.md](scripts.md).
 
 ## For contributors
 

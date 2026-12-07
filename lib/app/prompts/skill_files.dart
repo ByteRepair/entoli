@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/cards/skill_card.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/frontmatter.dart";
 import "package:entoli_core/model/models.dart";
@@ -59,7 +60,7 @@ class SkillFiles {
     }
   }
 
-  static Future<Map<String, String>> _cardsIn(String skillDir) async {
+  static Future<Map<String, SkillCard>> _cardsIn(String skillDir) async {
     final dir = Directory(p.join(skillDir, skillCardsDir));
     if (!dir.existsSync()) return const {};
     return skillCardsIn([

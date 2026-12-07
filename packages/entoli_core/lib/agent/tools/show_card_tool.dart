@@ -71,8 +71,8 @@ class ShowCardTool extends AgentTool {
     yield toolCalled(call, "$skillName $cardName");
 
     final skill = _withCards.where((s) => s.name == skillName).firstOrNull;
-    final xml = skill?.cards[cardName];
-    if (xml == null) {
+    final shown = skill?.cards[cardName];
+    if (shown == null) {
       yield toolFailed(call, _unknown(skillName, cardName));
       return;
     }
@@ -86,7 +86,7 @@ class ShowCardTool extends AgentTool {
       );
       return;
     }
-    final layout = CardLayout.parse(xml);
+    final layout = CardLayout.parse(shown.layout);
     ToolCard? card;
     ShellResult fill(Map<String, dynamic> data) {
       final missing = layout.missingFrom(data);
@@ -96,7 +96,12 @@ class ShowCardTool extends AgentTool {
           "which the data does not have.",
         );
       }
-      card = ToolCard(kind: "$skillName.$cardName", data: data, layout: xml);
+      card = ToolCard(
+        kind: "$skillName.$cardName",
+        data: data,
+        layout: shown.layout,
+        script: shown.script,
+      );
       return const ShellResult(returnCode: 0, output: "Shown.");
     }
 

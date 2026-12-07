@@ -197,6 +197,14 @@ sealed class SyncMessage with _$SyncMessage {
     required String emoji,
   }) = SyncReact;
 
+  /// A dynamic card moved to [state], or reset where it is null: see
+  /// `ChatRoom.setCardState`.
+  const factory SyncMessage.cardState({
+    required String chatId,
+    required String callId,
+    Map<String, dynamic>? state,
+  }) = SyncCardState;
+
   const factory SyncMessage.threadStep({
     required String chatId,
     required String messageId,

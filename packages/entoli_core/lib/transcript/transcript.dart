@@ -52,6 +52,10 @@ class Transcript {
                 if (answers.containsKey(p.requestId))
                   p.requestId: answers[p.requestId],
             },
+            cardStates: {
+              for (final p in m.parts.whereType<ToolResultPart>())
+                p.result.callId: ?chat.cardStateOf(p.result.callId),
+            },
           ),
         );
       }
@@ -83,6 +87,7 @@ final class MessageRow extends TranscriptRow {
     required this.last,
     this.reactions = const [],
     this.answers = const {},
+    this.cardStates = const {},
   });
 
   final Message message;
@@ -97,6 +102,9 @@ final class MessageRow extends TranscriptRow {
   /// The answers to its integration requests, by request: what a request
   /// card in it shows once answered.
   final Map<String, IntegrationAnswer?> answers;
+
+  /// The states its dynamic cards were moved to, by call.
+  final Map<String, Map<String, dynamic>> cardStates;
 
   @override
   String get key => keyOf(message.id);
@@ -113,6 +121,8 @@ final class MessageRow extends TranscriptRow {
     shellOutput: view.shellOutput[message.id],
     canRetry: MessageActions.of(this, view, driver).canRegenerate,
     answers: answers,
+    cardStates: cardStates,
+    writeCard: driver?.setCardState,
   );
 
   /// Its author's face in [project], where it names an addressed member;

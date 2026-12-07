@@ -1,0 +1,54 @@
+# Card scripts
+
+A dynamic card has buttons, and a script that decides what the card shows
+after each press.
+
+The script is `ui/<name>.lua`, beside the card's `ui/<name>.xml`. It is Lua,
+and defines one function:
+
+```lua
+function update(data, event)
+  data.page = data.page + 1
+  return data
+end
+```
+
+`data` is what the card shows now. `event` is the button pressed: `event.name`
+is its `on`, and `event.value` its `value`, if it has one. `update` returns
+the data the card shows next, which the layout fills in as usual.
+
+```xml
+<card>
+  <text>Page {page}</text>
+  <button on="next">Next</button>
+  <list each="sizes" as="size">
+    <button on="pick" value="{size.id}">{size.name}</button>
+  </list>
+</card>
+```
+
+## What a script can do
+
+Only change the card's data. It cannot reach files, the network, the app, or
+the drawing, and the model is not told about a press. A list in the data is a
+table numbered from 1, and comes back as a list.
+
+A script that fails, runs too long, or returns more than 64 KB of data leaves
+the card where it was.
+
+## Where the state lives
+
+What a card shows after a press is saved in the chat, so it is still there
+when the chat is reopened, on a synced device and in a shared chat. A card in
+a shared chat's web page shows its state but its buttons do nothing.
+
+A dynamic card has a reset button in its top corner, which puts it back to the
+data it was shown with.
+
+## Checked when the skill loads
+
+A skill is skipped, with the reason, when:
+
+- a card has buttons but no script,
+- its script does not parse, or
+- its script defines no global `update`.

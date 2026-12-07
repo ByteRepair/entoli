@@ -1,55 +1,145 @@
+import "dart:async";
+
 import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_svg/flutter_svg.dart";
 
+import "../../../model/cards/card_script.dart";
 import "../../../model/cards/layout.dart";
+import "../../../model/log.dart";
 import "../../../model/models.dart" show ToolCard;
+import "../../../transcript/activity.dart" show CardWrite;
 import "../../../transcript/handoff.dart" show linkOpenerProvider;
+import "../../widgets/action_icon.dart";
 import "card_frame.dart";
 
 /// A skill's card: its layout, carried on the card, filled in with its data
 /// and drawn with the app's own widgets. A layout that no longer parses
-/// draws nothing, and the call's label stands alone.
-Widget? drawLayout(ToolCard card) {
-  final layout = _layouts[card] ??= _parse(card.layout!);
-  if (layout is! CardLayout) return null;
-  return LayoutCardView(layout, Scope(card.data));
+/// draws nothing, and the call's label stands alone. A card with a script
+/// draws the [state] it was moved to and moves by [write].
+Widget? drawLayout(
+  ToolCard card, {
+  Map<String, dynamic>? state,
+  CardWrite? write,
+}) {
+  final layout = _parsed[card] ??= _parse(card);
+  if (layout is! _Parsed) return null;
+  return LayoutCardView(
+    layout.layout,
+    card.data,
+    script: layout.script,
+    state: state,
+    write: write,
+  );
 }
 
-/// A card's layout once parsed, or false where it would not, so a rebuild
-/// does not parse it again.
-final _layouts = Expando<Object>("card layout");
+typedef _Parsed = ({CardLayout layout, CardScript? script});
 
-Object _parse(String xml) {
+/// A card's layout and script once parsed, or false where either would not,
+/// so a rebuild does not parse them again.
+final _parsed = Expando<Object>("card layout");
+
+Object _parse(ToolCard card) {
   try {
-    return CardLayout.parse(xml);
+    return (
+      layout: CardLayout.parse(card.layout!),
+      script: switch (card.script) {
+        final source? => CardScript.parse(source),
+        null => null,
+      },
+    );
   } on LayoutError {
+    return false;
+  } on CardScriptError {
     return false;
   }
 }
 
 class LayoutCardView extends StatelessWidget {
-  const LayoutCardView(this.layout, this.scope, {super.key});
+  const LayoutCardView(
+    this.layout,
+    this.data, {
+    super.key,
+    this.script,
+    this.state,
+    this.write,
+  });
 
   final CardLayout layout;
-  final Scope scope;
+
+  /// What it was shown with.
+  final Map<String, dynamic> data;
+
+  final CardScript? script;
+  final Map<String, dynamic>? state;
+  final CardWrite? write;
+
+  Map<String, dynamic> get _current => state ?? data;
+
+  /// The script's answer to [button], written as the card's state. A script
+  /// that fails leaves the card where it was.
+  void _press(LayoutButton button, Scope scope) {
+    final (script, write) = (this.script, this.write);
+    if (script == null || write == null) return;
+    try {
+      unawaited(
+        write(
+          script.update(
+            _current,
+            on: button.on,
+            value: button.value?.fill(scope),
+          ),
+        ),
+      );
+    } on CardScriptError catch (e) {
+      logFailure("cards", "update on ${button.on} failed: $e");
+    }
+  }
 
   @override
-  Widget build(BuildContext context) =>
-      CardFrame(child: _Stack(_built(layout.root.children, scope)));
+  Widget build(BuildContext context) {
+    final scope = Scope(_current);
+    final press = script != null && write != null ? _press : null;
+    final body = _Stack(_built(layout.root.children, scope, press));
+    if (script == null) return CardFrame(child: body);
+    final reset = state != null && write != null ? write : null;
+    return CardFrame(
+      child: Stack(
+        children: [
+          Padding(padding: const EdgeInsets.only(right: 28), child: body),
+          Positioned(
+            top: -6,
+            right: -6,
+            child: ActionIcon(
+              icon: Icons.restart_alt,
+              tooltip: "Reset",
+              onPressed: reset == null ? null : () => unawaited(reset(null)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+/// What a press on a button calls, where the card can move.
+typedef _Press = void Function(LayoutButton button, Scope scope);
 
 /// [elements] drawn in [scope], those whose `if` does not hold left out, and
 /// a list's children drawn once per item.
-List<Widget> _built(List<LayoutElement> elements, Scope scope) => [
+List<Widget> _built(
+  List<LayoutElement> elements,
+  Scope scope,
+  _Press? press,
+) => [
   for (final element in elements)
     if (element.when == null || scope.holds(element.when!))
       if (element is LayoutList)
         for (final item in _items(element, scope))
-          ..._built(element.children, scope.withItem(element.as, item))
+          ..._built(element.children, scope.withItem(element.as, item), press)
       else
-        _LayoutElementView(element, scope),
+        _LayoutElementView(element, scope, press),
 ];
 
 List<Object?> _items(LayoutList list, Scope scope) =>
@@ -59,10 +149,11 @@ List<Object?> _items(LayoutList list, Scope scope) =>
     };
 
 class _LayoutElementView extends ConsumerWidget {
-  const _LayoutElementView(this.element, this.scope);
+  const _LayoutElementView(this.element, this.scope, this.press);
 
   final LayoutElement element;
   final Scope scope;
+  final _Press? press;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -71,13 +162,13 @@ class _LayoutElementView extends ConsumerWidget {
       LayoutRow(:final children) => Row(
         spacing: 8,
         children: [
-          for (final child in _built(children, scope))
+          for (final child in _built(children, scope, press))
             child is _LayoutElementView && child.element is LayoutText
                 ? Flexible(child: child)
                 : child,
         ],
       ),
-      LayoutColumn(:final children) => _Stack(_built(children, scope)),
+      LayoutColumn(:final children) => _Stack(_built(children, scope, press)),
       LayoutText(:final text, :final role) => Text(
         text.fill(scope),
         style: switch (role) {
@@ -100,8 +191,15 @@ class _LayoutElementView extends ConsumerWidget {
         value: (double.tryParse(value.fill(scope)) ?? 0).clamp(0, 1),
       ),
       LayoutLink(:final href, :final text) => _link(context, ref, href, text),
+      final LayoutButton button => Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: press == null ? null : () => press!(button, scope),
+          child: Text(button.text.fill(scope)),
+        ),
+      ),
       LayoutFold(:final after, :final children) => _Fold(
-        _built(children, scope),
+        _built(children, scope, press),
         after: after,
       ),
       // Drawn by their parents: the root is the frame, a list its items.

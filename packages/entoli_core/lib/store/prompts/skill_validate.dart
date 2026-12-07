@@ -12,6 +12,7 @@ import "dart:typed_data";
 import "package:path/path.dart" as p;
 
 import "../../model/cards/layout.dart";
+import "../../model/cards/skill_card.dart";
 import "../../model/frontmatter.dart";
 import "../../model/prompt_library.dart";
 
@@ -133,11 +134,12 @@ List<String> skillDocumentProblems(
   ...skillCardProblems(document.cards),
 ];
 
-/// The folder a skill's cards are in, one `<name>.xml` each.
+/// The folder a skill's cards are in: `<name>.xml` each, and `<name>.lua`
+/// beside it for one that is dynamic.
 const skillCardsDir = "ui";
 
-/// The name of the card at [relativePath] in a skill, or null where it is
-/// not a card's file.
+/// The name of the card whose layout is at [relativePath] in a skill, or
+/// null where it is not a card's layout.
 String? skillCardName(String relativePath) {
   final parts = p.posix.split(relativePath.replaceAll(r"\", "/"));
   if (parts.length != 2 || parts.first != skillCardsDir) return null;
@@ -145,20 +147,32 @@ String? skillCardName(String relativePath) {
   return p.basenameWithoutExtension(parts.last);
 }
 
+/// A skill's cards, out of the [paths] of its files, each inside the skill,
+/// read by [text]. The one reader of a skill's cards, wherever its files are.
+Map<String, SkillCard> skillCardsFrom(
+  Iterable<String> paths,
+  String? Function(String path) text,
+) => {
+  for (final name in paths.map(skillCardName).nonNulls)
+    name: SkillCard(
+      skillCardWithFiles(text("$skillCardsDir/$name.xml") ?? "", text),
+      script: text("$skillCardsDir/$name.lua"),
+    ),
+};
+
 /// A skill's cards out of its files, each a path inside the skill and its
 /// bytes, as a package and the skill view page hold them.
-Map<String, String> skillCardsIn(Iterable<(String, Uint8List)> files) {
+Map<String, SkillCard> skillCardsIn(Iterable<(String, Uint8List)> files) {
   final byPath = {
     for (final (path, bytes) in files) path.replaceAll(r"\", "/"): bytes,
   };
-  String? text(String path) => switch (byPath[path]) {
-    final bytes? => utf8.decode(bytes, allowMalformed: true),
-    null => null,
-  };
-  return {
-    for (final path in byPath.keys)
-      ?skillCardName(path): skillCardWithFiles(text(path)!, text),
-  };
+  return skillCardsFrom(
+    byPath.keys,
+    (path) => switch (byPath[path]) {
+      final bytes? => utf8.decode(bytes, allowMalformed: true),
+      null => null,
+    },
+  );
 }
 
 /// [xml], a skill's card, with the files its `<svg src="…">` name read in by
@@ -173,13 +187,12 @@ String skillCardWithFiles(
   return file(path);
 });
 
-/// Why a skill's cards would not draw, each problem naming its file.
-List<String> skillCardProblems(Map<String, String> cards) => [
-  for (final MapEntry(key: name, value: xml) in cards.entries) ...[
+/// Why a skill's cards would not draw or move, each problem naming its file.
+List<String> skillCardProblems(Map<String, SkillCard> cards) => [
+  for (final MapEntry(key: name, value: card) in cards.entries) ...[
     if (!skillNameOk(name))
       "$skillCardsDir/$name.xml: a card's name is lowercase letters, digits "
           "and hyphens",
-    for (final problem in CardLayout.problemsOf(xml))
-      "$skillCardsDir/$name.xml: $problem",
+    ...card.problems(name),
   ],
 ];

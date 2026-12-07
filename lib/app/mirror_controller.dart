@@ -155,6 +155,10 @@ class MirrorChatController extends Notifier<ChatViewState>
       _hub.reactRemote(chatId, messageId, reaction.emoji);
 
   @override
+  Future<void> setCardState(String callId, Map<String, dynamic>? state) =>
+      _hub.cardStateRemote(chatId, callId, state);
+
+  @override
   Future<void> stepThread(String messageId, int step) =>
       _hub.stepThreadRemote(chatId, messageId, step);
 

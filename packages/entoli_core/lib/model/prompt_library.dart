@@ -1,3 +1,4 @@
+import "cards/skill_card.dart";
 import "frontmatter.dart";
 import "models.dart";
 
@@ -23,9 +24,8 @@ class PromptDocument {
   /// `disable-model-invocation`).
   final Map<String, String> metadata;
 
-  /// A skill's cards, its `ui/<name>.xml` layouts by name. See
-  /// `docs/cards/elements.md`.
-  final Map<String, String> cards;
+  /// A skill's cards by name. See `docs/cards/`.
+  final Map<String, SkillCard> cards;
 
   String? get description => frontmatter["description"];
 
@@ -84,7 +84,9 @@ class PromptDocument {
     "frontmatter": frontmatter,
     "metadata": metadata,
     "body": body,
-    "cards": cards,
+    "cards": {
+      for (final MapEntry(:key, :value) in cards.entries) key: value.toJson(),
+    },
   };
 
   factory PromptDocument.fromJson(Map<String, dynamic> json) => PromptDocument(
@@ -93,7 +95,11 @@ class PromptDocument {
     frontmatter: (json["frontmatter"] as Map).cast<String, String>(),
     metadata: (json["metadata"] as Map).cast<String, String>(),
     body: json["body"] as String,
-    cards: (json["cards"] as Map?)?.cast<String, String>() ?? const {},
+    cards: {
+      for (final MapEntry(:key, :value)
+          in ((json["cards"] as Map?) ?? const {}).entries)
+        key as String: SkillCard.fromJson((value as Map).cast()),
+    },
   );
 }
 

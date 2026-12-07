@@ -1088,6 +1088,21 @@ void main() {
       ]);
     });
 
+    test("a card's move and its reset reach the home device's "
+        "controller", () async {
+      final state = await mirrored();
+
+      await away.hub.cardStateRemote(state.id, "c1", {"page": 2});
+      await away.hub.cardStateRemote(state.id, "c1", null);
+      await waitForSync(() => turns.edits.length == 2);
+
+      final [(_, chatId, callId, moved), (_, _, _, reset)] = turns.edits;
+      expect((chatId, callId), (state.id, "c1"));
+      // Field by field: the state arrives as a decoded map.
+      expect(moved, {"page": 2});
+      expect(reset, isNull);
+    });
+
     test("an edit from a device not following the chat is dropped", () async {
       final state = await mirrored();
       final other = await _Device.create("${tempDir.path}/other");
@@ -1524,6 +1539,13 @@ class _Turns implements RemoteTurns {
   @override
   void react(String chatId, String messageId, String emoji) =>
       edits.add(("react", chatId, messageId, emoji));
+
+  @override
+  void setCardState(
+    String chatId,
+    String callId,
+    Map<String, dynamic>? state,
+  ) => edits.add(("cardState", chatId, callId, state));
 
   @override
   void stepThread(String chatId, String messageId, int step) =>

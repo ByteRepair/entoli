@@ -403,6 +403,32 @@ class ChatRoom {
     await _schedulePrompt(chat, say);
   }
 
+  /// Moves the dynamic card on call [callId]'s result to [to], or back to
+  /// the data it was shown with where [to] is null. A `callEvent` through
+  /// the one append queue, so it lands between a turn's lines, never inside
+  /// one, and reaches a mirror as any record does. The agent is not told.
+  Future<void> setCardState(String callId, Map<String, dynamic>? to) async {
+    await _ready;
+    final chat = state.chat;
+    if (_disposed || chat == null) return;
+    final data = <String, dynamic>{"state": ?to};
+    unawaited(
+      _append([
+        ChatRecord.callEvent(callId: callId, kind: cardStateEvent, data: data),
+      ]),
+    );
+    _view = state.copyWith(
+      chat: chat.copyWith(
+        callEvents: withCallEvent(
+          chat.callEvents,
+          callId,
+          cardStateEvent,
+          data,
+        ),
+      ),
+    );
+  }
+
   /// Says the user's [answer] to the integration request [requestId] as the
   /// app's notification, routed like a reaction to the agent that asked. The
   /// turn that asked has ended, so this starts one; while another runs, it

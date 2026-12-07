@@ -78,6 +78,18 @@ class CardLayout {
     }
   }
 
+  /// The events its buttons send.
+  Set<String> get events {
+    final events = <String>{};
+    void walk(LayoutElement element) {
+      if (element is LayoutButton) events.add(element.on);
+      element.children.forEach(walk);
+    }
+
+    walk(root);
+    return events;
+  }
+
   /// The fields the layout reads at the top of its data that [data] does not
   /// have, so the model can be told before a card draws half empty. Fields
   /// read only under an `if` are allowed to be missing.
@@ -205,6 +217,19 @@ final class LayoutLink extends LayoutElement {
   List<Binding> get bindings => [...href.bindings, ...text.bindings];
 }
 
+/// Words the user presses, sending the card's script the event [on] with
+/// [value] filled in. Only a card with a script has one.
+final class LayoutButton extends LayoutElement {
+  const LayoutButton(this.on, this.text, {this.value, super.when});
+
+  final String on;
+  final Template text;
+  final Template? value;
+
+  @override
+  List<Binding> get bindings => [...text.bindings, ...?value?.bindings];
+}
+
 /// Its children once per item of the list at [each], with the item named
 /// [as] inside them.
 final class LayoutList extends LayoutElement {
@@ -290,6 +315,7 @@ const Map<String, _Shape> _shapes = {
   "rule": (attributes: {"if"}, holds: _Content.nothing),
   "progress": (attributes: {"if", "value"}, holds: _Content.nothing),
   "link": (attributes: {"if", "href"}, holds: _Content.words),
+  "button": (attributes: {"if", "on", "value"}, holds: _Content.words),
   "list": (attributes: {"if", "each", "as"}, holds: _Content.elements),
   "fold": (attributes: {"if", "after"}, holds: _Content.elements),
   "svg": (attributes: null, holds: _Content.drawing),
@@ -391,12 +417,29 @@ class _Reader {
           _template(_words(element)),
           when: when,
         ),
+        "button" => _button(element, when),
         "list" => _list(element, when),
         "fold" => _fold(element, when),
         "svg" => _svg(element, when),
         _ => throw StateError("<$name> has a shape but no reader"),
       };
     });
+  }
+
+  LayoutButton _button(XmlElement element, Binding? when) {
+    final on = _required(element, "on");
+    if (on.isNotEmpty && !isFieldName(on)) {
+      _problem("\"$on\" is not an event name; use letters, digits, _ and -");
+    }
+    return LayoutButton(
+      on,
+      _template(_words(element)),
+      value: switch (element.getAttribute("value")) {
+        final value? => _template(value),
+        null => null,
+      },
+      when: when,
+    );
   }
 
   String _required(XmlElement element, String attribute) {

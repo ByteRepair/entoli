@@ -26,6 +26,8 @@ Uint8List skillZip(Map<String, String> files, {String? folder}) {
 const _skillMd =
     "---\nname: review\ndescription: look it over\n---\n\nReview \$ARGUMENTS.\n";
 
+const _update = "function update(data, event) return data end";
+
 void main() {
   group("parseSkillPackage", () {
     test("names the skill by its frontmatter over the folder it came from", () {
@@ -236,7 +238,46 @@ void main() {
         skills.path,
       );
 
-      expect(skill.cards, {"summary": "<card><text>{title}</text></card>"});
+      expect(skill.cards.keys, ["summary"]);
+      expect(
+        skill.cards["summary"]!.layout,
+        "<card><text>{title}</text></card>",
+      );
+      expect(skill.cards["summary"]!.script, isNull);
+    });
+
+    test("reads a card's script from beside it", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/pager.xml", '<card><button on="next">Next</button></card>');
+      write("ui/pager.lua", _update);
+
+      final [skill] = await loadSkillDirectories(
+        const LocalFileSystem(),
+        skills.path,
+      );
+
+      expect(skill.cards["pager"]!.script, _update);
+    });
+
+    test("skips a skill whose card has buttons and no script", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/pager.xml", '<card><button on="next">Next</button></card>');
+
+      expect(
+        await loadSkillDirectories(const LocalFileSystem(), skills.path),
+        isEmpty,
+      );
+    });
+
+    test("skips a skill whose script defines no update", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/pager.xml", '<card><button on="next">Next</button></card>');
+      write("ui/pager.lua", "function step(data) return data end");
+
+      expect(
+        await loadSkillDirectories(const LocalFileSystem(), skills.path),
+        isEmpty,
+      );
     });
 
     test("reads in the drawings a card names", () async {
@@ -249,8 +290,8 @@ void main() {
         skills.path,
       );
 
-      expect(skill.cards["summary"], contains("<rect/>"));
-      expect(skill.cards["summary"], isNot(contains("src=")));
+      expect(skill.cards["summary"]!.layout, contains("<rect/>"));
+      expect(skill.cards["summary"]!.layout, isNot(contains("src=")));
     });
 
     test("does not read in a file outside the skill", () async {

@@ -22,8 +22,9 @@ on the end of the part at an index. `turnEnd` closes the turn and says why:
 to read. `rewind` forgets a message and everything below it. `compaction` says
 the conversation up to a message is summarized for the model, and still there
 for the user to read — see "Compaction" below.
-`callEvent` says something happened to a call after its turn — today, that
-the background job it started ended (`jobEnded`). `retract` takes back a
+`callEvent` says something happened to a call after its turn: that the
+background job it started ended (`jobEnded`), or that the dynamic card on its
+result was moved (`cardState`, `{"state": …}`, or `{}` for a reset). `retract` takes back a
 reaction — see "Reactions". `goal` says the chat's goal moved, after a
 message — see "Goals".
 

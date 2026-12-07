@@ -96,6 +96,7 @@ abstract interface class RemoteTurns {
   void editResend(String chatId, String messageId, String text);
   void regenerate(String chatId, String messageId);
   void react(String chatId, String messageId, String emoji);
+  void setCardState(String chatId, String callId, Map<String, dynamic>? state);
   void stepThread(String chatId, String messageId, int step);
   void deleteThread(String chatId, String messageId);
   Future<void> saveState(
@@ -806,6 +807,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       case SyncReact(:final chatId, :final messageId, :final emoji):
         if (_follows(peer, chatId)) {
           remoteTurns?.react(chatId, messageId, emoji);
+        }
+      case SyncCardState(:final chatId, :final callId, :final state):
+        if (_follows(peer, chatId)) {
+          remoteTurns?.setCardState(chatId, callId, state);
         }
       case SyncThreadStep(:final chatId, :final messageId, :final step):
         if (_follows(peer, chatId)) {
@@ -1562,6 +1567,15 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         chatId,
         SyncMessage.react(chatId: chatId, messageId: messageId, emoji: emoji),
       );
+
+  Future<void> cardStateRemote(
+    String chatId,
+    String callId,
+    Map<String, dynamic>? state,
+  ) => _drive(
+    chatId,
+    SyncMessage.cardState(chatId: chatId, callId: callId, state: state),
+  );
 
   Future<void> stepThreadRemote(String chatId, String messageId, int step) =>
       _drive(

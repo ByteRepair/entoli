@@ -7,6 +7,7 @@ import "package:path/path.dart" as p;
 import "../../model/config.dart";
 import "../../model/log.dart";
 import "../../model/bundled_prompt_file.dart";
+import "../../model/cards/skill_card.dart";
 import "../../model/builtin_project.dart" show omadaBaseProject, omadaFor;
 import "../../model/models.dart";
 import "../../model/project.dart" show defaultProjectDir;
@@ -287,7 +288,7 @@ PromptDocument _skillDocument(
   String folderName,
   String skillMd,
   String baseDir, {
-  Map<String, String> cards = const {},
+  Map<String, SkillCard> cards = const {},
 }) {
   final parsed = PromptDocument.parse(
     CompletionKind.skill,
@@ -305,32 +306,23 @@ PromptDocument _skillDocument(
 }
 
 /// The cards in the skill at [skillDir], by name.
-Future<Map<String, String>> _cardsIn(FileSystem fs, String skillDir) async {
+Future<Map<String, SkillCard>> _cardsIn(FileSystem fs, String skillDir) async {
   final dir = fs.directory(p.join(skillDir, skillCardsDir));
   if (!dir.existsSync()) return const {};
-  String? file(String path) {
-    final file = fs.file(p.join(skillDir, path));
-    return file.existsSync() ? file.readAsStringSync() : null;
-  }
-
-  final cards = <String, String>{};
-  await for (final entity in dir.list()) {
-    if (entity is! File) continue;
-    final name = skillCardName(p.relative(entity.path, from: skillDir));
-    if (name == null) continue;
-    cards[name] = skillCardWithFiles(await entity.readAsString(), file);
-  }
-  return cards;
+  return skillCardsFrom(
+    [
+      await for (final entity in dir.list())
+        if (entity is File) p.relative(entity.path, from: skillDir),
+    ],
+    (path) {
+      final file = fs.file(p.join(skillDir, path));
+      return file.existsSync() ? file.readAsStringSync() : null;
+    },
+  );
 }
 
 /// The cards among a bundled skill's [files], by name.
-Map<String, String> _bundledCards(List<BundledPromptFile> files) {
+Map<String, SkillCard> _bundledCards(List<BundledPromptFile> files) {
   final byPath = {for (final file in files) file.relativePath: file};
-  return {
-    for (final file in files)
-      ?skillCardName(file.relativePath): skillCardWithFiles(
-        file.content,
-        (path) => byPath[path]?.content,
-      ),
-  };
+  return skillCardsFrom(byPath.keys, (path) => byPath[path]?.content);
 }

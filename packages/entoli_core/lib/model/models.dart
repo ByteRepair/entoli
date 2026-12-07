@@ -316,6 +316,10 @@ abstract class GoalMark with _$GoalMark {
 /// The `callEvent` kind saying a background job ended, its data a [JobEnd].
 const jobEndedEvent = "jobEnded";
 
+/// The `callEvent` kind holding a dynamic card's state: `{"state": {...}}`,
+/// or `{}` once reset to the data the card was shown with.
+const cardStateEvent = "cardState";
+
 /// [events] with [data] as the call [callId]'s event of [kind], the last of
 /// a kind standing: the one rule replay and a room writing live both fold by.
 Map<String, Map<String, Map<String, dynamic>>> withCallEvent(
@@ -344,7 +348,19 @@ extension CallEvents on Chat {
       return null;
     }
   }
+
+  /// The state the card on call [callId]'s result was moved to, or null
+  /// where it stands as shown.
+  Map<String, dynamic>? cardStateOf(String callId) =>
+      cardStateIn(callEvents[callId]?[cardStateEvent]);
 }
+
+/// The state a `cardState` event's [data] holds, or null for none or a reset.
+Map<String, dynamic>? cardStateIn(Map<String, dynamic>? data) =>
+    switch (data?["state"]) {
+      final Map<String, dynamic> state => state,
+      _ => null,
+    };
 
 /// How a background job ended, as the chat keeps it: the job's log lives in
 /// the workspace, which is not the chat's record and is not on a mirror, so
@@ -799,6 +815,9 @@ abstract class ToolCard with _$ToolCard {
     /// A skill's card carries its layout XML, so it draws wherever the log
     /// goes, with or without the skill, and as it was when shown.
     String? layout,
+
+    /// And its Lua script where it is dynamic, for the same reason.
+    String? script,
   }) = _ToolCard;
 
   factory ToolCard.fromJson(Map<String, dynamic> json) =>

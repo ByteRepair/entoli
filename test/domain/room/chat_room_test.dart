@@ -13,6 +13,7 @@ import "package:entoli_core/model/models.dart"
         MessageParts,
         MessageRole,
         Retraction,
+        cardStateEvent,
         jobEndedEvent;
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/shell_job.dart";
@@ -283,6 +284,30 @@ void main() {
       await waitFor(() => !room.state.isRunning, what: "the woken turn");
     },
   );
+
+  test("a card's state is written to the log and the chat, unsaid to the "
+      "agent", () async {
+    final (room, _) = await openRoom();
+    await room.send("hello");
+    await room.turnDone;
+
+    await room.setCardState("c1", {"page": 2});
+    expect(room.state.chat!.cardStateOf("c1"), {"page": 2});
+    await room.setCardState("c1", null);
+    expect(room.state.chat!.cardStateOf("c1"), isNull);
+
+    await waitFor(
+      () async => (await app.repo.readRecords(room.chatId)).contains(
+        const ChatRecord.callEvent(
+          callId: "c1",
+          kind: cardStateEvent,
+          data: {},
+        ),
+      ),
+      what: "the reset in the log",
+    );
+    expect(app.backend.prompts, hasLength(1));
+  });
 
   group("a job that ends between turns wakes the agent", () {
     const job = ShellJob(
