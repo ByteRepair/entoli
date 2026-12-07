@@ -131,8 +131,9 @@ window changes, and whether it is a drawer is one field on the route, set
 by the layout and handed to the route's scope by `changedInternalState` when
 it flips. `InDrawer` says so to what is inside, which is how `PageBar` draws
 a close in a drawer and a back arrow on a page, with no flag on the page.
-The chat's, a new chat's and a project's settings and the memories
-open in one.
+The chat's, a new chat's and a project's settings, the memories, a chat's
+context and a project's instructions, skills and agents open in one; one
+opened from inside another stacks over it.
 
 ## Notices
 

@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/confinement.dart";
@@ -261,7 +262,17 @@ void main() {
     await tester.tap(find.text("Context"));
     await settleIo(tester);
     expect(find.byType(ContextPage), findsOneWidget);
-    await tester.pageBack();
+    // A drawer over the settings drawer, left by its close.
+    expect(
+      ModalRoute.of(tester.element(find.byType(ContextPage))),
+      isA<DrawerRoute<void>>(),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ContextPage),
+        matching: find.byType(CloseButton),
+      ),
+    );
     await settleIo(tester);
 
     await tester.tap(find.text("Chat workspace"));

@@ -7,6 +7,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
+import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/empty_pane.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/section_header.dart" show mutedParagraph;
@@ -18,11 +19,7 @@ Future<void> openContext(
   BuildContext context, {
   required String chatId,
   String? project,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => ContextPage(chatId: chatId, project: project),
-  ),
-);
+}) => openDrawer(context, (_) => ContextPage(chatId: chatId, project: project));
 
 /// What fills each participant's context window, out of the model's whole,
 /// with the auto-compact threshold marked on it.

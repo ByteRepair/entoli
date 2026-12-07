@@ -5,6 +5,7 @@ import "package:entoli_core/model/tone.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
+import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 
@@ -19,9 +20,7 @@ import "linked_instructions.dart";
 
 /// Open [project]'s instructions. The app's profile is a Settings category.
 Future<void> openProfile(BuildContext context, {required String project}) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => ProfilePage(project: project)),
-    );
+    openDrawer(context, (_) => ProfilePage(project: project));
 
 /// Edits a [ProfileDraft]: what a turn knows about the user, or with a
 /// [project] that project's instructions. Saved whole, by Save.
