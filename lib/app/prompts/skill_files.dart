@@ -65,6 +65,21 @@ class SkillFiles {
       .skills(_dir(target))
       .write(() => installSkillPackage(config, package, project: target));
 
+  /// A new skill called [name] in [target]: a SKILL.md holding its
+  /// frontmatter and a heading to write the procedure under.
+  Future<void> create(String name, String description, {String? target}) =>
+      install(
+        SkillPackage(name, [
+          ("SKILL.md", utf8.encode(_newSkillMd(name, description))),
+        ]),
+        target: target,
+      );
+
+  /// [work] with [target]'s skills directory writable, relocked after:
+  /// what an editor open on one of its skills runs under.
+  Future<T> whileWritable<T>(Future<T> Function() work, {String? target}) =>
+      platform.readOnlyDirs.skills(_dir(target)).write(work);
+
   Future<void> delete(String name) =>
       platform.readOnlyDirs.skills(_dir(project)).write(() async {
         await Directory(
@@ -72,6 +87,11 @@ class SkillFiles {
         ).delete(recursive: true);
       });
 }
+
+// JSON's quoting is YAML's double-quoted scalar, and survives a `: `.
+String _newSkillMd(String name, String description) =>
+    "---\nname: $name\ndescription: ${jsonEncode(description)}\n---\n\n"
+    "# $name\n\nWhat the agent does when this skill is loaded, step by step.\n";
 
 /// What a skill's page says where its files could not be read.
 const skillUnreadable =

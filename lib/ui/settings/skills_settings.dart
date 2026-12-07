@@ -12,6 +12,7 @@ import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
+import "../skills/new_skill_page.dart";
 import "../skills/skill_view.dart";
 import "../widgets/add_button_row.dart";
 import "../widgets/install_destination.dart";
@@ -125,6 +126,13 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     });
   }
 
+  /// Made where an import would land: the picked project on the app's page,
+  /// this one on a project's.
+  void _new() => openNewSkill(
+    context,
+    project: _global ? ref.read(skillDestinationProvider) : _project,
+  );
+
   void _open(String name, String origin) => Navigator.of(context).push(
     MaterialPageRoute(
       builder: (_) =>
@@ -180,10 +188,21 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
           AddButtonRow(
             child: ValueListenableBuilder(
               valueListenable: _busy,
-              builder: (context, busy, _) => OutlinedButton.icon(
-                icon: const Icon(Icons.upload_file),
-                label: const Text("Import skill"),
-                onPressed: busy ? null : _import,
+              builder: (context, busy, _) => Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    icon: const Icon(Icons.add),
+                    label: const Text("New skill"),
+                    onPressed: busy ? null : _new,
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.upload_file),
+                    label: const Text("Import skill"),
+                    onPressed: busy ? null : _import,
+                  ),
+                ],
               ),
             ),
           ),
