@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "package:flutter/services.dart";
 
 import "drawer_anchor.dart";
 import "nav_drawer.dart" show compactWidth;
@@ -185,9 +186,20 @@ class _Drawer extends StatefulWidget {
 class _DrawerState extends State<_Drawer> {
   // Built once and kept under a key, so a resize rebuilds none of the page
   // and moving it between drawer and page keeps its state.
-  late final Widget _page = KeyedSubtree(
-    key: GlobalKey(),
-    child: widget.route.builder(context),
+  //
+  // Escape is bound here rather than left to the app's DismissIntent: a
+  // Scaffold in the page answers that intent for its own drawer, disabled,
+  // and a disabled answer still ends the search, so a focused field would
+  // keep the drawer open.
+  late final Widget _page = Shortcuts(
+    shortcuts: const {SingleActivator(LogicalKeyboardKey.escape): _Leave()},
+    child: Actions(
+      actions: {_Leave: _LeaveAction(widget.route)},
+      child: KeyedSubtree(
+        key: GlobalKey(),
+        child: widget.route.builder(context),
+      ),
+    ),
   );
 
   @override
@@ -208,4 +220,22 @@ class _DrawerState extends State<_Drawer> {
           : route._curve,
     );
   }
+}
+
+class _Leave extends Intent {
+  const _Leave();
+}
+
+/// Escape, the way a tap beside the drawer goes: only while it is a drawer.
+/// Disabled, the key goes on to the app as on any page.
+class _LeaveAction extends Action<_Leave> {
+  _LeaveAction(this.route);
+
+  final DrawerRoute route;
+
+  @override
+  bool isEnabled(_Leave intent) => route.barrierDismissible;
+
+  @override
+  Object? invoke(_Leave intent) => route.navigator?.maybePop();
 }
