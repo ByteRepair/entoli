@@ -6,14 +6,16 @@ tabs (left-set sections, the selected one in the accent) and the filter bar
 lie on the desk, and a `ReadingColumn` lies on the sheet, held to a measure
 a line can be read at (the conversation's `readableWidth`) and centred on a
 wide one.
-The pieces are `lib/ui/marketplace/marketplace_layout.dart`'s and
-`marketplace_rows.dart`'s, each owning its own look:
+The pieces are the marketplace's own (`lib/ui/marketplace/`) and, for what a
+page about one thing shares with the skill page, `lib/ui/widgets/reading_page.dart`'s
+(`ReadingColumn`, `ReadingHeading`, `FactTable`, `LabelPill`), each owning its
+own look:
 
 - `MarketplaceFilterBar` is the header: the search box, the tag filter
   beside it (a badge says how many are ticked), and each ticked tag as a
   chip that unticks it, so what narrows the list is always in sight. The tag
   picker is a wrap of `FilterChip`s, each with its count.
-- `MarketplaceHeading` heads a section: its name in the title face, its
+- `ReadingHeading` heads a section: its name in the title face, its
   count at the far end, a hairline under both.
 - `EntryRow` is a line of the index, rows parted by hairlines rather than
   boxed: the face, the name, the byline and the description cut short. The
@@ -25,8 +27,9 @@ The pieces are `lib/ui/marketplace/marketplace_layout.dart`'s and
 - `Masthead` heads a page about one thing, an entry or a collection: the
   face, the name as the headline, the byline, and the description as the
   standfirst. An entry's Install (and where it installs to) is the
-  masthead's `action`: on the paper with what it installs, not in a bar on
-  the desk under the sheet. A package that cannot install says why there
+  masthead's `action`, the shared `InstallRow` the skill page installs with
+  too: on the paper with what it installs, not in a bar on the desk under the
+  sheet. A package that cannot install says why there
   instead.
 - `FactTable` is what is known of an entry: labels in the glance face,
   values in the reading face, hairlines between; the source is the one value
@@ -38,8 +41,9 @@ link.
 `MarketplacePage` (`lib/ui/marketplace/marketplace_page.dart`) is what the
 sidebar's Marketplace tile opens: the site's entries over two tabs, Skills
 and Agents, each kept alive across a flip so its autoDispose list is not
-fetched again, under one search box. Tapping an entry opens
-`MarketplaceEntryPreviewPage`, which previews and installs it. What is logic
+fetched again, under one search box. Tapping a skill opens the skill page
+every skill has (`MarketplaceSkill`; see `lib/ui/skills/AGENTS.md`), and an
+agent `MarketplaceAgentPage`; each previews and installs it. What is logic
 stays here: the fetch (`marketplace.dart`), the grouping and filtering
 (`groups.dart`), the faces (`face.dart`), the list provider, the preview's
 load and a link's entry (`preview.dart`), and the installs every route shares
@@ -160,13 +164,13 @@ rather than as a failure — an agent's `profile.png` is there and then absent.
 
 ## From list to preview
 
-The preview opens on the entry's own card — face (an agent's own
-`profile.png` where it serves one), byline, External — and keeps what it
-says apart: the description as a paragraph of its own, then Details, a
-labelled row each for the authors, the version and the tags, and for a
-remote entry its source directory on GitHub as a link; then the README drawn
-as markdown, or "This entry ships no README.", and a package's files beside
-its SKILL.md where it has any.
+An agent's page opens on its own card — face (its own `profile.png` where it
+serves one), byline, External — and keeps what it says apart: the
+description as a paragraph of its own, then Details, then the README drawn as
+markdown, or "This entry ships no README.". A skill's is the skill page, with
+the same Details (`entryFacts`: the authors, the version, the tags, and for a
+remote entry its source directory on GitHub as a link), the README, and the
+SKILL.md and files a local skill shows.
 
 `EntryPreview` is what the page fetched at open (`loadEntryPreview`): the
 README, the parsed
@@ -217,10 +221,10 @@ does not, so an agent installed over another does not keep the face of the
 one it replaced. The library reload after it is what refreshes the face:
 `agentPictureProvider` watches the project's library.
 
-The destination is beside Install in the entry's masthead, `Global` default
-(`InstallDestination`), shown only where there is something to install. `PromptInstall` is the
-install every route shares — this preview, a shared link's, a drafted
-skill's (`SkillInstallPreviewPage`) — so each offers the same list, asks the
-same replace question and lands the same way. Install is an
-`InstallButton` in the masthead, dead and spinning while it runs (`runInstall`, which asks
-the replace question first and says what landed once the page is gone).
+The destination is beside Install, `Global` default, shown only where there
+is something to install: `InstallRow`, the one row an agent's page and the
+skill page both draw. `PromptInstall` is the install every route shares — a
+marketplace entry, a shared link's, an imported or drafted skill — so each
+offers the same list, asks the same replace question and lands the same way;
+`runInstall` asks the replace question first and says what landed once the
+page is gone.

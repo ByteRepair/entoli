@@ -1,8 +1,11 @@
+import "dart:convert";
 import "dart:io";
+import "dart:typed_data";
 
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
+import "package:entoli_core/store/prompts/skill_package.dart";
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/ui/settings/agents_settings.dart";
 import "package:agent_chat/ui/widgets/resettable_field.dart" show LabelledField;
@@ -94,6 +97,50 @@ void main() {
       await settleIo(tester);
       expect(find.text("Inherited"), findsOneWidget);
       expect(find.text("Edit skill"), findsNothing);
+    });
+
+    testWidgets("Import shows the picked skill on the skill page, and its "
+        "Import button lands it in this project", (tester) async {
+      await io(tester, () async {
+        await app.repo.createProject("work");
+        final file = File("${app.config.dataDir}/letterbox.skill");
+        await file.writeAsBytes(
+          packageSkillBytes(
+            SkillPackage("letterbox", [
+              (
+                "SKILL.md",
+                Uint8List.fromList(
+                  utf8.encode(
+                    "---\nname: letterbox\ndescription: frames it\n---\n\n"
+                    "Frame it.\n",
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        );
+        app.chooser.scriptedFiles = [file.path];
+      });
+      await pumpProjectPrompts(tester, app, CompletionKind.skill, "work");
+
+      await scrollTo(tester, find.text("Import skill"));
+      await tester.tap(find.text("Import skill"));
+      await settleIo(tester);
+      final import = find.widgetWithText(FilledButton, "Import skill");
+      expect(import, findsOneWidget);
+      expect(find.text("frames it"), findsOneWidget);
+      // A project's page imports into itself: no picker.
+      expect(find.text("Global"), findsNothing);
+
+      await tester.tap(import);
+      await settleIo(tester, least: 20, tries: 80);
+      expect(
+        File(
+          "${skillDirectory(app.config, "letterbox", project: "work")}/SKILL.md",
+        ).existsSync(),
+        isTrue,
+      );
+      expect(find.textContaining("Imported letterbox"), findsOneWidget);
     });
 
     testWidgets("New skill writes the skill and opens its folder in the "

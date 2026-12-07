@@ -113,7 +113,12 @@ Future<SkillDetail?> skillDetail(
   String? project,
 }) async {
   final entries = await skillSourceEntries(config, name, project: project);
-  if (entries == null) return null;
+  return entries == null ? null : skillDetailOf(name, entries);
+}
+
+/// [entries], a skill's files as they sit in its folder called [name], as
+/// its view page shows them: from the library or from a package to install.
+SkillDetail skillDetailOf(String name, List<(String, Uint8List)> entries) {
   final skillMd = entries.where((e) => e.$1 == "SKILL.md").firstOrNull;
   final parsed = skillMd == null
       ? null

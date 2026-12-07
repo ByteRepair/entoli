@@ -7,7 +7,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/store/prompts/skill_package.dart";
-import "package:agent_chat/ui/skills/skill_install_preview.dart";
+import "package:agent_chat/ui/skills/skill_view.dart";
 
 import "../../fakes.dart";
 import "../../harness.dart";
@@ -15,8 +15,8 @@ import "../../harness.dart";
 const _skillMd =
     "---\nname: letterbox\ndescription: frames the reply\n---\n\nFrame it.\n";
 
-/// A home that opens the preview once it is on screen, so the page has a
-/// route to pop back to.
+/// A home that opens the drafted skill's page once it is on screen, so the
+/// page has a route to pop back to.
 class _Launcher extends StatefulWidget {
   const _Launcher();
 
@@ -30,7 +30,12 @@ class _LauncherState extends State<_Launcher> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        openSkillInstall(context, chatId: "chat-1", installId: "install-1");
+        openSkillPage(
+          context,
+          SkillViewPage.install(
+            const DraftedSkill(chatId: "chat-1", installId: "install-1"),
+          ),
+        );
       }
     });
   }
@@ -61,9 +66,8 @@ void main() {
   String skillDir({String? project}) =>
       skillDirectory(app.config, "letterbox", project: project);
 
-  testWidgets("a drafted skill is previewed, and installing lands it", (
-    tester,
-  ) async {
+  testWidgets("a drafted skill is shown on the skill page, and installing "
+      "lands it", (tester) async {
     store.stageSkillInstall("chat-1", "install-1", stagedPackage());
     await app.pump(tester, const _Launcher(), settle: false);
     await pumpUntil(tester, _installButton);
@@ -72,6 +76,7 @@ void main() {
     expect(find.text("frames the reply"), findsOneWidget);
     expect(find.text("Frame it."), findsOneWidget);
     expect(find.text("scripts/run.sh"), findsOneWidget);
+    expect(find.text("Edit skill"), findsNothing);
 
     await tester.tap(_installButton);
     await settleIo(tester, least: 20, tries: 80);
@@ -108,8 +113,9 @@ void main() {
     store.stageSkillInstall("chat-1", "install-1", stagedPackage());
     await app.pump(tester, const _Launcher(), settle: false);
     await pumpUntil(tester, _installButton);
+    // The picker's list of projects is read beside the package.
+    await settleIo(tester);
 
-    await scrollTo(tester, find.text("Global"));
     await tester.tap(find.text("Global"));
     await tester.pumpAndSettle();
     await tester.tap(find.text("work").last);

@@ -36,11 +36,14 @@ class PromptInstall {
         )
       : null;
 
-  /// Returns what to say once it has landed.
-  Future<String> skill(SkillPackage package) async {
+  /// Returns what to say once it has landed, [done] naming the write.
+  Future<String> skill(
+    SkillPackage package, {
+    String done = "Installed",
+  }) async {
     await SkillFiles(read(appConfigProvider)).install(package, target: target);
     await read(promptChangesProvider).reload(target);
-    return installedSnack("Installed", package.name, target);
+    return installedSnack(done, package.name, target);
   }
 
   /// Why an agent cannot be installed as [name], or null where it can.

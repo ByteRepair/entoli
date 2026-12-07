@@ -31,6 +31,8 @@ named in a cross-reference is findable from this list.
 - `lib/ui/sidebar/AGENTS.md` — The sidebar's list, Pinned chats, A chat's row
   menu
 - `lib/app/marketplace/AGENTS.md` — The marketplace page
+- `lib/ui/skills/AGENTS.md` — The skill page: where a skill comes from and
+  what the page offers (Edit, Install), New skill and the skill explorer
 - `packages/entoli_core/lib/agent/AGENTS.md` — The agent loop, Tools,
   Background jobs, Running a command yourself, Approvals, Questions,
   Sub-agents, Their own transcripts, Following one while it runs, Carrying one

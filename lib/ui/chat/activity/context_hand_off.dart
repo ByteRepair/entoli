@@ -9,7 +9,8 @@ import "package:entoli_core/view/widgets/text_file_page.dart" show openTextFile;
 import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
 import "../../integrations/integration_dialogs.dart";
 import "../../selection.dart" show selectedProjectProvider;
-import "../../skills/skill_install_preview.dart" show openSkillInstall;
+import "../../skills/skill_view.dart"
+    show DraftedSkill, SkillViewPage, openSkillPage;
 import "../../widgets/prompt_field.dart" show PromptEditor;
 import "../widgets/browser_strip.dart" show openBrowserTab;
 
@@ -22,8 +23,10 @@ class ContextHandOff extends PageHandOff {
       unawaited(openTextFile(context, path, p.basename(path)));
 
   @override
-  Future<void> installSkill(String chatId, String installId) =>
-      openSkillInstall(context, chatId: chatId, installId: installId);
+  Future<void> installSkill(String chatId, String installId) => openSkillPage(
+    context,
+    SkillViewPage.install(DraftedSkill(chatId: chatId, installId: installId)),
+  );
 
   @override
   Future<void> enableIntegration(

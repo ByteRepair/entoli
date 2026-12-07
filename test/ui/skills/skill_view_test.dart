@@ -19,7 +19,9 @@ void main() {
   }) async {
     await app.pump(
       tester,
-      SkillViewPage(name: name, project: project, origin: origin),
+      SkillViewPage.library(
+        LibrarySkill(name, project: project, origin: origin),
+      ),
     );
     await settleIo(tester);
   }
@@ -97,7 +99,7 @@ void main() {
     await openSkill(tester, "Bad-Name", origin: "Not loaded");
 
     expect(find.text("Not loaded"), findsWidgets);
-    expect(find.textContaining("does not conform"), findsOneWidget);
+    expect(find.text("Does not conform"), findsOneWidget);
     expect(find.textContaining("name \"Bad-Name\""), findsOneWidget);
     expect(find.textContaining("no description"), findsOneWidget);
     expect(find.textContaining("Fix the SKILL.md"), findsOneWidget);
