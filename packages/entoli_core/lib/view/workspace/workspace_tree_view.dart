@@ -16,6 +16,10 @@ abstract interface class WorkspaceActions {
   void openFile(WorkspaceNode file);
 
   Future<void> newFolder(String dir);
+
+  /// An empty file in [dir], opened.
+  Future<void> newFile(String dir);
+
   Future<void> delete(List<String> paths, {bool folder = true});
   Future<void> share(List<String> paths);
   Future<void> showInFileManager(String dir);
@@ -206,6 +210,11 @@ class _RootBar extends StatelessWidget {
                 Icons.create_new_folder_outlined,
                 "New folder",
                 () => actions.newFolder(root),
+              ),
+              button(
+                Icons.note_add_outlined,
+                "New file",
+                () => actions.newFile(root),
               ),
               button(Icons.checklist, "Select", tree.startSelecting),
             ],
@@ -453,12 +462,18 @@ class _EntryMenu extends StatelessWidget {
           icon: Icons.open_in_new,
           onSelected: () => actions.openElsewhere(node.path),
         ),
-      if (node.isDirectory && actions.canChange)
+      if (node.isDirectory && actions.canChange) ...[
         PageMenuItem(
           label: "New folder…",
           icon: Icons.create_new_folder_outlined,
           onSelected: () => actions.newFolder(node.path),
         ),
+        PageMenuItem(
+          label: "New file…",
+          icon: Icons.note_add_outlined,
+          onSelected: () => actions.newFile(node.path),
+        ),
+      ],
       if (node.isDirectory && fileManager != null)
         PageMenuItem(
           label: "Show in $fileManager",
