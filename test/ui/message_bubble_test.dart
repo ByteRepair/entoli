@@ -1227,7 +1227,7 @@ void main() {
     },
   );
 
-  testWidgets("the edit page returns what was typed, or nothing on Discard", (
+  testWidgets("the edit page returns what was typed, or nothing on leaving", (
     tester,
   ) async {
     String? edited;
@@ -1241,18 +1241,19 @@ void main() {
     await tester.tap(find.byTooltip("Edit"));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(TextField, "helo"), findsOneWidget);
-    await tester.tap(find.byTooltip("Discard"));
+    expect(promptEditorText(tester).text, "helo");
+    await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Discarded: the page is all it is, nothing sent.
+    // Left: the page is all it is, nothing sent.
     expect(edited, isNull);
 
     // And what was typed on it comes back through the callback.
     await tester.tap(find.byTooltip("Edit"));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), "hello");
-    await tester.tap(find.text("Send"));
+    typeInPrompt(tester, "hello");
+    await tester.pump();
+    await tester.tap(find.byTooltip("Send"));
     await tester.pumpAndSettle();
 
     expect(edited, "hello");

@@ -10,7 +10,6 @@ import "package:agent_chat/ui/profile/profile_page.dart";
 import "package:agent_chat/ui/settings/profile_card.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
 import "package:agent_chat/ui/settings/settings_page.dart";
-import "package:agent_chat/ui/widgets/prompt_field.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 
 import "../harness.dart";
@@ -61,16 +60,16 @@ void main() {
 
     await tester.tap(promptPreview("General instructions"));
     await tester.pumpAndSettle();
-    // A prose field, which wraps.
-    final editor = tester.widget<TextField>(
+    // Instructions offer no `/` or `@` menu: an `@` there is a file.
+    expect(find.byTooltip("Insert"), findsNothing);
+    typeInPrompt(tester, "Be brief.");
+    await tester.pump();
+    await tester.tap(
       find.descendant(
-        of: find.byType(PromptPage),
-        matching: find.byType(TextField),
+        of: find.byType(TextFilePage),
+        matching: find.byTooltip("Save"),
       ),
     );
-    expect(editor.maxLines, isNull);
-    await tester.enterText(find.byType(TextField).last, "Be brief.");
-    await tester.tap(find.text("Save").last);
     await tester.pumpAndSettle();
     expect(find.text("Be brief."), findsOneWidget);
 

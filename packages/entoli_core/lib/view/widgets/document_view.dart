@@ -10,6 +10,7 @@ import "../../transcript/handoff.dart";
 import "../chat/widgets/code_block.dart";
 import "../chat/widgets/markdown_text.dart";
 import "../fonts.dart";
+import "editor_completion.dart";
 
 /// How a document is read: the reader's, not the file's, so both outlive the
 /// page for the session and every document page shares them.
@@ -48,6 +49,7 @@ class DocumentEditor extends ConsumerWidget {
     this.editing = false,
     this.placeholder,
     this.shortcuts = const {},
+    this.completion,
   });
 
   final CodeLineEditingController controller;
@@ -62,6 +64,9 @@ class DocumentEditor extends ConsumerWidget {
 
   /// The page's own keys, beside the reading ones.
   final Map<ShortcutActivator, VoidCallback> shortcuts;
+
+  /// Autocomplete while editing, its menu under the text.
+  final EditorCompletion? completion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -80,18 +85,31 @@ class DocumentEditor extends ConsumerWidget {
         const SingleActivator(LogicalKeyboardKey.keyW, alt: true): () =>
             DocumentReading.wrap.value = !DocumentReading.wrap.value,
       },
+      // While editing the editor takes the focus itself, and an autofocus
+      // here would win it from under it.
       child: Focus(
-        autofocus: true,
+        autofocus: !editing,
         child: ListenableBuilder(
-          listenable: Listenable.merge([scale, DocumentReading.wrap]),
+          listenable: Listenable.merge([
+            scale,
+            DocumentReading.wrap,
+            ?completion,
+          ]),
           builder: (context, _) {
             final text = controller.text;
             if (text.isEmpty && !editing) {
               return const Center(child: Text("This file is empty"));
             }
-            return editing || !markdown
-                ? _editor(context)
-                : _markdown(context, ref, text);
+            if (!editing && markdown) return _markdown(context, ref, text);
+            return switch (completion) {
+              final completion? when editing => Column(
+                children: [
+                  Expanded(child: _editor(context)),
+                  CompletionMenu(completion: completion),
+                ],
+              ),
+              _ => _editor(context),
+            };
           },
         ),
       ),
@@ -139,6 +157,7 @@ class DocumentEditor extends ConsumerWidget {
       autofocus: editing,
       hint: placeholder,
       wordWrap: DocumentReading.wrap.value,
+      shortcutOverrideActions: completion?.keyActions,
       padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
       style: CodeEditorStyle(
         fontSize: base.fontSize! * scale,

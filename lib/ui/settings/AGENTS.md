@@ -691,11 +691,11 @@ the trigger will send, rendered the way the chat will render it, over the
 button that opens its page, shared with an agent's system prompt and the
 instructions (see "Shared UI" in `lib/ui/widgets/AGENTS.md`). A trigger is
 written once and read many times afterwards, so the page it is read on shows
-the message. What is typed in it is `CompletionField`, completing `/skills`
-and `@agents` from the trigger's project's library, since a trigger's prompt
-is dispatched through it. Leaving the page with something typed asks first
-(`TriggerDraft.edited`, under `DiscardGuard`), on the prompt page and on the
-editor under it alike.
+the message. It is written in `PromptEditor`, completing `/skills` and
+`@agents` from the trigger's project's library, since a trigger's prompt is
+dispatched through it. Leaving with something typed asks first
+(`TriggerDraft.edited`, under `DiscardGuard`), in the prompt's editor and on
+the trigger's page under it alike.
 
 **Temporary chat names its Default** as the chat settings page's combobox
 does: the new chat a trigger makes is a chat, so Default is the project's or

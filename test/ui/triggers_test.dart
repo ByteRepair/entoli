@@ -16,12 +16,6 @@ import "package:agent_chat/ui/settings/settings_category.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// The field on the prompt page, and not the editor's Name behind it.
-Finder get _promptField => find.descendant(
-  of: find.byType(PromptPage),
-  matching: find.byType(TextField),
-);
-
 /// The clock every page here reads, so a row's "when" is worded against a
 /// known today rather than the machine's.
 final _now = DateTime(2026, 7, 1, 12);
@@ -237,7 +231,7 @@ void main() {
       await openEditor(tester);
       await writePrompt(tester, "Summarise **everything**");
 
-      expect(find.byType(PromptPage), findsNothing);
+      expect(find.byType(PromptEditor), findsNothing);
       expect(
         tester.widget<MarkdownBody>(find.byType(MarkdownBody)).data,
         "Summarise **everything**",
@@ -274,13 +268,14 @@ void main() {
 
       await tester.tap(promptPreview("Prompt"));
       await settleIo(tester);
-      await tester.enterText(_promptField, "something else entirely");
-      await tester.tap(find.byTooltip("Discard"));
+      typeInPrompt(tester, "something else entirely");
+      await tester.pump();
+      await tester.pageBack();
       await settleIo(tester);
       await tester.tap(find.text("Discard"));
       await settleIo(tester);
 
-      expect(find.byType(PromptPage), findsNothing);
+      expect(find.byType(PromptEditor), findsNothing);
       expect(
         tester.widget<MarkdownBody>(find.byType(MarkdownBody)).data,
         "check builds",
@@ -294,15 +289,12 @@ void main() {
         await tester.tap(promptPreview("Prompt"));
         await settleIo(tester);
 
-        await tester.enterText(_promptField, "/rev");
+        typeInPrompt(tester, "/rev");
         await settleIo(tester);
         await tester.tap(find.text("/revert"));
         await settleIo(tester);
 
-        expect(
-          tester.widget<TextField>(_promptField).controller?.text,
-          "/revert ",
-        );
+        expect(promptEditorText(tester).text, "/revert ");
       },
     );
 
@@ -311,7 +303,7 @@ void main() {
       await tester.tap(promptPreview("Prompt"));
       await settleIo(tester);
 
-      await tester.tap(find.byIcon(Icons.add));
+      await tester.tap(find.byTooltip("Insert"));
       await settleIo(tester);
       await tester.tap(find.text("Agents"));
       await settleIo(tester);

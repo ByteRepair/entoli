@@ -19,14 +19,17 @@ and so is the frame every page with a sidebar is drawn in.
 
 `PromptField` is prose the model reads — a trigger's prompt, an agent's system
 prompt, the profile's and a project's instructions — shown as markdown the way
-the chat sets it, over an Edit button that opens `PromptPage`: a box that is
-the whole page, Save and Discard, discarding asking first. It is one widget
-because the three pages had grown three answers to one question — a field a
-few lines tall that scrolled, for text that is written once, read many times,
-and often long. The page is `CompletionField` where `/skills` and `@agents`
-mean something (a prompt, which is dispatched through the library) and a plain
-field where they do not (instructions, where `@` pulls in a file). A message
-edited in the chat opens the same page, its Save called Send.
+the chat sets it, and a tap on it opens `PromptEditor`: the workspace
+editor's file view (`TextFilePage`) over a `DraftDocument`, so a prompt has
+the preview, text size and wrapping a file has, its Save handing the text back
+and leaving the back key asking first. It is one widget because the three
+pages had grown three answers to one question — a field a few lines tall that
+scrolled, for text that is written once, read many times, and often long.
+`/skills` and `@agents` complete in it through `PromptCompletions`, the
+editor's completion source over the composer's rules, where they mean
+something (a prompt, which is dispatched through the library), and nothing
+completes where they do not (instructions, where `@` pulls in a file). A
+message edited in the chat opens the same editor, its Save called Send.
 
 `SearchField` is the rounded search box over a list — the sidebar's, the
 marketplace's and the project palette's — and `ListHeading` the caption a list's
@@ -59,18 +62,17 @@ log outlives the page and a writer needs no widget to write.
 `@agents` that matches what has been typed, the arrows and tab and return that
 take one, and escape. The menu grows out of the field's edge as it opens and
 folds back as it closes (`Unfold`), so in the composer it pushes the
-conversation up. It was the composer's, and it is here because the trigger
-editor writes a prompt too — one that is dispatched through the same library, so
-being offered them in a chat and not there was the tell. Where the menu goes is
-the caller's, through `layout`, which says too whether the menu is over the
-field or under it (`CompletionLayout.menuOver`, `.menuUnder`), the edge it
-grows from: the composer's spans the whole composer rather
-than the field, since the `+` and Send are either side of it, and the trigger's
-prompt page puts it under a box that is the whole page. Where a trigger is typed
-from a menu is the core's (`triggerOpened` in `lib/app/composer.dart`), and
-`reopen` shows the menu for it. What a caller must not do is write its own
-trigger handling: `activeCompletionToken` has to keep agreeing with
-`prompt_library.dart`, and one copy of it can.
+conversation up. Where the menu goes is the caller's, through `layout`, which
+says too whether the menu is over the field or under it
+(`CompletionLayout.menuOver`, `.menuUnder`), the edge it grows from: the
+composer's spans the whole composer rather than the field, since the `+` and
+Send are either side of it. Where a trigger is typed from a menu is the core's
+(`triggerOpened` in `lib/app/composer.dart`), and `reopen` shows the menu for
+it. A prompt written anywhere else is written in the document editor, whose
+menu is `PromptCompletions` over the same `completionTokenIn`,
+`matchingCompletions`, `completionAccepted` and `triggerOpened`. What a caller
+must not do is write its own trigger handling: the token has to keep agreeing
+with `prompt_library.dart`, and one copy of it can.
 
 `ThinkingSlider` is a choice of how hard something thinks: a bar of points, the
 least thought on the left and the most on the right, the labels under them the

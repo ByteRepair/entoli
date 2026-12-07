@@ -7,20 +7,27 @@ import "../code_grammars.dart" show grammarOfFile;
 import "../../model/formatting.dart";
 import "../../model/workspace.dart";
 import "../../transcript/handoff.dart";
-import "../../transcript/storage.dart";
 import "busy.dart";
 import "dialogs.dart";
 import "discard_guard.dart";
 import "document_view.dart";
+import "editor_completion.dart";
+import "editor_document.dart";
 import "empty_pane.dart";
 import "page_bar.dart";
+
+export "editor_document.dart";
 
 /// Opens [path] in [TextFilePage] where no caller is left to hand a file
 /// whose bytes are not text to another app.
 Future<void> openTextFile(BuildContext context, String path, String name) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TextFilePage(path: path, name: name, popsBinary: false),
+        builder: (_) => TextFilePage(
+          document: FileDocument(path),
+          name: name,
+          popsBinary: false,
+        ),
       ),
     );
 
@@ -29,13 +36,14 @@ Future<void> openTextFile(BuildContext context, String path, String name) =>
 class TextFilePage extends StatefulWidget {
   const TextFilePage({
     super.key,
-    required this.path,
+    required this.document,
     required this.name,
     this.popsBinary = true,
     this.readOnly = false,
+    this.completions,
   });
 
-  final String path;
+  final EditorDocument document;
   final String name;
 
   /// Whether a file whose bytes are not text pops `true` for the caller to
@@ -43,6 +51,7 @@ class TextFilePage extends StatefulWidget {
   final bool popsBinary;
 
   final bool readOnly;
+  final CompletionSource? completions;
 
   @override
   State<TextFilePage> createState() => _TextFilePageState();
@@ -63,9 +72,10 @@ class _TextFilePageState extends State<TextFilePage> {
     title: TextFileView.discardTitle,
     message: TextFileView.discardMessage(widget.name),
     child: TextFileView(
-      path: widget.path,
+      document: widget.document,
       name: widget.name,
       readOnly: widget.readOnly,
+      completions: widget.completions,
       edited: _edited,
       onNotText: widget.popsBinary
           ? () => Navigator.of(context).pop(true)
@@ -83,7 +93,7 @@ class _TextFilePageState extends State<TextFilePage> {
 class TextFileView extends ConsumerStatefulWidget {
   const TextFileView({
     super.key,
-    required this.path,
+    required this.document,
     required this.name,
     this.readOnly = false,
     this.edited,
@@ -91,9 +101,10 @@ class TextFileView extends ConsumerStatefulWidget {
     this.leading = PageLeading.back,
     this.onBack,
     this.spreadMenu = false,
+    this.completions,
   });
 
-  final String path;
+  final EditorDocument document;
 
   /// What the bar says. The caller already has it.
   final String name;
@@ -117,6 +128,9 @@ class TextFileView extends ConsumerStatefulWidget {
   /// the view has the width, beside a docked sidebar.
   final bool spreadMenu;
 
+  /// What the editor offers as it is typed in: see `editor_completion.dart`.
+  final CompletionSource? completions;
+
   /// What leaving a file with unsaved edits asks, wherever it is left from.
   static const discardTitle = "Discard your changes?";
   static String discardMessage(String name) =>
@@ -131,9 +145,12 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   Object? _error;
   final _busy = ValueNotifier(false);
   CodeLineEditingController? _controller;
-  late final _markdown = grammarOfFile(widget.name)?.name == "markdown";
+  EditorCompletion? _completion;
+  late final _grammarName = widget.document.grammarName(widget.name);
+  late final _markdown = grammarOfFile(_grammarName)?.name == "markdown";
 
-  bool _editing = false;
+  /// A draft is opened to be written; a file to be read first.
+  late bool _editing = widget.document is DraftDocument;
 
   /// What is on disk, as the editor would write it back: the controller
   /// normalises line breaks to the one it was given, so comparing against the
@@ -160,18 +177,23 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   void _rewrap() => setState(() {});
 
   @override
+  void didUpdateWidget(TextFileView old) {
+    super.didUpdateWidget(old);
+    if (widget.completions case final source?) _completion?.source = source;
+  }
+
+  @override
   void dispose() {
     DocumentReading.wrap.removeListener(_rewrap);
     _busy.dispose();
+    _completion?.dispose();
     _controller?.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
-      final content = await ref
-          .read(workspaceProvider)
-          .readTextHead(widget.path);
+      final content = await widget.document.read(ref);
       if (!mounted) return;
       // The name said text and the bytes disagree. The caller hands it off,
       // and stays on screen to say so if that fails.
@@ -182,10 +204,15 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       if (content.truncated) return setState(() => _content = content);
       final controller = documentController(content.text)
         ..addListener(_changed);
+      _completion?.dispose();
       _controller?.dispose();
       setState(() {
         _content = content;
         _controller = controller;
+        _completion = switch (widget.completions) {
+          final source? => EditorCompletion(controller, source),
+          null => null,
+        };
         _lines = controller.codeLines;
         _saved = controller.text;
         _markDirty(false);
@@ -205,24 +232,37 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     if (dirty != _dirty) setState(() => _markDirty(dirty));
   }
 
-  Future<void> _handOff() => whileBusy(
+  Future<void> _handOff(FileDocument file) => whileBusy(
     context,
     _busy,
-    () => ref.read(fileHandoffProvider).open(widget.path),
+    () => ref.read(fileHandoffProvider).open(file.path),
   );
 
-  /// A plain write rather than through a rename: a rename makes a new file,
-  /// which drops the mode an agent's script was given.
-  Future<void> _save() => whileBusy(context, _busy, () async {
+  /// A file is written and stays open; a draft goes back to its page.
+  Future<void> _save() async {
     final text = _controller!.text;
-    await ref.read(fileSystemProvider).file(widget.path).writeAsString(text);
-    if (!mounted) return;
-    setState(() {
-      _saved = text;
-      _markDirty(_controller!.text != text);
-    });
-    notify(context, "Saved ${widget.name}");
-  });
+    switch (widget.document) {
+      case FileDocument file:
+        await whileBusy(context, _busy, () async {
+          await file.write(ref, text);
+          if (!mounted) return;
+          setState(() {
+            _saved = text;
+            _markDirty(_controller!.text != text);
+          });
+          notify(context, "Saved ${widget.name}");
+        });
+      case DraftDocument():
+        // Not edited any more, so leaving does not ask.
+        _markDirty(false);
+        Navigator.of(context).pop(text);
+    }
+  }
+
+  String get _saveLabel => switch (widget.document) {
+    DraftDocument(:final saveLabel) => saveLabel,
+    FileDocument() => "Save",
+  };
 
   /// Past the cap only the head was read, which is not the file, so nothing of
   /// it is shown or edited.
@@ -231,9 +271,10 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   /// The whole file, read now for the clipboard alone when it is too large to
   /// have been read for the page.
   Future<void> _copy() => whileBusy(context, _busy, () async {
-    final text = _tooLarge
-        ? await ref.read(fileSystemProvider).file(widget.path).readAsString()
-        : _controller!.text;
+    final text = switch (widget.document) {
+      FileDocument file when _tooLarge => await file.readWhole(ref),
+      _ => _controller!.text,
+    };
     if (mounted) {
       await copyToClipboard(context, text, said: "Copied ${widget.name}");
     }
@@ -246,20 +287,35 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
+    final starters = _completion?.starters ?? const [];
     return Scaffold(
       appBar: PageBar(
         leading: widget.leading,
         onBack: widget.onBack,
         title: _dirty ? "${widget.name} •" : widget.name,
         actions: [
+          if (_editing && starters.isNotEmpty)
+            PageAction.menu(
+              icon: Icons.add,
+              label: "Insert",
+              items: [
+                for (final starter in starters)
+                  PageMenuItem(
+                    label: starter.label,
+                    hint: starter.hint,
+                    onSelected: () => _completion!.start(starter),
+                  ),
+              ],
+            ),
           if (controller != null)
             PageAction.overflow(
               pinned: [
                 if (_editing) ...[
                   PageMenuItem(
-                    label: "Save",
+                    label: _saveLabel,
                     icon: Icons.save_outlined,
-                    enabled: _dirty,
+                    // A draft is handed back even unchanged: Send sends it.
+                    enabled: _dirty || widget.document is DraftDocument,
                     onSelected: _save,
                   ),
                   PageMenuItem(
@@ -308,11 +364,12 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       icon: Icons.copy_all_outlined,
       onSelected: _copy,
     ),
-    PageMenuItem(
-      label: "Open in another app",
-      icon: Icons.open_in_new,
-      onSelected: _handOff,
-    ),
+    if (widget.document case final FileDocument file)
+      PageMenuItem(
+        label: "Open in another app",
+        icon: Icons.open_in_new,
+        onSelected: () => _handOff(file),
+      ),
   ];
 
   /// A slider rather than two menu entries, since a menu closes on every step.
@@ -372,7 +429,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
           alignment: WrapAlignment.center,
           children: [
             FilledButton.icon(
-              onPressed: _handOff,
+              onPressed: () => _handOff(widget.document as FileDocument),
               icon: const Icon(Icons.open_in_new),
               label: const Text("Open in another app"),
             ),
@@ -388,9 +445,14 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     final mod = Theme.of(context).platform == TargetPlatform.macOS;
     return DocumentEditor(
       controller: _controller!,
-      name: widget.name,
+      name: _grammarName,
       markdown: _markdown,
       editing: _editing,
+      completion: _completion,
+      placeholder: switch (widget.document) {
+        DraftDocument(:final hint) => hint,
+        FileDocument() => null,
+      },
       shortcuts: {
         SingleActivator(LogicalKeyboardKey.keyS, control: !mod, meta: mod): () {
           if (_editing && _dirty) _save();

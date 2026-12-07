@@ -103,7 +103,11 @@ nothing of routes: whoever shows it passes the bar's way out, a notifier
 saying whether there are unsaved edits, and what a file whose bytes are not
 text does. The explorer shows it in its main view. `TextFilePage` is the same
 view as a page of its own, under a `DiscardGuard`; `openTextFile` opens one
-where the profile opens a linked instruction file or a chat a job's log. It opens as a
+where the profile opens a linked instruction file or a chat a job's log. What
+it edits is an `EditorDocument` (`view/widgets/editor_document.dart`): a
+`FileDocument`, or a `DraftDocument` — text a page holds, a prompt — which
+opens straight into editing and on Save is popped back to whoever opened it
+rather than written. Open in another app is a file's alone. It opens as a
 preview: markdown rendered, anything else as code — `re_editor`'s `CodeEditor`
 in `DocumentEditor` (`view/widgets/document_view.dart`, the core shared with
 every other document page), read-only and highlighted by the grammar
