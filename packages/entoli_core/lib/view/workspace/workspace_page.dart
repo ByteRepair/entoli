@@ -265,7 +265,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
                 )
               : TextFileView(
                   key: ValueKey(_showing),
-                  path: opened,
+                  document: FileDocument(opened),
                   name: p.basename(opened),
                   readOnly: widget.readOnly,
                   edited: _edited,

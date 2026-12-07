@@ -10,6 +10,7 @@ import "package:flutter/gestures.dart" show PointerDeviceKind;
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:re_editor/re_editor.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/agent/integrations/device_integrations.dart";
@@ -1265,9 +1266,29 @@ Finder promptPreview(String label) => find.descendant(
   matching: find.byType(InkWell),
 );
 
-/// Write [text] into the [PromptField] labelled [label], through the page
-/// that edits it. Every finder is anchored to that page: a route under
-/// another is still in the tree, and its fields with it.
+/// The text of the open [PromptEditor], anchored to it: a route under
+/// another is still in the tree, and its editors with it.
+CodeLineEditingController promptEditorText(WidgetTester tester) => tester
+    .widget<CodeEditor>(
+      find.descendant(
+        of: find.byType(PromptEditor),
+        matching: find.byType(CodeEditor),
+      ),
+    )
+    .controller!;
+
+/// [text] typed into the open [PromptEditor], the caret left after it.
+void typeInPrompt(WidgetTester tester, String text) {
+  final editor = promptEditorText(tester)..text = text;
+  final last = editor.codeLines.length - 1;
+  editor.selection = CodeLineSelection.collapsed(
+    index: last,
+    offset: editor.codeLines[last].text.length,
+  );
+}
+
+/// Write [text] into the [PromptField] labelled [label], through the editor
+/// it opens.
 Future<void> writePrompt(
   WidgetTester tester,
   String text, {
@@ -1277,12 +1298,14 @@ Future<void> writePrompt(
   await scrollTo(tester, edit);
   await tester.tap(edit);
   await settleIo(tester);
-  final page = find.byType(PromptPage);
-  await tester.enterText(
-    find.descendant(of: page, matching: find.byType(TextField)),
-    text,
+  typeInPrompt(tester, text);
+  await tester.pump();
+  await tester.tap(
+    find.descendant(
+      of: find.byType(PromptEditor),
+      matching: find.byTooltip("Save"),
+    ),
   );
-  await tester.tap(find.descendant(of: page, matching: find.text("Save")));
   await settleIo(tester);
 }
 

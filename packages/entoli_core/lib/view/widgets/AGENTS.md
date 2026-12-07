@@ -139,6 +139,35 @@ The chat's, a new chat's and a project's settings, the memories, a chat's
 context and a project's instructions, skills and agents open in one; one
 opened from inside another stacks over it.
 
+## Autocomplete in the editor
+
+`editor_completion.dart` gives `DocumentEditor` a completion menu the way a
+customisable editor takes a completion provider, and the whole of it is that
+one file. A `CompletionSource` is what a kind of text completes: asked with a
+`CompletionRequest` (the document and the caret as an offset), it answers
+`CompletionItem`s, each a row and the `TextEdit` taking it makes, and may
+offer `CompletionStarter`s for the editor's Insert menu. It knows nothing of
+the editor, so a source is a few lines over whole strings
+(`TextEdit.between` turns a before and after into the one edit).
+`EditorCompletion` runs a source against one `CodeLineEditingController`:
+it asks again on every edit and caret move, holds the rows and the highlight,
+turns offsets into the editor's line positions and applies the edit as one
+replacement. Escape shuts the menu until the text or the caret moves.
+`CompletionMenu` draws it, unfolding under the text.
+
+The keys go through `CodeEditor.shortcutOverrideActions`: while the menu is
+open `keyActions` puts up and down, return, tab and escape on it, and while
+it is shut it is null, so every key is the editor's again. That is also why
+it is ours and not `re_editor`'s own `CodeAutocomplete`, whose dismissal is
+private, so escape and tab could not reach it. `re_editor` reads keys through
+its shortcuts only on a desktop; a phone's menu is tapped. `TextFileView`
+takes a source as `completions`, and the app's `PromptCompletions` is the one
+there is (see "Shared UI" in `lib/ui/widgets/AGENTS.md`).
+
+While editing, `DocumentEditor`'s own `Focus` does not autofocus, since it
+would win the focus from the editor under it and a draft, opened into
+editing, would take no typing until clicked.
+
 ## Notices
 
 `notify` and `say` show a notice, not a snack bar: a pill at the top of the

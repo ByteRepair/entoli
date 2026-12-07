@@ -10,7 +10,7 @@ import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
 import "../../integrations/integration_dialogs.dart";
 import "../../selection.dart" show selectedProjectProvider;
 import "../../skills/skill_install_preview.dart" show openSkillInstall;
-import "../../widgets/prompt_field.dart" show PromptPage;
+import "../../widgets/prompt_field.dart" show PromptEditor;
 import "../widgets/browser_strip.dart" show openBrowserTab;
 
 /// The app's hand-off: a page pushed over the context of what was tapped.
@@ -35,20 +35,20 @@ class ContextHandOff extends PageHandOff {
   Future<void> openBrowser(AgentBrowser browser, BrowserTab tab) async =>
       openBrowserTab(context, browser, tab);
 
-  /// On a page of its own with the composer's field: a message is often
-  /// long, and the `/` and `@` it was written with complete here the way
-  /// they did there.
+  /// On a page of its own in the document editor: a message is often long,
+  /// and the `/` and `@` it was written with complete here the way they did
+  /// there.
   @override
   Future<String?> editMessage(String text) {
     final at = container.read(selectedProjectProvider);
-    return PromptPage.open(
+    return PromptEditor.open(
       context,
       title: "Edit message",
       text: text,
       hint: "Message",
       project: at.project,
       device: at.device,
-      confirmLabel: "Send",
+      saveLabel: "Send",
     );
   }
 }

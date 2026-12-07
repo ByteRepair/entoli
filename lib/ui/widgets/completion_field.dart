@@ -2,8 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../app/composer.dart"
-    show completionAccepted, completionInserted, triggerOpened;
+import "../../app/composer.dart" show completionAccepted, completionInserted;
 import "../../app/completion.dart";
 
 export "../../app/completion.dart";
@@ -11,7 +10,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
-import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/text_input.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
 
@@ -55,13 +53,6 @@ void insertCompletion(
   );
 }
 
-/// Open [kind]'s menu in [controller] by typing its trigger — a skill's at the
-/// start of the message, the only place one is read from, and a mention's
-/// wherever the caret happens to be. One already typed at the start is
-/// reused rather than doubled.
-void openCompletion(TextEditingController controller, CompletionKind kind) =>
-    _set(controller, triggerOpened(controller.text, _caret(controller), kind));
-
 int? _caret(TextEditingController controller) =>
     controller.selection.isValid ? controller.selection.baseOffset : null;
 
@@ -89,19 +80,6 @@ void acceptCompletion(
     option.name,
   ),
 );
-
-/// The entries that open a completion menu by typing its trigger, for a page
-/// bar's menu.
-List<PageMenuItem> completionInsertChoices(
-  GlobalKey<CompletionFieldState> field,
-) => [
-  for (final kind in CompletionKind.values)
-    PageMenuItem(
-      label: kind.label,
-      hint: kind.trigger,
-      onSelected: () => field.currentState?.openMenu(kind),
-    ),
-];
 
 /// Where the menu goes relative to the field. The default stacks them, which is
 /// the composer's arrangement of one field with a menu over it; a caller with a
@@ -234,17 +212,6 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
   /// Show the menu for a trigger typed from outside the field, which moved
   /// no caret it would notice.
   void reopen() => _syncToken();
-
-  /// Open [kind]'s menu by typing one — a skill's trigger at the start of the
-  /// message, the only place one is read from, and a mention's wherever the
-  /// caret happens to be. The menu that opens is tapped rather than typed at,
-  /// so the field is left unfocused.
-  void openMenu(CompletionKind kind) {
-    openCompletion(widget.controller, kind);
-    // A caret already in place notifies nothing, so a menu that was dismissed
-    // has to be reopened by hand.
-    _syncToken();
-  }
 
   void _move(int delta, int count) {
     setState(() => _highlighted = (_highlighted + delta) % count);

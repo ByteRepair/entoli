@@ -128,7 +128,7 @@ class _TriggerTile extends ConsumerWidget {
 }
 
 /// The add and edit page. The prompt is shown as the message it will send
-/// rather than as a box to type in: writing it is [PromptPage]'s.
+/// rather than as a box to type in: writing it is [PromptEditor]'s.
 ///
 /// A trigger the agent registered opens read-only: the prompt is the
 /// conversation's, and the delete and the list's switch are what is left.

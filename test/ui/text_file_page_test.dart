@@ -38,7 +38,11 @@ void main() {
   }) async {
     await app.pump(
       tester,
-      TextFilePage(path: "$root/$name", name: name, popsBinary: popsBinary),
+      TextFilePage(
+        document: FileDocument("$root/$name"),
+        name: name,
+        popsBinary: popsBinary,
+      ),
     );
     await settleIo(tester);
   }

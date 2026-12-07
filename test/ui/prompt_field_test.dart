@@ -1,19 +1,24 @@
 import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:agent_chat/ui/widgets/prompt_field.dart";
+
+import "../harness.dart";
 
 void main() {
   Future<List<String>> pump(WidgetTester tester, String value) async {
     final saved = <String>[];
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: PromptField(
-            label: "System prompt",
-            value: value,
-            hint: "What the agent runs under",
-            completions: false,
-            onChanged: saved.add,
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PromptField(
+              label: "System prompt",
+              value: value,
+              hint: "What the agent runs under",
+              completions: false,
+              onChanged: saved.add,
+            ),
           ),
         ),
       ),
@@ -39,10 +44,11 @@ void main() {
 
     await tester.tap(find.textContaining("Be brief."));
     await tester.pumpAndSettle();
-    expect(find.byType(PromptPage), findsOneWidget);
+    expect(find.byType(PromptEditor), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), "Be thorough.");
-    await tester.tap(find.text("Save"));
+    typeInPrompt(tester, "Be thorough.");
+    await tester.pump();
+    await tester.tap(find.byTooltip("Save"));
     await tester.pumpAndSettle();
     expect(saved, ["Be thorough."]);
   });

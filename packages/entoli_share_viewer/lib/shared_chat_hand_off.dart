@@ -18,8 +18,11 @@ class SharedChatHandOff extends PageHandOff {
   Future<void> openFile(String path) async {
     final download = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            TextFilePage(path: path, name: p.basename(path), readOnly: true),
+        builder: (_) => TextFilePage(
+          document: FileDocument(path),
+          name: p.basename(path),
+          readOnly: true,
+        ),
       ),
     );
     if (download == true) {
