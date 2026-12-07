@@ -64,7 +64,7 @@ void main() {
     });
 
     testWidgets("New skill writes the skill and opens its folder in the "
-        "explorer, writable only while it is open", (tester) async {
+        "explorer, unlocked for each of its writes", (tester) async {
       await io(tester, () => app.repo.createProject("work"));
       await pumpProjectPrompts(tester, app, CompletionKind.skill, "work");
       await tester.tap(find.text("New skill"));
@@ -102,17 +102,26 @@ void main() {
         (skillMd.name, skillMd.description),
         ("release-notes", "Write the notes: from git"),
       );
-      await io(tester, () => File("$dir/notes.md").writeAsString("draft"));
-
-      // Left: the explorer is gone with the page it replaced, the folder
-      // read-only again and the skill offered.
-      await tester.binding.handlePopRoute();
-      await settleIo(tester, least: 15);
-      expect(find.byType(WorkspacePage), findsNothing);
+      // Read-only to anything else while open; the explorer's own write
+      // gets through.
       expect(
         () => File("$dir/later.md").writeAsStringSync("x"),
         throwsA(isA<FileSystemException>()),
       );
+      final guard = tester.widget<WorkspacePage>(find.byType(WorkspacePage));
+      await io(
+        tester,
+        () => guard.writeGuard!(
+          () => File("$dir/notes.md").writeAsString("draft"),
+        ),
+      );
+      expect(File("$dir/notes.md").readAsStringSync(), "draft");
+
+      // Left: the explorer is gone with the page it replaced, the skill
+      // offered.
+      await tester.binding.handlePopRoute();
+      await settleIo(tester, least: 15);
+      expect(find.byType(WorkspacePage), findsNothing);
       await scrollTo(tester, find.text("release-notes"));
       expect(find.text("release-notes"), findsOneWidget);
 

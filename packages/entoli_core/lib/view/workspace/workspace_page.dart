@@ -49,6 +49,7 @@ class WorkspacePage extends ConsumerStatefulWidget {
     required this.title,
     this.readOnly = false,
     this.whenEmpty,
+    this.writeGuard,
   });
 
   /// The folder the explorer cannot go above.
@@ -62,6 +63,10 @@ class WorkspacePage extends ConsumerStatefulWidget {
 
   /// What an empty workspace says. Null is that the agent's files land here.
   final WorkspaceEmpty? whenEmpty;
+
+  /// What each write runs under, where the folder is read-only between the
+  /// app's writes.
+  final WriteGuard? writeGuard;
 
   @override
   ConsumerState<WorkspacePage> createState() => _WorkspacePageState();
@@ -158,7 +163,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     );
     if (name == null || !mounted) return;
     await _guard(() async {
-      await ref.read(workspaceProvider).createFolder(dir, name);
+      await _write(() => ref.read(workspaceProvider).createFolder(dir, name));
       await _tree.reveal(dir);
     });
   }
@@ -179,7 +184,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     );
     if (!agreed || !mounted) return;
     await _guard(() async {
-      await ref.read(workspaceProvider).deleteEntries(paths);
+      await _write(() => ref.read(workspaceProvider).deleteEntries(paths));
       // A file deleted under the view is gone, edits and all.
       if (_tree.opened case final opened?
           when paths.any((d) => d == opened || p.isWithin(d, opened))) {
@@ -212,12 +217,18 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     if (name == null || name == node.name || !mounted) return;
     await _guard(() async {
       final from = node.path;
-      final to = await ref.read(workspaceProvider).rename(from, name);
+      late final String to;
+      await _write(
+        () async => to = await ref.read(workspaceProvider).rename(from, name),
+      );
       // The open file goes with it, edits and all: its view is keyed per open.
       _tree.moved(from, to);
       await _tree.reread([to]);
     });
   }
+
+  Future<void> _write(Future<void> Function() write) =>
+      (widget.writeGuard ?? (write) => write())(write);
 
   @override
   Future<void> showInFileManager(String dir) =>
@@ -265,7 +276,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
                 )
               : TextFileView(
                   key: ValueKey(_showing),
-                  document: FileDocument(opened),
+                  document: FileDocument(opened, guard: _write),
                   name: p.basename(opened),
                   readOnly: widget.readOnly,
                   edited: _edited,
