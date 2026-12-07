@@ -13,47 +13,47 @@ import "../../app/marketplace/preview.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "../widgets/install_bar.dart";
-import "../widgets/install_destination.dart";
 import "../widgets/nothing.dart";
 import "marketplace_layout.dart";
 import "marketplace_rows.dart";
 import "unreachable.dart";
+import "../skills/skill_view.dart";
+import "../widgets/reading_page.dart";
 
-/// Opens [entry]'s preview; [preview] is one a link carried whole, so
-/// nothing is fetched.
+/// Opens [entry]'s page: a skill's is the skill page every skill has, an
+/// agent's its own. [preview] is one a link carried whole, so nothing is
+/// fetched.
 Future<void> openMarketplaceEntry(
   BuildContext context, {
   required CompletionKind kind,
   required MarketplaceEntry entry,
   EntryPreview? preview,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) =>
-        MarketplaceEntryPreviewPage(kind: kind, entry: entry, preview: preview),
+}) => switch (kind) {
+  CompletionKind.skill => openSkillPage(
+    context,
+    SkillViewPage.install(MarketplaceSkill(entry, preview: preview)),
   ),
-);
+  CompletionKind.agent => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => MarketplaceAgentPage(entry: entry, preview: preview),
+    ),
+  ),
+};
 
-/// One marketplace entry before it is installed: who made it, what it says
-/// of itself, its README, what it holds, and where it goes.
-class MarketplaceEntryPreviewPage extends ConsumerStatefulWidget {
-  const MarketplaceEntryPreviewPage({
-    super.key,
-    required this.kind,
-    required this.entry,
-    this.preview,
-  });
+/// One marketplace agent before it is installed: its face, who made it,
+/// what it says of itself, its README, and where it goes.
+class MarketplaceAgentPage extends ConsumerStatefulWidget {
+  const MarketplaceAgentPage({super.key, required this.entry, this.preview});
 
-  final CompletionKind kind;
   final MarketplaceEntry entry;
   final EntryPreview? preview;
 
   @override
-  ConsumerState<MarketplaceEntryPreviewPage> createState() =>
-      _MarketplaceEntryPreviewPageState();
+  ConsumerState<MarketplaceAgentPage> createState() =>
+      _MarketplaceAgentPageState();
 }
 
-class _MarketplaceEntryPreviewPageState
-    extends ConsumerState<MarketplaceEntryPreviewPage> {
+class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
   late EntryPreview? _preview = widget.preview;
   String? _failure;
   final _installing = ValueNotifier(false);
@@ -78,7 +78,7 @@ class _MarketplaceEntryPreviewPageState
     try {
       final preview = await loadEntryPreview(
         ref.read(marketplaceClientProvider),
-        widget.kind,
+        CompletionKind.agent,
         widget.entry,
       );
       if (mounted) setState(() => _preview = preview);
@@ -89,32 +89,18 @@ class _MarketplaceEntryPreviewPageState
 
   Future<void> _install(EntryPreview preview) async {
     final install = PromptInstall(ref.read, target: _destination);
-    switch (widget.kind) {
-      case CompletionKind.skill:
-        final package = preview.package!;
-        await runInstall(
-          context,
-          _installing,
-          replacing: install.replacingSkill(package),
-          install: () => install.skill(package),
-        );
-      case CompletionKind.agent:
-        final name = widget.entry.installName;
-        if (PromptInstall.agentRefusal(name) case final refusal?) {
-          say(context, refusal);
-          return;
-        }
-        await runInstall(
-          context,
-          _installing,
-          replacing: install.replacingAgent(name),
-          install: () => install.agent(
-            name,
-            preview.promptSource!,
-            picture: preview.picture,
-          ),
-        );
+    final name = widget.entry.installName;
+    if (PromptInstall.agentRefusal(name) case final refusal?) {
+      say(context, refusal);
+      return;
     }
+    await runInstall(
+      context,
+      _installing,
+      replacing: install.replacingAgent(name),
+      install: () =>
+          install.agent(name, preview.promptSource!, picture: preview.picture),
+    );
   }
 
   @override
@@ -123,23 +109,24 @@ class _MarketplaceEntryPreviewPageState
     return DeskScaffold(
       appBar: PageBar(
         title: widget.entry.name,
-        subtitle: "Marketplace · ${widget.kind.label}",
+        subtitle: "Marketplace · ${CompletionKind.agent.label}",
       ),
       body: switch ((_failure, preview)) {
         (final failure?, _) => Unreachable(onRetry: _load, detail: failure),
         (_, null) => const Center(child: CircularProgressIndicator()),
         (_, final preview?) => _Body(
-          kind: widget.kind,
           entry: widget.entry,
           preview: preview,
-          install: preview.installable(widget.kind)
-              ? _InstallRow(
-                  kind: widget.kind,
+          install: preview.installable(CompletionKind.agent)
+              // Beside where it lands, as every install of a skill or
+              // agent is: on the paper with the entry.
+              ? InstallRow(
                   installing: _installing,
+                  label: "Install agent",
+                  onInstall: () => _install(preview),
                   destination: _destination,
                   onDestination: (value) =>
                       setState(() => _destination = value),
-                  onInstall: () => _install(preview),
                 )
               : null,
         ),
@@ -148,60 +135,15 @@ class _MarketplaceEntryPreviewPageState
   }
 }
 
-/// Where it goes and the button that puts it there, side by side in the
-/// masthead, under what the entry says it is: on the paper with the entry,
-/// not on the desk under it.
-class _InstallRow extends StatelessWidget {
-  const _InstallRow({
-    required this.kind,
-    required this.installing,
-    required this.destination,
-    required this.onDestination,
-    required this.onInstall,
-  });
-
-  final CompletionKind kind;
-  final ValueNotifier<bool> installing;
-  final String? destination;
-  final ValueChanged<String?> onDestination;
-  final VoidCallback onInstall;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 12,
-    runSpacing: 12,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      ValueListenableBuilder(
-        valueListenable: installing,
-        builder: (context, busy, _) => InstallButton(
-          installing: busy,
-          label: switch (kind) {
-            CompletionKind.skill => "Install skill",
-            CompletionKind.agent => "Install agent",
-          },
-          onPressed: onInstall,
-        ),
-      ),
-      SizedBox(
-        width: 220,
-        child: InstallDestination(value: destination, onChanged: onDestination),
-      ),
-    ],
-  );
-}
-
-/// The entry as a page of the paper: its masthead, with Install, then what
-/// is known of it, its README and its files.
+/// The agent as a page of the paper: its masthead, with Install, then what
+/// is known of it and its README.
 class _Body extends ConsumerWidget {
   const _Body({
-    required this.kind,
     required this.entry,
     required this.preview,
     required this.install,
   });
 
-  final CompletionKind kind;
   final MarketplaceEntry entry;
   final EntryPreview preview;
   final Widget? install;
@@ -209,17 +151,13 @@ class _Body extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final files = [
-      for (final file in [...?preview.package?.entries])
-        if (file.$1 != "SKILL.md") file,
-    ];
     final problem =
         preview.packageProblem ??
-        (kind == CompletionKind.agent && !preview.installable(kind)
-            ? "This agent cannot be installed: there is no prompt in it."
-            : null);
+        (preview.installable(CompletionKind.agent)
+            ? null
+            : "This agent cannot be installed: there is no prompt in it.");
     final readme = preview.readme;
-    final facts = _facts(context, ref);
+    final facts = entryFacts(entry, ref.read);
     return ReadingColumn(
       slivers: [
         SliverToBoxAdapter(
@@ -231,15 +169,13 @@ class _Body extends ConsumerWidget {
               ),
               null => MarketplaceFace(
                 slug: entry.slug,
-                icon: kindIcon(kind),
+                icon: kindIcon(CompletionKind.agent),
                 size: 56,
               ),
             },
             title: entry.name,
             byline: entry.byline,
-            badge: entry.external
-                ? const MarketplaceBadge(externalBadge)
-                : null,
+            badge: entry.external ? const LabelPill(externalBadge) : null,
             standfirst: entry.description,
             action:
                 install ??
@@ -255,10 +191,10 @@ class _Body extends ConsumerWidget {
           ),
         ),
         if (facts.isNotEmpty) ...[
-          const SliverToBoxAdapter(child: MarketplaceHeading("Details")),
+          const SliverToBoxAdapter(child: ReadingHeading("Details")),
           SliverToBoxAdapter(child: FactTable(facts: facts)),
         ],
-        const SliverToBoxAdapter(child: MarketplaceHeading("README")),
+        const SliverToBoxAdapter(child: ReadingHeading("README")),
         SliverToBoxAdapter(
           child: readme != null && readme.trim().isNotEmpty
               ? MarkdownText(readme)
@@ -267,31 +203,7 @@ class _Body extends ConsumerWidget {
                   child: Nothing("This entry ships no README."),
                 ),
         ),
-        if (files.isNotEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: PackageFileList(entries: files),
-            ),
-          ),
       ],
     );
-  }
-
-  /// What is known of the entry; an entry a link carried knows little.
-  List<Fact> _facts(BuildContext context, WidgetRef ref) {
-    final authors = entry.authors;
-    return [
-      if (authors.isNotEmpty)
-        Fact(authors.length == 1 ? "Author" : "Authors", authors.join(", ")),
-      if (entry.version case final version?) Fact("Version", version),
-      if (entry.tags.isNotEmpty) Fact("Tags", entry.tags.join(", ")),
-      if (entry.location case final location?)
-        Fact.link(
-          "Source",
-          "${location.repo}/${location.dir}",
-          () => ref.read(linkOpenerProvider).open(context, location.page),
-        ),
-    ];
   }
 }

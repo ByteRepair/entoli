@@ -14,6 +14,7 @@ import "marketplace_layout.dart";
 import "marketplace_rows.dart";
 import "marketplace_tags.dart";
 import "unreachable.dart";
+import "../widgets/reading_page.dart";
 
 /// Open the marketplace: the sidebar's tile and the app menu.
 void openMarketplace(BuildContext context) => Navigator.of(
@@ -256,7 +257,7 @@ class EntryRows extends StatelessWidget {
 }
 
 Widget _heading(String title, int count) =>
-    SliverToBoxAdapter(child: MarketplaceHeading(title, count: count));
+    SliverToBoxAdapter(child: ReadingHeading(title, count: count));
 
 /// One collection's members, searched and filtered by tag on their own.
 /// Handed the members already fetched, so it fetches nothing.
@@ -321,7 +322,7 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
                   title: collection.name,
                   byline: countOf(kind, collection.members.length),
                   badge: collection.external
-                      ? const MarketplaceBadge(externalBadge)
+                      ? const LabelPill(externalBadge)
                       : null,
                   standfirst: collection.summary,
                 ),

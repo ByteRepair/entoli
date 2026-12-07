@@ -353,22 +353,13 @@ skills live in their own directory beside the extracted presets, so a bundled
 one is not deletable and a user's is; making, import and delete are what change
 it, and they reload the library the moment they are done, the one way a change
 to it lands without a restart, where a skill dropped into the directory by hand
-still waits for one. **New skill** (`lib/ui/skills/new_skill_page.dart`) asks
-for a name, held to the spec's rule and refused where the project already has
-it, and a description; Edit skill writes the SKILL.md and the page gives way to
-the workspace explorer over the skill's folder, so the rest is written there.
-The skills directory is read-only between the app's writes, so each of the
-explorer's writes — a save, a folder, a rename, a delete — runs through its
-`writeGuard`, the directory's own write (`SkillFiles.whileWritable`), unlocked
-for that write alone; the library is reloaded once the explorer is left. **Every row opens the skill view page**
-(`lib/ui/skills/skill_view.dart`) — the description, the SKILL.md body rendered
-the way a reply is, the files, and the conformance problems where there are any,
-since the loader skips a skill that does not conform to the Agent Skills spec
-and this page is where the skip says why. The page's scan validates every folder
+still waits for one. **New skill**, **Import skill** and **every row** open
+the skill page, Import's with Import and a row's with Edit where the skill is
+the project's own; see `lib/ui/skills/AGENTS.md`. The page's scan validates every folder
 in the project's own directory, each time the page is shown, so a skipped skill
 is a row of its own (`Not loaded`, a warning mark, removable) rather than an
 absence with only a log line behind it, and a loaded row with a badged folder
-carries the warning mark too; what is wrong is the view page's to say. **Export
+carries the warning mark too; what is wrong is the skill page's to say. **Export
 rides every row** — bundled and inherited included, since what the library
 serves is what the user is reading — through `prompt_export.dart`, which
 resolves the bytes the way the library does (the page's own directory, then a
@@ -390,7 +381,7 @@ page is the read-only version of the same thing: no import, no remove, the
 badges and the export only, since what a turn in it may have is the spec's to
 say. A user project's page imports without the destination combobox — it is in
 that project — and the global page's import carries one, `Global` default, where
-a skill the user picks can land in any project. The skill-install preview page
+a skill the user picks can land in any project. The skill page's Install
 asks the same, so a model-drafted skill is aimed the same way. A project's
 agents page is the same page with `@name` prose: add, edit and delete against
 the project's directory, inherited rows badged. See "Skills and agents" in

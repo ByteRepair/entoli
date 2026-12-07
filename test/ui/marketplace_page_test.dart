@@ -11,13 +11,13 @@ import "package:entoli_core/store/prompts/skill_package.dart";
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/providers.dart" show botAvatarPresetsProvider;
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
-import "package:agent_chat/ui/marketplace/marketplace_layout.dart";
 import "package:agent_chat/ui/marketplace/marketplace_page.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
 
 import "../data/fake_network.dart";
 import "../fakes.dart" show onePixelPng;
 import "../harness.dart";
+import "package:agent_chat/ui/widgets/reading_page.dart";
 
 const _letterboxMd =
     "---\nname: letterbox\ndescription: frames the reply\n---\n\nFrame it.\n";
@@ -205,7 +205,7 @@ Frame it, from upstream.
 
   /// A section's heading, by its title and its count.
   Finder heading(String title, int count) => find.byWidgetPredicate(
-    (w) => w is MarketplaceHeading && w.title == title && w.count == count,
+    (w) => w is ReadingHeading && w.title == title && w.count == count,
   );
 
   Finder installButton(CompletionKind kind) => find.widgetWithText(
@@ -259,9 +259,7 @@ Frame it, from upstream.
     expect(find.text("diary"), findsOneWidget);
     expect(find.text("letter-writer"), findsOneWidget);
     expect(
-      find.byWidgetPredicate(
-        (w) => w is MarketplaceHeading && w.title == "Agents",
-      ),
+      find.byWidgetPredicate((w) => w is ReadingHeading && w.title == "Agents"),
       findsNothing,
     );
   });
@@ -426,7 +424,8 @@ Frame it, from upstream.
     await openEntry(tester, kind: CompletionKind.skill, name: "letterbox");
 
     expect(find.text("Marketplace · Skills"), findsOneWidget);
-    expect(find.text("by Entoli Team"), findsOneWidget);
+    // Who made it is a fact, not a byline: the bar already names it.
+    expect(find.text("Entoli Team"), findsOneWidget);
     expect(find.text("Letterbox"), findsOneWidget);
     await scrollTo(tester, find.text("references/tone.md"));
     expect(find.text("Install to"), findsOneWidget);
@@ -527,6 +526,12 @@ Frame it, from upstream.
       Uri.parse("https://github.com/$upstreamRepo/tree/main/$upstreamSkillDir"),
     ]);
 
+    // Install heads the page, above what was scrolled to.
+    await tester.scrollUntilVisible(
+      installButton(CompletionKind.skill),
+      -200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.tap(installButton(CompletionKind.skill));
     await settleIo(tester, least: 20, tries: 80);
     expect(

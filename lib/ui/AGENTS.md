@@ -70,9 +70,9 @@ else reads one:
   settings row's **Copy install link** makes one (`AppLink.share`, over the
   bytes Export would save), and refuses one past `appLinkMaxLength` —
   Windows' command line, about 32K characters, is the tightest hand-over —
-  so a skill too big to share says so to the sharer instead. The same preview
-  page opens with nothing fetched (`sharedEntry`), the SKILL.md or prompt
-  body in the README's place, since a link from anyone is untrusted text and
+  so a skill too big to share says so to the sharer instead. The same page
+  opens with nothing fetched (`sharedEntry`), the skill page with its
+  SKILL.md or the agent's page with its prompt in the README's place, since a link from anyone is untrusted text and
   the user installs only what they have seen. **A link cut short is caught
   where it is read**, because a chat app that truncates a long link hands
   over something that still looks like one: a gzip ends in its CRC and

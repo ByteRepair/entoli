@@ -7,7 +7,6 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 
-import "../../app/marketplace/install.dart" show PromptInstall;
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
 import "../../app/settings/scope.dart";
@@ -84,27 +83,16 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     });
     final skill = package;
     if (skill == null || !mounted) return;
-    final replacing = PromptInstall(
-      ref.read,
-      target: target,
-    ).replacingSkill(skill, doing: "Importing");
-    if (replacing != null &&
-        !await confirm(
-          context,
-          title: replacing.title,
-          message: replacing.message,
-          confirmLabel: "Replace",
-        )) {
-      return;
-    }
-    if (!mounted) return;
-    await _guard(() async {
-      await _files.install(skill, target: target);
-      await ref.read(promptChangesProvider).reload(target);
-      if (mounted) {
-        notify(context, installedSnack("Imported", skill.name, target));
-      }
-    });
+    // Seen before it is installed, on the page an installed one has.
+    await openSkillPage(
+      context,
+      SkillViewPage.install(
+        PickedSkill(skill),
+        destination: target,
+        choosable: _global,
+        importing: true,
+      ),
+    );
   }
 
   Future<void> _delete(String name) async {
@@ -133,10 +121,11 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     project: _global ? ref.read(skillDestinationProvider) : _project,
   );
 
-  void _open(String name, String origin) => Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) =>
-          SkillViewPage(name: name, project: _project, origin: origin),
+  void _open(String name, String? origin, {required bool own}) => openSkillPage(
+    context,
+    SkillViewPage.library(
+      LibrarySkill(name, project: _project, origin: origin),
+      editable: own && _writable,
     ),
   );
 
@@ -223,6 +212,8 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     final problems = own?[name] ?? const [];
     final origin = !loaded
         ? "Not loaded"
+        : inDir == true
+        ? null
         : promptOrigin(CompletionKind.skill, name, _project);
     return PromptLibraryRow(
       kind: CompletionKind.skill,
@@ -230,7 +221,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
       project: _project,
       guard: _guard,
       subtitle: loaded ? null : "Not loaded",
-      onTap: _local ? () => _open(name, origin) : null,
+      onTap: _local ? () => _open(name, origin, own: inDir == true) : null,
       onRemove: inDir == true && _writable ? () => _delete(name) : null,
       origin: inDir == false ? origin : null,
       warning: problems.isNotEmpty || !loaded,

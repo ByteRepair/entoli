@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/formatting.dart" show plural, safeCut;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
@@ -10,6 +11,7 @@ import "../../app/marketplace/face.dart";
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../providers.dart";
+import "../widgets/reading_page.dart";
 
 /// What an entry or a collection of another repository's says it is.
 const externalBadge = "External";
@@ -25,6 +27,27 @@ String _short(String text, [int max = 140]) {
   if (text.length <= max) return text;
   final cut = text.lastIndexOf(" ", max);
   return "${safeCut(text, cut > max ~/ 2 ? cut : max).trimRight()}…";
+}
+
+/// What is known of [entry], for a [FactTable]: who made it, its version,
+/// its tags and where its source is. An entry a link carried knows little.
+List<Fact> entryFacts(
+  MarketplaceEntry entry,
+  T Function<T>(ProviderListenable<T> provider) read,
+) {
+  final authors = entry.authors;
+  return [
+    if (authors.isNotEmpty)
+      Fact(authors.length == 1 ? "Author" : "Authors", authors.join(", ")),
+    if (entry.version case final version?) Fact("Version", version),
+    if (entry.tags.isNotEmpty) Fact("Tags", entry.tags.join(", ")),
+    if (entry.location case final location?)
+      Fact.link(
+        "Source",
+        "${location.repo}/${location.dir}",
+        (context) => read(linkOpenerProvider).open(context, location.page),
+      ),
+  ];
 }
 
 /// A row's face: a still Bot Avatar picked from [slug], or the kind's icon
@@ -84,32 +107,6 @@ class MarketplaceByline extends StatelessWidget {
   }
 }
 
-/// A pill in the corner, [externalBadge]: a hairline, since it says what the
-/// entry is rather than doing anything.
-class MarketplaceBadge extends StatelessWidget {
-  const MarketplaceBadge(this.label, {super.key});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      // The theme's chip outline, for a pill too small to be a chip.
-      decoration: ShapeDecoration(
-        shape: theme.chipTheme.shape ?? const StadiumBorder(),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-}
-
 /// One entry of a column, for scanning: its face, its name, who made it and
 /// the version, and the description cut short. A line of the index rather
 /// than a box: rows are parted by hairlines ([EntryRows]), not cards.
@@ -160,7 +157,7 @@ class EntryRow extends StatelessWidget {
                       if (entry.external)
                         const Padding(
                           padding: EdgeInsets.only(left: 8),
-                          child: MarketplaceBadge(externalBadge),
+                          child: LabelPill(externalBadge),
                         ),
                     ],
                   ),
@@ -271,8 +268,7 @@ class CollectionCard extends StatelessWidget {
                     icon: Icons.folder_outlined,
                   ),
                   const Spacer(),
-                  if (collection.external)
-                    const MarketplaceBadge(externalBadge),
+                  if (collection.external) const LabelPill(externalBadge),
                 ],
               ),
               const SizedBox(height: 12),

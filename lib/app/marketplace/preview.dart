@@ -154,7 +154,7 @@ Future<EntryPreview> loadEntryPreview(
         final package = parseSkillPackage(bytes);
         return (
           entry(package.name, package.description),
-          EntryPreview(package: package, readme: package.body),
+          EntryPreview(package: package),
         );
       } catch (e) {
         return (shared, EntryPreview(packageProblem: "$e"));

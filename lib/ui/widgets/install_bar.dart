@@ -6,6 +6,7 @@ import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
 import "package:entoli_core/view/widgets/notice.dart";
 
 import "../../app/marketplace/install.dart" show ReplaceQuestion;
+import "install_destination.dart";
 
 /// Install pressed: [replacing], where there is one, asked first, then
 /// [install] run with [busy] up, and the page closed saying what landed.
@@ -34,8 +35,7 @@ Future<void> runInstall(
 }
 
 /// The one Install button, dead while [installing] runs and showing the
-/// spinner for it: in [InstallBar] under the skill-install preview, and in
-/// the marketplace entry's masthead.
+/// spinner for it: in [InstallRow] and in [InstallBar].
 class InstallButton extends StatelessWidget {
   const InstallButton({
     super.key,
@@ -59,6 +59,50 @@ class InstallButton extends StatelessWidget {
           )
         : const Icon(Icons.install_desktop),
     label: Text(installing ? "Installing…" : label),
+  );
+}
+
+/// Install beside where it lands, under what a page installs: a skill's page
+/// and a marketplace entry's. The [InstallDestination] is there only where
+/// [onDestination] is, a project's own page installing into itself.
+class InstallRow extends StatelessWidget {
+  const InstallRow({
+    super.key,
+    required this.installing,
+    required this.label,
+    required this.onInstall,
+    this.destination,
+    this.onDestination,
+  });
+
+  final ValueNotifier<bool> installing;
+  final String label;
+  final VoidCallback onInstall;
+
+  /// Null is Global, the default project.
+  final String? destination;
+  final ValueChanged<String?>? onDestination;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 12,
+    runSpacing: 12,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      ValueListenableBuilder(
+        valueListenable: installing,
+        builder: (context, busy, _) =>
+            InstallButton(installing: busy, label: label, onPressed: onInstall),
+      ),
+      if (onDestination case final onDestination?)
+        SizedBox(
+          width: 220,
+          child: InstallDestination(
+            value: destination,
+            onChanged: onDestination,
+          ),
+        ),
+    ],
   );
 }
 
@@ -89,9 +133,9 @@ class InstallBar extends StatelessWidget {
 }
 
 /// A skill package's files beside SKILL.md: the row of icon and name, under
-/// the "Files" caption. Shared by the skill view, the skill-install preview
-/// and the marketplace's entry preview; [sizeOf] is the optional column
-/// after the name, which the skill view passes and the others leave out.
+/// the "Files" caption. Shared by the skill page and the marketplace's entry
+/// preview; [sizeOf] is the optional column after the name, which the skill
+/// page passes and the marketplace leaves out.
 class PackageFileList extends StatelessWidget {
   const PackageFileList({super.key, required this.entries, this.sizeOf});
 

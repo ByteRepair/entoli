@@ -5,7 +5,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
-import "marketplace_layout.dart";
+import "../widgets/reading_page.dart";
 
 /// [tags], ticked into [ticked].
 void openTagPicker(
