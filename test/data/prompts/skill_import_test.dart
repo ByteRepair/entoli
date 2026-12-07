@@ -259,14 +259,16 @@ void main() {
       expect(skill.cards["pager"]!.script, _update);
     });
 
-    test("skips a skill whose card has buttons and no script", () async {
+    test("loads a card with buttons and no script yet", () async {
       write("SKILL.md", _skillMd);
       write("ui/pager.xml", '<card><button on="next">Next</button></card>');
 
-      expect(
-        await loadSkillDirectories(const LocalFileSystem(), skills.path),
-        isEmpty,
+      final [skill] = await loadSkillDirectories(
+        const LocalFileSystem(),
+        skills.path,
       );
+
+      expect(skill.cards["pager"]!.script, isNull);
     });
 
     test("skips a skill whose script defines no update", () async {

@@ -47,8 +47,9 @@ data it was shown with.
 
 ## Checked when the skill loads
 
-A skill is skipped, with the reason, when:
+A skill is skipped, with the reason, when a card's script does not parse or
+defines no global `update`.
 
-- a card has buttons but no script,
-- its script does not parse, or
-- its script defines no global `update`.
+A card with buttons but no script yet still loads, so a layout can be tried
+before its script is written. Pressing one of its buttons says it is not
+hooked up to anything.

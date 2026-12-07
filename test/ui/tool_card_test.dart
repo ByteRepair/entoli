@@ -272,6 +272,26 @@ void main() {
       expect(reset.onPressed, isNull);
     });
 
+    testWidgets("with no script yet says its button is not hooked up", (
+      tester,
+    ) async {
+      await draw(
+        tester,
+        ToolCard(kind: "book.pager", data: const {"page": 1}, layout: pager),
+      );
+
+      await tester.tap(find.text("Next"));
+      await tester.pump();
+
+      expect(
+        find.text("This button isn't hooked up to anything"),
+        findsOneWidget,
+      );
+      expect(find.byTooltip("Reset"), findsNothing);
+      // The notice's timer.
+      await tester.pumpAndSettle(const Duration(seconds: 10));
+    });
+
     testWidgets("whose script fails stays where it was", (tester) async {
       final written = <Map<String, dynamic>?>[];
       await draw(

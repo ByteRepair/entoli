@@ -15,14 +15,10 @@ final class SkillCard {
   List<String> problems(String name) {
     final xml = "ui/$name.xml";
     final lua = "ui/$name.lua";
-    final layoutProblems = CardLayout.problemsOf(layout);
     return [
-      for (final problem in layoutProblems) "$xml: $problem",
+      for (final problem in CardLayout.problemsOf(layout)) "$xml: $problem",
       if (script case final script?)
-        for (final problem in CardScript.problemsOf(script)) "$lua: $problem"
-      else if (layoutProblems.isEmpty &&
-          CardLayout.parse(layout).events.isNotEmpty)
-        "$xml: has buttons, so it needs $lua",
+        for (final problem in CardScript.problemsOf(script)) "$lua: $problem",
     ];
   }
 

@@ -12,6 +12,7 @@ import "../../../model/models.dart" show ToolCard;
 import "../../../transcript/activity.dart" show CardWrite;
 import "../../../transcript/handoff.dart" show linkOpenerProvider;
 import "../../widgets/action_icon.dart";
+import "../../widgets/notice.dart" show notify;
 import "card_frame.dart";
 
 /// A skill's card: its layout, carried on the card, filled in with its data
@@ -78,10 +79,15 @@ class LayoutCardView extends StatelessWidget {
   Map<String, dynamic> get _current => state ?? data;
 
   /// The script's answer to [button], written as the card's state. A script
-  /// that fails leaves the card where it was.
-  void _press(LayoutButton button, Scope scope) {
+  /// that fails leaves the card where it was. A card with no script yet, as
+  /// while one is being made, says so rather than doing nothing silently.
+  void _press(BuildContext context, LayoutButton button, Scope scope) {
     final (script, write) = (this.script, this.write);
-    if (script == null || write == null) return;
+    if (script == null) {
+      notify(context, "This button isn't hooked up to anything");
+      return;
+    }
+    if (write == null) return;
     try {
       unawaited(
         write(
@@ -100,7 +106,7 @@ class LayoutCardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scope = Scope(_current);
-    final press = script != null && write != null ? _press : null;
+    final press = script == null || write != null ? _press : null;
     final body = _Stack(_built(layout.root.children, scope, press));
     if (script == null) return CardFrame(child: body);
     final reset = state != null && write != null ? write : null;
@@ -124,7 +130,8 @@ class LayoutCardView extends StatelessWidget {
 }
 
 /// What a press on a button calls, where the card can move.
-typedef _Press = void Function(LayoutButton button, Scope scope);
+typedef _Press =
+    void Function(BuildContext context, LayoutButton button, Scope scope);
 
 /// [elements] drawn in [scope], those whose `if` does not hold left out, and
 /// a list's children drawn once per item.
@@ -194,7 +201,9 @@ class _LayoutElementView extends ConsumerWidget {
       final LayoutButton button => Align(
         alignment: Alignment.centerLeft,
         child: TextButton(
-          onPressed: press == null ? null : () => press!(button, scope),
+          onPressed: press == null
+              ? null
+              : () => press!(context, button, scope),
           child: Text(button.text.fill(scope)),
         ),
       ),

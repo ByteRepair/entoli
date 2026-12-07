@@ -61,7 +61,8 @@ changed since.
 Any element can take `if="field"`, and is drawn only when that field is
 present and not false or empty.
 
-A `<button>` needs the card to have a script; see [scripts.md](scripts.md).
+A `<button>` does something only once the card has a script; see
+[scripts.md](scripts.md).
 
 An `<svg>` is either written inside the card, as SVG, or names a file in
 the skill with `src`, relative to the card's file:
