@@ -530,8 +530,8 @@ LlmCompletion editCall(
 class FakeWebSearch extends WebSearch {
   FakeWebSearch({this.searchResult, this.fetchResult});
 
-  /// What `search` returns. Defaults to a generic success.
-  ShellResult Function(String query)? searchResult;
+  /// What `search` returns. Defaults to no hits.
+  WebSearchResult Function(String query)? searchResult;
 
   /// What `fetch` returns. Defaults to a generic success.
   ShellResult Function(String url)? fetchResult;
@@ -540,10 +540,9 @@ class FakeWebSearch extends WebSearch {
   final List<String> fetched = [];
 
   @override
-  Future<ShellResult> search(String query) async {
+  Future<WebSearchResult> search(String query) async {
     searched.add(query);
-    return searchResult?.call(query) ??
-        const ShellResult(returnCode: 0, output: "No results.");
+    return searchResult?.call(query) ?? const WebSearchResult([]);
   }
 
   @override

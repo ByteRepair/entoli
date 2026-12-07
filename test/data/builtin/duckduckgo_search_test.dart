@@ -26,8 +26,12 @@ void main() {
 
     final result = await search.search("dart");
 
-    expect(result.returnCode, 0);
-    expect(result.output, """
+    expect(result.hits.map((hit) => hit.url), [
+      "https://dart.dev/guides",
+      "https://flutter.dev/docs",
+      "https://pub.dev/packages/http",
+    ]);
+    expect(result.worded.output, """
 1. Dart guides
    https://dart.dev/guides
    (dart.dev/guides)

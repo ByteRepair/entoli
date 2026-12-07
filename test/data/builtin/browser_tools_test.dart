@@ -16,6 +16,7 @@ import "package:entoli_core/model/builtin_project.dart" show AgentCapability;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/shell.dart";
+import "package:entoli_core/model/web_search.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/system_prompt.dart";
 
@@ -970,10 +971,10 @@ void main() {
   );
 
   group("websearch's fallback", () {
-    const refused = ShellResult.failed("DuckDuckGo returned HTTP 202.");
+    const refused = WebSearchResult.failed("DuckDuckGo returned HTTP 202.");
 
     Future<(ToolResult, FakeBrowserTab?)> searched(
-      ShellResult result, {
+      WebSearchResult result, {
       required bool browser,
     }) async {
       final tab = browser ? FakeBrowserTab() : null;
@@ -1003,7 +1004,7 @@ void main() {
 
     test("a search that worked never touches the browser", () async {
       final (result, tab) = await searched(
-        const ShellResult(returnCode: 0, output: "1. A result"),
+        const WebSearchResult([SearchHit(title: "A result", url: "")]),
         browser: true,
       );
       expect(result.output, "1. A result");

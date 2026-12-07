@@ -1,6 +1,8 @@
 import "dart:convert";
 
 import "../../model/agent_backend.dart";
+import "../../model/cards/card_data.dart";
+import "../../model/models.dart" show ToolCard;
 import "../../model/shell.dart" show ShellResult;
 import "../../model/tool_arg.dart" show decodeArgs;
 import "../approval_gate.dart" show GateOutcome;
@@ -137,6 +139,9 @@ abstract class IntegrationTool extends AgentTool {
 /// first, the banner showing [describe]'s words; reading is not gated,
 /// switching the integration on having been the consent.
 ///
+/// An answer worth showing returns [WithCard], whose card the chat draws
+/// beside the call.
+///
 /// Most tools need nothing of the turn and are an [IntegrationCallTool];
 /// one that copies a file into the workspace needs its paths.
 abstract class IntegrationTurnTool<R> extends IntegrationTool {
@@ -174,9 +179,14 @@ abstract class IntegrationTurnTool<R> extends IntegrationTool {
       return;
     }
     yield toolCalled(call, described);
+    ToolCard? card;
     Future<ShellResult> act() async {
       try {
-        final answer = await performIn(turn, request);
+        var answer = await performIn(turn, request);
+        if (answer is WithCard) {
+          card = answer.card;
+          answer = answer.answer;
+        }
         return ShellResult(
           returnCode: 0,
           output: answer is String ? answer : jsonEncode(answer),
@@ -189,13 +199,22 @@ abstract class IntegrationTurnTool<R> extends IntegrationTool {
     }
 
     if (!changes) {
-      yield ToolResultEvent(toolRan(call, await act()));
+      yield ToolResultEvent(toolRan(call, await act(), card: card));
       return;
     }
     final outcome = GateOutcome();
     yield* turn.gate.decide(call, name, act, outcome, argumentsText: described);
-    yield ToolResultEvent(outcome.resultOf(call));
+    yield ToolResultEvent(outcome.resultOf(call).copyWith(card: card));
   }
+}
+
+/// An integration tool's [answer] with a [card] for the user beside it. Only
+/// [answer] reaches the model.
+class WithCard {
+  WithCard(this.answer, CardData card) : card = card.card;
+
+  final Object? answer;
+  final ToolCard card;
 }
 
 /// An integration's tool whose work needs nothing of the turn it runs in.

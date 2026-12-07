@@ -19,6 +19,7 @@ IconData iconOf(TranscriptGlyph glyph) => switch (glyph) {
   TranscriptGlyph.artifact => Icons.insert_chart_outlined,
   TranscriptGlyph.skill => Icons.extension,
   TranscriptGlyph.folderAdd => Icons.create_new_folder_outlined,
+  TranscriptGlyph.weather => Icons.wb_sunny_outlined,
   TranscriptGlyph.shield => Icons.shield_outlined,
   TranscriptGlyph.error => Icons.error_outline,
   TranscriptGlyph.goalActive => Icons.track_changes,

@@ -103,3 +103,48 @@ mirror, where only ends arrive, it is "not heard from". What marks a call as a
 job is `ToolResult.jobId`, set where the job started: a call asking for the
 background on a shell with none ran in the foreground, has none, and is drawn as
 a call.
+
+## Cards
+
+A tool result can carry a card (`ToolResult.card`): a small view drawn under
+the call's label, like a forecast, an agenda or a timer counting down. It is
+what the user sees beside `output`. The model never reads the card. It reads
+`output`, and after it `cardShownNote` (in the projection), which says a card
+is on screen. Without that line the model reads the results back in full,
+since as far as it knows the user has not seen them. The line goes after the
+output, the last thing read before the reply, like `fileToolReminder`. The core
+cannot see which kinds the view can draw, so a card no renderer here knows
+still gets the line; today every card a tool writes is one the app ships.
+
+- **The record** is `ToolCard`: a `kind`, a `version` and the card's own
+  JSON, kept in `conv.jsonl` with the result, so a reloaded chat, a mirror and
+  the share viewer all draw it. Kinds are namespaced by who ships them:
+  `entoli.*` is the app's own, and a marketplace card will use its
+  publisher's.
+- **The data** is one `CardData` class per kind (`model/cards/`). It writes
+  the JSON and reads it back (`from`), so the tool that writes a card and the
+  view that draws it share one shape. `from` returns null for another kind, a
+  newer version, or JSON that does not parse. Raise `version` when a change
+  would break an older reader.
+- **Writing one.** A tool passes `someData.card` to `toolRan`. An
+  integration's tool returns `WithCard(answer, data)` from `perform`, and
+  only `answer` reaches the model.
+- **The node.** The message's assembler wraps the label in a `CardNode`
+  where the result has a `shownCard` (a card on a result that did not fail),
+  and gives that run a row of its own. No tool's activity knows about cards.
+- **The drawing** is `view/chat/cards/`. A `CardRenderer` per kind is its kind
+  and its data's `from`, and builds the widget from what `from` reads. `CardCatalog` maps kinds to
+  renderers, built from `CardSource`s: `FirstPartyCards` today, and the
+  marketplace's source later, which can add kinds but never replace the
+  app's. A card no renderer can read draws as its label alone, exactly as if
+  the result had none. A card is a `surfaceContainerLow` wash at
+  `Corners.card`, set apart within the reply the way code is.
+
+A card can change inside itself (a section that opens, a timer ticking), and
+links open through the `LinkOpener`. It never acts on the agent; a card that
+sends a prompt back would be a new port.
+
+The app ships four: `entoli.agenda` (`calendar_events`), `entoli.countdown`
+(`clock_set_timer`), `entoli.search` (`websearch`) and `entoli.weather`
+(`weather`).
+

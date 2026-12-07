@@ -1,3 +1,4 @@
+import "../../../model/cards/countdown.dart";
 import "../../../model/date_words.dart" show timeOfDay;
 import "../../../model/formatting.dart" show plural;
 import "../../tools/agent_tool.dart";
@@ -242,7 +243,12 @@ class ClockSetTimerTool extends IntegrationCallTool<TimerRequest> {
       request.duration,
       label: request.label,
     );
-    return timer?.toJson() ?? "Handed to the Clock app.";
+    final countdown = Countdown(
+      endsAt: timer?.firesAt ?? DateTime.now().add(request.duration),
+      length: request.duration,
+      label: request.label,
+    );
+    return WithCard(timer?.toJson() ?? "Handed to the Clock app.", countdown);
   }
 }
 

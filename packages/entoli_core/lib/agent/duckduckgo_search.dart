@@ -25,9 +25,9 @@ class DuckDuckGoSearch extends WebSearch {
   static final _uddg = RegExp(r"[?&]uddg=([^&]+)");
 
   @override
-  Future<ShellResult> search(String query) async {
+  Future<WebSearchResult> search(String query) async {
     if (query.trim().isEmpty) {
-      return const ShellResult.failed("The search query is empty.");
+      return const WebSearchResult.failed("The search query is empty.");
     }
     try {
       final response = await _http
@@ -45,18 +45,13 @@ class DuckDuckGoSearch extends WebSearch {
           .timeout(timeout);
 
       if (response.statusCode != 200) {
-        return ShellResult.failed(
+        return WebSearchResult.failed(
           "DuckDuckGo returned HTTP ${response.statusCode}.",
         );
       }
-
-      final results = _parseResults(response.body);
-      if (results.isEmpty) {
-        return const ShellResult(returnCode: 0, output: "No results found.");
-      }
-      return ShellResult(returnCode: 0, output: results);
+      return WebSearchResult(_parseResults(response.body));
     } catch (e) {
-      return ShellResult.failed("Search failed: $e");
+      return WebSearchResult.failed("Search failed: $e");
     }
   }
 
@@ -108,30 +103,26 @@ class DuckDuckGoSearch extends WebSearch {
   /// Parse DuckDuckGo Lite's result table. Each result is three rows: the
   /// title link, the snippet, and the display URL. The actual URL is encoded
   /// in the redirect's `uddg` query parameter, or is the href itself.
-  String _parseResults(String html) {
+  List<SearchHit> _parseResults(String html) {
     final doc = parse(html);
     final links = doc.querySelectorAll("a.result-link");
     final snippets = doc.querySelectorAll("td.result-snippet");
     final display = doc.querySelectorAll("span.link-text");
 
-    final buf = StringBuffer();
-    var count = 0;
-    for (var i = 0; i < links.length && count < 10; i++) {
+    final hits = <SearchHit>[];
+    for (var i = 0; i < links.length && hits.length < 10; i++) {
       final title = links[i].text.trim();
-      final href = links[i].attributes["href"] ?? "";
-      final url = _extractUrl(href);
-      final snippet = i < snippets.length ? snippets[i].text.trim() : "";
-      final host = i < display.length ? display[i].text.trim() : "";
-
       if (title.isEmpty) continue;
-      count++;
-      buf.writeln("$count. $title");
-      if (url.isNotEmpty) buf.writeln("   $url");
-      if (host.isNotEmpty && host != url) buf.writeln("   ($host)");
-      if (snippet.isNotEmpty) buf.writeln("   $snippet");
-      buf.writeln();
+      hits.add(
+        SearchHit(
+          title: title,
+          url: _extractUrl(links[i].attributes["href"] ?? ""),
+          host: i < display.length ? display[i].text.trim() : "",
+          snippet: i < snippets.length ? snippets[i].text.trim() : "",
+        ),
+      );
     }
-    return buf.toString().trimRight();
+    return hits;
   }
 
   String _extractUrl(String href) {

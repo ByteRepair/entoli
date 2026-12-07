@@ -502,6 +502,13 @@ const fileToolReminder =
     "in the AGENTS.md instructions of the directories above the file. Keep "
     "bash for running programs.";
 
+/// After a result the user sees as a card, so the reply adds to the card
+/// rather than reading it back.
+const cardShownNote =
+    "The user sees this result drawn as a card above your reply. Do not "
+    "repeat what it shows: answer what they asked, and add only what the "
+    "card does not say.";
+
 /// The first `bash` call in a reply that does a file tool's work gets
 /// [fileToolReminder], and every this-many after it.
 const fileToolReminderEvery = 5;

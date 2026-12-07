@@ -1,5 +1,7 @@
 import "../../model/formatting.dart" show nonBlank;
 
+export "../../model/date_words.dart" show wireDate;
+
 /// A call's arguments the model got wrong, worded for it to fix.
 class ToolArgError implements Exception {
   const ToolArgError(this.message);
@@ -127,6 +129,3 @@ String wireTime(DateTime time) {
   final stamp = local.toIso8601String().split(".").first;
   return "$stamp$sign${two(minutes ~/ 60)}:${two(minutes % 60)}";
 }
-
-/// [date] as a calendar date, for what has no time of day.
-String wireDate(DateTime date) => date.toIso8601String().split("T").first;

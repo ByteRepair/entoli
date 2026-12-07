@@ -770,10 +770,35 @@ abstract class ToolResult with _$ToolResult {
     /// from the exit code, which says whether the command ran but not why
     /// it was held.
     PermissionDecision? decided,
+
+    /// What the user is shown of the result beside [output], which is the
+    /// model's to read and is all the model reads. Null for most tools.
+    ToolCard? card,
   }) = _ToolResult;
+
+  const ToolResult._();
 
   factory ToolResult.fromJson(Map<String, dynamic> json) =>
       _$ToolResultFromJson(json);
+
+  /// The [card] the user is shown: none for a call that failed.
+  ToolCard? get shownCard => returnCode == 0 ? card : null;
+}
+
+/// A tool result drawn as a card: [data] is the card's own JSON, drawn by
+/// whichever renderer knows [kind]. A build with none for [kind], or for
+/// this [version], shows the call's label alone. See "Cards" in
+/// `packages/entoli_core/lib/transcript/AGENTS.md`.
+@freezed
+abstract class ToolCard with _$ToolCard {
+  const factory ToolCard({
+    required String kind,
+    @Default(1) int version,
+    required Map<String, dynamic> data,
+  }) = _ToolCard;
+
+  factory ToolCard.fromJson(Map<String, dynamic> json) =>
+      _$ToolCardFromJson(json);
 }
 
 /// A file the composer is holding, on its way to the chat's `resources/`. Once

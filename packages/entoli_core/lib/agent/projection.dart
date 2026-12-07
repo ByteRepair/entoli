@@ -509,9 +509,11 @@ Iterable<LlmMessage> _assistant(
       yield LlmMessage(
         role: LlmRole.tool,
         toolCallId: call.id,
-        text: result != null && reminded(call)
-            ? "$answer\n\n$fileToolReminder"
-            : answer,
+        text: [
+          answer,
+          if (result != null && reminded(call)) fileToolReminder,
+          if (result?.shownCard != null) cardShownNote,
+        ].join("\n\n"),
         attachments: images[call.id] ?? const [],
       );
     }
