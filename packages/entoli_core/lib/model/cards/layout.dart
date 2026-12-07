@@ -224,12 +224,52 @@ final class LayoutFold extends LayoutElement {
   final int after;
 }
 
-/// An SVG drawing, its markup whole: written in the card, or read in from
-/// a file in the skill when the skill loaded (see [inlineSvgFiles]).
+/// An SVG drawing: written in the card, or read in from a file in the skill
+/// when the skill loaded (see [inlineSvgFiles]). Its attribute values and
+/// the words of its `<text>` may hold `{field}`s, filled in by [fill].
 final class LayoutSvg extends LayoutElement {
-  const LayoutSvg(this.svg, {super.when});
+  LayoutSvg(this._drawing, this._templates, {super.when});
 
-  final String svg;
+  /// One that draws nothing, for a drawing that was refused.
+  LayoutSvg.empty({super.when})
+    : _drawing = XmlElement(XmlName("svg")),
+      _templates = Map.identity();
+
+  final XmlElement _drawing;
+
+  /// The attributes and words of [_drawing] that hold fields, by node.
+  final Map<XmlNode, Template> _templates;
+
+  @override
+  List<Binding> get bindings => [
+    for (final template in _templates.values) ...template.bindings,
+  ];
+
+  /// The drawing's markup with its fields filled in from [scope]. Values go
+  /// in as attribute values and words, which the XML library escapes, so
+  /// data cannot add markup.
+  String fill(Scope scope) => _filled(_drawing, scope).toXmlString();
+
+  XmlElement _filled(XmlElement element, Scope scope) => XmlElement(
+    XmlName.fromString(element.name.qualified),
+    [
+      for (final attribute in element.attributes)
+        XmlAttribute(
+          XmlName.fromString(attribute.name.qualified),
+          _templates[attribute]?.fill(scope) ?? attribute.value,
+        ),
+    ],
+    [
+      for (final child in element.children)
+        switch (child) {
+          XmlElement() => _filled(child, scope),
+          XmlText() when _templates[child] != null => XmlText(
+            _templates[child]!.fill(scope),
+          ),
+          _ => child.copy(),
+        },
+    ],
+  );
 }
 
 /// What an element may hold: nothing, words alone, other elements, or an
@@ -416,40 +456,89 @@ class _Reader {
     return LayoutFold(after ?? 1, when: when, children: _children(element));
   }
 
-  /// An `<svg>`, kept as its markup once checked to draw from itself alone:
-  /// nothing that runs, and nothing it links to outside itself, since a
-  /// card that reached out would do so wherever the chat is opened.
+  /// An `<svg>`, checked to draw from itself alone: nothing that runs, and
+  /// nothing it links to outside itself, since a card that reached out would
+  /// do so wherever the chat is opened. `{field}`s are read in its attribute
+  /// values and its `<text>`'s words, but never in `href` or `style`, where a
+  /// value could name something outside it.
   LayoutElement _svg(XmlElement element, Binding? when) {
     if (element.getAttribute("src") case final src?) {
       _problem("src=\"$src\" is not an SVG file in the skill");
-      return LayoutSvg("", when: when);
-    }
-    for (final node in [element, ...element.descendantElements]) {
-      if (const {"script", "foreignObject"}.contains(node.localName)) {
-        _problem("an <svg> holds no <${node.localName}>");
-      }
-      for (final attribute in node.attributes) {
-        final value = attribute.value.trim();
-        if (attribute.localName == "href" &&
-            !value.startsWith("#") &&
-            !value.startsWith("data:image/")) {
-          _problem("an <svg> links to nothing outside itself (\"$value\")");
-        }
-      }
+      return LayoutSvg.empty(when: when);
     }
     final drawing = element.copy()..removeAttribute("if");
     if (drawing.getAttribute("xmlns") == null) {
       drawing.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     }
-    final svg = drawing.toXmlString();
-    if (svg.length > maxSvgLength) {
+    final templates = Map<XmlNode, Template>.identity();
+    for (final node in [drawing, ...drawing.descendantElements]) {
+      final name = node.localName;
+      if (const {"script", "foreignObject"}.contains(name)) {
+        _problem("an <svg> holds no <$name>");
+      }
+      if (name == "style") _checkStyle(node.innerText);
+      for (final attribute in node.attributes) {
+        final key = attribute.localName;
+        final value = attribute.value.trim();
+        if (key == "href") _checkHref(value);
+        if (key == "style") _checkStyle(value);
+        if (!_holdsField(value)) continue;
+        if (key == "href" || key == "style") {
+          _problem("an <svg>'s $key holds no {field}");
+        } else {
+          templates[attribute] = _template(attribute.value);
+        }
+      }
+      if (name == "text" || name == "tspan") {
+        for (final words in node.children.whereType<XmlText>()) {
+          if (_holdsField(words.value)) {
+            templates[words] = _template(words.value);
+          }
+        }
+      }
+    }
+    final length = drawing.toXmlString().length;
+    if (length > maxSvgLength) {
       _problem(
-        "an <svg> is ${svg.length ~/ 1024} KB, over the "
+        "an <svg> is ${length ~/ 1024} KB, over the "
         "${maxSvgLength ~/ 1024} KB a card's drawing may be",
       );
     }
-    return LayoutSvg(svg, when: when);
+    return LayoutSvg(drawing, templates, when: when);
   }
+
+  static bool _holdsField(String value) =>
+      value.contains("{") || value.contains("}");
+
+  void _checkHref(String value) {
+    if (!value.startsWith("#") && !value.startsWith("data:image/")) {
+      _problem("an <svg> links to nothing outside itself (\"$value\")");
+    }
+  }
+
+  /// CSS reaches outside through `url(…)`, which may only name a part of
+  /// the drawing itself.
+  void _checkStyle(String css) {
+    final lower = css.toLowerCase();
+    for (
+      var at = lower.indexOf("url(");
+      at >= 0;
+      at = lower.indexOf("url(", at + 4)
+    ) {
+      final end = css.indexOf(")", at);
+      final target = _unquoted(
+        css.substring(at + 4, end < 0 ? css.length : end).trim(),
+      );
+      if (!target.startsWith("#") && !target.startsWith("data:image/")) {
+        _problem("an <svg> links to nothing outside itself (\"$target\")");
+      }
+    }
+  }
+
+  static String _unquoted(String text) =>
+      text.length >= 2 && (text[0] == "'" || text[0] == '"')
+      ? text.substring(1, text.length - 1)
+      : text;
 
   /// A field named outright, as `if`, `each` and `as` name one; null where
   /// there is none or it is wrong.

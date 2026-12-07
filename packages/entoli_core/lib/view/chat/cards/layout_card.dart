@@ -1,3 +1,4 @@
+import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_svg/flutter_svg.dart";
@@ -94,13 +95,7 @@ class _LayoutElementView extends ConsumerWidget {
         null => const SizedBox.shrink(),
       },
       LayoutRule() => const CardRule(),
-      // currentColor is the text's colour, so a one-colour drawing follows
-      // the theme the way the app's own icons do.
-      LayoutSvg(:final svg) => SvgPicture.string(
-        svg,
-        theme: SvgTheme(currentColor: theme.colorScheme.onSurface),
-        alignment: Alignment.centerLeft,
-      ),
+      final LayoutSvg drawing => _SvgView(drawing, scope),
       LayoutProgress(:final value) => LinearProgressIndicator(
         value: (double.tryParse(value.fill(scope)) ?? 0).clamp(0, 1),
       ),
@@ -136,6 +131,42 @@ class _LayoutElementView extends ConsumerWidget {
           color: opens ? theme.colorScheme.primary : null,
         ),
       ),
+    );
+  }
+}
+
+/// A drawing with its fields filled in, kept until the values they read
+/// change, so a rebuild does not build and parse the markup again.
+class _SvgView extends StatefulWidget {
+  const _SvgView(this.drawing, this.scope);
+
+  final LayoutSvg drawing;
+  final Scope scope;
+
+  @override
+  State<_SvgView> createState() => _SvgViewState();
+}
+
+class _SvgViewState extends State<_SvgView> {
+  List<Object?>? _read;
+  late String _svg;
+
+  @override
+  Widget build(BuildContext context) {
+    final read = [
+      for (final binding in widget.drawing.bindings)
+        binding.valueIn(widget.scope),
+    ];
+    if (_read == null || !listEquals(read, _read)) {
+      _read = read;
+      _svg = widget.drawing.fill(widget.scope);
+    }
+    // currentColor is the text's colour, so a one-colour drawing follows
+    // the theme the way the app's own icons do.
+    return SvgPicture.string(
+      _svg,
+      theme: SvgTheme(currentColor: Theme.of(context).colorScheme.onSurface),
+      alignment: Alignment.centerLeft,
     );
   }
 }

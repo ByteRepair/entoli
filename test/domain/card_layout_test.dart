@@ -189,8 +189,9 @@ void main() {
     test("is kept whole, ready to draw", () {
       final svg = CardLayout.parse("<card>$sun</card>").root.children.single;
 
-      expect((svg as LayoutSvg).svg, contains("<circle"));
-      expect(svg.svg, contains('xmlns="http://www.w3.org/2000/svg"'));
+      final markup = (svg as LayoutSvg).fill(Scope({}));
+      expect(markup, contains("<circle"));
+      expect(markup, contains('xmlns="http://www.w3.org/2000/svg"'));
     });
 
     test("may hold a picture of its own as data", () {
@@ -221,10 +222,77 @@ void main() {
         "a src no file was read in for",
         () => refuses('<card><svg src="gone.svg"/></card>', '"gone.svg"'),
       );
+      test(
+        "a field in an href",
+        () => refuses(
+          '<card><svg><use href="{target}"/></svg></card>',
+          "href holds no {field}",
+        ),
+      );
+      test(
+        "a field in a style",
+        () => refuses(
+          '<card><svg><rect style="fill: {c}"/></svg></card>',
+          "style holds no {field}",
+        ),
+      );
+      test(
+        "CSS that reaches outside",
+        () => refuses(
+          "<card><svg><style>.a { fill: url('https://x.test/a') }</style>"
+              "</svg></card>",
+          "https://x.test/a",
+        ),
+      );
       test("one too large", () {
         final big = "<card><svg>${"<g/>" * (maxSvgLength ~/ 4)}</svg></card>";
         refuses(big, "KB a card's drawing may be");
       });
+    });
+
+    LayoutSvg drawingIn(String xml) =>
+        CardLayout.parse("<card>$xml</card>").root.children.single as LayoutSvg;
+
+    test("fills in fields in its attributes and its words", () {
+      final svg = drawingIn(
+        '<svg><rect fill="{c.hex}"/><text>{c.name}</text></svg>',
+      );
+
+      final markup = svg.fill(
+        Scope({
+          "c": {"hex": "#4a6fa5", "name": "Steel Blue"},
+        }),
+      );
+
+      expect(markup, contains('fill="#4a6fa5"'));
+      expect(markup, contains(">Steel Blue</text>"));
+      expect(svg.bindings.map((b) => b.path.join(".")), ["c.hex", "c.name"]);
+    });
+
+    test("escapes what it fills in, so data adds no markup", () {
+      final markup = drawingIn(
+        '<svg><rect fill="{c}"/></svg>',
+      ).fill(Scope({"c": '"/><script/><rect x="'}));
+
+      expect(markup, isNot(contains("<script")));
+      expect(markup, contains("&quot;"));
+    });
+
+    test("leaves the braces of its CSS alone", () {
+      expect(
+        CardLayout.problemsOf(
+          "<card><svg><style>.a { fill: red }</style></svg></card>",
+        ),
+        isEmpty,
+      );
+    });
+
+    test("is among what a card needs of its data", () {
+      final layout = CardLayout.parse(
+        '<card><svg><rect fill="{accent}"/></svg></card>',
+      );
+
+      expect(layout.missingFrom({}), ["accent"]);
     });
 
     test("named by src is read in, keeping its `if`", () {
@@ -234,7 +302,7 @@ void main() {
       );
 
       final svg = CardLayout.parse(xml).root.children.single as LayoutSvg;
-      expect(svg.svg, contains("<circle"));
+      expect(svg.fill(Scope({})), contains("<circle"));
       expect(svg.when!.path, ["sunny"]);
     });
   });

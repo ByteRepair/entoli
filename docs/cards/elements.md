@@ -73,6 +73,11 @@ with the card. A drawing can be at most 32 KB, can hold no `<script>` or
 inside it as a `data:` URL is fine. `currentColor` is the colour of the
 card's text, so a one-colour drawing follows the light and dark themes.
 
+A drawing takes fields like the rest of the card, in its attribute values and
+the words of its `<text>`, so `<rect fill="{colour}"/>` paints with the data.
+An `href` or a `style` holds no field, since data could make either reach
+outside the drawing.
+
 Icons: `sun`, `cloud`, `rain`, `snow`, `storm`, `fog`, `wind`, `calendar`,
 `clock`, `location`, `person`, `mail`, `link`, `search`, `star`, `check`,
 `warning`, `info`.
