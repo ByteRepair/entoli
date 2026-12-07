@@ -44,21 +44,27 @@ String substitute(String content, Map<String, String> values) {
 /// [content] with each `{{#name}}…{{/name}}` kept where the turn is handed
 /// the tool [name] and each `{{^name}}…{{/name}}` where it is not, the
 /// other dropped: prose names only the tools the turn can call. Blocks nest.
-String whereHanded(String content, Set<String> handed) {
+/// Only [known] tool names are blocks, and nothing throws: the prompt carries
+/// user text too (a skill's description), and a stray brace there is text.
+String whereHanded(
+  String content, {
+  required Set<String> known,
+  required Set<String> handed,
+}) {
   final block = RegExp(r"\{\{([#^])(\w+)\}\}(.*?)\{\{/\2\}\}", dotAll: true);
   var result = content;
   while (true) {
     final next = result.replaceAllMapped(
       block,
-      (m) => (m[1] == "#") == handed.contains(m[2]) ? m[3]! : "",
+      (m) => !known.contains(m[2])
+          ? m[0]!
+          : (m[1] == "#") == handed.contains(m[2])
+          ? m[3]!
+          : "",
     );
-    if (next == result) break;
+    if (next == result) return result;
     result = next;
   }
-  if (RegExp(r"\{\{[#^/]\w+\}\}").firstMatch(result) case final left?) {
-    throw StateError("unmatched block in prompt prose: ${left[0]}");
-  }
-  return result;
 }
 
 /// The half that changes: where this conversation's files are, and whom an

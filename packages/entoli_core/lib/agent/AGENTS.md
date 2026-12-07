@@ -136,7 +136,7 @@ schema, fragment or section that names another tool checks that tool's
 `sharedFragment`, and the prose under `assets/prompts/projects/default/system/`
 puts a name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for the words
 without it), which `systemPrompt` resolves against the handed set
-(`whereHanded`). With no `bash` handed the prompt is the no-shell one.
+(`whereHanded`).
 `test/data/builtin/tool_mentions_test.dart` holds this over the offers that
 differ, every agent list of one tool and of all but one included.
 

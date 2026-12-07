@@ -1,5 +1,4 @@
 import "../model/profile.dart";
-import "../model/shell.dart" show bashToolName;
 import "../model/tone.dart";
 import "templates.dart";
 import "tools/agent_tool.dart";
@@ -34,9 +33,7 @@ String systemPrompt({
         section.trim(),
     systemProse("style"),
   ];
-  final handed = {for (final tool in tools) tool.name};
-  // An agent whose list leaves out `bash` has no shell either.
-  final body = handed.contains(bashToolName)
+  final body = offer.caps.commands
       ? substitute(systemProse("shell"), {
           "tools": calls,
           "shell": systemProse(
@@ -55,7 +52,11 @@ String systemPrompt({
       : "You are a helpful assistant.\n\n"
             "${substitute(systemProse("no-shell"), {"tools": calls})}\n\n"
             "${sections.join("\n\n")}\n";
-  return whereHanded(body, handed) +
+  return whereHanded(
+        body,
+        known: {for (final tool in agentTools(offer)) tool.name},
+        handed: {for (final tool in tools) tool.name},
+      ) +
       profileSection(profile) +
       styleSection(tone, citations);
 }

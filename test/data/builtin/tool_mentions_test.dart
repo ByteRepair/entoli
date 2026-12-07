@@ -170,8 +170,8 @@ Map<String, String> _texts(ToolOffer offer) {
 }
 
 /// "where: `name`" for each backticked tool name [offer] does not hand.
-List<String> _strays(ToolOffer offer) {
-  final handed = {for (final tool in offeredTools(offer)) tool.name};
+List<String> _strays(ToolOffer offer, {Set<String>? handed}) {
+  handed ??= {for (final tool in offeredTools(offer)) tool.name};
   final mention = RegExp(r"`([a-z][a-z0-9_]*)");
   return {
     for (final MapEntry(key: where, value: text) in _texts(offer).entries)
@@ -262,8 +262,13 @@ void main() {
   }
 
   test("the check sees a stray mention", () {
-    // Without this a regex that matched nothing would pass every case.
-    final texts = _texts(_rich(caps: _with(browser: true)));
-    expect(texts.values.join(), contains("`$taskToolName`"));
+    // Without this a check that matched nothing would pass every case.
+    final offer = _rich(caps: _with(browser: true));
+    final handed = {for (final tool in offeredTools(offer)) tool.name};
+    expect(handed, contains(taskToolName));
+    expect(
+      _strays(offer, handed: handed.difference({taskToolName})),
+      isNotEmpty,
+    );
   });
 }
