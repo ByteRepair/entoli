@@ -51,8 +51,8 @@ class BrowserPicker extends Notifier<BrowserPick> {
   }
 
   /// Whether the browser shows a window. The running one is in the other
-  /// mode, so it is closed; the next call starts one in this.
-  Future<void> setVisible(bool visible) async {
+  /// mode, so it is closed; the next call starts one in this. Null clears it.
+  Future<void> setVisible(bool? visible) async {
     await ref.read(appSettingsProvider.notifier).putAll({
       SettingKeys.agentBrowserVisible: visible,
     });

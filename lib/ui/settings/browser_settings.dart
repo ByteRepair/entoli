@@ -80,11 +80,7 @@ class BrowserSettings extends ConsumerWidget {
                       "Off, it runs hidden. The agent can still "
                       "open a window when it needs you to finish a check.",
                   // Restarts the browser, which a plain write would not.
-                  write: (visible) => ref
-                      .read(browserPickProvider.notifier)
-                      .setVisible(
-                        visible ?? SettingKeys.agentBrowserVisible.fallback,
-                      ),
+                  write: ref.read(browserPickProvider.notifier).setVisible,
                 ),
               const ScopedChoice(
                 setting: SettingKeys.agentBrowserApproval,

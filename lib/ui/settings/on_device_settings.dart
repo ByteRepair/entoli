@@ -531,9 +531,7 @@ class LocalLlmSettingsPage extends ConsumerWidget {
                     "Two — a small model naming chats beside a large one "
                     "answering them",
               },
-              write: (count) => notifier.setMaxLocalModels(
-                count ?? SettingKeys.maxLocalModels.fallback,
-              ),
+              write: notifier.setMaxLocalModels,
             ),
           const _DevicePicker(),
           // The setting here that is really about memory. Unset is per
@@ -561,9 +559,7 @@ class LocalLlmSettingsPage extends ConsumerWidget {
                   "so the first chat starts sooner. Costs a few minutes of "
                   "the processor when the model is set, and shows a "
                   "notification while it runs.",
-              write: (on) => notifier.setLocalPrefill(
-                on ?? SettingKeys.localModelPrefill.fallback,
-              ),
+              write: notifier.setLocalPrefill,
             ),
           // One dump is one request to the model, so a turn that runs five
           // commands writes five.
