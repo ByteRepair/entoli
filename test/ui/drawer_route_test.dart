@@ -120,4 +120,83 @@ void main() {
     expect(find.byType(CloseButton), findsOneWidget);
     expect(find.text("typed"), findsOneWidget);
   });
+
+  testWidgets("one stacked on another dims nothing more and goes back", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 600));
+    Widget page(String title, {void Function(BuildContext)? next}) => Builder(
+      builder: (context) => Scaffold(
+        appBar: PageBar(title: title),
+        body: TextButton(
+          onPressed: () => next?.call(context),
+          child: Text("from $title"),
+        ),
+      ),
+    );
+    final last = page("Last");
+    final full = page(
+      "Full",
+      next: (context) => openDrawer<void>(context, (_) => last),
+    );
+    final child = page(
+      "Child",
+      next: (context) => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => full)),
+    );
+    final first = page(
+      "First",
+      next: (context) => openDrawer<void>(context, (_) => child),
+    );
+    await app.pump(
+      tester,
+      page("Home", next: (context) => openDrawer<void>(context, (_) => first)),
+    );
+
+    /// Whether [title]'s route dims what is under it, and its bar closes.
+    void expectDrawer(String title, {required bool closes}) {
+      // Under the full page, the first two are offstage.
+      final at = find.ancestor(
+        of: find.text(title, skipOffstage: false),
+        matching: find.byType(AppBar, skipOffstage: false),
+      );
+      final route = ModalRoute.of(tester.element(at))!;
+      expect(route.barrierColor != null, closes, reason: title);
+      expect(
+        find.descendant(
+          of: at,
+          matching: find.byType(CloseButton, skipOffstage: false),
+        ),
+        closes ? findsOneWidget : findsNothing,
+        reason: title,
+      );
+      expect(
+        find.descendant(
+          of: at,
+          matching: find.byType(BackButton, skipOffstage: false),
+        ),
+        closes ? findsNothing : findsOneWidget,
+        reason: title,
+      );
+    }
+
+    for (final from in ["Home", "First", "Child", "Full"]) {
+      await tester.tap(find.text("from $from"));
+      await tester.pumpAndSettle();
+    }
+    expectDrawer("First", closes: true);
+    expectDrawer("Child", closes: false);
+    expectDrawer("Last", closes: true);
+
+    // Back from the stacked one is to the drawer under it.
+    Navigator.of(tester.element(find.text("from Last"))).pop();
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text("from Full"))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text("from Child"), findsNothing);
+    expect(find.text("from First"), findsOneWidget);
+  });
 }
