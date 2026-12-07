@@ -5,6 +5,9 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/ui/settings/agents_settings.dart";
+import "package:agent_chat/ui/widgets/resettable_field.dart" show LabelledField;
+import "package:entoli_core/model/frontmatter.dart";
+import "package:entoli_core/view/workspace/workspace_page.dart";
 import "package:agent_chat/ui/widgets/install_destination.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
 
@@ -58,6 +61,68 @@ void main() {
       await scrollTo(tester, find.text("review"));
       expect(find.text("review"), findsOneWidget);
       expect(find.text("Inherited"), findsOneWidget);
+    });
+
+    testWidgets("New skill writes the skill and opens its folder in the "
+        "explorer, writable only while it is open", (tester) async {
+      await io(tester, () => app.repo.createProject("work"));
+      await pumpProjectPrompts(tester, app, CompletionKind.skill, "work");
+      await tester.tap(find.text("New skill"));
+      await settleIo(tester);
+
+      Finder field(String label) => find.descendant(
+        of: find.widgetWithText(LabelledField, label),
+        matching: find.byType(TextField),
+      );
+      ButtonStyleButton edit() => tester.widget<ButtonStyleButton>(
+        find.ancestor(
+          of: find.text("Edit skill"),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        ),
+      );
+
+      await tester.enterText(field("Name"), "Release Notes");
+      await tester.enterText(field("Description"), "Write the notes: from git");
+      await tester.pump();
+      expect(find.textContaining("Lowercase letters"), findsOneWidget);
+      expect(edit().onPressed, isNull);
+
+      await tester.enterText(field("Name"), "release-notes");
+      await tester.pump();
+      await tester.tap(find.text("Edit skill"));
+      await settleIo(tester, least: 15);
+
+      final dir = skillDirectory(app.config, "release-notes", project: "work");
+      expect(find.byType(WorkspacePage), findsOneWidget);
+      expect(find.text("SKILL.md"), findsOneWidget);
+      final skillMd = Frontmatter.parse(
+        File("$dir/SKILL.md").readAsStringSync(),
+      );
+      expect(
+        (skillMd.name, skillMd.description),
+        ("release-notes", "Write the notes: from git"),
+      );
+      await io(tester, () => File("$dir/notes.md").writeAsString("draft"));
+
+      // Left: the explorer is gone with the page it replaced, the folder
+      // read-only again and the skill offered.
+      await tester.binding.handlePopRoute();
+      await settleIo(tester, least: 15);
+      expect(find.byType(WorkspacePage), findsNothing);
+      expect(
+        () => File("$dir/later.md").writeAsStringSync("x"),
+        throwsA(isA<FileSystemException>()),
+      );
+      await scrollTo(tester, find.text("release-notes"));
+      expect(find.text("release-notes"), findsOneWidget);
+
+      // A second by the same name is refused.
+      await scrollTo(tester, find.text("New skill"));
+      await tester.tap(find.text("New skill"));
+      await settleIo(tester);
+      await tester.enterText(field("Name"), "release-notes");
+      await tester.pump();
+      expect(find.textContaining("already has a skill"), findsOneWidget);
     });
 
     testWidgets("a user project's page imports, without the destination "

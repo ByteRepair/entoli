@@ -348,12 +348,18 @@ system settings the rows open. The editor page is a route of its own;
 see "The trigger editor" below, and "Waking for a reminder" in
 `android/AGENTS.md`. **Skills** is the list of what the agent can be told to do
 by name — the bundled ones, which ship with the app, and the user's own,
-imported from a `.skill` file or removed with their files. The user's skills
-live in their own directory beside the extracted presets, so a bundled one is
-not deletable and a user's is; import and delete are the two things that change
+made, imported from a `.skill` file or removed with their files. The user's
+skills live in their own directory beside the extracted presets, so a bundled
+one is not deletable and a user's is; making, import and delete are what change
 it, and they reload the library the moment they are done, the one way a change
 to it lands without a restart, where a skill dropped into the directory by hand
-still waits for one. **Every row opens the skill view page**
+still waits for one. **New skill** (`lib/ui/skills/new_skill_page.dart`) asks
+for a name, held to the spec's rule and refused where the project already has
+it, and a description; Edit skill writes the SKILL.md and the page gives way to
+the workspace explorer over the skill's folder, so the rest is written there.
+The skills directory is read-only between the app's writes, so the explorer
+runs inside the directory's own write (`SkillFiles.whileWritable`): writable
+for as long as it is open, relocked and the library reloaded once it is left. **Every row opens the skill view page**
 (`lib/ui/skills/skill_view.dart`) — the description, the SKILL.md body rendered
 the way a reply is, the files, and the conformance problems where there are any,
 since the loader skips a skill that does not conform to the Agent Skills spec
@@ -370,8 +376,8 @@ folder, because that folder is what a `.skill` import names a skill by. The file
 leaves through `BackupHandoff`, the ungated port the backup rides, so a save
 dialog on the desktops and the share sheet on Android are the same call. Beside
 Export each row has **Copy install link**, the entry as an `entoli://` link (see
-"Links into Entoli" in `lib/ui/AGENTS.md`). The import and the install-to choice
-are the footer, pinned under the list so they do not scroll with it. Both pages
+"Links into Entoli" in `lib/ui/AGENTS.md`). New skill, the import and the
+install-to choice are the footer, a new skill landing where an import would, pinned under the list so they do not scroll with it. Both pages
 are widgets (`skills_settings.dart`, `agents_settings.dart`) taking the level
 they show: the app's page is the default project's, and `openProjectPrompts`
 (`project_prompts_page.dart`) pushes either at a project's `ProjectAddress`, a
