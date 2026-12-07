@@ -58,9 +58,18 @@ class DrawerRoute<T> extends PageRoute<T> {
   void _setDrawn(bool drawn) {
     if (drawn == _drawn) return;
     _drawn = drawn;
-    // The barrier and the transition are the route's scope's, built above
-    // [_Drawer] and so not in this frame.
+    _rebuildScope();
+  }
+
+  bool _rebuildPending = false;
+
+  /// The barrier and the transition are the route's scope's, built above
+  /// [_Drawer] and so not in this frame.
+  void _rebuildScope() {
+    if (_rebuildPending) return;
+    _rebuildPending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rebuildPending = false;
       if (isActive) changedInternalState();
     });
   }
@@ -75,10 +84,12 @@ class DrawerRoute<T> extends PageRoute<T> {
     final stacked = previousRoute is DrawerRoute;
     if (stacked == _stacked.value) return;
     _stacked.value = stacked;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (isActive) changedInternalState();
-    });
+    _rebuildScope();
   }
+
+  /// Left by closing, with a scrim: a drawer over a page, not one stacked on
+  /// another.
+  bool get _closes => _drawn && !_stacked.value;
 
   final Color _scrim;
 
@@ -86,7 +97,7 @@ class DrawerRoute<T> extends PageRoute<T> {
   // Escape at; the barrier stays, to keep the page beneath from input and
   // from a screen reader.
   @override
-  Color? get barrierColor => _drawn && !_stacked.value ? _scrim : null;
+  Color? get barrierColor => _closes ? _scrim : null;
 
   @override
   bool get barrierDismissible => _drawn;
@@ -187,8 +198,8 @@ class _DrawerState extends State<_Drawer> {
     widget.route._setDrawn(drawn);
     final page = ValueListenableBuilder(
       valueListenable: widget.route._stacked,
-      builder: (_, stacked, _) =>
-          InDrawer(closes: drawn && !stacked, child: _page),
+      builder: (_, _, _) =>
+          InDrawer(closes: widget.route._closes, child: _page),
     );
     if (!drawn) return page;
     final sheet = SizedBox(
