@@ -38,7 +38,7 @@ dependencies:
   lua:
     git:
       url: https://github.com/Yiannis128/lua
-      ref: d20cc27663a3eef9ca206db6820d63cd76866a13
+      ref: e7d98bc60cdbbbe09cfa5ff8b0ad5e5e4a62de69
   path: ^1.9.1
   # The grammar of a skill's card text.
   petitparser: ^7.1.0

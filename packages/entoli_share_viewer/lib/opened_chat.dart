@@ -41,9 +41,8 @@ class OpenedChat {
       config = unpacked.config;
       store = FileChatStore(config);
       final id = unpacked.chatId;
-      chat = (await store.load(id)).copyWith(
-        cardStates: await store.loadCardStates(id),
-      );
+      chat = (await store.load(id))
+          .copyWith(cardStates: await store.loadCardStates(id));
     } catch (_) {
       // A zip whose end is whole and whose members are not: the page says so.
       return null;
