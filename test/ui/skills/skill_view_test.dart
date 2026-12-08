@@ -77,8 +77,8 @@ void main() {
       final dir = "${app.config.promptsDir(CompletionKind.skill)}/letterbox";
       await File("$dir/SKILL.md").create(recursive: true);
       await File("$dir/SKILL.md").writeAsString(
-        "---\nname: letterbox\ndescription: do letterbox\ncards:\n"
-        "  pager: '{\"page\": 3}'\n---\n\nDo letterbox.\n",
+        "---\nname: letterbox\ndescription: do letterbox\nmetadata:\n"
+        "  cards:\n    pager: '{\"page\": 3}'\n---\n\nDo letterbox.\n",
       );
       await File("$dir/ui/pager.xml").create(recursive: true);
       await File(

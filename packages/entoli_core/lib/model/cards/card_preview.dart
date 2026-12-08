@@ -5,9 +5,9 @@ import "layout.dart";
 import "skill_card.dart";
 
 /// One of a skill's cards as its page shows it: drawn with the JSON object
-/// the SKILL.md's `cards:` map gives under its name, or with placeholder text
-/// in every field where it gives none. A dynamic card
-/// still moves, in memory.
+/// the SKILL.md's `metadata.cards` map gives under its name, or with
+/// placeholder text in every field where it gives none. A dynamic card still
+/// moves, in memory.
 final class CardPreview {
   CardPreview._(
     this.name,
@@ -18,7 +18,7 @@ final class CardPreview {
   });
 
   /// Every card in [cards], by name, with its data from [given], the
-  /// frontmatter's `cards:` map.
+  /// frontmatter's `metadata.cards` map.
   static List<CardPreview> of(
     Map<String, SkillCard> cards,
     Map<String, String> given,
@@ -44,7 +44,7 @@ final class CardPreview {
       sample: true,
       problem: given == null
           ? null
-          : "cards.$name in the frontmatter is not a JSON object",
+          : "metadata.cards.$name is not a JSON object",
     );
   }
 
