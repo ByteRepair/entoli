@@ -114,12 +114,15 @@ is on screen. Without that line the model reads the results back in full,
 since as far as it knows the user has not seen them. The line goes after the
 output, the last thing read before the reply, like `fileToolReminder`. The core
 cannot see which kinds the view can draw, so a card no renderer here knows
-still gets the line; today every card a tool writes is one the app ships.
+still gets the line. A tool's card is one the app ships or a skill's, which
+carries the layout it is drawn from.
 
-- **The record** is `ToolCard`: a `kind`, a `version` and the card's own
-  JSON, kept in `conv.jsonl` with the result, so a reloaded chat, a mirror and
+- **The record** is `ToolCard`: a `kind`, a `version`, the card's own JSON
+  and, for a skill's, its layout, kept in `conv.jsonl` with the result, so a reloaded chat, a mirror and
   the share viewer all draw it. Kinds are named by who ships them:
-  `entoli.*` is the app's own, and a skill's is `<skill>.<card>`.
+  `entoli.*` is the app's own, and a skill's is `skill.<skill>.<card>`
+  (`skillCardKind`), under a prefix of its own so a skill named `entoli`
+  cannot write one of the app's kinds.
 - **The data** is one `CardData` class per kind (`model/cards/`). It writes
   the JSON and reads it back (`from`), so the tool that writes a card and the
   view that draws it share one shape. `from` returns null for another kind, a
@@ -139,14 +142,19 @@ still gets the line; today every card a tool writes is one the app ships.
   the result had none. A card is a `surfaceContainerLow` wash at
   `Corners.card`, set apart within the reply the way code is.
 
-- **A skill's card** is `show_card`'s (`agent/tools/show_card_tool.dart`).
-  The record carries the layout XML as well as the data, so it draws
-  without the skill, and `CardCatalog` sends any card with a layout to
-  `layout_card.dart` whatever its kind. The layout is `model/cards/layout.dart`:
-  the `xml` package parses the XML, a table of element shapes says what each
-  element takes and holds, and the text inside is a petitparser grammar
-  (`model/cards/template.dart`); the skill loader and importer refuse a skill whose card
-  does not parse (`skillCardProblems`). The format is `docs/cards/elements.md`.
+- **A skill's card** is `show_card`'s (`agent/tools/show_card_tool.dart`),
+  and the one card drawn from its own layout rather than by a renderer for
+  its kind. The record carries the layout XML as well as the data, so it
+  draws without the skill: a chat that outlived the skill, a mirror and the
+  share viewer have no skill to look a renderer up in. `CardCatalog` sends
+  any card with a layout to `layout_card.dart` whatever its kind. The layout
+  is `model/cards/layout.dart`: the `xml` package parses the XML, a table of
+  element shapes says what each element takes and holds and how it is read,
+  and the text inside is a petitparser grammar (`model/cards/template.dart`).
+  `SkillCards` (`store/prompts/skill_validate.dart`) collects a skill's
+  `ui/*.xml` with their SVG files inlined, and its problems are the skill's,
+  so the loader, the importer and the skill pages refuse a skill whose card
+  does not parse. The format is `docs/cards/elements.md`.
 
 A card can change inside itself (a section that opens, a timer ticking), and
 links open through the `LinkOpener`. It never acts on the agent; a card that
