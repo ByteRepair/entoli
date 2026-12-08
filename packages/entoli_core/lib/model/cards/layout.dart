@@ -100,6 +100,56 @@ class CardLayout {
         if (!data.containsKey(field)) field,
     ];
   }
+
+  /// Data that gives every field the layout reads [filler], and every list
+  /// two items, so the card draws whole with no data of its own: a skill's
+  /// page showing a card nobody has shown yet.
+  Map<String, dynamic> sampleData({String filler = "AAAAA"}) {
+    final data = <String, dynamic>{};
+    void walk(LayoutElement element, Map<String, Map<String, dynamic>> items) {
+      // A path starting at a list's item is filled in that item.
+      Map<String, dynamic> home(List<String> path) => items[path.first] ?? data;
+      List<String> rest(List<String> path) =>
+          items.containsKey(path.first) ? path.sublist(1) : path;
+      for (final binding in [?element.when, ...element.bindings]) {
+        if (element is LayoutList && identical(binding, element.each)) continue;
+        _put(home(binding.path), rest(binding.path), filler);
+      }
+      if (element is LayoutList) {
+        final item = <String, dynamic>{};
+        for (final child in element.children) {
+          walk(child, {...items, element.as: item});
+        }
+        final path = element.each.path;
+        _put(
+          home(path),
+          rest(path),
+          item.isEmpty ? [filler, filler] : [item, item],
+        );
+        return;
+      }
+      for (final child in element.children) {
+        walk(child, items);
+      }
+    }
+
+    walk(root, const {});
+    return data;
+  }
+
+  /// [value] at [path] under [into], the maps on the way made where missing.
+  /// A field already given keeps what it has, so a list stays a list.
+  static void _put(Map<String, dynamic> into, List<String> path, Object value) {
+    if (path.isEmpty) return;
+    var map = into;
+    for (final key in path.take(path.length - 1)) {
+      map = switch (map[key]) {
+        final Map<String, dynamic> inner => inner,
+        _ => map[key] = <String, dynamic>{},
+      };
+    }
+    if (value is List || map[path.last] == null) map[path.last] = value;
+  }
 }
 
 /// Why a layout was refused.

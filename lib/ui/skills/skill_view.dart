@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/cards/card_preview.dart";
 import "package:entoli_core/model/frontmatter.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
 import "package:entoli_core/model/models.dart" show CompletionKind;
@@ -19,6 +20,7 @@ import "../marketplace/unreachable.dart";
 import "../widgets/install_bar.dart";
 import "../widgets/nothing.dart";
 import "../widgets/reading_page.dart";
+import "card_previews.dart";
 import "skill_editor.dart";
 
 // One page for one skill, put together from where the skill comes from (a
@@ -348,9 +350,17 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     final parsed = detail?.skillMd;
     final problems = detail?.problems ?? const [];
     final files = detail?.files ?? const [];
+    final previews = CardPreview.of(
+      detail?.cards ?? const {},
+      parsed?.metadata ?? const {},
+    );
     // One fact a label, its source's over its frontmatter's: a marketplace
-    // Author and a metadata `author` are one fact.
-    final named = {for (final fact in content.about) fact.label.toLowerCase()};
+    // Author and a metadata `author` are one fact. A card's preview data is
+    // drawn, not listed.
+    final named = {
+      for (final fact in content.about) fact.label.toLowerCase(),
+      for (final preview in previews) CardPreview.metadataKey(preview.name),
+    };
     final facts = [
       ...content.about,
       for (final fact in _factsOf(parsed))
@@ -413,6 +423,10 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
       if (facts.isNotEmpty) ...[
         const ReadingHeading("Details"),
         FactTable(facts: facts),
+      ],
+      if (previews.isNotEmpty) ...[
+        ReadingHeading("Cards", count: previews.length),
+        CardPreviews(previews),
       ],
       if (readme != null && readme.trim().isNotEmpty) ...[
         const ReadingHeading("README"),

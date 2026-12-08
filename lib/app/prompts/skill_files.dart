@@ -117,6 +117,7 @@ typedef SkillDetail = ({
   Frontmatter? skillMd,
   List<String> problems,
   List<(String, Uint8List)> files,
+  Map<String, SkillCard> cards,
 });
 
 /// [name]'s files as the library serves them — this project's own, a bundled
@@ -137,6 +138,7 @@ SkillDetail skillDetailOf(String name, List<(String, Uint8List)> entries) {
   final parsed = skillMd == null
       ? null
       : Frontmatter.parse(utf8.decode(skillMd.$2));
+  final cards = skillCardsIn(entries);
   return (
     skillMd: parsed,
     problems: parsed == null
@@ -148,9 +150,10 @@ SkillDetail skillDetailOf(String name, List<(String, Uint8List)> entries) {
               frontmatter: parsed.scalars,
               folderName: name,
             ),
-            ...skillCardProblems(skillCardsIn(entries)),
+            ...skillCardProblems(cards),
           ],
     files: entries.where((e) => e.$1 != "SKILL.md").toList()
       ..sort((a, b) => a.$1.compareTo(b.$1)),
+    cards: cards,
   );
 }
