@@ -259,9 +259,8 @@ class ChatRoom {
   /// voice handover — awaits this. Null where nothing is running.
   Future<TurnEnd?>? get turnDone {
     if (_turns.isEmpty) return null;
-    return Future.wait([
-      for (final turn in _turns.values) turn.done.future,
-    ]).then((ends) => ends.lastOrNull);
+    return Future.wait([for (final turn in _turns.values) turn.done.future])
+        .then((ends) => ends.lastOrNull);
   }
 
   /// The first read of the chat off disk. **Anything that drives a turn waits
