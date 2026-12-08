@@ -113,7 +113,7 @@ void main() {
 
   group("a skill's card", () {
     ToolCard skillCard(String layout, Map<String, dynamic> data) =>
-        ToolCard(kind: "notes.list", data: data, layout: layout);
+        ToolCard(kind: "skill.notes.list", data: data, layout: layout);
 
     testWidgets("is drawn from the layout it carries", (tester) async {
       await draw(

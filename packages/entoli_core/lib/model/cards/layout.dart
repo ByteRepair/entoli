@@ -45,6 +45,10 @@ String inlineSvgFiles(String xml, String? Function(String src) read) {
 /// The tool a skill's card is shown through.
 const showCardToolName = "show_card";
 
+/// The `ToolCard.kind` of [skill]'s card [card], under `skill.` so no skill's
+/// name can make it one of the app's `entoli.*` kinds.
+String skillCardKind(String skill, String card) => "skill.$skill.$card";
+
 /// A card a skill ships, parsed from its `ui/<name>.xml`: a tree of the
 /// elements `docs/cards/elements.md` lists, with `{field}` bindings into the
 /// data the card is shown with. Parsing is strict, so a mistake is found
