@@ -48,6 +48,16 @@ void main() {
       () => refuses('<card><list each="xs"/></card>', 'needs "as"'),
     );
     test("XML that is not well-formed", () => refuses("<card>", "XML"));
+    test("an empty if", () {
+      refuses('<card><text if="">a</text></card>', 'if="" names no field');
+    });
+    test("an empty each or as", () {
+      final problems = CardLayout.problemsOf(
+        '<card><list each="" as=""><text>a</text></list></card>',
+      );
+      expect(problems, contains(contains('each="" names no field')));
+      expect(problems, contains(contains('as="" names no field')));
+    });
     test(
       "an element that holds nothing holding something",
       () => refuses(
@@ -244,6 +254,13 @@ void main() {
           "https://x.test/a",
         ),
       );
+      test(
+        "a url() out of itself in any attribute",
+        () => refuses(
+          "<card><svg><rect fill=\"url('https://x.test/p')\"/></svg></card>",
+          "https://x.test/p",
+        ),
+      );
       test("one too large", () {
         final big = "<card><svg>${"<g/>" * (maxSvgLength ~/ 4)}</svg></card>";
         refuses(big, "KB a card's drawing may be");
@@ -276,6 +293,14 @@ void main() {
 
       expect(markup, isNot(contains("<script")));
       expect(markup, contains("&quot;"));
+    });
+
+    test("blanks a value filled in with a url()", () {
+      final markup = drawingIn(
+        '<svg><rect fill="{c}"/></svg>',
+      ).fill(Scope({"c": "URL(https://x.test/p)"}));
+
+      expect(markup, contains('fill=""'));
     });
 
     test("leaves the braces of its CSS alone", () {
