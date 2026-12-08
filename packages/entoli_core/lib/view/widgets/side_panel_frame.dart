@@ -119,8 +119,12 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
         // route.
         final content = PopScope(
           canPop: mode != SidePanelMode.contentPage,
+          // Only the content as a page is hidden by back: docked, a pop the
+          // page itself held back is its own to answer.
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) widget.onHideContent?.call();
+            if (!didPop && mode == SidePanelMode.contentPage) {
+              widget.onHideContent?.call();
+            }
           },
           child: widget.child,
         );

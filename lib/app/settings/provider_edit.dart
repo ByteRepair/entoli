@@ -10,6 +10,10 @@ import "../../providers.dart" show KeyCheck;
 /// goes to the secret store rather than onto the config.
 typedef ProviderDraft = ({LlmProviderConfig config, String? setKey});
 
+/// Where a save puts the draft: the providers editor's store, or the tour's,
+/// which adopts it.
+typedef StoreProvider = Future<void> Function(ProviderDraft draft);
+
 /// A provider being added or edited, as its page holds it. A new one starts
 /// from [preset], or from nothing for an endpoint typed in by hand; an edit
 /// is read as the preset its entry is of. What is left empty falls back to
@@ -79,9 +83,9 @@ class ProviderEdit extends ChangeNotifier {
 
   bool get adding => provider == null;
 
-  /// The key typed is being put to the provider.
-  bool get checking => _checking;
-  var _checking = false;
+  /// A save is running: the key being put to the provider, then the store.
+  bool get saving => _saving;
+  var _saving = false;
 
   /// The provider refused the key typed, which Save then saves anyway.
   bool get rejected => _rejected;
@@ -115,17 +119,23 @@ class ProviderEdit extends ChangeNotifier {
     _notify();
   }
 
-  /// Whether [draft] may be stored: its key taken, no key to ask about, no
-  /// answer (which is not a no), or a refusal being saved anyway.
-  Future<bool> mayStore(KeyCheck check) async {
-    if (_rejected) return true;
-    _checking = true;
+  /// [draft] to [store], once its key is taken, there is no key to ask
+  /// about, no answer came (which is not a no), or a refusal is being saved
+  /// anyway. One save at a time.
+  Future<void> save(KeyCheck check, StoreProvider store) async {
+    if (_saving) return;
+    _saving = true;
     _notify();
-    final accepted = await checkProviderKey(check, draft);
-    _checking = false;
-    _rejected = accepted == false;
-    _notify();
-    return !_rejected;
+    try {
+      if (!_rejected) {
+        _rejected = await checkProviderKey(check, draft) == false;
+        if (_rejected) return;
+      }
+      await store(draft);
+    } finally {
+      _saving = false;
+      _notify();
+    }
   }
 
   // A check can land after the page that asked was left.

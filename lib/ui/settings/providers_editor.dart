@@ -32,18 +32,21 @@ Future<void> editProviders(BuildContext context, LlmProviderConfig provider) =>
     );
 
 /// The providers editor, open on a new entry from [preset], none for one
-/// typed in by hand. Whether it was saved: the picker under it stays until
-/// it is.
+/// typed in by hand. Whether a provider was added while it was open, this
+/// one or another: the picker under it stays until one is.
 Future<bool> addProvider(BuildContext context, LlmProvider? preset) async {
   final container = _containerOf(context);
-  final opening = _editOf(container, preset: preset);
-  final id = opening.id;
+  Set<String> ids() => {
+    for (final p in container.read(appSettingsProvider).llmProviders) p.id,
+  };
+  final before = ids();
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => ProvidersEditorPage(opening: opening),
+      builder: (_) =>
+          ProvidersEditorPage(opening: _editOf(container, preset: preset)),
     ),
   );
-  return _isSaved(container, id);
+  return !before.containsAll(ids());
 }
 
 /// [preset]'s page on its own, with no list beside it: the tour's connect,
@@ -74,7 +77,10 @@ Future<bool> connectProvider(BuildContext context, LlmProvider preset) async {
       ),
     ),
   );
-  final saved = _isSaved(container, edit.id);
+  final saved = container
+      .read(appSettingsProvider)
+      .llmProviders
+      .any((p) => p.id == edit.id);
   if (!saved) {
     await forgetCliEntry(container.read(cliProgramsProvider), edit.id);
   }
@@ -126,9 +132,6 @@ String providerStatusOf(WidgetRef ref, LlmProviderConfig config) {
 ProviderContainer _containerOf(BuildContext context) =>
     ProviderScope.containerOf(context, listen: false);
 
-bool _isSaved(ProviderContainer container, String id) =>
-    container.read(appSettingsProvider).llmProviders.any((p) => p.id == id);
-
 /// An edit of [provider], or of a new entry on [preset], over the settings
 /// and the secrets as they stand. A new entry is given its id now: a
 /// program's account is kept in a folder named by it, and can be signed in
@@ -151,10 +154,8 @@ ProviderEdit _editOf(
 
 const _discardTitle = "Discard changes";
 
-String _discardMessage(ProviderEdit edit) => edit.adding
-    ? "${edit.resolvedName.isEmpty ? "The new provider" : edit.resolvedName} "
-          "is not saved yet."
-    : "Throw away these edits?";
+String _discardMessage(ProviderEdit edit) =>
+    edit.adding ? "This provider is not saved yet." : "Throw away these edits?";
 
 /// Every provider in the sidebar, and the one picked open beside it, the
 /// way the workspace explorer has its files. A new entry is a row of its
@@ -219,10 +220,12 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
   }
 
   /// Whether the open entry may be left: nothing unsaved, or the user says.
+  /// Never mid-save, which would drop what is being saved.
   Future<bool> _mayLeave() async {
     final edit = _edit;
-    return edit == null ||
-        !edit.edited ||
+    if (edit == null) return true;
+    if (edit.saving) return false;
+    return !edit.edited ||
         await confirmDiscard(
           context,
           title: _discardTitle,
@@ -247,7 +250,14 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
     },
   );
 
+  bool get _saving => _edit?.saving ?? false;
+
+  void _discard() {
+    if (!_saving) _open(null);
+  }
+
   Future<void> _remove(LlmProviderConfig provider) async {
+    if (provider.id == _edit?.id && _saving) return;
     if (await removeProvider(context, provider) &&
         mounted &&
         provider.id == _edit?.id) {
@@ -286,8 +296,10 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
   Widget _layout(bool narrow) {
     final edit = _edit;
     final pageInFront = narrow && edit != null && _pageShown;
+    // Asked on every pop rather than held: the page under the open entry
+    // changes it without rebuilding this.
     return PopScope(
-      canPop: !(edit?.edited ?? false) && !pageInFront,
+      canPop: edit == null && !pageInFront,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop || pageInFront) return;
         if (await _mayLeave() && mounted) Navigator.of(context).pop();
@@ -302,7 +314,7 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
           onAdd: _add,
           onRemove: _remove,
           onShowOpen: () => setState(() => _pageShown = true),
-          onDiscard: () => _open(null),
+          onDiscard: _discard,
         ),
         child: edit == null
             ? const EmptyPane(

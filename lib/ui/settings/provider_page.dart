@@ -11,10 +11,6 @@ import "../../providers.dart";
 import "../widgets/environment_section.dart";
 import "cli_sign_in_dialog.dart" show CliAccountSection;
 
-/// What Save does with the entry: the providers editor stores it and stays
-/// on it, the tour's connect stores it and closes.
-typedef SaveProvider = Future<void> Function(ProviderDraft draft);
-
 /// One endpoint the agent can call, as a page drawn for what its class
 /// needs: a hosted preset's key in plain words, a local server's nothing to
 /// type, a program's sign-in, or every field of one typed in by hand. The
@@ -37,7 +33,7 @@ abstract class ProviderPage extends ConsumerWidget {
   factory ProviderPage.of(
     ProviderEdit edit, {
     Key? key,
-    required SaveProvider onSave,
+    required StoreProvider onSave,
     PageLeading leading = PageLeading.back,
     VoidCallback? onBack,
   }) {
@@ -47,8 +43,8 @@ abstract class ProviderPage extends ConsumerWidget {
       CliProvider() => CliProviderPage.new,
       null when program => CliProviderPage.new,
       LocalServerProvider() => LocalServerPage.new,
-      _? => KeyedProviderPage.new,
-      null => CustomProviderPage.new,
+      LlmProvider(terms: _?) => KeyedProviderPage.new,
+      _ => CustomProviderPage.new,
     };
     return page(
       edit,
@@ -60,7 +56,7 @@ abstract class ProviderPage extends ConsumerWidget {
   }
 
   final ProviderEdit edit;
-  final SaveProvider onSave;
+  final StoreProvider onSave;
   final PageLeading leading;
   final VoidCallback? onBack;
 
@@ -71,11 +67,8 @@ abstract class ProviderPage extends ConsumerWidget {
   /// new entry is mostly about.
   bool get nameFocused => false;
 
-  Future<void> _save(WidgetRef ref) async {
-    if (await edit.mayStore(ref.read(keyCheckProvider))) {
-      await onSave(edit.draft);
-    }
-  }
+  Future<void> _save(WidgetRef ref) =>
+      edit.save(ref.read(keyCheckProvider), onSave);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ListenableBuilder(
@@ -89,7 +82,7 @@ abstract class ProviderPage extends ConsumerWidget {
           PageAction.text(
             label: edit.rejected ? "Save anyway" : "Save",
             prominent: true,
-            onPressed: edit.edited && edit.canSave && !edit.checking
+            onPressed: edit.edited && edit.canSave && !edit.saving
                 ? () => guarded(context, () => _save(ref))
                 : null,
           ),
@@ -97,7 +90,7 @@ abstract class ProviderPage extends ConsumerWidget {
       ),
       body: Column(
         children: [
-          BusyBar.showing(edit.checking),
+          BusyBar.showing(edit.saving),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -134,6 +127,7 @@ class KeyedProviderPage extends ProviderPage {
     super.onBack,
   });
 
+  /// There: [ProviderPage.of] sends a preset here only with its terms.
   PresetTerms get _terms => edit.preset!.terms!;
 
   /// Whether the key is above Advanced, under its plain name.

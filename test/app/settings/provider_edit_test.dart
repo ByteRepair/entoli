@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:agent_chat/app/settings/provider_edit.dart";
 import "package:agent_chat/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -46,19 +48,45 @@ void main() {
 
   test("a refused key is saved anyway, and typing again asks again", () async {
     final asked = <String>[];
+    final stored = <String?>[];
     Future<bool> refuse(LlmProviderConfig _, String key) async {
       asked.add(key);
       return false;
     }
 
+    Future<void> store(ProviderDraft draft) async => stored.add(draft.setKey);
+
     final e = edit(from: preset("OpenAI"))..key = "sk-typo";
-    expect(await e.mayStore(refuse), isFalse);
+    await e.save(refuse, store);
     expect(e.rejected, isTrue);
-    expect(await e.mayStore(refuse), isTrue);
+    expect(stored, isEmpty);
+    await e.save(refuse, store);
+    expect(stored, ["sk-typo"]);
     e.key = "sk-again";
     expect(e.rejected, isFalse);
-    expect(await e.mayStore(refuse), isFalse);
+    await e.save(refuse, store);
     expect(asked, ["sk-typo", "sk-again"]);
+    expect(stored, ["sk-typo"]);
+  });
+
+  test("a second Save while one runs is dropped", () async {
+    final hold = Completer<void>();
+    var stores = 0;
+    Future<void> store(ProviderDraft _) async {
+      stores++;
+      await hold.future;
+    }
+
+    Future<bool> accept(LlmProviderConfig _, String _) async => true;
+    final e = edit(from: preset("OpenAI"))..key = "sk-o";
+    final first = e.save(accept, store);
+    await pumpEventQueue();
+    expect(e.saving, isTrue);
+    await e.save(accept, store);
+    hold.complete();
+    await first;
+    expect(stores, 1);
+    expect(e.saving, isFalse);
   });
 
   test("a name already taken is numbered on from 02", () {

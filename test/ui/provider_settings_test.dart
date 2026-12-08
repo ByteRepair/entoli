@@ -180,6 +180,23 @@ void main() {
       );
     });
 
+    testWidgets("leaving with unsaved edits asks first", (tester) async {
+      await openOnAlpha(tester);
+      await tester.enterText(find.widgetWithText(TextField, "Name"), "Al");
+      await tester.pump();
+
+      await pressBack(tester);
+      expect(find.text("Throw away these edits?"), findsOneWidget);
+      await tester.tap(find.text("Cancel"));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProvidersEditorPage), findsOneWidget);
+
+      await pressBack(tester);
+      await tester.tap(find.text("Discard"));
+      await settleIo(tester);
+      expect(find.byType(ProvidersEditorPage), findsNothing);
+    });
+
     testWidgets("a row's menu removes it, and the page open on it goes", (
       tester,
     ) async {
