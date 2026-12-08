@@ -33,13 +33,15 @@ METRIC_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$")
 FUNCTIONS_METRIC = "Functions verified"
 FOOTER = "Generated with Entoli"
 REPORT_SCHEMA = "entoli.byte-repair.report/1"
-# The counterexample's states a reader is shown, from its end, where the
-# property fails. report.json keeps every state.
+# The counterexample's states kept, from its end, where the property fails:
+# in the history, which is append-only and read on every run, and in what a
+# reader is shown.
+STORED_STATES = 200
 TEXT_STATES = 40
-# A card's data is at most 64 KB, and a chat keeps every card's pressed state
-# within one 64 KB file, so a report's card stays well under both.
-CARD_BYTES = 20 * 1024
-CARD_STATES = (12, 6, 2, 0)
+# A chat keeps every pressed card's whole data in one 64 KB file, so a report
+# card stays small enough for many runs' cards to be pressed in one chat.
+CARD_BYTES = 6 * 1024
+CARD_STATES = (6, 3, 0)
 CARD_ISSUES = 3
 STATUS_ICONS = {"PASS": "check", "FAIL": "warning", "SKIP": "info"}
 # Series colours after the first, which is the stylesheet's accent. Dark
@@ -231,45 +233,52 @@ def attach_sources(run, project):
 
 
 def parse_issues(output, project, fn):
-    """formal-lib's issues in ESBMC's output, its own model unchanged but for
-    paths inside the project, made relative to it. Output it cannot read is
-    said and left out, the run going on without it."""
+    """formal-lib's issues in ESBMC's output: its own model, but for paths
+    inside the project made relative to it and the counterexample cut to its
+    last STORED_STATES. Where pf is missing, will not run or cannot read the
+    output, that is said and the run goes on without the issues."""
     try:
         out = subprocess.run(["pf", "-b", "esbmc", "-f", "json-compact"], input=output,
                              capture_output=True, text=True, timeout=60)
-    except FileNotFoundError:
-        fail("formal-lib's pf is not on PATH; run Byte Repair's setup again "
-             "(Settings > Byte Repair > Run Setup), then run this again")
-    except (OSError, subprocess.SubprocessError) as e:
-        print(f"report.py: pf did not run on {fn}'s output: {e}", file=sys.stderr)
-        return []
-    try:
         issues = json.loads(out.stdout)["issues"] if out.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"report.py: {fn}'s counterexample left out: formal-lib's pf did not run ({e}); "
+              "run Byte Repair's setup again (Settings > Byte Repair > Run Setup)", file=sys.stderr)
+        return []
     except (json.JSONDecodeError, KeyError, TypeError):
         issues = None
     if not isinstance(issues, list):
-        print(f"report.py: pf could not read {fn}'s output: {out.stderr.strip()}", file=sys.stderr)
+        print(f"report.py: {fn}'s counterexample left out: pf could not read ESBMC's output: "
+              f"{out.stderr.strip()}", file=sys.stderr)
         return []
+    issues = [i for i in issues if isinstance(i, dict)]
     for issue in issues:
-        for frame in [issue.get("error_location"), *issue.get("stack_trace", []),
-                      *issue.get("counterexample", [])]:
+        for key in ("stack_trace", "counterexample"):
+            issue[key] = [f for f in issue.get(key) or [] if isinstance(f, dict)]
+        issue["counterexample"] = issue["counterexample"][-STORED_STATES:]
+        for frame in [issue.get("error_location"), *issue["stack_trace"], *issue["counterexample"]]:
             if isinstance(frame, dict) and isinstance(frame.get("path"), str):
                 frame["path"] = project_path(frame["path"], project)
     return issues
 
 
 def project_path(path, project):
-    """[path] relative to the project where it is inside it."""
+    """[path] relative to the project where it is an absolute path inside it.
+    A relative one is ESBMC's, relative to where it ran, and stays."""
+    if not os.path.isabs(path):
+        return path
     try:
         rel = os.path.relpath(os.path.realpath(path), project)
     except ValueError:  # Windows: another drive.
         return path
-    return path if rel.startswith(os.pardir) else rel.replace(os.sep, "/")
+    inside = rel.split(os.sep)[0] != os.pardir
+    return rel.replace(os.sep, "/") if inside else path
 
 
 def where(frame):
     """A trace frame or error location as `file:line in function`."""
-    text = f"{frame.get('path', '?')}:{frame.get('line_idx', -1) + 1}"
+    line = frame.get("line_idx")
+    text = f"{frame.get('path') or '?'}:{line + 1 if isinstance(line, int) else '?'}"
     return f"{text} in {frame['name']}" if frame.get("name") else text
 
 
@@ -281,7 +290,7 @@ def issue_site(issue):
         return ""
     if issue.get("error_location"):
         # The innermost named frame in the same file, as Issue.function_name.
-        name = next((f.get("name") for f in reversed(issue.get("stack_trace", []))
+        name = next((f.get("name") for f in reversed(issue.get("stack_trace") or [])
                      if f.get("path") == site.get("path") and f.get("name")), None)
         site = {**site, "name": name}
     return where(site)

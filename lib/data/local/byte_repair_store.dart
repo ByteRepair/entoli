@@ -222,7 +222,7 @@ class ByteRepairStore {
     if (result.exceptionInfo != null) {
       logFailure(
         "byte-repair",
-        "$command --version failed",
+        "$command failed",
         result.exceptionInfo,
       );
     }

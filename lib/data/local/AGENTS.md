@@ -47,7 +47,9 @@ version is pinned in the script,
 since `report.py` reads the JSON that version writes; a venv not holding it is
 made again whole rather than upgraded. Nothing is installed into the user's
 Python, and a host with no python3, or one older than formal-lib's 3.12, fails
-the setup saying so, the report being unable to run without it.
+the setup saying so. A report run where `pf` is missing or broken (a setup
+from before formal-lib, a Python upgrade under the venv) still stores the run,
+its counterexamples left out with a line naming the setup.
 
 **A mac installs with Homebrew because nothing else starts there.** ESBMC's
 macOS release is linked against Homebrew's z3, mpfr, gmp, boost and llvm by

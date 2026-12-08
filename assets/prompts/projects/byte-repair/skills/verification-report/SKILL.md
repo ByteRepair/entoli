@@ -89,11 +89,12 @@ so later runs leave the flag off unless the user changes their mind.
 The script stores the run and prints the report: every result, each FAIL's
 counterexample as formal-lib read it from ESBMC's output, the coverage and
 the notes. That is yours to reason from, in this turn and the next. The full
-report, every counterexample state included, is the JSON file it names after
-"Full report". If it refuses the input, it says what to fix: fix your JSON,
-or for a verifier's file that is broken, run that verifier again, then run
-the script again. A refused run is not stored. If it says `pf` is not on
-PATH, tell the user to run Byte Repair's setup again, and stop.
+report, with up to 200 states of each counterexample, is the JSON file it
+names after "Full report". If it refuses the input, it says what to fix: fix
+your JSON, or for a verifier's file that is broken, run that verifier again,
+then run the script again. A refused run is not stored. If it says a
+counterexample was left out because `pf` did not run, the run is still
+stored; tell the user to run Byte Repair's setup again.
 
 ## 3. Show, publish and report
 
