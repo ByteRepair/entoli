@@ -152,7 +152,8 @@ still gets the line; today every card a tool writes is one the app ships.
 - **A dynamic card** also carries its script (`ToolCard.script`, the skill's
   `ui/<name>.lua`). A `<button>` press runs `update(data, event)` in the view
   (`CardScript`, `model/cards/card_script.dart`, over the pure-Dart `lua`
-  package, interpreted as iOS requires), and the data it returns becomes the
+  package, interpreted as iOS requires; pinned to our fork for its step limit,
+  the web build and the Lua the original lacked), and the data it returns becomes the
   card's state in the chat's `sm.json`, not the log: a state is rewritten
   whole on every press, and a log of them would only grow. The script only ever returns
   data, which the layout fills in with the same escaping as any data, so

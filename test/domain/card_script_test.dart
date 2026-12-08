@@ -16,27 +16,46 @@ end""");
       });
     });
 
-    test("reads lists from 1 and gives them back as lists", () {
-      final script = CardScript.parse("""
+    test(
+      "reads lists from 1 and gives them back as lists, an empty table as fields",
+      () {
+        final script = CardScript.parse("""
 function update(data, event)
   return { first = data.items[1], items = data.items, none = {} }
 end""");
 
-      expect(
-        script.update({
-          "items": ["a", "b"],
-        }, on: "x"),
-        {
-          "first": "a",
-          "items": ["a", "b"],
-          "none": <Object?>[],
-        },
-      );
-    });
+        expect(
+          script.update({
+            "items": ["a", "b"],
+          }, on: "x"),
+          {
+            "first": "a",
+            "items": ["a", "b"],
+            "none": <String, Object?>{},
+          },
+        );
+      },
+    );
 
     test("must return a table of fields", () {
       final script = CardScript.parse(
         "function update(data, event) return 1 end",
+      );
+
+      expect(() => script.update({}, on: "x"), throwsA(isA<CardScriptError>()));
+    });
+
+    test("is stopped where it runs too long", () {
+      final script = CardScript.parse(
+        "function update(data, event) while true do end end",
+      );
+
+      expect(() => script.update({}, on: "x"), throwsA(isA<CardScriptError>()));
+    });
+
+    test("is stopped where it recurses without end", () {
+      final script = CardScript.parse(
+        "function update(data, event) return update(data, event) end",
       );
 
       expect(() => script.update({}, on: "x"), throwsA(isA<CardScriptError>()));

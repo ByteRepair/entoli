@@ -803,10 +803,11 @@ packages:
   lua:
     dependency: transitive
     description:
-      name: lua
-      sha256: "59bed5a4bdd604fac1fe0e40b7fb141a8d4b943aeafad358596097366b8c1608"
-      url: "https://pub.dev"
-    source: hosted
+      path: "."
+      ref: "82b94f64e979147b307094c4129831801ea0abf3"
+      resolved-ref: "82b94f64e979147b307094c4129831801ea0abf3"
+      url: "https://github.com/Yiannis128/lua"
+    source: git
     version: "0.2.0"
   markdown:
     dependency: "direct main"

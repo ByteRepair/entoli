@@ -34,7 +34,11 @@ dependencies:
   json_annotation: ^4.12.0
   markdown: ^7.3.1
   # A dynamic card's script: interpreted, as iOS requires, and pure Dart.
-  lua: ^0.2.0
+  # Our fork: a step limit, the web build, and the Lua it lacked.
+  lua:
+    git:
+      url: https://github.com/Yiannis128/lua
+      ref: 82b94f64e979147b307094c4129831801ea0abf3
   path: ^1.9.1
   # The grammar of a skill's card text.
   petitparser: ^7.1.0

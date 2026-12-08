@@ -31,10 +31,11 @@ the data the card shows next, which the layout fills in as usual.
 
 Only change the card's data. It cannot reach files, the network, the app, or
 the drawing, and the model is not told about a press. A list in the data is a
-table numbered from 1, and comes back as a list.
+table numbered from 1, and comes back as a list; an empty table comes back as
+an empty set of fields.
 
-A script that fails, runs too long, or returns more than 64 KB of data leaves
-the card where it was.
+A script that fails, runs too long, or would make the chat's card states more
+than 64 KB leaves the card where it was.
 
 ## Where the state lives
 
