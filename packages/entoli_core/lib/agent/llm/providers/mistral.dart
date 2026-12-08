@@ -1,4 +1,8 @@
+import "package:http/http.dart" as http;
+
 import "../../../model/llm_provider.dart";
+import "../../../model/provider_usage.dart";
+import "../http_stream.dart";
 import "../mistral_client.dart";
 import "provider.dart";
 
@@ -40,4 +44,59 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   @override
   MistralClient client(String? apiKey) =>
       MistralClient(baseUrl: baseUrl, apiKey: apiKey);
+
+  /// `/billing/budget`, documented though beta: the API's and Vibe's budgets
+  /// for the billing period, each a size and a percentage of it spent.
+  @override
+  Future<List<ProviderUsage>> usage(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async => usageOfBudget(
+    await LlmProvider.getJson(
+      under(baseUrl, "billing/budget"),
+      headers: authOf(apiKey),
+      httpClient: httpClient,
+    ),
+  );
+
+  /// [json], `/billing/budget`'s answer. A budget in another currency than
+  /// dollars is a share, the unit having no euros. One of no size is a plan
+  /// without that budget, not one all spent. The documented examples write
+  /// the numbers as strings, so both are read.
+  static List<ProviderUsage> usageOfBudget(Map<String, dynamic> json) => [
+    for (final (key, label) in const [
+      ("api_budget", "API budget"),
+      ("vibe_budget", "Vibe budget"),
+    ])
+      if (json[key] case final Map<String, dynamic> budget)
+        if ((
+              _number(budget["initial_budget"]),
+              _number(budget["usage_percentage"]),
+            )
+            case (final double size, final double percent) when size > 0)
+          budget["currency"] == "USD"
+              ? UsageWindow(
+                  label: label,
+                  used: size * percent / 100,
+                  max: size,
+                  unit: UsageUnit.usd,
+                  resetsAt: _dateAt(budget["reset_at"]),
+                )
+              : UsageWindow(
+                  label: label,
+                  used: percent / 100,
+                  max: 1,
+                  unit: UsageUnit.share,
+                  resetsAt: _dateAt(budget["reset_at"]),
+                ),
+  ];
+
+  static double? _number(Object? value) => switch (value) {
+    num() => value.toDouble(),
+    String() => double.tryParse(value),
+    _ => null,
+  };
+
+  static DateTime? _dateAt(Object? value) =>
+      value is String ? DateTime.tryParse(value) : null;
 }

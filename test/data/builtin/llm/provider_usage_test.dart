@@ -354,6 +354,78 @@ void main() {
     });
   });
 
+  group("Mistral", () {
+    Map<String, dynamic> budget(Object size, Object percent, String? cur) => {
+      "currency": cur,
+      "initial_budget": size,
+      "usage_percentage": percent,
+      "payg_enabled": false,
+      "reset_at": "2026-12-01T00:00:00Z",
+    };
+
+    test("a dollar budget in dollars, a euro one as a share", () {
+      expect(
+        MistralProvider.usageOfBudget({
+          "api_budget": budget(300, 42.5, "USD"),
+          "vibe_budget": budget(20, 10, "EUR"),
+        }),
+        [
+          UsageWindow(
+            label: "API budget",
+            used: 127.5,
+            max: 300,
+            unit: UsageUnit.usd,
+            resetsAt: DateTime.utc(2026, 12),
+          ),
+          UsageWindow(
+            label: "Vibe budget",
+            used: 0.1,
+            max: 1,
+            unit: UsageUnit.share,
+            resetsAt: DateTime.utc(2026, 12),
+          ),
+        ],
+      );
+    });
+
+    test("numbers written as strings, as the documented examples do", () {
+      expect(
+        (MistralProvider.usageOfBudget({
+                  "api_budget": budget("300", "50", "USD"),
+                }).single
+                as UsageWindow)
+            .used,
+        150,
+      );
+    });
+
+    test("a budget of no size is left out, not shown all spent", () {
+      expect(
+        MistralProvider.usageOfBudget({
+          "api_budget": budget(0, 0, null),
+          "vibe_budget": budget(0, 0, null),
+        }),
+        isEmpty,
+      );
+    });
+
+    test("asks /v1/billing/budget with the key", () async {
+      final asked = <http.Request>[];
+      await const MistralProvider().usage(
+        "key",
+        httpClient: MockClient((request) async {
+          asked.add(request);
+          return http.Response("{}", 200);
+        }),
+      );
+      expect(
+        asked.single.url.toString(),
+        "https://api.mistral.ai/v1/billing/budget",
+      );
+      expect(asked.single.headers["authorization"], "Bearer key");
+    });
+  });
+
   group("describeUsage", () {
     test("says what is spent of what, and when it starts again", () {
       expect(

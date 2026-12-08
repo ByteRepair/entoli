@@ -228,7 +228,7 @@ against. The default is nothing, which is what most providers have to say; the
 Providers section in Settings draws a line per entry under the row, a bar under
 each window, and nothing at all for an empty list.
 
-**Only where the answer is the provider's to keep stable.** Four say it:
+**Only where the answer is the provider's to keep stable.** Five say it:
 
 - **OpenRouter** — `/key`, documented: the key's spending cap, what is left of
   it and whether it resets daily, weekly or monthly. Its periods are UTC's, so
@@ -248,6 +248,13 @@ each window, and nothing at all for an empty list.
   percentages remaining in the included credits' place, which become shares.
   `/api/usage` is not it: that is the request history, and the session and
   weekly fractions it once carried went in October 2026.
+- **Mistral** — `/v1/billing/budget`, documented as beta: the API's and
+  Vibe's budgets for the billing period, each a size, a percentage spent and
+  when the next period starts. A budget in dollars is dollars; one in euros is
+  a share, `UsageUnit` having no other currency. A budget of size zero is a
+  plan without it and is left out. The numbers are read from strings as well,
+  as the documented examples write them. The Admin API's `/v1/admin/usage` is
+  Enterprise-only and its credit balance is in no API at all.
 
 The two that say it on their replies are one `RateLimitClient` each, a
 `ReportsUsage` — a client that learns usage from its replies rather than a
