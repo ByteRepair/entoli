@@ -150,6 +150,10 @@ sealed class LayoutElement {
 
   /// The bindings in its own attributes and text, not its children's.
   List<Binding> get bindings => const [];
+
+  /// Whether it is as wide as what it draws. In a row the others share what
+  /// width is left, wrapping or narrowing to fit it.
+  bool get ownWidth => false;
 }
 
 final class LayoutCard extends LayoutElement {
@@ -183,6 +187,9 @@ final class LayoutIcon extends LayoutElement {
 
   @override
   List<Binding> get bindings => name.bindings;
+
+  @override
+  bool get ownWidth => true;
 }
 
 final class LayoutRule extends LayoutElement {
@@ -248,6 +255,9 @@ final class LayoutSvg extends LayoutElement {
   List<Binding> get bindings => [
     for (final template in _templates.values) ...template.bindings,
   ];
+
+  @override
+  bool get ownWidth => true;
 
   /// The drawing's markup with its fields filled in from [scope]. Values go
   /// in as attribute values and words, which the XML library escapes, so

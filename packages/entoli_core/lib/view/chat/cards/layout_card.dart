@@ -1,12 +1,13 @@
-import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_svg/flutter_svg.dart";
 
+import "../../../model/cards/forecast.dart" show Sky;
 import "../../../model/cards/layout.dart";
 import "../../../model/models.dart" show ToolCard;
 import "../../../transcript/handoff.dart" show linkOpenerProvider;
 import "card_frame.dart";
+import "forecast_card.dart" show iconOfSky;
 
 /// A skill's card: its layout, carried on the card, filled in with its data
 /// and drawn with the app's own widgets. A layout that no longer parses
@@ -14,7 +15,7 @@ import "card_frame.dart";
 Widget? drawLayout(ToolCard card) {
   final layout = _layouts[card] ??= _parse(card.layout!);
   if (layout is! CardLayout) return null;
-  return LayoutCardView(layout, Scope(card.data));
+  return _LayoutCardView(layout, Scope(card.data));
 }
 
 /// A card's layout once parsed, or false where it would not, so a rebuild
@@ -29,8 +30,8 @@ Object _parse(String xml) {
   }
 }
 
-class LayoutCardView extends StatelessWidget {
-  const LayoutCardView(this.layout, this.scope, {super.key});
+class _LayoutCardView extends StatelessWidget {
+  const _LayoutCardView(this.layout, this.scope);
 
   final CardLayout layout;
   final Scope scope;
@@ -42,7 +43,7 @@ class LayoutCardView extends StatelessWidget {
 
 /// [elements] drawn in [scope], those whose `if` does not hold left out, and
 /// a list's children drawn once per item.
-List<Widget> _built(List<LayoutElement> elements, Scope scope) => [
+List<_LayoutElementView> _built(List<LayoutElement> elements, Scope scope) => [
   for (final element in elements)
     if (element.when == null || scope.holds(element.when!))
       if (element is LayoutList)
@@ -72,9 +73,7 @@ class _LayoutElementView extends ConsumerWidget {
         spacing: 8,
         children: [
           for (final child in _built(children, scope))
-            child is _LayoutElementView && child.element is LayoutText
-                ? Flexible(child: child)
-                : child,
+            child.element.ownWidth ? child : Flexible(child: child),
         ],
       ),
       LayoutColumn(:final children) => _Stack(_built(children, scope)),
@@ -91,7 +90,7 @@ class _LayoutElementView extends ConsumerWidget {
       LayoutIcon(:final name) => switch (CardIcon.values.asNameMap()[name.fill(
         scope,
       )]) {
-        final icon? => Icon(iconOf(icon), size: 20),
+        final icon? => Icon(icon.picture, size: 20),
         null => const SizedBox.shrink(),
       },
       LayoutRule() => const CardRule(),
@@ -135,40 +134,22 @@ class _LayoutElementView extends ConsumerWidget {
   }
 }
 
-/// A drawing with its fields filled in, kept until the values they read
-/// change, so a rebuild does not build and parse the markup again.
-class _SvgView extends StatefulWidget {
+/// A drawing with its fields filled in. flutter_svg caches what it parsed
+/// by the markup, so a rebuild with the same values parses nothing again.
+class _SvgView extends StatelessWidget {
   const _SvgView(this.drawing, this.scope);
 
   final LayoutSvg drawing;
   final Scope scope;
 
+  // currentColor is the text's colour, so a one-colour drawing follows the
+  // theme the way the app's own icons do.
   @override
-  State<_SvgView> createState() => _SvgViewState();
-}
-
-class _SvgViewState extends State<_SvgView> {
-  List<Object?>? _read;
-  late String _svg;
-
-  @override
-  Widget build(BuildContext context) {
-    final read = [
-      for (final binding in widget.drawing.bindings)
-        binding.valueIn(widget.scope),
-    ];
-    if (_read == null || !listEquals(read, _read)) {
-      _read = read;
-      _svg = widget.drawing.fill(widget.scope);
-    }
-    // currentColor is the text's colour, so a one-colour drawing follows
-    // the theme the way the app's own icons do.
-    return SvgPicture.string(
-      _svg,
-      theme: SvgTheme(currentColor: Theme.of(context).colorScheme.onSurface),
-      alignment: Alignment.centerLeft,
-    );
-  }
+  Widget build(BuildContext context) => SvgPicture.string(
+    drawing.fill(scope),
+    theme: SvgTheme(currentColor: Theme.of(context).colorScheme.onSurface),
+    alignment: Alignment.centerLeft,
+  );
 }
 
 /// Children one under another, as a card's body and a `<column>` are.
@@ -213,23 +194,25 @@ class _FoldState extends State<_Fold> {
   }
 }
 
-IconData iconOf(CardIcon icon) => switch (icon) {
-  CardIcon.sun => Icons.wb_sunny_outlined,
-  CardIcon.cloud => Icons.cloud_outlined,
-  CardIcon.rain => Icons.water_drop_outlined,
-  CardIcon.snow => Icons.ac_unit,
-  CardIcon.storm => Icons.thunderstorm_outlined,
-  CardIcon.fog => Icons.foggy,
-  CardIcon.wind => Icons.air,
-  CardIcon.calendar => Icons.calendar_today_outlined,
-  CardIcon.clock => Icons.schedule,
-  CardIcon.location => Icons.place_outlined,
-  CardIcon.person => Icons.person_outline,
-  CardIcon.mail => Icons.mail_outline,
-  CardIcon.link => Icons.link,
-  CardIcon.search => Icons.search,
-  CardIcon.star => Icons.star_outline,
-  CardIcon.check => Icons.check,
-  CardIcon.warning => Icons.warning_amber_outlined,
-  CardIcon.info => Icons.info_outline,
-};
+extension on CardIcon {
+  IconData get picture => switch (this) {
+    CardIcon.sun => iconOfSky(Sky.clear),
+    CardIcon.cloud => iconOfSky(Sky.cloudy),
+    CardIcon.rain => iconOfSky(Sky.rain),
+    CardIcon.snow => iconOfSky(Sky.snow),
+    CardIcon.storm => iconOfSky(Sky.thunder),
+    CardIcon.fog => iconOfSky(Sky.fog),
+    CardIcon.wind => Icons.air,
+    CardIcon.calendar => Icons.calendar_today_outlined,
+    CardIcon.clock => Icons.schedule,
+    CardIcon.location => Icons.place_outlined,
+    CardIcon.person => Icons.person_outline,
+    CardIcon.mail => Icons.mail_outline,
+    CardIcon.link => Icons.link,
+    CardIcon.search => Icons.search,
+    CardIcon.star => Icons.star_outline,
+    CardIcon.check => Icons.check,
+    CardIcon.warning => Icons.warning_amber_outlined,
+    CardIcon.info => Icons.info_outline,
+  };
+}
