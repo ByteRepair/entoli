@@ -4,9 +4,9 @@ import "../models.dart" show ToolCard;
 import "layout.dart";
 import "skill_card.dart";
 
-/// One of a skill's cards as its page shows it: drawn with the data the
-/// SKILL.md's `metadata:` gives it under `card-<name>`, a JSON object, or
-/// with placeholder text in every field where it gives none. A dynamic card
+/// One of a skill's cards as its page shows it: drawn with the JSON object
+/// the SKILL.md's `cards:` map gives under its name, or with placeholder text
+/// in every field where it gives none. A dynamic card
 /// still moves, in memory.
 final class CardPreview {
   CardPreview._(
@@ -17,13 +17,14 @@ final class CardPreview {
     this.problem,
   });
 
-  /// Every card in [cards], by name, with its data from [metadata].
+  /// Every card in [cards], by name, with its data from [given], the
+  /// frontmatter's `cards:` map.
   static List<CardPreview> of(
     Map<String, SkillCard> cards,
-    Map<String, String> metadata,
+    Map<String, String> given,
   ) => [
     for (final MapEntry(key: name, value: card) in cards.entries)
-      CardPreview._from(name, card, metadata[metadataKey(name)]),
+      CardPreview._from(name, card, given[name]),
   ]..sort((a, b) => a.name.compareTo(b.name));
 
   factory CardPreview._from(String name, SkillCard card, String? given) {
@@ -43,18 +44,15 @@ final class CardPreview {
       sample: true,
       problem: given == null
           ? null
-          : "${metadataKey(name)} in metadata is not a JSON object",
+          : "cards.$name in the frontmatter is not a JSON object",
     );
   }
-
-  /// The `metadata:` key a skill gives [card]'s preview data under.
-  static String metadataKey(String card) => "card-$card";
 
   final String name;
   final SkillCard card;
   final Map<String, dynamic> data;
 
-  /// Why the metadata's data was not used, where it was given and was not.
+  /// Why the frontmatter's data was not used, where it was given and was not.
   final String? problem;
 
   /// Whether [data] is placeholder text rather than the skill's own.

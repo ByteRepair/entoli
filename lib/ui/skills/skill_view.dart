@@ -352,15 +352,11 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     final files = detail?.files ?? const [];
     final previews = CardPreview.of(
       detail?.cards ?? const {},
-      parsed?.metadata ?? const {},
+      parsed?.cards ?? const {},
     );
     // One fact a label, its source's over its frontmatter's: a marketplace
-    // Author and a metadata `author` are one fact. A card's preview data is
-    // drawn, not listed.
-    final named = {
-      for (final fact in content.about) fact.label.toLowerCase(),
-      for (final preview in previews) CardPreview.metadataKey(preview.name),
-    };
+    // Author and a metadata `author` are one fact.
+    final named = {for (final fact in content.about) fact.label.toLowerCase()};
     final facts = [
       ...content.about,
       for (final fact in _factsOf(parsed))

@@ -34,12 +34,11 @@ drawn; a README where the source has one; the SKILL.md rendered; its other
 files.
 
 **Cards** are `CardPreview`s (`packages/entoli_core/lib/model/cards/card_preview.dart`):
-each card's data is the JSON object its SKILL.md gives under the metadata key
-`card-<name>`, or `CardLayout.sampleData` (every field `AAAAA`, every list
+each card's data is the JSON object its SKILL.md's `cards:` map gives under
+its name (`Frontmatter.cards`), or `CardLayout.sampleData` (every field `AAAAA`, every list
 two items) where it gives none or gives something that is not an object,
 which the caption says. They are drawn by the chat's own `drawLayout` with
-nothing to write to, so a dynamic card moves in memory. A key that is drawn
-is left out of Details.
+nothing to write to, so a dynamic card moves in memory.
 
 **New skill** (`new_skill_page.dart`) asks for a name and a description,
 writes the SKILL.md and gives way to the same explorer. The skills directory

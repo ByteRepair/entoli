@@ -59,11 +59,11 @@ The model shows one with `show_card`. How to write one is in
 A skill's page draws each of its cards under Cards, so you can see one before
 any chat shows it. It fills every field with placeholder text (`AAAAA`), and
 every list with two items. To show real-looking data instead, give it in the
-SKILL.md's `metadata:`, as a JSON object under `card-<name>`:
+SKILL.md's `cards:` map, as a JSON object under the card's name:
 
 ```yaml
-metadata:
-  card-forecast: '{"place": "Athens", "days": [{"name": "Mon", "high": 21}]}'
+cards:
+  forecast: '{"place": "Athens", "days": [{"name": "Mon", "high": 21}]}'
 ```
 
 A dynamic card's buttons work there too; nothing is saved.

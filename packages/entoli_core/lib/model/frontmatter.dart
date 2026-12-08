@@ -12,13 +12,14 @@
 import "package:yaml/yaml.dart";
 
 /// One file's frontmatter and body: the top-level scalars (an agent's
-/// `tools` list comma-joined into one), the nested `metadata:` map, and the
-/// text after the closing fence. Only what the menu and the tool gates need
+/// `tools` list comma-joined into one), the nested `metadata:` and `cards:`
+/// maps, and the text after the closing fence. Only what the menu and the tool gates need
 /// is read; everything else — other lists, deeper maps — is dropped.
 class Frontmatter {
   const Frontmatter({
     this.scalars = const {},
     this.metadata = const {},
+    this.cards = const {},
     this.body = "",
   });
 
@@ -29,6 +30,10 @@ class Frontmatter {
   /// per-client keys live (`argument-hint`, `user-invocable`,
   /// `disable-model-invocation`).
   final Map<String, String> metadata;
+
+  /// The `cards:` map: a skill's card name to the JSON object its page
+  /// previews that card with.
+  final Map<String, String> cards;
 
   final String body;
 
@@ -112,12 +117,12 @@ class Frontmatter {
     if (document is! YamlMap) return null;
 
     final scalars = <String, String>{};
-    final metadata = <String, String>{};
+    final maps = {for (final key in _mapKeys) key: <String, String>{}};
     document.nodes.forEach((keyNode, valueNode) {
       final key = keyNode.value;
       if (key is! String) return;
       final value = valueNode.value;
-      if (key == "metadata") {
+      if (maps[key] case final map?) {
         if (valueNode is! YamlMap) return;
         valueNode.nodes.forEach((k, v) {
           // A list value the map's string type cannot carry (flow-sequence
@@ -125,7 +130,7 @@ class Frontmatter {
           // shape the legacy parser produced there too. A nested map stays
           // dropped, the map being string to string.
           if (k.value is String && v.value is! YamlMap) {
-            metadata[k.value as String] = _scalarString(v);
+            map[k.value as String] = _scalarString(v);
           }
         });
         return;
@@ -140,8 +145,16 @@ class Frontmatter {
       if (value == null || value is YamlMap) return;
       scalars[key] = _scalarString(valueNode);
     });
-    return Frontmatter(scalars: scalars, metadata: metadata, body: body);
+    return Frontmatter(
+      scalars: scalars,
+      metadata: maps["metadata"]!,
+      cards: maps["cards"]!,
+      body: body,
+    );
   }
+
+  /// The top-level keys read as a string-to-string map.
+  static const _mapKeys = ["metadata", "cards"];
 
   /// The legacy regex parse of the block the strict path refused — the port
   /// of the parser this file carried before the yaml package arrived.
@@ -150,23 +163,23 @@ class Frontmatter {
     required String block,
   }) {
     final scalars = <String, String>{};
-    final metadata = <String, String>{};
-    var inMetadata = false;
-    int? metadataIndent;
+    final maps = {for (final key in _mapKeys) key: <String, String>{}};
+    Map<String, String>? open;
+    int? openIndent;
     for (final line in block.split("\n")) {
       final match = _scalar.firstMatch(line);
       if (match == null) {
         // An indented line belongs to the block the last empty-value key
-        // opened — the `metadata:` map, where the spec keeps client keys.
-        // Entries sit at the first entry's indentation; a deeper line is a
-        // nested value and is dropped, the map being string to string.
+        // opened. Entries sit at the first entry's indentation; a deeper
+        // line is a nested value and is dropped, the map being string to
+        // string.
         final nested = _indentedScalar.firstMatch(line);
-        if (inMetadata && nested != null) {
+        if (open != null && nested != null) {
           final indent = line.length - line.trimLeft().length;
-          metadataIndent ??= indent;
+          openIndent ??= indent;
           final value = nested.group(2)!.trim();
-          if (indent == metadataIndent && value.isNotEmpty) {
-            metadata[nested.group(1)!] = _unquote(value);
+          if (indent == openIndent && value.isNotEmpty) {
+            open[nested.group(1)!] = _unquote(value);
           }
         }
         continue;
@@ -174,13 +187,14 @@ class Frontmatter {
       final key = match.group(1)!;
       final value = match.group(2)!;
       if (value.isEmpty) {
-        // An empty value opens a nested block. Only `metadata:` is read out
-        // of one; any other nested block has its lines skipped.
-        inMetadata = key == "metadata";
+        // An empty value opens a nested block. Only the map keys are read
+        // out of one; any other nested block has its lines skipped.
+        open = maps[key];
+        openIndent = null;
         continue;
       }
-      inMetadata = false;
-      if (key == "metadata") continue;
+      open = null;
+      if (maps.containsKey(key)) continue;
       final scalar = _unquote(value.trim());
       // A flow list the strict parse refused, as the strict path joins it.
       scalars[key] =
@@ -190,14 +204,19 @@ class Frontmatter {
           ? scalar.substring(1, scalar.length - 1).trim()
           : scalar;
     }
-    return Frontmatter(scalars: scalars, metadata: metadata, body: body);
+    return Frontmatter(
+      scalars: scalars,
+      metadata: maps["metadata"]!,
+      cards: maps["cards"]!,
+      body: body,
+    );
   }
 
   static final RegExp _scalar = RegExp(r"^([A-Za-z0-9_.-]+):[ \t]*(.*)$");
 
-  /// An indented scalar under a block opener — one entry of the `metadata:`
-  /// map, read at the first entry's indentation. A deeper line is a nested
-  /// value and is dropped.
+  /// An indented scalar under a block opener — one entry of a nested map,
+  /// read at the first entry's indentation. A deeper line is a nested value
+  /// and is dropped.
   static final RegExp _indentedScalar = RegExp(
     r"^[ \t]+([A-Za-z0-9_.-]+):[ \t]*(.*)$",
   );

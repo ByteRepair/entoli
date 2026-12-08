@@ -71,14 +71,14 @@ void main() {
     expect(find.text("Bash(git:*)"), findsOneWidget);
   });
 
-  testWidgets("its cards are drawn with the metadata's data, or with "
+  testWidgets("its cards are drawn with the frontmatter's data, or with "
       "placeholder text where it gives none", (tester) async {
     await io(tester, () async {
       final dir = "${app.config.promptsDir(CompletionKind.skill)}/letterbox";
       await File("$dir/SKILL.md").create(recursive: true);
       await File("$dir/SKILL.md").writeAsString(
-        "---\nname: letterbox\ndescription: do letterbox\nmetadata:\n"
-        "  card-pager: '{\"page\": 3}'\n---\n\nDo letterbox.\n",
+        "---\nname: letterbox\ndescription: do letterbox\ncards:\n"
+        "  pager: '{\"page\": 3}'\n---\n\nDo letterbox.\n",
       );
       await File("$dir/ui/pager.xml").create(recursive: true);
       await File(
@@ -95,8 +95,6 @@ void main() {
     expect(find.text("Page 3"), findsOneWidget);
     expect(find.text("In AAAAA"), findsOneWidget);
     expect(find.text("place · placeholder data"), findsOneWidget);
-    // Drawn, so not listed again as a fact.
-    expect(find.text("card-pager"), findsNothing);
   });
 
   testWidgets("a bundled skill's entries come from the embedded const", (

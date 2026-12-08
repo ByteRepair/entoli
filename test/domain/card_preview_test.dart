@@ -34,10 +34,10 @@ void main() {
   group("a card's preview", () {
     const card = SkillCard("<card><text>Page {page}</text></card>");
 
-    test("takes the metadata's data where it gives a JSON object", () {
+    test("takes the frontmatter's data where it gives a JSON object", () {
       final [preview] = CardPreview.of(
         {"pager": card},
-        {"card-pager": '{"page": 3}'},
+        {"pager": '{"page": 3}'},
       );
 
       expect(preview.data, {"page": 3});
@@ -45,7 +45,7 @@ void main() {
       expect(preview.problem, isNull);
     });
 
-    test("is placeholder text where the metadata gives nothing", () {
+    test("is placeholder text where the frontmatter gives nothing", () {
       final [preview] = CardPreview.of({"pager": card}, const {});
 
       expect(preview.data, {"page": "AAAAA"});
@@ -53,14 +53,11 @@ void main() {
       expect(preview.problem, isNull);
     });
 
-    test("says so where the metadata's data is not a JSON object", () {
-      final [preview] = CardPreview.of(
-        {"pager": card},
-        {"card-pager": "[1, 2"},
-      );
+    test("says so where the frontmatter's data is not a JSON object", () {
+      final [preview] = CardPreview.of({"pager": card}, {"pager": "[1, 2"});
 
       expect(preview.sample, isTrue);
-      expect(preview.problem, contains("card-pager"));
+      expect(preview.problem, contains("cards.pager"));
     });
   });
 }
