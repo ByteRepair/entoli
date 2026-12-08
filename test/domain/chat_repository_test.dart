@@ -721,6 +721,37 @@ void main() {
   /// end in `sync_hub_pair_test.dart`; what is here is the two arms that
   /// pairing never reaches — a chat moved between projects, and its own
   /// overrides changing.
+  test("a rewind drops the state of the cards it took away, and sm.json is "
+      "written only when asked", () async {
+    final repo = repoWith(AppSettings());
+    Message reply(String id) => Message(
+      id: id,
+      role: MessageRole.assistant,
+      createdAt: DateTime(2026),
+      parts: [
+        MessagePart.toolResult(
+          result: ToolResult(callId: "c-$id", returnCode: 0, output: ""),
+        ),
+      ],
+    );
+    final empty = await repo.createChat();
+    final chat = empty.copyWith(messages: [reply("r1"), reply("r2")]);
+    await writeChatVia(repo, chat);
+    final id = chat.state.id;
+    await repo.moveCard(id, "c-r1", {"page": 1});
+    await repo.moveCard(id, "c-r2", {"page": 2});
+    expect(File(config.cardStatesFile(id)).existsSync(), isFalse);
+
+    final rewound = await repo.deleteThread(await repo.openChat(id), "r2");
+    expect(rewound.cardStates.of("c-r1"), {"page": 1});
+    expect(rewound.cardStates.of("c-r2"), isNull);
+
+    await repo.saveCardStates();
+    final onDisk = await FileChatStore(config).loadCardStates(id);
+    expect(onDisk.of("c-r1"), {"page": 1});
+    expect(onDisk.of("c-r2"), isNull);
+  });
+
   group("the change feed", () {
     /// A saved chat with the feed already listening over it.
     Future<({String chatId, List<RepoEvent> seen, ChatRepository repo})>

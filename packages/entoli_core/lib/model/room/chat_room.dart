@@ -189,6 +189,7 @@ class ChatRoom {
   /// the room still has in flight reaches it.
   void dispose() {
     _disposed = true;
+    unawaited(_repo.saveCardStates(chatId));
     _jobs.jobs.removeListener(_jobsChanged);
     unawaited(_jobEnds.cancel());
     for (final turn in _turns.values) {
@@ -409,24 +410,15 @@ class ChatRoom {
   /// one, and reaches a mirror as any record does. The agent is not told.
   Future<void> setCardState(String callId, Map<String, dynamic>? to) async {
     await _ready;
+    if (_disposed || state.chat == null) return;
+    final next = await _repo.moveCard(chatId, callId, to);
+    if (next == null) {
+      logFailure("cards", "$callId's state would put sm.json over 64 KB");
+      return;
+    }
     final chat = state.chat;
     if (_disposed || chat == null) return;
-    final data = <String, dynamic>{"state": ?to};
-    unawaited(
-      _append([
-        ChatRecord.callEvent(callId: callId, kind: cardStateEvent, data: data),
-      ]),
-    );
-    _view = state.copyWith(
-      chat: chat.copyWith(
-        callEvents: withCallEvent(
-          chat.callEvents,
-          callId,
-          cardStateEvent,
-          data,
-        ),
-      ),
-    );
+    _view = state.copyWith(chat: chat.copyWith(cardStates: next));
   }
 
   /// Says the user's [answer] to the integration request [requestId] as the

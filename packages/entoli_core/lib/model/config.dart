@@ -134,6 +134,10 @@ class AppConfig {
   String metaFile(String chatId, {String? project}) =>
       p.join(chatDir(chatId, project: project), "meta.json");
 
+  /// Its dynamic cards' states: see `CardStates`.
+  String cardStatesFile(String chatId, {String? project}) =>
+      p.join(chatDir(chatId, project: project), "sm.json");
+
   String resourcesDir(String chatId, {String? project}) =>
       p.join(chatDir(chatId, project: project), "resources");
 

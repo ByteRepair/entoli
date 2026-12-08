@@ -125,6 +125,28 @@ void main() {
       expect(Directory(shared.artifactDir("c1", "a2")).existsSync(), isFalse);
     });
 
+    test("carries the chat's card states, ticked, unless unticked", () async {
+      await chat("c1");
+      await store.saveCardStates(
+        "c1",
+        CardStates.none.moved("call-1", {"page": 2})!,
+      );
+      final [row] = (await source().candidates())[ShareSection.cards]!;
+      expect(row.suggested, isTrue);
+
+      final carried = await unpacked(
+        await pack({
+          ...picks(),
+          ShareSection.cards: {row.path},
+        }),
+      );
+      final cards = await FileChatStore(carried).loadCardStates("c1");
+      expect(cards.of("call-1"), {"page": 2});
+
+      final left = await unpacked(await pack(picks()));
+      expect(File(left.cardStatesFile("c1")).existsSync(), isFalse);
+    });
+
     test("carries the chat bare and marked imported", () async {
       await chat("c1");
 

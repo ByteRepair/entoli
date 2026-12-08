@@ -218,7 +218,9 @@ process is. That is what makes a mirror safe on a borrowed device, and it is
 also why a resume is a line count rather than a file: `chatOpen{fromLine}` asks
 for the log from where this device got to, and `chatSnapshot{totalLines}` is
 where the next resume counts from. A reconnect therefore costs the records
-added while it was away, not the whole conversation.
+added while it was away, not the whole conversation. The snapshot also
+carries the chat's `sm.json`, and every move after it arrives whole as
+`cardStatesPatch`; it is under 64 KB, so no diff.
 
 A peer that goes away keeps its mirrors, marked stale. `_peerGone` notifies in
 both directions — the chats this device served them, and the ones it mirrors

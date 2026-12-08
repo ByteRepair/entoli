@@ -152,17 +152,24 @@ still gets the line; today every card a tool writes is one the app ships.
 - **A dynamic card** also carries its script (`ToolCard.script`, the skill's
   `ui/<name>.lua`). A `<button>` press runs `update(data, event)` in the view
   (`CardScript`, `model/cards/card_script.dart`, over the pure-Dart `lua`
-  package, interpreted as iOS requires), and the data it returns is written
-  as a `cardState` call event (see "The conversation log" in
-  `packages/entoli_core/lib/model/AGENTS.md`). The script only ever returns
+  package, interpreted as iOS requires), and the data it returns becomes the
+  card's state in the chat's `sm.json`, not the log: a state is rewritten
+  whole on every press, and a log of them would only grow. The script only ever returns
   data, which the layout fills in with the same escaping as any data, so
   nothing it does reaches the drawing. The state reaches the card as
   `CardNode.state`, from `MessageRow.cardStates`; the move as
   `CardNode.write`, from `TurnDriver.setCardState`, so a mirror moves the
-  home device's card (`SyncMessage.cardState`) and a read-only transcript
-  (a sub-agent's, the share viewer) draws the state without moving it.
-  Reset writes an empty event, which reads as no state. The format is
+  home device's card (`SyncMessage.cardState`). Where there is no write (a
+  sub-agent's transcript, the share viewer) `LayoutCardView` moves in memory
+  and forgets on rebuild. Reset writes null. The format is
   `docs/cards/scripts.md`.
+- **`sm.json`** is `CardStates` (`model/cards/card_states.dart`), every
+  card's state by call id, held under 64 KB. `ChatRepository` keeps it in
+  memory and writes it when the chat is left, the app is hidden or quits, or
+  the chat is shared (`saveCardStates`): a press is many writes a minute
+  otherwise. `CardStatesChanged` sends it whole to the peers following the
+  chat (`cardStatesPatch`, and in `chatSnapshot`). A rewind drops the states
+  of the calls it took away; a share carries it as the Cards section.
 
 A card can change inside itself (a section that opens, a timer ticking, a
 dynamic card's press), and links open through the `LinkOpener`. It never acts

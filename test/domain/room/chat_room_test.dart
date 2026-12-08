@@ -7,13 +7,13 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart"
     show
         CallEvents,
+        CardStates,
         IntegrationAnswer,
         IntegrationRequestPart,
         JobEnd,
         MessageParts,
         MessageRole,
         Retraction,
-        cardStateEvent,
         jobEndedEvent;
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/shell_job.dart";
@@ -285,27 +285,27 @@ void main() {
     },
   );
 
-  test("a card's state is written to the log and the chat, unsaid to the "
-      "agent", () async {
+  test("a card's state is kept off the log, and written to sm.json when "
+      "the chat is left", () async {
     final (room, _) = await openRoom();
     await room.send("hello");
     await room.turnDone;
 
-    await room.setCardState("c1", {"page": 2});
-    expect(room.state.chat!.cardStateOf("c1"), {"page": 2});
+    await room.setCardState("c1", {"page": 1});
+    await room.setCardState("c2", {"page": 2});
     await room.setCardState("c1", null);
-    expect(room.state.chat!.cardStateOf("c1"), isNull);
+    expect(room.state.chat!.cardStates.of("c1"), isNull);
+    expect(room.state.chat!.cardStates.of("c2"), {"page": 2});
+    expect(await app.store.loadCardStates(room.chatId), CardStates.none);
 
+    room.dispose();
     await waitFor(
-      () async => (await app.repo.readRecords(room.chatId)).contains(
-        const ChatRecord.callEvent(
-          callId: "c1",
-          kind: cardStateEvent,
-          data: {},
-        ),
-      ),
-      what: "the reset in the log",
+      () async =>
+          (await app.store.loadCardStates(room.chatId)).of("c2") != null,
+      what: "sm.json",
     );
+    final records = await app.repo.readRecords(room.chatId);
+    expect(records.whereType<CallEventRecord>(), isEmpty);
     expect(app.backend.prompts, hasLength(1));
   });
 

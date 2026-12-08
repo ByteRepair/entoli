@@ -38,9 +38,13 @@ the card where it was.
 
 ## Where the state lives
 
-What a card shows after a press is saved in the chat, so it is still there
-when the chat is reopened, on a synced device and in a shared chat. A card in
-a shared chat's web page shows its state but its buttons do nothing.
+What a card shows after a press is saved with the chat, so it is still there
+when the chat is reopened and on a synced device. A shared chat carries it
+too, unless you untick Cards when you share. In a shared chat's web page, and
+in a sub-agent's transcript, the buttons still work, but nothing is saved:
+open the page again and the card is back where it was shared.
+
+Deleting a message takes the state of the cards under it with it.
 
 A dynamic card has a reset button in its top corner, which puts it back to the
 data it was shown with.

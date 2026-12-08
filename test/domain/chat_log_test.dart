@@ -538,20 +538,6 @@ void main() {
     expect(chat.jobEndOf("c2"), isNull);
   });
 
-  test("a card's state lands by its call, and a reset takes it back", () {
-    ChatRecord moved(Map<String, dynamic> data) =>
-        ChatRecord.callEvent(callId: "c1", kind: cardStateEvent, data: data);
-
-    final moving = [
-      message("m1"),
-      moved({
-        "state": {"page": 2},
-      }),
-    ];
-    expect(chatFrom(state(), moving).cardStateOf("c1"), {"page": 2});
-    expect(chatFrom(state(), [...moving, moved({})]).cardStateOf("c1"), isNull);
-  });
-
   test("a kind of call event this build does not know is kept, and the log "
       "reads on past it", () {
     final records = decodeLog(

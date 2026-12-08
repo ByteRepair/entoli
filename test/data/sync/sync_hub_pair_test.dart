@@ -1103,6 +1103,24 @@ void main() {
       expect(reset, isNull);
     });
 
+    test("a card's states reach the mirror in its snapshot and on every "
+        "move", () async {
+      final state = _seedChat(home);
+      await home.repo.moveCard(state.id, "c1", {"page": 1});
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      away.hub.followChat(state.id);
+      await waitForSync(
+        () => away.hub.chatOf(state.id)?.cardStates.of("c1") != null,
+      );
+
+      await home.repo.moveCard(state.id, "c2", {"page": 2});
+      await waitForSync(
+        () => away.hub.chatOf(state.id)?.cardStates.of("c2") != null,
+      );
+      expect(away.hub.chatOf(state.id)!.cardStates.of("c1"), {"page": 1});
+    });
+
     test("an edit from a device not following the chat is dropped", () async {
       final state = await mirrored();
       final other = await _Device.create("${tempDir.path}/other");

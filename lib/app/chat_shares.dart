@@ -17,11 +17,16 @@ class ChatShares {
   final Ref _ref;
 
   /// [chat] as something to share, wherever it is.
-  Future<ChatShareSource> source(ChatState chat) async => ChatShareSource(
-    _ref.read(appConfigProvider),
-    chat.id,
-    project: await _ref.read(chatRepositoryProvider).projectOf(chat.id),
-  );
+  /// After writing out its `sm.json`, which is held back while it is open.
+  Future<ChatShareSource> source(ChatState chat) async {
+    final repo = _ref.read(chatRepositoryProvider);
+    await repo.saveCardStates(chat.id);
+    return ChatShareSource(
+      _ref.read(appConfigProvider),
+      chat.id,
+      project: await repo.projectOf(chat.id),
+    );
+  }
 
   /// What each of [chat]'s artifacts is called on its card, by id.
   Future<Map<String, String>> artifactTitles(ChatState chat) async {

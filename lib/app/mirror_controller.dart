@@ -52,7 +52,10 @@ class MirrorChatController extends Notifier<ChatViewState>
     final online = hub.isChatOnline(chatId);
     return ChatViewState(
       mirrored: true,
-      chat: chatFrom(mirror.state, mirror.records),
+      chat: chatFrom(
+        mirror.state,
+        mirror.records,
+      ).copyWith(cardStates: mirror.cardStates),
       isRunning: online && mirror.running,
       // A mirror sees one turn, the home device's — keyed by that turn's
       // own reply, the shape the state asks for.

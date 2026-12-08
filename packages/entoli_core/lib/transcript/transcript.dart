@@ -54,7 +54,7 @@ class Transcript {
             },
             cardStates: {
               for (final p in m.parts.whereType<ToolResultPart>())
-                p.result.callId: ?chat.cardStateOf(p.result.callId),
+                p.result.callId: ?chat.cardStates.of(p.result.callId),
             },
           ),
         );

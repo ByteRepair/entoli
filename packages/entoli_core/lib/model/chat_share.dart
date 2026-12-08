@@ -30,11 +30,15 @@ String chatFileName(String title) =>
 enum ShareSection {
   attachments,
   artifacts,
-  workspace;
+  workspace,
+
+  /// Where the chat's dynamic cards were moved to: its `sm.json`, one row.
+  cards;
 
   /// The order sections are left out in when the link is too long: the
-  /// workspace first, the attachments — what the conversation shows — last.
-  static const dropOrder = [workspace, artifacts, attachments];
+  /// workspace first, the attachments — what the conversation shows — last,
+  /// and the cards, being under 64 KB, after them.
+  static const dropOrder = [workspace, artifacts, attachments, cards];
 }
 
 /// What the user ticked, by section: resource names, artifact ids, and paths

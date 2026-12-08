@@ -57,7 +57,10 @@ Object _parse(ToolCard card) {
   }
 }
 
-class LayoutCardView extends StatelessWidget {
+/// Where nothing can write the card's state (a shared chat page, a
+/// sub-agent's transcript) it still moves, in memory: shown again, it is
+/// back to what was saved.
+class LayoutCardView extends StatefulWidget {
   const LayoutCardView(
     this.layout,
     this.data, {
@@ -76,21 +79,37 @@ class LayoutCardView extends StatelessWidget {
   final Map<String, dynamic>? state;
   final CardWrite? write;
 
-  Map<String, dynamic> get _current => state ?? data;
+  @override
+  State<LayoutCardView> createState() => _LayoutCardViewState();
+}
+
+class _LayoutCardViewState extends State<LayoutCardView> {
+  /// The state moved in memory where there is no [LayoutCardView.write]; a
+  /// record so a reset (null) is told apart from no move yet.
+  ({Map<String, dynamic>? state})? _moved;
+
+  Map<String, dynamic>? get _state =>
+      _moved == null ? widget.state : _moved!.state;
+
+  Map<String, dynamic> get _current => _state ?? widget.data;
+
+  Future<void> _write(Map<String, dynamic>? state) async {
+    if (widget.write case final write?) return write(state);
+    setState(() => _moved = (state: state));
+  }
 
   /// The script's answer to [button], written as the card's state. A script
   /// that fails leaves the card where it was. A card with no script yet, as
   /// while one is being made, says so rather than doing nothing silently.
   void _press(BuildContext context, LayoutButton button, Scope scope) {
-    final (script, write) = (this.script, this.write);
+    final script = widget.script;
     if (script == null) {
       notify(context, "This button isn't hooked up to anything");
       return;
     }
-    if (write == null) return;
     try {
       unawaited(
-        write(
+        _write(
           script.update(
             _current,
             on: button.on,
@@ -106,10 +125,8 @@ class LayoutCardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scope = Scope(_current);
-    final press = script == null || write != null ? _press : null;
-    final body = _Stack(_built(layout.root.children, scope, press));
-    if (script == null) return CardFrame(child: body);
-    final reset = state != null && write != null ? write : null;
+    final body = _Stack(_built(widget.layout.root.children, scope, _press));
+    if (widget.script == null) return CardFrame(child: body);
     return CardFrame(
       child: Stack(
         children: [
@@ -120,7 +137,7 @@ class LayoutCardView extends StatelessWidget {
             child: ActionIcon(
               icon: Icons.restart_alt,
               tooltip: "Reset",
-              onPressed: reset == null ? null : () => unawaited(reset(null)),
+              onPressed: _state == null ? null : () => unawaited(_write(null)),
             ),
           ),
         ],
@@ -129,7 +146,7 @@ class LayoutCardView extends StatelessWidget {
   }
 }
 
-/// What a press on a button calls, where the card can move.
+/// What a press on a button calls.
 typedef _Press =
     void Function(BuildContext context, LayoutButton button, Scope scope);
 
@@ -138,7 +155,7 @@ typedef _Press =
 List<Widget> _built(
   List<LayoutElement> elements,
   Scope scope,
-  _Press? press,
+  _Press press,
 ) => [
   for (final element in elements)
     if (element.when == null || scope.holds(element.when!))
@@ -160,7 +177,7 @@ class _LayoutElementView extends ConsumerWidget {
 
   final LayoutElement element;
   final Scope scope;
-  final _Press? press;
+  final _Press press;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -201,9 +218,7 @@ class _LayoutElementView extends ConsumerWidget {
       final LayoutButton button => Align(
         alignment: Alignment.centerLeft,
         child: TextButton(
-          onPressed: press == null
-              ? null
-              : () => press!(context, button, scope),
+          onPressed: () => press(context, button, scope),
           child: Text(button.text.fill(scope)),
         ),
       ),

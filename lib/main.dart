@@ -608,12 +608,18 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
+        await ref.read(chatRepositoryProvider).saveCardStates();
         await widget.onExit();
         return AppExitResponse.exit;
       },
       // What a turn failure notification is gated on, written where the state
       // is known for the app's whole life rather than asked per chat.
       onStateChange: (state) {
+        // A phone's app is killed without asking once hidden, so sm.json is
+        // written here rather than only at exit.
+        if (state == AppLifecycleState.hidden) {
+          unawaited(ref.read(chatRepositoryProvider).saveCardStates());
+        }
         ref
             .read(appHiddenProvider.notifier)
             .set(
@@ -634,6 +640,11 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
         }
       },
     );
+    ref.listenManual(selectedChatIdProvider, (left, _) {
+      if (left != null) {
+        unawaited(ref.read(chatRepositoryProvider).saveCardStates(left));
+      }
+    });
   }
 
   @override

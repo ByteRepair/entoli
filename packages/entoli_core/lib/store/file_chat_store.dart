@@ -337,6 +337,25 @@ class FileChatStore implements ChatStore {
   }
 
   @override
+  Future<CardStates> loadCardStates(String chatId) async => CardStates.parse(
+    await _readOrNull(
+      config.cardStatesFile(chatId, project: await projectOf(chatId)),
+    ),
+  );
+
+  @override
+  Future<void> saveCardStates(String chatId, CardStates states) async {
+    final project = await projectOf(chatId);
+    final file = config.cardStatesFile(chatId, project: project);
+    if (states.isEmpty) {
+      if (_fs.file(file).existsSync()) await _fs.file(file).delete();
+      return;
+    }
+    await config.ensureChatDirs(chatId, project: project);
+    await _write.write(file, states.encode());
+  }
+
+  @override
   Future<String> createArtifact(
     String chatId,
     String sourceDir,

@@ -256,20 +256,21 @@ void main() {
       expect(written, [null]);
     });
 
-    testWidgets("only shows its state where the transcript is read-only", (
-      tester,
-    ) async {
+    testWidgets("moves in memory where nothing can write its state, and "
+        "resets to what was saved", (tester) async {
       await draw(
         tester,
         dynamicCard(pager, turnPage, {"page": 1}),
         state: {"page": 3},
       );
 
-      expect(find.text("Page 3"), findsOneWidget);
-      final next = tester.widget<TextButton>(find.byType(TextButton));
-      expect(next.onPressed, isNull);
-      final reset = tester.widget<IconButton>(find.byType(IconButton));
-      expect(reset.onPressed, isNull);
+      await tester.tap(find.text("Next"));
+      await tester.pump();
+      expect(find.text("Page 4"), findsOneWidget);
+
+      await tester.tap(find.byTooltip("Reset"));
+      await tester.pump();
+      expect(find.text("Page 1"), findsOneWidget);
     });
 
     testWidgets("with no script yet says its button is not hooked up", (

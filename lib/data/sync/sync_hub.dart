@@ -16,7 +16,7 @@ import "package:entoli_core/model/chat_log.dart"
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart"
-    show ArtifactPart, Attachment, Chat, ChatState, ToolApproval;
+    show ArtifactPart, Attachment, CardStates, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sub_agent_log.dart"
     show SubAgentAppend, growTranscript;
@@ -60,6 +60,7 @@ class MirrorChat {
   final String deviceName;
   ChatState state;
   ChatMeta meta;
+  CardStates cardStates = CardStates.none;
   final List<ChatRecord> records = [];
 
   /// The turn, as the home device last reported it. None of this is in the
@@ -714,7 +715,12 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         }
       case SyncChatOpen(:final chatId, :final fromLine):
         await _serveOpen(peer, chatId, fromLine);
-      case SyncChatSnapshot(:final chatId, :final state, :final meta):
+      case SyncChatSnapshot(
+        :final chatId,
+        :final state,
+        :final meta,
+        :final cardStates,
+      ):
         // The head only. Records already held are kept: a resume asks from
         // the line this mirror got to, so what follows is the tail.
         _onMirror(
@@ -722,7 +728,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
           chatId,
           (mirror) => mirror
             ..state = state
-            ..meta = meta,
+            ..meta = meta
+            ..cardStates = cardStates,
         );
       case SyncRecordAppend(:final chatId, :final records):
         _onMirror(peer, chatId, (mirror) => mirror.records.addAll(records));
@@ -748,6 +755,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         _onMirror(peer, chatId, (mirror) => mirror.state = state);
       case SyncMetaPatch(:final chatId, :final meta):
         _onMirror(peer, chatId, (mirror) => mirror.meta = meta);
+      case SyncCardStatesPatch(:final chatId, :final states):
+        _onMirror(peer, chatId, (mirror) => mirror.cardStates = states);
       case SyncChatDeleted(:final chatId):
         _dropMirror(peer.deviceId, chatId);
       case SyncChatMoved(:final chatId, :final project):
@@ -1118,8 +1127,16 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   @override
   Chat? chatOf(String chatId) {
     final mirror = _mirrors[chatId];
-    return mirror == null ? null : chatFrom(mirror.state, mirror.records);
+    return mirror == null
+        ? null
+        : chatFrom(
+            mirror.state,
+            mirror.records,
+          ).copyWith(cardStates: mirror.cardStates);
   }
+
+  @override
+  CardStates? cardStatesOf(String chatId) => _mirrors[chatId]?.cardStates;
 
   @override
   // A copy: the settings page edits what it is given in place.
@@ -1306,16 +1323,22 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     // Three independent reads, and the state one rather than `openChat`:
     // that replays the whole log to build a `Chat` this throws away, having
     // just read the same file again for the records it actually sends.
-    final (state, meta, records) = await (
+    final (state, meta, records, cardStates) = await (
       repo.loadState(chatId),
       repo.loadMeta(chatId),
       repo.readRecords(chatId),
+      repo.loadCardStates(chatId),
     ).wait;
     try {
       if (state == null) throw StateError("no chat $chatId");
       peer.subscriptions.add(chatId);
       await peer.send(
-        SyncMessage.chatSnapshot(chatId: chatId, state: state, meta: meta),
+        SyncMessage.chatSnapshot(
+          chatId: chatId,
+          state: state,
+          meta: meta,
+          cardStates: cardStates,
+        ),
       );
       await _sendRecords(
         peer,
@@ -1380,6 +1403,11 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         _peers.toSubscribers(
           chatId,
           SyncMessage.metaPatch(chatId: chatId, meta: meta),
+        );
+      case CardStatesChanged(:final chatId, :final states):
+        _peers.toSubscribers(
+          chatId,
+          SyncMessage.cardStatesPatch(chatId: chatId, states: states),
         );
       case Moved(:final chatId, :final project):
         _peers.toSubscribers(

@@ -71,6 +71,13 @@ class ChatShareSource {
   };
 
   Future<List<ShareFile>> _list(ShareSection section) async {
+    if (section == ShareSection.cards) {
+      final file = _fs.file(config.cardStatesFile(chatId, project: project));
+      if (!file.existsSync()) return const [];
+      return [
+        ShareFile(p.basename(file.path), file.lengthSync(), suggested: true),
+      ];
+    }
     final dir = _dir(config, section, chatId, project: project);
     if (!_fs.directory(dir).existsSync()) return const [];
     if (section == ShareSection.artifacts) {
@@ -272,6 +279,7 @@ String _dir(
   ShareSection.attachments => config.resourcesDir(chatId, project: project),
   ShareSection.workspace => config.workspaceDir(chatId, project: project),
   ShareSection.artifacts => config.artifactsDir(chatId, project: project),
+  ShareSection.cards => config.chatDir(chatId, project: project),
 };
 
 /// A file on disk, and its name in the zip.
@@ -395,6 +403,7 @@ Future<UnpackedShare?> unpackShare(Uint8List zip, Directory into) async {
   // What a share packs and nothing else: a `meta.json`, which the sharer
   // never sends, would set the imported chat's approvals and sandbox.
   final files = {shared.convFile(chatId), shared.stateFile(chatId)};
+  final cards = shared.cardStatesFile(chatId);
   final roots = [
     shared.resourcesDir(chatId),
     shared.artifactsDir(chatId),
@@ -406,7 +415,9 @@ Future<UnpackedShare?> unpackShare(Uint8List zip, Directory into) async {
     archive,
     dataDir,
     accept: (target) =>
-        files.contains(target) || roots.any((root) => p.isWithin(root, target)),
+        target == cards ||
+        files.contains(target) ||
+        roots.any((root) => p.isWithin(root, target)),
   );
   if (!files.every((file) => fs.file(file).existsSync())) return null;
   await fs.file(migrationStamp(dataDir)).writeAsBytes(stamp);

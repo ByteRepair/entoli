@@ -46,6 +46,7 @@ abstract interface class RemoteChats {
   ChatState? stateOf(String chatId);
   Chat? chatOf(String chatId);
   ChatMeta? metaOf(String chatId);
+  CardStates? cardStatesOf(String chatId);
   Future<ChatState> saveState(ChatState state, {required bool reanchor});
   Future<void> saveMeta(String chatId, ChatMeta meta);
   Future<void> retitle(String chatId, String title);
@@ -70,6 +71,14 @@ class MetaChanged extends RepoEvent {
 
   final String chatId;
   final ChatMeta meta;
+}
+
+/// A chat's dynamic cards moved: the whole `sm.json`, which is small.
+class CardStatesChanged extends RepoEvent {
+  const CardStatesChanged(this.chatId, this.states);
+
+  final String chatId;
+  final CardStates states;
 }
 
 class Deleted extends RepoEvent {
@@ -230,8 +239,54 @@ class ChatRepository {
     _changes.add(Moved(chatId, project));
   }
 
-  Future<Chat> openChat(String id) async =>
-      remote?.chatOf(id) ?? await _store.load(id);
+  Future<Chat> openChat(String id) async {
+    if (remote?.chatOf(id) case final mirrored?) return mirrored;
+    final (chat, cards) = await (_store.load(id), loadCardStates(id)).wait;
+    return chat.copyWith(cardStates: cards);
+  }
+
+  /// Each chat's `sm.json` as it stands, ahead of the disk: a press changes
+  /// this, and it is written when the chat is left or the app goes
+  /// ([saveCardStates]) rather than on every press.
+  final _cardStates = <String, CardStates>{};
+  final _unsavedCards = <String>{};
+
+  Future<CardStates> loadCardStates(String chatId) async =>
+      remote?.cardStatesOf(chatId) ??
+      (_cardStates[chatId] ??= await _store.loadCardStates(chatId));
+
+  /// Moves the dynamic card on [callId]'s result in [chatId] to [state], or
+  /// back to as shown where it is null. The states as they now stand, or
+  /// null where the move would make `sm.json` too large and was refused.
+  Future<CardStates?> moveCard(
+    String chatId,
+    String callId,
+    Map<String, dynamic>? state,
+  ) async {
+    final next = (await loadCardStates(chatId)).moved(callId, state);
+    if (next != null) _cardStatesNow(chatId, next);
+    return next;
+  }
+
+  void _cardStatesNow(String chatId, CardStates states) {
+    _cardStates[chatId] = states;
+    _unsavedCards.add(chatId);
+    _changes.add(CardStatesChanged(chatId, states));
+  }
+
+  /// Writes the `sm.json` of [chatId], or of every chat, where it moved
+  /// since it was last written.
+  Future<void> saveCardStates([String? chatId]) async {
+    final ids = chatId == null ? [..._unsavedCards] : [chatId];
+    for (final id in ids) {
+      if (!_unsavedCards.remove(id)) continue;
+      try {
+        await _store.saveCardStates(id, _cardStates[id]!);
+      } catch (e) {
+        logFailure("cards", "could not write $id's card states", e);
+      }
+    }
+  }
 
   /// Write `state.json` and the directories under it. Called at the head of
   /// every turn, not only the first, and from the TTL propagation helpers when
@@ -739,8 +794,26 @@ class ChatRepository {
   /// Delete the thread [messageId] heads, and everything below it. The last one
   /// at a branch can go too: what is left is the conversation cut off there,
   /// which is what this record meant before there were threads.
-  Future<Chat> deleteThread(Chat chat, String messageId) =>
-      _rethread(chat.state.id, ChatRecord.rewind(messageId: messageId));
+  /// A card on a call that went with it goes back to as shown, its state
+  /// dropped.
+  Future<Chat> deleteThread(Chat chat, String messageId) async {
+    final now = await _rethread(
+      chat.state.id,
+      ChatRecord.rewind(messageId: messageId),
+    );
+    final gone = _callsIn(chat).difference(_callsIn(now));
+    if (gone.isEmpty || _mirrored(chat.state.id)) return now;
+    final cards = (await loadCardStates(chat.state.id)).without(gone);
+    if (cards == now.cardStates) return now;
+    _cardStatesNow(chat.state.id, cards);
+    return now.copyWith(cardStates: cards);
+  }
+
+  static Set<String> _callsIn(Chat chat) => {
+    for (final message in chat.messages)
+      for (final part in message.parts)
+        if (part case ToolResultPart(:final result)) result.callId,
+  };
 
   /// Append a record that changes which thread is being read, and load back
   /// what the log now says. Reading it again rather than working it out here:
@@ -766,6 +839,8 @@ class ChatRepository {
       project,
     ).reap(under: _config.workspaceDir(id, project: project));
     await _store.delete(id);
+    _cardStates.remove(id);
+    _unsavedCards.remove(id);
     _changes.add(Deleted(id));
   }
 
