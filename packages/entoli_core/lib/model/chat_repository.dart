@@ -251,6 +251,11 @@ class ChatRepository {
   final _cardStates = <String, CardStates>{};
   final _unsavedCards = <String>{};
 
+  /// A chat whose cards have sat still this long is written anyway: a
+  /// desktop window left open behind another is neither left nor hidden.
+  static const cardSaveDelay = Duration(seconds: 10);
+  final _cardSaves = <String, Timer>{};
+
   Future<CardStates> loadCardStates(String chatId) async =>
       remote?.cardStatesOf(chatId) ??
       (_cardStates[chatId] ??= await _store.loadCardStates(chatId));
@@ -271,6 +276,11 @@ class ChatRepository {
   void _cardStatesNow(String chatId, CardStates states) {
     _cardStates[chatId] = states;
     _unsavedCards.add(chatId);
+    _cardSaves[chatId]?.cancel();
+    _cardSaves[chatId] = Timer(
+      cardSaveDelay,
+      () => unawaited(saveCardStates(chatId)),
+    );
     _changes.add(CardStatesChanged(chatId, states));
   }
 
@@ -279,6 +289,7 @@ class ChatRepository {
   Future<void> saveCardStates([String? chatId]) async {
     final ids = chatId == null ? [..._unsavedCards] : [chatId];
     for (final id in ids) {
+      _cardSaves.remove(id)?.cancel();
       if (!_unsavedCards.remove(id)) continue;
       try {
         await _store.saveCardStates(id, _cardStates[id]!);
@@ -841,6 +852,7 @@ class ChatRepository {
     await _store.delete(id);
     _cardStates.remove(id);
     _unsavedCards.remove(id);
+    _cardSaves.remove(id)?.cancel();
     _changes.add(Deleted(id));
   }
 

@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:io";
 
+import "package:fake_async/fake_async.dart";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
@@ -750,6 +751,21 @@ void main() {
     final onDisk = await FileChatStore(config).loadCardStates(id);
     expect(onDisk.of("c-r1"), {"page": 1});
     expect(onDisk.of("c-r2"), isNull);
+  });
+
+  test("a chat's card states are written once its cards sit still", () {
+    fakeAsync((async) {
+      final store = FakeChatStore();
+      final repo = ChatRepository(store, backend, AppSettings.new, config);
+      repo.moveCard("c1", "call-1", {"page": 1});
+      async.elapse(ChatRepository.cardSaveDelay - const Duration(seconds: 1));
+      repo.moveCard("c1", "call-1", {"page": 2});
+      async.elapse(ChatRepository.cardSaveDelay - const Duration(seconds: 1));
+      expect(store.cardStates, isEmpty);
+
+      async.elapse(const Duration(seconds: 1));
+      expect(store.cardStates["c1"]!.of("call-1"), {"page": 2});
+    });
   });
 
   group("the change feed", () {
