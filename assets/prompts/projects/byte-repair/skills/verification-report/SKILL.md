@@ -1,10 +1,35 @@
 ---
 name: verification-report
 description: Record a Byte Repair verification run and publish its standard report, the results of every function, coverage over time and notes. Use at the end of every verification, as the final report to the user.
+metadata:
+  cards:
+    report: |
+      {"project": "ini-parser", "run": "3", "date": "2026-12-08T10:15:00+00:00",
+       "tool": "ESBMC 8.6.0", "summary": "2 of 3 functions verified, 1 failing, 0 skipped.",
+       "verified": 0.667, "flips": "+1 -0", "show_results": true,
+       "functions": [
+         {"name": "parse_int", "icon": "warning", "status": "FAIL (code)", "was": "FAIL (code)",
+          "detail": "s=\"-\", len=1: reads past the buffer", "bounds": "buffers of 16 bytes", "open": true,
+          "issues": [{"heading": "array bounds violated: array `s' upper bound, at src/parse.c:14 in parse_int",
+                      "states": [{"where": "State 0: harness/parse_int/main.c:9 in main", "assignment": "len = 1"},
+                                 {"where": "State 1: src/parse.c:14 in parse_int", "assignment": ""}]}]},
+         {"name": "skip_ws", "icon": "check", "status": "PASS", "was": "FAIL (code)", "detail": "16 properties"},
+         {"name": "ini_find", "icon": "check", "status": "PASS", "was": "PASS",
+          "detail": "9 properties (not re-verified; from run 2)"}],
+       "coverage": [{"name": "Functions verified", "value": 0.667, "text": "66.7%"},
+                    {"name": "Branch", "value": 0.825, "text": "82.5%"}],
+       "history": [{"run": "1", "date": "2026-12-07T09:00:00+00:00", "text": "33.3%"},
+                   {"run": "2", "date": "2026-12-07T16:30:00+00:00", "text": "33.3%"},
+                   {"run": "3", "date": "2026-12-08T10:15:00+00:00", "text": "66.7%"}],
+       "chart": "0.0,15.3 50.0,15.3 100.0,8.7",
+       "report": "project:ini-parser/.entoli/byte-repair/reports/report.json",
+       "bounds": "buffers of 16 bytes, loops unrolled 16 times",
+       "notes": "parse_int's spec needs the user's call on a lone minus sign."}
 ---
 
-This turns a verification run into the standard report: the same Markdown
-every time, and an HTML artifact with the coverage history. The results come
+This turns a verification run into the standard report: a card in the chat,
+the same Markdown and JSON every time, and an HTML artifact with the coverage
+history. The results come
 from the verifiers themselves: each wrote
 `<project>/.entoli/byte-repair/results/<run>/harness-<function>.json`, and the
 script reads them, so you do not copy a result by hand. The history is kept
@@ -61,17 +86,26 @@ out (the script lists `.entoli/byte-repair/` in the clone's own
 `.git/info/exclude`, so the repository gains no file). The choice is remembered,
 so later runs leave the flag off unless the user changes their mind.
 
-The script stores the run and prints the report. If it refuses the input, it
-says what to fix: fix your JSON, or for a verifier's file that is broken, run
-that verifier again, then run the script again. A refused run is not stored.
+The script stores the run and prints the report: every result, each FAIL's
+counterexample as formal-lib read it from ESBMC's output, the coverage and
+the notes. That is yours to reason from, in this turn and the next. The full
+report, every counterexample state included, is the JSON file it names after
+"Full report". If it refuses the input, it says what to fix: fix your JSON,
+or for a verifier's file that is broken, run that verifier again, then run
+the script again. A refused run is not stored. If it says `pf` is not on
+PATH, tell the user to run Byte Repair's setup again, and stop.
 
-## 3. Publish and report
+## 3. Show, publish and report
 
-Publish the HTML with the `artifact` tool, using the path and title on the
-line the script printed starting "Publish with the artifact tool". If you
-already published this project's report in this conversation, pass that
-`artifact_id` too, so the report updates in place.
-
-Then your reply to the user is the Markdown report the script printed, from
-`# Verification Report` to its closing "Generated with Entoli" line, exactly
-as printed. Add nothing before it; one or two sentences after it at most.
+1. Show the report with the `show_card` tool, as the line the script printed
+   starting "Show with the show_card tool" says: skill
+   `verification-report`, card `report`, and that `file`. The card is the
+   user's view of the report: every function's result, its counterexample a
+   tap away, and the coverage over the runs.
+2. Publish the HTML with the `artifact` tool, using the path and title on
+   the line starting "Publish with the artifact tool". If you already
+   published this project's report in this conversation, pass that
+   `artifact_id` too, so the report updates in place.
+3. Reply in two or three sentences: what the run found and what is left to
+   do. Do not repeat the table or the counterexamples; the card shows them.
+   Name the full report's path if the user asked for the results as a file.

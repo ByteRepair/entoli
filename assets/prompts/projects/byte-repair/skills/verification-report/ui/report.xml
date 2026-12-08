@@ -1,0 +1,68 @@
+<card>
+  <text style="title">{project}</text>
+  <text style="caption">Run {run} · {date|date} {date|time} · {tool}</text>
+  <row>
+    <progress value="{verified}"/>
+    <text style="caption">Flips {flips}</text>
+  </row>
+  <text>{summary}</text>
+  <row>
+    <button on="view" value="results">Results</button>
+    <button on="view" value="coverage">Coverage</button>
+  </row>
+  <rule/>
+  <column if="show_results">
+    <fold after="8">
+      <list each="functions" as="fn">
+        <column>
+          <row>
+            <icon name="{fn.icon}"/>
+            <button on="open" value="{fn.name}">{fn.name}</button>
+            <text style="caption">{fn.was} → {fn.status}</text>
+          </row>
+          <text style="caption">{fn.detail}</text>
+          <column if="fn.open">
+            <text if="fn.bounds" style="caption">Bounds: {fn.bounds}</text>
+            <list each="fn.issues" as="issue">
+              <column>
+                <row>
+                  <icon name="warning"/>
+                  <text>{issue.heading}</text>
+                </row>
+                <text if="issue.more" style="caption">{issue.more}</text>
+                <list each="issue.states" as="state">
+                  <column>
+                    <text style="caption">{state.where}</text>
+                    <text if="state.assignment">{state.assignment}</text>
+                  </column>
+                </list>
+              </column>
+            </list>
+          </column>
+        </column>
+      </list>
+    </fold>
+  </column>
+  <column if="show_coverage">
+    <list each="coverage" as="metric">
+      <row>
+        <text>{metric.name}</text>
+        <progress value="{metric.value}"/>
+        <text style="caption">{metric.text}</text>
+      </row>
+    </list>
+    <svg viewBox="0 0 100 24" width="320" height="77">
+      <polyline points="{chart}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+    </svg>
+    <list each="history" as="past">
+      <row>
+        <text style="caption">Run {past.run} · {past.date|date}</text>
+        <text style="caption">{past.text} verified</text>
+      </row>
+    </list>
+  </column>
+  <rule/>
+  <text if="bounds" style="caption">Loop bounds: {bounds}. A PASS holds only up to them; a SKIP is not verified at all.</text>
+  <text if="notes">{notes}</text>
+  <text style="caption">Full report: {report}</text>
+</card>

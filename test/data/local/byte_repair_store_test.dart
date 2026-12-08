@@ -341,6 +341,91 @@ echo "$url" >> '''
     return log.readAsStringSync();
   }
 
+  group("formal-lib", () {
+    late String venv;
+
+    /// Everything up to formal-lib already in place, and a python3 whose
+    /// `-m venv` makes a venv whose pip "installs" a pf that runs, logging
+    /// each install beside it.
+    setUp(() async {
+      venv = p.join(config.dataDir, "formal-lib");
+      for (final name in ["mkdir", "uname", "cp", "chmod", "rm", "ln"]) {
+        await stubReal(name);
+      }
+      await stubEsbmcOnPath();
+      await stubTool("make", "echo make");
+      await stubTool("gh", "echo gh");
+    });
+
+    Future<void> stubPython() => stubTool("python3", r'''
+[ "$1" = "--version" ] && { echo "Python 3.13.0"; exit 0; }
+[ "$1 $2" = "-m venv" ] || exit 1
+/bin/mkdir -p "$3/bin"
+/bin/cat > "$3/bin/python" <<'PY'
+#!/bin/sh
+d="${0%/*}"
+echo "$*" >> "$d/../pip.log"
+printf '#!/bin/sh\necho "formal-lib 1.4.0"\n' > "$d/pf"
+/bin/chmod +x "$d/pf"
+PY
+/bin/chmod +x "$3/bin/python"''');
+
+    test("is installed into the venv the store names, its pf linked into the "
+        "bin directory", () async {
+      await stubPython();
+
+      final result = await runScript({
+        "ENV_INSTALL_DIR": bin,
+        "ENV_VENV_DIR": venv,
+      });
+
+      expect(result.exitCode, 0, reason: result.stderr);
+      expect(File(p.join(venv, "pip.log")).readAsLinesSync(), [
+        "-m pip install --quiet --disable-pip-version-check "
+            "formal-lib==1.4.0",
+      ]);
+      expect(
+        FileSystemEntity.isLinkSync(p.join(bin, "pf")),
+        isTrue,
+        reason: "linked, so it runs the venv's own Python",
+      );
+    });
+
+    test("a venv already holding the pinned version is kept", () async {
+      await stubPython();
+      final vars = {"ENV_INSTALL_DIR": bin, "ENV_VENV_DIR": venv};
+
+      expect((await runScript(vars)).exitCode, 0);
+      final again = await runScript(vars);
+
+      expect(again.exitCode, 0, reason: again.stderr);
+      expect(File(p.join(venv, "pip.log")).readAsLinesSync(), hasLength(1));
+    });
+
+    test("no python3 is a failure that says so", () async {
+      final result = await runScript({
+        "ENV_INSTALL_DIR": bin,
+        "ENV_VENV_DIR": venv,
+      });
+
+      expect(result.exitCode, isNot(0));
+      expect(
+        result.stderr,
+        contains(
+          "formal-lib needs Python 3.12 or newer, and python3 is not "
+          "installed",
+        ),
+      );
+    });
+
+    test("no venv named installs none", () async {
+      final result = await runScript({"ENV_INSTALL_DIR": bin});
+
+      expect(result.exitCode, 0, reason: result.stderr);
+      expect(File(p.join(bin, "pf")).existsSync(), isFalse);
+    });
+  });
+
   test("macOS without brew refuses rather than fetch a release that cannot "
       "start there", () async {
     final log = await stubEsbmcFetch(
@@ -602,7 +687,7 @@ exit 0""");
       );
       expect(shell.timeouts.single, const Duration(minutes: 30));
       // The version queries that follow a setup carry no install environment.
-      await s.runToolVersion(shell, "esbmc");
+      await s.runToolVersion(shell, "esbmc --version");
       expect(shell.environments.last, isNull);
     },
   );
@@ -704,7 +789,14 @@ exit 0""");
     final guest = storeAt(guestEsbmcInstallDir);
     expect(
       guest.installEnvironment().keys,
-      unorderedEquals(["ENV_INSTALL_DIR", "ENV_ESBMC_BINARY"]),
+      unorderedEquals(["ENV_INSTALL_DIR", "ENV_ESBMC_BINARY", "ENV_VENV_DIR"]),
+    );
+    // formal-lib's venv: in the app's own tree on a host, so a delete takes
+    // it, and beside ESBMC in a guest.
+    expect(guest.installEnvironment()["ENV_VENV_DIR"], guestVenvDir);
+    expect(
+      storeAt(bin).installEnvironment()["ENV_VENV_DIR"],
+      p.join(p.dirname(bin), "formal-lib"),
     );
     await AppSettings(rootfsId: alpine.id).save(config);
     expect(

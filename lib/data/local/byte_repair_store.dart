@@ -18,7 +18,7 @@ import "package:entoli_shell/entoli_shell.dart" show removeTree;
 /// through the configured terminal env with [project]: a guest's rootfs on
 /// Android and iOS, the host shell with an injected bin directory on the
 /// desktops. The script is told its environment and probes nothing — see
-/// "Byte Repair's environment, in five variables" in the directory's
+/// "Byte Repair's environment, in six variables" in the directory's
 /// AGENTS.md.
 ///
 /// "Run Setup" installs into the selected shared guest environment (or the
@@ -59,11 +59,14 @@ class ByteRepairStore {
   /// [installDir]. See "Tools the host runs" in ios/AGENTS.md.
   final String? scratchDir;
 
+  /// The tools the settings page lists, each by the command that prints its
+  /// version.
   static const tools = {
-    "ESBMC": "esbmc",
-    "make": "make",
-    "gh": "gh",
-    "Python": "python3",
+    "ESBMC": "esbmc --version",
+    "make": "make --version",
+    "gh": "gh --version",
+    "Python": "python3 --version",
+    "formal-lib": "pf --version",
   };
 
   Future<ShellResult> _run(
@@ -131,6 +134,7 @@ class ByteRepairStore {
         packageManagerEnvVar: rootfs.packageManager,
       "ENV_ESBMC_BINARY": esbmcFileName,
       "ENV_SCRATCH_DIR": ?scratchDir,
+      "ENV_VENV_DIR": ?venvDir,
       if (_usesHomebrew) packageManagerEnvVar: "brew",
       if (_usesHomebrew && _brew != null) "ENV_BREW": _brew!,
     };
@@ -207,14 +211,10 @@ class ByteRepairStore {
               "repos, scratch files), and all chats in the project.$tail";
   }
 
-  /// The first line of `<command> --version`, or null where it is not
-  /// installed or the call failed.
+  /// The first line [command] prints, or null where it is not installed or
+  /// the call failed.
   Future<String?> runToolVersion(Shell shell, String command) async {
-    final result = await _run(
-      shell,
-      "$command --version",
-      const Duration(seconds: 15),
-    );
+    final result = await _run(shell, command, const Duration(seconds: 15));
     if (result.returnCode == 0) return result.output.trim().split("\n").first;
     // Not installed is the expected answer here — the version poll is how the
     // settings page detects it — so it is quiet; only a call that failed to
@@ -297,6 +297,16 @@ class ByteRepairStore {
     return null;
   }
 
+  /// formal-lib's venv (`ENV_VENV_DIR`), beside [installDir]: inside the
+  /// app's own Byte Repair tree on a desktop, so a delete takes it with the
+  /// tools, and in a guest beside its ESBMC, which the guest's other projects
+  /// share.
+  String? get venvDir => switch (installDir) {
+    null => null,
+    guestEsbmcInstallDir => guestVenvDir,
+    final bin => p.join(p.dirname(bin), "formal-lib"),
+  };
+
   /// The host tree an install creates, or null where [installDir] is the
   /// guest's own `/usr/local/bin`, a path inside the Linux.
   String? get _hostInstallDir =>
@@ -318,6 +328,9 @@ const hostInstallTimeout = Duration(minutes: 30);
 
 /// Where a guest's install script lands its tools.
 const guestEsbmcInstallDir = "/usr/local/bin";
+
+/// formal-lib's venv inside a guest.
+const guestVenvDir = "/usr/local/lib/formal-lib";
 
 /// The banner where there is nowhere to install the tools.
 const noInstallDestination =

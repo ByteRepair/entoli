@@ -449,7 +449,7 @@ platform. A delete takes the links and leaves what Homebrew installed, and its
 confirm says that. While a setup or an import runs, the category cannot be left
 (`SettingsCategory.held`): back, the bar's button and another category's tile
 are all shut, since the run's log and error are the page's to show. See "Byte
-Repair's environment, in five variables" in `lib/data/local/AGENTS.md`. The
+Repair's environment, in six variables" in `lib/data/local/AGENTS.md`. The
 banner asks the same env question everywhere, the store naming the platform's
 own answer: a phone with no Linux has no shell at all — so both hide the rest
 until a rootfs is picked from Terminal, and a setup run by either guest installs
