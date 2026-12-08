@@ -804,8 +804,8 @@ packages:
     dependency: transitive
     description:
       path: "."
-      ref: d06c7e4e29075ab80ee46cca143a91a2168b12df
-      resolved-ref: d06c7e4e29075ab80ee46cca143a91a2168b12df
+      ref: "7a83a0441ddaa76a82b6d1bd9be9a4842d60e892"
+      resolved-ref: "7a83a0441ddaa76a82b6d1bd9be9a4842d60e892"
       url: "https://github.com/Yiannis128/lua"
     source: git
     version: "0.2.0"
