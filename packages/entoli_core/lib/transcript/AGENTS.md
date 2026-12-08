@@ -191,7 +191,8 @@ carries the layout it is drawn from.
 A card can change inside itself (a section that opens, a timer ticking, a
 dynamic card's press), and links open through the `LinkOpener`. It never acts
 on the agent: a press is not told to the model. Telling it, as the app's
-notification, is a later decision.
+notification, is a later decision. Whatever changes its height, `CardFrame`
+eases it there (`UnfoldResize`), so no card animates its own change.
 
 The app ships four: `entoli.agenda` (`calendar_events`), `entoli.countdown`
 (`clock_set_timer`), `entoli.search` (`websearch`) and `entoli.weather`

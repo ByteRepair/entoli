@@ -22,7 +22,9 @@ height and folds back away, ease-out cubic opening and ease-in closing over
 200ms, and the builder is not called while it is shut, so a folder of
 thousands folded away costs nothing. A workspace folder, the activities behind
 "Expand activities" and the `/` and `@` menu all open through it, so they move
-alike, and a chevron beside one is an `UnfoldTurn`, turning in step. Both
+alike, and a chevron beside one is an `UnfoldTurn`, turning in step. What
+changes height in place without opening, a card above all, is an
+`UnfoldResize`, easing to its new size in the same time. All three
 take no time where the platform asks for no animation. Closing, it keeps what it last built
 open, ignoring taps: the menu has no matches left to build from the moment it
 shuts, and a tap on a row folding away would take an option that no longer
