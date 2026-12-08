@@ -65,11 +65,12 @@ changed since.
 |              | few, behind "Show N more".       |                                               |
 
 Any element can take `if="field"`, and is drawn only when that field is
-present and not false or empty.
+present and not false or empty; `if="!field"` is drawn only when it is not.
 
 A `<button>` does something only once the card has a script; see
 [scripts.md](scripts.md). Buttons with `selected` are a set to pick one
-of, like tabs: each names the field its script sets for it.
+of, like tabs: each names the field its script sets for it, which may be
+turned around the same way, `selected="!field"`.
 
 `label` is for a short word that should stand out, like a status;
 `caption` for what is secondary. Give long text `lines`, so a row stays one

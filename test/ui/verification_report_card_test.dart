@@ -40,10 +40,8 @@ void main() {
   test("a view button shows that view alone", () {
     final coverage = script.update(preview(), on: "view", value: "coverage");
     expect(coverage["show_coverage"], isTrue);
-    expect(coverage.containsKey("show_results"), isFalse);
 
     final results = script.update(coverage, on: "view", value: "results");
-    expect(results["show_results"], isTrue);
     expect(results.containsKey("show_coverage"), isFalse);
   });
 

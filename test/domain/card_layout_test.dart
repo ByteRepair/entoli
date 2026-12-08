@@ -41,7 +41,7 @@ void main() {
   <row>
     <text style="label" lines="2">{name}</text>
     <spacer/>
-    <button on="view" value="a" selected="show_a">A</button>
+    <button on="view" value="a" selected="!show_b">A</button>
   </row>
 </card>""");
 
@@ -49,7 +49,10 @@ void main() {
     expect((text as LayoutText).lines, 2);
     expect(text.role, TextRole.label);
     expect(spacer, isA<LayoutSpacer>());
-    expect((button as LayoutButton).selected?.path, ["show_a"]);
+    final selected = (button as LayoutButton).selected!;
+    expect(selected.path, ["show_b"]);
+    expect(Scope(const {}).holds(selected), isTrue);
+    expect(Scope(const {"show_b": true}).holds(selected), isFalse);
     // An unpicked button's field is absent, not missing.
     expect(layout.missingFrom({"name": "x"}), isEmpty);
   });

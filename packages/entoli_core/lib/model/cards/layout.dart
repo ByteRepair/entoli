@@ -473,7 +473,7 @@ class _Reader {
       final shape = _shapes[element.localName]!;
       _checkAttributes(element, shape.attributes);
       _checkContent(element, shape.holds);
-      return shape.read(this, element, _field(element, "if"));
+      return shape.read(this, element, _test(element, "if"));
     } finally {
       _at.removeLast();
     }
@@ -540,14 +540,17 @@ class _Reader {
         when: when,
       );
 
-  int? _lines(XmlElement element) {
-    final text = element.getAttribute("lines");
-    if (text == null) return null;
-    final lines = int.tryParse(text);
-    if (lines == null || lines < 1) {
-      _problem("lines=\"$text\" is a whole number from 1");
-    }
-    return lines;
+  int? _lines(XmlElement element) => switch (element.getAttribute("lines")) {
+    null => null,
+    final text => _count("lines", text),
+  };
+
+  /// [text] as a whole number from 1, or null and a problem.
+  int? _count(String attribute, String text) {
+    final count = int.tryParse(text);
+    if (count != null && count >= 1) return count;
+    _problem("$attribute=\"$text\" is a whole number from 1");
+    return null;
   }
 
   static LayoutElement _rule(_Reader r, XmlElement element, Binding? when) =>
@@ -581,7 +584,7 @@ class _Reader {
         final value? => r._template(value),
         null => null,
       },
-      selected: r._field(element, "selected"),
+      selected: r._test(element, "selected"),
       when: when,
     );
   }
@@ -635,10 +638,7 @@ class _Reader {
   }
 
   static LayoutElement _fold(_Reader r, XmlElement element, Binding? when) {
-    final after = int.tryParse(r._required(element, "after"));
-    if (after == null || after < 1) {
-      r._problem("after=\"…\" is a whole number from 1");
-    }
+    final after = r._count("after", r._required(element, "after"));
     return LayoutFold(after ?? 1, when: when, children: r._children(element));
   }
 
@@ -749,6 +749,20 @@ class _Reader {
     }
     try {
       return fieldNamed(path);
+    } on TemplateError catch (e) {
+      _problem(e.problem);
+      return null;
+    }
+  }
+
+  /// A field to test, which a leading `!` turns around.
+  Binding? _test(XmlElement element, String attribute) {
+    final text = element.getAttribute(attribute);
+    if (text == null || !text.trimLeft().startsWith("!")) {
+      return _field(element, attribute);
+    }
+    try {
+      return Binding.not(fieldNamed(text.trimLeft().substring(1)).path);
     } on TemplateError catch (e) {
       _problem(e.problem);
       return null;

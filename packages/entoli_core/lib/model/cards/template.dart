@@ -121,12 +121,15 @@ final class _Literal extends _Part {
   String fill(Scope scope) => text;
 }
 
-/// One `{a.b|filter}`.
+/// One `{a.b|filter}`, or a test of a field, which [negated] turns around.
 final class Binding extends _Part {
-  const Binding(this.path, [this.filter]);
+  const Binding(this.path, [this.filter]) : negated = false;
+
+  const Binding.not(this.path) : filter = null, negated = true;
 
   final List<String> path;
   final Filter? filter;
+  final bool negated;
 
   Object? valueIn(Scope scope) => scope.lookup(path);
 
@@ -204,11 +207,13 @@ class Scope {
   }
 
   /// An `if`'s test: present, and not false, blank or empty.
-  bool holds(Binding binding) => switch (binding.valueIn(this)) {
-    null || false => false,
-    final String text => text.trim().isNotEmpty,
-    final Iterable<Object?> items => items.isNotEmpty,
-    final Map<Object?, Object?> map => map.isNotEmpty,
-    _ => true,
-  };
+  bool holds(Binding binding) =>
+      binding.negated !=
+      switch (binding.valueIn(this)) {
+        null || false => false,
+        final String text => text.trim().isNotEmpty,
+        final Iterable<Object?> items => items.isNotEmpty,
+        final Map<Object?, Object?> map => map.isNotEmpty,
+        _ => true,
+      };
 }

@@ -12,10 +12,10 @@
   </row>
   <text style="caption">{summary}</text>
   <row if="trend">
-    <button on="view" value="results" selected="show_results">Results</button>
+    <button on="view" value="results" selected="!show_coverage">Results</button>
     <button on="view" value="coverage" selected="show_coverage">Coverage</button>
   </row>
-  <column if="show_results">
+  <column if="!show_coverage">
     <fold after="8">
       <list each="functions" as="fn">
         <column>
@@ -28,9 +28,10 @@
             <text style="label">{fn.status}</text>
           </row>
           <row>
-            <text if="fn.closed" style="caption" lines="1">{fn.detail}</text>
+            <text if="!fn.open" style="caption" lines="1">{fn.detail}</text>
             <spacer/>
-            <button on="open" value="{fn.name}">{fn.toggle}</button>
+            <button if="!fn.open" on="open" value="{fn.name}">Details</button>
+            <button if="fn.open" on="open" value="{fn.name}">Hide details</button>
           </row>
           <column if="fn.open">
             <text style="caption" lines="3">{fn.detail}</text>

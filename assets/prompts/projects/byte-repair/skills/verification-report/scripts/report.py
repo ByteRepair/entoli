@@ -390,8 +390,8 @@ def fmt_time(stamp):
 
 def tool_text(run):
     tool = run.get("tool", {})
-    version = tool.get("version")
-    return " ".join([tool.get("name", "ESBMC")] + ([version] if version not in (None, "unknown") else []))
+    name, version = tool.get("name", "ESBMC"), tool.get("version")
+    return name if version in (None, "unknown") else f"{name} {version}"
 
 
 def result_text(r):
@@ -496,12 +496,18 @@ def render_markdown(history):
     return "\n".join(out)
 
 
-def state_lines(issue, limit):
-    """The counterexample's last [limit] states, each with its assignment,
-    and how many earlier states are not among them."""
+def last_states(issue, limit):
+    """The counterexample's last [limit] states, and how many earlier states
+    are not among them."""
     states = issue.get("counterexample") or []
     shown = states[-limit:] if limit else []
-    hidden = len(states) - len(shown) + issue.get("states_left_out", 0)
+    return shown, len(states) - len(shown) + issue.get("states_left_out", 0)
+
+
+def state_lines(issue, limit):
+    """The last [limit] states, each with its assignment, and how many
+    earlier states are not among them."""
+    shown, hidden = last_states(issue, limit)
     return [(f"State {s.get('trace_index', '?')}: {where(s)}", (s.get("assignment") or "").strip())
             for s in shown], hidden
 
@@ -577,18 +583,19 @@ BITS = re.compile(r"\s*\([01 ]+\)$")
 
 
 def card_states(issue, limit):
-    """The counterexample's last [limit] states, a line each: the file and
-    line, and the value without its bits, a state repeating the one before
-    it left out."""
+    """The last [limit] states, a line each: the file and line, and the value
+    without its bits, a state repeating the one before it merged into it;
+    and how many earlier states are not among them."""
+    frames, hidden = last_states(issue, limit)
     shown = []
-    for frame in (issue.get("counterexample") or [])[-limit:] if limit else []:
+    for frame in frames:
         line = frame.get("line_idx")
         state = {"where": f"{os.path.basename(frame.get('path') or '?')}:"
                           f"{line + 1 if isinstance(line, int) else '?'}",
                  "assignment": BITS.sub("", (frame.get("assignment") or "").strip())}
         if not shown or shown[-1] != state:
             shown.append(state)
-    return shown
+    return shown, hidden
 
 
 def card_issue(issue, limit):
@@ -596,11 +603,10 @@ def card_issue(issue, limit):
     shown = {"heading": issue_heading(issue)}
     if issue.get("message"):
         shown["condition"] = clip(issue["message"], 300)
-    states = card_states(issue, limit)
+    states, hidden = card_states(issue, limit)
     if states:
         shown["states"] = states
-        hidden = len(issue.get("counterexample") or []) - limit + issue.get("states_left_out", 0)
-        if hidden > 0:
+        if hidden:
             shown["more"] = f"{hidden} earlier states left out"
     return shown
 
@@ -618,8 +624,9 @@ def card_summary(history):
     since the run before, where there was one."""
     counts = status_counts(history[-1])
     line = f"{counts['PASS']} verified · {counts['FAIL']} failing · {counts['SKIP']} skipped"
-    moved = flips(history)
-    return line + (f" · +{moved[0]} −{moved[1]} since run {len(history) - 1}" if any(moved or ()) else "")
+    if any(flips(history) or ()):
+        line += f" · {flips_text(history)} since run {len(history) - 1}"
+    return line
 
 
 def card_data(history):
@@ -631,10 +638,9 @@ def card_data(history):
     for r in run["results"]:
         status, detail = result_text(r)
         item = {"name": r["function"], "icon": STATUS_ICONS[r["status"]],
-                "status": status, "detail": detail, "closed": True, "toggle": "Details"}
-        before = prev.get(r["function"])
-        if before and result_text(before)[0] != status:
-            item["was"] = f"was {result_text(before)[0]}"
+                "status": status, "detail": detail}
+        if previous_text(prev, r) not in ("-", status):
+            item["was"] = f"was {previous_text(prev, r)}"
         if r.get("bounds"):
             item["bounds"] = r["bounds"]
         functions.append(item)
@@ -648,7 +654,6 @@ def card_data(history):
         "summary": card_summary(history),
         "verified": round(run["coverage"][FUNCTIONS_METRIC] / 100, 3),
         "verified_text": fmt_pct(run["coverage"][FUNCTIONS_METRIC]),
-        "show_results": True,
         "functions": functions,
         "coverage": [{"name": n, "value": round(v / 100, 3), "text": fmt_pct(v)}
                      for n, v in run["coverage"].items()],
