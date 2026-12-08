@@ -624,7 +624,7 @@ class _Reader {
       return Template.parse(text);
     } on TemplateError catch (e) {
       _problem(e.problem);
-      return const Template([]);
+      return Template.empty;
     }
   }
 }

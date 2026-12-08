@@ -13,33 +13,25 @@ import "../date_words.dart";
 ///
 /// `{{` and `}}` are a brace itself.
 class Template {
-  const Template(this._parts);
+  const Template._(this._parts);
+
+  /// Nothing, for text that was refused.
+  static const empty = Template._([]);
 
   /// [text] parsed, or a [TemplateError] saying what is wrong with it.
-  factory Template.parse(String text) {
-    final result = _template.parse(text);
-    if (result is Failure) throw TemplateError(_wrongAt(text, result.position));
-    final parts = result.value;
-    for (final part in parts) {
-      if (part is _UnknownFilter) {
-        throw TemplateError(
-          "unknown filter \"${part.name}\" (filters: "
-          "${Filter.values.map((f) => f.name).join(", ")})",
-        );
-      }
-    }
-    return Template(parts);
-  }
+  factory Template.parse(String text) => switch (_template.parse(text)) {
+    Success(:final value) => Template._(value),
+    final Failure failure => throw TemplateError(
+      _wrongAt(text, failure.position),
+    ),
+  };
 
-  final List<Object> _parts;
+  final List<_Part> _parts;
 
   List<Binding> get bindings => _parts.whereType<Binding>().toList();
 
   /// Filled in from [scope], a missing value as nothing.
-  String fill(Scope scope) => [
-    for (final part in _parts)
-      part is Binding ? part.format(scope) : part as String,
-  ].join();
+  String fill(Scope scope) => _parts.map((part) => part.fill(scope)).join();
 }
 
 /// Why a template or a field name was refused.
@@ -64,51 +56,70 @@ Binding fieldNamed(String path) {
 
 final _space = char(" ");
 final _name = (pattern("A-Za-z_") & pattern("A-Za-z0-9_-").star()).flatten(
-  message: "a field name",
+  message: "a field name expected",
 );
 final _path = _name.plusSeparated(char(".")).map((names) => names.elements);
-final Parser<Object> _binding =
-    seq4(
-      char("{").skip(after: _space.star()),
-      _path,
-      seq2(char("|").trim(_space), _name).map2((_, name) => name).optional(),
-      char("}").skip(before: _space.star()),
-    ).map4((_, path, filter, _) {
-      if (filter == null) return Binding(path);
-      final known = Filter.values.asNameMap()[filter];
-      return known == null ? _UnknownFilter(filter) : Binding(path, known);
-    });
-final Parser<List<Object>> _template = [
-  string("{{").map((_) => "{"),
-  string("}}").map((_) => "}"),
+final _filter = _name
+    .where(
+      (name) => Filter.values.asNameMap().containsKey(name),
+      factory: (context, name) => context.failure(
+        "unknown filter \"${name.value}\" (filters: "
+        "${Filter.values.map((f) => f.name).join(", ")})",
+      ),
+    )
+    .map(Filter.values.byName);
+final _close = char("}").skip(before: _space.star());
+
+/// The filter is a choice with the bare close, the farther failure kept, so
+/// an unknown filter is what is said rather than a missing "}".
+final Parser<Binding> _binding = seq3(
+  char("{").skip(after: _space.star()),
+  _path,
+  <Parser<Filter?>>[
+    seq2(char("|").trim(_space), _filter).map2((_, f) => f).skip(after: _close),
+    _close.map((_) => null),
+  ].toChoiceParser(failureJoiner: selectFarthest),
+).map3((_, path, filter) => Binding(path, filter));
+final Parser<List<_Part>> _template = <Parser<_Part>>[
+  string("{{").map((_) => const _Literal("{")),
+  string("}}").map((_) => const _Literal("}")),
   _binding,
-  noneOf("{}").plus().flatten(),
-].toChoiceParser().cast<Object>().star().end();
-
-/// A filter the grammar reads but the app does not have, refused once the
-/// parse is done so the problem can name it.
-class _UnknownFilter {
-  const _UnknownFilter(this.name);
-
-  final String name;
-}
+  noneOf("{}").plus().flatten().map(_Literal.new),
+].toChoiceParser().star().end();
 
 /// What is wrong in [text] at [position], where the grammar stopped: always
-/// at a brace, since everything else is a literal.
+/// at a brace, since everything else is a literal. At a `{`, the field
+/// grammar says where and why it would not read one.
 String _wrongAt(String text, int position) {
   final column = position + 1;
-  return switch (text[position]) {
-    "{" =>
-      "\"$text\": the \"{\" at column $column does not start a field "
-          "like {name} or {name|filter}; write \"{{\" for a brace",
-    _ =>
-      "\"$text\": the \"}\" at column $column closes nothing; "
-          "write \"}}\" for a brace",
-  };
+  if (text[position] == "}") {
+    return "\"$text\": the \"}\" at column $column closes nothing; "
+        "write \"}}\" for a brace";
+  }
+  final why = _binding.parseOn(Context(text, position)) as Failure;
+  return "\"$text\": at column ${why.position + 1}, ${why.message}, so the "
+      "\"{\" at column $column does not start a field like {name} or "
+      "{name|filter}; write \"{{\" for a brace";
+}
+
+/// A piece of a template: words as written, or a field filled in.
+sealed class _Part {
+  const _Part();
+
+  String fill(Scope scope);
+}
+
+final class _Literal extends _Part {
+  const _Literal(this.text);
+
+  final String text;
+
+  @override
+  String fill(Scope scope) => text;
 }
 
 /// One `{a.b|filter}`.
-class Binding {
+final class Binding extends _Part {
   const Binding(this.path, [this.filter]);
 
   final List<String> path;
@@ -116,7 +127,8 @@ class Binding {
 
   Object? valueIn(Scope scope) => scope.lookup(path);
 
-  String format(Scope scope) {
+  @override
+  String fill(Scope scope) {
     final value = valueIn(scope);
     if (value == null) return "";
     return filter?.apply(value, scope.now) ?? "$value";
@@ -134,17 +146,14 @@ enum Filter {
 
   /// [value] worded, or as it is where it is not what this filter reads.
   String apply(Object value, DateTime now) {
-    if (this == number) {
-      return value is num ? _grouped(value) : "$value";
-    }
     final at = value is String ? DateTime.tryParse(value)?.toLocal() : null;
-    if (at == null) return "$value";
     return switch (this) {
+      number => value is num ? _grouped(value) : "$value",
+      _ when at == null => "$value",
       date => shortDate(at),
       weekday => shortWeekday(at),
       day => dayWord(at, now),
       time => timeOfDay(at),
-      number => "$value",
     };
   }
 
