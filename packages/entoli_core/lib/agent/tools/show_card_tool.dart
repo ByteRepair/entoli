@@ -2,12 +2,13 @@ import "dart:convert";
 
 import "../../model/agent_backend.dart";
 import "../../model/cards/layout.dart";
+import "../../model/cards/skill_card.dart";
 import "../../model/models.dart" show ToolCard;
 import "../../model/prompt_library.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
 import "../approval_gate.dart" show GateOutcome;
-import "../tool_outcome.dart" show toolRan;
+import "../tool_outcome.dart" show Decision, toolRan;
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "turn.dart";
@@ -24,9 +25,8 @@ class ShowCardTool extends AgentTool {
   @override
   ToolGroup get group => ToolGroup.skills;
 
-  Iterable<PromptDocument> get _withCards => offer.skills.where(
-    (s) => s.modelInvocable && !s.isCallback && s.cards.isNotEmpty,
-  );
+  Iterable<PromptDocument> get _withCards =>
+      offer.skills.where((s) => s.modelLoadable && s.cards.isNotEmpty);
 
   @override
   bool get offered => _withCards.isNotEmpty;
@@ -86,61 +86,92 @@ class ShowCardTool extends AgentTool {
       );
       return;
     }
-    final layout = CardLayout.parse(shown.layout);
-    ToolCard? card;
-    ShellResult fill(Map<String, dynamic> data) {
-      final missing = layout.missingFrom(data);
-      if (missing.isNotEmpty) {
-        return ShellResult.failed(
-          "The $cardName card reads ${missing.map((f) => "`$f`").join(", ")}, "
-          "which the data does not have.",
-        );
+    final String json;
+    Decision? decision;
+    if (inline != null) {
+      json = jsonEncode(inline);
+    } else {
+      final outcome = GateOutcome();
+      final path = turn.resolvePath(file!);
+      yield* turn.gate.path(
+        call,
+        path,
+        name,
+        () => _read(turn, path, file),
+        outcome,
+        granted: (await turn.gate.permissions()).writableDirs,
+      );
+      if (outcome.result!.returnCode != 0) {
+        yield ToolResultEvent(outcome.resultOf(call));
+        return;
       }
-      card = ToolCard(
-        kind: "$skillName.$cardName",
-        data: data,
+      json = outcome.result!.output;
+      decision = outcome.decision;
+    }
+    final (result, card) = _fill(
+      json,
+      from: file ?? "The data",
+      skill: skillName,
+      card: cardName,
+      shown: shown,
+    );
+    yield ToolResultEvent(
+      toolRan(call, result, decision: decision, card: card),
+    );
+  }
+
+  /// [file]'s text, refused where it is too large to be a card's.
+  Future<ShellResult> _read(Turn turn, String path, String file) async {
+    final source = turn.fs.file(path);
+    if (!source.existsSync()) {
+      return ShellResult.failed("There is no file at $file.");
+    }
+    if (source.lengthSync() > maxDataBytes) return _tooLarge(file);
+    return ShellResult(returnCode: 0, output: await source.readAsString());
+  }
+
+  static ShellResult _tooLarge(String from) => ShellResult.failed(
+    "$from is over the ${maxDataBytes ~/ 1024} KB a card holds.",
+  );
+
+  /// [json], read [from] a file or inline, as [skill]'s [card] filled in,
+  /// or why it cannot be.
+  (ShellResult, ToolCard?) _fill(
+    String json, {
+    required String from,
+    required String skill,
+    required String card,
+    required SkillCard shown,
+  }) {
+    if (utf8.encode(json).length > maxDataBytes) return (_tooLarge(from), null);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(json);
+    } on FormatException catch (e) {
+      return (ShellResult.failed("$from is not JSON: ${e.message}"), null);
+    }
+    if (decoded is! Map<String, dynamic>) {
+      return (ShellResult.failed("$from holds no JSON object."), null);
+    }
+    final missing = CardLayout.parse(shown.layout).missingFrom(decoded);
+    if (missing.isNotEmpty) {
+      return (
+        ShellResult.failed(
+          "The $card card reads ${missing.map((f) => "`$f`").join(", ")}, "
+          "which the data does not have.",
+        ),
+        null,
+      );
+    }
+    return (
+      const ShellResult(returnCode: 0, output: "Shown."),
+      ToolCard(
+        kind: skillCardKind(skill, card),
+        data: decoded,
         layout: shown.layout,
         script: shown.script,
-      );
-      return const ShellResult(returnCode: 0, output: "Shown.");
-    }
-
-    if (inline != null) {
-      final result = fill(inline);
-      yield ToolResultEvent(toolRan(call, result, card: card));
-      return;
-    }
-    final path = turn.resolvePath(file!);
-    final outcome = GateOutcome();
-    yield* turn.gate.path(
-      call,
-      path,
-      name,
-      () async {
-        final source = turn.fs.file(path);
-        if (!source.existsSync()) {
-          return ShellResult.failed("There is no file at $file.");
-        }
-        if (source.lengthSync() > maxDataBytes) {
-          return ShellResult.failed(
-            "$file is over the ${maxDataBytes ~/ 1024} KB a card holds.",
-          );
-        }
-        final Object? decoded;
-        try {
-          decoded = jsonDecode(await source.readAsString());
-        } on FormatException catch (e) {
-          return ShellResult.failed("$file is not JSON: ${e.message}");
-        }
-        if (decoded is! Map<String, dynamic>) {
-          return ShellResult.failed("$file holds no JSON object.");
-        }
-        return fill(decoded);
-      },
-      outcome,
-      granted: (await turn.gate.permissions()).writableDirs,
+      ),
     );
-    yield ToolResultEvent(outcome.resultOf(call).copyWith(card: card));
   }
 
   String _unknown(String skill, String card) {

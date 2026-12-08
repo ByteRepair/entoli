@@ -3,6 +3,7 @@ import "dart:io";
 
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/builtin_options.dart";
+import "package:entoli_core/agent/tools/show_card_tool.dart" show ShowCardTool;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/cards/layout.dart";
 import "package:entoli_core/model/cards/skill_card.dart";
@@ -81,7 +82,7 @@ void main() {
     expect(
       result!.card,
       const ToolCard(
-        kind: "weather-lite.now",
+        kind: "skill.weather-lite.now",
         data: {"place": "Erimi"},
         layout: _layout,
       ),
@@ -100,6 +101,17 @@ void main() {
     });
 
     expect(result!.card!.data, {"place": "Limassol"});
+  });
+
+  test("holds inline data to the size a card may be", () async {
+    final (result, _) = await show({
+      "skill": "weather-lite",
+      "card": "now",
+      "data": {"place": "x" * (ShowCardTool.maxDataBytes + 1)},
+    });
+
+    expect(result!.card, isNull);
+    expect(result.exceptionInfo, contains("KB a card holds"));
   });
 
   test("tells the model what the data is missing, and shows nothing", () async {

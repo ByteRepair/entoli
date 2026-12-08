@@ -43,14 +43,12 @@ Future<SkillPackage> packageSkillDirectory(
     for (final file in archive)
       if (file.isFile) (file.name, file.readBytes() ?? Uint8List(0)),
   ];
-  final problems = [
-    ...skillProblems(
-      name: skillName,
-      description: parsed.description,
-      frontmatter: parsed.frontmatter,
-    ),
-    ...skillCardProblems(skillCardsIn(entries)),
-  ];
+  final problems = skillProblems(
+    name: skillName,
+    description: parsed.description,
+    frontmatter: parsed.frontmatter,
+    cards: SkillCards.ofBytes(entries),
+  );
   if (problems.isNotEmpty) {
     throw SkillImportException(problems.join("; "));
   }

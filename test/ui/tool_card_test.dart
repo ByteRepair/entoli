@@ -120,7 +120,7 @@ void main() {
 
   group("a skill's card", () {
     ToolCard skillCard(String layout, Map<String, dynamic> data) =>
-        ToolCard(kind: "notes.list", data: data, layout: layout);
+        ToolCard(kind: "skill.notes.list", data: data, layout: layout);
 
     testWidgets("is drawn from the layout it carries", (tester) async {
       await draw(
@@ -153,6 +153,28 @@ void main() {
       await tester.pump();
 
       expect(find.text("bread"), findsOneWidget);
+    });
+
+    testWidgets("shares a row's width between what it holds", (tester) async {
+      final long = "a long note that wraps " * 8;
+      await draw(
+        tester,
+        skillCard(
+          """
+<card>
+  <row><text>Done</text><progress value="0.4"/></row>
+  <row>
+    <icon name="info"/>
+    <column><text>{note}</text><link href="https://x.test">{note}</link></column>
+  </row>
+</card>""",
+          {"note": long},
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text(long), findsNWidgets(2));
     });
 
     testWidgets("draws its svg", (tester) async {

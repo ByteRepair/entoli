@@ -45,6 +45,10 @@ String inlineSvgFiles(String xml, String? Function(String src) read) {
 /// The tool a skill's card is shown through.
 const showCardToolName = "show_card";
 
+/// The `ToolCard.kind` of [skill]'s card [card], under `skill.` so no skill's
+/// name can make it one of the app's `entoli.*` kinds.
+String skillCardKind(String skill, String card) => "skill.$skill.$card";
+
 /// A card a skill ships, parsed from its `ui/<name>.xml`: a tree of the
 /// elements `docs/cards/elements.md` lists, with `{field}` bindings into the
 /// data the card is shown with. Parsing is strict, so a mistake is found
@@ -196,6 +200,10 @@ sealed class LayoutElement {
 
   /// The bindings in its own attributes and text, not its children's.
   List<Binding> get bindings => const [];
+
+  /// Whether it is as wide as what it draws. In a row the others share what
+  /// width is left, wrapping or narrowing to fit it.
+  bool get ownWidth => false;
 }
 
 final class LayoutCard extends LayoutElement {
@@ -229,6 +237,9 @@ final class LayoutIcon extends LayoutElement {
 
   @override
   List<Binding> get bindings => name.bindings;
+
+  @override
+  bool get ownWidth => true;
 }
 
 final class LayoutRule extends LayoutElement {
@@ -308,10 +319,17 @@ final class LayoutSvg extends LayoutElement {
     for (final template in _templates.values) ...template.bindings,
   ];
 
+  @override
+  bool get ownWidth => true;
+
   /// The drawing's markup with its fields filled in from [scope]. Values go
   /// in as attribute values and words, which the XML library escapes, so
-  /// data cannot add markup.
+  /// data cannot add markup, and an attribute filled with a `url(…)` is left
+  /// blank, so data cannot link the drawing outside itself.
   String fill(Scope scope) => _filled(_drawing, scope).toXmlString();
+
+  static String _linkless(String value) =>
+      value.toLowerCase().contains("url(") ? "" : value;
 
   XmlElement _filled(XmlElement element, Scope scope) => XmlElement(
     XmlName.fromString(element.name.qualified),
@@ -319,7 +337,10 @@ final class LayoutSvg extends LayoutElement {
       for (final attribute in element.attributes)
         XmlAttribute(
           XmlName.fromString(attribute.name.qualified),
-          _templates[attribute]?.fill(scope) ?? attribute.value,
+          switch (_templates[attribute]) {
+            final template? => _linkless(template.fill(scope)),
+            null => attribute.value,
+          },
         ),
     ],
     [
@@ -339,24 +360,62 @@ final class LayoutSvg extends LayoutElement {
 /// SVG drawing.
 enum _Content { nothing, words, elements, drawing }
 
-/// The grammar of the elements: what each takes as attributes and holds.
-/// The rest of `docs/cards/elements.md` is the meaning of each.
+/// The grammar of the elements: what each takes as attributes and holds,
+/// and how it is read once those are checked. The rest of
+/// `docs/cards/elements.md` is the meaning of each.
 /// Null attributes are any: an `<svg>`'s are SVG's own.
-typedef _Shape = ({Set<String>? attributes, _Content holds});
+typedef _Shape = ({
+  Set<String>? attributes,
+  _Content holds,
+  LayoutElement Function(_Reader reader, XmlElement element, Binding? when)
+  read,
+});
 
 const Map<String, _Shape> _shapes = {
-  "card": (attributes: {}, holds: _Content.elements),
-  "row": (attributes: {"if"}, holds: _Content.elements),
-  "column": (attributes: {"if"}, holds: _Content.elements),
-  "text": (attributes: {"if", "style"}, holds: _Content.words),
-  "icon": (attributes: {"if", "name"}, holds: _Content.nothing),
-  "rule": (attributes: {"if"}, holds: _Content.nothing),
-  "progress": (attributes: {"if", "value"}, holds: _Content.nothing),
-  "link": (attributes: {"if", "href"}, holds: _Content.words),
-  "button": (attributes: {"if", "on", "value"}, holds: _Content.words),
-  "list": (attributes: {"if", "each", "as"}, holds: _Content.elements),
-  "fold": (attributes: {"if", "after"}, holds: _Content.elements),
-  "svg": (attributes: null, holds: _Content.drawing),
+  "card": (attributes: {}, holds: _Content.elements, read: _Reader._card),
+  "row": (attributes: {"if"}, holds: _Content.elements, read: _Reader._row),
+  "column": (
+    attributes: {"if"},
+    holds: _Content.elements,
+    read: _Reader._column,
+  ),
+  "text": (
+    attributes: {"if", "style"},
+    holds: _Content.words,
+    read: _Reader._text,
+  ),
+  "icon": (
+    attributes: {"if", "name"},
+    holds: _Content.nothing,
+    read: _Reader._icon,
+  ),
+  "rule": (attributes: {"if"}, holds: _Content.nothing, read: _Reader._rule),
+  "progress": (
+    attributes: {"if", "value"},
+    holds: _Content.nothing,
+    read: _Reader._progress,
+  ),
+  "link": (
+    attributes: {"if", "href"},
+    holds: _Content.words,
+    read: _Reader._link,
+  ),
+  "button": (
+    attributes: {"if", "on", "value"},
+    holds: _Content.words,
+    read: _Reader._button,
+  ),
+  "list": (
+    attributes: {"if", "each", "as"},
+    holds: _Content.elements,
+    read: _Reader._list,
+  ),
+  "fold": (
+    attributes: {"if", "after"},
+    holds: _Content.elements,
+    read: _Reader._fold,
+  ),
+  "svg": (attributes: null, holds: _Content.drawing, read: _Reader._svg),
 };
 
 /// Builds the tree against [_shapes] and the template grammar, collecting
@@ -376,18 +435,18 @@ class _Reader {
       _problem("the root element is <${element.localName}>, not <card>");
       return null;
     }
-    return _within(element, () => LayoutCard(children: _children(element)));
+    return _read(element) as LayoutCard;
   }
 
-  /// [read] with [element] as where problems are, its attributes and
-  /// content checked against its shape first.
-  T _within<T>(XmlElement element, T Function() read) {
+  /// [element] read by its shape, with it as where problems are, its
+  /// attributes and content checked against the shape first.
+  LayoutElement _read(XmlElement element) {
     _at.add(element.localName);
     try {
       final shape = _shapes[element.localName]!;
       _checkAttributes(element, shape.attributes);
       _checkContent(element, shape.holds);
-      return read();
+      return shape.read(this, element, _field(element, "if"));
     } finally {
       _at.removeLast();
     }
@@ -434,46 +493,51 @@ class _Reader {
       _problem("unknown element <$name>");
       return null;
     }
-    return _within(element, () {
-      final when = _field(element.getAttribute("if"));
-      return switch (name) {
-        "row" => LayoutRow(when: when, children: _children(element)),
-        "column" => LayoutColumn(when: when, children: _children(element)),
-        "text" => LayoutText(
-          _template(_words(element)),
-          role: _role(element),
-          when: when,
-        ),
-        "icon" => LayoutIcon(_icon(element), when: when),
-        "rule" => LayoutRule(when: when),
-        "progress" => LayoutProgress(
-          _template(_required(element, "value")),
-          when: when,
-        ),
-        "link" => LayoutLink(
-          _template(_required(element, "href")),
-          _template(_words(element)),
-          when: when,
-        ),
-        "button" => _button(element, when),
-        "list" => _list(element, when),
-        "fold" => _fold(element, when),
-        "svg" => _svg(element, when),
-        _ => throw StateError("<$name> has a shape but no reader"),
-      };
-    });
+    return _read(element);
   }
 
-  LayoutButton _button(XmlElement element, Binding? when) {
-    final on = _required(element, "on");
+  static LayoutElement _card(_Reader r, XmlElement element, Binding? _) =>
+      LayoutCard(children: r._children(element));
+
+  static LayoutElement _row(_Reader r, XmlElement element, Binding? when) =>
+      LayoutRow(when: when, children: r._children(element));
+
+  static LayoutElement _column(_Reader r, XmlElement element, Binding? when) =>
+      LayoutColumn(when: when, children: r._children(element));
+
+  static LayoutElement _text(_Reader r, XmlElement element, Binding? when) =>
+      LayoutText(
+        r._template(_words(element)),
+        role: r._role(element),
+        when: when,
+      );
+
+  static LayoutElement _rule(_Reader r, XmlElement element, Binding? when) =>
+      LayoutRule(when: when);
+
+  static LayoutElement _progress(
+    _Reader r,
+    XmlElement element,
+    Binding? when,
+  ) => LayoutProgress(r._template(r._required(element, "value")), when: when);
+
+  static LayoutElement _link(_Reader r, XmlElement element, Binding? when) =>
+      LayoutLink(
+        r._template(r._required(element, "href")),
+        r._template(_words(element)),
+        when: when,
+      );
+
+  static LayoutElement _button(_Reader r, XmlElement element, Binding? when) {
+    final on = r._required(element, "on");
     if (on.isNotEmpty && !isFieldName(on)) {
-      _problem("\"$on\" is not an event name; use letters, digits, _ and -");
+      r._problem("\"$on\" is not an event name; use letters, digits, _ and -");
     }
     return LayoutButton(
       on,
-      _template(_words(element)),
+      r._template(_words(element)),
       value: switch (element.getAttribute("value")) {
-        final value? => _template(value),
+        final value? => r._template(value),
         null => null,
       },
       when: when,
@@ -487,7 +551,7 @@ class _Reader {
   }
 
   /// A `<text>` or `<link>`'s words, their runs of space made one.
-  String _words(XmlElement element) =>
+  static String _words(XmlElement element) =>
       element.innerText.trim().replaceAll(RegExp(r"\s+"), " ");
 
   TextRole _role(XmlElement element) {
@@ -503,38 +567,37 @@ class _Reader {
     return role ?? TextRole.body;
   }
 
-  Template _icon(XmlElement element) {
-    final name = _template(_required(element, "name"));
+  static LayoutElement _icon(_Reader r, XmlElement element, Binding? when) {
+    final name = r._template(r._required(element, "name"));
     final literal = element.getAttribute("name");
     if (literal != null &&
         name.bindings.isEmpty &&
         CardIcon.values.asNameMap()[literal] == null) {
-      _problem("there is no icon \"$literal\"");
+      r._problem("there is no icon \"$literal\"");
     }
-    return name;
+    return LayoutIcon(name, when: when);
   }
 
-  LayoutElement _list(XmlElement element, Binding? when) {
-    final each = _field(_required(element, "each"));
-    final as = _required(element, "as");
-    final item = _field(as);
+  static LayoutElement _list(_Reader r, XmlElement element, Binding? when) {
+    final each = r._field(element, "each", required: true);
+    final item = r._field(element, "as", required: true);
     if (item != null && item.path.length > 1) {
-      _problem("as=\"$as\" is one name, with no dots");
+      r._problem("as=\"${item.path.join(".")}\" is one name, with no dots");
     }
     return LayoutList(
       each ?? const Binding([""]),
-      as,
+      item?.path.first ?? "",
       when: when,
-      children: _children(element),
+      children: r._children(element),
     );
   }
 
-  LayoutElement _fold(XmlElement element, Binding? when) {
-    final after = int.tryParse(_required(element, "after"));
+  static LayoutElement _fold(_Reader r, XmlElement element, Binding? when) {
+    final after = int.tryParse(r._required(element, "after"));
     if (after == null || after < 1) {
-      _problem("after=\"…\" is a whole number from 1");
+      r._problem("after=\"…\" is a whole number from 1");
     }
-    return LayoutFold(after ?? 1, when: when, children: _children(element));
+    return LayoutFold(after ?? 1, when: when, children: r._children(element));
   }
 
   /// An `<svg>`, checked to draw from itself alone: nothing that runs, and
@@ -542,7 +605,10 @@ class _Reader {
   /// do so wherever the chat is opened. `{field}`s are read in its attribute
   /// values and its `<text>`'s words, but never in `href` or `style`, where a
   /// value could name something outside it.
-  LayoutElement _svg(XmlElement element, Binding? when) {
+  static LayoutElement _svg(_Reader r, XmlElement element, Binding? when) =>
+      r._drawing(element, when);
+
+  LayoutElement _drawing(XmlElement element, Binding? when) {
     if (element.getAttribute("src") case final src?) {
       _problem("src=\"$src\" is not an SVG file in the skill");
       return LayoutSvg.empty(when: when);
@@ -557,12 +623,12 @@ class _Reader {
       if (const {"script", "foreignObject"}.contains(name)) {
         _problem("an <svg> holds no <$name>");
       }
-      if (name == "style") _checkStyle(node.innerText);
+      if (name == "style") _checkUrls(node.innerText);
       for (final attribute in node.attributes) {
         final key = attribute.localName;
         final value = attribute.value.trim();
         if (key == "href") _checkHref(value);
-        if (key == "style") _checkStyle(value);
+        _checkUrls(value);
         if (!_holdsField(value)) continue;
         if (key == "href" || key == "style") {
           _problem("an <svg>'s $key holds no {field}");
@@ -597,9 +663,9 @@ class _Reader {
     }
   }
 
-  /// CSS reaches outside through `url(…)`, which may only name a part of
-  /// the drawing itself.
-  void _checkStyle(String css) {
+  /// CSS, and an attribute such as `fill` or `filter`, reaches outside
+  /// through `url(…)`, which may only name a part of the drawing itself.
+  void _checkUrls(String css) {
     final lower = css.toLowerCase();
     for (
       var at = lower.indexOf("url(");
@@ -621,10 +687,24 @@ class _Reader {
       ? text.substring(1, text.length - 1)
       : text;
 
-  /// A field named outright, as `if`, `each` and `as` name one; null where
-  /// there is none or it is wrong.
-  Binding? _field(String? path) {
-    if (path == null || path.isEmpty) return null;
+  /// The field [element]'s [attribute] names outright, as `if`, `each` and
+  /// `as` name one; null where there is none or it is wrong.
+  Binding? _field(
+    XmlElement element,
+    String attribute, {
+    bool required = false,
+  }) {
+    final path = element.getAttribute(attribute);
+    if (path == null) {
+      if (required) {
+        _problem("<${element.localName}> needs \"$attribute\"");
+      }
+      return null;
+    }
+    if (path.trim().isEmpty) {
+      _problem("$attribute=\"\" names no field");
+      return null;
+    }
     try {
       return fieldNamed(path);
     } on TemplateError catch (e) {
@@ -638,7 +718,7 @@ class _Reader {
       return Template.parse(text);
     } on TemplateError catch (e) {
       _problem(e.problem);
-      return const Template([]);
+      return Template.empty;
     }
   }
 }

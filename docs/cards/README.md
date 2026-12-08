@@ -18,12 +18,14 @@ knows the user has not seen it.
 A card is stored with the result in the chat's log, so it draws again when
 the chat is reopened, on a synced device and in a shared chat's web page.
 It is stored as data, not as a picture: a kind, a version and some JSON. The
-app looks up a renderer for the kind and draws it.
+app looks up a renderer for the kind and draws it. A skill's card also
+carries its layout, and is drawn from that instead.
 
 A card is drawn only when:
 
 - the call succeeded, and
-- this build of the app has a renderer for the card's kind and version.
+- this build of the app has a renderer for the card's kind and version, or
+  the card carries a layout that parses.
 
 Otherwise the chat shows the call's usual label, as if there were no card.
 
@@ -47,7 +49,8 @@ synced, and a reset button puts it back to how it was shown. See
 | Timer   | `entoli.countdown` | `clock_set_timer` |
 | Agenda  | `entoli.agenda`    | `calendar_events` |
 
-Kinds are named by who ships them. `entoli.*` is the app's own.
+Kinds are named by who ships them. `entoli.*` is the app's own, and
+`skill.<skill>.<card>` is a skill's.
 
 ## Cards from skills
 

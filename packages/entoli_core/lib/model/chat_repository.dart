@@ -241,8 +241,8 @@ class ChatRepository {
 
   Future<Chat> openChat(String id) async {
     if (remote?.chatOf(id) case final mirrored?) return mirrored;
-    final (chat, states) = await (_store.load(id), cards.of(id)).wait;
-    return chat.copyWith(cardStates: states);
+    final chat = await _store.load(id);
+    return chat.copyWith(cardStates: await cards.of(id));
   }
 
   /// This device's chats' `sm.json`; a mirror's arrive with its chat.

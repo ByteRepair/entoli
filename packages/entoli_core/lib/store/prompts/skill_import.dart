@@ -122,14 +122,12 @@ SkillPackage parseSkillPackage(Uint8List bytes) {
   // refused with the reasons rather than installed and rendered oddly. The
   // name it lands under is the name the validator checked, so the folder rule
   // holds by construction.
-  final problems = [
-    ...skillProblems(
-      name: name,
-      description: document.description,
-      frontmatter: document.frontmatter,
-    ),
-    ...skillCardProblems(skillCardsIn(entries)),
-  ];
+  final problems = skillProblems(
+    name: name,
+    description: document.description,
+    frontmatter: document.frontmatter,
+    cards: SkillCards.ofBytes(entries),
+  );
   if (problems.isNotEmpty) {
     throw SkillImportException(problems.join("; "));
   }

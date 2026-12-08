@@ -51,6 +51,10 @@ class PromptDocument {
   /// alone, a build-stable set the reader of a resent turn can still answer.
   bool get isCallback => metadata["invocation"] == "callback";
 
+  /// Whether the model may load it and read its body: invocable by the model,
+  /// and not a callback, whose body is the user's note.
+  bool get modelLoadable => modelInvocable && !isCallback;
+
   CompletionOption get option => CompletionOption(
     name: name,
     description: description,

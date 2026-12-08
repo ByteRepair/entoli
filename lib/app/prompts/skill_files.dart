@@ -4,7 +4,6 @@ import "dart:typed_data";
 
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/cards/card_preview.dart";
-import "package:entoli_core/model/cards/skill_card.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/frontmatter.dart";
 import "package:entoli_core/model/models.dart";
@@ -48,27 +47,21 @@ class SkillFiles {
   Future<List<String>> _problems(String path, String folderName) async {
     final file = File(p.join(path, "SKILL.md"));
     if (!file.existsSync()) return ["no SKILL.md in it"];
+    final Frontmatter skillMd;
     try {
-      return [
-        ...skillFrontmatterProblems(
-          Frontmatter.parse(await file.readAsString()),
-          folderName,
-        ),
-        ...skillCardProblems(await _cardsIn(path)),
-      ];
+      skillMd = Frontmatter.parse(await file.readAsString());
     } catch (e) {
       return ["SKILL.md could not be read: $e"];
     }
-  }
-
-  static Future<Map<String, SkillCard>> _cardsIn(String skillDir) async {
-    final dir = Directory(p.join(skillDir, skillCardsDir));
-    if (!dir.existsSync()) return const {};
-    return skillCardsIn([
-      await for (final entity in dir.list(recursive: true))
-        if (entity is File)
-          (p.relative(entity.path, from: skillDir), await entity.readAsBytes()),
-    ]);
+    try {
+      final cards = await SkillCards.load(config.fs, path);
+      return skillFrontmatterProblems(skillMd, folderName, cards: cards);
+    } catch (e) {
+      return [
+        ...skillFrontmatterProblems(skillMd, folderName),
+        "${SkillCards.dir}/ could not be read: $e",
+      ];
+    }
   }
 
   /// Whether [name] is already installed in [target].
@@ -139,22 +132,14 @@ SkillDetail skillDetailOf(String name, List<(String, Uint8List)> entries) {
   final parsed = skillMd == null
       ? null
       : Frontmatter.parse(utf8.decode(skillMd.$2));
-  final cards = skillCardsIn(entries);
+  final cards = SkillCards.ofBytes(entries);
   return (
     skillMd: parsed,
     problems: parsed == null
         ? const <String>[]
-        : [
-            ...skillProblems(
-              name: parsed.name ?? name,
-              description: parsed.description,
-              frontmatter: parsed.scalars,
-              folderName: name,
-            ),
-            ...skillCardProblems(cards),
-          ],
+        : skillFrontmatterProblems(parsed, name, cards: cards),
     files: entries.where((e) => e.$1 != "SKILL.md").toList()
       ..sort((a, b) => a.$1.compareTo(b.$1)),
-    previews: CardPreview.of(cards, parsed?.cards ?? const {}),
+    previews: CardPreview.of(cards.byName, parsed?.cards ?? const {}),
   );
 }
