@@ -116,7 +116,7 @@ the APIs being Advanced's. A class offered there takes
 tour, and `welcomeProviders` is which of them and in what order; one its
 `supported` says this build cannot reach (a CLI where there is no guest) is
 not drawn.
-Connecting one is its preset in the ordinary provider dialog, adopted
+Connecting one is its preset's ordinary provider page, alone, adopted
 (`upsertProvider`'s `adopt`): it answers new chats, titles and the classifier
 at the preset's defaults, whatever was picked before, and nothing on the tour
 asks for a model.

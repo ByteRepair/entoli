@@ -1,3 +1,4 @@
+import "package:flutter/foundation.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/llm_provider.dart";
 
@@ -9,11 +10,16 @@ import "../../providers.dart" show KeyCheck;
 /// goes to the secret store rather than onto the config.
 typedef ProviderDraft = ({LlmProviderConfig config, String? setKey});
 
-/// A provider being added or edited, as its dialog holds it. A new one starts
+/// Where a save puts the draft: the providers editor's store, or the tour's,
+/// which adopts it.
+typedef SaveDraft = Future<void> Function(ProviderDraft draft);
+
+/// A provider being added or edited, as its page holds it. A new one starts
 /// from [preset], or from nothing for an endpoint typed in by hand; an edit
 /// is read as the preset its entry is of. What is left empty falls back to
-/// the preset's: its name, its base URL, its models.dev id.
-class ProviderEdit {
+/// the preset's: its name, its base URL, its models.dev id. A field is
+/// changed through [change], which tells the page.
+class ProviderEdit extends ChangeNotifier {
   ProviderEdit(
     this.provider, {
     LlmProvider? preset,
@@ -27,7 +33,9 @@ class ProviderEdit {
        modelsEndpoint = provider?.modelsEndpoint ?? "",
        catalogId = provider?.catalogId ?? "",
        command = provider?.command ?? "",
-       env = {...?provider?.env};
+       env = {...?provider?.env} {
+    _saved = _fields;
+  }
 
   /// The entry edited; null for a new one.
   final LlmProviderConfig? provider;
@@ -53,10 +61,19 @@ class ProviderEdit {
   set api(LlmApi value) => _api = value;
 
   String name;
-  String key = "";
 
-  /// "Remove saved key" pressed. A key typed after it replaces rather than
-  /// removes.
+  /// The key typed. Typing clears a refusal, and a "Remove saved key"
+  /// pressed before it: a key typed after that replaces rather than removes.
+  String get key => _key;
+  set key(String value) {
+    _key = value;
+    _rejected = false;
+    if (value.trim().isNotEmpty) removeKey = false;
+  }
+
+  String _key = "";
+
+  /// "Remove saved key" pressed.
   bool removeKey = false;
   String baseUrl;
   String modelsEndpoint;
@@ -65,6 +82,72 @@ class ProviderEdit {
   Map<String, String> env;
 
   bool get adding => provider == null;
+
+  /// A save is running: the key being put to the provider, then the store.
+  bool get saving => _saving;
+  var _saving = false;
+
+  /// The provider refused the key typed, which Save then saves anyway.
+  bool get rejected => _rejected;
+  var _rejected = false;
+
+  /// What the fields held when the page opened.
+  late final _Fields _saved;
+
+  _Fields get _fields => (
+    api: _api,
+    name: name,
+    baseUrl: baseUrl,
+    modelsEndpoint: modelsEndpoint,
+    catalogId: catalogId,
+    command: command,
+  );
+
+  /// Whether Save has anything to save. A new entry always does.
+  bool get edited =>
+      adding ||
+      key.trim().isNotEmpty ||
+      removeKey ||
+      _fields != _saved ||
+      !mapEquals(env, provider?.env ?? const {});
+
+  var _disposed = false;
+
+  /// [edit] applied to the fields, and the page told.
+  void change(void Function() edit) {
+    edit();
+    _notify();
+  }
+
+  /// [draft] to [store], once its key is taken, there is no key to ask
+  /// about, no answer came (which is not a no), or a refusal is being saved
+  /// anyway. One save at a time.
+  Future<void> save(KeyCheck check, SaveDraft store) async {
+    if (_saving) return;
+    _saving = true;
+    _notify();
+    try {
+      if (!_rejected) {
+        _rejected = await checkProviderKey(check, draft) == false;
+        if (_rejected) return;
+      }
+      await store(draft);
+    } finally {
+      _saving = false;
+      _notify();
+    }
+  }
+
+  // A check can land after the page that asked was left.
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   String get title => provider != null
       ? "Edit ${provider!.displayName}"
@@ -156,6 +239,15 @@ class ProviderEdit {
     );
   }
 }
+
+typedef _Fields = ({
+  LlmApi api,
+  String name,
+  String baseUrl,
+  String modelsEndpoint,
+  String catalogId,
+  String command,
+});
 
 /// Whether [draft]'s typed key is one its provider takes: false where it
 /// refused it, null where there is no key to ask about or no answer came,

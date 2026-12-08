@@ -390,8 +390,8 @@ void main() {
       expect(settings.classifierProviderId, added.id);
     });
 
-    // The recommended provider group drives one dialog flow three times:
-    // menu, Anthropic, Save.
+    // The recommended provider group drives one add three times: menu,
+    // Anthropic, Save.
     Future<void> addAnthropic(WidgetTester tester) async {
       await tester.tap(find.text("Add provider"));
       await settleIo(tester);
@@ -402,10 +402,10 @@ void main() {
       await settleIo(tester, least: 3);
     }
 
-    // A preset added through the dialog keeps the defaults the preset names:
-    // the dialog is a form over the endpoint, not a second place to decide
+    // A preset added through its page keeps the defaults the preset names:
+    // the page is a form over the endpoint, not a second place to decide
     // them, and losing them left the picker an initialValue nothing renders.
-    testWidgets("a preset added through the dialog keeps its defaults", (
+    testWidgets("a preset added through its page keeps its defaults", (
       tester,
     ) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
@@ -422,7 +422,7 @@ void main() {
 
   // A CLI's entry says whether its program is signed in, and signs it in
   // through the same dialog the welcome tour opens.
-  testWidgets("a CLI's dialog signs its program in", (tester) async {
+  testWidgets("a CLI's page signs its program in", (tester) async {
     final codex = FakeCli.codex(signedIn: false);
     app.dispose();
     app = TestApp.create(clis: [FakeCli.claude(), codex]);

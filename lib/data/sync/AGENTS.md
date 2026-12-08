@@ -957,7 +957,7 @@ forgotten nothing if only this side unpaired.
   every other app's reach — until Keystore wiring lands.
 
 `encrypted` says which a build got. The provider settings read it: the
-provider dialog's Advanced key field words its helper text by it, since "OS
+provider page's Advanced key field words its helper text by it, since "OS
 keyring" and "app secret store" are different promises to make.
 
 Sync is not the only tenant. `AppSecrets`

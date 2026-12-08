@@ -21,7 +21,7 @@ import "../widgets/app_mark.dart";
 import "cli_sign_in_dialog.dart" show showCliSignIn;
 import "advanced_row.dart" show AdvancedShown;
 import "llm_settings.dart" show newChatModelField, titleModelField;
-import "provider_settings.dart" show editProvider;
+import "providers_editor.dart" show connectProvider;
 import "settings_category.dart";
 
 /// What a launch shows over the app: the setup where a step of its plan is
@@ -537,7 +537,7 @@ class _ModelPage extends ConsumerWidget {
         cli,
         signIn: (config) => showCliSignIn(context, config),
       ),
-      _ => editProvider(context, preset: service, adopt: true),
+      _ => connectProvider(context, service),
     },
   );
 }

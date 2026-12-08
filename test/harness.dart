@@ -48,6 +48,8 @@ import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/app/settings/scope.dart" show ProjectAddress;
 import "package:agent_chat/ui/settings/project_prompts_page.dart";
+import "package:agent_chat/ui/settings/providers_editor.dart"
+    show ProvidersEditorPage;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:agent_chat/core/app_transcript_bindings.dart";
 import "package:agent_chat/ui/widgets/resettable_field.dart"
@@ -835,6 +837,16 @@ Future<bool> pressBack(WidgetTester tester) async {
   final handled = await tester.binding.handlePopRoute();
   await settleIo(tester);
   return handled;
+}
+
+/// Out of the providers editor, through its list, to the page under it: a
+/// saved entry's editor stays open on it, where the dialog it was closed.
+Future<void> leaveProvidersEditor(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    if (find.byType(ProvidersEditorPage).evaluate().isEmpty) return;
+    await pressBack(tester);
+  }
+  expect(find.byType(ProvidersEditorPage), findsNothing);
 }
 
 /// Every answer the framework has given the platform about who owns the back

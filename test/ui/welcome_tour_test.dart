@@ -26,6 +26,10 @@ import "package:agent_chat/ui/selection.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
 import "package:agent_chat/ui/settings/settings_page.dart";
 import "package:agent_chat/ui/settings/welcome_page.dart";
+import "package:agent_chat/ui/settings/provider_page.dart"
+    show KeyedProviderPage;
+import "package:agent_chat/ui/settings/providers_editor.dart"
+    show ProvidersEditorPage;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -280,7 +284,7 @@ void main() {
       await io(tester, () => claude.processes.single.exitCode);
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
-    testWidgets("an API service opens its preset's dialog", (tester) async {
+    testWidgets("an API service opens its preset's page alone", (tester) async {
       CliProvider.platformGuest = null;
       addTearDown(() => CliProvider.platformGuest = const HostCliGuest());
       await app.pump(tester, const WelcomePage());
@@ -291,7 +295,8 @@ void main() {
       expect(find.text("Claude Pro"), findsNothing);
       await tester.tap(find.text("Ollama Cloud"));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(KeyedProviderPage), findsOneWidget);
+      expect(find.byType(ProvidersEditorPage), findsNothing);
     });
 
     testWidgets("Next is held on the model page until a model is reachable", (

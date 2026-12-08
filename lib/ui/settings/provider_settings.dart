@@ -1,113 +1,25 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:uuid/uuid.dart";
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_core/view/widgets/busy.dart";
-import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
 
 import "../../app/provider_usage_words.dart";
-import "../../app/settings/cli_account.dart" show forgetCliEntry;
-import "../../app/settings/provider_edit.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/add_button_row.dart";
 import "../widgets/editable_row.dart";
 import "../widgets/section_header.dart";
-import "provider_dialog.dart";
+import "providers_editor.dart";
 import "provider_picker.dart";
 
-/// [ProviderDialog] over [provider], or a new entry on [preset] (none for one
-/// typed in by hand), saved through the settings notifier. [adopt] has it
-/// answer new chats at its own defaults: the welcome tour's connect.
-///
-/// A new entry is given its id before the dialog opens: a CLI's account is
-/// kept in a folder named by it, and the dialog can sign one in before Save.
-/// Cancelled, a new entry's folders go, and any sign-in made in them.
-/// Whether it was saved.
-Future<bool> editProvider(
-  BuildContext context, {
-  LlmProviderConfig? provider,
-  LlmProvider? preset,
-  bool adopt = false,
-}) async {
-  // Read now: the page that asked can go away while the dialog is open, and
-  // the save must outlive it.
-  final container = ProviderScope.containerOf(context, listen: false);
-  final notifier = container.read(appSettingsProvider.notifier);
-  final secrets = container.read(appSecretsProvider);
-  final programs = container.read(cliProgramsProvider);
-  final edit = ProviderEdit(
-    provider,
-    preset: preset,
-    id: provider?.id ?? const Uuid().v4(),
-    nameTaken: (name) => container
-        .read(appSettingsProvider)
-        .providerNameTaken(name, exceptId: provider?.id),
-    storedKey: provider == null ? null : secrets.providerKey(provider.id),
-  );
-  final draft = await showDialog<ProviderDraft>(
-    context: context,
-    builder: (_) => ProviderDialog(edit, encrypted: secrets.encrypted),
-  );
-  if (draft == null) {
-    if (edit.adding) await forgetCliEntry(programs, edit.id);
-    return false;
-  }
-  await notifier.upsertProvider(
-    draft.config,
-    setKey: draft.setKey,
-    adopt: adopt,
-  );
-  return true;
-}
-
-/// The Providers category: where the models come from, each an endpoint, a
-/// key and what it offers, with a recommended one standing in for an empty
-/// list.
+/// The Providers category, the overview: where the models come from, each
+/// with its status and its allowances, and a recommended one standing in for
+/// an empty list. A row opens the providers editor on it.
 class ProvidersSection extends ConsumerWidget {
   const ProvidersSection({super.key});
 
-  /// Asked first: the key and a program's sign-in go with it, and neither
-  /// comes back with a second Add.
-  Future<void> _remove(BuildContext context, LlmProviderConfig provider) async {
-    // Read now: the section can be rebuilt away while the dialog is open.
-    final container = ProviderScope.containerOf(context, listen: false);
-    final gone = provider.api.isCli
-        ? "Its sign-in on this device goes with it, and anything"
-        : providerOf(provider).needsKey
-        ? "Its saved key goes with it, and anything"
-        : "Anything";
-    final sure = await confirm(
-      context,
-      title: "Remove ${provider.displayName}?",
-      message: "$gone set to its models falls back to the default.",
-      confirmLabel: "Remove",
-      destructive: true,
-    );
-    if (!sure) return;
-    final providers = container
-        .read(appSettingsProvider)
-        .llmProviders
-        .where((p) => p.id != provider.id)
-        .toList();
-    await container.read(appSettingsProvider.notifier).setProviders(providers);
-  }
-
-  Future<void> _add(BuildContext context) => showProviderPicker(
-    context,
-    connect: (context, preset) => editProvider(context, preset: preset),
-  );
-
-  String _status(WidgetRef ref, LlmProviderConfig config) {
-    final environment = ref.read(appSettingsProvider).environment;
-    final processEnv = ref.read(processEnvProvider);
-    return providerStatus(
-      config,
-      storedKey: ref.read(appSecretsProvider).providerKey(config.id),
-      env: (name) => environment[name] ?? processEnv(name),
-    );
-  }
+  Future<void> _add(BuildContext context) =>
+      showProviderPicker(context, connect: addProvider);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -126,13 +38,12 @@ class ProvidersSection extends ConsumerWidget {
         for (final provider in providers)
           EditableRow(
             title: provider.displayName,
-            subtitle: _status(ref, provider),
+            subtitle: providerStatusOf(ref, provider),
             removeLabel: "Remove ${provider.displayName}",
-            onTap: () => guarded(
-              context,
-              () => editProvider(context, provider: provider),
-            ),
-            onRemove: () => guarded(context, () => _remove(context, provider)),
+            onTap: () =>
+                guarded(context, () => editProviders(context, provider)),
+            onRemove: () =>
+                guarded(context, () => removeProvider(context, provider)),
             detail: ProviderUsageView(provider.id),
           ),
         AddButtonRow(

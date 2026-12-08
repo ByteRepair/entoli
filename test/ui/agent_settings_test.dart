@@ -54,16 +54,22 @@ void main() {
   }
 
   /// Save, once the last answer typed is drawn: Save waits on the form.
-  Future<void> saveDialog(WidgetTester tester) async {
+  Future<void> save(WidgetTester tester) async {
     await tester.pump();
     await tester.tap(find.text("Save"));
     await settleIo(tester);
   }
 
-  /// A field of the open dialog by its label. Indexed finds would be wrong
-  /// whenever something with a TextField sits behind the dialog — the
+  /// Save, and back out of the editor to the Providers page.
+  Future<void> saveAndLeave(WidgetTester tester) async {
+    await save(tester);
+    await leaveProvidersEditor(tester);
+  }
+
+  /// A field of the provider's page by its label. Indexed finds would be
+  /// wrong whenever something with a TextField sits under the page — the
   /// recommended-provider card's key box does.
-  Finder dialogField(String label) => find.widgetWithText(TextField, label);
+  Finder field(String label) => find.widgetWithText(TextField, label);
 
   List<LlmProviderConfig> saved() =>
       app.container.read(appSettingsProvider).llmProviders;
@@ -91,15 +97,15 @@ void main() {
 
         expect(find.text("Get a key from Ollama Cloud"), findsOneWidget);
         expect(find.text("Ollama Cloud's privacy policy"), findsOneWidget);
-        expect(dialogField("Base URL"), findsNothing);
-        expect(dialogField("API key"), findsNothing);
+        expect(field("Base URL"), findsNothing);
+        expect(field("API key"), findsNothing);
 
         await openAdvanced(tester);
         expect(find.text("ollama-cloud"), findsOneWidget);
         expect(find.text("https://ollama.com/v1"), findsOneWidget);
 
-        await tester.enterText(dialogField("Access key"), "sk-ollama");
-        await saveDialog(tester);
+        await tester.enterText(field("Access key"), "sk-ollama");
+        await save(tester);
 
         expect(saved().single.displayName, "Ollama Cloud");
         expect(saved().single.catalogId, "ollama-cloud");
@@ -114,8 +120,8 @@ void main() {
       await addProvider(tester, "Ollama (local)");
 
       expect(find.textContaining("nothing to type"), findsOneWidget);
-      expect(dialogField("Access key"), findsNothing);
-      await saveDialog(tester);
+      expect(field("Access key"), findsNothing);
+      await save(tester);
 
       expect(saved().single.catalogId, "ollama");
     });
@@ -126,16 +132,13 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "Custom endpoint");
 
-      await tester.enterText(dialogField("Name"), "vllm");
+      await tester.enterText(field("Name"), "vllm");
+      await tester.enterText(field("Base URL"), "http://gpu.local:8000/v1");
       await tester.enterText(
-        dialogField("Base URL"),
-        "http://gpu.local:8000/v1",
-      );
-      await tester.enterText(
-        dialogField("Models endpoint"),
+        field("Models endpoint"),
         "http://gpu.local:8000/v1/models",
       );
-      await saveDialog(tester);
+      await save(tester);
 
       expect(saved().single.displayName, "vllm");
       expect(saved().single.catalogId, isNull);
@@ -148,8 +151,8 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "Custom endpoint");
 
-      await tester.enterText(dialogField("Name"), "nameless");
-      await saveDialog(tester);
+      await tester.enterText(field("Name"), "nameless");
+      await save(tester);
 
       expect(saved(), isEmpty);
     });
@@ -157,8 +160,8 @@ void main() {
     testWidgets("the key is never shown back on the page", (tester) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "Anthropic");
-      await tester.enterText(dialogField("Access key"), "sk-ant-secret");
-      await saveDialog(tester);
+      await tester.enterText(field("Access key"), "sk-ant-secret");
+      await saveAndLeave(tester);
 
       expect(find.text("sk-ant-secret"), findsNothing);
       // The row says it can answer, never with which key.
@@ -168,7 +171,7 @@ void main() {
     testWidgets("one with no key says it needs one", (tester) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "Anthropic");
-      await saveDialog(tester);
+      await saveAndLeave(tester);
 
       expect(find.text("Needs a key"), findsOneWidget);
     });
@@ -184,7 +187,7 @@ void main() {
           ),
         );
         await addProvider(tester, "Anthropic");
-        await saveDialog(tester);
+        await saveAndLeave(tester);
 
         expect(find.text("Connected"), findsOneWidget);
       },
@@ -195,12 +198,9 @@ void main() {
     ) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "Custom endpoint");
-      await tester.enterText(dialogField("Name"), "vllm");
-      await tester.enterText(
-        dialogField("Base URL"),
-        "http://gpu.local:8000/v1",
-      );
-      await saveDialog(tester);
+      await tester.enterText(field("Name"), "vllm");
+      await tester.enterText(field("Base URL"), "http://gpu.local:8000/v1");
+      await saveAndLeave(tester);
 
       expect(
         find.text("http://gpu.local:8000/v1 · Needs a key"),
@@ -209,14 +209,14 @@ void main() {
     });
 
     testWidgets(
-      "a key the provider refuses keeps the dialog open, and can be saved anyway",
+      "a key the provider refuses keeps the page unsaved, and can be saved anyway",
       (tester) async {
         app.dispose();
         app = TestApp.create(acceptsKey: (key) async => key == "sk-good");
         await pumpSettings(tester, app, SettingsCategory.providers);
         await addProvider(tester, "OpenAI");
-        await tester.enterText(dialogField("Access key"), "sk-typo");
-        await saveDialog(tester);
+        await tester.enterText(field("Access key"), "sk-typo");
+        await save(tester);
 
         expect(find.textContaining("did not accept this key"), findsOneWidget);
         expect(saved(), isEmpty);
@@ -234,12 +234,12 @@ void main() {
       app = TestApp.create(acceptsKey: (key) async => key == "sk-good");
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "OpenAI");
-      await tester.enterText(dialogField("Access key"), "sk-typo");
-      await saveDialog(tester);
-      await tester.enterText(dialogField("Access key"), "sk-good");
+      await tester.enterText(field("Access key"), "sk-typo");
+      await save(tester);
+      await tester.enterText(field("Access key"), "sk-good");
       await tester.pump();
       expect(find.text("Save anyway"), findsNothing);
-      await saveDialog(tester);
+      await save(tester);
 
       expect(keyOf("OpenAI"), "sk-good");
     });
@@ -254,8 +254,8 @@ void main() {
       );
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "OpenAI");
-      await tester.enterText(dialogField("Access key"), "sk-o");
-      await saveDialog(tester);
+      await tester.enterText(field("Access key"), "sk-o");
+      await save(tester);
 
       expect(keyOf("OpenAI"), "sk-o");
     });
@@ -266,7 +266,7 @@ void main() {
         await pumpSettings(tester, app, SettingsCategory.providers);
         for (var i = 0; i < 3; i++) {
           await addProvider(tester, "Groq");
-          await saveDialog(tester);
+          await saveAndLeave(tester);
         }
 
         expect(saved().map((p) => p.displayName), [
@@ -278,7 +278,7 @@ void main() {
         expect(saved().map((p) => p.id).toSet(), hasLength(3));
 
         await addProvider(tester, "Groq");
-        await tester.enterText(dialogField("Name"), "Groq");
+        await tester.enterText(field("Name"), "Groq");
         await tester.pump();
         expect(find.text("Another provider is called Groq"), findsOneWidget);
         expect(
@@ -297,13 +297,13 @@ void main() {
         await addProvider(tester, "Google Gemini");
 
         expect(find.textContaining("free tier is not private"), findsOneWidget);
-        expect(dialogField("Access key"), findsNothing);
+        expect(field("Access key"), findsNothing);
         expect(find.widgetWithText(FilledButton, "Save"), findsNothing);
 
         await tester.tap(find.text("I understand, add it"));
         await settleIo(tester);
-        await tester.enterText(dialogField("Access key"), "gm-secret");
-        await saveDialog(tester);
+        await tester.enterText(field("Access key"), "gm-secret");
+        await save(tester);
 
         expect(saved().single.catalogId, "google");
       },
@@ -316,7 +316,7 @@ void main() {
       await addProvider(tester, "Anthropic");
 
       expect(find.textContaining("free tier is not private"), findsNothing);
-      expect(dialogField("Access key"), findsOneWidget);
+      expect(field("Access key"), findsOneWidget);
     });
 
     testWidgets("editing one replaces it rather than adding another", (
@@ -324,13 +324,13 @@ void main() {
     ) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "OpenAI");
-      await saveDialog(tester);
+      await saveAndLeave(tester);
 
       await tester.tap(find.text("OpenAI"));
       await settleIo(tester);
       await openAdvanced(tester);
-      await tester.enterText(dialogField("Base URL"), "https://proxy.local/v1");
-      await saveDialog(tester);
+      await tester.enterText(field("Base URL"), "https://proxy.local/v1");
+      await save(tester);
 
       expect(saved(), hasLength(1));
       expect(saved().single.baseUrl, "https://proxy.local/v1");
@@ -339,9 +339,9 @@ void main() {
     testWidgets("removing one leaves the rest", (tester) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "OpenAI");
-      await saveDialog(tester);
+      await saveAndLeave(tester);
       await addProvider(tester, "Groq");
-      await saveDialog(tester);
+      await saveAndLeave(tester);
 
       await removeProvider(tester, "Groq", confirm: false);
       expect(saved().map((p) => p.displayName), ["OpenAI", "Groq"]);
@@ -355,13 +355,15 @@ void main() {
     ) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "Groq");
-      await tester.tap(find.text("Cancel"));
+      await pressBack(tester);
+      await tester.tap(find.text("Discard"));
       await settleIo(tester);
+      await leaveProvidersEditor(tester);
       expect(find.byType(ProviderPickerPage), findsOneWidget);
 
       await tester.tap(find.text("Groq").last);
       await settleIo(tester);
-      await saveDialog(tester);
+      await saveAndLeave(tester);
       expect(find.byType(ProviderPickerPage), findsNothing);
       expect(saved().map((p) => p.displayName), ["Groq"]);
     });
@@ -423,7 +425,7 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.providers);
       final before = app.container.read(availableModelsProvider);
       await addProvider(tester, "Anthropic");
-      await saveDialog(tester);
+      await save(tester);
 
       // Invalidated rather than left showing a list built before the provider
       // existed.
@@ -436,8 +438,8 @@ void main() {
     testWidgets("removing one takes its stored key with it", (tester) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "OpenAI");
-      await tester.enterText(dialogField("Access key"), "sk-o");
-      await saveDialog(tester);
+      await tester.enterText(field("Access key"), "sk-o");
+      await saveAndLeave(tester);
       final id = saved().single.id;
       expect(app.secrets.providerKey(id), "sk-o");
 
@@ -446,38 +448,61 @@ void main() {
       expect(app.secrets.providerKey(id), isNull);
     });
 
-    testWidgets("editing one with a stored key, saving empty, keeps the key", (
+    testWidgets("editing one with a stored key, the key left empty, keeps it", (
       tester,
     ) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "OpenAI");
-      await tester.enterText(dialogField("Access key"), "sk-o");
-      await saveDialog(tester);
+      await tester.enterText(field("Access key"), "sk-o");
+      await saveAndLeave(tester);
 
       await tester.tap(find.text("OpenAI"));
       await settleIo(tester);
-      await saveDialog(tester);
+      await tester.enterText(field("Name"), "Work");
+      await save(tester);
 
-      expect(keyOf("OpenAI"), "sk-o");
+      expect(keyOf("Work"), "sk-o");
+    });
+
+    testWidgets("an entry opened and left as it was has nothing to save", (
+      tester,
+    ) async {
+      await pumpSettings(tester, app, SettingsCategory.providers);
+      await addProvider(tester, "OpenAI");
+      await saveAndLeave(tester);
+
+      await tester.tap(find.text("OpenAI"));
+      await settleIo(tester);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, "Save"))
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(field("Name"), "Work");
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, "Save"))
+            .onPressed,
+        isNotNull,
+      );
     });
 
     testWidgets("renaming one keeps its id, and so its key", (tester) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "Custom endpoint");
-      await tester.enterText(dialogField("Name"), "vllm");
-      await tester.enterText(
-        dialogField("Base URL"),
-        "http://gpu.local:8000/v1",
-      );
-      await tester.enterText(dialogField("API key"), "sk-v");
-      await saveDialog(tester);
+      await tester.enterText(field("Name"), "vllm");
+      await tester.enterText(field("Base URL"), "http://gpu.local:8000/v1");
+      await tester.enterText(field("API key"), "sk-v");
+      await saveAndLeave(tester);
       final id = saved().single.id;
 
       await tester.tap(find.text("vllm"));
       await settleIo(tester);
-      await tester.enterText(dialogField("Name"), "gpu");
+      await tester.enterText(field("Name"), "gpu");
       await tester.pump();
-      await saveDialog(tester);
+      await save(tester);
 
       expect(saved().single.displayName, "gpu");
       expect(saved().single.id, id);
@@ -549,7 +574,7 @@ void main() {
     ) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
       await addProvider(tester, "OpenAI");
-      await saveDialog(tester);
+      await saveAndLeave(tester);
 
       await openCategory(tester, SettingsCategory.llms);
       await openModeDropdown(tester);

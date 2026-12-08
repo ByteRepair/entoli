@@ -5,6 +5,8 @@ import "package:agent_chat/data/builtin/llm/providers/presets.dart"
 import "package:entoli_core/model/llm_provider.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/settings/cli_sign_in_dialog.dart";
+import "package:agent_chat/ui/settings/providers_editor.dart"
+    show ProvidersEditorPage;
 import "package:agent_chat/ui/settings/settings_category.dart";
 
 import "../fakes.dart";
@@ -24,7 +26,7 @@ void main() {
     await settleIo(tester);
   }
 
-  testWidgets("a preset's dialog connects it by name, its key focused", (
+  testWidgets("a preset's page connects it by name, its key focused", (
     tester,
   ) async {
     app = TestApp.create();
@@ -65,7 +67,7 @@ void main() {
     expect(find.text("Connect Google Gemini"), findsOneWidget);
   });
 
-  testWidgets("a refused key keeps the dialog open, and Save anyway saves", (
+  testWidgets("a refused key keeps the page unsaved, and Save anyway saves", (
     tester,
   ) async {
     app = TestApp.create(acceptsKey: (_) async => false);
@@ -110,6 +112,111 @@ void main() {
     await settleIo(tester, least: 3);
 
     expect(app.secrets.providerKey("box"), anyOf(isNull, isEmpty));
+  });
+
+  group("the editor, wide", () {
+    const a = LlmProviderConfig(
+      id: "a",
+      api: LlmApi.openai,
+      baseUrl: "http://a/v1",
+      name: "Alpha",
+    );
+    const b = LlmProviderConfig(
+      id: "b",
+      api: LlmApi.openai,
+      baseUrl: "http://b/v1",
+      name: "Beta",
+    );
+
+    Finder row(String name) => find.descendant(
+      of: find.byType(ProvidersEditorPage),
+      matching: find.widgetWithText(ListTile, name),
+    );
+
+    Future<void> openOnAlpha(WidgetTester tester) async {
+      useWindow(tester, const Size(1400, 900));
+      app = TestApp.create();
+      await io(tester, () => app.seedProviders([a, b]));
+      await pumpSettings(tester, app, SettingsCategory.providers);
+      await tester.tap(find.text("Alpha"));
+      await settleIo(tester);
+      expect(find.text("Edit Alpha"), findsOneWidget);
+    }
+
+    testWidgets("Add provider keeps its label docked beside the page", (
+      tester,
+    ) async {
+      await openOnAlpha(tester);
+      expect(
+        find.descendant(
+          of: find.byType(ProvidersEditorPage),
+          matching: find.widgetWithText(TextButton, "Add provider"),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets("picking another provider asks before unsaved edits go", (
+      tester,
+    ) async {
+      await openOnAlpha(tester);
+      await tester.enterText(find.widgetWithText(TextField, "Name"), "Al");
+      await tester.pump();
+
+      await tester.tap(row("Beta"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Cancel"));
+      await tester.pumpAndSettle();
+      expect(find.text("Edit Alpha"), findsOneWidget);
+
+      await tester.tap(row("Beta"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Discard"));
+      await settleIo(tester);
+      expect(find.text("Edit Beta"), findsOneWidget);
+      expect(
+        app.container.read(appSettingsProvider).llmProviders.map((p) => p.name),
+        ["Alpha", "Beta"],
+      );
+    });
+
+    testWidgets("leaving with unsaved edits asks first", (tester) async {
+      await openOnAlpha(tester);
+      await tester.enterText(find.widgetWithText(TextField, "Name"), "Al");
+      await tester.pump();
+
+      await pressBack(tester);
+      expect(find.text("Throw away these edits?"), findsOneWidget);
+      await tester.tap(find.text("Cancel"));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProvidersEditorPage), findsOneWidget);
+
+      await pressBack(tester);
+      await tester.tap(find.text("Discard"));
+      await settleIo(tester);
+      expect(find.byType(ProvidersEditorPage), findsNothing);
+    });
+
+    testWidgets("a row's menu removes it, and the page open on it goes", (
+      tester,
+    ) async {
+      await openOnAlpha(tester);
+      await tester.tap(
+        find.descendant(of: row("Alpha"), matching: find.byTooltip("More")),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Remove").last);
+      await tester.pumpAndSettle();
+      expect(find.text("Remove Alpha?"), findsOneWidget);
+      await tester.tap(find.text("Remove").last);
+      await settleIo(tester);
+
+      expect(
+        app.container.read(appSettingsProvider).llmProviders.map((p) => p.id),
+        ["b"],
+      );
+      expect(find.text("No provider open"), findsOneWidget);
+    });
   });
 
   // What the welcome tour's connect is handed: true once the program says
