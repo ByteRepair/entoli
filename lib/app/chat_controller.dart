@@ -16,6 +16,7 @@ import "package:entoli_core/transcript/turn_driver.dart";
 export "package:entoli_core/transcript/turn_driver.dart";
 
 import "../providers.dart";
+import "open_chats.dart";
 
 /// A chat on this device: the [ChatRoom] that drives it, held by Riverpod.
 /// What is here is what the room is not — the settings it reads, and the
@@ -32,17 +33,38 @@ class ChatController extends Notifier<ChatViewState>
 
   late ChatRoom _room;
 
+  /// Turns being started and automatic compactions under way, which
+  /// [OpenChats] counts as working: a start is not yet a running turn.
+  int _inFlight = 0;
+
+  Future<void> _working(Future<void> Function() run) async {
+    _inFlight++;
+    try {
+      await run();
+    } finally {
+      _inFlight--;
+    }
+  }
+
   @override
   ChatViewState build() {
     _room = ChatRoom(chatId, ref.read(chatRepositoryProvider), this);
     final room = _room;
-    // The provider is not auto-disposed: clear a controller that outlived its page, or its id re-opens the deleted chat from memory.
+    final open = ref.read(openChatsProvider)
+      ..hold(
+        chatId,
+        keepAlive: ref.keepAlive,
+        working: () =>
+            _inFlight > 0 || state.isRunning || state.runningJobs.isNotEmpty,
+      );
+    // Kept alive past its page: clear a controller that outlived it, or its id re-opens the deleted chat from memory.
     final deletionSub = ref.read(chatRepositoryProvider).changes.listen((
       event,
     ) {
       if (event is Deleted && event.chatId == chatId) room.reset();
     });
     ref.onDispose(() {
+      open.dropped(chatId);
       room.dispose();
       deletionSub.cancel();
     });
@@ -92,7 +114,7 @@ class ChatController extends Notifier<ChatViewState>
       _notifyFailure(reason, errorLine);
 
   @override
-  void settledDone() => unawaited(_maybeAutoCompact());
+  void settledDone() => unawaited(_working(_maybeAutoCompact));
 
   // What the page drives.
 
@@ -112,8 +134,14 @@ class ChatController extends Notifier<ChatViewState>
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
-  }) =>
-      _room.send(text, attachments: attachments, queue: queue, spoken: spoken);
+  }) => _working(
+    () => _room.send(
+      text,
+      attachments: attachments,
+      queue: queue,
+      spoken: spoken,
+    ),
+  );
 
   @override
   Future<void> queueSteer(String id) => _room.queueSteer(id);
@@ -125,14 +153,15 @@ class ChatController extends Notifier<ChatViewState>
   bool steers(String text) => _room.steers(text);
 
   @override
-  Future<void> resume() => _room.resume();
+  Future<void> resume() => _working(_room.resume);
 
   @override
   Future<void> editAndResend(String messageId, String text) =>
-      _room.editAndResend(messageId, text);
+      _working(() => _room.editAndResend(messageId, text));
 
   @override
-  Future<void> regenerate(String messageId) => _room.regenerate(messageId);
+  Future<void> regenerate(String messageId) =>
+      _working(() => _room.regenerate(messageId));
 
   @override
   Future<void> react(String messageId, Reaction reaction) =>
@@ -252,7 +281,7 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> _notifyFailure(TurnEnd? reason, String line) async {
     if (reason != TurnEnd.error) return;
     if (!ref.read(appHiddenProvider)) return;
-    if (await _isHeadless()) return;
+    if (await _isHeadless() || !ref.mounted) return;
     final alarms = ref.read(reminderAlarmsProvider);
     final title = state.chat?.state.title ?? "Chat failed";
     await alarms.notify(
@@ -269,10 +298,9 @@ class ChatController extends Notifier<ChatViewState>
       true;
 }
 
-final chatControllerProvider =
-    NotifierProvider.family<ChatController, ChatViewState, String>(
-      ChatController.new,
-    );
+/// Disposed once nothing listens and [OpenChats] lets it go.
+final chatControllerProvider = NotifierProvider.autoDispose
+    .family<ChatController, ChatViewState, String>(ChatController.new);
 
 /// Stop whatever turns are running the way the app going away stops them:
 /// **interrupted rather than aborted**. See "Carrying on an interrupted turn"
