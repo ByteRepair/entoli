@@ -155,6 +155,34 @@ void main() {
       expect(find.text("bread"), findsOneWidget);
     });
 
+    testWidgets("eases to a new height rather than jumping", (tester) async {
+      await draw(
+        tester,
+        skillCard(
+          """
+<card>
+  <fold after="1">
+    <list each="items" as="item"><text>{item}</text></list>
+  </fold>
+</card>""",
+          {
+            "items": ["eggs", "milk", "bread", "rice", "tea"],
+          },
+        ),
+      );
+      double height() => tester.getSize(find.byType(CardFrame)).height;
+      final shut = height();
+
+      await tester.tap(find.text("Show 4 more"));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final midway = height();
+      await tester.pumpAndSettle();
+
+      expect(midway, greaterThan(shut));
+      expect(midway, lessThan(height()));
+    });
+
     testWidgets("shares a row's width between what it holds", (tester) async {
       final long = "a long note that wraps " * 8;
       await draw(

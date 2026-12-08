@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 
 import "../../edition.dart" show Corners;
+import "../../widgets/unfold.dart";
 
 /// The box every card is drawn in: a wash set apart within the reply rather
 /// than paper lifted off it.
@@ -20,7 +21,10 @@ class CardFrame extends StatelessWidget {
         color: Theme.of(context).colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(Corners.card),
       ),
-      child: Padding(padding: const EdgeInsets.all(14), child: child),
+      // Here rather than in a card, so no card has to animate its own change.
+      child: UnfoldResize(
+        child: Padding(padding: const EdgeInsets.all(14), child: child),
+      ),
     ),
   );
 }
