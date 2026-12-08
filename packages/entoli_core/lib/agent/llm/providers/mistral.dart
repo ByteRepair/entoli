@@ -64,39 +64,29 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   /// without that budget, not one all spent. The documented examples write
   /// the numbers as strings, so both are read.
   static List<ProviderUsage> usageOfBudget(Map<String, dynamic> json) => [
-    for (final (key, label) in const [
-      ("api_budget", "API budget"),
-      ("vibe_budget", "Vibe budget"),
-    ])
-      if (json[key] case final Map<String, dynamic> budget)
-        if ((
-              _number(budget["initial_budget"]),
-              _number(budget["usage_percentage"]),
-            )
-            case (final double size, final double percent) when size > 0)
-          budget["currency"] == "USD"
-              ? UsageWindow(
-                  label: label,
-                  used: size * percent / 100,
-                  max: size,
-                  unit: UsageUnit.usd,
-                  resetsAt: _dateAt(budget["reset_at"]),
-                )
-              : UsageWindow(
-                  label: label,
-                  used: percent / 100,
-                  max: 1,
-                  unit: UsageUnit.share,
-                  resetsAt: _dateAt(budget["reset_at"]),
-                ),
+    ?_budgetOf("API budget", json["api_budget"]),
+    ?_budgetOf("Vibe budget", json["vibe_budget"]),
   ];
+
+  static UsageWindow? _budgetOf(String label, Object? budget) {
+    if (budget is! Map<String, dynamic>) return null;
+    final size = _number(budget["initial_budget"]);
+    final percent = _number(budget["usage_percentage"]);
+    if (size == null || percent == null || size <= 0) return null;
+    final usd = budget["currency"] == "USD";
+    final max = usd ? size : 1.0;
+    return UsageWindow(
+      label: label,
+      used: max * percent / 100,
+      max: max,
+      unit: usd ? UsageUnit.usd : UsageUnit.share,
+      resetsAt: isoTimeOf(budget["reset_at"]),
+    );
+  }
 
   static double? _number(Object? value) => switch (value) {
     num() => value.toDouble(),
     String() => double.tryParse(value),
     _ => null,
   };
-
-  static DateTime? _dateAt(Object? value) =>
-      value is String ? DateTime.tryParse(value) : null;
 }

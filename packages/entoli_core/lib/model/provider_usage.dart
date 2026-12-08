@@ -75,3 +75,7 @@ class CreditBalance extends ProviderUsage {
   @override
   String toString() => "CreditBalance($label, \$$usd)";
 }
+
+/// [value] as a provider's ISO 8601 time, or null where it is not one.
+DateTime? isoTimeOf(Object? value) =>
+    value is String ? DateTime.tryParse(value) : null;

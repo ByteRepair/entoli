@@ -247,103 +247,60 @@ class CodexCliProvider extends CliProvider with OfferedByName {
 
   /// The ChatGPT plan's limits, by `account/rateLimits/read`: not one of the
   /// app-server's experimental methods, and what Codex's own `/status`
-  /// reads. An app-server of its own, since a session's holds a
-  /// conversation and there may be none.
+  /// reads.
   @override
   Future<List<ProviderUsage>> usage(
     String? apiKey, {
     http.Client? httpClient,
-  }) async {
-    const name = "Codex CLI";
-    const wait = Duration(seconds: 10);
-    final process = await run(const ["app-server"]);
-    final said = StderrTail();
-    process.errors.listen(said.add);
-    final waiting = <int, Completer<Object?>>{};
-    process.lines.listen((text) {
-      final Object? message;
-      try {
-        message = jsonDecode(text);
-      } on FormatException {
-        return;
-      }
-      if (message case {"id": final int id}) {
-        final done = waiting.remove(id);
-        if (done == null) return;
-        if (message["error"] case final Object error) {
-          final reason = error is Map ? error["message"] : error;
-          done.completeError(LlmException("$name: $reason"));
-        } else {
-          done.complete(message["result"]);
-        }
-      }
-    });
-    unawaited(
-      process.exitCode.then((code) {
-        for (final done in waiting.values) {
-          done.completeError(LlmException("$name exited ($code): $said"));
-        }
-        waiting.clear();
-      }),
-    );
-    var nextId = 0;
-    Future<Object?> ask(String method, [Map<String, dynamic>? params]) {
-      final id = ++nextId;
-      final done = waiting[id] = Completer<Object?>();
-      process.writeLine(
-        jsonEncode({"id": id, "method": method, "params": ?params}),
-      );
-      return done.future.timeout(wait);
-    }
-
-    try {
-      await ask("initialize", {
-        "clientInfo": {"name": "entoli", "title": "Entoli", "version": "1"},
-      });
-      process.writeLine(jsonEncode({"method": "initialized"}));
-      final limits = await ask("account/rateLimits/read");
-      return usageOfLimits(limits is Map<String, dynamic> ? limits : const {});
-    } finally {
-      await stopProcess(process, name);
-    }
-  }
+  }) async => usageOfLimits(await CodexCliSession.rateLimits(this));
 
   /// [json], `account/rateLimits/read`'s answer: the account's windows, each
   /// a percentage spent, named by how long it runs, and a monthly dollar
   /// cap where a workspace sets one. The compatible single bucket is read,
   /// which is the plan's own; a cap in credits or none at all is left out.
-  static List<ProviderUsage> usageOfLimits(Map<String, dynamic> json) {
-    final limits = json["rateLimits"];
-    if (limits is! Map<String, dynamic>) return const [];
-    return [
-      for (final key in const ["primary", "secondary"])
-        if (limits[key] case {"usedPercent": final num used} && final window)
-          UsageWindow(
-            label: windowLabel(window["windowDurationMins"] as num?),
-            used: used / 100,
-            max: 1,
-            unit: UsageUnit.share,
-            resetsAt: _secondsAt(window["resetsAt"]),
-          ),
-      if (limits["individualLimit"]
-          case {
-                "unit": "usd",
-                "used": final String used,
-                "limit": final String limit,
-              } &&
-              final cap)
-        if ((double.tryParse(used), double.tryParse(limit)) case (
-          final double used,
-          final double limit,
-        ))
-          UsageWindow(
-            label: "Monthly spend",
-            used: used,
-            max: limit,
-            unit: UsageUnit.usd,
-            resetsAt: _secondsAt(cap["resetsAt"]),
-          ),
-    ];
+  static List<ProviderUsage> usageOfLimits(Object? json) {
+    if (json case {"rateLimits": final Map<String, dynamic> limits}) {
+      return [
+        for (final key in const ["primary", "secondary"])
+          ?_windowOf(limits[key]),
+        ?_capOf(limits["individualLimit"]),
+      ];
+    }
+    return const [];
+  }
+
+  static UsageWindow? _windowOf(Object? window) {
+    if (window case {"usedPercent": final num used}) {
+      final minutes = window["windowDurationMins"];
+      return UsageWindow(
+        label: windowLabel(minutes is num ? minutes : null),
+        used: used / 100,
+        max: 1,
+        unit: UsageUnit.share,
+        resetsAt: _secondsAt(window["resetsAt"]),
+      );
+    }
+    return null;
+  }
+
+  static UsageWindow? _capOf(Object? cap) {
+    if (cap case {
+      "unit": "usd",
+      "used": final String u,
+      "limit": final String l,
+    }) {
+      final (used, limit) = (double.tryParse(u), double.tryParse(l));
+      if (used != null && limit != null) {
+        return UsageWindow(
+          label: "Monthly spend",
+          used: used,
+          max: limit,
+          unit: UsageUnit.usd,
+          resetsAt: _secondsAt(cap["resetsAt"]),
+        );
+      }
+    }
+    return null;
   }
 
   /// A window [minutes] long, as the user knows it: "5-hour", "Weekly".
@@ -417,13 +374,45 @@ class CodexCliSession extends CliProcessSession {
     });
   }
 
-  Future<void> _open(String cwd) async {
+  /// A session that opens no thread, for asking Codex about the account.
+  static final _bare = CliSessionSpec(model: "", system: "", tools: const []);
+
+  /// How long [rateLimits] waits on each answer, so a Codex that never gives
+  /// one is still closed rather than left running.
+  static const _answerWithin = Duration(seconds: 10);
+
+  /// [provider]'s `account/rateLimits/read`, on a session of its own with a
+  /// session's switches, since a running one holds a conversation and there
+  /// may be none. Codex is closed once it has answered, not waited on.
+  static Future<Object?> rateLimits(CodexCliProvider provider) async {
+    final session = CodexCliSession._(_bare);
+    try {
+      await session.run(
+        provider,
+        CodexCliProvider.argumentsFor(
+          await CodexCliProvider.userMcpServers(provider.environment),
+        ),
+      );
+      await session._initialize().timeout(_answerWithin);
+      return await session
+          ._request("account/rateLimits/read", const {})
+          .timeout(_answerWithin);
+    } finally {
+      unawaited(session.close());
+    }
+  }
+
+  Future<void> _initialize({bool experimental = false}) async {
     await _request("initialize", {
       "clientInfo": {"name": "entoli", "title": "Entoli", "version": "1"},
-      // Dynamic tools are an experimental field.
-      "capabilities": {"experimentalApi": true},
+      if (experimental) "capabilities": {"experimentalApi": true},
     });
     write({"method": "initialized"});
+  }
+
+  Future<void> _open(String cwd) async {
+    // Dynamic tools are an experimental field.
+    await _initialize(experimental: true);
     final started = await _request("thread/start", {
       "model": spec.model,
       "cwd": cwd,

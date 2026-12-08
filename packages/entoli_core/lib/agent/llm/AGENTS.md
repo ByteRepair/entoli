@@ -255,8 +255,8 @@ each window, and nothing at all for an empty list.
   plan without it and is left out. The numbers are read from strings as well,
   as the documented examples write them. The Admin API's `/v1/admin/usage` is
   Enterprise-only and its credit balance is in no API at all.
-- **Codex CLI** — `account/rateLimits/read` on an app-server of its own,
-  started for the one question and stopped after: not among the methods
+- **Codex CLI** — `account/rateLimits/read` on a `CodexCliSession` that
+  opens no thread, started for the one question and closed after: not among the methods
   Codex marks experimental, its schema generated and committed, and what
   Codex's own `/status` reads; it has grown fields since February 2026 and
   kept the single `rateLimits` bucket as it was. Its primary and secondary
@@ -291,8 +291,8 @@ seconds, and where it has nothing to ask reads the client its turns already
 run over, if that client `ReportsUsage` — never one built to ask, since a
 client that has run no turn has heard nothing. An endpoint that answers
 anything but a 200 holding an object throws (through `sendChecked`, so the
-provider's own reason comes with it), and the registry gives it a
-`logFailure` line and shows nothing — a usage endpoint that changed under us
+provider's own reason comes with it), and so does one past the ten seconds;
+the registry gives either a `logFailure` line and shows nothing — a usage endpoint that changed under us
 is otherwise indistinguishable from one with nothing to say. The UI asks
 through `AgentBackend.providerUsage`, the seam a fake backend answers in
 tests; `providerUsageProvider` asks again when the section comes back to a

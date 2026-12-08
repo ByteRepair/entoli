@@ -126,7 +126,7 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
           used: (allowance - left).toDouble(),
           max: allowance.toDouble(),
           unit: UsageUnit.usd,
-          resetsAt: _dateAt((included["period"] as Map?)?["until"]),
+          resetsAt: isoTimeOf((included["period"] as Map?)?["until"]),
         )
       else if (included is Map<String, dynamic>)
         for (final (key, label) in const [
@@ -140,13 +140,10 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
               used: (100 - remaining) / 100,
               max: 1,
               unit: UsageUnit.share,
-              resetsAt: _dateAt(limit["resets_at"]),
+              resetsAt: isoTimeOf(limit["resets_at"]),
             ),
       if (purchased case {"balance_usd": final num left} when left > 0)
         CreditBalance(label: "Purchased credits", usd: left.toDouble()),
     ];
   }
-
-  static DateTime? _dateAt(Object? value) =>
-      value is String ? DateTime.tryParse(value) : null;
 }

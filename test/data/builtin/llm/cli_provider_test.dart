@@ -969,13 +969,18 @@ void main() {
     test("reads the plan's limits from an app-server of its own", () async {
       final usage = provider.usage(null);
       final process = await launch.started.next;
-      expect(process.arguments, ["app-server"]);
+      // A session's switches, the user's MCP servers off among them.
+      expect(process.arguments.first, "app-server");
+      expect(
+        process.arguments,
+        contains("mcp_servers.node_repl.enabled=false"),
+      );
       final init = await request(process, "initialize");
       expect(init["params"], isNot(contains("capabilities")));
       process.say({"id": init["id"], "result": {}});
       await request(process, "initialized");
       final read = await request(process, "account/rateLimits/read");
-      expect(read, isNot(contains("params")));
+      expect(read["params"], isEmpty);
       process.say({
         "id": read["id"],
         "result": {
@@ -1000,6 +1005,24 @@ void main() {
       ]);
       // Asked and done: the process is closed rather than left running.
       await process.inputClosed;
+    });
+
+    test("an app-server that exits is a failure saying why", () async {
+      final usage = provider.usage(null);
+      final process = await launch.started.next;
+      await request(process, "initialize");
+      process.stderr.add("bad config.toml");
+      process.exit(1);
+      await expectLater(
+        usage,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            allOf(contains("exited (1)"), contains("bad config.toml")),
+          ),
+        ),
+      );
     });
 
     test("an error from the app-server is a failure, not nothing", () async {
