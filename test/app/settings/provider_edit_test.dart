@@ -29,6 +29,38 @@ void main() {
     storedKey: stored,
   );
 
+  test("an entry has something to save once a field differs from it", () {
+    expect(edit(from: preset("OpenAI")).edited, isTrue, reason: "new");
+    final e = edit(provider: entry, stored: "sk-1");
+    expect(e.edited, isFalse);
+    e.baseUrl = "http://other/v1";
+    expect(e.edited, isTrue);
+    e.baseUrl = entry.baseUrl;
+    expect(e.edited, isFalse);
+    e.env = {"A": "1"};
+    expect(e.edited, isTrue);
+    e.env = {};
+    e.removeKey = true;
+    expect(e.edited, isTrue);
+  });
+
+  test("a refused key is saved anyway, and typing again asks again", () async {
+    final asked = <String>[];
+    Future<bool> refuse(LlmProviderConfig _, String key) async {
+      asked.add(key);
+      return false;
+    }
+
+    final e = edit(from: preset("OpenAI"))..key = "sk-typo";
+    expect(await e.mayStore(refuse), isFalse);
+    expect(e.rejected, isTrue);
+    expect(await e.mayStore(refuse), isTrue);
+    e.key = "sk-again";
+    expect(e.rejected, isFalse);
+    expect(await e.mayStore(refuse), isFalse);
+    expect(asked, ["sk-typo", "sk-again"]);
+  });
+
   test("a name already taken is numbered on from 02", () {
     final names = {"openai", "openai-02", "openai-04"};
     final e = edit(from: preset("OpenAI"), taken: names.contains);

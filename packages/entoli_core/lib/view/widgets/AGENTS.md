@@ -202,7 +202,11 @@ reset's Undo; it waits as long as an error's, and pressing it closes it.
 
 `SidePanelFrame`, `NavDrawer` and `navBreakpoint` are the core's, so the
 workspace explorer can draw its sidebar the way the chat page does, in the
-app and in the share viewer alike.
+app and in the share viewer alike. A pushed page's panel is built from
+`side_panel_bars.dart`: `SidePanelHeader`, the way out and the title, and
+`SidePanelBar` under it, a row of buttons over a hairline whose actions keep
+their labels only where the panel is wide enough. The workspace explorer and
+the providers editor compose them; a row in either is a `PaperSlip`.
 
 `SidePanelFrame` is a navigation panel beside a page where the window is wide
 enough and the panel shown, and, where it is narrow, what its `narrow` says:

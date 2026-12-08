@@ -13,6 +13,8 @@ has it). Leaving a file with unsaved edits asks first: for another file, for
 the tree, or out of the page. Beside the docked tree the editor has the width
 to spread its More menu over its bar as buttons (`TextFileView.spreadMenu`);
 narrow, it keeps the menu.
+The header and the bar under it are the core's `SidePanelHeader` and
+`SidePanelBar`, which the providers editor's sidebar is built from too.
 
 The sidebar's header is the way out and the title, and nothing else. Under
 it is a bar for what acts on the root, which has no row of its own: New

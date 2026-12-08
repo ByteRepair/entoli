@@ -86,9 +86,9 @@ each folder is its own Keychain sign-in; and `CODEX_HOME`, which holds
 `auth.json`. An entry's own `env` wins over it. So two entries on one program
 are two accounts, and signing in through Entoli never signs the user's own
 `claude` or `codex` in or out. The folders are named by the entry's id, which
-is why a CLI entry has its id before it can sign in — the provider dialog gives
-a new one its id as it opens, and takes its folders back when it is left unsaved
-(`forgetCliEntry` in `editProvider`) — and the settings notifier's
+is why a CLI entry has its id before it can sign in — a new one is given its id
+as its page opens, and its folders are taken back when it is left unsaved
+(`forgetCliEntry`, in `providers_editor.dart`) — and the settings notifier's
 `setProviders` `forget`s them when the entry is removed, beside its stored key.
 In the cache rather than the data directory, deliberately: the data directory is
 backed up and synced, and a sign-in is a secret. A cleared cache costs a

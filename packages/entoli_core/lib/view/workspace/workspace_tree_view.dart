@@ -5,6 +5,7 @@ import "../widgets/busy.dart";
 import "../widgets/empty_pane.dart";
 import "../widgets/page_bar.dart";
 import "../widgets/paper_slip.dart";
+import "../widgets/side_panel_bars.dart";
 import "../widgets/unfold.dart";
 import "workspace_tree.dart";
 
@@ -73,7 +74,7 @@ class WorkspaceTreePanel extends StatelessWidget {
         listenable: tree,
         builder: (context, _) => Column(
           children: [
-            _TreeHeader(title: title),
+            SidePanelHeader(title: title),
             if (tree.selecting)
               _SelectionBar(tree: tree, actions: actions)
             else if (_read)
@@ -123,58 +124,9 @@ class WorkspaceTreePanel extends StatelessWidget {
   }
 }
 
-/// Whose workspace this is, and the way out of it.
-class _TreeHeader extends StatelessWidget {
-  const _TreeHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-    child: Row(
-      children: [
-        const BackButton(),
-        Expanded(
-          child: Text(
-            title,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// The bar under the header: a row of small buttons over a hairline.
-class _ContextBar extends StatelessWidget {
-  const _ContextBar({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border(
-        bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(children: children),
-    ),
-  );
-}
-
 /// What acts on the root, which has no row of its own to carry it, and the
 /// way into a selection. Absent where none of it leads anywhere.
 class _RootBar extends StatelessWidget {
-  /// The narrowest bar that holds both labels and the file manager's button.
-  static const _labelledWidth = 320.0;
-
   const _RootBar({required this.tree, required this.actions});
 
   final WorkspaceTree tree;
@@ -187,47 +139,31 @@ class _RootBar extends StatelessWidget {
     if (!actions.canChange && fileManager == null) {
       return const SizedBox.shrink();
     }
-    // A docked sidebar is too narrow for the labels; its buttons are icons.
-    return LayoutBuilder(
-      builder: (context, box) {
-        Widget button(IconData icon, String label, VoidCallback onPressed) =>
-            box.maxWidth >= _labelledWidth
-            ? TextButton.icon(
-                icon: Icon(icon, size: 18),
-                label: Text(label),
-                onPressed: onPressed,
-              )
-            : IconButton(
-                icon: Icon(icon),
-                iconSize: 18,
-                tooltip: label,
-                onPressed: onPressed,
-              );
-        return _ContextBar(
-          children: [
-            if (actions.canChange) ...[
-              button(
-                Icons.create_new_folder_outlined,
-                "New folder",
-                () => actions.newFolder(root),
-              ),
-              button(
-                Icons.note_add_outlined,
-                "New file",
-                () => actions.newFile(root),
-              ),
-              button(Icons.checklist, "Select", tree.startSelecting),
-            ],
-            const Spacer(),
-            if (fileManager != null)
-              _RevealButton(
-                dir: root,
-                fileManager: fileManager,
-                actions: actions,
-              ),
-          ],
-        );
-      },
+    return SidePanelBar(
+      actions: [
+        if (actions.canChange) ...[
+          PageMenuItem(
+            label: "New folder",
+            icon: Icons.create_new_folder_outlined,
+            onSelected: () => actions.newFolder(root),
+          ),
+          PageMenuItem(
+            label: "New file",
+            icon: Icons.note_add_outlined,
+            onSelected: () => actions.newFile(root),
+          ),
+          PageMenuItem(
+            label: "Select",
+            icon: Icons.checklist,
+            onSelected: tree.startSelecting,
+          ),
+        ],
+      ],
+      children: [
+        const Spacer(),
+        if (fileManager != null)
+          _RevealButton(dir: root, fileManager: fileManager, actions: actions),
+      ],
     );
   }
 }
@@ -242,7 +178,7 @@ class _SelectionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = tree.selected.toList();
-    return _ContextBar(
+    return SidePanelBar(
       children: [
         IconButton(
           icon: const Icon(Icons.close),
