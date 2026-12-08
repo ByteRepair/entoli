@@ -39,7 +39,7 @@ it.
 **formal-lib lives in a venv of the app's own**, `ENV_VENV_DIR`, which the
 store always names: `<cacheDir>/byte-repair/formal-lib` beside the desktops'
 bin directory, so a delete takes it with the tools, and
-`/usr/local/lib/formal-lib` in a guest, beside its ESBMC and shared like it.
+`/usr/local/formal-lib` in a guest, beside its ESBMC and shared like it.
 The verification report runs ESBMC's output through its `pf` to read each
 FAIL's issues and counterexample, so `pf` is linked into the bin directory,
 where the settings page asks it for its version like any other tool. The

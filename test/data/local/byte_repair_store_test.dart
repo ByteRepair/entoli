@@ -687,7 +687,7 @@ exit 0""");
       );
       expect(shell.timeouts.single, const Duration(minutes: 30));
       // The version queries that follow a setup carry no install environment.
-      await s.runToolVersion(shell, "esbmc --version");
+      await s.runToolVersion(shell, "esbmc");
       expect(shell.environments.last, isNull);
     },
   );
@@ -793,7 +793,7 @@ exit 0""");
     );
     // formal-lib's venv: in the app's own tree on a host, so a delete takes
     // it, and beside ESBMC in a guest.
-    expect(guest.installEnvironment()["ENV_VENV_DIR"], guestVenvDir);
+    expect(guest.installEnvironment()["ENV_VENV_DIR"], "/usr/local/formal-lib");
     expect(
       storeAt(bin).installEnvironment()["ENV_VENV_DIR"],
       p.join(p.dirname(bin), "formal-lib"),

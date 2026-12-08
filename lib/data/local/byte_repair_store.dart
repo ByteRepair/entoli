@@ -59,14 +59,12 @@ class ByteRepairStore {
   /// [installDir]. See "Tools the host runs" in ios/AGENTS.md.
   final String? scratchDir;
 
-  /// The tools the settings page lists, each by the command that prints its
-  /// version.
   static const tools = {
-    "ESBMC": "esbmc --version",
-    "make": "make --version",
-    "gh": "gh --version",
-    "Python": "python3 --version",
-    "formal-lib": "pf --version",
+    "ESBMC": "esbmc",
+    "make": "make",
+    "gh": "gh",
+    "Python": "python3",
+    "formal-lib": "pf",
   };
 
   Future<ShellResult> _run(
@@ -211,10 +209,14 @@ class ByteRepairStore {
               "repos, scratch files), and all chats in the project.$tail";
   }
 
-  /// The first line [command] prints, or null where it is not installed or
-  /// the call failed.
+  /// The first line of `<command> --version`, or null where it is not
+  /// installed or the call failed.
   Future<String?> runToolVersion(Shell shell, String command) async {
-    final result = await _run(shell, command, const Duration(seconds: 15));
+    final result = await _run(
+      shell,
+      "$command --version",
+      const Duration(seconds: 15),
+    );
     if (result.returnCode == 0) return result.output.trim().split("\n").first;
     // Not installed is the expected answer here — the version poll is how the
     // settings page detects it — so it is quiet; only a call that failed to
@@ -222,7 +224,7 @@ class ByteRepairStore {
     if (result.exceptionInfo != null) {
       logFailure(
         "byte-repair",
-        "$command failed",
+        "$command --version failed",
         result.exceptionInfo,
       );
     }
@@ -303,7 +305,6 @@ class ByteRepairStore {
   /// share.
   String? get venvDir => switch (installDir) {
     null => null,
-    guestEsbmcInstallDir => guestVenvDir,
     final bin => p.join(p.dirname(bin), "formal-lib"),
   };
 
@@ -328,9 +329,6 @@ const hostInstallTimeout = Duration(minutes: 30);
 
 /// Where a guest's install script lands its tools.
 const guestEsbmcInstallDir = "/usr/local/bin";
-
-/// formal-lib's venv inside a guest.
-const guestVenvDir = "/usr/local/lib/formal-lib";
 
 /// The banner where there is nowhere to install the tools.
 const noInstallDestination =

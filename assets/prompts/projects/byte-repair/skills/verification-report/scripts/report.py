@@ -34,10 +34,8 @@ FUNCTIONS_METRIC = "Functions verified"
 FOOTER = "Generated with Entoli"
 REPORT_SCHEMA = "entoli.byte-repair.report/1"
 # The counterexample's states kept, from its end, where the property fails:
-# in the history, which is append-only and read on every run, and in what a
-# reader is shown.
-STORED_STATES = 200
-TEXT_STATES = 40
+# the history is append-only and read on every run.
+STATES = 40
 # A chat keeps every pressed card's whole data in one 64 KB file, so a report
 # card stays small enough for many runs' cards to be pressed in one chat.
 CARD_BYTES = 6 * 1024
@@ -224,6 +222,8 @@ def attach_sources(run, project):
         r["spec"] = spec_section(spec, r["function"])
         r["check"] = read_text(os.path.join(harness, "check"))
         r["harness"] = read_text(os.path.join(harness, "main.c"))
+        if r["log"] and r["status"] != "FAIL":
+            continue
         # ESBMC's own words, saved by the verifier's run of the check.
         output = read_text(os.path.join(harness, "output.txt")) or r["log"]
         if not r["log"]:
@@ -235,7 +235,7 @@ def attach_sources(run, project):
 def parse_issues(output, project, fn):
     """formal-lib's issues in ESBMC's output: its own model, but for paths
     inside the project made relative to it and the counterexample cut to its
-    last STORED_STATES. Where pf is missing, will not run or cannot read the
+    last STATES. Where pf is missing, will not run or cannot read the
     output, that is said and the run goes on without the issues."""
     try:
         out = subprocess.run(["pf", "-b", "esbmc", "-f", "json-compact"], input=output,
@@ -255,11 +255,25 @@ def parse_issues(output, project, fn):
     for issue in issues:
         for key in ("stack_trace", "counterexample"):
             issue[key] = [f for f in issue.get(key) or [] if isinstance(f, dict)]
-        issue["counterexample"] = issue["counterexample"][-STORED_STATES:]
-        for frame in [issue.get("error_location"), *issue["stack_trace"], *issue["counterexample"]]:
-            if isinstance(frame, dict) and isinstance(frame.get("path"), str):
+        if len(issue["counterexample"]) > STATES:
+            issue["states_left_out"] = len(issue["counterexample"]) - STATES
+            issue["counterexample"] = issue["counterexample"][-STATES:]
+        location = issue.get("error_location")
+        for frame in [*([location] if isinstance(location, dict) else []),
+                      *issue["stack_trace"], *issue["counterexample"]]:
+            if isinstance(frame.get("path"), str):
                 frame["path"] = project_path(frame["path"], project)
     return issues
+
+
+def relative_inside(path, root):
+    """[path] relative to [root], with forward slashes, or None where it is
+    not inside it."""
+    try:
+        rel = os.path.relpath(path, os.path.realpath(root))
+    except ValueError:  # Windows: another drive.
+        return None
+    return None if rel.split(os.sep)[0] == os.pardir else rel.replace(os.sep, "/")
 
 
 def project_path(path, project):
@@ -267,12 +281,7 @@ def project_path(path, project):
     A relative one is ESBMC's, relative to where it ran, and stays."""
     if not os.path.isabs(path):
         return path
-    try:
-        rel = os.path.relpath(os.path.realpath(path), project)
-    except ValueError:  # Windows: another drive.
-        return path
-    inside = rel.split(os.sep)[0] != os.pardir
-    return rel.replace(os.sep, "/") if inside else path
+    return relative_inside(os.path.realpath(path), project) or path
 
 
 def where(frame):
@@ -383,8 +392,12 @@ def result_text(r):
     return status, detail
 
 
+def status_counts(run):
+    return {s: sum(1 for r in run["results"] if r["status"] == s) for s in STATUSES}
+
+
 def summary_line(run):
-    counts = {s: sum(1 for r in run["results"] if r["status"] == s) for s in STATUSES}
+    counts = status_counts(run)
     total = len(run["results"])
     return (f"{counts['PASS']} of {total} functions verified, {counts['FAIL']} failing, "
             f"{counts['SKIP']} skipped.")
@@ -491,42 +504,47 @@ def render_markdown(history):
     return "\n".join(out)
 
 
+def state_lines(issue, limit):
+    """The counterexample's last [limit] states, each with its assignment,
+    and how many earlier states are not among them."""
+    states = issue.get("counterexample") or []
+    shown = states[-limit:] if limit else []
+    hidden = len(states) - len(shown) + issue.get("states_left_out", 0)
+    return [(f"State {s.get('trace_index', '?')}: {where(s)}", (s.get("assignment") or "").strip())
+            for s in shown], hidden
+
+
 def counterexamples_markdown(history):
     """Each FAIL's issues as formal-lib read them, the counterexample's last
     states under each."""
     out = []
     for r in history[-1]["results"]:
-        if r["status"] != "FAIL":
-            continue
         issues = verified_in(history, r).get("issues") or []
         if not issues:
             continue
         out += ["", f"### `{r['function']}`" + (f" (from run {r['carried']})" if r.get("carried") else "")]
         for issue in issues:
             out += ["", f"- {issue_heading(issue)}"]
-            states = issue.get("counterexample") or []
+            states, hidden = state_lines(issue, STATES)
             if not states:
                 continue
             out += ["", "```"]
-            if len(states) > TEXT_STATES:
-                out.append(f"[{len(states) - TEXT_STATES} earlier states in report.json]")
-            for s in states[-TEXT_STATES:]:
-                out.append(f"State {s.get('trace_index', '?')}: {where(s)}")
-                if s.get("assignment"):
-                    out += ["  " + line for line in s["assignment"].splitlines()]
+            if hidden:
+                out.append(f"[{hidden} earlier states left out]")
+            for line, assignment in states:
+                out.append(line)
+                out += ["  " + a for a in assignment.splitlines()]
             out.append("```")
     return ["", "## Counterexamples"] + out if out else []
 
 
 def report_json(history):
     """The run in full, for whatever reads it next: every result with
-    formal-lib's issues as they came, and the coverage of every run."""
+    formal-lib's issues, and the coverage of every run."""
     run = history[-1]
     prev = previous_results(history)
-    counts = {s.lower(): sum(1 for r in run["results"] if r["status"] == s) for s in STATUSES}
     results = []
     for r in run["results"]:
-        verified = verified_in(history, r)
         harness = f"harness/{r['function']}"
         results.append({
             "function": r["function"],
@@ -536,10 +554,11 @@ def report_json(history):
             "bounds": r.get("bounds", ""),
             "carried_from_run": r.get("carried"),
             "previous_status": prev[r["function"]]["status"] if r["function"] in prev else None,
-            "issues": verified.get("issues") or [],
+            "issues": verified_in(history, r).get("issues") or [],
             "files": {"check": f"{harness}/check", "harness": f"{harness}/main.c",
                       "output": f"{harness}/output.txt"},
         })
+    moved = flips(history)
     return {
         "schema": REPORT_SCHEMA,
         "project": run["task"],
@@ -547,8 +566,9 @@ def report_json(history):
         "run_id": run["run"],
         "time": run["time"],
         "tool": run["tool"],
-        "summary": {**counts, "total": len(run["results"])},
-        "flips": dict(zip(("up", "down"), flips(history))) if flips(history) else None,
+        "summary": {**{s.lower(): n for s, n in status_counts(run).items()},
+                    "total": len(run["results"])},
+        "flips": dict(zip(("up", "down"), moved)) if moved else None,
         "coverage": run["coverage"],
         "bounds": run["bounds"],
         "notes": run["notes"],
@@ -558,22 +578,20 @@ def report_json(history):
     }
 
 
-def card_issue(issue, states):
-    """One issue as the card shows it, its last [states] states."""
+def card_issue(issue, limit):
+    """One issue as the card shows it, its last [limit] states."""
     shown = {"heading": issue_heading(issue)}
-    trace = issue.get("counterexample") or []
-    if states and trace:
-        shown["states"] = [{"where": f"State {s.get('trace_index', '?')}: {where(s)}",
-                            "assignment": (s.get("assignment") or "").strip()}
-                           for s in trace[-states:]]
-        if len(trace) > states:
-            shown["more"] = f"{len(trace) - states} earlier states in the full report"
+    states, hidden = state_lines(issue, limit)
+    if states:
+        shown["states"] = [{"where": line, "assignment": a} for line, a in states]
+        if hidden:
+            shown["more"] = f"{hidden} earlier states not shown"
     return shown
 
 
 def card_chart(history):
-    """Functions verified over the runs, as a polyline's points in a
-    100 by 24 box, higher meaning more verified."""
+    """Functions verified over the runs, as a polyline's points in the
+    layout's 100 by 24 viewBox, higher meaning more verified."""
     values = [h["coverage"][FUNCTIONS_METRIC] for h in history]
     if len(values) == 1:
         values = values * 2
@@ -586,48 +604,46 @@ def card_data(history, full_report):
     counterexample states, then none, until it fits."""
     run = history[-1]
     prev = previous_results(history)
+    functions, issues_of = [], []
+    for r in run["results"]:
+        status, detail = result_text(r)
+        item = {"name": r["function"], "icon": STATUS_ICONS[r["status"]],
+                "status": status, "was": previous_text(prev, r), "detail": detail}
+        if r.get("bounds"):
+            item["bounds"] = r["bounds"]
+        functions.append(item)
+        issues_of.append((verified_in(history, r).get("issues") or [])[:CARD_ISSUES])
+    recent = list(enumerate(history, 1))[-MARKDOWN_RUNS:]
+    data = {
+        "project": run["task"],
+        "run": str(len(history)),
+        "date": run["time"],
+        "tool": tool_text(run),
+        "summary": summary_line(run),
+        "verified": round(run["coverage"][FUNCTIONS_METRIC] / 100, 3),
+        "flips": flips_text(history),
+        "show_results": True,
+        "functions": functions,
+        "coverage": [{"name": n, "value": round(v / 100, 3), "text": fmt_pct(v)}
+                     for n, v in run["coverage"].items()],
+        "history": [{"run": str(i), "date": h["time"],
+                     "text": fmt_pct(h["coverage"][FUNCTIONS_METRIC])} for i, h in recent],
+        "chart": card_chart(history),
+        "report": full_report,
+    }
+    if run["bounds"]:
+        data["bounds"] = run["bounds"]
+    if run["notes"]:
+        data["notes"] = run["notes"]
 
-    def build(states):
-        functions = []
-        for r in run["results"]:
-            status, detail = result_text(r)
-            item = {"name": r["function"], "icon": STATUS_ICONS[r["status"]],
-                    "status": status, "was": previous_text(prev, r), "detail": detail}
-            if r.get("bounds"):
-                item["bounds"] = r["bounds"]
-            issues = (verified_in(history, r).get("issues") or [])[:CARD_ISSUES]
-            if r["status"] == "FAIL" and issues:
-                item["issues"] = [card_issue(i, states) for i in issues]
-            functions.append(item)
-        recent = list(enumerate(history, 1))[-MARKDOWN_RUNS:]
-        data = {
-            "project": run["task"],
-            "run": str(len(history)),
-            "date": run["time"],
-            "tool": tool_text(run),
-            "summary": summary_line(run),
-            "verified": round(run["coverage"][FUNCTIONS_METRIC] / 100, 3),
-            "flips": flips_text(history),
-            "show_results": True,
-            "functions": functions,
-            "coverage": [{"name": n, "value": round(v / 100, 3), "text": fmt_pct(v)}
-                         for n, v in run["coverage"].items()],
-            "history": [{"run": str(i), "date": h["time"],
-                         "text": fmt_pct(h["coverage"][FUNCTIONS_METRIC])} for i, h in recent],
-            "chart": card_chart(history),
-            "report": full_report,
-        }
-        if run["bounds"]:
-            data["bounds"] = run["bounds"]
-        if run["notes"]:
-            data["notes"] = run["notes"]
-        return data
-
-    for states in CARD_STATES:
-        data = build(states)
+    for limit in CARD_STATES:
+        for item, issues in zip(functions, issues_of):
+            if issues:
+                item["issues"] = [card_issue(i, limit) for i in issues]
         if len(json.dumps(data, ensure_ascii=False).encode()) <= CARD_BYTES:
             return data
-    for item in data["functions"]:
+    # Still too large with no states: the headings go, then the long words.
+    for item in functions:
         item.pop("issues", None)
         item["detail"] = item["detail"][:200]
     if "notes" in data:
@@ -1032,14 +1048,9 @@ def artifact_path(entry):
     project's, so it is asked first."""
     for prefix, var in (("chat:", "ENTOLI_CHAT_WORKSPACE"), ("project:", "ENTOLI_PROJECT_WORKSPACE")):
         root = os.environ.get(var)
-        if not root:
-            continue
-        try:
-            rel = os.path.relpath(entry, os.path.realpath(root))
-        except ValueError:  # Windows: another drive.
-            continue
-        if not rel.startswith(os.pardir):
-            return prefix + rel.replace(os.sep, "/")
+        rel = relative_inside(entry, root) if root else None
+        if rel is not None:
+            return prefix + rel
     return entry
 
 

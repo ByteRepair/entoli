@@ -251,6 +251,7 @@ if [ "$("$VBIN/$PF" --version 2>/dev/null)" != "formal-lib $FORMAL_LIB_VERSION" 
   "$VBIN/python" -m pip install --quiet --disable-pip-version-check "formal-lib==$FORMAL_LIB_VERSION" ||
     fail "pip could not install formal-lib $FORMAL_LIB_VERSION, which needs Python 3.12 or newer (see the error above)"
 fi
+# Not link_tool, whose guard refuses Windows' drive paths.
 ln -sf "$VBIN/$PF" "$BIN/$PF"
-"$BIN/$PF" --version >/dev/null 2>&1 ||
+works "$BIN/$PF" ||
   fail "formal-lib was installed, but $BIN/$PF does not run; setup did not succeed"
