@@ -13,13 +13,17 @@ import "package:entoli_core/model/project.dart";
 
 import "../providers.dart";
 import "chat_controller.dart";
+import "open_chats.dart";
 
 /// Which chat the pane is showing, or null for the new-chat screen. **Null is
 /// a screen rather than a chat to be made**: nothing is written until there is
 /// something to say — see "Nothing selected is a new chat".
 class SelectedChatId extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() {
+    listenSelf((_, id) => ref.read(openChatsProvider).selected(id));
+    return null;
+  }
 
   void select(String? id) => state = id;
 

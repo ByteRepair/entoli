@@ -97,6 +97,15 @@ class ChatCardStates {
     _saves.clear();
   }
 
+  /// Writes [chatId]'s states where they changed, then forgets them, as when
+  /// its chat is closed. A move landing during the write keeps them.
+  Future<void> unload(String chatId) async {
+    await save(chatId);
+    if (_saves.containsKey(chatId)) return;
+    _now.remove(chatId);
+    _loading.remove(chatId);
+  }
+
   /// Forgets [chatId], which is being deleted: nothing of it is written.
   void forget(String chatId) {
     _saves.remove(chatId)?.cancel();

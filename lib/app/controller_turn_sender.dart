@@ -24,21 +24,28 @@ class ChatControllerTurnSender implements TurnSender {
     String chatId,
     String prompt,
   ) async {
-    final controller = _ref.read(chatControllerProvider(chatId).notifier);
-    // Not the turn this send will start: whatever is running now. One await
-    // covers a fan-out, the way the runner's own completion does.
-    final running = controller.turnDone;
-    if (running != null) await running;
-    await controller.send(prompt);
-    final reason = await controller.turnDone;
-    final outcome = switch (reason) {
-      TurnEnd.done => TurnOutcome.done,
-      TurnEnd.error => TurnOutcome.error,
-      TurnEnd.stepLimit => TurnOutcome.error,
-      TurnEnd.aborted => TurnOutcome.aborted,
-      null => TurnOutcome.aborted,
-    };
-    return (outcome: outcome, snippet: controller.replyText);
+    // Held until the reply is read: the turn ending can let go a chat
+    // nobody has open.
+    final hold = _ref.listen(chatControllerProvider(chatId), (_, _) {});
+    try {
+      final controller = _ref.read(chatControllerProvider(chatId).notifier);
+      // Not the turn this send will start: whatever is running now. One await
+      // covers a fan-out, the way the runner's own completion does.
+      final running = controller.turnDone;
+      if (running != null) await running;
+      await controller.send(prompt);
+      final reason = await controller.turnDone;
+      final outcome = switch (reason) {
+        TurnEnd.done => TurnOutcome.done,
+        TurnEnd.error => TurnOutcome.error,
+        TurnEnd.stepLimit => TurnOutcome.error,
+        TurnEnd.aborted => TurnOutcome.aborted,
+        null => TurnOutcome.aborted,
+      };
+      return (outcome: outcome, snippet: controller.replyText);
+    } finally {
+      hold.close();
+    }
   }
 }
 

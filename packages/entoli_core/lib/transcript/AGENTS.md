@@ -181,7 +181,11 @@ carries the layout it is drawn from.
   is many writes a minute otherwise), and at once when the app is hidden
   (`appHiddenProvider`, since a phone kills it there without asking) or its
   session ends, the chat is shared or backed up, or the repository is
-  rebuilt. Leaving a chat writes nothing: the idle save covers it.
+  rebuilt. Leaving a chat writes nothing: the idle save covers it. A
+  chat's room being disposed (see "The chats kept in memory" in
+  `lib/ui/chat/AGENTS.md`) writes it and drops the copy (`unload`), so the
+  cache is as bounded as the controllers; a press landing during that write
+  keeps it.
   A restore discards what is pending, being of the data it replaces.
   `CardStatesChanged` sends it whole to the peers following the chat
   (`cardStatesPatch`, and in `chatSnapshot`). A rewind keeps only the states

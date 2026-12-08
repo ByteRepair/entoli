@@ -166,6 +166,27 @@ them under the project it left. Messages already composed keep what their
 `/skill` and `@agent` references meant when they were sent — the records are
 on the message, not looked up per turn.
 
+## The chats kept in memory
+
+**A chat's controller outlives its page, but only for the five chats
+selected last.** `chatControllerProvider` is auto-disposed and each
+controller takes a keep-alive in its build, which `OpenChats`
+(`lib/app/open_chats.dart`) owns: told of every selection by
+`SelectedChatId`, it keeps the `OpenChats.kept` most recent and lets the
+rest go at the next selection or turn end. Kept alive at all, because going
+back to a chat should not reload its log; bounded, because a session that
+opened every chat held each one's whole `ChatViewState` and `ChatRoom`.
+
+**Letting go is only closing the keep-alive**, so nothing working is lost:
+a chat with a turn running or a browser up (`busyChatsProvider`), a room
+still settling, a turn being started, a background job or an automatic
+compaction (the controller's own `working`) keeps its link; anything listening — a page,
+voice, a chat served to a mirror, a headless send until it reads the reply —
+keeps the controller until it leaves. A reader that only `read`s the
+controller and acts at once (an expiry, a move, the sidebar's rename) gets
+one that lasts until the next sweep, and an evicted chat read again is
+built from disk. Disposal writes the chat's `sm.json` and drops its copy.
+
 ## What is running, on screen
 
 `RunningStrip` is one row in `TurnSurface` above the composer. What is on it

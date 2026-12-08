@@ -70,8 +70,9 @@ named in a cross-reference is findable from this list.
   over, Automatic retry rounds
 - `lib/ui/chat/AGENTS.md` — What the turn's extraction kept, Replying to a
   passage, A command the user ran, A goal, on screen, The task list, on screen,
-  A chat whose home device is elsewhere, What is running, on screen, The
-  agent's browser, on screen, A shared chat, The chat page
+  A chat whose home device is elsewhere, The chats kept in memory, What is
+  running, on screen, The agent's browser, on screen, A shared chat, The chat
+  page
 - `packages/entoli_core/lib/view/chat/AGENTS.md` — Thinking and tool runs,
   Selecting a reply, and copying it, How a reply is set, Formulas, Code blocks,
   A compact turn, and its divider, The plan, on screen, The scrolling list

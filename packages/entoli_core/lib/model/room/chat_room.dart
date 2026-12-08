@@ -186,9 +186,11 @@ class ChatRoom {
   bool _disposed = false;
 
   /// The holder is gone: running turns stop being listened to, and nothing
-  /// the room still has in flight reaches it.
+  /// the room still has in flight reaches it, and its card states are written
+  /// and let go.
   void dispose() {
     _disposed = true;
+    unawaited(_repo.cards.unload(chatId));
     _jobs.jobs.removeListener(_jobsChanged);
     unawaited(_jobEnds.cancel());
     for (final turn in _turns.values) {
