@@ -299,9 +299,12 @@ def issue_site(issue):
     if not site:
         return ""
     if issue.get("error_location"):
-        # The innermost named frame in the same file, as Issue.function_name.
-        name = next((f.get("name") for f in reversed(issue.get("stack_trace") or [])
-                     if f.get("path") == site.get("path") and f.get("name")), None)
+        # As Issue.function_name: the innermost named frame in the same file,
+        # else the innermost frame.
+        frames = issue.get("stack_trace") or []
+        name = next((f.get("name") for f in reversed(frames)
+                     if f.get("path") == site.get("path") and f.get("name")),
+                    frames[-1].get("name") if frames else None)
         site = {**site, "name": name}
     return where(site)
 

@@ -294,9 +294,6 @@ final class LayoutButton extends LayoutElement {
 
   @override
   List<Binding> get bindings => [...text.bindings, ...?value?.bindings];
-
-  @override
-  bool get ownWidth => true;
 }
 
 /// The width a row has left, between what is before it and what is after.

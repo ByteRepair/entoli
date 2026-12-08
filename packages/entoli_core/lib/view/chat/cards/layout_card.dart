@@ -255,13 +255,15 @@ class _LayoutElementView extends ConsumerWidget {
   /// A row's children side by side; at a spacer, what is after it goes to
   /// the end, given up to half the row, and what is before has the rest.
   static Widget _row(List<_LayoutElementView> views) {
-    Widget line(Iterable<_LayoutElementView> views) => Row(
-      spacing: 8,
-      children: [
-        for (final view in views)
-          view.element.ownWidth ? view : Flexible(child: view),
-      ],
-    );
+    Widget line(Iterable<_LayoutElementView> views, {bool shrink = false}) =>
+        Row(
+          spacing: 8,
+          mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
+          children: [
+            for (final view in views)
+              view.element.ownWidth ? view : Flexible(child: view),
+          ],
+        );
     final at = views.indexWhere((view) => view.element is LayoutSpacer);
     if (at < 0) return line(views);
     return LayoutBuilder(
@@ -271,7 +273,7 @@ class _LayoutElementView extends ConsumerWidget {
           Expanded(child: line(views.take(at))),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
-            child: IntrinsicWidth(child: line(views.skip(at + 1))),
+            child: line(views.skip(at + 1), shrink: true),
           ),
         ],
       ),
