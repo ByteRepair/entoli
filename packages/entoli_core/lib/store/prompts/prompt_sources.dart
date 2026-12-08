@@ -147,7 +147,9 @@ class BundledPrompts implements PromptSource {
             skillName,
             skillMd.content,
             p.join(baseDir, skillName),
-            cards: _bundledCards(entry.value),
+            cards: SkillCards.of({
+              for (final file in entry.value) file.relativePath: file.content,
+            }).byName,
           );
           final problems = skillDocumentProblems(document, skillName);
           if (problems.isNotEmpty) {
@@ -263,7 +265,7 @@ Future<List<PromptDocument>> loadSkillDirectories(
         folderName,
         await file.readAsString(),
         entity.path,
-        cards: await _cardsIn(fs, entity.path),
+        cards: (await SkillCards.load(fs, entity.path)).byName,
       );
       final problems = skillDocumentProblems(document, folderName);
       if (problems.isNotEmpty) {
@@ -302,35 +304,4 @@ PromptDocument _skillDocument(
     body: "Base directory for this skill: $baseDir\n\n${parsed.body}",
     cards: cards,
   );
-}
-
-/// The cards in the skill at [skillDir], by name.
-Future<Map<String, String>> _cardsIn(FileSystem fs, String skillDir) async {
-  final dir = fs.directory(p.join(skillDir, skillCardsDir));
-  if (!dir.existsSync()) return const {};
-  String? file(String path) {
-    final file = fs.file(p.join(skillDir, path));
-    return file.existsSync() ? file.readAsStringSync() : null;
-  }
-
-  final cards = <String, String>{};
-  await for (final entity in dir.list()) {
-    if (entity is! File) continue;
-    final name = skillCardName(p.relative(entity.path, from: skillDir));
-    if (name == null) continue;
-    cards[name] = skillCardWithFiles(await entity.readAsString(), file);
-  }
-  return cards;
-}
-
-/// The cards among a bundled skill's [files], by name.
-Map<String, String> _bundledCards(List<BundledPromptFile> files) {
-  final byPath = {for (final file in files) file.relativePath: file};
-  return {
-    for (final file in files)
-      ?skillCardName(file.relativePath): skillCardWithFiles(
-        file.content,
-        (path) => byPath[path]?.content,
-      ),
-  };
 }
