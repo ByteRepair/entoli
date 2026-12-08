@@ -76,7 +76,7 @@ card's text, so a one-colour drawing follows the light and dark themes.
 A drawing takes fields like the rest of the card, in its attribute values and
 the words of its `<text>`, so `<rect fill="{colour}"/>` paints with the data.
 An `href` or a `style` holds no field, since data could make either reach
-outside the drawing.
+outside the drawing, and a field whose value is a `url(…)` is left empty.
 
 Icons: `sun`, `cloud`, `rain`, `snow`, `storm`, `fog`, `wind`, `calendar`,
 `clock`, `location`, `person`, `mail`, `link`, `search`, `star`, `check`,
