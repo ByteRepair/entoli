@@ -46,13 +46,20 @@ class SkillFiles {
   Future<List<String>> _problems(String path, String folderName) async {
     final file = File(p.join(path, "SKILL.md"));
     if (!file.existsSync()) return ["no SKILL.md in it"];
+    final Frontmatter skillMd;
     try {
-      return skillFrontmatterProblems(
-        Frontmatter.parse(await file.readAsString()),
-        folderName,
-      );
+      skillMd = Frontmatter.parse(await file.readAsString());
     } catch (e) {
       return ["SKILL.md could not be read: $e"];
+    }
+    try {
+      final cards = await SkillCards.load(config.fs, path);
+      return skillFrontmatterProblems(skillMd, folderName, cards: cards);
+    } catch (e) {
+      return [
+        ...skillFrontmatterProblems(skillMd, folderName),
+        "${SkillCards.dir}/ could not be read: $e",
+      ];
     }
   }
 
@@ -127,11 +134,10 @@ SkillDetail skillDetailOf(String name, List<(String, Uint8List)> entries) {
     skillMd: parsed,
     problems: parsed == null
         ? const <String>[]
-        : skillProblems(
-            name: parsed.name ?? name,
-            description: parsed.description,
-            frontmatter: parsed.scalars,
-            folderName: name,
+        : skillFrontmatterProblems(
+            parsed,
+            name,
+            cards: SkillCards.ofBytes(entries),
           ),
     files: entries.where((e) => e.$1 != "SKILL.md").toList()
       ..sort((a, b) => a.$1.compareTo(b.$1)),

@@ -4,7 +4,9 @@ import "dart:typed_data";
 import "package:archive/archive.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/store/prompts/prompt_sources.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
+import "package:file/local.dart";
 import "package:entoli_core/model/models.dart";
 
 import "../../harness.dart";
@@ -74,6 +76,24 @@ void main() {
             (e) => e.message,
             "message",
             "no description in the SKILL.md frontmatter",
+          ),
+        ),
+      );
+    });
+
+    test("a package whose card would not draw is refused", () {
+      expect(
+        () => parseSkillPackage(
+          skillZip({
+            "SKILL.md": _skillMd,
+            "ui/summary.xml": "<card><img/></card>",
+          }),
+        ),
+        throwsA(
+          isA<SkillImportException>().having(
+            (e) => e.message,
+            "message",
+            "ui/summary.xml: unknown element <img> (in card)",
           ),
         ),
       );
@@ -191,6 +211,68 @@ void main() {
       expect(
         File(p.join(p.dirname(skillsDir), "evil.txt")).existsSync(),
         isFalse,
+      );
+    });
+  });
+
+  group("loadSkillDirectories", () {
+    late Directory skills;
+
+    setUp(() => skills = Directory.systemTemp.createTempSync("skills"));
+    tearDown(() => skills.deleteSync(recursive: true));
+
+    void write(String path, String content) =>
+        File(p.join(skills.path, "review", path))
+          ..createSync(recursive: true)
+          ..writeAsStringSync(content);
+
+    test("reads a skill's cards from its ui folder", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/summary.xml", "<card><text>{title}</text></card>");
+      write("ui/notes.txt", "not a card");
+
+      final [skill] = await loadSkillDirectories(
+        const LocalFileSystem(),
+        skills.path,
+      );
+
+      expect(skill.cards, {"summary": "<card><text>{title}</text></card>"});
+    });
+
+    test("reads in the drawings a card names", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/summary.xml", '<card><svg src="icons/sun.svg"/></card>');
+      write("ui/icons/sun.svg", '<svg viewBox="0 0 1 1"><rect/></svg>');
+
+      final [skill] = await loadSkillDirectories(
+        const LocalFileSystem(),
+        skills.path,
+      );
+
+      expect(skill.cards["summary"], contains("<rect/>"));
+      expect(skill.cards["summary"], isNot(contains("src=")));
+    });
+
+    test("does not read in a file outside the skill", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/summary.xml", '<card><svg src="../../other.svg"/></card>');
+      File(
+        p.join(skills.path, "other.svg"),
+      ).writeAsStringSync("<svg><rect/></svg>");
+
+      expect(
+        await loadSkillDirectories(const LocalFileSystem(), skills.path),
+        isEmpty,
+      );
+    });
+
+    test("skips a skill whose card would not draw", () async {
+      write("SKILL.md", _skillMd);
+      write("ui/summary.xml", "<card><img/></card>");
+
+      expect(
+        await loadSkillDirectories(const LocalFileSystem(), skills.path),
+        isEmpty,
       );
     });
   });

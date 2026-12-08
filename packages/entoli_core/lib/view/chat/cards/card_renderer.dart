@@ -2,6 +2,7 @@ import "package:flutter/widgets.dart";
 
 import "../../../model/cards/card_data.dart";
 import "../../../model/models.dart" show ToolCard;
+import "layout_card.dart";
 
 /// Draws one kind of card: reads the card's JSON into its [T], and builds
 /// the widget from that. A renderer that cannot read a card draws nothing,
@@ -44,7 +45,9 @@ class CardCatalog {
 
   final _byKind = <String, CardRenderer>{};
 
-  /// [card] drawn, or null where no renderer here can draw it.
-  Widget? draw(BuildContext context, ToolCard card) =>
-      _byKind[card.kind]?.draw(context, card);
+  /// [card] drawn, or null where no renderer here can draw it. A card with
+  /// its own layout is a skill's, drawn from that whatever its kind says.
+  Widget? draw(BuildContext context, ToolCard card) => card.layout != null
+      ? drawLayout(card)
+      : _byKind[card.kind]?.draw(context, card);
 }

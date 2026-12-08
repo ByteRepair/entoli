@@ -795,6 +795,10 @@ abstract class ToolCard with _$ToolCard {
     required String kind,
     @Default(1) int version,
     required Map<String, dynamic> data,
+
+    /// A skill's card carries its layout XML, so it draws wherever the log
+    /// goes, with or without the skill, and as it was when shown.
+    String? layout,
   }) = _ToolCard;
 
   factory ToolCard.fromJson(Map<String, dynamic> json) =>

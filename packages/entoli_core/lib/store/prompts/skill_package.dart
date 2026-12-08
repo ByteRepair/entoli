@@ -38,20 +38,20 @@ Future<SkillPackage> packageSkillDirectory(
     skillMdContent,
   );
   final skillName = name ?? parsed.frontmatter["name"] ?? folderName;
-  final problems = skillProblems(
-    name: skillName,
-    description: parsed.description,
-    frontmatter: parsed.frontmatter,
-  );
-  if (problems.isNotEmpty) {
-    throw SkillImportException(problems.join("; "));
-  }
-
   final archive = await archiveOf(fs, [dir], base: dir);
   final entries = [
     for (final file in archive)
       if (file.isFile) (file.name, file.readBytes() ?? Uint8List(0)),
   ];
+  final problems = skillProblems(
+    name: skillName,
+    description: parsed.description,
+    frontmatter: parsed.frontmatter,
+    cards: SkillCards.ofBytes(entries),
+  );
+  if (problems.isNotEmpty) {
+    throw SkillImportException(problems.join("; "));
+  }
 
   return SkillPackage(
     skillName,

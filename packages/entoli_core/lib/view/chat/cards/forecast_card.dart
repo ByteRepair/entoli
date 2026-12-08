@@ -4,6 +4,7 @@ import "../../../model/cards/forecast.dart";
 import "../../../model/date_words.dart" show shortDate, shortWeekday;
 import "card_frame.dart";
 import "card_renderer.dart";
+import "sky_icons.dart";
 
 class ForecastRenderer extends CardRenderer<Forecast> {
   const ForecastRenderer() : super(Forecast.kindName, Forecast.from);
@@ -107,15 +108,3 @@ class _Day extends StatelessWidget {
 }
 
 String _degrees(double value) => "${value.round()}°";
-
-IconData iconOfSky(Sky sky, {bool day = true}) => switch (sky) {
-  Sky.clear => day ? Icons.wb_sunny_outlined : Icons.nightlight_outlined,
-  Sky.partlyCloudy => Icons.wb_cloudy_outlined,
-  Sky.cloudy => Icons.cloud_outlined,
-  Sky.fog => Icons.foggy,
-  Sky.drizzle => Icons.grain,
-  Sky.rain => Icons.water_drop_outlined,
-  Sky.snow => Icons.ac_unit,
-  Sky.showers => Icons.umbrella_outlined,
-  Sky.thunder => Icons.thunderstorm_outlined,
-};

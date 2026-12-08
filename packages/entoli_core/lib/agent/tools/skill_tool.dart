@@ -24,7 +24,7 @@ class SkillTool extends AgentTool {
   String get name => skillToolName;
 
   Iterable<PromptDocument> get _usable =>
-      offer.skills.where((s) => s.modelInvocable && !s.isCallback);
+      offer.skills.where((s) => s.modelLoadable);
 
   @override
   bool get offered => _usable.isNotEmpty;
@@ -78,7 +78,7 @@ class SkillTool extends AgentTool {
     }
     // A callback's body is the user-facing note, never a procedure for the
     // model to read — the same reason composition refuses to expand it.
-    if (!document.modelInvocable || document.isCallback) {
+    if (!document.modelLoadable) {
       yield toolFailed(call, skillReserved(name));
       return;
     }
@@ -95,9 +95,7 @@ class SkillTool extends AgentTool {
 /// The skills the model may load itself, as the system prompt lists them.
 /// Empty produces nothing.
 String skillsSection(List<PromptDocument> skills) {
-  final usable = skills
-      .where((s) => s.modelInvocable && !s.isCallback)
-      .toList();
+  final usable = skills.where((s) => s.modelLoadable).toList();
   if (usable.isEmpty) return "";
   final listed = [
     for (final skill in usable)

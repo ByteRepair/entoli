@@ -147,6 +147,9 @@ class BundledPrompts implements PromptSource {
             skillName,
             skillMd.content,
             p.join(baseDir, skillName),
+            cards: SkillCards.of({
+              for (final file in entry.value) file.relativePath: file.content,
+            }).byName,
           );
           final problems = skillDocumentProblems(document, skillName);
           if (problems.isNotEmpty) {
@@ -262,6 +265,7 @@ Future<List<PromptDocument>> loadSkillDirectories(
         folderName,
         await file.readAsString(),
         entity.path,
+        cards: (await SkillCards.load(fs, entity.path)).byName,
       );
       final problems = skillDocumentProblems(document, folderName);
       if (problems.isNotEmpty) {
@@ -284,8 +288,9 @@ Future<List<PromptDocument>> loadSkillDirectories(
 PromptDocument _skillDocument(
   String folderName,
   String skillMd,
-  String baseDir,
-) {
+  String baseDir, {
+  Map<String, String> cards = const {},
+}) {
   final parsed = PromptDocument.parse(
     CompletionKind.skill,
     folderName,
@@ -297,5 +302,6 @@ PromptDocument _skillDocument(
     frontmatter: parsed.frontmatter,
     metadata: parsed.metadata,
     body: "Base directory for this skill: $baseDir\n\n${parsed.body}",
+    cards: cards,
   );
 }

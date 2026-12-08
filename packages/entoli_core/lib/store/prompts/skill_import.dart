@@ -126,6 +126,7 @@ SkillPackage parseSkillPackage(Uint8List bytes) {
     name: name,
     description: document.description,
     frontmatter: document.frontmatter,
+    cards: SkillCards.ofBytes(entries),
   );
   if (problems.isNotEmpty) {
     throw SkillImportException(problems.join("; "));
