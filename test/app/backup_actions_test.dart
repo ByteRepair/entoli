@@ -4,6 +4,7 @@ import "package:agent_chat/providers.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -25,9 +26,19 @@ void main() {
     restart = FakeAppRestart()
       ..onRestart = () => heldAtRestart = [...work.backups];
     secrets = AppSecrets(FakeSecretStore());
+    final config = tempConfig();
     container = ProviderContainer(
       overrides: [
-        appConfigProvider.overrideWithValue(tempConfig()),
+        appConfigProvider.overrideWithValue(config),
+        // A backup writes out what cards were moved first.
+        chatRepositoryProvider.overrideWithValue(
+          ChatRepository(
+            FakeChatStore(),
+            FakeBackend(),
+            AppSettings.new,
+            config,
+          ),
+        ),
         appSecretsProvider.overrideWithValue(secrets),
         backgroundWorkProvider.overrideWithValue(work),
         backupHandoffProvider.overrideWithValue(handoff),

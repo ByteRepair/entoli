@@ -63,6 +63,7 @@ class BackupBusy extends Notifier<bool> {
           // Held from the write, not the save dialog before it.
           (path) => _held(BackupWork.writing, () async {
             log.writeln("Writing the backup");
+            await ref.read(chatRepositoryProvider).cards.save();
             await writeBackup(
               config,
               path,

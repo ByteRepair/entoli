@@ -21,7 +21,7 @@ void main() {
     expect(CardLayout.problemsOf(forecast), isEmpty);
   });
 
-  test("names the events its buttons send", () {
+  test("reads a button and the event it sends", () {
     final layout = CardLayout.parse("""
 <card>
   <button on="next">Next</button>
@@ -30,7 +30,8 @@ void main() {
   </list>
 </card>""");
 
-    expect(layout.events, {"next", "pick"});
+    final next = layout.root.children.first as LayoutButton;
+    expect(next.on, "next");
     expect(layout.missingFrom({}), ["sizes"]);
   });
 

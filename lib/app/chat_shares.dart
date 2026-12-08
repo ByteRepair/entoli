@@ -20,7 +20,7 @@ class ChatShares {
   /// After writing out its `sm.json`, which is held back while it is open.
   Future<ChatShareSource> source(ChatState chat) async {
     final repo = _ref.read(chatRepositoryProvider);
-    await repo.saveCardStates(chat.id);
+    await repo.cards.save(chat.id);
     return ChatShareSource(
       _ref.read(appConfigProvider),
       chat.id,

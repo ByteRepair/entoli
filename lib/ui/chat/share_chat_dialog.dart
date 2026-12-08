@@ -187,13 +187,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
             !items.any((i) => i is _Heading)) {
           items.add(const _Divider());
         }
-        items.add(
-          _Heading(switch (section) {
-            ShareSection.artifacts => "Artifacts",
-            ShareSection.cards => "Cards",
-            _ => "Workspace",
-          }),
-        );
+        items.add(_Heading(section.heading));
       }
       items.addAll(rows);
       lines.addAll(rows);

@@ -86,9 +86,7 @@ void main() {
           script: "function update(data, event) return data end",
         ),
         moment: MessageMoment(
-          cardStates: const {
-            "w1": {"page": 3},
-          },
+          cardStates: CardStates.none.moved("w1", {"page": 3})!,
           writeCard: (callId, state) async => moves.add((callId, state)),
         ),
       );

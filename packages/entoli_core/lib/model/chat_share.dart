@@ -28,12 +28,16 @@ String chatFileName(String title) =>
 /// What a share can carry besides the conversation, in the order the share
 /// dialog lists them.
 enum ShareSection {
-  attachments,
-  artifacts,
-  workspace,
+  attachments("Attachments"),
+  artifacts("Artifacts"),
+  workspace("Workspace"),
 
   /// Where the chat's dynamic cards were moved to: its `sm.json`, one row.
-  cards;
+  cards("Cards");
+
+  const ShareSection(this.heading);
+
+  final String heading;
 
   /// The order sections are left out in when the link is too long: the
   /// workspace first, the attachments — what the conversation shows — last,

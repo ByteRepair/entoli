@@ -608,7 +608,7 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
-        await ref.read(chatRepositoryProvider).saveCardStates();
+        await ref.read(chatRepositoryProvider).cards.save();
         await widget.onExit();
         return AppExitResponse.exit;
       },
@@ -618,7 +618,7 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
         // A phone's app is killed without asking once hidden, so sm.json is
         // written here rather than only at exit.
         if (state == AppLifecycleState.hidden) {
-          unawaited(ref.read(chatRepositoryProvider).saveCardStates());
+          unawaited(ref.read(chatRepositoryProvider).cards.save());
         }
         ref
             .read(appHiddenProvider.notifier)
@@ -642,7 +642,7 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
     );
     ref.listenManual(selectedChatIdProvider, (left, _) {
       if (left != null) {
-        unawaited(ref.read(chatRepositoryProvider).saveCardStates(left));
+        unawaited(ref.read(chatRepositoryProvider).cards.save(left));
       }
     });
   }

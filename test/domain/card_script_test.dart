@@ -42,23 +42,6 @@ end""");
       expect(() => script.update({}, on: "x"), throwsA(isA<CardScriptError>()));
     });
 
-    test("may not grow the data past its limit", () {
-      final script = CardScript.parse(
-        'function update(data, event) return { s = string.rep("x", 70000) } end',
-      );
-
-      expect(
-        () => script.update({}, on: "x"),
-        throwsA(
-          isA<CardScriptError>().having(
-            (e) => e.problem,
-            "problem",
-            contains("KB"),
-          ),
-        ),
-      );
-    });
-
     test("is refused where it defines no update", () {
       expect(CardScript.problemsOf("function step(data) return data end"), [
         contains("update"),

@@ -197,7 +197,8 @@ class FileChatStore implements ChatStore {
   Future<Chat> load(String id) async {
     final state = await _readState(id, await projectOf(id));
     if (state == null) throw StateError("no chat $id");
-    return chatFrom(state, await readRecords(id));
+    final (records, cards) = await (readRecords(id), loadCardStates(id)).wait;
+    return chatFrom(state, records).copyWith(cardStates: cards);
   }
 
   @override
@@ -337,21 +338,27 @@ class FileChatStore implements ChatStore {
   }
 
   @override
-  Future<CardStates> loadCardStates(String chatId) async => CardStates.parse(
-    await _readOrNull(
+  Future<CardStates> loadCardStates(String chatId) async {
+    final text = await _readOrNull(
       config.cardStatesFile(chatId, project: await projectOf(chatId)),
-    ),
-  );
+    );
+    if (text == null) return CardStates.none;
+    final states = CardStates.tryParse(text);
+    // A lost state is a card standing as it was shown.
+    if (states == null) logFailure("cards", "$chatId's sm.json did not parse");
+    return states ?? CardStates.none;
+  }
 
   @override
   Future<void> saveCardStates(String chatId, CardStates states) async {
     final project = await projectOf(chatId);
     final file = config.cardStatesFile(chatId, project: project);
+    // A chat deleted while its save waited has no folder to put one back in.
+    if (!_fs.directory(p.dirname(file)).existsSync()) return;
     if (states.isEmpty) {
       if (_fs.file(file).existsSync()) await _fs.file(file).delete();
       return;
     }
-    await config.ensureChatDirs(chatId, project: project);
     await _write.write(file, states.encode());
   }
 

@@ -1,10 +1,5 @@
-import "dart:convert";
-
 import "package:lua/lua.dart" as lua;
 import "package:petitparser/petitparser.dart" show ParserException;
-
-/// The most a card's data may be once a script has moved it, as JSON.
-const maxCardStateBytes = 64 * 1024;
 
 /// A dynamic card's script, its `ui/<name>.lua`: Lua defining
 /// `update(data, event)`, which returns the data the card draws next. It
@@ -12,9 +7,13 @@ const maxCardStateBytes = 64 * 1024;
 /// the layout fills in as it fills in any data, so a script never reaches
 /// the drawing. See `docs/cards/scripts.md`.
 class CardScript {
-  CardScript._(this._chunk);
+  CardScript._(this._chunk)
+    : _run = lua.Block([..._chunk.statements, ..._call.statements]);
 
   final lua.Block _chunk;
+
+  /// The chunk, then the call of `update` on the event.
+  final lua.Block _run;
 
   /// [source] parsed, or a [CardScriptError] saying why not.
   factory CardScript.parse(String source) {
@@ -65,21 +64,13 @@ class CardScript {
     );
     final Object? result;
     try {
-      result = lua.Block([
-        ..._chunk.statements,
-        ..._call.statements,
-      ]).evaluate(env: env);
+      result = _run.evaluate(env: env);
     } on lua.EvaluationException catch (e) {
       throw CardScriptError(e.message);
     }
     final next = fromLua(result);
     if (next is! Map<String, dynamic>) {
       throw const CardScriptError("update must return a table of fields");
-    }
-    if (utf8.encode(jsonEncode(next)).length > maxCardStateBytes) {
-      throw const CardScriptError(
-        "update returned more than ${maxCardStateBytes ~/ 1024} KB of data",
-      );
     }
     return next;
   }

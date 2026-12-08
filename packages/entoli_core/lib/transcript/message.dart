@@ -176,7 +176,7 @@ class MessageMoment {
     this.shellOutput,
     this.canRetry = false,
     this.answers = const {},
-    this.cardStates = const {},
+    this.cardStates = CardStates.none,
     this.writeCard,
   });
 
@@ -193,8 +193,8 @@ class MessageMoment {
   /// The answers to the integration requests in this message, by request.
   final Map<String, IntegrationAnswer?> answers;
 
-  /// The states its dynamic cards were moved to, by call.
-  final Map<String, Map<String, dynamic>> cardStates;
+  /// The states the chat's dynamic cards were moved to.
+  final CardStates cardStates;
 
   /// Moves the card on a call's result; null where nothing may.
   final Future<void> Function(String callId, Map<String, dynamic>? state)?
@@ -415,7 +415,7 @@ class _Assembler {
       run,
       label: label,
       card: card,
-      state: moment.cardStates[callId],
+      state: callId == null ? null : moment.cardStates.of(callId),
       write: write == null || callId == null || card.script == null
           ? null
           : (state) => write(callId, state),

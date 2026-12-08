@@ -164,11 +164,11 @@ still gets the line; today every card a tool writes is one the app ships.
   and forgets on rebuild. Reset writes null. The format is
   `docs/cards/scripts.md`.
 - **`sm.json`** is `CardStates` (`model/cards/card_states.dart`), every
-  card's state by call id, held under 64 KB. `ChatRepository` keeps it in
+  card's state by call id, held under 64 KB. `ChatCardStates`
+  (`model/chat_card_states.dart`, the repository's `cards`) keeps it in
   memory and writes it when the chat is left, the app is hidden or quits,
-  the chat is shared, or its cards have sat still for 10 seconds
-  (`saveCardStates`, `cardSaveDelay`): a press is many writes a minute
-  otherwise. `CardStatesChanged` sends it whole to the peers following the
+  the chat is shared or backed up, or its cards have sat still for 10
+  seconds: a press is many writes a minute otherwise. `CardStatesChanged` sends it whole to the peers following the
   chat (`cardStatesPatch`, and in `chatSnapshot`). A rewind drops the states
   of the calls it took away; a share carries it as the Cards section.
 

@@ -1106,7 +1106,7 @@ void main() {
     test("a card's states reach the mirror in its snapshot and on every "
         "move", () async {
       final state = _seedChat(home);
-      await home.repo.moveCard(state.id, "c1", {"page": 1});
+      await home.repo.cards.move(state.id, "c1", {"page": 1});
       final links = loopbackPair();
       await pair(links.$1, links.$2);
       away.hub.followChat(state.id);
@@ -1114,7 +1114,7 @@ void main() {
         () => away.hub.chatOf(state.id)?.cardStates.of("c1") != null,
       );
 
-      await home.repo.moveCard(state.id, "c2", {"page": 2});
+      await home.repo.cards.move(state.id, "c2", {"page": 2});
       await waitForSync(
         () => away.hub.chatOf(state.id)?.cardStates.of("c2") != null,
       );

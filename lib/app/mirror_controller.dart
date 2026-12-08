@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/ask.dart";
-import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/room/roster.dart" show isCommand;
@@ -52,10 +51,7 @@ class MirrorChatController extends Notifier<ChatViewState>
     final online = hub.isChatOnline(chatId);
     return ChatViewState(
       mirrored: true,
-      chat: chatFrom(
-        mirror.state,
-        mirror.records,
-      ).copyWith(cardStates: mirror.cardStates),
+      chat: mirror.chat,
       isRunning: online && mirror.running,
       // A mirror sees one turn, the home device's — keyed by that turn's
       // own reply, the shape the state asks for.

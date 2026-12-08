@@ -63,6 +63,8 @@ class MirrorChat {
   CardStates cardStates = CardStates.none;
   final List<ChatRecord> records = [];
 
+  Chat get chat => chatFrom(state, records).copyWith(cardStates: cardStates);
+
   /// The turn, as the home device last reported it. None of this is in the
   /// log — a running turn, a command waiting to be allowed, a question
   /// waiting to be answered — so it arrives as its own message.
@@ -1125,18 +1127,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   ChatState? stateOf(String chatId) => _mirrors[chatId]?.state;
 
   @override
-  Chat? chatOf(String chatId) {
-    final mirror = _mirrors[chatId];
-    return mirror == null
-        ? null
-        : chatFrom(
-            mirror.state,
-            mirror.records,
-          ).copyWith(cardStates: mirror.cardStates);
-  }
-
-  @override
-  CardStates? cardStatesOf(String chatId) => _mirrors[chatId]?.cardStates;
+  Chat? chatOf(String chatId) => _mirrors[chatId]?.chat;
 
   @override
   // A copy: the settings page edits what it is given in place.
@@ -1327,7 +1318,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       repo.loadState(chatId),
       repo.loadMeta(chatId),
       repo.readRecords(chatId),
-      repo.loadCardStates(chatId),
+      repo.cards.of(chatId),
     ).wait;
     try {
       if (state == null) throw StateError("no chat $chatId");

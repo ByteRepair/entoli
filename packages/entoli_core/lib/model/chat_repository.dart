@@ -8,6 +8,7 @@ import "log.dart";
 import "agent_backend.dart";
 import "app_settings.dart";
 import "builtin_project.dart";
+import "chat_card_states.dart";
 import "chat_log.dart";
 import "chat_meta.dart";
 import "chat_store.dart";
@@ -46,7 +47,6 @@ abstract interface class RemoteChats {
   ChatState? stateOf(String chatId);
   Chat? chatOf(String chatId);
   ChatMeta? metaOf(String chatId);
-  CardStates? cardStatesOf(String chatId);
   Future<ChatState> saveState(ChatState state, {required bool reanchor});
   Future<void> saveMeta(String chatId, ChatMeta meta);
   Future<void> retitle(String chatId, String title);
@@ -241,63 +241,18 @@ class ChatRepository {
 
   Future<Chat> openChat(String id) async {
     if (remote?.chatOf(id) case final mirrored?) return mirrored;
-    final (chat, cards) = await (_store.load(id), loadCardStates(id)).wait;
-    return chat.copyWith(cardStates: cards);
-  }
-
-  /// Each chat's `sm.json` as it stands, ahead of the disk: a press changes
-  /// this, and it is written when the chat is left or the app goes
-  /// ([saveCardStates]) rather than on every press.
-  final _cardStates = <String, CardStates>{};
-  final _unsavedCards = <String>{};
-
-  /// A chat whose cards have sat still this long is written anyway: a
-  /// desktop window left open behind another is neither left nor hidden.
-  static const cardSaveDelay = Duration(seconds: 10);
-  final _cardSaves = <String, Timer>{};
-
-  Future<CardStates> loadCardStates(String chatId) async =>
-      remote?.cardStatesOf(chatId) ??
-      (_cardStates[chatId] ??= await _store.loadCardStates(chatId));
-
-  /// Moves the dynamic card on [callId]'s result in [chatId] to [state], or
-  /// back to as shown where it is null. The states as they now stand, or
-  /// null where the move would make `sm.json` too large and was refused.
-  Future<CardStates?> moveCard(
-    String chatId,
-    String callId,
-    Map<String, dynamic>? state,
-  ) async {
-    final next = (await loadCardStates(chatId)).moved(callId, state);
-    if (next != null) _cardStatesNow(chatId, next);
-    return next;
-  }
-
-  void _cardStatesNow(String chatId, CardStates states) {
-    _cardStates[chatId] = states;
-    _unsavedCards.add(chatId);
-    _cardSaves[chatId]?.cancel();
-    _cardSaves[chatId] = Timer(
-      cardSaveDelay,
-      () => unawaited(saveCardStates(chatId)),
+    // The disk's states, unless this chat's moved here since.
+    final chat = await _store.load(id);
+    return chat.copyWith(
+      cardStates: await cards.of(id, onDisk: chat.cardStates),
     );
-    _changes.add(CardStatesChanged(chatId, states));
   }
 
-  /// Writes the `sm.json` of [chatId], or of every chat, where it moved
-  /// since it was last written.
-  Future<void> saveCardStates([String? chatId]) async {
-    final ids = chatId == null ? [..._unsavedCards] : [chatId];
-    for (final id in ids) {
-      _cardSaves.remove(id)?.cancel();
-      if (!_unsavedCards.remove(id)) continue;
-      try {
-        await _store.saveCardStates(id, _cardStates[id]!);
-      } catch (e) {
-        logFailure("cards", "could not write $id's card states", e);
-      }
-    }
-  }
+  /// This device's chats' `sm.json`; a mirror's arrive with its chat.
+  late final cards = ChatCardStates(
+    _store,
+    (chatId, states) => _changes.add(CardStatesChanged(chatId, states)),
+  );
 
   /// Write `state.json` and the directories under it. Called at the head of
   /// every turn, not only the first, and from the TTL propagation helpers when
@@ -812,18 +767,14 @@ class ChatRepository {
       chat.state.id,
       ChatRecord.rewind(messageId: messageId),
     );
+    if (chat.cardStates.isEmpty || _mirrored(chat.state.id)) return now;
     final gone = _callsIn(chat).difference(_callsIn(now));
-    if (gone.isEmpty || _mirrored(chat.state.id)) return now;
-    final cards = (await loadCardStates(chat.state.id)).without(gone);
-    if (cards == now.cardStates) return now;
-    _cardStatesNow(chat.state.id, cards);
-    return now.copyWith(cardStates: cards);
+    if (gone.isEmpty) return now;
+    return now.copyWith(cardStates: await cards.drop(chat.state.id, gone));
   }
 
   static Set<String> _callsIn(Chat chat) => {
-    for (final message in chat.messages)
-      for (final part in message.parts)
-        if (part case ToolResultPart(:final result)) result.callId,
+    for (final message in chat.messages) ...message.toolResults.keys,
   };
 
   /// Append a record that changes which thread is being read, and load back
@@ -844,15 +795,13 @@ class ChatRepository {
 
   Future<void> deleteChat(String id) async {
     if (_mirrored(id)) return remote!.delete(id);
+    cards.forget(id);
     await _backend.disposeChat(id);
     final project = await projectOf(id);
     await _foldersOf(
       project,
     ).reap(under: _config.workspaceDir(id, project: project));
     await _store.delete(id);
-    _cardStates.remove(id);
-    _unsavedCards.remove(id);
-    _cardSaves.remove(id)?.cancel();
     _changes.add(Deleted(id));
   }
 

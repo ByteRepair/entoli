@@ -42,14 +42,12 @@ final class CardStates {
 
   String encode() => jsonEncode(_byCall);
 
-  /// The file's [text], or none where it is missing or does not parse: a card
-  /// then stands as it was shown, which is what a lost state means.
-  factory CardStates.parse(String? text) {
-    if (text == null) return none;
+  /// The file's [text], or null where it does not parse.
+  static CardStates? tryParse(String text) {
     try {
       return CardStates.fromJson(jsonDecode(text) as Map<String, dynamic>);
     } on Object {
-      return none;
+      return null;
     }
   }
 

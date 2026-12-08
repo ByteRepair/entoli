@@ -78,18 +78,6 @@ class CardLayout {
     }
   }
 
-  /// The events its buttons send.
-  Set<String> get events {
-    final events = <String>{};
-    void walk(LayoutElement element) {
-      if (element is LayoutButton) events.add(element.on);
-      element.children.forEach(walk);
-    }
-
-    walk(root);
-    return events;
-  }
-
   /// The fields the layout reads at the top of its data that [data] does not
   /// have, so the model can be told before a card draws half empty. Fields
   /// read only under an `if` are allowed to be missing.

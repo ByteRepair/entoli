@@ -52,10 +52,7 @@ class Transcript {
                 if (answers.containsKey(p.requestId))
                   p.requestId: answers[p.requestId],
             },
-            cardStates: {
-              for (final p in m.parts.whereType<ToolResultPart>())
-                p.result.callId: ?chat.cardStates.of(p.result.callId),
-            },
+            cardStates: chat.cardStates,
           ),
         );
       }
@@ -87,7 +84,7 @@ final class MessageRow extends TranscriptRow {
     required this.last,
     this.reactions = const [],
     this.answers = const {},
-    this.cardStates = const {},
+    this.cardStates = CardStates.none,
   });
 
   final Message message;
@@ -103,8 +100,8 @@ final class MessageRow extends TranscriptRow {
   /// card in it shows once answered.
   final Map<String, IntegrationAnswer?> answers;
 
-  /// The states its dynamic cards were moved to, by call.
-  final Map<String, Map<String, dynamic>> cardStates;
+  /// The states the chat's dynamic cards were moved to.
+  final CardStates cardStates;
 
   @override
   String get key => keyOf(message.id);

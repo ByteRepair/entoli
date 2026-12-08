@@ -189,7 +189,6 @@ class ChatRoom {
   /// the room still has in flight reaches it.
   void dispose() {
     _disposed = true;
-    unawaited(_repo.saveCardStates(chatId));
     _jobs.jobs.removeListener(_jobsChanged);
     unawaited(_jobEnds.cancel());
     for (final turn in _turns.values) {
@@ -405,15 +404,18 @@ class ChatRoom {
   }
 
   /// Moves the dynamic card on call [callId]'s result to [to], or back to
-  /// the data it was shown with where [to] is null. A `callEvent` through
-  /// the one append queue, so it lands between a turn's lines, never inside
-  /// one, and reaches a mirror as any record does. The agent is not told.
+  /// the data it was shown with where [to] is null, in `sm.json`. The agent
+  /// is not told.
   Future<void> setCardState(String callId, Map<String, dynamic>? to) async {
     await _ready;
     if (_disposed || state.chat == null) return;
-    final next = await _repo.moveCard(chatId, callId, to);
+    final next = await _repo.cards.move(chatId, callId, to);
     if (next == null) {
-      logFailure("cards", "$callId's state would put sm.json over 64 KB");
+      logFailure(
+        "cards",
+        "$callId's state would put sm.json over "
+            "${CardStates.maxBytes ~/ 1024} KB",
+      );
       return;
     }
     final chat = state.chat;
