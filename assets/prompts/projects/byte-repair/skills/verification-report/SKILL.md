@@ -1,10 +1,36 @@
 ---
 name: verification-report
 description: Record a Byte Repair verification run and publish its standard report, the results of every function, coverage over time and notes. Use at the end of every verification, as the final report to the user.
+metadata:
+  cards:
+    report: |
+      {"project": "ini-parser", "run": "3", "date": "2026-12-08T10:15:00+00:00",
+       "tool": "ESBMC 8.6.0", "summary": "2 verified · 1 failing · 0 skipped · +1 −0 since run 2",
+       "verified": 0.667, "verified_text": "66.7%", "trend": true,
+       "functions": [
+         {"name": "parse_int", "icon": "warning", "status": "FAIL (code)",
+          "detail": "s=\"-\", len=1: reads past the buffer", "bounds": "buffers of 16 bytes",
+          "open": true,
+          "issues": [{"heading": "array bounds violated, at src/parse.c:14 in parse_int",
+                      "condition": "array `s' upper bound",
+                      "states": [{"where": "main.c:9", "assignment": "len = 1"},
+                                 {"where": "parse.c:14", "assignment": ""}]}]},
+         {"name": "skip_ws", "icon": "check", "status": "PASS", "was": "was FAIL (code)",
+          "detail": "16 properties"},
+         {"name": "ini_find", "icon": "check", "status": "PASS",
+          "detail": "9 properties (not re-verified; from run 2)"}],
+       "coverage": [{"name": "Functions verified", "value": 0.667, "text": "66.7%"},
+                    {"name": "Branch", "value": 0.825, "text": "82.5%"}],
+       "history": [{"run": "1", "date": "2026-12-07T09:00:00+00:00", "text": "33.3%"},
+                   {"run": "2", "date": "2026-12-07T16:30:00+00:00", "text": "33.3%"},
+                   {"run": "3", "date": "2026-12-08T10:15:00+00:00", "text": "66.7%"}],
+       "chart": "2.0,42.0 160.0,42.0 318.0,22.0",
+       "notes": "parse_int's spec needs the user's call on a lone minus sign."}
 ---
 
-This turns a verification run into the standard report: the same Markdown
-every time, and an HTML artifact with the coverage history. The results come
+This turns a verification run into the standard report: a card in the chat,
+the same Markdown and JSON every time, and an HTML artifact with the coverage
+history. The results come
 from the verifiers themselves: each wrote
 `<project>/.entoli/byte-repair/results/<run>/harness-<function>.json`, and the
 script reads them, so you do not copy a result by hand. The history is kept
@@ -31,7 +57,8 @@ Write it as JSON with the `write` tool, to `chat:verification-run.json`:
     the spec gives.
   - A FAIL whose cause you traced further than the verifier did: its
     function, the `blame` you settled on (`code`, `contract` or `spec`) and,
-    if it helps, a `detail`. You cannot change a status the verifier found;
+    if it helps, a `detail`: one short line, under 100 characters, that the
+    user reads at a glance. How you traced it goes in `notes`. You cannot change a status the verifier found;
     the script refuses it.
   - Leave everything else out. A function not verified in this run keeps its
     result from the last report, marked as not re-verified.
@@ -61,17 +88,27 @@ out (the script lists `.entoli/byte-repair/` in the clone's own
 `.git/info/exclude`, so the repository gains no file). The choice is remembered,
 so later runs leave the flag off unless the user changes their mind.
 
-The script stores the run and prints the report. If it refuses the input, it
-says what to fix: fix your JSON, or for a verifier's file that is broken, run
-that verifier again, then run the script again. A refused run is not stored.
+The script stores the run and prints the report: every result, each FAIL's
+counterexample as formal-lib read it from ESBMC's output, the coverage and
+the notes. That is yours to reason from, in this turn and the next. The full
+report, with up to 40 states of each counterexample, is the JSON file it
+names after "Full report". If it refuses the input, it says what to fix: fix
+your JSON, or for a verifier's file that is broken, run that verifier again,
+then run the script again. A refused run is not stored. If it says a
+counterexample was left out because `pf` did not run, the run is still
+stored; tell the user to run Byte Repair's setup again.
 
-## 3. Publish and report
+## 3. Show, publish and report
 
-Publish the HTML with the `artifact` tool, using the path and title on the
-line the script printed starting "Publish with the artifact tool". If you
-already published this project's report in this conversation, pass that
-`artifact_id` too, so the report updates in place.
-
-Then your reply to the user is the Markdown report the script printed, from
-`# Verification Report` to its closing "Generated with Entoli" line, exactly
-as printed. Add nothing before it; one or two sentences after it at most.
+1. Show the report with the `show_card` tool, as the line the script printed
+   starting "Show with the show_card tool" says: skill
+   `verification-report`, card `report`, and that `file`. The card is the
+   user's view of the report: every function's result, its counterexample a
+   tap away, and the coverage over the runs.
+2. Publish the HTML with the `artifact` tool, using the path and title on
+   the line starting "Publish with the artifact tool". If you already
+   published this project's report in this conversation, pass that
+   `artifact_id` too, so the report updates in place.
+3. Reply in two or three sentences: what the run found and what is left to
+   do. Do not repeat the table or the counterexamples; the card shows them.
+   Name the full report's path if the user asked for the results as a file.

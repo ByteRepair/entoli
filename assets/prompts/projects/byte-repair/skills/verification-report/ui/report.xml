@@ -1,0 +1,79 @@
+<card>
+  <row>
+    <text style="title">{project}</text>
+    <spacer/>
+    <text style="caption">Run {run}</text>
+  </row>
+  <text style="caption">{date|date} {date|time} · {tool}</text>
+  <row>
+    <progress value="{verified}"/>
+    <spacer/>
+    <text style="label">{verified_text}</text>
+  </row>
+  <text style="caption">{summary}</text>
+  <row if="trend">
+    <button on="view" value="results" selected="!show_coverage">Results</button>
+    <button on="view" value="coverage" selected="show_coverage">Coverage</button>
+  </row>
+  <column if="!show_coverage">
+    <fold after="8">
+      <list each="functions" as="fn">
+        <column>
+          <rule/>
+          <row>
+            <icon name="{fn.icon}"/>
+            <text>{fn.name}</text>
+            <spacer/>
+            <text if="fn.was" style="caption">{fn.was}</text>
+            <text style="label">{fn.status}</text>
+          </row>
+          <row>
+            <text if="!fn.open" style="caption" lines="1">{fn.detail}</text>
+            <spacer/>
+            <button if="!fn.open" on="open" value="{fn.name}">Details</button>
+            <button if="fn.open" on="open" value="{fn.name}">Hide details</button>
+          </row>
+          <column if="fn.open">
+            <text style="caption" lines="3">{fn.detail}</text>
+            <text if="fn.bounds" style="caption" lines="2">Bounds: {fn.bounds}</text>
+            <list each="fn.issues" as="issue">
+              <column>
+                <text style="label">{issue.heading}</text>
+                <text if="issue.condition" style="caption" lines="2">{issue.condition}</text>
+                <text if="issue.more" style="caption">{issue.more}</text>
+                <list each="issue.states" as="state">
+                  <row>
+                    <text style="caption">{state.where}</text>
+                    <text>{state.assignment}</text>
+                  </row>
+                </list>
+              </column>
+            </list>
+          </column>
+        </column>
+      </list>
+    </fold>
+  </column>
+  <column if="show_coverage">
+    <list each="coverage" as="metric">
+      <row>
+        <text>{metric.name}</text>
+        <spacer/>
+        <text style="label">{metric.text}</text>
+      </row>
+      <progress value="{metric.value}"/>
+    </list>
+    <svg if="chart" viewBox="0 0 320 64" width="320" height="64">
+      <polyline points="{chart}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+    </svg>
+    <list each="history" as="past">
+      <row>
+        <text style="caption">Run {past.run} · {past.date|date}</text>
+        <spacer/>
+        <text style="caption">{past.text} verified</text>
+      </row>
+    </list>
+  </column>
+  <rule if="notes"/>
+  <text if="notes" lines="3">{notes}</text>
+</card>

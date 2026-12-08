@@ -1,6 +1,6 @@
 # What runs on the device
 
-## Byte Repair's environment, in five variables
+## Byte Repair's environment, in six variables
 
 `byte-repair-setup.sh` answers to what it is told and probes nothing. Where to
 install is the store's `ENV_INSTALL_DIR` — `/usr/local/bin` inside a guest
@@ -35,6 +35,21 @@ depends on whatever it upgraded; `HOMEBREW_NO_INSTALL_CLEANUP` keeps the old
 versions the user's own builds may still link. A dependency esbmc needs newer
 than the installed one is still upgraded, since there is no install without
 it.
+
+**formal-lib lives in a venv of the app's own**, `ENV_VENV_DIR`, which the
+store always names: `<cacheDir>/byte-repair/formal-lib` beside the desktops'
+bin directory, so a delete takes it with the tools, and
+`/usr/local/formal-lib` in a guest, beside its ESBMC and shared like it.
+The verification report runs ESBMC's output through its `pf` to read each
+FAIL's issues and counterexample, so `pf` is linked into the bin directory,
+where the settings page asks it for its version like any other tool. The
+version is pinned in the script,
+since `report.py` reads the JSON that version writes; a venv not holding it is
+made again whole rather than upgraded. Nothing is installed into the user's
+Python, and a host with no python3, or one older than formal-lib's 3.12, fails
+the setup saying so. A report run where `pf` is missing or broken (a setup
+from before formal-lib, a Python upgrade under the venv) still stores the run,
+its counterexamples left out with a line naming the setup.
 
 **A mac installs with Homebrew because nothing else starts there.** ESBMC's
 macOS release is linked against Homebrew's z3, mpfr, gmp, boost and llvm by

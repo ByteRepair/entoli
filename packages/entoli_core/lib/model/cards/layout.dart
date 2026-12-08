@@ -188,7 +188,7 @@ enum CardIcon {
   info,
 }
 
-enum TextRole { title, body, caption }
+enum TextRole { title, body, label, caption }
 
 /// One element of a card. [when] is its `if`: drawn only where that field
 /// holds something.
@@ -219,10 +219,19 @@ final class LayoutColumn extends LayoutElement {
 }
 
 final class LayoutText extends LayoutElement {
-  const LayoutText(this.text, {this.role = TextRole.body, super.when});
+  const LayoutText(
+    this.text, {
+    this.role = TextRole.body,
+    this.lines,
+    super.when,
+  });
 
   final Template text;
   final TextRole role;
+
+  /// The most lines it takes, the rest cut off with an ellipsis; null is
+  /// every line.
+  final int? lines;
 
   @override
   List<Binding> get bindings => text.bindings;
@@ -267,16 +276,29 @@ final class LayoutLink extends LayoutElement {
 }
 
 /// Words the user presses, sending the card's script the event [on] with
-/// [value] filled in. Only a card with a script has one.
+/// [value] filled in. Only a card with a script has one. With [selected] it
+/// is one of a set, drawn picked while that field holds something.
 final class LayoutButton extends LayoutElement {
-  const LayoutButton(this.on, this.text, {this.value, super.when});
+  const LayoutButton(
+    this.on,
+    this.text, {
+    this.value,
+    this.selected,
+    super.when,
+  });
 
   final String on;
   final Template text;
   final Template? value;
+  final Binding? selected;
 
   @override
   List<Binding> get bindings => [...text.bindings, ...?value?.bindings];
+}
+
+/// The width a row has left, between what is before it and what is after.
+final class LayoutSpacer extends LayoutElement {
+  const LayoutSpacer({super.when});
 }
 
 /// Its children once per item of the list at [each], with the item named
@@ -380,7 +402,7 @@ const Map<String, _Shape> _shapes = {
     read: _Reader._column,
   ),
   "text": (
-    attributes: {"if", "style"},
+    attributes: {"if", "style", "lines"},
     holds: _Content.words,
     read: _Reader._text,
   ),
@@ -390,6 +412,11 @@ const Map<String, _Shape> _shapes = {
     read: _Reader._icon,
   ),
   "rule": (attributes: {"if"}, holds: _Content.nothing, read: _Reader._rule),
+  "spacer": (
+    attributes: {"if"},
+    holds: _Content.nothing,
+    read: _Reader._spacer,
+  ),
   "progress": (
     attributes: {"if", "value"},
     holds: _Content.nothing,
@@ -401,7 +428,7 @@ const Map<String, _Shape> _shapes = {
     read: _Reader._link,
   ),
   "button": (
-    attributes: {"if", "on", "value"},
+    attributes: {"if", "on", "value", "selected"},
     holds: _Content.words,
     read: _Reader._button,
   ),
@@ -446,7 +473,7 @@ class _Reader {
       final shape = _shapes[element.localName]!;
       _checkAttributes(element, shape.attributes);
       _checkContent(element, shape.holds);
-      return shape.read(this, element, _field(element, "if"));
+      return shape.read(this, element, _test(element, "if"));
     } finally {
       _at.removeLast();
     }
@@ -509,11 +536,28 @@ class _Reader {
       LayoutText(
         r._template(_words(element)),
         role: r._role(element),
+        lines: r._lines(element),
         when: when,
       );
 
+  int? _lines(XmlElement element) => switch (element.getAttribute("lines")) {
+    null => null,
+    final text => _count("lines", text),
+  };
+
+  /// [text] as a whole number from 1, or null and a problem.
+  int? _count(String attribute, String text) {
+    final count = int.tryParse(text);
+    if (count != null && count >= 1) return count;
+    _problem("$attribute=\"$text\" is a whole number from 1");
+    return null;
+  }
+
   static LayoutElement _rule(_Reader r, XmlElement element, Binding? when) =>
       LayoutRule(when: when);
+
+  static LayoutElement _spacer(_Reader r, XmlElement element, Binding? when) =>
+      LayoutSpacer(when: when);
 
   static LayoutElement _progress(
     _Reader r,
@@ -540,6 +584,7 @@ class _Reader {
         final value? => r._template(value),
         null => null,
       },
+      selected: r._test(element, "selected"),
       when: when,
     );
   }
@@ -593,10 +638,7 @@ class _Reader {
   }
 
   static LayoutElement _fold(_Reader r, XmlElement element, Binding? when) {
-    final after = int.tryParse(r._required(element, "after"));
-    if (after == null || after < 1) {
-      r._problem("after=\"…\" is a whole number from 1");
-    }
+    final after = r._count("after", r._required(element, "after"));
     return LayoutFold(after ?? 1, when: when, children: r._children(element));
   }
 
@@ -707,6 +749,20 @@ class _Reader {
     }
     try {
       return fieldNamed(path);
+    } on TemplateError catch (e) {
+      _problem(e.problem);
+      return null;
+    }
+  }
+
+  /// A field to test, which a leading `!` turns around.
+  Binding? _test(XmlElement element, String attribute) {
+    final text = element.getAttribute(attribute);
+    if (text == null || !text.trimLeft().startsWith("!")) {
+      return _field(element, attribute);
+    }
+    try {
+      return Binding.not(fieldNamed(text.trimLeft().substring(1)).path);
     } on TemplateError catch (e) {
       _problem(e.problem);
       return null;

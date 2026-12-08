@@ -4,10 +4,11 @@
 Reads the results the verifiers wrote, <project>/.entoli/byte-repair/results/
 <run>/harness-<function>.json, with what the agent adds as JSON (a file, or -
 for stdin), appends the run to the history kept inside the code being
-verified, <project>/.entoli/byte-repair/reports/, and writes report.md and
-html/index.html beside it. The history travels with
+verified, <project>/.entoli/byte-repair/reports/, and writes report.md,
+report.json, card.json and html/index.html beside it. The history travels with
 the code, wherever it was put. Prints the Markdown report on stdout. Standard
-library only: it runs wherever python3 does.
+library only; a FAIL's counterexample is read out of ESBMC's output by
+formal-lib's `pf`, which Byte Repair's setup puts on PATH.
 """
 
 import argparse
@@ -31,6 +32,16 @@ LOG_LIMIT = 20000
 METRIC_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$")
 FUNCTIONS_METRIC = "Functions verified"
 FOOTER = "Generated with Entoli"
+REPORT_SCHEMA = "entoli.byte-repair.report/1"
+# The counterexample's states kept, from its end, where the property fails:
+# the history is append-only and read on every run.
+STATES = 40
+# A chat keeps every pressed card's whole data in one 64 KB file, so a report
+# card stays small enough for many runs' cards to be pressed in one chat.
+CARD_BYTES = 6 * 1024
+CARD_STATES = (6, 3, 0)
+CARD_ISSUES = 3
+STATUS_ICONS = {"PASS": "check", "FAIL": "warning", "SKIP": "info"}
 # Series colours after the first, which is the stylesheet's accent. Dark
 # enough to read on the cream surface the base stylesheet sets.
 SERIES_COLOURS = ("var(--accent, #8b1a1a)", "#1f5f8b", "#3f7a3a", "#8a6a12", "#5b3f8a")
@@ -69,7 +80,8 @@ def check_result(r, where):
     status = str(r.get("status", "")).upper()
     if status not in STATUSES:
         raise InputError(f'{where} ({fn}): "status" must be one of {", ".join(STATUSES)}')
-    blame = r.get("blame")
+    # An empty blame on a PASS or SKIP says what a missing one does.
+    blame = r.get("blame") or None
     if status == "FAIL":
         if blame not in BLAMES:
             raise InputError(f'{where} ({fn}): a FAIL needs "blame", one of {", ".join(BLAMES)}')
@@ -211,9 +223,116 @@ def attach_sources(run, project):
         r["spec"] = spec_section(spec, r["function"])
         r["check"] = read_text(os.path.join(harness, "check"))
         r["harness"] = read_text(os.path.join(harness, "main.c"))
+        if r["log"] and r["status"] != "FAIL":
+            continue
+        # ESBMC's own words, saved by the verifier's run of the check.
+        output = read_text(os.path.join(harness, "output.txt")) or r["log"]
         if not r["log"]:
-            # ESBMC's own words, saved by the verifier's run of the check.
-            r["log"] = cut_log(read_text(os.path.join(harness, "output.txt")))
+            r["log"] = cut_log(output)
+        if r["status"] == "FAIL" and output:
+            r["issues"] = parse_issues(output, project, r["function"])
+
+
+def parse_issues(output, project, fn):
+    """formal-lib's issues in ESBMC's output: its own model, but for paths
+    inside the project made relative to it and the counterexample cut to its
+    last STATES. Where pf is missing, will not run or cannot read the
+    output, that is said and the run goes on without the issues."""
+    try:
+        out = subprocess.run(["pf", "-b", "esbmc", "-f", "json-compact"], input=output,
+                             capture_output=True, text=True, timeout=60)
+        issues = json.loads(out.stdout)["issues"] if out.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"report.py: {fn}'s counterexample left out: formal-lib's pf did not run ({e}); "
+              "run Byte Repair's setup again (Settings > Byte Repair > Run Setup)", file=sys.stderr)
+        return []
+    except (json.JSONDecodeError, KeyError, TypeError):
+        issues = None
+    if not isinstance(issues, list):
+        print(f"report.py: {fn}'s counterexample left out: pf could not read ESBMC's output: "
+              f"{out.stderr.strip()}", file=sys.stderr)
+        return []
+    issues = [i for i in issues if isinstance(i, dict)]
+    for issue in issues:
+        for key in ("stack_trace", "counterexample"):
+            issue[key] = [f for f in issue.get(key) or [] if isinstance(f, dict)]
+        if len(issue["counterexample"]) > STATES:
+            issue["states_left_out"] = len(issue["counterexample"]) - STATES
+            issue["counterexample"] = issue["counterexample"][-STATES:]
+        location = issue.get("error_location")
+        for frame in [*([location] if isinstance(location, dict) else []),
+                      *issue["stack_trace"], *issue["counterexample"]]:
+            if isinstance(frame.get("path"), str):
+                frame["path"] = project_path(frame["path"], project)
+    return issues
+
+
+def relative_inside(path, root):
+    """[path] relative to [root], with forward slashes, or None where it is
+    not inside it."""
+    try:
+        rel = os.path.relpath(path, os.path.realpath(root))
+    except ValueError:  # Windows: another drive.
+        return None
+    return None if rel.split(os.sep)[0] == os.pardir else rel.replace(os.sep, "/")
+
+
+def project_path(path, project):
+    """[path] relative to the project where it is an absolute path inside it.
+    A relative one is ESBMC's, relative to where it ran, and stays."""
+    if not os.path.isabs(path):
+        return path
+    return relative_inside(os.path.realpath(path), project) or path
+
+
+def where(frame):
+    """A trace frame or error location as `file:line in function`."""
+    line = frame.get("line_idx")
+    text = f"{frame.get('path') or '?'}:{line + 1 if isinstance(line, int) else '?'}"
+    return f"{text} in {frame['name']}" if frame.get("name") else text
+
+
+def issue_site(issue):
+    """Where the issue is, as formal-lib's `Issue` resolves it: the error
+    location where the verifier named one, else the innermost frame."""
+    site = issue.get("error_location") or (issue.get("stack_trace") or [None])[-1]
+    if not site:
+        return ""
+    if issue.get("error_location"):
+        # As Issue.function_name: the innermost named frame in the same file,
+        # else the innermost frame.
+        frames = issue.get("stack_trace") or []
+        name = next((f.get("name") for f in reversed(frames)
+                     if f.get("path") == site.get("path") and f.get("name")),
+                    frames[-1].get("name") if frames else None)
+        site = {**site, "name": name}
+    return where(site)
+
+
+def clip(text, limit):
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def issue_heading(issue):
+    """What failed and where, short: ESBMC's message, which for a contract
+    is the whole condition, goes under it instead."""
+    head = clip(issue.get("error_type") or "violation", 100)
+    site = issue_site(issue)
+    if site:
+        head += f", at {site}"
+    if issue.get("property_id"):
+        head += f" (property {issue['property_id']})"
+    return head
+
+
+def verified_in(history, r):
+    """The function's result as the run that verified it holds it: its own,
+    or for a carried one, that earlier run's."""
+    if not r.get("carried"):
+        return r
+    src = history[r["carried"] - 1]["results"] if r["carried"] <= len(history) else []
+    return next((p for p in src if p["function"] == r["function"]), r)
 
 
 def tool_version():
@@ -271,7 +390,8 @@ def fmt_time(stamp):
 
 def tool_text(run):
     tool = run.get("tool", {})
-    return f"{tool.get('name', 'ESBMC')} {tool.get('version', 'unknown')}"
+    name, version = tool.get("name", "ESBMC"), tool.get("version")
+    return name if version in (None, "unknown") else f"{name} {version}"
 
 
 def result_text(r):
@@ -282,14 +402,18 @@ def result_text(r):
     return status, detail
 
 
+def status_counts(run):
+    return {s: sum(1 for r in run["results"] if r["status"] == s) for s in STATUSES}
+
+
 def summary_line(run):
-    counts = {s: sum(1 for r in run["results"] if r["status"] == s) for s in STATUSES}
+    counts = status_counts(run)
     total = len(run["results"])
     return (f"{counts['PASS']} of {total} functions verified, {counts['FAIL']} failing, "
             f"{counts['SKIP']} skipped.")
 
 
-MARKDOWN_RUNS = 5
+CARD_RUNS = 5
 
 CAVEAT = ("A PASS holds only up to the loop bounds used; a SKIP is not verified "
           "at all.")
@@ -340,11 +464,6 @@ def md_cell(text):
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def bar(value, width=20):
-    filled = round(width * value / 100)
-    return "█" * filled + "░" * (width - filled)
-
-
 def render_markdown(history):
     run = history[-1]
     names = metric_names(history)
@@ -365,28 +484,203 @@ def render_markdown(history):
     if run["bounds"]:
         out.append(f"Loop bounds: {run['bounds']}.")
     out.append(CAVEAT)
+    out += counterexamples_markdown(history)
+    # The run as it stands; how coverage moved over the runs is the
+    # published report's.
     out += ["", "## Coverage", ""]
-    out.append("| Run | Date | " + " | ".join(names) + " |")
-    out.append("| --- | --- | " + " | ".join("---" for _ in names) + " |")
-    # The reply echoes this, so it shows the latest runs; the artifact has all.
-    first = max(len(history) - MARKDOWN_RUNS, 0)
-    recent = list(enumerate(history, 1))[first:]
-    for i, h in recent:
-        cells = [fmt_pct(h["coverage"].get(n)) for n in names]
-        out.append(f"| {i} | {fmt_time(h['time'])} | " + " | ".join(cells) + " |")
-    if first:
-        out.append("")
-        out.append(f"Runs 1 to {first} are in the published report.")
-    out.append("")
-    out.append("```")
-    width = len(str(len(history)))
-    for i, h in recent:
-        value = h["coverage"][FUNCTIONS_METRIC]
-        out.append(f"run {i:>{width}}  {bar(value)}  {value:g}%")
-    out.append("```")
+    out += [f"- {n}: {fmt_pct(run['coverage'].get(n))}" for n in names if n in run["coverage"]]
+    if len(history) > 1:
+        out += ["", "Coverage over every run is in the published report."]
     out += ["", "## Notes", "", run["notes"] or "None.", ""]
     out += ["---", "", f"*{FOOTER}*", ""]
     return "\n".join(out)
+
+
+def last_states(issue, limit):
+    """The counterexample's last [limit] states, and how many earlier states
+    are not among them."""
+    states = issue.get("counterexample") or []
+    shown = states[-limit:] if limit else []
+    return shown, len(states) - len(shown) + issue.get("states_left_out", 0)
+
+
+def state_lines(issue, limit):
+    """The last [limit] states, each with its assignment, and how many
+    earlier states are not among them."""
+    shown, hidden = last_states(issue, limit)
+    return [(f"State {s.get('trace_index', '?')}: {where(s)}", (s.get("assignment") or "").strip())
+            for s in shown], hidden
+
+
+def counterexamples_markdown(history):
+    """Each FAIL's issues as formal-lib read them, the counterexample's last
+    states under each."""
+    out = []
+    for r in history[-1]["results"]:
+        issues = verified_in(history, r).get("issues") or []
+        if not issues:
+            continue
+        out += ["", f"### `{r['function']}`" + (f" (from run {r['carried']})" if r.get("carried") else "")]
+        for issue in issues:
+            out += ["", f"- {issue_heading(issue)}"]
+            if issue.get("message"):
+                out.append(f"  {clip(issue['message'], 600)}")
+            states, hidden = state_lines(issue, STATES)
+            if not states:
+                continue
+            out += ["", "```"]
+            if hidden:
+                out.append(f"[{hidden} earlier states left out]")
+            for line, assignment in states:
+                out.append(line)
+                out += ["  " + a for a in assignment.splitlines()]
+            out.append("```")
+    return ["", "## Counterexamples"] + out if out else []
+
+
+def report_json(history):
+    """The run in full, for whatever reads it next: every result with
+    formal-lib's issues, and the coverage of every run."""
+    run = history[-1]
+    prev = previous_results(history)
+    results = []
+    for r in run["results"]:
+        harness = f"harness/{r['function']}"
+        results.append({
+            "function": r["function"],
+            "status": r["status"],
+            "blame": r.get("blame"),
+            "detail": r.get("detail", ""),
+            "bounds": r.get("bounds", ""),
+            "carried_from_run": r.get("carried"),
+            "previous_status": prev[r["function"]]["status"] if r["function"] in prev else None,
+            "issues": verified_in(history, r).get("issues") or [],
+            "files": {"check": f"{harness}/check", "harness": f"{harness}/main.c",
+                      "output": f"{harness}/output.txt"},
+        })
+    moved = flips(history)
+    return {
+        "schema": REPORT_SCHEMA,
+        "project": run["task"],
+        "run": len(history),
+        "run_id": run["run"],
+        "time": run["time"],
+        "tool": run["tool"],
+        "summary": {**{s.lower(): n for s, n in status_counts(run).items()},
+                    "total": len(run["results"])},
+        "flips": dict(zip(("up", "down"), moved)) if moved else None,
+        "coverage": run["coverage"],
+        "bounds": run["bounds"],
+        "notes": run["notes"],
+        "results": results,
+        "history": [{"run": i, "run_id": h.get("run"), "time": h["time"], "coverage": h["coverage"]}
+                    for i, h in enumerate(history, 1)],
+    }
+
+
+# ESBMC follows a value with its bits, "x = 3 (00000000 … 00000011)".
+BITS = re.compile(r"\s*\([01 ]+\)$")
+
+
+def card_states(issue, limit):
+    """The last [limit] states, a line each: the file and line, and the value
+    without its bits, a state repeating the one before it merged into it;
+    and how many earlier states are not among them."""
+    frames, hidden = last_states(issue, limit)
+    shown = []
+    for frame in frames:
+        line = frame.get("line_idx")
+        state = {"where": f"{os.path.basename(frame.get('path') or '?')}:"
+                          f"{line + 1 if isinstance(line, int) else '?'}",
+                 "assignment": BITS.sub("", (frame.get("assignment") or "").strip())}
+        if not shown or shown[-1] != state:
+            shown.append(state)
+    return shown, hidden
+
+
+def card_issue(issue, limit):
+    """One issue as the card shows it, its last [limit] states."""
+    shown = {"heading": issue_heading(issue)}
+    if issue.get("message"):
+        shown["condition"] = clip(issue["message"], 300)
+    states, hidden = card_states(issue, limit)
+    if states:
+        shown["states"] = states
+        if hidden:
+            shown["more"] = f"{hidden} earlier states left out"
+    return shown
+
+
+def card_chart(history):
+    """Functions verified over the runs, as a polyline's points in the
+    layout's 320 by 64 viewBox, higher meaning more verified."""
+    values = [h["coverage"][FUNCTIONS_METRIC] for h in history]
+    step = 316 / (len(values) - 1)
+    return " ".join(f"{2 + i * step:.1f},{62 - 60 * v / 100:.1f}" for i, v in enumerate(values))
+
+
+def card_summary(history):
+    """The run's counts in a line, with how many came to verify or stopped
+    since the run before, where there was one."""
+    counts = status_counts(history[-1])
+    line = f"{counts['PASS']} verified · {counts['FAIL']} failing · {counts['SKIP']} skipped"
+    if any(flips(history) or ()):
+        line += f" · {flips_text(history)} since run {len(history) - 1}"
+    return line
+
+
+def card_data(history):
+    """The data the report card is shown with, small enough to keep: fewer
+    counterexample states, then none, until it fits."""
+    run = history[-1]
+    prev = previous_results(history)
+    functions, issues_of = [], []
+    for r in run["results"]:
+        status, detail = result_text(r)
+        item = {"name": r["function"], "icon": STATUS_ICONS[r["status"]],
+                "status": status, "detail": detail}
+        if previous_text(prev, r) not in ("-", status):
+            item["was"] = f"was {previous_text(prev, r)}"
+        if r.get("bounds"):
+            item["bounds"] = r["bounds"]
+        functions.append(item)
+        issues_of.append((verified_in(history, r).get("issues") or [])[:CARD_ISSUES])
+    recent = list(enumerate(history, 1))[-CARD_RUNS:]
+    data = {
+        "project": run["task"],
+        "run": str(len(history)),
+        "date": run["time"],
+        "tool": tool_text(run),
+        "summary": card_summary(history),
+        "verified": round(run["coverage"][FUNCTIONS_METRIC] / 100, 3),
+        "verified_text": fmt_pct(run["coverage"][FUNCTIONS_METRIC]),
+        "functions": functions,
+        "coverage": [{"name": n, "value": round(v / 100, 3), "text": fmt_pct(v)}
+                     for n, v in run["coverage"].items()],
+        "history": [{"run": str(i), "date": h["time"],
+                     "text": fmt_pct(h["coverage"][FUNCTIONS_METRIC])} for i, h in recent],
+    }
+    if len(history) > 1:
+        data["chart"] = card_chart(history)
+    # Nothing to switch to while coverage is the header's one number.
+    if len(history) > 1 or len(run["coverage"]) > 1:
+        data["trend"] = True
+    if run["notes"]:
+        data["notes"] = run["notes"]
+
+    for limit in CARD_STATES:
+        for item, issues in zip(functions, issues_of):
+            if issues:
+                item["issues"] = [card_issue(i, limit) for i in issues]
+        if len(json.dumps(data, ensure_ascii=False).encode()) <= CARD_BYTES:
+            return data
+    # Still too large with no states: the headings go, then the long words.
+    for item in functions:
+        item.pop("issues", None)
+        item["detail"] = item["detail"][:200]
+    if "notes" in data:
+        data["notes"] = data["notes"][:1000]
+    return data
 
 
 def svg_chart(history, names):
@@ -707,12 +1001,20 @@ def main():
     history.append(run)
 
     markdown = render_markdown(history)
+    full_path = os.path.join(data_dir, "report.json")
+    card_path = os.path.join(data_dir, "card.json")
+    full = artifact_path(full_path)
     write_atomic(os.path.join(data_dir, "report.md"), markdown)
+    write_atomic(full_path, json.dumps(report_json(history), ensure_ascii=False, indent=2) + "\n")
+    write_atomic(card_path, json.dumps(card_data(history), ensure_ascii=False) + "\n")
     write_atomic(os.path.join(report_dir, "index.html"), render_html(history))
 
     print(markdown, flush=True)
+    print(f"Full report: {full} (JSON), {artifact_path(os.path.join(data_dir, 'report.md'))} (Markdown)")
+    print(f'Show with the show_card tool: skill "verification-report", card "report", '
+          f'file "{artifact_path(card_path)}"')
     print(f'Publish with the artifact tool: path "{artifact_path(os.path.join(report_dir, "index.html"))}", '
-          f'title "Verification Report: {run["task"]}"', file=sys.stderr)
+          f'title "Verification Report: {run["task"]}"', flush=True)
 
 
 def git_exclude(project):
@@ -778,14 +1080,9 @@ def artifact_path(entry):
     project's, so it is asked first."""
     for prefix, var in (("chat:", "ENTOLI_CHAT_WORKSPACE"), ("project:", "ENTOLI_PROJECT_WORKSPACE")):
         root = os.environ.get(var)
-        if not root:
-            continue
-        try:
-            rel = os.path.relpath(entry, os.path.realpath(root))
-        except ValueError:  # Windows: another drive.
-            continue
-        if not rel.startswith(os.pardir):
-            return prefix + rel.replace(os.sep, "/")
+        rel = relative_inside(entry, root) if root else None
+        if rel is not None:
+            return prefix + rel
     return entry
 
 

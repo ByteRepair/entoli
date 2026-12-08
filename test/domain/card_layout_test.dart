@@ -35,9 +35,36 @@ void main() {
     expect(layout.missingFrom({}), ["sizes"]);
   });
 
+  test("reads lines, a spacer and a picked button", () {
+    final layout = CardLayout.parse("""
+<card>
+  <row>
+    <text style="label" lines="2">{name}</text>
+    <spacer/>
+    <button on="view" value="a" selected="!show_b">A</button>
+  </row>
+</card>""");
+
+    final [text, spacer, button] = layout.root.children.single.children;
+    expect((text as LayoutText).lines, 2);
+    expect(text.role, TextRole.label);
+    expect(spacer, isA<LayoutSpacer>());
+    final selected = (button as LayoutButton).selected!;
+    expect(selected.path, ["show_b"]);
+    expect(Scope(const {}).holds(selected), isTrue);
+    expect(Scope(const {"show_b": true}).holds(selected), isFalse);
+    // An unpicked button's field is absent, not missing.
+    expect(layout.missingFrom({"name": "x"}), isEmpty);
+  });
+
   group("refuses", () {
     void refuses(String xml, String problem) =>
         expect(CardLayout.problemsOf(xml), contains(contains(problem)));
+
+    test(
+      "lines that are not a whole number from 1",
+      () => refuses('<card><text lines="0">x</text></card>', "lines="),
+    );
 
     test("a root that is not a card", () => refuses("<row/>", "not <card>"));
     test("an unknown element", () => refuses("<card><img/></card>", "<img>"));

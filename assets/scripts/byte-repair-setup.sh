@@ -1,5 +1,6 @@
-# Byte Repair setup: installs make, github-cli, python3 and ESBMC so they are on PATH
-# for every agent turn in the project. The caller decides, the script obeys:
+# Byte Repair setup: installs make, github-cli, python3, ESBMC and formal-lib's pf
+# so they are on PATH for every agent turn in the project. The caller decides, the
+# script obeys:
 # - ENV_INSTALL_DIR: where the tools land. Required.
 # - ENV_PACKAGE_MANAGER: apk in a guest, brew on a mac, unset on a host whose
 #   package manager is not ours to touch (missing tools are then skipped, and
@@ -8,13 +9,18 @@
 # - ENV_ESBMC_BINARY: the binary's file name, esbmc.exe on Windows. Default esbmc.
 # - ENV_SCRATCH_DIR: where ESBMC is downloaded and unpacked. Default beside
 #   ENV_INSTALL_DIR, so the last move is a rename.
-# See "Byte Repair's environment, in five variables" in lib/data/local/AGENTS.md.
+# - ENV_VENV_DIR: the Python virtual environment formal-lib is installed into,
+#   its pf linked into ENV_INSTALL_DIR. Unset installs no formal-lib.
+# See "Byte Repair's environment, in six variables" in lib/data/local/AGENTS.md.
 set -eu
 
 BIN="${ENV_INSTALL_DIR:-}"
 PM="${ENV_PACKAGE_MANAGER:-}"
 BINARY="${ENV_ESBMC_BINARY:-esbmc}"
 SCRATCH="${ENV_SCRATCH_DIR:-$BIN}"
+VENV="${ENV_VENV_DIR:-}"
+# Pinned: report.py reads the JSON this version's pf writes.
+FORMAL_LIB_VERSION=1.4.0
 
 fail() {
   echo "$*" >&2
@@ -225,3 +231,27 @@ fi
 step "Checking the installed ESBMC"
 "$BIN/$BINARY" --version 2>&1 ||
   fail "the esbmc at $BIN/$BINARY cannot be run (see the error above); setup did not succeed"
+
+# --- formal-lib ---------------------------------------------------------------
+# The verification report reads ESBMC's counterexamples with formal-lib's pf.
+# It lives in a venv of the app's own, never in the user's Python.
+[ -n "$VENV" ] || exit 0
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) VBIN="$VENV/Scripts"; PF=pf.exe ;;
+  *) VBIN="$VENV/bin"; PF=pf ;;
+esac
+step "Checking for formal-lib $FORMAL_LIB_VERSION"
+if [ "$("$VBIN/$PF" --version 2>/dev/null)" != "formal-lib $FORMAL_LIB_VERSION" ]; then
+  works python3 || fail "formal-lib needs Python 3.12 or newer, and python3 is not installed. Install it, then run setup again."
+  # Whatever was there is the app's own and out of date: made again whole.
+  rm -rf "$VENV"
+  step "Installing formal-lib $FORMAL_LIB_VERSION into $VENV"
+  python3 -m venv "$VENV" ||
+    fail "python3 could not make a virtual environment at $VENV (on Debian and Ubuntu, install python3-venv)"
+  "$VBIN/python" -m pip install --quiet --disable-pip-version-check "formal-lib==$FORMAL_LIB_VERSION" ||
+    fail "pip could not install formal-lib $FORMAL_LIB_VERSION, which needs Python 3.12 or newer (see the error above)"
+fi
+# Not link_tool, whose guard refuses Windows' drive paths.
+ln -sf "$VBIN/$PF" "$BIN/$PF"
+works "$BIN/$PF" ||
+  fail "formal-lib was installed, but $BIN/$PF does not run; setup did not succeed"

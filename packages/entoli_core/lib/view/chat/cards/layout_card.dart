@@ -197,19 +197,16 @@ class _LayoutElementView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     return switch (element) {
-      LayoutRow(:final children) => Row(
-        spacing: 8,
-        children: [
-          for (final child in _built(children, scope, press))
-            child.element.ownWidth ? child : Flexible(child: child),
-        ],
-      ),
+      LayoutRow(:final children) => _row(_built(children, scope, press)),
       LayoutColumn(:final children) => _Stack(_built(children, scope, press)),
-      LayoutText(:final text, :final role) => Text(
+      LayoutText(:final text, :final role, :final lines) => Text(
         text.fill(scope),
+        maxLines: lines,
+        overflow: lines == null ? null : TextOverflow.ellipsis,
         style: switch (role) {
           TextRole.title => theme.textTheme.titleMedium,
           TextRole.body => theme.textTheme.bodyMedium,
+          TextRole.label => theme.textTheme.labelLarge,
           TextRole.caption => theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -227,13 +224,25 @@ class _LayoutElementView extends ConsumerWidget {
         value: (double.tryParse(value.fill(scope)) ?? 0).clamp(0, 1),
       ),
       LayoutLink(:final href, :final text) => _link(context, ref, href, text),
+      LayoutButton(:final selected?) && final button => ChoiceChip(
+        label: Text(button.text.fill(scope)),
+        selected: scope.holds(selected),
+        onSelected: (_) => press(context, button, scope),
+      ),
       final LayoutButton button => Align(
         alignment: Alignment.centerLeft,
+        widthFactor: 1,
         child: TextButton(
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
           onPressed: () => press(context, button, scope),
           child: Text(button.text.fill(scope)),
         ),
       ),
+      LayoutSpacer() => const SizedBox.shrink(),
       LayoutFold(:final after, :final children) => _Fold(
         _built(children, scope, press),
         after: after,
@@ -241,6 +250,34 @@ class _LayoutElementView extends ConsumerWidget {
       // Drawn by their parents: the root is the frame, a list its items.
       LayoutCard() || LayoutList() => const SizedBox.shrink(),
     };
+  }
+
+  /// A row's children side by side; at a spacer, what is after it goes to
+  /// the end, given up to half the row, and what is before has the rest.
+  static Widget _row(List<_LayoutElementView> views) {
+    Widget line(Iterable<_LayoutElementView> views, {bool shrink = false}) =>
+        Row(
+          spacing: 8,
+          mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
+          children: [
+            for (final view in views)
+              view.element.ownWidth ? view : Flexible(child: view),
+          ],
+        );
+    final at = views.indexWhere((view) => view.element is LayoutSpacer);
+    if (at < 0) return line(views);
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        spacing: 8,
+        children: [
+          Expanded(child: line(views.take(at))),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+            child: line(views.skip(at + 1), shrink: true),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _link(

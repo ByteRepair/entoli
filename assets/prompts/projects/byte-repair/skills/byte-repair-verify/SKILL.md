@@ -96,4 +96,4 @@ The recipe lines start with a tab.
 
 ## Output
 
-The `verification-report` skill's reply, as it says.
+The `verification-report` skill's card, artifact and reply, as it says.

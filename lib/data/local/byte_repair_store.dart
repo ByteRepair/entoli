@@ -18,7 +18,7 @@ import "package:entoli_shell/entoli_shell.dart" show removeTree;
 /// through the configured terminal env with [project]: a guest's rootfs on
 /// Android and iOS, the host shell with an injected bin directory on the
 /// desktops. The script is told its environment and probes nothing — see
-/// "Byte Repair's environment, in five variables" in the directory's
+/// "Byte Repair's environment, in six variables" in the directory's
 /// AGENTS.md.
 ///
 /// "Run Setup" installs into the selected shared guest environment (or the
@@ -64,6 +64,7 @@ class ByteRepairStore {
     "make": "make",
     "gh": "gh",
     "Python": "python3",
+    "formal-lib": "pf",
   };
 
   Future<ShellResult> _run(
@@ -131,6 +132,7 @@ class ByteRepairStore {
         packageManagerEnvVar: rootfs.packageManager,
       "ENV_ESBMC_BINARY": esbmcFileName,
       "ENV_SCRATCH_DIR": ?scratchDir,
+      "ENV_VENV_DIR": ?venvDir,
       if (_usesHomebrew) packageManagerEnvVar: "brew",
       if (_usesHomebrew && _brew != null) "ENV_BREW": _brew!,
     };
@@ -296,6 +298,15 @@ class ByteRepairStore {
     }
     return null;
   }
+
+  /// formal-lib's venv (`ENV_VENV_DIR`), beside [installDir]: inside the
+  /// app's own Byte Repair tree on a desktop, so a delete takes it with the
+  /// tools, and in a guest beside its ESBMC, which the guest's other projects
+  /// share.
+  String? get venvDir => switch (installDir) {
+    null => null,
+    final bin => p.join(p.dirname(bin), "formal-lib"),
+  };
 
   /// The host tree an install creates, or null where [installDir] is the
   /// guest's own `/usr/local/bin`, a path inside the Linux.

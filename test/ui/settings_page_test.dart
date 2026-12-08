@@ -959,8 +959,8 @@ void main() {
           findsOneWidget,
         );
         expect(find.text("GNU Make 4.4.1"), findsOneWidget);
-        // gh and Python.
-        expect(find.text("Not installed"), findsNWidgets(2));
+        // gh, Python and formal-lib.
+        expect(find.text("Not installed"), findsNWidgets(3));
       },
     );
 

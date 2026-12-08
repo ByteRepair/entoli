@@ -205,6 +205,29 @@ void main() {
       expect(find.text(long), findsNWidgets(2));
     });
 
+    testWidgets("fits a spacer's row inside another, and a long button", (
+      tester,
+    ) async {
+      final long = "a long label that has to shrink " * 4;
+      await draw(
+        tester,
+        skillCard(
+          """
+<card>
+  <row>
+    <text>{label}</text>
+    <spacer/>
+    <row><text>b</text><spacer/><text>{label}</text></row>
+  </row>
+  <row><text>{label}</text><button on="go">{label}</button></row>
+</card>""",
+          {"label": long},
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets("draws its svg", (tester) async {
       await draw(
         tester,
