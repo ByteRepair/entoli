@@ -1,4 +1,8 @@
+import "package:http/http.dart" as http;
+
 import "../../../model/llm_provider.dart";
+import "../../../model/provider_usage.dart";
+import "../http_stream.dart";
 import "../mistral_client.dart";
 import "provider.dart";
 
@@ -40,4 +44,49 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   @override
   MistralClient client(String? apiKey) =>
       MistralClient(baseUrl: baseUrl, apiKey: apiKey);
+
+  /// `/billing/budget`, documented though beta: the API's and Vibe's budgets
+  /// for the billing period, each a size and a percentage of it spent.
+  @override
+  Future<List<ProviderUsage>> usage(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async => usageOfBudget(
+    await LlmProvider.getJson(
+      under(baseUrl, "billing/budget"),
+      headers: authOf(apiKey),
+      httpClient: httpClient,
+    ),
+  );
+
+  /// [json], `/billing/budget`'s answer. A budget in another currency than
+  /// dollars is a share, the unit having no euros. One of no size is a plan
+  /// without that budget, not one all spent. The documented examples write
+  /// the numbers as strings, so both are read.
+  static List<ProviderUsage> usageOfBudget(Map<String, dynamic> json) => [
+    ?_budgetOf("API budget", json["api_budget"]),
+    ?_budgetOf("Vibe budget", json["vibe_budget"]),
+  ];
+
+  static UsageWindow? _budgetOf(String label, Object? budget) {
+    if (budget is! Map<String, dynamic>) return null;
+    final size = _number(budget["initial_budget"]);
+    final percent = _number(budget["usage_percentage"]);
+    if (size == null || percent == null || size <= 0) return null;
+    final usd = budget["currency"] == "USD";
+    final max = usd ? size : 1.0;
+    return UsageWindow(
+      label: label,
+      used: max * percent / 100,
+      max: max,
+      unit: usd ? UsageUnit.usd : UsageUnit.share,
+      resetsAt: isoTimeOf(budget["reset_at"]),
+    );
+  }
+
+  static double? _number(Object? value) => switch (value) {
+    num() => value.toDouble(),
+    String() => double.tryParse(value),
+    _ => null,
+  };
 }

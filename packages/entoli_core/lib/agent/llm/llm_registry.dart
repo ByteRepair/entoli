@@ -136,15 +136,15 @@ class LlmRegistry {
   /// provider with its key, or, where it has nothing to ask, what the client
   /// its turns ran over heard on their replies. No client is built to ask —
   /// one that has run no turn has heard nothing. A provider that will not
-  /// answer gets a line, since an endpoint that changed shape is otherwise
-  /// indistinguishable from one with nothing to report.
+  /// answer, or not in time, gets a line, since an endpoint that changed
+  /// shape is otherwise indistinguishable from one with nothing to report.
   Future<List<ProviderUsage>> usageOf(LlmProvider provider) async {
     final config = provider.config;
     final key = resolveKeyFor(config);
     try {
       final asked = await provider
           .usage(key)
-          .timeout(const Duration(seconds: 10), onTimeout: () => const []);
+          .timeout(const Duration(seconds: 10));
       if (asked.isNotEmpty) return asked;
     } catch (e) {
       logFailure("llm", "reading ${provider.id}'s usage failed", e);

@@ -228,7 +228,7 @@ against. The default is nothing, which is what most providers have to say; the
 Providers section in Settings draws a line per entry under the row, a bar under
 each window, and nothing at all for an empty list.
 
-**Only where the answer is the provider's to keep stable.** Four say it:
+**Only where the answer is the provider's to keep stable.** Six say it:
 
 - **OpenRouter** — `/key`, documented: the key's spending cap, what is left of
   it and whether it resets daily, weekly or monthly. Its periods are UTC's, so
@@ -248,6 +248,22 @@ each window, and nothing at all for an empty list.
   percentages remaining in the included credits' place, which become shares.
   `/api/usage` is not it: that is the request history, and the session and
   weekly fractions it once carried went in October 2026.
+- **Mistral** — `/v1/billing/budget`, documented as beta: the API's and
+  Vibe's budgets for the billing period, each a size, a percentage spent and
+  when the next period starts. A budget in dollars is dollars; one in euros is
+  a share, `UsageUnit` having no other currency. A budget of size zero is a
+  plan without it and is left out. The numbers are read from strings as well,
+  as the documented examples write them. The Admin API's `/v1/admin/usage` is
+  Enterprise-only and its credit balance is in no API at all.
+- **Codex CLI** — `account/rateLimits/read` on a `CodexCliSession` that
+  opens no thread, started for the one question and closed after: not among the methods
+  Codex marks experimental, its schema generated and committed, and what
+  Codex's own `/status` reads; it has grown fields since February 2026 and
+  kept the single `rateLimits` bucket as it was. Its primary and secondary
+  windows are shares named by their length (300 minutes is "5-hour"), and a
+  workspace's monthly cap in dollars is a dollar window. The per-limit
+  buckets beside it, a cap in credits and the credits balance (in credits,
+  not dollars) are left out.
 
 The two that say it on their replies are one `RateLimitClient` each, a
 `ReportsUsage` — a client that learns usage from its replies rather than a
@@ -263,9 +279,10 @@ and a reading is dropped once the reset its reply named has passed, when the
 limit is whole again. The same holds for every window read off a reply. A pace
 with no reset is not kept, since nothing says how old it is.
 
-Z.ai's coding-plan quota, Claude CLI's `rate_limit_event` and Codex's
-`account/rateLimits/read` exist and are left out: none is documented, and
-each has changed shape within a year. Anthropic's usage and cost reports want
+Z.ai's coding-plan quota and Claude CLI's are left out. Z.ai's is not
+documented. Claude's, the `usage_report` on `/usage`'s reply, is documented
+but marked experimental, its shape free to change, and so is its
+`rate_limit_event`. Anthropic's usage and cost reports want
 an admin key and cover the whole organisation; its ordinary Messages API has
 no account-allowance endpoint.
 
@@ -274,8 +291,8 @@ seconds, and where it has nothing to ask reads the client its turns already
 run over, if that client `ReportsUsage` — never one built to ask, since a
 client that has run no turn has heard nothing. An endpoint that answers
 anything but a 200 holding an object throws (through `sendChecked`, so the
-provider's own reason comes with it), and the registry gives it a
-`logFailure` line and shows nothing — a usage endpoint that changed under us
+provider's own reason comes with it), and so does one past the ten seconds;
+the registry gives either a `logFailure` line and shows nothing — a usage endpoint that changed under us
 is otherwise indistinguishable from one with nothing to say. The UI asks
 through `AgentBackend.providerUsage`, the seam a fake backend answers in
 tests; `providerUsageProvider` asks again when the section comes back to a

@@ -354,6 +354,148 @@ void main() {
     });
   });
 
+  group("Mistral", () {
+    Map<String, dynamic> budget(Object size, Object percent, String? cur) => {
+      "currency": cur,
+      "initial_budget": size,
+      "usage_percentage": percent,
+      "payg_enabled": false,
+      "reset_at": "2026-12-01T00:00:00Z",
+    };
+
+    test("a dollar budget in dollars, a euro one as a share", () {
+      expect(
+        MistralProvider.usageOfBudget({
+          "api_budget": budget(300, 42.5, "USD"),
+          "vibe_budget": budget(20, 10, "EUR"),
+        }),
+        [
+          UsageWindow(
+            label: "API budget",
+            used: 127.5,
+            max: 300,
+            unit: UsageUnit.usd,
+            resetsAt: DateTime.utc(2026, 12),
+          ),
+          UsageWindow(
+            label: "Vibe budget",
+            used: 0.1,
+            max: 1,
+            unit: UsageUnit.share,
+            resetsAt: DateTime.utc(2026, 12),
+          ),
+        ],
+      );
+    });
+
+    test("numbers written as strings, as the documented examples do", () {
+      expect(
+        (MistralProvider.usageOfBudget({
+                  "api_budget": budget("300", "50", "USD"),
+                }).single
+                as UsageWindow)
+            .used,
+        150,
+      );
+    });
+
+    test("a budget of no size is left out, not shown all spent", () {
+      expect(
+        MistralProvider.usageOfBudget({
+          "api_budget": budget(0, 0, null),
+          "vibe_budget": budget(0, 0, null),
+        }),
+        isEmpty,
+      );
+    });
+
+    test("asks /v1/billing/budget with the key", () async {
+      final asked = <http.Request>[];
+      await const MistralProvider().usage(
+        "key",
+        httpClient: MockClient((request) async {
+          asked.add(request);
+          return http.Response("{}", 200);
+        }),
+      );
+      expect(
+        asked.single.url.toString(),
+        "https://api.mistral.ai/v1/billing/budget",
+      );
+      expect(asked.single.headers["authorization"], "Bearer key");
+    });
+  });
+
+  group("Codex CLI", () {
+    test("the plan's windows are shares named by how long they run", () {
+      expect(
+        CodexCliProvider.usageOfLimits({
+          "rateLimits": {
+            "primary": {
+              "usedPercent": 12.5,
+              "windowDurationMins": 300,
+              "resetsAt": 1794787200,
+            },
+            "secondary": {"usedPercent": 40, "windowDurationMins": 10080},
+            "credits": {"hasCredits": true, "balance": "12"},
+          },
+        }),
+        [
+          UsageWindow(
+            label: "5-hour",
+            used: 0.125,
+            max: 1,
+            unit: UsageUnit.share,
+            resetsAt: DateTime.utc(2026, 11, 16),
+          ),
+          const UsageWindow(
+            label: "Weekly",
+            used: 0.4,
+            max: 1,
+            unit: UsageUnit.share,
+          ),
+        ],
+      );
+    });
+
+    test("a workspace's dollar cap is a window, an unlimited one nothing", () {
+      Map<String, dynamic> capped(String limit, String unit) => {
+        "rateLimits": {
+          "primary": null,
+          "secondary": null,
+          "individualLimit": {
+            "unit": unit,
+            "used": "12.50",
+            "limit": limit,
+            "remainingPercent": 75,
+            "resetsAt": 1794787200,
+          },
+        },
+      };
+      expect(CodexCliProvider.usageOfLimits(capped("50", "usd")), [
+        UsageWindow(
+          label: "Monthly spend",
+          used: 12.5,
+          max: 50,
+          unit: UsageUnit.usd,
+          resetsAt: DateTime.utc(2026, 11, 16),
+        ),
+      ]);
+      expect(
+        CodexCliProvider.usageOfLimits(capped("unlimited", "usd")),
+        isEmpty,
+      );
+      expect(CodexCliProvider.usageOfLimits(capped("50", "credit")), isEmpty);
+    });
+
+    test("a window's length as the user knows it", () {
+      expect(CodexCliProvider.windowLabel(1440), "Daily");
+      expect(CodexCliProvider.windowLabel(4320), "3-day");
+      expect(CodexCliProvider.windowLabel(90), "90-minute");
+      expect(CodexCliProvider.windowLabel(null), "Usage limit");
+    });
+  });
+
   group("describeUsage", () {
     test("says what is spent of what, and when it starts again", () {
       expect(
