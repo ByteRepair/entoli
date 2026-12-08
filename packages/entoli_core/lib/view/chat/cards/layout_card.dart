@@ -7,7 +7,7 @@ import "../../../model/cards/layout.dart";
 import "../../../model/models.dart" show ToolCard;
 import "../../../transcript/handoff.dart" show linkOpenerProvider;
 import "card_frame.dart";
-import "forecast_card.dart" show iconOfSky;
+import "sky_icons.dart";
 
 /// A skill's card: its layout, carried on the card, filled in with its data
 /// and drawn with the app's own widgets. A layout that no longer parses
