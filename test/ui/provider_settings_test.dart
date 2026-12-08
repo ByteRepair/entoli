@@ -143,6 +143,19 @@ void main() {
       expect(find.text("Edit Alpha"), findsOneWidget);
     }
 
+    testWidgets("Add provider keeps its label docked beside the page", (
+      tester,
+    ) async {
+      await openOnAlpha(tester);
+      expect(
+        find.descendant(
+          of: find.byType(ProvidersEditorPage),
+          matching: find.widgetWithText(TextButton, "Add provider"),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets("picking another provider asks before unsaved edits go", (
       tester,
     ) async {

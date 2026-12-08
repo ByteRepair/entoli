@@ -357,6 +357,8 @@ class _ProvidersPanel extends ConsumerWidget {
           children: [
             const SidePanelHeader(title: "Providers"),
             SidePanelBar(
+              // Its one action fits docked, and an icon alone hides it.
+              foldLabels: false,
               actions: [
                 PageMenuItem(
                   label: "Add provider",
