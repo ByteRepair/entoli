@@ -45,14 +45,20 @@ changed since.
 | `<card>`     | The card's box. Always the root. |                                               |
 | `<row>`      | Its children side by side.       |                                               |
 | `<column>`   | Its children one under another.  |                                               |
-| `<text>`     | A line of text.                  | `style`: `title`, `body` (default), `caption` |
+| `<text>`     | A line of text.                  | `style`: `title`, `body` (default),           |
+|              |                                  | `label`, `caption`                            |
+|              |                                  | `lines`: the most it takes, then `…`          |
 | `<icon>`     | An icon from the list below.     | `name`                                        |
 | `<rule>`     | A thin line between parts.       |                                               |
+| `<spacer>`   | In a row, the width left over,   |                                               |
+|              | pushing what follows to the end. |                                               |
 | `<svg>`      | A drawing. See below.            | `src`, or SVG's own                           |
 | `<progress>` | A bar, part filled.              | `value`: 0 to 1                               |
 | `<link>`     | Text that opens a web address.   | `href`                                        |
 | `<button>`   | Text that sends the card's       | `on`: the event's name                        |
 |              | script an event.                 | `value`: sent with it                         |
+|              |                                  | `selected`: a field; drawn as a chip, picked  |
+|              |                                  | while the field holds                         |
 | `<list>`     | Its children once per item.      | `each`: a list in the data                    |
 |              |                                  | `as`: the name for one item                   |
 | `<fold>`     | Hides children after the first   | `after`: how many to show                     |
@@ -62,7 +68,12 @@ Any element can take `if="field"`, and is drawn only when that field is
 present and not false or empty.
 
 A `<button>` does something only once the card has a script; see
-[scripts.md](scripts.md).
+[scripts.md](scripts.md). Buttons with `selected` are a set to pick one
+of, like tabs: each names the field its script sets for it.
+
+`label` is for a short word that should stand out, like a status;
+`caption` for what is secondary. Give long text `lines`, so a row stays one
+glance tall. A card is as wide as the reply it is in.
 
 An `<svg>` is either written inside the card, as SVG, or names a file in
 the skill with `src`, relative to the card's file:

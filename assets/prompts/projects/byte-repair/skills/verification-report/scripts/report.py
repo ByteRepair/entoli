@@ -80,7 +80,8 @@ def check_result(r, where):
     status = str(r.get("status", "")).upper()
     if status not in STATUSES:
         raise InputError(f'{where} ({fn}): "status" must be one of {", ".join(STATUSES)}')
-    blame = r.get("blame")
+    # An empty blame on a PASS or SKIP says what a missing one does.
+    blame = r.get("blame") or None
     if status == "FAIL":
         if blame not in BLAMES:
             raise InputError(f'{where} ({fn}): a FAIL needs "blame", one of {", ".join(BLAMES)}')
@@ -305,10 +306,15 @@ def issue_site(issue):
     return where(site)
 
 
+def clip(text, limit):
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
 def issue_heading(issue):
-    head = issue.get("error_type") or "violation"
-    if issue.get("message"):
-        head += f": {issue['message']}"
+    """What failed and where, short: ESBMC's message, which for a contract
+    is the whole condition, goes under it instead."""
+    head = clip(issue.get("error_type") or "violation", 100)
     site = issue_site(issue)
     if site:
         head += f", at {site}"
@@ -381,7 +387,8 @@ def fmt_time(stamp):
 
 def tool_text(run):
     tool = run.get("tool", {})
-    return f"{tool.get('name', 'ESBMC')} {tool.get('version', 'unknown')}"
+    version = tool.get("version")
+    return " ".join([tool.get("name", "ESBMC")] + ([version] if version not in (None, "unknown") else []))
 
 
 def result_text(r):
@@ -403,7 +410,7 @@ def summary_line(run):
             f"{counts['SKIP']} skipped.")
 
 
-MARKDOWN_RUNS = 5
+CARD_RUNS = 5
 
 CAVEAT = ("A PASS holds only up to the loop bounds used; a SKIP is not verified "
           "at all.")
@@ -454,11 +461,6 @@ def md_cell(text):
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def bar(value, width=20):
-    filled = round(width * value / 100)
-    return "█" * filled + "░" * (width - filled)
-
-
 def render_markdown(history):
     run = history[-1]
     names = metric_names(history)
@@ -480,25 +482,12 @@ def render_markdown(history):
         out.append(f"Loop bounds: {run['bounds']}.")
     out.append(CAVEAT)
     out += counterexamples_markdown(history)
+    # The run as it stands; how coverage moved over the runs is the
+    # published report's.
     out += ["", "## Coverage", ""]
-    out.append("| Run | Date | " + " | ".join(names) + " |")
-    out.append("| --- | --- | " + " | ".join("---" for _ in names) + " |")
-    # The reply echoes this, so it shows the latest runs; the artifact has all.
-    first = max(len(history) - MARKDOWN_RUNS, 0)
-    recent = list(enumerate(history, 1))[first:]
-    for i, h in recent:
-        cells = [fmt_pct(h["coverage"].get(n)) for n in names]
-        out.append(f"| {i} | {fmt_time(h['time'])} | " + " | ".join(cells) + " |")
-    if first:
-        out.append("")
-        out.append(f"Runs 1 to {first} are in the published report.")
-    out.append("")
-    out.append("```")
-    width = len(str(len(history)))
-    for i, h in recent:
-        value = h["coverage"][FUNCTIONS_METRIC]
-        out.append(f"run {i:>{width}}  {bar(value)}  {value:g}%")
-    out.append("```")
+    out += [f"- {n}: {fmt_pct(run['coverage'].get(n))}" for n in names if n in run["coverage"]]
+    if len(history) > 1:
+        out += ["", "Coverage over every run is in the published report."]
     out += ["", "## Notes", "", run["notes"] or "None.", ""]
     out += ["---", "", f"*{FOOTER}*", ""]
     return "\n".join(out)
@@ -525,6 +514,8 @@ def counterexamples_markdown(history):
         out += ["", f"### `{r['function']}`" + (f" (from run {r['carried']})" if r.get("carried") else "")]
         for issue in issues:
             out += ["", f"- {issue_heading(issue)}"]
+            if issue.get("message"):
+                out.append(f"  {clip(issue['message'], 600)}")
             states, hidden = state_lines(issue, STATES)
             if not states:
                 continue
@@ -578,28 +569,57 @@ def report_json(history):
     }
 
 
+# ESBMC follows a value with its bits, "x = 3 (00000000 … 00000011)".
+BITS = re.compile(r"\s*\([01 ]+\)$")
+
+
+def card_states(issue, limit):
+    """The counterexample's last [limit] states, a line each: the file and
+    line, and the value without its bits, a state repeating the one before
+    it left out."""
+    shown = []
+    for frame in (issue.get("counterexample") or [])[-limit:] if limit else []:
+        line = frame.get("line_idx")
+        state = {"where": f"{os.path.basename(frame.get('path') or '?')}:"
+                          f"{line + 1 if isinstance(line, int) else '?'}",
+                 "assignment": BITS.sub("", (frame.get("assignment") or "").strip())}
+        if not shown or shown[-1] != state:
+            shown.append(state)
+    return shown
+
+
 def card_issue(issue, limit):
     """One issue as the card shows it, its last [limit] states."""
     shown = {"heading": issue_heading(issue)}
-    states, hidden = state_lines(issue, limit)
+    if issue.get("message"):
+        shown["condition"] = clip(issue["message"], 300)
+    states = card_states(issue, limit)
     if states:
-        shown["states"] = [{"where": line, "assignment": a} for line, a in states]
-        if hidden:
-            shown["more"] = f"{hidden} earlier states not shown"
+        shown["states"] = states
+        total = len(issue.get("counterexample") or []) + issue.get("states_left_out", 0)
+        if total > limit:
+            shown["more"] = f"Last {limit} of {total} states"
     return shown
 
 
 def card_chart(history):
     """Functions verified over the runs, as a polyline's points in the
-    layout's 100 by 24 viewBox, higher meaning more verified."""
+    layout's 320 by 64 viewBox, higher meaning more verified."""
     values = [h["coverage"][FUNCTIONS_METRIC] for h in history]
-    if len(values) == 1:
-        values = values * 2
-    step = 100 / (len(values) - 1)
-    return " ".join(f"{i * step:.1f},{22 - 20 * v / 100:.1f}" for i, v in enumerate(values))
+    step = 316 / (len(values) - 1)
+    return " ".join(f"{2 + i * step:.1f},{62 - 60 * v / 100:.1f}" for i, v in enumerate(values))
 
 
-def card_data(history, full_report):
+def card_summary(history):
+    """The run's counts in a line, with how many came to verify or stopped
+    since the run before, where there was one."""
+    counts = status_counts(history[-1])
+    line = f"{counts['PASS']} verified · {counts['FAIL']} failing · {counts['SKIP']} skipped"
+    moved = flips(history)
+    return line + (f" · +{moved[0]} −{moved[1]} since run {len(history) - 1}" if any(moved or ()) else "")
+
+
+def card_data(history):
     """The data the report card is shown with, small enough to keep: fewer
     counterexample states, then none, until it fits."""
     run = history[-1]
@@ -608,31 +628,32 @@ def card_data(history, full_report):
     for r in run["results"]:
         status, detail = result_text(r)
         item = {"name": r["function"], "icon": STATUS_ICONS[r["status"]],
-                "status": status, "was": previous_text(prev, r), "detail": detail}
+                "status": status, "detail": detail, "closed": True, "toggle": "Details"}
+        before = prev.get(r["function"])
+        if before and result_text(before)[0] != status:
+            item["was"] = f"was {result_text(before)[0]}"
         if r.get("bounds"):
             item["bounds"] = r["bounds"]
         functions.append(item)
         issues_of.append((verified_in(history, r).get("issues") or [])[:CARD_ISSUES])
-    recent = list(enumerate(history, 1))[-MARKDOWN_RUNS:]
+    recent = list(enumerate(history, 1))[-CARD_RUNS:]
     data = {
         "project": run["task"],
         "run": str(len(history)),
         "date": run["time"],
         "tool": tool_text(run),
-        "summary": summary_line(run),
+        "summary": card_summary(history),
         "verified": round(run["coverage"][FUNCTIONS_METRIC] / 100, 3),
-        "flips": flips_text(history),
+        "verified_text": fmt_pct(run["coverage"][FUNCTIONS_METRIC]),
         "show_results": True,
         "functions": functions,
         "coverage": [{"name": n, "value": round(v / 100, 3), "text": fmt_pct(v)}
                      for n, v in run["coverage"].items()],
         "history": [{"run": str(i), "date": h["time"],
                      "text": fmt_pct(h["coverage"][FUNCTIONS_METRIC])} for i, h in recent],
-        "chart": card_chart(history),
-        "report": full_report,
     }
-    if run["bounds"]:
-        data["bounds"] = run["bounds"]
+    if len(history) > 1:
+        data["chart"] = card_chart(history)
     if run["notes"]:
         data["notes"] = run["notes"]
 
@@ -974,7 +995,7 @@ def main():
     full = artifact_path(full_path)
     write_atomic(os.path.join(data_dir, "report.md"), markdown)
     write_atomic(full_path, json.dumps(report_json(history), ensure_ascii=False, indent=2) + "\n")
-    write_atomic(card_path, json.dumps(card_data(history, full), ensure_ascii=False) + "\n")
+    write_atomic(card_path, json.dumps(card_data(history), ensure_ascii=False) + "\n")
     write_atomic(os.path.join(report_dir, "index.html"), render_html(history))
 
     print(markdown, flush=True)

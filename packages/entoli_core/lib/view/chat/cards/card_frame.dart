@@ -4,18 +4,15 @@ import "../../edition.dart" show Corners;
 import "../../widgets/unfold.dart";
 
 /// The box every card is drawn in: a wash set apart within the reply rather
-/// than paper lifted off it.
+/// than paper lifted off it, as wide as the reply.
 class CardFrame extends StatelessWidget {
   const CardFrame({super.key, required this.child});
 
   final Widget child;
 
-  /// Wide enough for a week of weather, narrow enough to read as a card.
-  static const maxWidth = 440.0;
-
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: maxWidth),
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerLow,

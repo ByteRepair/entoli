@@ -1,40 +1,50 @@
 <card>
-  <text style="title">{project}</text>
-  <text style="caption">Run {run} · {date|date} {date|time} · {tool}</text>
+  <row>
+    <text style="title">{project}</text>
+    <spacer/>
+    <text style="caption">Run {run}</text>
+  </row>
+  <text style="caption">{date|date} {date|time} · {tool}</text>
   <row>
     <progress value="{verified}"/>
-    <text style="caption">Flips {flips}</text>
+    <spacer/>
+    <text style="label">{verified_text}</text>
   </row>
-  <text>{summary}</text>
+  <text style="caption">{summary}</text>
   <row>
-    <button on="view" value="results">Results</button>
-    <button on="view" value="coverage">Coverage</button>
+    <button on="view" value="results" selected="show_results">Results</button>
+    <button on="view" value="coverage" selected="show_coverage">Coverage</button>
   </row>
-  <rule/>
   <column if="show_results">
     <fold after="8">
       <list each="functions" as="fn">
         <column>
+          <rule/>
           <row>
             <icon name="{fn.icon}"/>
-            <button on="open" value="{fn.name}">{fn.name}</button>
-            <text style="caption">{fn.was} → {fn.status}</text>
+            <text>{fn.name}</text>
+            <spacer/>
+            <text if="fn.was" style="caption">{fn.was}</text>
+            <text style="label">{fn.status}</text>
           </row>
-          <text style="caption">{fn.detail}</text>
+          <row>
+            <text if="fn.closed" style="caption" lines="1">{fn.detail}</text>
+            <spacer/>
+            <button on="open" value="{fn.name}">{fn.toggle}</button>
+          </row>
           <column if="fn.open">
+            <text style="caption">{fn.detail}</text>
             <text if="fn.bounds" style="caption">Bounds: {fn.bounds}</text>
             <list each="fn.issues" as="issue">
               <column>
-                <row>
-                  <icon name="warning"/>
-                  <text>{issue.heading}</text>
-                </row>
+                <text style="label">{issue.heading}</text>
+                <text if="issue.condition" style="caption" lines="2">{issue.condition}</text>
                 <text if="issue.more" style="caption">{issue.more}</text>
                 <list each="issue.states" as="state">
-                  <column>
+                  <row>
                     <text style="caption">{state.where}</text>
-                    <text if="state.assignment">{state.assignment}</text>
-                  </column>
+                    <text>{state.assignment}</text>
+                  </row>
                 </list>
               </column>
             </list>
@@ -47,22 +57,22 @@
     <list each="coverage" as="metric">
       <row>
         <text>{metric.name}</text>
-        <progress value="{metric.value}"/>
-        <text style="caption">{metric.text}</text>
+        <spacer/>
+        <text style="label">{metric.text}</text>
       </row>
+      <progress value="{metric.value}"/>
     </list>
-    <svg viewBox="0 0 100 24" width="320" height="77">
-      <polyline points="{chart}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+    <svg if="chart" viewBox="0 0 320 64" width="320" height="64">
+      <polyline points="{chart}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
     </svg>
     <list each="history" as="past">
       <row>
         <text style="caption">Run {past.run} · {past.date|date}</text>
+        <spacer/>
         <text style="caption">{past.text} verified</text>
       </row>
     </list>
   </column>
-  <rule/>
-  <text if="bounds" style="caption">Loop bounds: {bounds}. A PASS holds only up to them; a SKIP is not verified at all.</text>
-  <text if="notes">{notes}</text>
-  <text style="caption">Full report: {report}</text>
+  <rule if="notes"/>
+  <text if="notes" lines="3">{notes}</text>
 </card>

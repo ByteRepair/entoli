@@ -188,7 +188,7 @@ enum CardIcon {
   info,
 }
 
-enum TextRole { title, body, caption }
+enum TextRole { title, body, label, caption }
 
 /// One element of a card. [when] is its `if`: drawn only where that field
 /// holds something.
@@ -219,10 +219,19 @@ final class LayoutColumn extends LayoutElement {
 }
 
 final class LayoutText extends LayoutElement {
-  const LayoutText(this.text, {this.role = TextRole.body, super.when});
+  const LayoutText(
+    this.text, {
+    this.role = TextRole.body,
+    this.lines,
+    super.when,
+  });
 
   final Template text;
   final TextRole role;
+
+  /// The most lines it takes, the rest cut off with an ellipsis; null is
+  /// every line.
+  final int? lines;
 
   @override
   List<Binding> get bindings => text.bindings;
@@ -267,16 +276,32 @@ final class LayoutLink extends LayoutElement {
 }
 
 /// Words the user presses, sending the card's script the event [on] with
-/// [value] filled in. Only a card with a script has one.
+/// [value] filled in. Only a card with a script has one. With [selected] it
+/// is one of a set, drawn picked while that field holds something.
 final class LayoutButton extends LayoutElement {
-  const LayoutButton(this.on, this.text, {this.value, super.when});
+  const LayoutButton(
+    this.on,
+    this.text, {
+    this.value,
+    this.selected,
+    super.when,
+  });
 
   final String on;
   final Template text;
   final Template? value;
+  final Binding? selected;
 
   @override
   List<Binding> get bindings => [...text.bindings, ...?value?.bindings];
+
+  @override
+  bool get ownWidth => true;
+}
+
+/// The width a row has left, between what is before it and what is after.
+final class LayoutSpacer extends LayoutElement {
+  const LayoutSpacer({super.when});
 }
 
 /// Its children once per item of the list at [each], with the item named
@@ -380,7 +405,7 @@ const Map<String, _Shape> _shapes = {
     read: _Reader._column,
   ),
   "text": (
-    attributes: {"if", "style"},
+    attributes: {"if", "style", "lines"},
     holds: _Content.words,
     read: _Reader._text,
   ),
@@ -390,6 +415,11 @@ const Map<String, _Shape> _shapes = {
     read: _Reader._icon,
   ),
   "rule": (attributes: {"if"}, holds: _Content.nothing, read: _Reader._rule),
+  "spacer": (
+    attributes: {"if"},
+    holds: _Content.nothing,
+    read: _Reader._spacer,
+  ),
   "progress": (
     attributes: {"if", "value"},
     holds: _Content.nothing,
@@ -401,7 +431,7 @@ const Map<String, _Shape> _shapes = {
     read: _Reader._link,
   ),
   "button": (
-    attributes: {"if", "on", "value"},
+    attributes: {"if", "on", "value", "selected"},
     holds: _Content.words,
     read: _Reader._button,
   ),
@@ -509,11 +539,25 @@ class _Reader {
       LayoutText(
         r._template(_words(element)),
         role: r._role(element),
+        lines: r._lines(element),
         when: when,
       );
 
+  int? _lines(XmlElement element) {
+    final text = element.getAttribute("lines");
+    if (text == null) return null;
+    final lines = int.tryParse(text);
+    if (lines == null || lines < 1) {
+      _problem("lines=\"$text\" is a whole number from 1");
+    }
+    return lines;
+  }
+
   static LayoutElement _rule(_Reader r, XmlElement element, Binding? when) =>
       LayoutRule(when: when);
+
+  static LayoutElement _spacer(_Reader r, XmlElement element, Binding? when) =>
+      LayoutSpacer(when: when);
 
   static LayoutElement _progress(
     _Reader r,
@@ -540,6 +584,7 @@ class _Reader {
         final value? => r._template(value),
         null => null,
       },
+      selected: r._field(element, "selected"),
       when: when,
     );
   }
