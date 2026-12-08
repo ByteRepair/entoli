@@ -10,6 +10,7 @@ import "package:agent_chat/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/shell.dart" show guestHome, guestPath;
 import "package:entoli_core/model/model_registry.dart";
+import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_shell/entoli_shell.dart";
 import "package:archive/archive.dart";
 import "package:crypto/crypto.dart";
@@ -963,6 +964,65 @@ void main() {
         ),
       );
       client.close();
+    });
+
+    test("reads the plan's limits from an app-server of its own", () async {
+      final usage = provider.usage(null);
+      final process = await launch.started.next;
+      expect(process.arguments, ["app-server"]);
+      final init = await request(process, "initialize");
+      expect(init["params"], isNot(contains("capabilities")));
+      process.say({"id": init["id"], "result": {}});
+      await request(process, "initialized");
+      final read = await request(process, "account/rateLimits/read");
+      expect(read, isNot(contains("params")));
+      process.say({
+        "id": read["id"],
+        "result": {
+          "rateLimits": {
+            "primary": {
+              "usedPercent": 30,
+              "windowDurationMins": 300,
+              "resetsAt": 1794787200,
+            },
+            "secondary": null,
+          },
+        },
+      });
+      expect(await usage, [
+        UsageWindow(
+          label: "5-hour",
+          used: 0.3,
+          max: 1,
+          unit: UsageUnit.share,
+          resetsAt: DateTime.utc(2026, 11, 16),
+        ),
+      ]);
+      // Asked and done: the process is closed rather than left running.
+      await process.inputClosed;
+    });
+
+    test("an error from the app-server is a failure, not nothing", () async {
+      final usage = provider.usage(null);
+      final process = await launch.started.next;
+      final init = await request(process, "initialize");
+      process.say({"id": init["id"], "result": {}});
+      await request(process, "initialized");
+      final read = await request(process, "account/rateLimits/read");
+      process.say({
+        "id": read["id"],
+        "error": {"code": -32600, "message": "not signed in"},
+      });
+      await expectLater(
+        usage,
+        throwsA(
+          isA<LlmException>().having(
+            (e) => e.message,
+            "message",
+            contains("not signed in"),
+          ),
+        ),
+      );
     });
 
     test("names the MCP servers a config declares, each once", () {

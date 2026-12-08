@@ -426,6 +426,76 @@ void main() {
     });
   });
 
+  group("Codex CLI", () {
+    test("the plan's windows are shares named by how long they run", () {
+      expect(
+        CodexCliProvider.usageOfLimits({
+          "rateLimits": {
+            "primary": {
+              "usedPercent": 12.5,
+              "windowDurationMins": 300,
+              "resetsAt": 1794787200,
+            },
+            "secondary": {"usedPercent": 40, "windowDurationMins": 10080},
+            "credits": {"hasCredits": true, "balance": "12"},
+          },
+        }),
+        [
+          UsageWindow(
+            label: "5-hour",
+            used: 0.125,
+            max: 1,
+            unit: UsageUnit.share,
+            resetsAt: DateTime.utc(2026, 11, 16),
+          ),
+          const UsageWindow(
+            label: "Weekly",
+            used: 0.4,
+            max: 1,
+            unit: UsageUnit.share,
+          ),
+        ],
+      );
+    });
+
+    test("a workspace's dollar cap is a window, an unlimited one nothing", () {
+      Map<String, dynamic> capped(String limit, String unit) => {
+        "rateLimits": {
+          "primary": null,
+          "secondary": null,
+          "individualLimit": {
+            "unit": unit,
+            "used": "12.50",
+            "limit": limit,
+            "remainingPercent": 75,
+            "resetsAt": 1794787200,
+          },
+        },
+      };
+      expect(CodexCliProvider.usageOfLimits(capped("50", "usd")), [
+        UsageWindow(
+          label: "Monthly spend",
+          used: 12.5,
+          max: 50,
+          unit: UsageUnit.usd,
+          resetsAt: DateTime.utc(2026, 11, 16),
+        ),
+      ]);
+      expect(
+        CodexCliProvider.usageOfLimits(capped("unlimited", "usd")),
+        isEmpty,
+      );
+      expect(CodexCliProvider.usageOfLimits(capped("50", "credit")), isEmpty);
+    });
+
+    test("a window's length as the user knows it", () {
+      expect(CodexCliProvider.windowLabel(1440), "Daily");
+      expect(CodexCliProvider.windowLabel(4320), "3-day");
+      expect(CodexCliProvider.windowLabel(90), "90-minute");
+      expect(CodexCliProvider.windowLabel(null), "Usage limit");
+    });
+  });
+
   group("describeUsage", () {
     test("says what is spent of what, and when it starts again", () {
       expect(

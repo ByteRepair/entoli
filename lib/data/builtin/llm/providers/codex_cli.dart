@@ -8,6 +8,7 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/openai_client.dart" show inlineText;
 import "package:entoli_core/agent/llm/providers/provider.dart";
@@ -243,6 +244,124 @@ class CodexCliProvider extends CliProvider with OfferedByName {
   @override
   Future<CliSession> start(CliSessionSpec spec) =>
       CodexCliSession.start(this, spec);
+
+  /// The ChatGPT plan's limits, by `account/rateLimits/read`: not one of the
+  /// app-server's experimental methods, and what Codex's own `/status`
+  /// reads. An app-server of its own, since a session's holds a
+  /// conversation and there may be none.
+  @override
+  Future<List<ProviderUsage>> usage(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async {
+    const name = "Codex CLI";
+    const wait = Duration(seconds: 10);
+    final process = await run(const ["app-server"]);
+    final said = StderrTail();
+    process.errors.listen(said.add);
+    final waiting = <int, Completer<Object?>>{};
+    process.lines.listen((text) {
+      final Object? message;
+      try {
+        message = jsonDecode(text);
+      } on FormatException {
+        return;
+      }
+      if (message case {"id": final int id}) {
+        final done = waiting.remove(id);
+        if (done == null) return;
+        if (message["error"] case final Object error) {
+          final reason = error is Map ? error["message"] : error;
+          done.completeError(LlmException("$name: $reason"));
+        } else {
+          done.complete(message["result"]);
+        }
+      }
+    });
+    unawaited(
+      process.exitCode.then((code) {
+        for (final done in waiting.values) {
+          done.completeError(LlmException("$name exited ($code): $said"));
+        }
+        waiting.clear();
+      }),
+    );
+    var nextId = 0;
+    Future<Object?> ask(String method, [Map<String, dynamic>? params]) {
+      final id = ++nextId;
+      final done = waiting[id] = Completer<Object?>();
+      process.writeLine(
+        jsonEncode({"id": id, "method": method, "params": ?params}),
+      );
+      return done.future.timeout(wait);
+    }
+
+    try {
+      await ask("initialize", {
+        "clientInfo": {"name": "entoli", "title": "Entoli", "version": "1"},
+      });
+      process.writeLine(jsonEncode({"method": "initialized"}));
+      final limits = await ask("account/rateLimits/read");
+      return usageOfLimits(limits is Map<String, dynamic> ? limits : const {});
+    } finally {
+      await stopProcess(process, name);
+    }
+  }
+
+  /// [json], `account/rateLimits/read`'s answer: the account's windows, each
+  /// a percentage spent, named by how long it runs, and a monthly dollar
+  /// cap where a workspace sets one. The compatible single bucket is read,
+  /// which is the plan's own; a cap in credits or none at all is left out.
+  static List<ProviderUsage> usageOfLimits(Map<String, dynamic> json) {
+    final limits = json["rateLimits"];
+    if (limits is! Map<String, dynamic>) return const [];
+    return [
+      for (final key in const ["primary", "secondary"])
+        if (limits[key] case {"usedPercent": final num used} && final window)
+          UsageWindow(
+            label: windowLabel(window["windowDurationMins"] as num?),
+            used: used / 100,
+            max: 1,
+            unit: UsageUnit.share,
+            resetsAt: _secondsAt(window["resetsAt"]),
+          ),
+      if (limits["individualLimit"]
+          case {
+                "unit": "usd",
+                "used": final String used,
+                "limit": final String limit,
+              } &&
+              final cap)
+        if ((double.tryParse(used), double.tryParse(limit)) case (
+          final double used,
+          final double limit,
+        ))
+          UsageWindow(
+            label: "Monthly spend",
+            used: used,
+            max: limit,
+            unit: UsageUnit.usd,
+            resetsAt: _secondsAt(cap["resetsAt"]),
+          ),
+    ];
+  }
+
+  /// A window [minutes] long, as the user knows it: "5-hour", "Weekly".
+  static String windowLabel(num? minutes) {
+    final m = minutes?.round();
+    return switch (m) {
+      null || <= 0 => "Usage limit",
+      10080 => "Weekly",
+      1440 => "Daily",
+      _ when m % 1440 == 0 => "${m ~/ 1440}-day",
+      _ when m % 60 == 0 => "${m ~/ 60}-hour",
+      _ => "$m-minute",
+    };
+  }
+
+  static DateTime? _secondsAt(Object? value) => value is num
+      ? DateTime.fromMillisecondsSinceEpoch((value * 1000).round(), isUtc: true)
+      : null;
 }
 
 /// One `codex app-server` and the one thread it holds.
