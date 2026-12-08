@@ -11,7 +11,7 @@
     <text style="label">{verified_text}</text>
   </row>
   <text style="caption">{summary}</text>
-  <row>
+  <row if="trend">
     <button on="view" value="results" selected="show_results">Results</button>
     <button on="view" value="coverage" selected="show_coverage">Coverage</button>
   </row>
@@ -33,8 +33,8 @@
             <button on="open" value="{fn.name}">{fn.toggle}</button>
           </row>
           <column if="fn.open">
-            <text style="caption">{fn.detail}</text>
-            <text if="fn.bounds" style="caption">Bounds: {fn.bounds}</text>
+            <text style="caption" lines="3">{fn.detail}</text>
+            <text if="fn.bounds" style="caption" lines="2">Bounds: {fn.bounds}</text>
             <list each="fn.issues" as="issue">
               <column>
                 <text style="label">{issue.heading}</text>

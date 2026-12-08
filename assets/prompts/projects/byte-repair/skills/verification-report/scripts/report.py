@@ -596,9 +596,9 @@ def card_issue(issue, limit):
     states = card_states(issue, limit)
     if states:
         shown["states"] = states
-        total = len(issue.get("counterexample") or []) + issue.get("states_left_out", 0)
-        if total > limit:
-            shown["more"] = f"Last {limit} of {total} states"
+        hidden = len(issue.get("counterexample") or []) - limit + issue.get("states_left_out", 0)
+        if hidden > 0:
+            shown["more"] = f"{hidden} earlier states left out"
     return shown
 
 
@@ -654,6 +654,9 @@ def card_data(history):
     }
     if len(history) > 1:
         data["chart"] = card_chart(history)
+    # Nothing to switch to while coverage is the header's one number.
+    if len(history) > 1 or len(run["coverage"]) > 1:
+        data["trend"] = True
     if run["notes"]:
         data["notes"] = run["notes"]
 

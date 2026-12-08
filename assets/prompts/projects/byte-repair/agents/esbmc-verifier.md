@@ -172,9 +172,10 @@ must say exactly what ESBMC found:
 - `blame`: for a FAIL only, `code` or `contract`, whichever your trace points
   to. The agent that delegated to you traces it again before acting on it.
   For a PASS or a SKIP, leave the key out.
-- `detail`: one line. For a PASS, the number of properties checked; for a
-  FAIL, the counterexample's inputs and what went wrong; for a SKIP, why.
-- `bounds`: the loop bounds and sizes your harness used.
+- `detail`: one short line, under 100 characters; the user sees it at a
+  glance. For a PASS, the number of properties checked; for a FAIL, the
+  counterexample's inputs and what went wrong; for a SKIP, why.
+- `bounds`: the loop bounds and sizes your harness used, as briefly.
 
 Do not copy ESBMC's output into it: the report reads `output.txt` itself. If
 you write the file again in a later round, write it whole.

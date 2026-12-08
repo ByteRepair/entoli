@@ -6,7 +6,7 @@ metadata:
     report: |
       {"project": "ini-parser", "run": "3", "date": "2026-12-08T10:15:00+00:00",
        "tool": "ESBMC 8.6.0", "summary": "2 verified · 1 failing · 0 skipped · +1 −0 since run 2",
-       "verified": 0.667, "verified_text": "66.7%", "show_results": true,
+       "verified": 0.667, "verified_text": "66.7%", "show_results": true, "trend": true,
        "functions": [
          {"name": "parse_int", "icon": "warning", "status": "FAIL (code)",
           "detail": "s=\"-\", len=1: reads past the buffer", "bounds": "buffers of 16 bytes",
@@ -57,7 +57,8 @@ Write it as JSON with the `write` tool, to `chat:verification-run.json`:
     the spec gives.
   - A FAIL whose cause you traced further than the verifier did: its
     function, the `blame` you settled on (`code`, `contract` or `spec`) and,
-    if it helps, a `detail`. You cannot change a status the verifier found;
+    if it helps, a `detail`: one short line, under 100 characters, that the
+    user reads at a glance. How you traced it goes in `notes`. You cannot change a status the verifier found;
     the script refuses it.
   - Leave everything else out. A function not verified in this run keeps its
     result from the last report, marked as not re-verified.
