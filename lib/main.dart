@@ -481,6 +481,7 @@ class AppSession {
     // Before the backend is told to stop, which would abort them.
     await interruptLiveTurns(container);
     await container.read(agentBackendProvider).shutdown();
+    await container.read(chatRepositoryProvider).cards.save();
     // Before the container goes: each is a subprocess holding a gigabyte of the
     // phone's memory, and nothing else would ever kill them.
     await container.read(localEngineProvider).stopAll();
@@ -608,18 +609,12 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
-        await ref.read(chatRepositoryProvider).cards.save();
         await widget.onExit();
         return AppExitResponse.exit;
       },
       // What a turn failure notification is gated on, written where the state
       // is known for the app's whole life rather than asked per chat.
       onStateChange: (state) {
-        // A phone's app is killed without asking once hidden, so sm.json is
-        // written here rather than only at exit.
-        if (state == AppLifecycleState.hidden) {
-          unawaited(ref.read(chatRepositoryProvider).cards.save());
-        }
         ref
             .read(appHiddenProvider.notifier)
             .set(
@@ -640,11 +635,6 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
         }
       },
     );
-    ref.listenManual(selectedChatIdProvider, (left, _) {
-      if (left != null) {
-        unawaited(ref.read(chatRepositoryProvider).cards.save(left));
-      }
-    });
   }
 
   @override

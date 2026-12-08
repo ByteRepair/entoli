@@ -1661,6 +1661,10 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   );
   // A rebuilt repository reads sm.json afresh: this one's presses first.
   ref.onDispose(() => unawaited(repo.cards.save()));
+  // A phone kills a hidden app without asking, inside the idle save's delay.
+  ref.listen(appHiddenProvider, (_, hidden) {
+    if (hidden) unawaited(repo.cards.save());
+  });
   return repo;
 });
 

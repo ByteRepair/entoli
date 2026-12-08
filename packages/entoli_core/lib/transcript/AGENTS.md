@@ -177,9 +177,11 @@ carries the layout it is drawn from.
 - **`sm.json`** is `CardStates` (`model/cards/card_states.dart`), every
   card's state by call id, held under 64 KB. `ChatCardStates`
   (`model/chat_card_states.dart`, the repository's `cards`) keeps it in
-  memory and writes it when the chat is left, the app is hidden or quits,
-  the chat is shared or backed up, the repository is rebuilt, or its cards
-  have sat still for 10 seconds: a press is many writes a minute otherwise.
+  memory and writes it when its cards have sat still for 10 seconds (a press
+  is many writes a minute otherwise), and at once when the app is hidden
+  (`appHiddenProvider`, since a phone kills it there without asking) or its
+  session ends, the chat is shared or backed up, or the repository is
+  rebuilt. Leaving a chat writes nothing: the idle save covers it.
   A restore discards what is pending, being of the data it replaces.
   `CardStatesChanged` sends it whole to the peers following the chat
   (`cardStatesPatch`, and in `chatSnapshot`). A rewind keeps only the states
