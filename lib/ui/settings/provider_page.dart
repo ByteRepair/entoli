@@ -33,7 +33,7 @@ abstract class ProviderPage extends ConsumerWidget {
   factory ProviderPage.of(
     ProviderEdit edit, {
     Key? key,
-    required StoreProvider onSave,
+    required SaveDraft onSave,
     PageLeading leading = PageLeading.back,
     VoidCallback? onBack,
   }) {
@@ -56,7 +56,7 @@ abstract class ProviderPage extends ConsumerWidget {
   }
 
   final ProviderEdit edit;
-  final StoreProvider onSave;
+  final SaveDraft onSave;
   final PageLeading leading;
   final VoidCallback? onBack;
 

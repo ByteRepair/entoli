@@ -205,8 +205,9 @@ workspace explorer can draw its sidebar the way the chat page does, in the
 app and in the share viewer alike. A pushed page's panel is built from
 `side_panel_bars.dart`: `SidePanelHeader`, the way out and the title, and
 `SidePanelBar` under it, a row of buttons over a hairline whose actions keep
-their labels only where the panel is wide enough, unless `foldLabels` is off,
-as the providers editor's one Add provider has it. The workspace explorer and
+their labels where the panel has the room for them all — the providers
+editor's one Add provider docked, the workspace's three only on a page of
+their own. The workspace explorer and
 the providers editor compose them; a row in either is a `PaperSlip`.
 
 `SidePanelFrame` is a navigation panel beside a page where the window is wide

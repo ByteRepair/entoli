@@ -31,32 +31,28 @@ class SidePanelHeader extends StatelessWidget {
 }
 
 /// The bar under a [SidePanelHeader], over a hairline: [actions] first, each
-/// labelled where the panel is wide enough and, where [foldLabels], an icon
-/// named by its tooltip where it is docked beside a page; then [children] as
-/// they are.
+/// labelled where the panel has the room for all of them and an icon named
+/// by its tooltip where it does not, then [children] as they are.
 class SidePanelBar extends StatelessWidget {
   const SidePanelBar({
     super.key,
     this.actions = const [],
     this.children = const [],
-    this.foldLabels = true,
   });
 
-  /// The narrowest bar whose actions keep their labels.
-  static const labelledWidth = 320.0;
+  /// What one labelled action takes, and what the bar keeps beside them:
+  /// three actions and a button keep their labels from 320 up.
+  static const _actionWidth = 100.0;
+  static const _beside = 20.0;
 
   /// Each needs an icon.
   final List<PageMenuItem> actions;
   final List<Widget> children;
 
-  /// Whether the actions drop their labels in a narrow panel. Off for a bar
-  /// whose labels fit beside a page anyway.
-  final bool foldLabels;
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final labelled = !foldLabels || box.maxWidth >= labelledWidth;
+      final labelled = box.maxWidth >= actions.length * _actionWidth + _beside;
       return DecoratedBox(
         decoration: BoxDecoration(
           border: Border(

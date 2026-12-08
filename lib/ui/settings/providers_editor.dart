@@ -61,7 +61,6 @@ Future<bool> connectProvider(BuildContext context, LlmProvider preset) async {
     MaterialPageRoute<void>(
       builder: (context) => DiscardGuard(
         edited: () => edit.edited,
-        title: _discardTitle,
         message: _discardMessage(edit),
         child: ProviderPage.of(
           edit,
@@ -77,10 +76,7 @@ Future<bool> connectProvider(BuildContext context, LlmProvider preset) async {
       ),
     ),
   );
-  final saved = container
-      .read(appSettingsProvider)
-      .llmProviders
-      .any((p) => p.id == edit.id);
+  final saved = _isSaved(container, edit.id);
   if (!saved) {
     await forgetCliEntry(container.read(cliProgramsProvider), edit.id);
   }
@@ -132,6 +128,9 @@ String providerStatusOf(WidgetRef ref, LlmProviderConfig config) {
 ProviderContainer _containerOf(BuildContext context) =>
     ProviderScope.containerOf(context, listen: false);
 
+bool _isSaved(ProviderContainer container, String id) =>
+    container.read(appSettingsProvider).llmProviders.any((p) => p.id == id);
+
 /// An edit of [provider], or of a new entry on [preset], over the settings
 /// and the secrets as they stand. A new entry is given its id now: a
 /// program's account is kept in a folder named by it, and can be signed in
@@ -151,8 +150,6 @@ ProviderEdit _editOf(
       ? null
       : container.read(appSecretsProvider).providerKey(provider.id),
 );
-
-const _discardTitle = "Discard changes";
 
 String _discardMessage(ProviderEdit edit) =>
     edit.adding ? "This provider is not saved yet." : "Throw away these edits?";
@@ -179,13 +176,13 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
   /// Narrow, whether the open entry is in front of the list.
   var _pageShown = true;
 
-  // Read up front: dispose drops a new entry's folders, and may not read.
-  late final List<CliProvider> _programs;
+  // Held up front: dispose drops a new entry's folders, and may not read.
+  late final ProviderContainer _container;
 
   @override
   void initState() {
     super.initState();
-    _programs = ref.read(cliProgramsProvider);
+    _container = _containerOf(context);
   }
 
   @override
@@ -194,29 +191,26 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
     super.dispose();
   }
 
-  /// [edit] let go of: a new entry's folders go, and any sign-in in them.
+  /// [edit] let go of: a new entry never saved takes its folders with it,
+  /// and any sign-in in them.
   void _drop(ProviderEdit edit) {
-    if (edit.adding) unawaited(forgetCliEntry(_programs, edit.id));
+    if (edit.adding && !_isSaved(_container, edit.id)) {
+      unawaited(forgetCliEntry(_container.read(cliProgramsProvider), edit.id));
+    }
     edit.dispose();
   }
 
-  /// [next] open in place of what was. [kept] where what was is saved, so a
-  /// new entry's sign-in stays.
-  void _open(ProviderEdit? next, {bool kept = false}) {
+  /// [next] open in place of what was, in front of the list where narrow.
+  void _open(ProviderEdit? next, {bool shown = true}) {
     final old = _edit;
     setState(() {
       _edit = next;
-      _pageShown = next != null;
+      _pageShown = shown;
     });
-    if (old == null || old == next) return;
     // After the frame, once the page drawn over it has let it go.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (kept) {
-        old.dispose();
-      } else {
-        _drop(old);
-      }
-    });
+    if (old != null && old != next) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _drop(old));
+    }
   }
 
   /// Whether the open entry may be left: nothing unsaved, or the user says.
@@ -226,19 +220,18 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
     if (edit == null) return true;
     if (edit.saving) return false;
     return !edit.edited ||
-        await confirmDiscard(
-          context,
-          title: _discardTitle,
-          message: _discardMessage(edit),
-        );
+        await confirmDiscard(context, message: _discardMessage(edit));
   }
 
   ProviderEdit _editFor({LlmProviderConfig? provider, LlmProvider? preset}) =>
-      _editOf(_containerOf(context), provider: provider, preset: preset);
+      _editOf(_container, provider: provider, preset: preset);
 
   Future<void> _select(LlmProviderConfig provider) async {
-    if (provider.id == _edit?.id) return setState(() => _pageShown = true);
-    if (await _mayLeave() && mounted) _open(_editFor(provider: provider));
+    if (provider.id == _edit?.id) {
+      setState(() => _pageShown = true);
+    } else if (await _mayLeave() && mounted) {
+      _open(_editFor(provider: provider));
+    }
   }
 
   Future<void> _add() => showProviderPicker(
@@ -274,16 +267,21 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
         .read(appSettingsProvider)
         .llmProviders
         .firstWhere((p) => p.id == draft.config.id);
-    _open(_editFor(provider: saved), kept: true);
+    _open(_editFor(provider: saved));
   }
 
   /// Narrow, back from the open entry to the list, its edits discarded.
   Future<void> _hidePage() async {
     final edit = _edit;
     if (edit == null || !await _mayLeave() || !mounted) return;
-    if (!edit.edited) return setState(() => _pageShown = false);
-    _open(edit.adding ? null : _editFor(provider: edit.provider));
-    setState(() => _pageShown = false);
+    if (edit.edited) {
+      _open(
+        edit.adding ? null : _editFor(provider: edit.provider),
+        shown: false,
+      );
+    } else {
+      setState(() => _pageShown = false);
+    }
   }
 
   @override
@@ -295,7 +293,8 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
 
   Widget _layout(bool narrow) {
     final edit = _edit;
-    final pageInFront = narrow && edit != null && _pageShown;
+    final shown = edit != null && _pageShown;
+    final pageInFront = narrow && shown;
     // Asked on every pop rather than held: the page under the open entry
     // changes it without rebuilding this.
     return PopScope(
@@ -306,7 +305,7 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
       },
       child: SidePanelFrame(
         narrow: SidePanelNarrow.page,
-        contentShown: edit != null && _pageShown,
+        contentShown: shown,
         onHideContent: _hidePage,
         panel: _ProvidersPanel(
           open: edit,
@@ -369,8 +368,6 @@ class _ProvidersPanel extends ConsumerWidget {
           children: [
             const SidePanelHeader(title: "Providers"),
             SidePanelBar(
-              // Its one action fits docked, and an icon alone hides it.
-              foldLabels: false,
               actions: [
                 PageMenuItem(
                   label: "Add provider",

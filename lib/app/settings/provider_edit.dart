@@ -12,7 +12,7 @@ typedef ProviderDraft = ({LlmProviderConfig config, String? setKey});
 
 /// Where a save puts the draft: the providers editor's store, or the tour's,
 /// which adopts it.
-typedef StoreProvider = Future<void> Function(ProviderDraft draft);
+typedef SaveDraft = Future<void> Function(ProviderDraft draft);
 
 /// A provider being added or edited, as its page holds it. A new one starts
 /// from [preset], or from nothing for an endpoint typed in by hand; an edit
@@ -122,7 +122,7 @@ class ProviderEdit extends ChangeNotifier {
   /// [draft] to [store], once its key is taken, there is no key to ask
   /// about, no answer came (which is not a no), or a refusal is being saved
   /// anyway. One save at a time.
-  Future<void> save(KeyCheck check, StoreProvider store) async {
+  Future<void> save(KeyCheck check, SaveDraft store) async {
     if (_saving) return;
     _saving = true;
     _notify();
