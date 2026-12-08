@@ -2,6 +2,10 @@ import "dart:typed_data";
 
 import "package:freezed_annotation/freezed_annotation.dart";
 
+import "cards/card_states.dart";
+
+export "cards/card_states.dart" show CardStates;
+
 part "models.freezed.dart";
 part "models.g.dart";
 
@@ -270,6 +274,10 @@ abstract class Chat with _$Chat {
     /// set takes it away with the message. The goal as it stands is
     /// `ChatGoals.goal`, the fold of these.
     @Default([]) List<GoalMark> goals,
+
+    /// Its dynamic cards' states, from `sm.json` rather than the log, which
+    /// the repository fills in where it opens a chat.
+    @Default(CardStates.none) CardStates cardStates,
   }) = _Chat;
 
   factory Chat.fromJson(Map<String, dynamic> json) => _$ChatFromJson(json);
@@ -799,6 +807,9 @@ abstract class ToolCard with _$ToolCard {
     /// A skill's card carries its layout XML, so it draws wherever the log
     /// goes, with or without the skill, and as it was when shown.
     String? layout,
+
+    /// And its Lua script where it is dynamic, for the same reason.
+    String? script,
   }) = _ToolCard;
 
   factory ToolCard.fromJson(Map<String, dynamic> json) =>

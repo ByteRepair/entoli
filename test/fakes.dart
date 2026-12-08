@@ -1307,6 +1307,16 @@ class FakeChatStore implements ChatStore {
     }
     _metas[chatId] = meta;
   }
+
+  final Map<String, CardStates> cardStates = {};
+
+  @override
+  Future<CardStates> loadCardStates(String chatId) async =>
+      cardStates[chatId] ?? CardStates.none;
+
+  @override
+  Future<void> saveCardStates(String chatId, CardStates states) async =>
+      cardStates[chatId] = states;
 }
 
 /// Listening and speaking, with neither. [hear] is the user saying something

@@ -75,6 +75,7 @@ class ShareChoices extends ChangeNotifier {
         ShareSection.attachments => attachmentFilename(file.path),
         ShareSection.artifacts => titles[file.path] ?? file.path,
         ShareSection.workspace => file.folder ? "${file.path}/" : file.path,
+        ShareSection.cards => "Where its cards were moved to",
       };
       rows = {
         for (final MapEntry(key: section, value: files) in candidates.entries)

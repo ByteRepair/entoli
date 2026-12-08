@@ -226,6 +226,7 @@ class Replayed {
     this.compactions = const [],
     this.callEvents = const {},
     this.goals = const [],
+    this.calls = const {},
   });
 
   /// The thread being read, oldest message first.
@@ -240,6 +241,9 @@ class Replayed {
   /// naming a message still on it. One whose boundary was rewound away is not
   /// here: a marker the projection could not apply is not one to draw.
   final List<ConversationCompaction> compactions;
+
+  /// The ids of the calls on every thread the log still has.
+  final Set<String> calls;
 
   /// See [Chat.callEvents].
   final Map<String, Map<String, Map<String, dynamic>>> callEvents;
@@ -439,6 +443,7 @@ Replayed replayTree(Iterable<ChatRecord> records) {
     compactions: liveCompactions,
     callEvents: callEvents,
     goals: liveGoals,
+    calls: {for (final node in nodes.values) ...node.toolResults.keys},
   );
 }
 

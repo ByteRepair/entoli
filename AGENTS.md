@@ -263,8 +263,8 @@ chats run under, whether it keeps an auto-memory store of its own, and its
 work folders (`writableDirs`), the machine paths every turn in it may write
 to — kept here although they are this machine's, a path from elsewhere
 granting nothing (see "Work folders" in `lib/ui/settings/AGENTS.md`). A chat is
-`chats/<chat-id>/` with `state.json`, `conv.jsonl`, `meta.json`, `resources/`
-and `subagents/` in it; where its commands run is `workspace/chats/<chat-id>/`,
+`chats/<chat-id>/` with `state.json`, `conv.jsonl`, `meta.json`, `sm.json`
+(where its dynamic cards were moved to), `resources/` and `subagents/` in it; where its commands run is `workspace/chats/<chat-id>/`,
 inside the workspace the project shares rather than beside the conversation.
 Every project is a directory under `projects/`, the default one included.
 `<dataDir>/projects/<project>/skills/<name>/` is a skill — a directory with a

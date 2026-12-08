@@ -28,7 +28,12 @@ void main() {
     ],
   );
 
-  Future<void> draw(WidgetTester tester, ToolCard card) {
+  Future<void> draw(
+    WidgetTester tester,
+    ToolCard card, {
+    Map<String, dynamic>? state,
+    CardWrite? write,
+  }) {
     const activity = WeatherActivity();
     const run = Run(chatId: "c", callId: "w1");
     final node = CardNode(
@@ -41,6 +46,8 @@ void main() {
         text: "the label",
       ),
       card: card,
+      state: state,
+      write: write,
     );
     return tester.pumpWidget(
       ProviderScope(
@@ -148,6 +155,34 @@ void main() {
       expect(find.text("bread"), findsOneWidget);
     });
 
+    testWidgets("eases to a new height rather than jumping", (tester) async {
+      await draw(
+        tester,
+        skillCard(
+          """
+<card>
+  <fold after="1">
+    <list each="items" as="item"><text>{item}</text></list>
+  </fold>
+</card>""",
+          {
+            "items": ["eggs", "milk", "bread", "rice", "tea"],
+          },
+        ),
+      );
+      double height() => tester.getSize(find.byType(CardFrame)).height;
+      final shut = height();
+
+      await tester.tap(find.text("Show 4 more"));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final midway = height();
+      await tester.pumpAndSettle();
+
+      expect(midway, greaterThan(shut));
+      expect(midway, lessThan(height()));
+    });
+
     testWidgets("shares a row's width between what it holds", (tester) async {
       final long = "a long note that wraps " * 8;
       await draw(
@@ -189,6 +224,158 @@ void main() {
 
       expect(find.text("the label"), findsOneWidget);
       expect(find.byType(CardFrame), findsNothing);
+    });
+  });
+
+  group("a dynamic card", () {
+    const pager = """
+<card>
+  <text>Page {page}</text>
+  <button on="next">Next</button>
+</card>""";
+    const turnPage =
+        "function update(data, event) return { page = data.page + 1 } end";
+    ToolCard dynamicCard(
+      String layout,
+      String script,
+      Map<String, dynamic> data,
+    ) => ToolCard(
+      kind: "book.pager",
+      data: data,
+      layout: layout,
+      script: script,
+    );
+
+    testWidgets("moves by its script when a button is pressed", (tester) async {
+      final written = <Map<String, dynamic>?>[];
+      await draw(
+        tester,
+        dynamicCard(pager, turnPage, {"page": 1}),
+        write: (state) async => written.add(state),
+      );
+
+      await tester.tap(find.text("Next"));
+
+      expect(written, [
+        {"page": 2},
+      ]);
+    });
+
+    testWidgets("builds a second press on the first before it is written "
+        "back, as on a mirror", (tester) async {
+      final written = <Map<String, dynamic>?>[];
+      await draw(
+        tester,
+        dynamicCard(pager, turnPage, {"page": 1}),
+        write: (state) async => written.add(state),
+      );
+
+      await tester.tap(find.text("Next"));
+      await tester.pump();
+      await tester.tap(find.text("Next"));
+
+      expect(written, [
+        {"page": 2},
+        {"page": 3},
+      ]);
+    });
+
+    testWidgets("sends the value its button fills in", (tester) async {
+      final written = <Map<String, dynamic>?>[];
+      await draw(
+        tester,
+        dynamicCard(
+          """
+<card>
+  <list each="sizes" as="size">
+    <button on="pick" value="{size.id}">{size.name}</button>
+  </list>
+</card>""",
+          "function update(data, event) return { picked = event.value } end",
+          {
+            "sizes": [
+              {"id": "s", "name": "Small"},
+              {"id": "l", "name": "Large"},
+            ],
+          },
+        ),
+        write: (state) async => written.add(state),
+      );
+
+      await tester.tap(find.text("Large"));
+
+      expect(written, [
+        {"picked": "l"},
+      ]);
+    });
+
+    testWidgets("draws the state it was moved to, and resets to its own "
+        "data", (tester) async {
+      final written = <Map<String, dynamic>?>[];
+      await draw(
+        tester,
+        dynamicCard(pager, turnPage, {"page": 1}),
+        state: {"page": 3},
+        write: (state) async => written.add(state),
+      );
+      expect(find.text("Page 3"), findsOneWidget);
+
+      await tester.tap(find.byTooltip("Reset"));
+
+      expect(written, [null]);
+    });
+
+    testWidgets("moves in memory where nothing can write its state, and "
+        "resets to what was saved", (tester) async {
+      await draw(
+        tester,
+        dynamicCard(pager, turnPage, {"page": 1}),
+        state: {"page": 3},
+      );
+
+      await tester.tap(find.text("Next"));
+      await tester.pump();
+      expect(find.text("Page 4"), findsOneWidget);
+
+      await tester.tap(find.byTooltip("Reset"));
+      await tester.pump();
+      expect(find.text("Page 1"), findsOneWidget);
+    });
+
+    testWidgets("with no script yet says its button is not hooked up", (
+      tester,
+    ) async {
+      await draw(
+        tester,
+        ToolCard(kind: "book.pager", data: const {"page": 1}, layout: pager),
+      );
+
+      await tester.tap(find.text("Next"));
+      await tester.pump();
+
+      expect(
+        find.text("This button isn't hooked up to anything"),
+        findsOneWidget,
+      );
+      expect(find.byTooltip("Reset"), findsNothing);
+      // The notice's timer.
+      await tester.pumpAndSettle(const Duration(seconds: 10));
+    });
+
+    testWidgets("whose script fails stays where it was", (tester) async {
+      final written = <Map<String, dynamic>?>[];
+      await draw(
+        tester,
+        dynamicCard(pager, "function update(data, event) return 1 end", {
+          "page": 1,
+        }),
+        write: (state) async => written.add(state),
+      );
+
+      await tester.tap(find.text("Next"));
+
+      expect(written, isEmpty);
+      expect(find.text("Page 1"), findsOneWidget);
     });
   });
 }

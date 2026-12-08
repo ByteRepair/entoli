@@ -6,6 +6,7 @@ import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/agent/tools/show_card_tool.dart" show ShowCardTool;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/cards/layout.dart";
+import "package:entoli_core/model/cards/skill_card.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
@@ -18,14 +19,15 @@ import "builtin_fakes.dart";
 
 const _layout = "<card><text>{place}</text></card>";
 
-PromptDocument _skill({Map<String, String> cards = const {"now": _layout}}) =>
-    PromptDocument(
-      kind: CompletionKind.skill,
-      name: "weather-lite",
-      frontmatter: {"description": "the weather"},
-      body: "Show the now card.",
-      cards: cards,
-    );
+PromptDocument _skill({
+  Map<String, SkillCard> cards = const {"now": SkillCard(_layout)},
+}) => PromptDocument(
+  kind: CompletionKind.skill,
+  name: "weather-lite",
+  frontmatter: {"description": "the weather"},
+  body: "Show the now card.",
+  cards: cards,
+);
 
 void main() {
   late Directory workspace;

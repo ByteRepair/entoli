@@ -136,6 +136,10 @@ abstract class ChatStore {
   Future<ChatMeta> loadMeta(String chatId);
 
   Future<void> saveMeta(String chatId, ChatMeta meta);
+
+  Future<CardStates> loadCardStates(String chatId);
+
+  Future<void> saveCardStates(String chatId, CardStates states);
 }
 
 /// What [ChatStore.saveResource] stores an attachment under: unique, so two

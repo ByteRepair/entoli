@@ -13,6 +13,7 @@ import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
 import "../../model/cards/layout.dart";
+import "../../model/cards/skill_card.dart";
 import "../../model/frontmatter.dart";
 import "../../model/prompt_library.dart";
 
@@ -140,7 +141,7 @@ List<String> skillDocumentProblems(
 
 /// A skill's cards: each `ui/<name>.xml`, by name, with the files its
 /// `<svg src="…">` name read in, so a card carries its drawings wherever it
-/// goes. A `src` is relative to the card's folder and cannot reach outside
+/// goes, and its `ui/<name>.lua` where it is dynamic. A `src` is relative to the card's folder and cannot reach outside
 /// the skill.
 class SkillCards {
   const SkillCards(this.byName);
@@ -189,16 +190,21 @@ class SkillCards {
     Iterable<String> paths,
     String? Function(String path) text,
   ) => SkillCards({
-    for (final path in paths)
-      ?_nameOf(path): inlineSvgFiles(text(path)!, (src) {
-        final drawing = p.posix.normalize(p.posix.join(dir, src));
-        if (p.posix.isAbsolute(src) || drawing.startsWith("..")) return null;
-        return text(drawing);
-      }),
+    for (final name in paths.map(_nameOf).nonNulls)
+      name: SkillCard(
+        inlineSvgFiles(text("$dir/$name.xml")!, (src) {
+          final drawing = p.posix.normalize(p.posix.join(dir, src));
+          if (p.posix.isAbsolute(src) || drawing.startsWith("..")) {
+            return null;
+          }
+          return text(drawing);
+        }),
+        script: text("$dir/$name.lua"),
+      ),
   });
 
-  /// Each card's layout, by name.
-  final Map<String, String> byName;
+  /// Each card, by name.
+  final Map<String, SkillCard> byName;
 
   /// The name of the card at [path] in a skill, or null where it is not a
   /// card's file.
@@ -211,12 +217,11 @@ class SkillCards {
 
   /// Why the cards would not draw, each problem naming its file.
   List<String> get problems => [
-    for (final MapEntry(key: name, value: xml) in byName.entries) ...[
+    for (final MapEntry(key: name, value: card) in byName.entries) ...[
       if (!skillNameOk(name))
         "$dir/$name.xml: a card's name is lowercase letters, digits and "
             "hyphens",
-      for (final problem in CardLayout.problemsOf(xml))
-        "$dir/$name.xml: $problem",
+      ...card.problems(name),
     ],
   ];
 }

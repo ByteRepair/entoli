@@ -218,7 +218,9 @@ process is. That is what makes a mirror safe on a borrowed device, and it is
 also why a resume is a line count rather than a file: `chatOpen{fromLine}` asks
 for the log from where this device got to, and `chatSnapshot{totalLines}` is
 where the next resume counts from. A reconnect therefore costs the records
-added while it was away, not the whole conversation.
+added while it was away, not the whole conversation. The snapshot also
+carries the chat's `sm.json`, and every move after it arrives whole as
+`cardStatesPatch`; it is under 64 KB, so no diff.
 
 A peer that goes away keeps its mirrors, marked stale. `_peerGone` notifies in
 both directions — the chats this device served them, and the ones it mirrors
@@ -492,8 +494,8 @@ whole reason the chat has a home device at all.
 
 **There is no lock.** A paired device is the user's own, so any device
 following a chat may drive it: every arm that drives a turn — `promptSend`,
-`turnResume`, `turnAbort`, `approvalRespond`, `questionsRespond`, and the
-edit verbs — is taken at the home device from a peer that has the chat open
+`turnResume`, `turnAbort`, `approvalRespond`, `questionsRespond`, the
+edit verbs and `cardState`, a dynamic card's move — is taken at the home device from a peer that has the chat open
 (`_follows`, its subscription) and dropped from one that does not, since an id
 it was never shown names nothing to drive. There was a control lock, one
 holder at a time with Take control and Hand back; it guarded nothing a paired

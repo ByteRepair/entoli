@@ -21,6 +21,20 @@ void main() {
     expect(CardLayout.problemsOf(forecast), isEmpty);
   });
 
+  test("reads a button and the event it sends", () {
+    final layout = CardLayout.parse("""
+<card>
+  <button on="next">Next</button>
+  <list each="sizes" as="size">
+    <button on="pick" value="{size.id}">{size.name}</button>
+  </list>
+</card>""");
+
+    final next = layout.root.children.first as LayoutButton;
+    expect(next.on, "next");
+    expect(layout.missingFrom({}), ["sizes"]);
+  });
+
   group("refuses", () {
     void refuses(String xml, String problem) =>
         expect(CardLayout.problemsOf(xml), contains(contains(problem)));
@@ -58,6 +72,14 @@ void main() {
       expect(problems, contains(contains('each="" names no field')));
       expect(problems, contains(contains('as="" names no field')));
     });
+    test(
+      "a button with no event",
+      () => refuses("<card><button>Go</button></card>", 'needs "on"'),
+    );
+    test(
+      "an event that is not a name",
+      () => refuses('<card><button on="go now">Go</button></card>', "event"),
+    );
     test(
       "an element that holds nothing holding something",
       () => refuses(

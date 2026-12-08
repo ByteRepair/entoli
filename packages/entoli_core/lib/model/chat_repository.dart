@@ -8,6 +8,7 @@ import "log.dart";
 import "agent_backend.dart";
 import "app_settings.dart";
 import "builtin_project.dart";
+import "chat_card_states.dart";
 import "chat_log.dart";
 import "chat_meta.dart";
 import "chat_store.dart";
@@ -70,6 +71,14 @@ class MetaChanged extends RepoEvent {
 
   final String chatId;
   final ChatMeta meta;
+}
+
+/// A chat's dynamic cards moved: the whole `sm.json`, which is small.
+class CardStatesChanged extends RepoEvent {
+  const CardStatesChanged(this.chatId, this.states);
+
+  final String chatId;
+  final CardStates states;
 }
 
 class Deleted extends RepoEvent {
@@ -230,8 +239,17 @@ class ChatRepository {
     _changes.add(Moved(chatId, project));
   }
 
-  Future<Chat> openChat(String id) async =>
-      remote?.chatOf(id) ?? await _store.load(id);
+  Future<Chat> openChat(String id) async {
+    if (remote?.chatOf(id) case final mirrored?) return mirrored;
+    final chat = await _store.load(id);
+    return chat.copyWith(cardStates: await cards.of(id));
+  }
+
+  /// This device's chats' `sm.json`; a mirror's arrive with its chat.
+  late final cards = ChatCardStates(
+    _store,
+    (chatId, states) => _changes.add(CardStatesChanged(chatId, states)),
+  );
 
   /// Write `state.json` and the directories under it. Called at the head of
   /// every turn, not only the first, and from the TTL propagation helpers when
@@ -739,8 +757,19 @@ class ChatRepository {
   /// Delete the thread [messageId] heads, and everything below it. The last one
   /// at a branch can go too: what is left is the conversation cut off there,
   /// which is what this record meant before there were threads.
-  Future<Chat> deleteThread(Chat chat, String messageId) =>
-      _rethread(chat.state.id, ChatRecord.rewind(messageId: messageId));
+  /// A card on a call that went with it goes back to as shown, its state
+  /// dropped.
+  Future<Chat> deleteThread(Chat chat, String messageId) async {
+    final now = await _rethread(
+      chat.state.id,
+      ChatRecord.rewind(messageId: messageId),
+    );
+    final id = chat.state.id;
+    if (chat.cardStates.isEmpty || _mirrored(id)) return now;
+    // Every thread's calls, not just the one on screen.
+    final live = replayTree(await readRecords(id)).calls;
+    return now.copyWith(cardStates: await cards.keepOnly(id, live));
+  }
 
   /// Append a record that changes which thread is being read, and load back
   /// what the log now says. Reading it again rather than working it out here:
@@ -760,6 +789,7 @@ class ChatRepository {
 
   Future<void> deleteChat(String id) async {
     if (_mirrored(id)) return remote!.delete(id);
+    cards.forget(id);
     await _backend.disposeChat(id);
     final project = await projectOf(id);
     await _foldersOf(

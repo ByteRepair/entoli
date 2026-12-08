@@ -2,6 +2,7 @@ import "package:flutter/widgets.dart";
 
 import "../../../model/cards/card_data.dart";
 import "../../../model/models.dart" show ToolCard;
+import "../../../transcript/activity.dart" show CardWrite;
 import "layout_card.dart";
 
 /// Draws one kind of card: reads the card's JSON into its [T], and builds
@@ -46,8 +47,14 @@ class CardCatalog {
   final _byKind = <String, CardRenderer>{};
 
   /// [card] drawn, or null where no renderer here can draw it. A card with
-  /// its own layout is a skill's, drawn from that whatever its kind says.
-  Widget? draw(BuildContext context, ToolCard card) => card.layout != null
-      ? drawLayout(card)
+  /// its own layout is a skill's, drawn from that whatever its kind says, at
+  /// the [state] it was moved to and moved by [write].
+  Widget? draw(
+    BuildContext context,
+    ToolCard card, {
+    Map<String, dynamic>? state,
+    CardWrite? write,
+  }) => card.layout != null
+      ? drawLayout(card, state: state, write: write)
       : _byKind[card.kind]?.draw(context, card);
 }

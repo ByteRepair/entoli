@@ -403,6 +403,26 @@ class ChatRoom {
     await _schedulePrompt(chat, say);
   }
 
+  /// Moves the dynamic card on call [callId]'s result to [to], or back to
+  /// the data it was shown with where [to] is null, in `sm.json`. The agent
+  /// is not told.
+  Future<void> setCardState(String callId, Map<String, dynamic>? to) async {
+    await _ready;
+    if (_disposed || state.chat == null) return;
+    final next = await _repo.cards.move(chatId, callId, to);
+    if (next == null) {
+      logFailure(
+        "cards",
+        "$callId's state would put sm.json over "
+            "${CardStates.maxBytes ~/ 1024} KB",
+      );
+      return;
+    }
+    final chat = state.chat;
+    if (_disposed || chat == null) return;
+    _view = state.copyWith(chat: chat.copyWith(cardStates: next));
+  }
+
   /// Says the user's [answer] to the integration request [requestId] as the
   /// app's notification, routed like a reaction to the agent that asked. The
   /// turn that asked has ended, so this starts one; while another runs, it

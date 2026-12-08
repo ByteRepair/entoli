@@ -106,7 +106,7 @@ void main() {
       });
       expect(
         fit({"cat.jpeg": huge, "a1": 10, "big.bin": 10}).dropped,
-        ShareSection.values.toSet(),
+        picks.keys.toSet(),
       );
     });
 
@@ -132,7 +132,7 @@ void main() {
       }, base: bytesFor(appLinkMaxLength) + 100);
 
       expect(result.fits, isFalse);
-      expect(result.dropped, ShareSection.values.toSet());
+      expect(result.dropped, picks.keys.toSet());
     });
 
     test("measures the link a zip of so many bytes makes", () {

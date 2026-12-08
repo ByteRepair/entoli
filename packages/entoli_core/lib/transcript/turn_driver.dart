@@ -35,6 +35,10 @@ abstract interface class TurnDriver {
   /// it — or take back a reaction it already has.
   Future<void> react(String messageId, Reaction reaction);
 
+  /// Moves the dynamic card on call [callId]'s result to [state], or back to
+  /// the data it was shown with where [state] is null.
+  Future<void> setCardState(String callId, Map<String, dynamic>? state);
+
   Future<void> stepThread(String messageId, int step);
   Future<void> deleteThread(String messageId);
 

@@ -51,6 +51,22 @@ class UnfoldTurn extends StatelessWidget {
   );
 }
 
+/// [child], easing to each new size rather than jumping to it, in an
+/// [Unfold]'s time.
+class UnfoldResize extends StatelessWidget {
+  const UnfoldResize({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: _durationOf(context),
+    curve: Curves.easeOutCubic,
+    alignment: Alignment.topCenter,
+    child: child,
+  );
+}
+
 enum UnfoldAnchor {
   /// Grows downward: a folder's contents under its row.
   top(-1),

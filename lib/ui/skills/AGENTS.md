@@ -29,8 +29,16 @@ for where it came from only where that is not the project's own (Inherited,
 Bundled, Not loaded, External); what it is for, in its source's words over
 its SKILL.md's; the action; what does not conform to the Agent Skills spec,
 which is where a skill the loader skipped says why; Details, one fact a
-label, its source's over its frontmatter's; a README where the source has one;
-the SKILL.md rendered; its other files.
+label, its source's over its frontmatter's; Cards, each of the skill's cards
+drawn; a README where the source has one; the SKILL.md rendered; its other
+files.
+
+**Cards** are `CardPreview`s (`packages/entoli_core/lib/model/cards/card_preview.dart`):
+each card's data is the JSON object its SKILL.md's `metadata.cards` map gives
+under its name (`Frontmatter.cards`), or `CardLayout.sampleData` (every field `AAAAA`, every list
+two items) where it gives none or gives something that is not an object,
+which the caption says. They are drawn by the chat's own `drawLayout` with
+nothing to write to, so a dynamic card moves in memory.
 
 **New skill** (`new_skill_page.dart`) asks for a name and a description,
 writes the SKILL.md and gives way to the same explorer. The skills directory

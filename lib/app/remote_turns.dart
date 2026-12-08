@@ -187,6 +187,13 @@ class RemoteTurnDriver implements RemoteTurns {
   }
 
   @override
+  void setCardState(
+    String chatId,
+    String callId,
+    Map<String, dynamic>? state,
+  ) => _of(chatId).setCardState(callId, state);
+
+  @override
   void stepThread(String chatId, String messageId, int step) =>
       _of(chatId).stepThread(messageId, step);
 

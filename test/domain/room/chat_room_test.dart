@@ -7,6 +7,7 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart"
     show
         CallEvents,
+        CardStates,
         IntegrationAnswer,
         IntegrationRequestPart,
         JobEnd,
@@ -283,6 +284,27 @@ void main() {
       await waitFor(() => !room.state.isRunning, what: "the woken turn");
     },
   );
+
+  test("a card's state is kept off the log, and written to sm.json when "
+      "the chat is left", () async {
+    final (room, _) = await openRoom();
+    await room.send("hello");
+    await room.turnDone;
+
+    await room.setCardState("c1", {"page": 1});
+    await room.setCardState("c2", {"page": 2});
+    await room.setCardState("c1", null);
+    expect(room.state.chat!.cardStates.of("c1"), isNull);
+    expect(room.state.chat!.cardStates.of("c2"), {"page": 2});
+    expect(await app.store.loadCardStates(room.chatId), CardStates.none);
+
+    // What leaving the chat does.
+    await app.repo.cards.save(room.chatId);
+    expect((await app.store.loadCardStates(room.chatId)).of("c2"), {"page": 2});
+    final records = await app.repo.readRecords(room.chatId);
+    expect(records.whereType<CallEventRecord>(), isEmpty);
+    expect(app.backend.prompts, hasLength(1));
+  });
 
   group("a job that ends between turns wakes the agent", () {
     const job = ShellJob(

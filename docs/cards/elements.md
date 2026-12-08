@@ -51,6 +51,8 @@ changed since.
 | `<svg>`      | A drawing. See below.            | `src`, or SVG's own                           |
 | `<progress>` | A bar, part filled.              | `value`: 0 to 1                               |
 | `<link>`     | Text that opens a web address.   | `href`                                        |
+| `<button>`   | Text that sends the card's       | `on`: the event's name                        |
+|              | script an event.                 | `value`: sent with it                         |
 | `<list>`     | Its children once per item.      | `each`: a list in the data                    |
 |              |                                  | `as`: the name for one item                   |
 | `<fold>`     | Hides children after the first   | `after`: how many to show                     |
@@ -58,6 +60,9 @@ changed since.
 
 Any element can take `if="field"`, and is drawn only when that field is
 present and not false or empty.
+
+A `<button>` does something only once the card has a script; see
+[scripts.md](scripts.md).
 
 An `<svg>` is either written inside the card, as SVG, or names a file in
 the skill with `src`, relative to the card's file:

@@ -57,6 +57,7 @@ sealed class SyncMessage with _$SyncMessage {
     required String chatId,
     required ChatState state,
     required ChatMeta meta,
+    @Default(CardStates.none) CardStates cardStates,
   }) = SyncChatSnapshot;
 
   /// Records for a subscribed chat, in order: the rest of a snapshot, and
@@ -102,6 +103,12 @@ sealed class SyncMessage with _$SyncMessage {
     required String chatId,
     required ChatMeta meta,
   }) = SyncMetaPatch;
+
+  /// A chat's `sm.json`, whole: it is held under 64 KB.
+  const factory SyncMessage.cardStatesPatch({
+    required String chatId,
+    required CardStates states,
+  }) = SyncCardStatesPatch;
 
   const factory SyncMessage.chatDeleted({required String chatId}) =
       SyncChatDeleted;
@@ -196,6 +203,14 @@ sealed class SyncMessage with _$SyncMessage {
     required String messageId,
     required String emoji,
   }) = SyncReact;
+
+  /// A dynamic card moved to [state], or reset where it is null: see
+  /// `ChatRoom.setCardState`.
+  const factory SyncMessage.cardState({
+    required String chatId,
+    required String callId,
+    Map<String, dynamic>? state,
+  }) = SyncCardState;
 
   const factory SyncMessage.threadStep({
     required String chatId,

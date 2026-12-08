@@ -176,6 +176,8 @@ class MessageMoment {
     this.shellOutput,
     this.canRetry = false,
     this.answers = const {},
+    this.cardStates = CardStates.none,
+    this.writeCard,
   });
 
   static const still = MessageMoment();
@@ -190,6 +192,12 @@ class MessageMoment {
 
   /// The answers to the integration requests in this message, by request.
   final Map<String, IntegrationAnswer?> answers;
+
+  /// The states the chat's dynamic cards were moved to.
+  final CardStates cardStates;
+
+  /// Moves the card on a call's result; null where nothing may.
+  final CardStateWrite? writeCard;
 
   /// What its author's Bot Avatar does: thinks while it is being written.
   BotMood get mood => waiting ? BotMood.thinking : BotMood.idle;
@@ -303,7 +311,7 @@ class _Assembler {
           final label = activity.node(reader, run);
           final node = card == null
               ? label
-              : CardNode(activity, run, label: label, card: card);
+              : _cardNode(activity, run, label, card);
           if (important) {
             _flushRun();
             _out.add(ActivityBlock(node));
@@ -391,6 +399,26 @@ class _Assembler {
     }
     _gathered.clear();
     _runStart = -1;
+  }
+
+  CardNode _cardNode(
+    Activity activity,
+    Run run,
+    ActivityNode label,
+    ToolCard card,
+  ) {
+    final callId = run.callId;
+    final write = moment.writeCard;
+    return CardNode(
+      activity,
+      run,
+      label: label,
+      card: card,
+      state: callId == null ? null : moment.cardStates.of(callId),
+      write: write == null || callId == null || card.script == null
+          ? null
+          : (state) => write(callId, state),
+    );
   }
 
   Run _runOf(

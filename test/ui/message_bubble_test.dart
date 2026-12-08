@@ -73,6 +73,9 @@ class _Driver implements TurnDriver {
       onReact?.call(reaction);
 
   @override
+  Future<void> setCardState(String callId, Map<String, dynamic>? state) async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

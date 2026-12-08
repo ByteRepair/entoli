@@ -34,7 +34,11 @@ void main() {
   group("a result with a card", () {
     const card = ToolCard(kind: "entoli.weather", data: {});
 
-    List<MessageBlock> blocksOf(int returnCode) => MessageLayout(
+    List<MessageBlock> blocksOf(
+      int returnCode, {
+      ToolCard card = card,
+      MessageMoment moment = MessageMoment.still,
+    }) => MessageLayout(
       Message(
         id: "m",
         role: MessageRole.assistant,
@@ -55,7 +59,7 @@ void main() {
       ),
       chatId: "c",
       catalog: const TranscriptActivities(),
-    ).blocks(_NoSettings(), MessageMoment.still);
+    ).blocks(_NoSettings(), moment);
 
     test("is drawn as the card, on a row of its own", () {
       final [block] = blocksOf(0);
@@ -69,6 +73,39 @@ void main() {
       final [block] = blocksOf(1);
 
       expect((block as ActivityBlock).node, isA<LabelNode>());
+    });
+
+    test("carries a dynamic card's state, and moves it by its call", () async {
+      final moves = <(String, Map<String, dynamic>?)>[];
+      final [block] = blocksOf(
+        0,
+        card: const ToolCard(
+          kind: "book.pager",
+          data: {"page": 1},
+          layout: "<card/>",
+          script: "function update(data, event) return data end",
+        ),
+        moment: MessageMoment(
+          cardStates: CardStates.none.moved("w1", {"page": 3})!,
+          writeCard: (callId, state) async => moves.add((callId, state)),
+        ),
+      );
+
+      final node = (block as ActivityBlock).node as CardNode;
+      expect(node.state, {"page": 3});
+      await node.write!({"page": 4});
+      final [(callId, state)] = moves;
+      expect(callId, "w1");
+      expect(state, {"page": 4});
+    });
+
+    test("does not move a card that has no script", () {
+      final [block] = blocksOf(
+        0,
+        moment: MessageMoment(writeCard: (_, _) async {}),
+      );
+
+      expect(((block as ActivityBlock).node as CardNode).write, isNull);
     });
   });
 }

@@ -22,6 +22,17 @@ void main() {
     expect(parsed.scalars, {"name": "s", "description": "d"});
   });
 
+  test("metadata's cards map is read, by YAML and the legacy parse", () {
+    for (final description in ["d", "a: b"]) {
+      final parsed = Frontmatter.parse(
+        "---\nname: s\ndescription: $description\nmetadata:\n  a: b\n"
+        "  cards:\n    pager: '{\"page\": 3}'\n  c: d\n---\n\nBody.",
+      );
+      expect(parsed.cards, {"pager": '{"page": 3}'});
+      expect(parsed.metadata, {"a": "b", "c": "d"});
+    }
+  });
+
   test("nested non-metadata blocks are dropped", () {
     final parsed = Frontmatter.parse(
       "---\nname: s\ndescription: d\npermissions:\n  bash: allow\n---\n\nBody.",

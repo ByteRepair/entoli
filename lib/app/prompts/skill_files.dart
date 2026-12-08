@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/cards/card_preview.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/frontmatter.dart";
 import "package:entoli_core/model/models.dart";
@@ -105,11 +106,12 @@ const skillUnreadable =
     "The skill's files could not be read. It may have been removed.";
 
 /// A skill as its view page shows it: its SKILL.md read, what its
-/// frontmatter is wrong about, and its other files.
+/// frontmatter is wrong about, its other files, and its cards drawn.
 typedef SkillDetail = ({
   Frontmatter? skillMd,
   List<String> problems,
   List<(String, Uint8List)> files,
+  List<CardPreview> previews,
 });
 
 /// [name]'s files as the library serves them — this project's own, a bundled
@@ -130,16 +132,14 @@ SkillDetail skillDetailOf(String name, List<(String, Uint8List)> entries) {
   final parsed = skillMd == null
       ? null
       : Frontmatter.parse(utf8.decode(skillMd.$2));
+  final cards = SkillCards.ofBytes(entries);
   return (
     skillMd: parsed,
     problems: parsed == null
         ? const <String>[]
-        : skillFrontmatterProblems(
-            parsed,
-            name,
-            cards: SkillCards.ofBytes(entries),
-          ),
+        : skillFrontmatterProblems(parsed, name, cards: cards),
     files: entries.where((e) => e.$1 != "SKILL.md").toList()
       ..sort((a, b) => a.$1.compareTo(b.$1)),
+    previews: CardPreview.of(cards.byName, parsed?.cards ?? const {}),
   );
 }

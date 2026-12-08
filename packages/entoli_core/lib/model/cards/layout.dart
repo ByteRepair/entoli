@@ -104,6 +104,56 @@ class CardLayout {
         if (!data.containsKey(field)) field,
     ];
   }
+
+  /// Data that gives every field the layout reads [filler], and every list
+  /// two items, so the card draws whole with no data of its own: a skill's
+  /// page showing a card nobody has shown yet.
+  Map<String, dynamic> sampleData({String filler = "AAAAA"}) {
+    final data = <String, dynamic>{};
+    void walk(LayoutElement element, Map<String, Map<String, dynamic>> items) {
+      // A path starting at a list's item is filled in that item.
+      Map<String, dynamic> home(List<String> path) => items[path.first] ?? data;
+      List<String> rest(List<String> path) =>
+          items.containsKey(path.first) ? path.sublist(1) : path;
+      for (final binding in [?element.when, ...element.bindings]) {
+        if (element is LayoutList && identical(binding, element.each)) continue;
+        _put(home(binding.path), rest(binding.path), filler);
+      }
+      if (element is LayoutList) {
+        final item = <String, dynamic>{};
+        for (final child in element.children) {
+          walk(child, {...items, element.as: item});
+        }
+        final path = element.each.path;
+        _put(
+          home(path),
+          rest(path),
+          item.isEmpty ? [filler, filler] : [item, item],
+        );
+        return;
+      }
+      for (final child in element.children) {
+        walk(child, items);
+      }
+    }
+
+    walk(root, const {});
+    return data;
+  }
+
+  /// [value] at [path] under [into], the maps on the way made where missing.
+  /// A field already given keeps what it has, so a list stays a list.
+  static void _put(Map<String, dynamic> into, List<String> path, Object value) {
+    if (path.isEmpty) return;
+    var map = into;
+    for (final key in path.take(path.length - 1)) {
+      map = switch (map[key]) {
+        final Map<String, dynamic> inner => inner,
+        _ => map[key] = <String, dynamic>{},
+      };
+    }
+    if (value is List || map[path.last] == null) map[path.last] = value;
+  }
 }
 
 /// Why a layout was refused.
@@ -214,6 +264,19 @@ final class LayoutLink extends LayoutElement {
 
   @override
   List<Binding> get bindings => [...href.bindings, ...text.bindings];
+}
+
+/// Words the user presses, sending the card's script the event [on] with
+/// [value] filled in. Only a card with a script has one.
+final class LayoutButton extends LayoutElement {
+  const LayoutButton(this.on, this.text, {this.value, super.when});
+
+  final String on;
+  final Template text;
+  final Template? value;
+
+  @override
+  List<Binding> get bindings => [...text.bindings, ...?value?.bindings];
 }
 
 /// Its children once per item of the list at [each], with the item named
@@ -337,6 +400,11 @@ const Map<String, _Shape> _shapes = {
     holds: _Content.words,
     read: _Reader._link,
   ),
+  "button": (
+    attributes: {"if", "on", "value"},
+    holds: _Content.words,
+    read: _Reader._button,
+  ),
   "list": (
     attributes: {"if", "each", "as"},
     holds: _Content.elements,
@@ -459,6 +527,22 @@ class _Reader {
         r._template(_words(element)),
         when: when,
       );
+
+  static LayoutElement _button(_Reader r, XmlElement element, Binding? when) {
+    final on = r._required(element, "on");
+    if (on.isNotEmpty && !isFieldName(on)) {
+      r._problem("\"$on\" is not an event name; use letters, digits, _ and -");
+    }
+    return LayoutButton(
+      on,
+      r._template(_words(element)),
+      value: switch (element.getAttribute("value")) {
+        final value? => r._template(value),
+        null => null,
+      },
+      when: when,
+    );
+  }
 
   String _required(XmlElement element, String attribute) {
     final value = element.getAttribute(attribute);

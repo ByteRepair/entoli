@@ -481,6 +481,7 @@ class AppSession {
     // Before the backend is told to stop, which would abort them.
     await interruptLiveTurns(container);
     await container.read(agentBackendProvider).shutdown();
+    await container.read(chatRepositoryProvider).cards.save();
     // Before the container goes: each is a subprocess holding a gigabyte of the
     // phone's memory, and nothing else would ever kill them.
     await container.read(localEngineProvider).stopAll();

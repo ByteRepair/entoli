@@ -19,6 +19,7 @@ import "../marketplace/unreachable.dart";
 import "../widgets/install_bar.dart";
 import "../widgets/nothing.dart";
 import "../widgets/reading_page.dart";
+import "card_previews.dart";
 import "skill_editor.dart";
 
 // One page for one skill, put together from where the skill comes from (a
@@ -348,6 +349,7 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     final parsed = detail?.skillMd;
     final problems = detail?.problems ?? const [];
     final files = detail?.files ?? const [];
+    final previews = detail?.previews ?? const [];
     // One fact a label, its source's over its frontmatter's: a marketplace
     // Author and a metadata `author` are one fact.
     final named = {for (final fact in content.about) fact.label.toLowerCase()};
@@ -413,6 +415,10 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
       if (facts.isNotEmpty) ...[
         const ReadingHeading("Details"),
         FactTable(facts: facts),
+      ],
+      if (previews.isNotEmpty) ...[
+        ReadingHeading("Cards", count: previews.length),
+        CardPreviews(previews),
       ],
       if (readme != null && readme.trim().isNotEmpty) ...[
         const ReadingHeading("README"),

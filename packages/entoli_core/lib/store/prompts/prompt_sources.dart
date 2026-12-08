@@ -7,6 +7,7 @@ import "package:path/path.dart" as p;
 import "../../model/config.dart";
 import "../../model/log.dart";
 import "../../model/bundled_prompt_file.dart";
+import "../../model/cards/skill_card.dart";
 import "../../model/builtin_project.dart" show omadaBaseProject, omadaFor;
 import "../../model/models.dart";
 import "../../model/project.dart" show defaultProjectDir;
@@ -289,7 +290,7 @@ PromptDocument _skillDocument(
   String folderName,
   String skillMd,
   String baseDir, {
-  Map<String, String> cards = const {},
+  Map<String, SkillCard> cards = const {},
 }) {
   final parsed = PromptDocument.parse(
     CompletionKind.skill,

@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:io";
 
+import "package:fake_async/fake_async.dart";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
@@ -10,6 +11,7 @@ import "package:entoli_core/model/agent_backend.dart" show TurnSettings;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/chat_card_states.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/builtin_project.dart"
     show AgentCapability, myTeamNote;
@@ -721,6 +723,66 @@ void main() {
   /// end in `sync_hub_pair_test.dart`; what is here is the two arms that
   /// pairing never reaches — a chat moved between projects, and its own
   /// overrides changing.
+  test("a rewind drops the state of the cards it took away, and sm.json is "
+      "written only when asked", () async {
+    final repo = repoWith(AppSettings());
+    Message reply(String id) => Message(
+      id: id,
+      role: MessageRole.assistant,
+      createdAt: DateTime(2026),
+      parts: [
+        MessagePart.toolResult(
+          result: ToolResult(callId: "c-$id", returnCode: 0, output: ""),
+        ),
+      ],
+    );
+    final empty = await repo.createChat();
+    final chat = empty.copyWith(messages: [reply("r1"), reply("r2")]);
+    await writeChatVia(repo, chat);
+    final id = chat.state.id;
+    await repo.cards.move(id, "c-r1", {"page": 1});
+    await repo.cards.move(id, "c-r2", {"page": 2});
+    expect(File(config.cardStatesFile(id)).existsSync(), isFalse);
+
+    final rewound = await repo.deleteThread(await repo.openChat(id), "r2");
+    expect(rewound.cardStates.of("c-r1"), {"page": 1});
+    expect(rewound.cardStates.of("c-r2"), isNull);
+
+    await repo.cards.save();
+    final onDisk = await FileChatStore(config).loadCardStates(id);
+    expect(onDisk.of("c-r1"), {"page": 1});
+    expect(onDisk.of("c-r2"), isNull);
+  });
+
+  test("a deleted chat's card save does not bring its folder back", () async {
+    final repo = repoWith(AppSettings());
+    final chat = await savedChat(repo);
+    final id = chat.state.id;
+    final dir = config.chatDir(id);
+    await repo.cards.move(id, "call-1", {"page": 1});
+    final store = FileChatStore(config);
+
+    await repo.deleteChat(id);
+    await store.saveCardStates(id, CardStates.none.moved("call-1", {})!);
+
+    expect(Directory(dir).existsSync(), isFalse);
+  });
+
+  test("a chat's card states are written once its cards sit still", () {
+    fakeAsync((async) {
+      final store = FakeChatStore();
+      final repo = ChatRepository(store, backend, AppSettings.new, config);
+      repo.cards.move("c1", "call-1", {"page": 1});
+      async.elapse(ChatCardStates.saveDelay - const Duration(seconds: 1));
+      repo.cards.move("c1", "call-1", {"page": 2});
+      async.elapse(ChatCardStates.saveDelay - const Duration(seconds: 1));
+      expect(store.cardStates, isEmpty);
+
+      async.elapse(const Duration(seconds: 1));
+      expect(store.cardStates["c1"]!.of("call-1"), {"page": 2});
+    });
+  });
+
   group("the change feed", () {
     /// A saved chat with the feed already listening over it.
     Future<({String chatId, List<RepoEvent> seen, ChatRepository repo})>

@@ -138,6 +138,10 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> react(String messageId, Reaction reaction) =>
       _room.react(messageId, reaction);
 
+  @override
+  Future<void> setCardState(String callId, Map<String, dynamic>? state) =>
+      _room.setCardState(callId, state);
+
   /// Not on [TurnDriver]: an integration is this device's, so a request is
   /// answered only where the chat lives.
   Future<void> answerIntegration(String requestId, IntegrationAnswer answer) =>

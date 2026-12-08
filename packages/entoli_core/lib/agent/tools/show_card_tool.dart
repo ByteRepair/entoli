@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "../../model/agent_backend.dart";
 import "../../model/cards/layout.dart";
+import "../../model/cards/skill_card.dart";
 import "../../model/models.dart" show ToolCard;
 import "../../model/prompt_library.dart";
 import "../../model/shell.dart";
@@ -70,8 +71,8 @@ class ShowCardTool extends AgentTool {
     yield toolCalled(call, "$skillName $cardName");
 
     final skill = _withCards.where((s) => s.name == skillName).firstOrNull;
-    final xml = skill?.cards[cardName];
-    if (xml == null) {
+    final shown = skill?.cards[cardName];
+    if (shown == null) {
       yield toolFailed(call, _unknown(skillName, cardName));
       return;
     }
@@ -112,7 +113,7 @@ class ShowCardTool extends AgentTool {
       from: file ?? "The data",
       skill: skillName,
       card: cardName,
-      xml: xml,
+      shown: shown,
     );
     yield ToolResultEvent(
       toolRan(call, result, decision: decision, card: card),
@@ -140,7 +141,7 @@ class ShowCardTool extends AgentTool {
     required String from,
     required String skill,
     required String card,
-    required String xml,
+    required SkillCard shown,
   }) {
     if (utf8.encode(json).length > maxDataBytes) return (_tooLarge(from), null);
     final Object? decoded;
@@ -152,7 +153,7 @@ class ShowCardTool extends AgentTool {
     if (decoded is! Map<String, dynamic>) {
       return (ShellResult.failed("$from holds no JSON object."), null);
     }
-    final missing = CardLayout.parse(xml).missingFrom(decoded);
+    final missing = CardLayout.parse(shown.layout).missingFrom(decoded);
     if (missing.isNotEmpty) {
       return (
         ShellResult.failed(
@@ -164,7 +165,12 @@ class ShowCardTool extends AgentTool {
     }
     return (
       const ShellResult(returnCode: 0, output: "Shown."),
-      ToolCard(kind: skillCardKind(skill, card), data: decoded, layout: xml),
+      ToolCard(
+        kind: skillCardKind(skill, card),
+        data: decoded,
+        layout: shown.layout,
+        script: shown.script,
+      ),
     );
   }
 

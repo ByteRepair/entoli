@@ -154,11 +154,45 @@ carries the layout it is drawn from.
   `SkillCards` (`store/prompts/skill_validate.dart`) collects a skill's
   `ui/*.xml` with their SVG files inlined, and its problems are the skill's,
   so the loader, the importer and the skill pages refuse a skill whose card
-  does not parse. The format is `docs/cards/elements.md`.
+  does not parse. The format is `docs/cards/elements.md`. A skill's cards
+  are `SkillCard`s (`model/cards/skill_card.dart`): a layout, and a script
+  where it is dynamic.
+- **A dynamic card** also carries its script (`ToolCard.script`, the skill's
+  `ui/<name>.lua`). A `<button>` press runs `update(data, event)` in the view
+  (`CardScript`, `model/cards/card_script.dart`, over the pure-Dart `lua`
+  package, interpreted as iOS requires; pinned to our fork for its step limit,
+  the web build and the Lua the original lacked), and the data it returns becomes the
+  card's state in the chat's `sm.json`, not the log: a state is rewritten
+  whole on every press, and a log of them would only grow. The script only ever returns
+  data, which the layout fills in with the same escaping as any data, so
+  nothing it does reaches the drawing. The state reaches the card as
+  `CardNode.state`, from `MessageRow.cardStates`; the move as
+  `CardNode.write`, from `TurnDriver.setCardState`, so a mirror moves the
+  home device's card (`SyncMessage.cardState`). Where there is no write (a
+  sub-agent's transcript, the share viewer) `_LayoutCardView` moves in memory
+  and forgets on rebuild. Where there is one, the view still holds the
+  pressed state until it comes back, so a second press on a mirror builds on
+  the first. Reset writes null. The format is
+  `docs/cards/scripts.md`.
+- **`sm.json`** is `CardStates` (`model/cards/card_states.dart`), every
+  card's state by call id, held under 64 KB. `ChatCardStates`
+  (`model/chat_card_states.dart`, the repository's `cards`) keeps it in
+  memory and writes it when its cards have sat still for 10 seconds (a press
+  is many writes a minute otherwise), and at once when the app is hidden
+  (`appHiddenProvider`, since a phone kills it there without asking) or its
+  session ends, the chat is shared or backed up, or the repository is
+  rebuilt. Leaving a chat writes nothing: the idle save covers it.
+  A restore discards what is pending, being of the data it replaces.
+  `CardStatesChanged` sends it whole to the peers following the chat
+  (`cardStatesPatch`, and in `chatSnapshot`). A rewind keeps only the states
+  of calls still on some thread (`Replayed.calls`); a share carries it as the
+  Cards section.
 
-A card can change inside itself (a section that opens, a timer ticking), and
-links open through the `LinkOpener`. It never acts on the agent; a card that
-sends a prompt back would be a new port.
+A card can change inside itself (a section that opens, a timer ticking, a
+dynamic card's press), and links open through the `LinkOpener`. It never acts
+on the agent: a press is not told to the model. Telling it, as the app's
+notification, is a later decision. Whatever changes its height, `CardFrame`
+eases it there (`UnfoldResize`), so no card animates its own change.
 
 The app ships four: `entoli.agenda` (`calendar_events`), `entoli.countdown`
 (`clock_set_timer`), `entoli.search` (`websearch`) and `entoli.weather`

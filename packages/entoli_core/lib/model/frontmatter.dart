@@ -12,13 +12,14 @@
 import "package:yaml/yaml.dart";
 
 /// One file's frontmatter and body: the top-level scalars (an agent's
-/// `tools` list comma-joined into one), the nested `metadata:` map, and the
-/// text after the closing fence. Only what the menu and the tool gates need
+/// `tools` list comma-joined into one), the nested `metadata:` map and its
+/// `cards:` map, and the text after the closing fence. Only what the menu and the tool gates need
 /// is read; everything else — other lists, deeper maps — is dropped.
 class Frontmatter {
   const Frontmatter({
     this.scalars = const {},
     this.metadata = const {},
+    this.cards = const {},
     this.body = "",
   });
 
@@ -29,6 +30,10 @@ class Frontmatter {
   /// per-client keys live (`argument-hint`, `user-invocable`,
   /// `disable-model-invocation`).
   final Map<String, String> metadata;
+
+  /// `metadata:`'s `cards:` map: a skill's card name to the JSON object its
+  /// page previews that card with. The one nested map read, being Entoli's.
+  final Map<String, String> cards;
 
   final String body;
 
@@ -113,6 +118,7 @@ class Frontmatter {
 
     final scalars = <String, String>{};
     final metadata = <String, String>{};
+    final cards = <String, String>{};
     document.nodes.forEach((keyNode, valueNode) {
       final key = keyNode.value;
       if (key is! String) return;
@@ -120,6 +126,14 @@ class Frontmatter {
       if (key == "metadata") {
         if (valueNode is! YamlMap) return;
         valueNode.nodes.forEach((k, v) {
+          if (k.value == "cards" && v is YamlMap) {
+            v.nodes.forEach((name, data) {
+              if (name.value is String && data is YamlScalar) {
+                cards[name.value as String] = _scalarString(data);
+              }
+            });
+            return;
+          }
           // A list value the map's string type cannot carry (flow-sequence
           // tags, say) is stringified ("[a, b]") rather than dropped — the
           // shape the legacy parser produced there too. A nested map stays
@@ -140,7 +154,12 @@ class Frontmatter {
       if (value == null || value is YamlMap) return;
       scalars[key] = _scalarString(valueNode);
     });
-    return Frontmatter(scalars: scalars, metadata: metadata, body: body);
+    return Frontmatter(
+      scalars: scalars,
+      metadata: metadata,
+      cards: cards,
+      body: body,
+    );
   }
 
   /// The legacy regex parse of the block the strict path refused — the port
@@ -151,8 +170,11 @@ class Frontmatter {
   }) {
     final scalars = <String, String>{};
     final metadata = <String, String>{};
+    final cards = <String, String>{};
     var inMetadata = false;
     int? metadataIndent;
+    var inCards = false;
+    int? cardsIndent;
     for (final line in block.split("\n")) {
       final match = _scalar.firstMatch(line);
       if (match == null) {
@@ -164,9 +186,17 @@ class Frontmatter {
         if (inMetadata && nested != null) {
           final indent = line.length - line.trimLeft().length;
           metadataIndent ??= indent;
+          final key = nested.group(1)!;
           final value = nested.group(2)!.trim();
-          if (indent == metadataIndent && value.isNotEmpty) {
-            metadata[nested.group(1)!] = _unquote(value);
+          if (indent == metadataIndent) {
+            inCards = key == "cards" && value.isEmpty;
+            cardsIndent = null;
+            if (value.isNotEmpty) metadata[key] = _unquote(value);
+          } else if (inCards && indent > metadataIndent) {
+            cardsIndent ??= indent;
+            if (indent == cardsIndent && value.isNotEmpty) {
+              cards[key] = _unquote(value);
+            }
           }
         }
         continue;
@@ -180,6 +210,7 @@ class Frontmatter {
         continue;
       }
       inMetadata = false;
+      inCards = false;
       if (key == "metadata") continue;
       final scalar = _unquote(value.trim());
       // A flow list the strict parse refused, as the strict path joins it.
@@ -190,7 +221,12 @@ class Frontmatter {
           ? scalar.substring(1, scalar.length - 1).trim()
           : scalar;
     }
-    return Frontmatter(scalars: scalars, metadata: metadata, body: body);
+    return Frontmatter(
+      scalars: scalars,
+      metadata: metadata,
+      cards: cards,
+      body: body,
+    );
   }
 
   static final RegExp _scalar = RegExp(r"^([A-Za-z0-9_.-]+):[ \t]*(.*)$");
