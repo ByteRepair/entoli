@@ -162,16 +162,21 @@ still gets the line; today every card a tool writes is one the app ships.
   `CardNode.write`, from `TurnDriver.setCardState`, so a mirror moves the
   home device's card (`SyncMessage.cardState`). Where there is no write (a
   sub-agent's transcript, the share viewer) `LayoutCardView` moves in memory
-  and forgets on rebuild. Reset writes null. The format is
+  and forgets on rebuild. Where there is one, the view still holds the
+  pressed state until it comes back, so a second press on a mirror builds on
+  the first. Reset writes null. The format is
   `docs/cards/scripts.md`.
 - **`sm.json`** is `CardStates` (`model/cards/card_states.dart`), every
   card's state by call id, held under 64 KB. `ChatCardStates`
   (`model/chat_card_states.dart`, the repository's `cards`) keeps it in
   memory and writes it when the chat is left, the app is hidden or quits,
-  the chat is shared or backed up, or its cards have sat still for 10
-  seconds: a press is many writes a minute otherwise. `CardStatesChanged` sends it whole to the peers following the
-  chat (`cardStatesPatch`, and in `chatSnapshot`). A rewind drops the states
-  of the calls it took away; a share carries it as the Cards section.
+  the chat is shared or backed up, the repository is rebuilt, or its cards
+  have sat still for 10 seconds: a press is many writes a minute otherwise.
+  A restore discards what is pending, being of the data it replaces.
+  `CardStatesChanged` sends it whole to the peers following the chat
+  (`cardStatesPatch`, and in `chatSnapshot`). A rewind keeps only the states
+  of calls still on some thread (`Replayed.calls`); a share carries it as the
+  Cards section.
 
 A card can change inside itself (a section that opens, a timer ticking, a
 dynamic card's press), and links open through the `LinkOpener`. It never acts

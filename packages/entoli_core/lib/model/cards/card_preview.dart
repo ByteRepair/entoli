@@ -59,7 +59,7 @@ final class CardPreview {
   final bool sample;
 
   /// As a tool result would carry it, to be drawn the same way; one object,
-  /// so a rebuild finds its parse cached.
+  /// so a rebuild finds its parse cached, the page holding the preview.
   late final toolCard = ToolCard(
     kind: "preview.$name",
     data: data,

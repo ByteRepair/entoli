@@ -42,8 +42,13 @@ class CardScript {
     }
   }
 
+  /// `function update(...)` or `update = function(...)`, global.
   bool get _definesUpdate => _chunk.statements.any(
-    (s) => s is lua.FunctionDef && s.name == "update" && !s.isLocal,
+    (s) => switch (s) {
+      lua.FunctionDef(name: "update", isLocal: false) => true,
+      lua.Assign(:final names, isLocal: false) => names.contains("update"),
+      _ => false,
+    },
   );
 
   /// The data a card holding [data] draws after the event [on], sent with

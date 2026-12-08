@@ -241,11 +241,8 @@ class ChatRepository {
 
   Future<Chat> openChat(String id) async {
     if (remote?.chatOf(id) case final mirrored?) return mirrored;
-    // The disk's states, unless this chat's moved here since.
-    final chat = await _store.load(id);
-    return chat.copyWith(
-      cardStates: await cards.of(id, onDisk: chat.cardStates),
-    );
+    final (chat, states) = await (_store.load(id), cards.of(id)).wait;
+    return chat.copyWith(cardStates: states);
   }
 
   /// This device's chats' `sm.json`; a mirror's arrive with its chat.
@@ -767,15 +764,12 @@ class ChatRepository {
       chat.state.id,
       ChatRecord.rewind(messageId: messageId),
     );
-    if (chat.cardStates.isEmpty || _mirrored(chat.state.id)) return now;
-    final gone = _callsIn(chat).difference(_callsIn(now));
-    if (gone.isEmpty) return now;
-    return now.copyWith(cardStates: await cards.drop(chat.state.id, gone));
+    final id = chat.state.id;
+    if (chat.cardStates.isEmpty || _mirrored(id)) return now;
+    // Every thread's calls, not just the one on screen.
+    final live = replayTree(await readRecords(id)).calls;
+    return now.copyWith(cardStates: await cards.keepOnly(id, live));
   }
-
-  static Set<String> _callsIn(Chat chat) => {
-    for (final message in chat.messages) ...message.toolResults.keys,
-  };
 
   /// Append a record that changes which thread is being read, and load back
   /// what the log now says. Reading it again rather than working it out here:

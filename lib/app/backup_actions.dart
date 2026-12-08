@@ -109,6 +109,8 @@ class BackupBusy extends Notifier<bool> {
     final restart = ref.read(appRestartProvider);
     // Read now: the restart disposes this provider before it ends.
     final secrets = ref.read(appSecretsProvider);
+    // The cards pressed since the last save are of the data being replaced.
+    ref.read(chatRepositoryProvider).cards.discard();
     return _held(
       BackupWork.restoring,
       () => restart.restart(

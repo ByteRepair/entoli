@@ -1647,7 +1647,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   // settings when it uses them, so changing a default does not rebuild the
   // repository and re-scan every chat off disk.
   final shell = ref.watch(shellProvider);
-  return ChatRepository(
+  final repo = ChatRepository(
     ref.watch(chatStoreProvider),
     ref.watch(agentBackendProvider),
     () => ref.read(appSettingsProvider),
@@ -1659,6 +1659,9 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     libraryFor: (project) => ref.read(promptLibraryProvider(project)),
     projectFolders: (project) => shell.projectFolders(project: project),
   );
+  // A rebuilt repository reads sm.json afresh: this one's presses first.
+  ref.onDispose(() => unawaited(repo.cards.save()));
+  return repo;
 });
 
 /// The sidebar's list: the chats on disk, in every project — each says which

@@ -298,12 +298,9 @@ void main() {
     expect(room.state.chat!.cardStates.of("c2"), {"page": 2});
     expect(await app.store.loadCardStates(room.chatId), CardStates.none);
 
-    room.dispose();
-    await waitFor(
-      () async =>
-          (await app.store.loadCardStates(room.chatId)).of("c2") != null,
-      what: "sm.json",
-    );
+    // What leaving the chat does.
+    await app.repo.cards.save(room.chatId);
+    expect((await app.store.loadCardStates(room.chatId)).of("c2"), {"page": 2});
     final records = await app.repo.readRecords(room.chatId);
     expect(records.whereType<CallEventRecord>(), isEmpty);
     expect(app.backend.prompts, hasLength(1));

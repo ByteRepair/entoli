@@ -197,8 +197,7 @@ class FileChatStore implements ChatStore {
   Future<Chat> load(String id) async {
     final state = await _readState(id, await projectOf(id));
     if (state == null) throw StateError("no chat $id");
-    final (records, cards) = await (readRecords(id), loadCardStates(id)).wait;
-    return chatFrom(state, records).copyWith(cardStates: cards);
+    return chatFrom(state, await readRecords(id));
   }
 
   @override

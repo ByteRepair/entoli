@@ -61,6 +61,14 @@ end""");
       expect(() => script.update({}, on: "x"), throwsA(isA<CardScriptError>()));
     });
 
+    test("takes update assigned as a function", () {
+      final script = CardScript.parse(
+        "update = function(data, event) return { page = 2 } end",
+      );
+
+      expect(script.update({}, on: "next"), {"page": 2});
+    });
+
     test("is refused where it defines no update", () {
       expect(CardScript.problemsOf("function step(data) return data end"), [
         contains("update"),

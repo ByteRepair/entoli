@@ -71,14 +71,14 @@ class ChatShareSource {
   };
 
   Future<List<ShareFile>> _list(ShareSection section) async {
-    if (section == ShareSection.cards) {
-      final file = _fs.file(config.cardStatesFile(chatId, project: project));
-      if (!file.existsSync()) return const [];
-      return [
-        ShareFile(p.basename(file.path), file.lengthSync(), suggested: true),
-      ];
-    }
     final dir = _dir(config, section, chatId, project: project);
+    if (section == ShareSection.cards) {
+      // The one file of the chat's own directory that is shared.
+      final name = p.basename(config.cardStatesFile(chatId, project: project));
+      final file = _fs.file(p.join(dir, name));
+      if (!file.existsSync()) return const [];
+      return [ShareFile(name, file.lengthSync(), suggested: true)];
+    }
     if (!_fs.directory(dir).existsSync()) return const [];
     if (section == ShareSection.artifacts) {
       return [

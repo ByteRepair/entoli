@@ -13,6 +13,8 @@ function update(data, event)
 end
 ```
 
+`update = function(data, event) ... end` works too, as long as it is global.
+
 `data` is what the card shows now. `event` is the button pressed: `event.name`
 is its `on`, and `event.value` its `value`, if it has one. `update` returns
 the data the card shows next, which the layout fills in as usual.

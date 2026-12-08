@@ -1,6 +1,5 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/cards/card_preview.dart";
 import "package:entoli_core/model/frontmatter.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
 import "package:entoli_core/model/models.dart" show CompletionKind;
@@ -350,10 +349,7 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     final parsed = detail?.skillMd;
     final problems = detail?.problems ?? const [];
     final files = detail?.files ?? const [];
-    final previews = CardPreview.of(
-      detail?.cards ?? const {},
-      parsed?.cards ?? const {},
-    );
+    final previews = detail?.previews ?? const [];
     // One fact a label, its source's over its frontmatter's: a marketplace
     // Author and a metadata `author` are one fact.
     final named = {for (final fact in content.about) fact.label.toLowerCase()};

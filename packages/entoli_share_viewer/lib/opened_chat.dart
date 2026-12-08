@@ -40,7 +40,12 @@ class OpenedChat {
       if (unpacked == null) return null;
       config = unpacked.config;
       store = FileChatStore(config);
-      chat = await store.load(unpacked.chatId);
+      final id = unpacked.chatId;
+      final (loaded, states) = await (
+        store.load(id),
+        store.loadCardStates(id),
+      ).wait;
+      chat = loaded.copyWith(cardStates: states);
     } catch (_) {
       // A zip whose end is whole and whose members are not: the page says so.
       return null;

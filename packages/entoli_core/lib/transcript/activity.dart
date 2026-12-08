@@ -354,6 +354,10 @@ final class CardNode extends ActivityNode {
 /// Moves a dynamic card to a state, or back to its own data with null.
 typedef CardWrite = Future<void> Function(Map<String, dynamic>? state);
 
+/// [CardWrite] for the card on [callId]'s result, as a chat offers it.
+typedef CardStateWrite =
+    Future<void> Function(String callId, Map<String, dynamic>? state);
+
 enum OutputKind {
   artifact("Artifact"),
   skill("Skill"),

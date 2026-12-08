@@ -34,10 +34,10 @@ final class CardStates {
     return utf8.encode(next.encode()).length > maxBytes ? null : next;
   }
 
-  /// Without the states of [callIds], whose calls are gone.
-  CardStates without(Set<String> callIds) => CardStates({
+  /// Only the states of [callIds], the calls still in the log.
+  CardStates onlyFor(Set<String> callIds) => CardStates({
     for (final MapEntry(:key, :value) in _byCall.entries)
-      if (!callIds.contains(key)) key: value,
+      if (callIds.contains(key)) key: value,
   });
 
   String encode() => jsonEncode(_byCall);

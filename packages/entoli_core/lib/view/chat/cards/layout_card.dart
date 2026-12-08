@@ -84,7 +84,8 @@ class LayoutCardView extends StatefulWidget {
 }
 
 class _LayoutCardViewState extends State<LayoutCardView> {
-  /// The state moved in memory where there is no [LayoutCardView.write]; a
+  /// The last press's state, ahead of [LayoutCardView.state]: where a write
+  /// takes a round trip (a mirror), a second press builds on the first. A
   /// record so a reset (null) is told apart from no move yet.
   ({Map<String, dynamic>? state})? _moved;
 
@@ -93,9 +94,21 @@ class _LayoutCardViewState extends State<LayoutCardView> {
 
   Map<String, dynamic> get _current => _state ?? widget.data;
 
+  @override
+  void didUpdateWidget(LayoutCardView old) {
+    super.didUpdateWidget(old);
+    // A state that arrived, or another card in this place, supersedes it.
+    if (widget.state != old.state ||
+        widget.data != old.data ||
+        widget.layout != old.layout ||
+        widget.script != old.script) {
+      _moved = null;
+    }
+  }
+
   Future<void> _write(Map<String, dynamic>? state) async {
-    if (widget.write case final write?) return write(state);
     setState(() => _moved = (state: state));
+    await widget.write?.call(state);
   }
 
   /// The script's answer to [button], written as the card's state. A script

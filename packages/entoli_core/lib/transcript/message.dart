@@ -197,8 +197,7 @@ class MessageMoment {
   final CardStates cardStates;
 
   /// Moves the card on a call's result; null where nothing may.
-  final Future<void> Function(String callId, Map<String, dynamic>? state)?
-  writeCard;
+  final CardStateWrite? writeCard;
 
   /// What its author's Bot Avatar does: thinks while it is being written.
   BotMood get mood => waiting ? BotMood.thinking : BotMood.idle;

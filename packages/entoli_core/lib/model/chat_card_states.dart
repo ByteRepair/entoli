@@ -10,8 +10,9 @@ import "models.dart";
 ///
 /// A change reads and replaces the copy with no await between, so a load
 /// still in flight cannot overwrite a move that landed first, and two quick
-/// presses both count. The copies are values, not futures: a future made in
-/// one zone (a widget test's fake clock) never completes awaited in another.
+/// presses both count. What is kept is the loaded value, not its future: a
+/// future made in one zone (a widget test's fake clock) never completes
+/// awaited in another.
 class ChatCardStates {
   ChatCardStates(this._store, this._changed);
 
@@ -31,12 +32,15 @@ class ChatCardStates {
   /// [saveDelay].
   final _saves = <String, Timer>{};
 
-  /// [chatId]'s states, from [onDisk] where the caller has just read them.
-  Future<CardStates> of(String chatId, {CardStates? onDisk}) async {
+  /// [chatId]'s states.
+  Future<CardStates> of(String chatId) async {
     if (_now[chatId] case final now?) return now;
-    if (onDisk != null) return _now[chatId] = onDisk;
-    final loaded = await (_loading[chatId] ??= _store.loadCardStates(chatId));
-    _loading.remove(chatId);
+    final loading = _loading[chatId] ??= _store.loadCardStates(chatId);
+    final loaded = await loading;
+    // Forgotten while loading: kept no longer.
+    if (_loading.remove(chatId) != loading && !_now.containsKey(chatId)) {
+      return loaded;
+    }
     return _now[chatId] ??= loaded;
   }
 
@@ -49,18 +53,16 @@ class ChatCardStates {
     Map<String, dynamic>? state,
   ) => _change(chatId, (now) => now.moved(callId, state));
 
-  /// Drops the states of [callIds], whose calls are gone.
-  Future<CardStates> drop(String chatId, Set<String> callIds) async =>
-      await _change(chatId, (now) => now.without(callIds)) ?? CardStates.none;
+  /// Keeps only the states of [callIds], the calls still in the log.
+  Future<CardStates> keepOnly(String chatId, Set<String> callIds) async =>
+      await _change(chatId, (now) => now.onlyFor(callIds)) ?? CardStates.none;
 
   Future<CardStates?> _change(
     String chatId,
     CardStates? Function(CardStates now) change,
   ) async {
-    await of(chatId);
-    final now = _now[chatId];
-    if (now == null) return null;
-    final next = change(now);
+    final now = await of(chatId);
+    final next = change(_now[chatId] ?? now);
     if (next == null || next == now) return next;
     _now[chatId] = next;
     _saves[chatId]?.cancel();
@@ -84,6 +86,15 @@ class ChatCardStates {
     } catch (e) {
       logFailure("cards", "could not write $chatId's card states", e);
     }
+  }
+
+  /// Stops every pending write, as when the data directory is about to be
+  /// replaced by a restore.
+  void discard() {
+    for (final timer in _saves.values) {
+      timer.cancel();
+    }
+    _saves.clear();
   }
 
   /// Forgets [chatId], which is being deleted: nothing of it is written.

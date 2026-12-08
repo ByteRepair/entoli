@@ -14,12 +14,15 @@ class CardPreviews extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 16,
-    children: [for (final preview in previews) _CardPreviewView(preview)],
+    children: [
+      for (final preview in previews)
+        _CardPreviewView(preview, key: ValueKey(preview.name)),
+    ],
   );
 }
 
 class _CardPreviewView extends StatelessWidget {
-  const _CardPreviewView(this.preview);
+  const _CardPreviewView(this.preview, {super.key});
 
   final CardPreview preview;
 

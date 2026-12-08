@@ -211,6 +211,25 @@ void main() {
       ]);
     });
 
+    testWidgets("builds a second press on the first before it is written "
+        "back, as on a mirror", (tester) async {
+      final written = <Map<String, dynamic>?>[];
+      await draw(
+        tester,
+        dynamicCard(pager, turnPage, {"page": 1}),
+        write: (state) async => written.add(state),
+      );
+
+      await tester.tap(find.text("Next"));
+      await tester.pump();
+      await tester.tap(find.text("Next"));
+
+      expect(written, [
+        {"page": 2},
+        {"page": 3},
+      ]);
+    });
+
     testWidgets("sends the value its button fills in", (tester) async {
       final written = <Map<String, dynamic>?>[];
       await draw(
