@@ -6,6 +6,7 @@ import "../edition.dart";
 
 import "desk.dart";
 import "nav_drawer.dart";
+import "paper.dart";
 
 /// Where a [SidePanelFrame]'s panel is.
 enum SidePanelMode {
@@ -285,23 +286,28 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   }
 
   /// Under a boundary of its own, as in a route: the zoom's snapshot paints
-  /// at the canvas origin, ignoring its offset.
+  /// at the canvas origin, ignoring its offset. On paper of its own, as a
+  /// route's page is on its scaffold, or the page behind shows through
+  /// mid-transition; a Material rather than a colour, so ink still shows.
   Widget _transition(
     Animation<double> animation,
     Animation<double> secondary,
     Widget child,
-  ) => RepaintBoundary(
-    child: switch (_route) {
-      final route? => Theme.of(context).pageTransitionsTheme.buildTransitions(
-        route,
-        context,
-        animation,
-        secondary,
-        child,
-      ),
-      null => child,
-    },
-  );
+  ) {
+    final page = Paper(radius: 0, lifted: false, child: child);
+    return RepaintBoundary(
+      child: switch (_route) {
+        final route? => Theme.of(context).pageTransitionsTheme.buildTransitions(
+          route,
+          context,
+          animation,
+          secondary,
+          page,
+        ),
+        null => page,
+      },
+    );
+  }
 
   // Rebuilt as the animation's status changes, not on its every tick: the
   // transitions listen to it themselves.
