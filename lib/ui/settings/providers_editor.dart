@@ -341,6 +341,7 @@ class _ProvidersPanel extends ConsumerWidget {
           children: [
             const SidePanelHeader(title: "Providers"),
             SidePanelBar(
+              iconButtons: false,
               actions: [
                 PageMenuItem(
                   label: "Add provider",

@@ -233,7 +233,7 @@ void main() {
     await open(tester);
 
     Future<void> make(String name) async {
-      await tester.tap(find.text("New file"));
+      await tester.tap(find.byTooltip("New file"));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), name);
       await tester.tap(find.text("Create"));
@@ -406,7 +406,7 @@ void main() {
     seed(files: ["a.txt"]);
     await open(tester);
 
-    await tester.tap(find.widgetWithText(TextButton, "Select"));
+    await tester.tap(find.byTooltip("Select"));
     await tester.pump();
     expect(find.byType(Checkbox), findsOneWidget);
     await tester.tap(find.byTooltip("Cancel selection"));
@@ -463,12 +463,12 @@ void main() {
     addTearDown(() => Process.runSync("chmod", ["755", root]));
     await open(tester);
     expect(find.text("That folder could not be read"), findsOneWidget);
-    expect(find.text("New folder"), findsNothing);
+    expect(find.byTooltip("New folder"), findsNothing);
 
     Process.runSync("chmod", ["755", root]);
     await tester.tap(find.text("Try again"));
     await settleIo(tester);
     expect(find.text("Nothing here yet"), findsOneWidget);
-    expect(find.text("New folder"), findsOneWidget);
+    expect(find.byTooltip("New folder"), findsOneWidget);
   });
 }
