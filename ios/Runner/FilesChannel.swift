@@ -83,8 +83,7 @@ enum FilesChannel {
     }
     while let next = top.presentedViewController { top = next }
     let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-    // An iPad's sheet is a popover and needs an anchor; the export has no
-    // button to point at, so it sits in the middle with no arrow.
+    // An iPad's popover needs an anchor; there is no button, so the middle.
     if let popover = sheet.popoverPresentationController {
       popover.sourceView = top.view
       popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)

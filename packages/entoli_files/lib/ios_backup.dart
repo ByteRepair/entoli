@@ -1,17 +1,15 @@
-import "package:flutter/services.dart";
-
+import "ios_file_handoff.dart";
 import "shared_backup.dart";
 
-/// iOS: the Runner's share sheet, which has Save to Files beside AirDrop and
-/// the rest. Not `IosFileHandoff.export`, since iOS takes no file shared in
-/// and that port's `canShare` claims both ways. `FilesChannel.swift` answers
-/// once the sheet is done with the file, so the copy outlives the sheet.
+/// iOS: the Runner's share sheet, which has Save to Files. See "A backup's way
+/// out" in AGENTS.md for why it is not `IosFileHandoff.export`.
 class IosBackup extends HandedOffBackup {
   const IosBackup();
 
-  static const channel = MethodChannel("agent_chat/files");
-
   @override
-  Future<bool> send(String path) async =>
-      await channel.invokeMethod<bool>("export", {"path": path}) ?? false;
+  Future<bool> send(String path) async {
+    final args = {"path": path};
+    return await IosFileHandoff.channel.invokeMethod<bool>("export", args) ??
+        false;
+  }
 }

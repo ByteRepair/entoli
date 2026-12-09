@@ -1,6 +1,7 @@
 import "dart:io";
 
 import "package:entoli_files/ios_backup.dart";
+import "package:entoli_files/ios_file_handoff.dart";
 import "package:entoli_core/model/backup_handoff.dart" show backupFileTypes;
 import "package:flutter_test/flutter_test.dart";
 
@@ -16,7 +17,7 @@ void main() {
   setUp(() {
     shared = [];
     sheetSends = true;
-    messenger.setMockMethodCallHandler(IosBackup.channel, (call) async {
+    messenger.setMockMethodCallHandler(IosFileHandoff.channel, (call) async {
       expect(call.method, "export");
       final path = (call.arguments as Map)["path"] as String;
       shared.add(await File(path).readAsString());
@@ -24,7 +25,9 @@ void main() {
     });
   });
 
-  tearDown(() => messenger.setMockMethodCallHandler(IosBackup.channel, null));
+  tearDown(
+    () => messenger.setMockMethodCallHandler(IosFileHandoff.channel, null),
+  );
 
   Future<(bool, String)> save() async {
     late String written;
