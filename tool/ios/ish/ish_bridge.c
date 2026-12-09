@@ -67,16 +67,18 @@ static void become_init(void) {
 // open_fd_from_actual_fd (kernel/init.c) runs, over the realfs fd ops — the
 // guest reads and writes it through the host file it names. The fd lands in
 // the table's first free slot; on a fresh init child the three calls below
-// fill slots 0, 1 and 2. Every caller passes a pipe end, and it says so as
-// sys_pipe2's do: an ad-hoc fd's stat is otherwise zero, a type that is no
-// pipe, tty or file, and Node takes such a stdin as already ended — Claude
-// Code exited 0 before reading its first message.
+// fill slots 0, 1 and 2. The fd takes the host file's type: an ad-hoc fd's
+// stat is otherwise zero, a type that is no pipe, tty or file, and Node takes
+// such a stdin as already ended — Claude Code exited 0 before reading its
+// first message. The S_IF* bits are Linux's on Darwin too.
 static fd_t guest_fd_from_host(int real_fd) {
+    struct stat host;
+    if (fstat(real_fd, &host) < 0) return (fd_t) -1;
     struct fd *fd = adhoc_fd_create(&realfs_fdops);
     if (fd == NULL) return (fd_t) -1;
     fd->real_fd = real_fd;
     fd->dir = NULL;
-    fd->stat.mode = S_IFIFO | 0660;
+    fd->stat.mode = host.st_mode & (S_IFMT | 0777);
     return f_install(fd, 0);
 }
 
@@ -791,9 +793,9 @@ static struct pipe_input *pipe_input_open(int fd) {
     pthread_t thread;
     if (pthread_create(&thread, NULL, pipe_input_thread, in) != 0) {
         close(fd);
-        pthread_cond_destroy(&in->queued);
-        pthread_mutex_destroy(&in->lock);
-        free(in);
+        pthread_mutex_lock(&in->lock);
+        in->refs = 1;
+        pipe_input_release_locked(in);
         return NULL;
     }
     pthread_detach(thread);
@@ -985,14 +987,19 @@ fail:
 
 void ish_pipe_write(ish_pipe_session *session, const char *buf, int32_t len) {
     if (!session || len <= 0 || session->input == NULL) return;
-    struct pipe_chunk *chunk = malloc(sizeof(*chunk) + (size_t) len);
-    if (chunk == NULL) return;
-    chunk->next = NULL;
-    chunk->len = (size_t) len;
-    memcpy(chunk->bytes, buf, (size_t) len);
     struct pipe_input *in = session->input;
+    struct pipe_chunk *chunk = malloc(sizeof(*chunk) + (size_t) len);
+    if (chunk != NULL) {
+        chunk->next = NULL;
+        chunk->len = (size_t) len;
+        memcpy(chunk->bytes, buf, (size_t) len);
+    }
     pthread_mutex_lock(&in->lock);
+    // Dropping a chunk and writing the next would hand the program a line
+    // with a hole in it; EOF is the honest end.
+    if (chunk == NULL) in->closing = true;
     if (in->closing) {
+        pthread_cond_signal(&in->queued);
         pthread_mutex_unlock(&in->lock);
         free(chunk);
         return;

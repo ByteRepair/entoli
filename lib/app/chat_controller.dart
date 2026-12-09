@@ -49,9 +49,20 @@ class ChatController extends Notifier<ChatViewState>
   /// The automatic compaction under way, which a turn starting waits for.
   Future<void>? _compacting;
 
-  Future<void> _autoCompact() => _compacting ??= _working(
-    _maybeAutoCompact,
-  ).whenComplete(() => _compacting = null);
+  /// Queued behind the one under way rather than joined to it: that one may
+  /// have read the window before a switch shrank it.
+  Future<void> _autoCompact() {
+    final ahead = _compacting;
+    late final Future<void> mine;
+    mine =
+        _working(() async {
+          await ahead;
+          await _maybeAutoCompact();
+        }).whenComplete(() {
+          if (identical(_compacting, mine)) _compacting = null;
+        });
+    return _compacting = mine;
+  }
 
   /// [run], once any automatic compaction has landed: a turn started under it
   /// would send the session it is about to replace.
@@ -274,7 +285,14 @@ class ChatController extends Notifier<ChatViewState>
     // context page reads it.
     final used = ref.read(agentBackendProvider).usageFor(chatId);
     if (used == null) return;
-    final window = await ref.read(contextWindowProvider(chatId).future);
+    // Never throws: a turn waits on this, and must not fail for it.
+    final int window;
+    try {
+      window = await ref.read(contextWindowProvider(chatId).future);
+    } catch (e) {
+      logFailure("compact", "auto-compact could not read the window", e);
+      return;
+    }
     if (!ref.mounted) return;
     if (used < settings.autoCompactPercent * window ~/ 100) {
       return;

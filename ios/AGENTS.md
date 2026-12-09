@@ -114,6 +114,16 @@ started: left on the child, `current` names a dead task after that shell
 exits, and the next session's bind faults on its freed `fs`. That was a
 device crash on the second command after Byte Repair's launch checks.
 
+A CLI provider's program (`ish_pipe_init`) gets its stdio as host pipes typed
+`S_IFIFO` in the guest: an ad-hoc fd's stat is otherwise zero, and Node takes
+a stdin of no type as already ended, so Claude Code exited 0 unread. What is
+written to it is queued, not written: `ish_pipe_write` copies the bytes onto a
+queue a thread of the session's writes whole and in order, since a new
+session's first line is the whole conversation since the last compaction, and
+one blocking `write(2)` held the main isolate until the guest had read it all.
+The thread shares the queue and outlives the session while a write is still
+blocked on a program that holds the pipe without reading.
+
 ## Bring-up status
 
 The app launches and runs on an iOS simulator, with the emulator linked: the
