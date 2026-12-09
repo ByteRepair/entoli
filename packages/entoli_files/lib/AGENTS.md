@@ -101,9 +101,23 @@ rare.
 `lib/ui/settings/AGENTS.md`). A save names its file type, `FileTypes` as a chooser
 does, for the dialog's filter: `backupFileTypes`, a skill's or an agent's by
 extension, `chatFileTypes`. `FileSelectorBackup` is the whole of it on the
-desktops, `getSaveLocation` being a dialog there. Android is the exception and
-`SharedBackup` is why: `file_selector` implements no save dialog there, so a
-backup leaves through the share sheet, which is `FileHandoff`'s. An intent
+desktops, `getSaveLocation` being a dialog there. The phones are the
+exception: `file_selector` implements no save dialog on either, so a backup
+leaves through the share sheet. `HandedOffBackup` is that shape — the file
+written to a temporary directory, handed on, the directory deleted — and
+each phone says only how it hands a file on.
+
+On iOS, `IosBackup` asks the Runner's `FilesChannel.swift` for a
+`UIActivityViewController`, which carries Save to Files beside AirDrop and
+Mail. It is not `IosFileHandoff.export`: that port's `canShare` would also
+claim files come back in by a share, which iOS does not take. Swift answers
+only once the sheet is done with the file — backing out of one activity
+leaves the sheet up, so only the sheet closing or an activity completing
+counts — since Dart deletes the file on the answer. An iPad's sheet is a
+popover pointed at nothing, in the middle of the window, `save` having no
+origin to point it from.
+
+On Android, `SharedBackup` hands it to `FileHandoff`'s share sheet. An intent
 carries a file rather than bytes, so the zip is written to the cache and
 `FileHandoff` then stages a copy of its own under the one path a
 `FileProvider` will mint URIs from — the archive is written twice, which is
