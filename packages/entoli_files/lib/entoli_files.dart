@@ -11,6 +11,7 @@ import "android_file_handoff.dart";
 import "backup_handoff.dart";
 import "desktop_file_handoff.dart";
 import "file_selector_picker.dart";
+import "ios_backup.dart";
 import "ios_file_handoff.dart";
 import "linux_file_handoff.dart";
 import "shared_backup.dart";
@@ -36,6 +37,9 @@ FileHandoff platformFileHandoff() => Platform.isAndroid
     ? const LinuxFileHandoff()
     : const DesktopFileHandoff();
 
-/// Android has no save dialog; a backup leaves through the share sheet.
-BackupHandoff platformBackupHandoff(FileHandoff handoff) =>
-    Platform.isAndroid ? SharedBackup(handoff) : const FileSelectorBackup();
+/// The phones have no save dialog; a backup leaves through the share sheet.
+BackupHandoff platformBackupHandoff(FileHandoff handoff) => Platform.isAndroid
+    ? SharedBackup(handoff)
+    : Platform.isIOS
+    ? const IosBackup()
+    : const FileSelectorBackup();

@@ -9,6 +9,7 @@ does not survive. What a decline or a failure becomes is the caller's: the
 share dialog copies the link instead (see "A shared chat" in
 `lib/ui/chat/AGENTS.md`).
 
-It is the only route to a share sheet for a link. A workspace file and an
-Android backup are files, and leave through `entoli_files`' `FileHandoff` over
-its own `agent_chat/files` channel.
+It is the only route to a share sheet for a link. A workspace file and a
+phone's backup or exported chat are files, and leave through `entoli_files`
+over its own `agent_chat/files` channel (see "A backup's way out" in
+`packages/entoli_files/lib/AGENTS.md`).

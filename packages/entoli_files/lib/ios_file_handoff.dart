@@ -12,7 +12,7 @@ import "package:entoli_core/model/file_handoff.dart";
 class IosFileHandoff implements FileHandoff {
   const IosFileHandoff();
 
-  static const _channel = MethodChannel("agent_chat/files");
+  static const channel = MethodChannel("agent_chat/files");
 
   @override
   String get fileManager => "Files";
@@ -28,7 +28,7 @@ class IosFileHandoff implements FileHandoff {
   @override
   Future<void> reveal(String dir) async {
     try {
-      await _channel.invokeMethod<void>("reveal", {"path": dir});
+      await channel.invokeMethod<void>("reveal", {"path": dir});
     } on PlatformException catch (e) {
       logFailure("files", "opening Files failed", e);
     }
