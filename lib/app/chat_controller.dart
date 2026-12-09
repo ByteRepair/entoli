@@ -65,11 +65,16 @@ class ChatController extends Notifier<ChatViewState>
   }
 
   /// [run], once any automatic compaction has landed: a turn started under it
-  /// would send the session it is about to replace.
-  Future<void> _turn(Future<void> Function() run) => _working(() async {
-    await _compacting;
-    await run();
-  });
+  /// would send the session it is about to replace. With none, [run] starts
+  /// synchronously, as the page expects of a send.
+  Future<void> _turn(Future<void> Function() run) {
+    final pending = _compacting;
+    if (pending == null) return _working(run);
+    return _working(() async {
+      await pending;
+      await run();
+    });
+  }
 
   @override
   ChatViewState build() {
