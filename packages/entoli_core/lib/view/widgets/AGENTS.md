@@ -215,7 +215,9 @@ enough and the panel shown, and, where it is narrow, what its `narrow` says:
 the page's drawer (`SidePanelNarrow.drawer`, the shell's sidebar) or a page of
 its own with the content opened in front of it while the host's
 `contentShown` says so (`SidePanelNarrow.page`, settings' categories), back
-returning to it through `onHideContent`. A `bar` builder gives the frame's
+returning to it through `onHideContent`, or nowhere, the content alone the
+page and back leaving the route (`SidePanelNarrow.none`, the providers
+editor, whose list would repeat the one Settings opened it from). A `bar` builder gives the frame's
 Scaffold a bar for the mode it is in, which is how settings titles a category
 in front of the list. The page is at the same place in the tree in every
 mode, so a toggle or a resize keeps whatever it holds; that is the frame's

@@ -25,6 +25,10 @@ enum SidePanelMode {
   /// The content as the whole window, in front of the panel, which it is
   /// left for by the back key or [SidePanelFrame.onHideContent].
   contentPage,
+
+  /// The content as the whole window, in a window too narrow to dock the
+  /// panel, which is not drawn there at all: back leaves the route.
+  contentAlone,
 }
 
 /// What a [SidePanelFrame]'s panel becomes in a window too narrow to dock it.
@@ -37,12 +41,17 @@ enum SidePanelNarrow {
   /// to it: settings' categories, which are the structure of the page and
   /// should not sit behind a menu button.
   page,
+
+  /// Nothing: the content alone is the page. A panel that would only repeat
+  /// the list the page was opened from: the providers editor, which
+  /// Settings' own list of providers opens on one.
+  none,
 }
 
 /// A navigation panel beside [child] where the window is at least
 /// [breakpoint] wide and [shown] says so, and, where it is narrower, what
-/// [narrow] says: [child]'s drawer, or a page of its own that [child] is
-/// opened over while [contentShown]. [child] is at the same place in the tree
+/// [narrow] says: [child]'s drawer, a page of its own that [child] is
+/// opened over while [contentShown], or nowhere. [child] is at the same place in the tree
 /// in every mode, so going from one to another — a resize, a toggle — keeps
 /// whatever state it holds.
 ///
@@ -114,6 +123,7 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
                 SidePanelNarrow.page when widget.contentShown =>
                   SidePanelMode.contentPage,
                 SidePanelNarrow.page => SidePanelMode.panelPage,
+                SidePanelNarrow.none => SidePanelMode.contentAlone,
               };
         // Back from the content is to the panel rather than out of the
         // route.
@@ -136,7 +146,8 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
             SidePanelMode.hidden => widget.onShow?.call(),
             SidePanelMode.docked ||
             SidePanelMode.panelPage ||
-            SidePanelMode.contentPage => null,
+            SidePanelMode.contentPage ||
+            SidePanelMode.contentAlone => null,
           },
           child: Scaffold(
             key: _scaffold,
@@ -162,15 +173,15 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
                   child: Sheet(
                     raised: wide,
                     besidePanel: mode == SidePanelMode.docked,
-                    child: widget.narrow == SidePanelNarrow.drawer
-                        ? content
-                        : _Pages(
+                    child: widget.narrow == SidePanelNarrow.page
+                        ? _Pages(
                             paged: !wide,
                             contentShown: widget.contentShown,
                             onBack: widget.onHideContent,
                             panel: widget.panel,
                             content: content,
-                          ),
+                          )
+                        : content,
                   ),
                 ),
               ],
