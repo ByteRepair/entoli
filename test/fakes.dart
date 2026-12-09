@@ -850,6 +850,7 @@ class FakeBackend implements AgentBackend {
       String participant,
       bool mayDecline,
       List<Message> history,
+      List<ConversationCompaction> compactions,
       TurnSettings settings,
     })
   >
@@ -887,6 +888,7 @@ class FakeBackend implements AgentBackend {
       participant: participant,
       mayDecline: mayDecline,
       history: history,
+      compactions: compactions,
       settings: settings,
     ));
     this.steers = steers;
@@ -962,6 +964,10 @@ class FakeBackend implements AgentBackend {
 
   final List<({String? instructions, int historyLength})> compactionCalls = [];
 
+  /// When set, `compact` answers only once it completes: a summarizer still
+  /// reading.
+  Completer<void>? compactHold;
+
   @override
   Future<CompactOutcome> compact(
     String chatId, {
@@ -974,6 +980,7 @@ class FakeBackend implements AgentBackend {
       instructions: instructions,
       historyLength: history.length,
     ));
+    await compactHold?.future;
     if (scriptedSummary == null) return const NotCompacted(compactFailure);
     return Compacted(
       ConversationCompaction(

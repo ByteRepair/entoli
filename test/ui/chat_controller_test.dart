@@ -3045,6 +3045,42 @@ void main() {
       expect(app.backend.compactionCalls, hasLength(1));
     });
 
+    test("a switch to a smaller window compacts before the next turn is "
+        "sent", () async {
+      final (id, controller) = await chatWithCompactSkill();
+      // The chat page watching it: a controller nobody listens to is paused,
+      // and so is what it listens to.
+      final page = app.container.listen(chatControllerProvider(id), (_, _) {});
+      addTearDown(page.close);
+      await app.repo.saveMeta(id, ChatMeta(model: "big", provider: "fake"));
+      app.backend.windowHolder["big"] = 256000;
+      app.backend.windowHolder["small"] = 100000;
+      // Under 80% of the big window, over 80% of the small one.
+      app.backend.usageHolder[id] = 150000;
+      await controller.send("grow");
+      await waitIdle(id);
+      expect(app.backend.compactionCalls, isEmpty);
+
+      app.backend.scriptedSummary = "Everything so far.";
+      app.backend.compactHold = Completer<void>();
+      await app.repo.saveMeta(id, ChatMeta(model: "small", provider: "fake"));
+      await waitFor(
+        () => app.backend.compactionCalls.isNotEmpty,
+        what: "the compaction",
+      );
+      final sent = controller.send("go on");
+      // What the next request weighs once the summary fronts it.
+      app.backend.usageHolder[id] = 30000;
+      app.backend.compactHold!.complete();
+      await sent;
+      await waitIdle(id);
+
+      expect(app.backend.compactionCalls, hasLength(1));
+      // The turn waited for the summary rather than sending the whole session
+      // to the smaller model.
+      expect(app.backend.prompts.last.compactions, hasLength(1));
+    });
+
     test("a window bigger than Total Context is held to it", () async {
       final (id, controller) = await chatWithCompactSkill();
       await app.repo.saveMeta(id, ChatMeta(model: "big", provider: "fake"));

@@ -46,6 +46,36 @@ class ChatController extends Notifier<ChatViewState>
     }
   }
 
+  /// The automatic compaction under way, which a turn starting waits for.
+  Future<void>? _compacting;
+
+  /// Queued behind the one under way rather than joined to it: that one may
+  /// have read the window before a switch shrank it.
+  Future<void> _autoCompact() {
+    final ahead = _compacting;
+    late final Future<void> mine;
+    mine =
+        _working(() async {
+          await ahead;
+          await _maybeAutoCompact();
+        }).whenComplete(() {
+          if (identical(_compacting, mine)) _compacting = null;
+        });
+    return _compacting = mine;
+  }
+
+  /// [run], once any automatic compaction has landed: a turn started under it
+  /// would send the session it is about to replace. With none, [run] starts
+  /// synchronously, as the page expects of a send.
+  Future<void> _turn(Future<void> Function() run) {
+    final pending = _compacting;
+    if (pending == null) return _working(run);
+    return _working(() async {
+      await pending;
+      await run();
+    });
+  }
+
   @override
   ChatViewState build() {
     _room = ChatRoom(chatId, ref.read(chatRepositoryProvider), this);
@@ -62,6 +92,15 @@ class ChatController extends Notifier<ChatViewState>
       event,
     ) {
       if (event is Deleted && event.chatId == chatId) room.reset();
+    });
+    // A switch to a model with a smaller window: the session sized against
+    // the old one may be past the new one's threshold, and the next turn would
+    // send all of it — to a CLI program as one line on its stdin.
+    ref.listen(contextWindowProvider(chatId), (previous, next) {
+      final (before, now) = (previous?.value, next.value);
+      if (before != null && now != null && now < before) {
+        unawaited(_autoCompact());
+      }
     });
     ref.onDispose(() {
       open.dropped(chatId);
@@ -114,7 +153,7 @@ class ChatController extends Notifier<ChatViewState>
       _notifyFailure(reason, errorLine);
 
   @override
-  void settledDone() => unawaited(_working(_maybeAutoCompact));
+  void settledDone() => unawaited(_autoCompact());
 
   // What the page drives.
 
@@ -134,7 +173,7 @@ class ChatController extends Notifier<ChatViewState>
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
-  }) => _working(
+  }) => _turn(
     () => _room.send(
       text,
       attachments: attachments,
@@ -153,15 +192,15 @@ class ChatController extends Notifier<ChatViewState>
   bool steers(String text) => _room.steers(text);
 
   @override
-  Future<void> resume() => _working(_room.resume);
+  Future<void> resume() => _turn(_room.resume);
 
   @override
   Future<void> editAndResend(String messageId, String text) =>
-      _working(() => _room.editAndResend(messageId, text));
+      _turn(() => _room.editAndResend(messageId, text));
 
   @override
   Future<void> regenerate(String messageId) =>
-      _working(() => _room.regenerate(messageId));
+      _turn(() => _room.regenerate(messageId));
 
   @override
   Future<void> react(String messageId, Reaction reaction) =>
@@ -233,9 +272,10 @@ class ChatController extends Notifier<ChatViewState>
   }
 
   /// Compacts when the session has grown past the configured share of the
-  /// model's window. Runs unawaited — the room has settled, and the next
-  /// turn does not wait on it — and refuses while anything else is running,
-  /// which the compact callback also guards.
+  /// model's window: once the room settles, and when the chat's model changes
+  /// to one with a smaller window. Runs unawaited, the next turn waiting on it
+  /// through [_turn], and refuses while anything else is running, which the
+  /// compact callback also guards.
   ///
   /// Skipped where nothing has reported a usage: a provider that says
   /// nothing and a chat with no turn yet are both "unknown", and compacting
@@ -250,7 +290,14 @@ class ChatController extends Notifier<ChatViewState>
     // context page reads it.
     final used = ref.read(agentBackendProvider).usageFor(chatId);
     if (used == null) return;
-    final window = await ref.read(contextWindowProvider(chatId).future);
+    // Never throws: a turn waits on this, and must not fail for it.
+    final int window;
+    try {
+      window = await ref.read(contextWindowProvider(chatId).future);
+    } catch (e) {
+      logFailure("compact", "auto-compact could not read the window", e);
+      return;
+    }
     if (!ref.mounted) return;
     if (used < settings.autoCompactPercent * window ~/ 100) {
       return;
