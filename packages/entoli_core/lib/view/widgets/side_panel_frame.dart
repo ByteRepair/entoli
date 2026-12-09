@@ -286,15 +286,18 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   }
 
   /// Under a boundary of its own, as in a route: the zoom's snapshot paints
-  /// at the canvas origin, ignoring its offset. On paper of its own, as a
-  /// route's page is on its scaffold, or the page behind shows through
-  /// mid-transition; a Material rather than a colour, so ink still shows.
+  /// at the canvas origin, ignoring its offset. The page is on paper of its
+  /// own, as a route's is on its scaffold, or the page behind shows through
+  /// mid-transition; a Material rather than a colour, so ink still shows. A
+  /// boundary inside too, so the slide moves the page without repainting it.
   Widget _transition(
     Animation<double> animation,
     Animation<double> secondary,
     Widget child,
   ) {
-    final page = Paper(radius: 0, lifted: false, child: child);
+    final page = RepaintBoundary(
+      child: Paper(radius: 0, lifted: false, child: child),
+    );
     return RepaintBoundary(
       child: switch (_route) {
         final route? => Theme.of(context).pageTransitionsTheme.buildTransitions(

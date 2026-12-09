@@ -4,6 +4,8 @@ import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter_test/flutter_test.dart";
 
+import "../harness.dart";
+
 void main() {
   // See "As pages" in lib/ui/widgets/AGENTS.md.
   testWidgets("a narrow window's pages paint from their own origin", (
@@ -48,10 +50,7 @@ void main() {
 /// A narrow frame, its content halfway through being pushed over the panel
 /// by a transition noting where it paints into [offsets].
 Future<void> _openContent(WidgetTester tester, List<Offset> offsets) async {
-  tester.view
-    ..physicalSize = const Size(500, 800)
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useWindow(tester, const Size(500, 800));
   var shown = false;
   await tester.pumpWidget(
     MaterialApp(
