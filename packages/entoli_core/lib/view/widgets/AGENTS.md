@@ -217,9 +217,9 @@ its own with the content opened in front of it while the host's
 `contentShown` says so (`SidePanelNarrow.page`, settings' categories), back
 returning to it through `onHideContent`, or nowhere, the content alone the
 page and back leaving the route (`SidePanelNarrow.none`, the providers
-editor, whose list would repeat the one Settings opened it from). A `bar` builder gives the frame's
-Scaffold a bar for the mode it is in, which is how settings titles a category
-in front of the list. The page is at the same place in the tree in every
+editor, whose list would repeat the one Settings opened it from). A `bar`
+builder gives the frame's Scaffold a bar for the mode it is in, which is how
+settings titles a category in front of the list. The page is at the same place in the tree in every
 mode, so a toggle or a resize keeps whatever it holds; that is the frame's
 whole reason over a `Row` here and a drawer there, which rebuilt the page
 each time the window crossed the breakpoint. Whether the panel is shown is

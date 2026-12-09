@@ -15,6 +15,19 @@ import "../harness.dart";
 void main() {
   late TestApp app;
 
+  const a = LlmProviderConfig(
+    id: "a",
+    api: LlmApi.openai,
+    baseUrl: "http://a/v1",
+    name: "Alpha",
+  );
+  const b = LlmProviderConfig(
+    id: "b",
+    api: LlmApi.openai,
+    baseUrl: "http://b/v1",
+    name: "Beta",
+  );
+
   tearDown(() => app.dispose());
 
   Future<void> pickPreset(WidgetTester tester, String name) async {
@@ -118,23 +131,7 @@ void main() {
     tester,
   ) async {
     app = TestApp.create();
-    await io(
-      tester,
-      () => app.seedProviders(const [
-        LlmProviderConfig(
-          id: "a",
-          api: LlmApi.openai,
-          baseUrl: "http://a/v1",
-          name: "Alpha",
-        ),
-        LlmProviderConfig(
-          id: "b",
-          api: LlmApi.openai,
-          baseUrl: "http://b/v1",
-          name: "Beta",
-        ),
-      ]),
-    );
+    await io(tester, () => app.seedProviders([a, b]));
     await pumpSettings(tester, app, SettingsCategory.providers);
     await tester.tap(find.text("Alpha"));
     await settleIo(tester);
@@ -154,19 +151,6 @@ void main() {
   });
 
   group("the editor, wide", () {
-    const a = LlmProviderConfig(
-      id: "a",
-      api: LlmApi.openai,
-      baseUrl: "http://a/v1",
-      name: "Alpha",
-    );
-    const b = LlmProviderConfig(
-      id: "b",
-      api: LlmApi.openai,
-      baseUrl: "http://b/v1",
-      name: "Beta",
-    );
-
     Finder row(String name) => find.descendant(
       of: find.byType(ProvidersEditorPage),
       matching: find.widgetWithText(ListTile, name),
