@@ -533,7 +533,7 @@ until the entry differs from what is saved (`ProviderEdit.edited`). Saving
 keeps the editor on the entry. A new entry is a row of its own until it is
 saved; leaving it, or leaving edits for another row or out of the editor,
 asks first, and a new entry left unsaved takes its program's sign-in with it.
-Narrow, the sidebar is not drawn (`SidePanelNarrow.none`): the open entry is
+Narrow, the sidebar is not drawn (`SidePanelNarrow.none()`): the open entry is
 the page, and back returns to the overview it was opened from, a second list
 of the same providers being no use on a phone.
 `editProviders` opens it on a row and `addProvider` on a new entry, telling

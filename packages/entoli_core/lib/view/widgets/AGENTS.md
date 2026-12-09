@@ -220,12 +220,12 @@ the page and back leaving the route (`SidePanelNarrow.none()`, the providers
 editor, whose list would repeat the one Settings opened it from).
 `SidePanelNarrow` is a sealed class rather than an enum so that what only the
 page needs is the page variant's to carry, and each variant answers its own
-narrow `mode`. A `bar`
-builder gives the frame's Scaffold a bar for the mode it is in, which is how
-settings titles a category in front of the list. The page is at the same place in the tree in every
-mode, so a toggle or a resize keeps whatever it holds; that is the frame's
-whole reason over a `Row` here and a drawer there, which rebuilt the page
-each time the window crossed the breakpoint. Whether the panel is shown is
+narrow `mode`. A `bar` builder gives the frame's Scaffold a bar for the mode
+it is in, which is how settings titles a category in front of the list. The
+page is at the same place in the tree in every mode, so a toggle or a resize
+keeps whatever it holds; that is the frame's whole reason over a `Row` here
+and a drawer there, which rebuilt the page each time the window crossed the
+breakpoint. Whether the panel is shown is
 the host's to keep — `shown`, and `onShow` for the frame's own button — so a
 menu command and the button drive the same state. A page below reads where
 the panel is with `SidePanelFrame.of` and puts `SidePanelButton.leadingOf`

@@ -23,7 +23,7 @@ enum SidePanelMode {
   panelPage,
 
   /// The content as the whole window, in front of the panel, which it is
-  /// left for by the back key or [SidePanelFrame.onHideContent].
+  /// left for by the back key or [NarrowPage.onHideContent].
   contentPage,
 
   /// The content as the whole window, in a window too narrow to dock the
@@ -91,10 +91,10 @@ final class NarrowNone extends SidePanelNarrow {
 
 /// A navigation panel beside [child] where the window is at least
 /// [breakpoint] wide and [shown] says so, and, where it is narrower, what
-/// [narrow] says: [child]'s drawer, a page of its own that [child] is
-/// opened over, or nowhere. [child] is at the same place
-/// in the tree in every mode, so going from one to another — a resize, a
-/// toggle — keeps whatever state it holds.
+/// [narrow] says: [child]'s drawer, a page of its own that [child] is opened
+/// over, or nowhere. [child] is at the same place in the tree in every mode,
+/// so going from one to another — a resize, a toggle — keeps whatever state
+/// it holds.
 ///
 /// Wide, the panel and the bar lie on the desk and [child] on a sheet of
 /// paper raised off it — Morning Edition's one depth; narrow, [child] is the
