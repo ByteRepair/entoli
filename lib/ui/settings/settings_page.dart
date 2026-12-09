@@ -120,9 +120,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     return PopScope(
       canPop: !held,
       child: SidePanelFrame(
-        narrow: SidePanelNarrow.page,
-        contentShown: _categoryShown,
-        onHideContent: held ? null : _showList,
+        narrow: SidePanelNarrow.page(
+          contentShown: _categoryShown,
+          onHideContent: held ? null : _showList,
+        ),
         // The list is settings' own structure, so it is never hidden: nothing
         // takes the bar's leading slot from its back button. In front of the
         // list the button is drawn whatever is under the route, since it goes

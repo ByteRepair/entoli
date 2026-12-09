@@ -32,26 +32,67 @@ enum SidePanelMode {
 }
 
 /// What a [SidePanelFrame]'s panel becomes in a window too narrow to dock it.
-enum SidePanelNarrow {
+sealed class SidePanelNarrow {
+  const SidePanelNarrow();
+
   /// A drawer over the content, which is what is on screen: the chat's
   /// sidebar, over the conversation the user came for.
-  drawer,
+  const factory SidePanelNarrow.drawer() = NarrowDrawer;
 
   /// A page of its own, with the content pushed over it and back returning
   /// to it: settings' categories, which are the structure of the page and
   /// should not sit behind a menu button.
-  page,
+  const factory SidePanelNarrow.page({
+    required bool contentShown,
+    VoidCallback? onHideContent,
+  }) = NarrowPage;
 
   /// Nothing: the content alone is the page. A panel that would only repeat
   /// the list the page was opened from: the providers editor, which
   /// Settings' own list of providers opens on one.
-  none,
+  const factory SidePanelNarrow.none() = NarrowNone;
+
+  /// Where the panel is in a window too narrow to dock it.
+  SidePanelMode get mode;
+}
+
+/// See [SidePanelNarrow.drawer].
+final class NarrowDrawer extends SidePanelNarrow {
+  const NarrowDrawer();
+
+  @override
+  SidePanelMode get mode => SidePanelMode.drawer;
+}
+
+/// See [SidePanelNarrow.page].
+final class NarrowPage extends SidePanelNarrow {
+  const NarrowPage({required this.contentShown, this.onHideContent});
+
+  /// Whether the content is in front of the panel in a narrow window. The
+  /// host's to keep; it means nothing where the panel is docked.
+  final bool contentShown;
+
+  /// What the back key runs while the content is in front of the panel —
+  /// the host putting [contentShown] back to false.
+  final VoidCallback? onHideContent;
+
+  @override
+  SidePanelMode get mode =>
+      contentShown ? SidePanelMode.contentPage : SidePanelMode.panelPage;
+}
+
+/// See [SidePanelNarrow.none].
+final class NarrowNone extends SidePanelNarrow {
+  const NarrowNone();
+
+  @override
+  SidePanelMode get mode => SidePanelMode.contentAlone;
 }
 
 /// A navigation panel beside [child] where the window is at least
 /// [breakpoint] wide and [shown] says so, and, where it is narrower, what
 /// [narrow] says: [child]'s drawer, a page of its own that [child] is
-/// opened over while [contentShown], or nowhere. [child] is at the same place
+/// opened over, or nowhere. [child] is at the same place
 /// in the tree in every mode, so going from one to another — a resize, a
 /// toggle — keeps whatever state it holds.
 ///
@@ -72,9 +113,7 @@ class SidePanelFrame extends StatefulWidget {
     this.onShow,
     this.panelWidth = navPanelWidth,
     this.breakpoint = navBreakpoint,
-    this.narrow = SidePanelNarrow.drawer,
-    this.contentShown = false,
-    this.onHideContent,
+    this.narrow = const SidePanelNarrow.drawer(),
     this.bar,
   });
 
@@ -85,15 +124,6 @@ class SidePanelFrame extends StatefulWidget {
   final double panelWidth;
   final double breakpoint;
   final SidePanelNarrow narrow;
-
-  /// With [SidePanelNarrow.page], whether [child] is in front of the panel
-  /// in a narrow window. Like [shown], the host's to keep; it means nothing
-  /// where the panel is docked.
-  final bool contentShown;
-
-  /// What the back key runs while [child] is in front of the panel — the
-  /// host putting [contentShown] back to false.
-  final VoidCallback? onHideContent;
 
   /// The frame's own bar, over the panel and [child] alike, built for the
   /// mode the frame is in: a page whose title says what is in front.
@@ -118,13 +148,7 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
         final wide = constraints.maxWidth >= widget.breakpoint;
         final mode = wide
             ? (widget.shown ? SidePanelMode.docked : SidePanelMode.hidden)
-            : switch (widget.narrow) {
-                SidePanelNarrow.drawer => SidePanelMode.drawer,
-                SidePanelNarrow.page when widget.contentShown =>
-                  SidePanelMode.contentPage,
-                SidePanelNarrow.page => SidePanelMode.panelPage,
-                SidePanelNarrow.none => SidePanelMode.contentAlone,
-              };
+            : widget.narrow.mode;
         // Back from the content is to the panel rather than out of the
         // route.
         final content = PopScope(
@@ -132,8 +156,9 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
           // Only the content as a page is hidden by back: docked, a pop the
           // page itself held back is its own to answer.
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && mode == SidePanelMode.contentPage) {
-              widget.onHideContent?.call();
+            if (didPop || mode != SidePanelMode.contentPage) return;
+            if (widget.narrow case NarrowPage(:final onHideContent?)) {
+              onHideContent();
             }
           },
           child: widget.child,
@@ -173,15 +198,19 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
                   child: Sheet(
                     raised: wide,
                     besidePanel: mode == SidePanelMode.docked,
-                    child: widget.narrow == SidePanelNarrow.page
-                        ? _Pages(
-                            paged: !wide,
-                            contentShown: widget.contentShown,
-                            onBack: widget.onHideContent,
-                            panel: widget.panel,
-                            content: content,
-                          )
-                        : content,
+                    // Chosen by the variant alone, never the width, so a
+                    // resize keeps the content where it is in the tree.
+                    child: switch (widget.narrow) {
+                      NarrowPage(:final contentShown, :final onHideContent) =>
+                        _Pages(
+                          paged: !wide,
+                          contentShown: contentShown,
+                          onBack: onHideContent,
+                          panel: widget.panel,
+                          content: content,
+                        ),
+                      NarrowDrawer() || NarrowNone() => content,
+                    },
                   ),
                 ),
               ],

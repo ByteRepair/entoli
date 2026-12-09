@@ -279,7 +279,7 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
       // Narrow, the sidebar would repeat the list the editor was opened
       // from, so the open entry is the page and back returns to that list.
       child: SidePanelFrame(
-        narrow: SidePanelNarrow.none,
+        narrow: const SidePanelNarrow.none(),
         panel: _ProvidersPanel(
           open: edit,
           onSelect: _select,
