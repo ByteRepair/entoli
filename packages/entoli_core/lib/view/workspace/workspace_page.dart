@@ -289,9 +289,10 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
           }
         },
         child: SidePanelFrame(
-          narrow: SidePanelNarrow.page,
-          contentShown: opened != null,
-          onHideContent: _closeFile,
+          narrow: SidePanelNarrow.page(
+            contentShown: opened != null,
+            onHideContent: _closeFile,
+          ),
           panel: panel!,
           child: opened == null
               ? const EmptyPane(

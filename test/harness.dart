@@ -839,11 +839,10 @@ Future<bool> pressBack(WidgetTester tester) async {
   return handled;
 }
 
-/// Out of the providers editor, through its list, to the page under it: a
-/// saved entry's editor stays open on it, where the dialog it was closed.
+/// Out of the providers editor to the page under it, where it is open: a
+/// saved entry's editor stays open on it.
 Future<void> leaveProvidersEditor(WidgetTester tester) async {
-  for (var i = 0; i < 3; i++) {
-    if (find.byType(ProvidersEditorPage).evaluate().isEmpty) return;
+  if (find.byType(ProvidersEditorPage).evaluate().isNotEmpty) {
     await pressBack(tester);
   }
   expect(find.byType(ProvidersEditorPage), findsNothing);

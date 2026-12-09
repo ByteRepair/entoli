@@ -212,15 +212,20 @@ the providers editor compose them; a row in either is a `PaperSlip`.
 
 `SidePanelFrame` is a navigation panel beside a page where the window is wide
 enough and the panel shown, and, where it is narrow, what its `narrow` says:
-the page's drawer (`SidePanelNarrow.drawer`, the shell's sidebar) or a page of
-its own with the content opened in front of it while the host's
-`contentShown` says so (`SidePanelNarrow.page`, settings' categories), back
-returning to it through `onHideContent`. A `bar` builder gives the frame's
-Scaffold a bar for the mode it is in, which is how settings titles a category
-in front of the list. The page is at the same place in the tree in every
-mode, so a toggle or a resize keeps whatever it holds; that is the frame's
-whole reason over a `Row` here and a drawer there, which rebuilt the page
-each time the window crossed the breakpoint. Whether the panel is shown is
+the page's drawer (`SidePanelNarrow.drawer()`, the shell's sidebar), a page
+of its own with the content opened in front of it while the host's
+`contentShown` says so (`SidePanelNarrow.page(...)`, settings' categories),
+back returning to it through `onHideContent`, or nowhere, the content alone
+the page and back leaving the route (`SidePanelNarrow.none()`, the providers
+editor, whose list would repeat the one Settings opened it from).
+`SidePanelNarrow` is a sealed class rather than an enum so that what only the
+page needs is the page variant's to carry, and each variant answers its own
+narrow `mode`. A `bar` builder gives the frame's Scaffold a bar for the mode
+it is in, which is how settings titles a category in front of the list. The
+page is at the same place in the tree in every mode, so a toggle or a resize
+keeps whatever it holds; that is the frame's whole reason over a `Row` here
+and a drawer there, which rebuilt the page each time the window crossed the
+breakpoint. Whether the panel is shown is
 the host's to keep — `shown`, and `onShow` for the frame's own button — so a
 menu command and the button drive the same state. A page below reads where
 the panel is with `SidePanelFrame.of` and puts `SidePanelButton.leadingOf`

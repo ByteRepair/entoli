@@ -15,6 +15,19 @@ import "../harness.dart";
 void main() {
   late TestApp app;
 
+  const a = LlmProviderConfig(
+    id: "a",
+    api: LlmApi.openai,
+    baseUrl: "http://a/v1",
+    name: "Alpha",
+  );
+  const b = LlmProviderConfig(
+    id: "b",
+    api: LlmApi.openai,
+    baseUrl: "http://b/v1",
+    name: "Beta",
+  );
+
   tearDown(() => app.dispose());
 
   Future<void> pickPreset(WidgetTester tester, String name) async {
@@ -114,20 +127,30 @@ void main() {
     expect(app.secrets.providerKey("box"), anyOf(isNull, isEmpty));
   });
 
-  group("the editor, wide", () {
-    const a = LlmProviderConfig(
-      id: "a",
-      api: LlmApi.openai,
-      baseUrl: "http://a/v1",
-      name: "Alpha",
-    );
-    const b = LlmProviderConfig(
-      id: "b",
-      api: LlmApi.openai,
-      baseUrl: "http://b/v1",
-      name: "Beta",
+  testWidgets("narrow, a provider is a page over the list, and back returns", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await io(tester, () => app.seedProviders([a, b]));
+    await pumpSettings(tester, app, SettingsCategory.providers);
+    await tester.tap(find.text("Alpha"));
+    await settleIo(tester);
+    expect(find.text("Edit Alpha"), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ProvidersEditorPage),
+        matching: find.text("Beta"),
+      ),
+      findsNothing,
     );
 
+    await tester.tap(find.byType(BackButton));
+    await settleIo(tester);
+    expect(find.byType(ProvidersEditorPage), findsNothing);
+    expect(find.text("Beta"), findsOneWidget);
+  });
+
+  group("the editor, wide", () {
     Finder row(String name) => find.descendant(
       of: find.byType(ProvidersEditorPage),
       matching: find.widgetWithText(ListTile, name),

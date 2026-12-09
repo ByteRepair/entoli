@@ -7,7 +7,6 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/empty_pane.dart";
-import "package:entoli_core/view/widgets/nav_drawer.dart" show navBreakpoint;
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "package:entoli_core/view/widgets/side_panel_bars.dart";
@@ -173,9 +172,6 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
   /// The entry open; null once the open one is removed.
   late ProviderEdit? _edit = widget.opening;
 
-  /// Narrow, whether the open entry is in front of the list.
-  var _pageShown = true;
-
   // Held up front: dispose drops a new entry's folders, and may not read.
   late final ProviderContainer _container;
 
@@ -200,13 +196,10 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
     edit.dispose();
   }
 
-  /// [next] open in place of what was, in front of the list where narrow.
-  void _open(ProviderEdit? next, {bool shown = true}) {
+  /// [next] open in place of what was.
+  void _open(ProviderEdit? next) {
     final old = _edit;
-    setState(() {
-      _edit = next;
-      _pageShown = shown;
-    });
+    setState(() => _edit = next);
     // After the frame, once the page drawn over it has let it go.
     if (old != null && old != next) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _drop(old));
@@ -227,9 +220,7 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
       _editOf(_container, provider: provider, preset: preset);
 
   Future<void> _select(LlmProviderConfig provider) async {
-    if (provider.id == _edit?.id) {
-      setState(() => _pageShown = true);
-    } else if (await _mayLeave() && mounted) {
+    if (provider.id != _edit?.id && await _mayLeave() && mounted) {
       _open(_editFor(provider: provider));
     }
   }
@@ -270,49 +261,30 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
     _open(_editFor(provider: saved));
   }
 
-  /// Narrow, back from the open entry to the list, its edits discarded.
-  Future<void> _hidePage() async {
-    final edit = _edit;
-    if (edit == null || !await _mayLeave() || !mounted) return;
-    if (edit.edited) {
-      _open(
-        edit.adding ? null : _editFor(provider: edit.provider),
-        shown: false,
-      );
-    } else {
-      setState(() => _pageShown = false);
-    }
+  /// Out of the editor, once the open entry may be left.
+  Future<void> _leave() async {
+    if (await _mayLeave() && mounted) Navigator.of(context).pop();
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    // Measured as the frame measures: narrow, the open entry is a page in
-    // front of the list, and back returns to the list through the frame.
-    builder: (context, box) => _layout(box.maxWidth < navBreakpoint),
-  );
-
-  Widget _layout(bool narrow) {
+  Widget build(BuildContext context) {
     final edit = _edit;
-    final shown = edit != null && _pageShown;
-    final pageInFront = narrow && shown;
     // Asked on every pop rather than held: the page under the open entry
     // changes it without rebuilding this.
     return PopScope(
-      canPop: edit == null && !pageInFront,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop || pageInFront) return;
-        if (await _mayLeave() && mounted) Navigator.of(context).pop();
+      canPop: edit == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leave());
       },
+      // Narrow, the sidebar would repeat the list the editor was opened
+      // from, so the open entry is the page and back returns to that list.
       child: SidePanelFrame(
-        narrow: SidePanelNarrow.page,
-        contentShown: shown,
-        onHideContent: _hidePage,
+        narrow: const SidePanelNarrow.none(),
         panel: _ProvidersPanel(
           open: edit,
           onSelect: _select,
           onAdd: _add,
           onRemove: _remove,
-          onShowOpen: () => setState(() => _pageShown = true),
           onDiscard: _discard,
         ),
         child: edit == null
@@ -321,12 +293,17 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
                 title: "No provider open",
                 detail: "Pick a provider in the sidebar, or add one.",
               )
-            : ProviderPage.of(
-                edit,
-                key: ObjectKey(edit),
-                onSave: _save,
-                leading: narrow ? PageLeading.back : PageLeading.none,
-                onBack: narrow ? _hidePage : null,
+            : Builder(
+                builder: (context) => ProviderPage.of(
+                  edit,
+                  key: ObjectKey(edit),
+                  onSave: _save,
+                  leading:
+                      SidePanelFrame.of(context)?.mode ==
+                          SidePanelMode.contentAlone
+                      ? PageLeading.back
+                      : PageLeading.none,
+                ),
               ),
       ),
     );
@@ -342,7 +319,6 @@ class _ProvidersPanel extends ConsumerWidget {
     required this.onSelect,
     required this.onAdd,
     required this.onRemove,
-    required this.onShowOpen,
     required this.onDiscard,
   });
 
@@ -350,9 +326,6 @@ class _ProvidersPanel extends ConsumerWidget {
   final ValueChanged<LlmProviderConfig> onSelect;
   final VoidCallback onAdd;
   final ValueChanged<LlmProviderConfig> onRemove;
-
-  /// The new entry tapped: narrow, its page brought back in front.
-  final VoidCallback onShowOpen;
 
   /// The new entry dropped.
   final VoidCallback onDiscard;
@@ -404,7 +377,6 @@ class _ProvidersPanel extends ConsumerWidget {
                         subtitle: "Not saved",
                         mark: open.preset?.maker ?? open.resolvedName,
                         open: true,
-                        onTap: onShowOpen,
                         remove: PageMenuItem(
                           label: "Discard",
                           icon: Icons.delete_outline,
@@ -430,7 +402,7 @@ class _ProviderRow extends StatelessWidget {
     required this.subtitle,
     required this.mark,
     required this.open,
-    required this.onTap,
+    this.onTap,
     required this.remove,
   });
 
@@ -440,7 +412,7 @@ class _ProviderRow extends StatelessWidget {
   /// What its mark is drawn from: the company behind it.
   final String mark;
   final bool open;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final PageMenuItem remove;
 
   @override

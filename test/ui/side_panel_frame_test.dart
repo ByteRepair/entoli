@@ -64,9 +64,10 @@ Future<void> _openContent(WidgetTester tester, List<Offset> offsets) async {
       ),
       home: StatefulBuilder(
         builder: (context, setState) => SidePanelFrame(
-          narrow: SidePanelNarrow.page,
-          contentShown: shown,
-          onHideContent: () => setState(() => shown = false),
+          narrow: SidePanelNarrow.page(
+            contentShown: shown,
+            onHideContent: () => setState(() => shown = false),
+          ),
           bar: (_) => const PageBar(title: "Frame"),
           panel: TextButton(
             onPressed: () => setState(() => shown = true),
