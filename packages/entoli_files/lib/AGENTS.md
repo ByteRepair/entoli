@@ -111,9 +111,12 @@ On iOS, `IosBackup` asks the Runner's `FilesChannel.swift` for a
 `UIActivityViewController`, which carries Save to Files beside AirDrop and
 Mail. It is not `IosFileHandoff.export`: that port's `canShare` would also
 claim files come back in by a share, which iOS does not take. Swift answers
-only once the sheet is done with the file — backing out of one activity
-leaves the sheet up, so only the sheet closing or an activity completing
-counts — since Dart deletes the file on the answer. An iPad's sheet is a
+only once the sheet is done with the file, since Dart deletes the file on the
+answer: an activity completing, the sheet closing, or backing out of one
+activity where that closes the sheet too, which depends on the iOS version, so
+Swift looks a run-loop turn later. It answers once, and answers "cancelled"
+rather than never where there is nothing to present over. The sheet opens in
+the window the user is in, where an iPad has several. An iPad's sheet is a
 popover pointed at nothing, in the middle of the window, `save` having no
 origin to point it from.
 

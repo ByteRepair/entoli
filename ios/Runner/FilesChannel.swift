@@ -74,14 +74,19 @@ enum FilesChannel {
   /// The share sheet over [file], answering whether it went anywhere once the
   /// sheet is done with it: Dart deletes the file on the answer.
   @MainActor private static func export(_ file: URL) async -> Bool {
-    guard
-      var top = UIApplication.shared.connectedScenes
-        .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController
-    else {
+    // The window the user is in, where an iPad has several.
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    guard var top = scene?.keyWindow?.rootViewController else {
       NSLog("[files] no window to show the share sheet in")
       return false
     }
     while let next = top.presentedViewController { top = next }
+    // A controller on its way out presents nothing and never calls back.
+    guard !top.isBeingDismissed else {
+      NSLog("[files] the share sheet had nowhere to open")
+      return false
+    }
     let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
     // An iPad's popover needs an anchor; there is no button, so the middle.
     if let popover = sheet.popoverPresentationController {
@@ -90,15 +95,34 @@ enum FilesChannel {
       popover.permittedArrowDirections = []
     }
     return await withCheckedContinuation { done in
-      var answered = false
-      // Also called when the user backs out of one activity, Mail say, with
-      // the sheet still up; only a nil activity is the sheet itself closing.
-      sheet.completionWithItemsHandler = { activity, completed, _, _ in
-        guard !answered, completed || activity == nil else { return }
-        answered = true
-        done.resume(returning: completed)
+      let answer = Answer(done)
+      sheet.completionWithItemsHandler = { [weak sheet] activity, completed, _, _ in
+        MainActor.assumeIsolated {
+          if completed || activity == nil { return answer(completed) }
+          // Backing out of one activity, Mail say, leaves the sheet up on some
+          // iOS versions and closes it on others: look once it has settled.
+          DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+              if sheet?.presentingViewController == nil || sheet?.isBeingDismissed == true {
+                answer(false)
+              }
+            }
+          }
+        }
       }
       top.present(sheet, animated: true)
     }
+  }
+}
+
+/// The share sheet's answer, given once however often the sheet calls back.
+@MainActor private final class Answer {
+  private var done: CheckedContinuation<Bool, Never>?
+
+  init(_ done: CheckedContinuation<Bool, Never>) { self.done = done }
+
+  func callAsFunction(_ sent: Bool) {
+    done?.resume(returning: sent)
+    done = nil
   }
 }
