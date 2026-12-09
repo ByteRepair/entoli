@@ -15,7 +15,7 @@
 #   tool/ios/ish/build.sh
 #
 # Needs macOS and Xcode (xcrun, the iOS SDK) plus LLVM's clang and lld for the
-# i386 vdso (brew install llvm; the script says so if they are missing).
+# i386 vdso (brew install llvm lld; the script says so if they are missing).
 # Produces, in dist/:
 #   IshCore.xcframework  — both emulator cores + the bridge, device and sim.
 #
@@ -176,7 +176,7 @@ build_vdso() {
   done
   if [ -z "$vdso_cc" ]; then
     echo "Could not find a usable i386 vdso compiler." >&2
-    echo "Install LLVM (brew install llvm) so clang -target i386-linux -fuse-ld=lld works." >&2
+    echo "Install LLVM and lld (brew install llvm lld) so clang -target i386-linux -fuse-ld=lld works." >&2
     exit 1
   fi
   "$vdso_cc" -target i386-linux -fuse-ld=lld \

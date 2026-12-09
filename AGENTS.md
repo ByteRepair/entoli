@@ -699,7 +699,7 @@ is `logDetail`, which is debug-only.
   submodule (shallow) at `tool/ios/ish/src/`; the build inits it and its
   `deps/` submodules, then compiles the core (libarchive included), the FFI
   bridge, and the i386 vdso into an XCFramework. Needs macOS, Xcode, and
-  LLVM's clang/lld (brew install llvm) for the vdso. Not run by the app
+  LLVM's clang/lld (brew install llvm lld) for the vdso. Not run by the app
   build; without it an iOS build has no shell to run commands in. `git
   submodule update --init
   --recursive` fetches the source — a clone without it has an empty `src/`.

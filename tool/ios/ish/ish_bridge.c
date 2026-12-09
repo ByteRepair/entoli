@@ -28,6 +28,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <arpa/inet.h>
@@ -66,12 +67,16 @@ static void become_init(void) {
 // open_fd_from_actual_fd (kernel/init.c) runs, over the realfs fd ops — the
 // guest reads and writes it through the host file it names. The fd lands in
 // the table's first free slot; on a fresh init child the three calls below
-// fill slots 0, 1 and 2.
+// fill slots 0, 1 and 2. Every caller passes a pipe end, and it says so as
+// sys_pipe2's do: an ad-hoc fd's stat is otherwise zero, a type that is no
+// pipe, tty or file, and Node takes such a stdin as already ended — Claude
+// Code exited 0 before reading its first message.
 static fd_t guest_fd_from_host(int real_fd) {
     struct fd *fd = adhoc_fd_create(&realfs_fdops);
     if (fd == NULL) return (fd_t) -1;
     fd->real_fd = real_fd;
     fd->dir = NULL;
+    fd->stat.mode = S_IFIFO | 0660;
     return f_install(fd, 0);
 }
 
@@ -683,6 +688,128 @@ fail:
     return NULL;
 }
 
+// A program's stdin: the pipe's write end and what is queued for it, written
+// by a thread of its own. A single write(2) from the caller would hold the
+// caller — Dart's main isolate — until the guest had read the whole of it,
+// which for a long conversation's first message is megabytes through an
+// emulator, and a short write would drop the rest of the line.
+//
+// Two owners, the session and the thread, each releasing its reference: a
+// write blocked on a guest that holds the pipe without reading outlives the
+// session that queued it, and must not touch the session when it returns.
+struct pipe_chunk {
+    struct pipe_chunk *next;
+    size_t len;
+    char bytes[];
+};
+
+struct pipe_input {
+    pthread_mutex_t lock;
+    pthread_cond_t queued;
+    struct pipe_chunk *head;
+    struct pipe_chunk *tail;
+    // No more is coming: the thread closes the pipe once the queue is
+    // written. Set by close_input, by destroy, and by a write that failed.
+    bool closing;
+    int refs;
+    int fd;
+};
+
+static void pipe_input_drop_queue(struct pipe_input *in) {
+    while (in->head != NULL) {
+        struct pipe_chunk *chunk = in->head;
+        in->head = chunk->next;
+        free(chunk);
+    }
+    in->tail = NULL;
+}
+
+// Called with in->lock held; unlocks it, and frees [in] with the last
+// reference.
+static void pipe_input_release_locked(struct pipe_input *in) {
+    bool last = --in->refs == 0;
+    pthread_mutex_unlock(&in->lock);
+    if (!last) return;
+    pipe_input_drop_queue(in);
+    pthread_cond_destroy(&in->queued);
+    pthread_mutex_destroy(&in->lock);
+    free(in);
+}
+
+static bool write_whole(int fd, const char *buf, size_t len) {
+    size_t done = 0;
+    while (done < len) {
+        ssize_t n = write(fd, buf + done, len - done);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        done += (size_t) n;
+    }
+    return true;
+}
+
+static void *pipe_input_thread(void *arg) {
+    struct pipe_input *in = arg;
+    pthread_mutex_lock(&in->lock);
+    for (;;) {
+        while (in->head == NULL && !in->closing)
+            pthread_cond_wait(&in->queued, &in->lock);
+        struct pipe_chunk *chunk = in->head;
+        if (chunk == NULL) break;
+        in->head = chunk->next;
+        if (in->head == NULL) in->tail = NULL;
+        pthread_mutex_unlock(&in->lock);
+        // EPIPE where the program is gone, SIGPIPE being ignored: what is
+        // queued behind it has nobody to read it.
+        bool written = write_whole(in->fd, chunk->bytes, chunk->len);
+        free(chunk);
+        pthread_mutex_lock(&in->lock);
+        if (!written) {
+            in->closing = true;
+            pipe_input_drop_queue(in);
+        }
+    }
+    close(in->fd);
+    in->fd = -1;
+    pipe_input_release_locked(in);
+    return NULL;
+}
+
+// The writer for [fd], which it takes over; null where its thread could not
+// be started, and [fd] is then closed.
+static struct pipe_input *pipe_input_open(int fd) {
+    struct pipe_input *in = calloc(1, sizeof(*in));
+    if (in == NULL) {
+        close(fd);
+        return NULL;
+    }
+    pthread_mutex_init(&in->lock, NULL);
+    pthread_cond_init(&in->queued, NULL);
+    in->fd = fd;
+    in->refs = 2;
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, pipe_input_thread, in) != 0) {
+        close(fd);
+        pthread_cond_destroy(&in->queued);
+        pthread_mutex_destroy(&in->lock);
+        free(in);
+        return NULL;
+    }
+    pthread_detach(thread);
+    return in;
+}
+
+// The session's part in [in] ended: nothing queued is wanted, and the thread
+// closes the pipe once a write in progress returns.
+static void pipe_input_drop(struct pipe_input *in) {
+    pthread_mutex_lock(&in->lock);
+    in->closing = true;
+    pipe_input_drop_queue(in);
+    pthread_cond_signal(&in->queued);
+    pipe_input_release_locked(in);
+}
+
 // The registry of live pipe sessions the exit hook walks, one node per session.
 // Guarded by pids_lock: the hook runs under it (do_exit holds it), and
 // init/destroy take it around their own list edits.
@@ -736,7 +863,6 @@ ish_pipe_session *ish_pipe_init(
         *error = "out of memory";
         return NULL;
     }
-    s->stdin_write = -1;
     s->stdout_read = -1;
     s->stderr_read = -1;
     s->wake_read = -1;
@@ -762,6 +888,12 @@ ish_pipe_session *ish_pipe_init(
     set_nonblocking(stdout_pipe[0]);
     set_nonblocking(stderr_pipe[0]);
     set_nonblocking(wake_pipe[0]);
+    s->input = pipe_input_open(stdin_pipe[1]);
+    stdin_pipe[1] = -1;
+    if (s->input == NULL) {
+        *error = "failed to start the program's input writer";
+        goto fail;
+    }
 
     if (become_new_init_child() < 0) {
         *error = "failed to create the guest task";
@@ -818,7 +950,6 @@ ish_pipe_session *ish_pipe_init(
     }
 
     s->pid = task->pid;
-    s->stdin_write = stdin_pipe[1];
     s->stdout_read = stdout_pipe[0];
     s->stderr_read = stderr_pipe[0];
     s->wake_read = wake_pipe[0];
@@ -847,20 +978,42 @@ fail:
         if (wake_pipe[i] >= 0) close(wake_pipe[i]);
     }
     if (s->tty != NULL) pipe_tty_put(s->tty);
+    if (s->input != NULL) pipe_input_drop(s->input);
     free(s);
     return NULL;
 }
 
 void ish_pipe_write(ish_pipe_session *session, const char *buf, int32_t len) {
-    if (!session || len <= 0 || session->stdin_write < 0) return;
-    ssize_t unused = write(session->stdin_write, buf, (size_t) len);
-    (void) unused;
+    if (!session || len <= 0 || session->input == NULL) return;
+    struct pipe_chunk *chunk = malloc(sizeof(*chunk) + (size_t) len);
+    if (chunk == NULL) return;
+    chunk->next = NULL;
+    chunk->len = (size_t) len;
+    memcpy(chunk->bytes, buf, (size_t) len);
+    struct pipe_input *in = session->input;
+    pthread_mutex_lock(&in->lock);
+    if (in->closing) {
+        pthread_mutex_unlock(&in->lock);
+        free(chunk);
+        return;
+    }
+    if (in->tail != NULL) {
+        in->tail->next = chunk;
+    } else {
+        in->head = chunk;
+    }
+    in->tail = chunk;
+    pthread_cond_signal(&in->queued);
+    pthread_mutex_unlock(&in->lock);
 }
 
 void ish_pipe_close_input(ish_pipe_session *session) {
-    if (!session || session->stdin_write < 0) return;
-    close(session->stdin_write);
-    session->stdin_write = -1;
+    if (!session || session->input == NULL) return;
+    struct pipe_input *in = session->input;
+    pthread_mutex_lock(&in->lock);
+    in->closing = true;
+    pthread_cond_signal(&in->queued);
+    pthread_mutex_unlock(&in->lock);
 }
 
 int32_t ish_pipe_poll(ish_pipe_session *session) {
@@ -930,7 +1083,9 @@ void ish_pipe_destroy(ish_pipe_session *session) {
     if (session->pid > 0) {
         send_group_signal(session->pid, SIGKILL_, SIGINFO_NIL);
     }
-    if (session->stdin_write >= 0) close(session->stdin_write);
+    // A write in progress ends with the program, the SIGKILL closing the
+    // pipe's other end.
+    if (session->input != NULL) pipe_input_drop(session->input);
     if (session->stdout_read >= 0) close(session->stdout_read);
     if (session->stderr_read >= 0) close(session->stderr_read);
     if (session->wake_read >= 0) close(session->wake_read);

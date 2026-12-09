@@ -132,6 +132,14 @@ ends in a carriage return, which is Enter to a program reading keys. The
 sign-in runs this way, since Claude CLI reads a pasted code only as keys
 from a terminal and takes nothing written to a pipe.
 
+**On iOS what is written to a program is queued, not written.** The
+bridge's `ish_pipe_write` copies the bytes onto a queue a thread of the
+session's writes whole and in order, since a new session's first line is the
+whole conversation since the last compaction, and one blocking `write(2)`
+held the main isolate until the emulated guest had read all of it. The queue
+is shared with its thread, which outlives the session where a write is still
+blocked on a program that holds the pipe without reading.
+
 **A Linux of the app's own has no browser, so its programs are given the
 app's.** On a terminal there (`LinuxCliGuest.withBrowser`), `BROWSER` names
 `/usr/local/bin/entoli-open`, written in the guest where it is missing, which

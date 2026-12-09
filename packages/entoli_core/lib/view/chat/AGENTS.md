@@ -520,7 +520,10 @@ nothing to tap. It is not selectable: the divider is metadata, and a selection
 container of its own is the per-row container the bubble's single region
 replaced. Auto-compact
 leaves the same trace with no turn around it: unawaited after a settled turn,
-the divider its only evidence, the way the memory extraction's note is.
+and when the chat's model changes to one with a smaller window, the divider its
+only evidence, the way the memory extraction's note is. A turn the user starts
+while one runs waits for it: started under it, the turn would send the session
+sized against the old window, and to a CLI program that is one stdin line.
 
 **An automatic compaction that fails is drawn too**, because failing without
 a word is the worst way it can fail: `ChatViewState.compactFailure` holds the

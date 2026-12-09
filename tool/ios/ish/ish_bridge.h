@@ -155,8 +155,12 @@ typedef struct ish_pipe_session {
     // The guest pid of the program, its process group (an init child is its
     // own session leader), which signals go through.
     pid_t_ pid;
-    // The host ends of the three pipes the process's stdio is plumbed through.
-    int stdin_write;
+    // The stdin pipe's write end, behind a thread of its own that writes what
+    // [ish_pipe_write] queues. Shared with that thread, which outlives the
+    // session where a write is still blocked.
+    struct pipe_input *input;
+    // The host ends of the other two pipes the process's stdio is plumbed
+    // through.
     int stdout_read;
     int stderr_read;
     // The wake pipe the exit (or a hangup) is announced on; the read end is
@@ -194,8 +198,10 @@ ish_pipe_session *ish_pipe_init(
     int32_t terminal_rows,
     const char **error);
 
-// Write [len] raw bytes to the process's stdin (not base64, not newline
+// Queue [len] raw bytes for the process's stdin (not base64, not newline
 // terminated — the caller owns the framing); on a terminal, typed into it.
+// Returns at once: the session's writer thread writes them whole, in order,
+// waiting on the guest however long it takes to read them.
 void ish_pipe_write(ish_pipe_session *session, const char *buf, int32_t len);
 
 // Close the process's stdin, which a program reading it takes as EOF; on a
