@@ -958,8 +958,9 @@ Nothing but the question travels until one has been made.
 
 The pieces are three, each a class. `mergeSettings`
 (`packages/entoli_core/lib/model/sync/settings_merge.dart`) is the pure
-merge: items are `profile` and `provider:<id>`, each a map of fields, and it
-is three-way against what the two last agreed. A field only one side changed
+merge: items are `profile` and `provider:<id>`, each a map of fields and each
+of a `SyncedKind`, which says what else must hold of its own. The merge is
+three-way against what the two last agreed. A field only one side changed
 since keeps that edit, so the latest edit wins wherever there is no conflict;
 one both changed differently is the winner's; an item one side removed and the
 other left alone goes, and one removed against an edit is the winner's to keep
@@ -979,12 +980,15 @@ against, and edits made meanwhile go with the offer the reply prompts. A new
 choice of precedence is which settings to keep, as at a first sync, so what
 the pair agreed under the old one is dropped. `SettingsSyncDriver`
 (`lib/app/settings_sync.dart`) is the app's side of the `SyncedSettings`
-port: it reads the settings and the secret store into items and writes merged
+port, over one `_Kept` for each kind: it reads the settings and the secret store into items and writes merged
 items back through `setReplyStyle`, `setProviderKey` and `setProviders`, and
 tells the exchange of every change to either. A CLI provider's `command` and
 `env` are this machine's, so they are not synced and a merged provider keeps
 the local ones: `LlmProviderConfig.toPortableJson` and `fromPortable` say
 which fields those are.
+
+What a project or a chat sets for itself says whether it means the same on
+another device (`Setting.reach`), and a test holds each to saying.
 
 A provider is synced by its id, so a rename on one device is the same
 provider renamed on the other, the winner's name where both renamed it. Names

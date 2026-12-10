@@ -5,20 +5,84 @@ import "package:crypto/crypto.dart";
 
 import "../llm_provider.dart" show providerNameKey;
 
-/// What two paired devices keep in step of their settings, item by item:
-/// the profile, and each provider by its id. An item is its fields as JSON
+/// What two paired devices keep in step of their settings, item by item, each
+/// of one [SyncedKind]. An item is its fields as JSON
 /// values; one the device does not have is not in the map.
 typedef SyncedItems = Map<String, Map<String, Object?>>;
 
-/// The key the profile is synced under.
-const profileItem = "profile";
+/// A kind of settings kept in step. Its items merge as any do; what else has
+/// to hold of them is [settle]'s.
+abstract class SyncedKind {
+  const SyncedKind();
 
-/// The key a provider is synced under, by its id.
-String providerItem(String id) => "provider:$id";
+  static const all = <SyncedKind>[SyncedProfile(), SyncedProviders()];
 
-/// The provider id [item] names, or null for an item that is not one.
-String? providerIdOf(String item) =>
-    item.startsWith("provider:") ? item.substring("provider:".length) : null;
+  /// [items], which may hold other kinds' too, as a merge leaves them. Where
+  /// something must give way, the [winner]'s stays.
+  MergedSettings settle(SyncedItems items, {required SyncedItems winner}) =>
+      (items: items, replaced: const {});
+}
+
+/// The user's profile, one item.
+class SyncedProfile extends SyncedKind {
+  const SyncedProfile();
+
+  static const item = "profile";
+}
+
+/// The providers, an item each. Two left sharing a name are one too many, a
+/// name being what a model is picked by.
+class SyncedProviders extends SyncedKind {
+  const SyncedProviders();
+
+  static const _prefix = "provider:";
+
+  static String itemOf(String id) => "$_prefix$id";
+
+  /// The provider [item] is, or null for an item that is not one.
+  static String? idOf(String item) =>
+      item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
+
+  /// Of two entries sharing a name — each device having added Ollama Cloud
+  /// for itself, under ids of its own — the one the [winner] has under that
+  /// name stays and the other goes. Where the winner has neither under it, as
+  /// when the loser renamed one onto the other's, the first by id stays, so
+  /// both sides keep the same one.
+  @override
+  MergedSettings settle(SyncedItems items, {required SyncedItems winner}) {
+    final byName = items.keys
+        .where((key) => idOf(key) != null)
+        .groupListsBy((key) => _nameOf(key, items[key]!));
+    final replaced = <String, String>{
+      for (final MapEntry(key: name, value: keys) in byName.entries)
+        if (keys.length > 1)
+          for (final gone in (keys..sort(_winnerFirst(name, winner))).skip(1))
+            idOf(gone)!: idOf(keys.first)!,
+    };
+    return (
+      items: {
+        for (final MapEntry(:key, :value) in items.entries)
+          if (!replaced.containsKey(idOf(key))) key: value,
+      },
+      replaced: replaced,
+    );
+  }
+
+  static String _nameOf(String key, Map<String, Object?> item) =>
+      providerNameKey(item["name"] as String? ?? idOf(key)!);
+
+  /// The key the [winner] holds under [name] first, then by id.
+  static Comparator<String> _winnerFirst(String name, SyncedItems winner) {
+    int rank(String key) => switch (winner[key]) {
+      final item? when _nameOf(key, item) == name => 0,
+      _ => 1,
+    };
+    return (a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : a.compareTo(b);
+    };
+  }
+}
 
 const _deep = DeepCollectionEquality();
 
@@ -130,8 +194,8 @@ class MergeBase {
 /// where only one side has it, and taken whole from the winner where both
 /// do: the profile the user chose to keep, not a mix of the two.
 ///
-/// Two providers left sharing a name are one too many: the winner's stays,
-/// and [MergedSettings.replaced] says which went for which.
+/// Each [SyncedKind] then settles what is left, [MergedSettings.replaced]
+/// saying which providers went for which.
 ///
 /// Symmetric: the other device, passing its own side as [local] and the
 /// opposite [localWins], reaches the same items.
@@ -140,57 +204,27 @@ MergedSettings mergeSettings({
   required SyncedItems remote,
   required MergeBase? base,
   required bool localWins,
-}) => _oneOfEachName({
-  for (final key in {...local.keys, ...remote.keys})
-    key: ?_mergeItem(local[key], remote[key], base?.items[key], localWins),
-}, winner: localWins ? local : remote);
-
-/// [items] with no two providers of one name, which is what a model is
-/// picked by: of two entries sharing one — each device having added Ollama
-/// Cloud for itself, under ids of its own — the one the [winner] has under
-/// that name stays and the other goes. Where the winner has neither under
-/// it, as when the loser renamed one onto the other's, the first by id
-/// stays, so both sides keep the same one.
-MergedSettings _oneOfEachName(
-  SyncedItems items, {
-  required SyncedItems winner,
 }) {
-  final byName = items.keys
-      .where((key) => providerIdOf(key) != null)
-      .groupListsBy((key) => _nameOf(key, items[key]!));
-  final replaced = <String, String>{
-    for (final MapEntry(key: name, value: keys) in byName.entries)
-      if (keys.length > 1)
-        for (final gone in (keys..sort(_winnerFirst(name, winner))).skip(1))
-          providerIdOf(gone)!: providerIdOf(keys.first)!,
-  };
-  return (
+  MergedSettings merged = (
     items: {
-      for (final MapEntry(:key, :value) in items.entries)
-        if (!replaced.containsKey(providerIdOf(key))) key: value,
+      for (final key in {...local.keys, ...remote.keys})
+        key: ?_mergeItem(local[key], remote[key], base?.items[key], localWins),
     },
-    replaced: replaced,
+    replaced: const {},
   );
+  for (final kind in SyncedKind.all) {
+    final (:items, :replaced) = kind.settle(
+      merged.items,
+      winner: localWins ? local : remote,
+    );
+    merged = (items: items, replaced: {...merged.replaced, ...replaced});
+  }
+  return merged;
 }
 
 /// What a merge settles on, and the providers it took out for another of
 /// the same name: a removed id to the kept one.
 typedef MergedSettings = ({SyncedItems items, Map<String, String> replaced});
-
-String _nameOf(String key, Map<String, Object?> item) =>
-    providerNameKey(item["name"] as String? ?? providerIdOf(key)!);
-
-/// The key the [winner] holds under [name] first, then by id.
-Comparator<String> _winnerFirst(String name, SyncedItems winner) {
-  int rank(String key) => switch (winner[key]) {
-    final item? when _nameOf(key, item) == name => 0,
-    _ => 1,
-  };
-  return (a, b) {
-    final byRank = rank(a).compareTo(rank(b));
-    return byRank != 0 ? byRank : a.compareTo(b);
-  };
-}
 
 Map<String, Object?>? _mergeItem(
   Map<String, Object?>? mine,

@@ -8,41 +8,63 @@ import "package:entoli_core/model/sync/settings_merge.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
 
-/// This device's profile and providers as [SettingsSync] reads and writes
-/// them: the settings notifier for both, the secret store for each
-/// provider's key. Read once for its effect, like `RemoteTurnDriver`: it
-/// binds itself to the hub and tells it of every change but its own.
-class SettingsSyncDriver implements SyncedSettings {
-  SettingsSyncDriver(this._ref, this._sync) {
-    _sync.settings = this;
-    _watch = _ref.listen<AppSettings>(appSettingsProvider, (before, now) {
-      if (_writing) return;
-      if (before?.profile != now.profile ||
-          !identical(before?.llmProviders, now.llmProviders)) {
-        _sync.changed();
-      }
-    });
-  }
+/// Where one [SyncedKind] is kept on this device.
+abstract class _Kept {
+  const _Kept(this._ref);
 
   final Ref _ref;
-  final SettingsSync _sync;
-  late final ProviderSubscription<AppSettings> _watch;
 
-  /// A merge landing, which the peer it came from already holds.
-  var _writing = false;
+  AppSettings get _settings => _ref.read(appSettingsProvider);
+
+  bool changed(AppSettings? before, AppSettings now);
+
+  SyncedItems read();
+
+  /// Makes [items], every kind's, what this one holds: see
+  /// [SyncedSettings.write].
+  Future<void> write(SyncedItems items, Map<String, String> replaced);
+}
+
+class _KeptProfile extends _Kept {
+  const _KeptProfile(super.ref);
+
+  @override
+  bool changed(AppSettings? before, AppSettings now) =>
+      before?.profile != now.profile;
+
+  @override
+  SyncedItems read() => {
+    if (_settings.profile case final profile? when !profile.isEmpty)
+      SyncedProfile.item: profile.toJson(),
+  };
+
+  @override
+  Future<void> write(SyncedItems items, Map<String, String> replaced) async {
+    final profile = Profile.fromJson(items[SyncedProfile.item]);
+    if (profile == _settings.profile) return;
+    await _ref
+        .read(appSettingsProvider.notifier)
+        .setReplyStyle(profile: profile);
+  }
+}
+
+/// The providers, each one's key in the secret store and its field here.
+class _KeptProviders extends _Kept {
+  const _KeptProviders(super.ref);
+
+  @override
+  bool changed(AppSettings? before, AppSettings now) =>
+      !identical(before?.llmProviders, now.llmProviders);
 
   @override
   SyncedItems read() {
-    final settings = _ref.read(appSettingsProvider);
-    final providers = settings.llmProviders;
+    final providers = _settings.llmProviders;
     final keys = _ref
         .read(appSecretsProvider)
         .providerKeys(providers.map((p) => p.id));
     return {
-      if (settings.profile case final profile? when !profile.isEmpty)
-        profileItem: profile.toJson(),
       for (final provider in providers)
-        providerItem(provider.id): {
+        SyncedProviders.itemOf(provider.id): {
           ...provider.toPortableJson(),
           "key": ?keys[provider.id],
         },
@@ -50,29 +72,12 @@ class SettingsSyncDriver implements SyncedSettings {
   }
 
   @override
-  Future<void> write(
-    SyncedItems items, {
-    Map<String, String> replaced = const {},
-  }) async {
-    _writing = true;
-    try {
-      await _write(items, replaced);
-    } finally {
-      _writing = false;
-    }
-  }
-
-  Future<void> _write(SyncedItems items, Map<String, String> replaced) async {
-    final notifier = _ref.read(appSettingsProvider.notifier);
-    final settings = _ref.read(appSettingsProvider);
-    final profile = Profile.fromJson(items[profileItem]);
-    if (profile != settings.profile) {
-      await notifier.setReplyStyle(profile: profile);
-    }
-    final local = {for (final p in settings.llmProviders) p.id: p};
+  Future<void> write(SyncedItems items, Map<String, String> replaced) async {
+    final held = _settings.llmProviders;
+    final local = {for (final p in held) p.id: p};
     final incoming = <String, (LlmProviderConfig, String?)>{
       for (final MapEntry(:key, :value) in items.entries)
-        if (providerIdOf(key) case final id?)
+        if (SyncedProviders.idOf(key) case final id?)
           if (LlmProviderConfig.fromPortable(id, value, here: local[id])
               case final config?)
             id: (config, value["key"] as String?),
@@ -92,9 +97,50 @@ class SettingsSyncDriver implements SyncedSettings {
     // A list set again rebuilds every model list, so only where it moved.
     if (!const DeepCollectionEquality().equals(
       [for (final p in providers) p.toJson()],
-      [for (final p in settings.llmProviders) p.toJson()],
+      [for (final p in held) p.toJson()],
     )) {
-      await notifier.setProviders(providers, replacedBy: replaced);
+      await _ref
+          .read(appSettingsProvider.notifier)
+          .setProviders(providers, replacedBy: replaced);
+    }
+  }
+}
+
+/// This device's settings as [SettingsSync] reads and writes them. Read once
+/// for its effect, like `RemoteTurnDriver`: it binds itself to the hub and
+/// tells it of every change but its own.
+class SettingsSyncDriver implements SyncedSettings {
+  SettingsSyncDriver(this._ref, this._sync) {
+    _sync.settings = this;
+    _watch = _ref.listen<AppSettings>(appSettingsProvider, (before, now) {
+      if (_writing) return;
+      if (_kept.any((kept) => kept.changed(before, now))) _sync.changed();
+    });
+  }
+
+  final Ref _ref;
+  final SettingsSync _sync;
+  late final ProviderSubscription<AppSettings> _watch;
+  late final _kept = [_KeptProfile(_ref), _KeptProviders(_ref)];
+
+  /// A merge landing, which the peer it came from already holds.
+  var _writing = false;
+
+  @override
+  SyncedItems read() => {for (final kept in _kept) ...kept.read()};
+
+  @override
+  Future<void> write(
+    SyncedItems items, {
+    Map<String, String> replaced = const {},
+  }) async {
+    _writing = true;
+    try {
+      for (final kept in _kept) {
+        await kept.write(items, replaced);
+      }
+    } finally {
+      _writing = false;
     }
   }
 
