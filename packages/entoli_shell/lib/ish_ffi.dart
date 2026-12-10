@@ -4,8 +4,6 @@ import "dart:io" show Platform;
 // Utf8 moved out of dart:ffi; package:ffi's is the one Dart 3.13 keeps.
 import "package:ffi/ffi.dart";
 
-import "package:entoli_core/model/rootfs.dart" show EmulatedLinux, Rootfs;
-
 // The dart:ffi bindings to the iSH bridge (tool/ios/ish/ish_bridge.c). The
 // bridge runs the iSH emulator core in-process — see ios/AGENTS.md for why a
 // child-process shell cannot work on iOS.
@@ -155,40 +153,15 @@ typedef IshPipeExitCodeDart = int Function(IshPipeSessionPtr session);
 /// so the FFI lookups are never made and the symbol is never touched.
 bool get ishLinked => Platform.isIOS;
 
-/// The two emulator cores the bridge links. Each exports the same entry
-/// points under its own prefix — `ish_session_init`, `blinkish_session_init`
-/// — and a session or a guest program is driven through one of them for its
-/// whole life.
-enum IshCore {
-  /// The i386 guest, on iSH's own asbestos.
-  i386("ish"),
+IshBridge? _bridge;
 
-  /// The x86-64 guest, on blink's interpreter: blinkish.
-  x86_64("blinkish");
+/// The bridge's entry points, or null where it is not linked. Looked up on
+/// first use in each isolate, since a function looked up on one is not valid
+/// on another.
+IshBridge? get ishBridge =>
+    ishLinked ? _bridge ??= IshBridge._(DynamicLibrary.process()) : null;
 
-  const IshCore(this.prefix);
-
-  /// What the core's entry points are named with.
-  final String prefix;
-
-  /// The core's entry points, or null where the bridge is not linked. Looked
-  /// up on first use in each isolate, since a function looked up on one is
-  /// not valid on another.
-  IshBridge? get bridge =>
-      ishLinked ? _bridges[this] ??= IshBridge._(this) : null;
-}
-
-final _bridges = <IshCore, IshBridge>{};
-
-/// The core that runs [rootfs]: the one its iOS image is built for, the x86-64
-/// one for an x86_64 image and iSH's own asbestos for anything else — an i386
-/// Alpine kept from before the catalog went x86-64.
-IshCore ishCoreOf(Rootfs? rootfs) =>
-    rootfs?.images[EmulatedLinux.key]?.arch == "x86_64"
-    ? IshCore.x86_64
-    : IshCore.i386;
-
-/// One core's entry points. The session ones run the shell's commands, a
+/// The bridge's entry points. The session ones run the shell's commands, a
 /// step at a time — drain, write the command, poll between chunks, read —
 /// so a command's output reaches the run's watch while it runs; the pipe
 /// ones run a guest program directly, for the CLI providers. Interrupt,
@@ -196,65 +169,56 @@ IshCore ishCoreOf(Rootfs? rootfs) =>
 /// from whatever isolate is stopping or feeding a run, so they do not queue
 /// behind the run they act on.
 class IshBridge {
-  IshBridge._(IshCore core)
-    : this._lookup(DynamicLibrary.process(), core.prefix);
-
-  IshBridge._lookup(DynamicLibrary lib, String prefix)
-    : init = lib.lookupFunction<IshInitC, IshInitDart>(
-        "${prefix}_session_init",
-      ),
+  IshBridge._(DynamicLibrary lib)
+    : init = lib.lookupFunction<IshInitC, IshInitDart>("ish_session_init"),
       drainWake = lib.lookupFunction<IshDrainWakeC, IshDrainWakeDart>(
-        "${prefix}_session_drain_wake",
+        "ish_session_drain_wake",
       ),
       writeStdin = lib.lookupFunction<IshWriteStdinC, IshWriteStdinDart>(
-        "${prefix}_session_write_stdin",
+        "ish_session_write_stdin",
       ),
-      poll = lib.lookupFunction<IshPollC, IshPollDart>(
-        "${prefix}_session_poll",
-      ),
-      read = lib.lookupFunction<IshReadC, IshReadDart>(
-        "${prefix}_session_read",
-      ),
+      poll = lib.lookupFunction<IshPollC, IshPollDart>("ish_session_poll"),
+      read = lib.lookupFunction<IshReadC, IshReadDart>("ish_session_read"),
       interrupt = lib.lookupFunction<IshInterruptC, IshInterruptDart>(
-        "${prefix}_session_interrupt",
+        "ish_session_interrupt",
       ),
       hangup = lib.lookupFunction<IshHangupC, IshHangupDart>(
-        "${prefix}_session_hangup",
+        "ish_session_hangup",
       ),
       destroy = lib.lookupFunction<IshDestroyC, IshDestroyDart>(
-        "${prefix}_session_destroy",
+        "ish_session_destroy",
       ),
       pipeInit = lib.lookupFunction<IshPipeInitC, IshPipeInitDart>(
-        "${prefix}_pipe_init",
+        "ish_pipe_init",
       ),
       pipeWrite = lib.lookupFunction<IshPipeWriteC, IshPipeWriteDart>(
-        "${prefix}_pipe_write",
+        "ish_pipe_write",
       ),
       pipeCloseInput = lib
           .lookupFunction<IshPipeCloseInputC, IshPipeCloseInputDart>(
-            "${prefix}_pipe_close_input",
+            "ish_pipe_close_input",
           ),
       pipePoll = lib.lookupFunction<IshPipePollC, IshPipePollDart>(
-        "${prefix}_pipe_poll",
+        "ish_pipe_poll",
       ),
       pipeRead = lib.lookupFunction<IshPipeReadC, IshPipeReadDart>(
-        "${prefix}_pipe_read",
+        "ish_pipe_read",
       ),
       pipeTerminate = lib
           .lookupFunction<IshPipeTerminateC, IshPipeTerminateDart>(
-            "${prefix}_pipe_terminate",
+            "ish_pipe_terminate",
           ),
       pipeHangup = lib.lookupFunction<IshPipeHangupC, IshPipeHangupDart>(
-        "${prefix}_pipe_hangup",
+        "ish_pipe_hangup",
       ),
       pipeDestroy = lib.lookupFunction<IshPipeDestroyC, IshPipeDestroyDart>(
-        "${prefix}_pipe_destroy",
+        "ish_pipe_destroy",
       ),
       pipeExitCode = lib.lookupFunction<IshPipeExitCodeC, IshPipeExitCodeDart>(
-        "${prefix}_pipe_exit_code",
+        "ish_pipe_exit_code",
       ),
       setHostCalls = lib.lookupFunction<IshSetHostCallsC, IshSetHostCallsDart>(
-        "${prefix}_set_host_calls",
+        "ish_set_host_calls",
       );
 
   final IshInitDart init;
@@ -296,8 +260,7 @@ IshFakefsifyDart? _fakefsifyFn;
 
 /// The bridge's fakefsify, or null where it is not linked: a rootfs tarball
 /// unpacked into iSH's fakefs layout in-process, the iOS analog of
-/// `tar -xzf`. One for both cores, since the unpack is the same whichever
-/// guest runs the rootfs.
+/// `tar -xzf`.
 IshFakefsifyDart? get ishFakefsifyFn {
   if (!ishLinked) return null;
   return _fakefsifyFn ??= DynamicLibrary.process()

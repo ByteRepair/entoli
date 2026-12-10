@@ -2,10 +2,8 @@ import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/foundation.dart" show LicenseParagraph;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/local_model.dart" show isShortAskModel;
-import "package:entoli_core/model/models.dart";
-import "package:entoli_core/view/edition.dart" show Corners, Edition;
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -14,34 +12,34 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
 
 import "../../app/first_run.dart";
-import "../../app/settings/cli_account.dart" show connectCli;
 import "../../core/l10n/phrases.dart";
-import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../app_licence.dart";
 import "../initial_setup_gate.dart";
 import "../widgets/app_mark.dart";
-import "cli_sign_in_dialog.dart" show showCliSignIn;
-import "advanced_row.dart" show AdvancedShown;
-import "llm_settings.dart" show newChatModelField, titleModelField;
-import "providers_editor.dart" show connectProvider;
-import "settings_category.dart";
+import "connect_model.dart";
+import "slide.dart";
 
 /// What a launch shows over the app: the setup where a step of its plan is
 /// not done — every step on the first launch, after it only those that
 /// repeat, such as a model catalog that has gone — then, until it is
-/// finished, the tour.
+/// finished, the tour, or past it the model page alone where a migration
+/// asked for it again.
 Future<void> openFirstRun(BuildContext context, WidgetRef ref) async {
   final navigator = Navigator.of(context);
-  final toured = ref.read(appSettingsProvider).licenceAccepted;
+  final settings = ref.read(appSettingsProvider);
   if (setupNeeded(ref)) {
     await navigator.push(
       MaterialPageRoute<void>(builder: (_) => const SetupPage()),
     );
   }
-  if (toured) return;
+  if (settings.licenceAccepted && settings.providerSet) return;
   await navigator.push(
-    MaterialPageRoute<void>(builder: (_) => const WelcomePage()),
+    MaterialPageRoute<void>(
+      builder: (_) => settings.licenceAccepted
+          ? const ConnectModelPage()
+          : const WelcomePage(),
+    ),
   );
 }
 
@@ -84,7 +82,7 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
 
   late final _pages = <Widget>[
     const _IntroPage(),
-    const _ModelPage(),
+    const ModelSlide(),
     _ResponsibilityPage(accepted: _accepted),
   ];
 
@@ -117,15 +115,9 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
 
   @override
   Widget build(BuildContext context) {
-    // The model page holds the tour until some model is reachable and new
-    // chats have one to answer them; the swipe cannot go around the button.
-    final reachable = ref.watch(
-      availableModelsProvider.select((m) => _agentModels(m.value) > 0),
-    );
-    final chosen = ref.watch(
-      appSettingsProvider.select((s) => s.defaultProviderId != null),
-    );
-    final gate = _pages[_page] is _ModelPage && !(reachable && chosen);
+    // The model page holds the tour until a model answers; the swipe cannot
+    // go around the button.
+    final gate = _pages[_page] is ModelSlide && !ref.watch(modelReadyProvider);
     return DeskScaffold(
       appBar: widget.replay
           ? PageBar(title: context.tr(SettingsPhrase.welcome))
@@ -295,111 +287,6 @@ class _Frame extends StatelessWidget {
   );
 }
 
-/// A slide's head as a newspaper sets one: the headline, the standfirst
-/// under it in the reading face, and a hairline closing both.
-class _Head extends StatelessWidget {
-  const _Head({
-    required this.title,
-    required this.standfirst,
-    this.done = false,
-  });
-
-  final String title;
-  final String standfirst;
-
-  /// Whether the standfirst reports something reached: ticked, in green.
-  final bool done;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = done
-        ? Edition.of(context).success
-        : theme.colorScheme.onSurfaceVariant;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: theme.textTheme.headlineMedium),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                if (done) ...[
-                  Icon(Icons.check_circle, size: 18, color: muted),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(
-                    standfirst,
-                    style: theme.textTheme.bodyLarge?.copyWith(color: muted),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Head, then whatever the slide adds under it. The head stays put and
-/// only what is under its hairline scrolls, so the hairline is the edge.
-class _Slide extends StatelessWidget {
-  const _Slide({
-    required this.title,
-    required this.standfirst,
-    this.done = false,
-    required this.children,
-  });
-
-  final String title;
-  final String standfirst;
-  final bool done;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 480),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Head(title: title, standfirst: standfirst, done: done),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(top: 8, bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// Rows parted by hairlines under the words, [indent] past the icon.
-List<Widget> _ruled(List<Widget> rows, {double indent = 40}) => [
-  for (final (i, row) in rows.indexed) ...[
-    if (i > 0) Divider(height: 1, indent: indent),
-    row,
-  ],
-];
-
 /// The mark, the name, one line, and what the app is as a short list rather
 /// than a slide each.
 class _IntroPage extends StatelessWidget {
@@ -456,7 +343,7 @@ class _IntroPage extends StatelessWidget {
         const SizedBox(height: 20),
         const Divider(height: 1),
         const SizedBox(height: 8),
-        ..._ruled([
+        ...ruled([
           for (final (icon, title, detail) in _features)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -468,86 +355,6 @@ class _IntroPage extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The models a chat can be answered by: a short-ask one, which an Apple
-/// device lists before anything is set up, does not open the tour's gate.
-int _agentModels(List<ModelOption>? models) => (models ?? const [])
-    .where((m) => !isShortAskModel(m.providerId, m.modelId))
-    .length;
-
-/// Where the model runs: a service by the name its user knows it by,
-/// connected with its recommended models, or the settings that hold the
-/// rest. A service chosen here answers new chats at its own defaults, so
-/// nothing is picked, unless models are reachable with nothing answering:
-/// a setup from before, the one case that gets the pickers.
-class _ModelPage extends ConsumerWidget {
-  const _ModelPage();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final count = _agentModels(ref.watch(availableModelsProvider).value);
-    final unanswered = ref.watch(
-      appSettingsProvider.select((s) => s.defaultProviderId == null),
-    );
-    return _Slide(
-      title: context.tr(DevicesPhrase.connectAModel),
-      standfirst: count == 0
-          ? context.tr(DevicesPhrase.setOneUpToContinue)
-          : context.tr.count(
-              count,
-              DevicesPhrase.nModelReady,
-              DevicesPhrase.nModelsReady,
-            ),
-      // Green only once nothing is left to pick before Next.
-      done: count > 0 && !unanswered,
-      children: [
-        _SetupRows([
-          for (final service in welcomeProviders)
-            if (service.supported)
-              _SetupRow(
-                icon: Icons.cloud_outlined,
-                title: service.serviceName,
-                detail: context.tr(service.connectHint),
-                open: (context) => _connect(context, ref, service),
-              ),
-          _SetupRow.category(
-            title: context.tr(DevicesPhrase.localModel),
-            detail: context.tr(DevicesPhrase.downloadAModelNoKey),
-            category: SettingsCategory.onDevice,
-          ),
-          _SetupRow.category(
-            title: context.tr(ModelsPhrase.advanced),
-            detail: context.tr(DevicesPhrase.otherProvidersAndEndpointsBy),
-            category: SettingsCategory.providers,
-          ),
-        ]),
-        if (count > 0 && unanswered) ...[
-          const SizedBox(height: 16),
-          newChatModelField(context.tr),
-          AdvancedShown(child: titleModelField(context.tr)),
-        ],
-      ],
-    );
-  }
-
-  /// [service], connected as its kind is: a program installed and signed
-  /// in, an API through its preset's dialog. Either answers new chats.
-  static Future<void> _connect(
-    BuildContext context,
-    WidgetRef ref,
-    OfferedByName service,
-  ) => guarded(
-    context,
-    () => switch (service) {
-      final CliProvider cli => connectCli(
-        ref.read,
-        cli,
-        signIn: (config) => showCliSignIn(context, config),
-      ),
-      _ => connectProvider(context, service),
-    },
-  );
 }
 
 /// The last page: the agent can be wrong, what it is let do is the user's
@@ -615,7 +422,7 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Head(
+                  SlideHead(
                     title: context.tr(DevicesPhrase.checkItsWork),
                     standfirst: context.tr(DevicesPhrase.scrollToTheBottomTo),
                   ),
@@ -727,64 +534,4 @@ class _ScrollHint extends StatelessWidget {
       },
     );
   }
-}
-
-/// How far a row's ink reaches past its words.
-const _rowInset = 8.0;
-
-/// A way into something set up elsewhere: a settings category on its own,
-/// or a provider's dialog.
-class _SetupRow extends StatelessWidget {
-  const _SetupRow({
-    required this.icon,
-    required this.title,
-    required this.detail,
-    required this.open,
-  }) : category = null;
-
-  const _SetupRow.category({
-    required this.title,
-    required this.detail,
-    required SettingsCategory this.category,
-  }) : icon = null,
-       open = null;
-
-  final IconData? icon;
-  final String title;
-  final String detail;
-  final Future<void> Function(BuildContext context)? open;
-  final SettingsCategory? category;
-
-  @override
-  Widget build(BuildContext context) {
-    final category = this.category;
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: _rowInset),
-      leading: Icon(icon ?? category!.icon, color: muted),
-      title: Text(title),
-      subtitle: Text(detail),
-      trailing: Icon(Icons.chevron_right, color: muted),
-      onTap: () => category == null
-          ? open!(context)
-          : openSettings(context, category: category, focus: true),
-    );
-  }
-}
-
-/// [rows] on the sheet, parted by hairlines, less those whose category is
-/// not offered here.
-class _SetupRows extends ConsumerWidget {
-  const _SetupRows(this.rows);
-
-  final List<_SetupRow> rows;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: _ruled([
-      for (final row in rows)
-        if (row.category?.offered(ref) ?? true) row,
-    ], indent: _rowInset + 40),
-  );
 }

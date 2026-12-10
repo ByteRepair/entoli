@@ -88,6 +88,7 @@ class AppSettings {
     bool? capResponseLength,
     int? responseLength,
     bool? licenceAccepted,
+    bool? providerSet,
     bool? autoUpdate,
     String? agentBrowser,
     bool? agentBrowserVisible,
@@ -161,6 +162,7 @@ class AppSettings {
       ..set(SettingKeys.capResponseLength, capResponseLength)
       ..set(SettingKeys.responseLength, responseLength)
       ..set(SettingKeys.licenceAccepted, licenceAccepted)
+      ..set(SettingKeys.providerSet, providerSet)
       ..set(SettingKeys.autoUpdate, autoUpdate)
       ..set(SettingKeys.agentBrowser, agentBrowser)
       ..set(SettingKeys.agentBrowserVisible, agentBrowserVisible)
@@ -427,6 +429,9 @@ class AppSettings {
   bool get licenceAccepted => doc.of(SettingKeys.licenceAccepted);
   set licenceAccepted(bool value) =>
       doc.set(SettingKeys.licenceAccepted, value);
+
+  bool get providerSet => doc.of(SettingKeys.providerSet);
+  set providerSet(bool value) => doc.set(SettingKeys.providerSet, value);
 
   bool get autoUpdate => doc.of(SettingKeys.autoUpdate);
   set autoUpdate(bool value) => doc.set(SettingKeys.autoUpdate, value);

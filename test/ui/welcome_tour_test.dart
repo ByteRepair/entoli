@@ -23,6 +23,7 @@ import "package:entoli_core/model/rootfs.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/initial_setup_gate.dart";
 import "package:agent_chat/ui/selection.dart";
+import "package:agent_chat/ui/settings/connect_model.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
 import "package:agent_chat/ui/settings/settings_page.dart";
 import "package:agent_chat/ui/settings/welcome_page.dart";
@@ -408,6 +409,7 @@ void main() {
 
         expect(find.byType(SettingsPage), findsNothing);
         expect(settings().licenceAccepted, isTrue);
+        expect(settings().providerSet, isTrue);
         final id = app.container.read(selectedChatIdProvider);
         final chat = await io(tester, () => app.repo.openChat(id!));
         expect(chat.state.title, "Welcome to Entoli");
@@ -437,6 +439,64 @@ void main() {
       await app.pump(tester, const _Shell());
       expect(find.byType(WelcomePage), findsNothing);
       expect(find.text("app"), findsOneWidget);
+    });
+
+    testWidgets("a seen tour with no provider set asks for one", (
+      tester,
+    ) async {
+      app = TestApp.create();
+      await io(
+        tester,
+        () => app.seedSettings(
+          AppSettings(licenceAccepted: true, providerSet: false),
+        ),
+      );
+      await app.pump(tester, const _Shell());
+      expect(find.byType(ConnectModelPage), findsOneWidget);
+      expect(find.byType(WelcomePage), findsNothing);
+      expect(tester.widget<FilledButton>(button("Done")).onPressed, isNull);
+
+      await io(
+        tester,
+        () => app.container
+            .read(appSettingsProvider.notifier)
+            .adoptIfUnset("anthropic", "claude-sonnet"),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(button("Done"));
+      // A second tap leaves the app itself alone.
+      await tester.tap(button("Done"));
+      await settleUntil(
+        tester,
+        () => find.byType(ConnectModelPage).evaluate().isEmpty,
+        what: "the page leaving",
+      );
+      expect(find.text("app"), findsOneWidget);
+      expect(settings().providerSet, isTrue);
+    });
+
+    testWidgets("a Linux this device no longer runs is replaced", (
+      tester,
+    ) async {
+      app = TestApp.create(linuxHost: const EmulatedLinux());
+      await io(
+        tester,
+        () => app.seedSettings(
+          AppSettings(licenceAccepted: true, rootfsId: "alpine"),
+        ),
+      );
+      await app.pump(tester, const _Shell(), settle: false);
+      await settleUntil(
+        tester,
+        () => settings().rootfsId == "alpine-arm64",
+        what: "the new Linux",
+      );
+      await settleUntil(
+        tester,
+        () => find.byType(SetupPage).evaluate().isEmpty,
+        what: "the app",
+      );
+      expect(find.byType(ConnectModelPage), findsNothing);
     });
 
     testWidgets("a phone installs Alpine and picks it before the tour", (

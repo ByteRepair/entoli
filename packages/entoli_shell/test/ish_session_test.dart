@@ -4,7 +4,6 @@ import "dart:typed_data" show Uint8List;
 
 import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_shell/ish_ffi.dart" show IshCore;
 import "package:entoli_shell/ish_shell.dart";
 import "package:entoli_core/model/shell.dart";
 
@@ -704,7 +703,7 @@ void main() {
 
   group("a worker isolate", () {
     test("one spawn answers two concurrent first users", () async {
-      final worker = IshWorker(core: IshCore.x86_64);
+      final worker = IshWorker();
       await Future.wait([worker.ensureStarted(), worker.ensureStarted()]);
       expect(worker.spawnCount, 1);
     });

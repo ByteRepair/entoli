@@ -45,6 +45,8 @@
 #include "fs/real.h"
 #include "fs/tty.h"
 #include "fs/devices.h"
+#include "fs/dev.h"
+#include "platform/native_fault.h"
 
 // ---- internal state ----
 
@@ -71,15 +73,30 @@ static void become_init(void) {
 // stat is otherwise zero, a type that is no pipe, tty or file, and Node takes
 // such a stdin as already ended — Claude Code exited 0 before reading its
 // first message. The S_IF* bits are Linux's on Darwin too.
+//
+// Takes [real_fd] over, closing it where this fails.
 static fd_t guest_fd_from_host(int real_fd) {
     struct stat host;
-    if (fstat(real_fd, &host) < 0) return (fd_t) -1;
-    struct fd *fd = adhoc_fd_create(&realfs_fdops);
-    if (fd == NULL) return (fd_t) -1;
+    struct fd *fd =
+        fstat(real_fd, &host) == 0 ? adhoc_fd_create(&realfs_fdops) : NULL;
+    if (fd == NULL) {
+        close(real_fd);
+        return (fd_t) -1;
+    }
     fd->real_fd = real_fd;
     fd->dir = NULL;
     fd->stat.mode = host.st_mode & (S_IFMT | 0777);
     return f_install(fd, 0);
+}
+
+// Wire a fresh init child's fds 0, 1 and 2, its table empty, to these host
+// fds. Each is the guest's from here, and -1 to the caller.
+static bool guest_stdio(int *in, int *out, int *err) {
+    fd_t in_fd = guest_fd_from_host(*in);
+    fd_t out_fd = guest_fd_from_host(*out);
+    fd_t err_fd = guest_fd_from_host(*err);
+    *in = *out = *err = -1;
+    return in_fd == 0 && out_fd == 1 && err_fd == 2;
 }
 
 // The host end of a pipe the bridge reads, so a read with nothing there says
@@ -147,6 +164,31 @@ static void configure_dns(void) {
     fd_close(fd);
 }
 
+// The static device nodes; one already there stays as it is.
+static void create_device_nodes(void) {
+    static const struct { const char *path; int major; int minor; } nodes[] = {
+        {"/dev/tty1", TTY_CONSOLE_MAJOR, 1},
+        {"/dev/tty2", TTY_CONSOLE_MAJOR, 2},
+        {"/dev/tty3", TTY_CONSOLE_MAJOR, 3},
+        {"/dev/tty4", TTY_CONSOLE_MAJOR, 4},
+        {"/dev/tty5", TTY_CONSOLE_MAJOR, 5},
+        {"/dev/tty6", TTY_CONSOLE_MAJOR, 6},
+        {"/dev/tty7", TTY_CONSOLE_MAJOR, 7},
+        {"/dev/tty", TTY_ALTERNATE_MAJOR, DEV_TTY_MINOR},
+        {"/dev/console", TTY_ALTERNATE_MAJOR, DEV_CONSOLE_MINOR},
+        {"/dev/ptmx", TTY_ALTERNATE_MAJOR, DEV_PTMX_MINOR},
+        {"/dev/null", MEM_MAJOR, DEV_NULL_MINOR},
+        {"/dev/zero", MEM_MAJOR, DEV_ZERO_MINOR},
+        {"/dev/full", MEM_MAJOR, DEV_FULL_MINOR},
+        {"/dev/random", MEM_MAJOR, DEV_RANDOM_MINOR},
+        {"/dev/urandom", MEM_MAJOR, DEV_URANDOM_MINOR},
+    };
+    for (size_t i = 0; i < sizeof(nodes) / sizeof(nodes[0]); i++)
+        generic_mknodat(AT_PWD, nodes[i].path, S_IFCHR | 0666,
+                        dev_make(nodes[i].major, nodes[i].minor));
+    generic_mkdirat(AT_PWD, "/dev/pts", 0755);
+}
+
 void ish_boot(const char *rootfs_dir) {
     if (ish_booted) return;
     // The subset of xX_main_Xx + the app's own boot (AppDelegate -boot) that
@@ -165,6 +207,13 @@ void ish_boot(const char *rootfs_dir) {
     // reader (`curl ... | head`) raises SIGPIPE on the app itself and kills
     // it. errno_map already delivers the guest its own SIGPIPE from EPIPE.
     signal(SIGPIPE, SIG_IGN);
+
+    // The interpreter faults on a stale TLB entry or a copy-on-write page and
+    // replays it as a guest fault; unhandled, that fault takes the app.
+    if (ish_app_native_fault_install() != 0) {
+        printk("ish: fault handler not installed: %s\n", strerror(errno));
+        return;
+    }
     char data_dir[PATH_MAX];
     snprintf(data_dir, sizeof(data_dir), "%s/data", rootfs_dir);
     if (mount_root(&fakefs, data_dir) < 0) {
@@ -173,7 +222,7 @@ void ish_boot(const char *rootfs_dir) {
     if (become_first_process() < 0) {
         return;
     }
-    create_some_device_nodes();
+    create_device_nodes();
     do_mount(&procfs, "proc", "/proc", "", 0);
     do_mount(&devptsfs, "devpts", "/dev/pts", "", 0);
     configure_dns();
@@ -288,6 +337,13 @@ static void bind_host_calls(void) {
     if (bind_host_dir(host_calls_dir, "/run/entoli", 0) == 0) bound = true;
 }
 
+// Reap what has ended under init, which runs no program of its own to wait for
+// it: an unreaped task keeps its pid, and the kernel spins once none is left.
+static void reap_finished(void) {
+    const dword_t no_hang = 1;
+    while ((int_t) sys_wait4(-1, 0, no_hang, 0) > 0) {}
+}
+
 // Boot the guest from [rootfs_dir] where it has not been, then bind what a
 // session needs: [data_dir] at its host path with [read_only] beside it, and
 // [home] at /root. An empty string is a bind not wanted. False, with *error
@@ -308,6 +364,7 @@ static bool guest_prepare(
         }
     }
     become_init();
+    reap_finished();
     bind_host_calls();
     if (data_dir[0] != '\0') {
         bind_data_dir(data_dir);
@@ -319,20 +376,43 @@ static bool guest_prepare(
     return true;
 }
 
-// Append [parts] to the NUL-joined strings in [buf] from [*pos] — do_execve's
-// shape (kernel/exec.c) — as many as fit with room left for the closing NUL,
-// which is written after them. How many were appended.
-static size_t flatten(
-    char *buf, size_t cap, size_t *pos, const char *const *parts, size_t n) {
-    size_t done = 0;
-    for (; done < n; done++) {
-        size_t len = strlen(parts[done]) + 1;
-        if (*pos + len > cap - 1) break;
-        memcpy(&buf[*pos], parts[done], len);
-        *pos += len;
-    }
-    buf[*pos] = '\0';
-    return done;
+// End a start that failed: [task] goes where one was made, with the guest's
+// ends of the pipes, while it is still `current`, which its teardown reads.
+static void abandon_start(struct task *task) {
+    if (task != NULL) task_discard_unstarted(task);
+    become_init();
+}
+
+// [parts] and then [rest] as one string of NUL-joined strings with a NUL after
+// them all, the shape do_execve takes (kernel/exec.c). The caller's to free;
+// null where there is no memory for it.
+static char *flatten(
+    const char *const *parts, size_t n, const char *const *rest, size_t rest_n) {
+    size_t size = 1;
+    for (size_t i = 0; i < n; i++) size += strlen(parts[i]) + 1;
+    for (size_t i = 0; i < rest_n; i++) size += strlen(rest[i]) + 1;
+    char *flat = malloc(size);
+    if (flat == NULL) return NULL;
+    char *end = flat;
+    for (size_t i = 0; i < n; i++) end = stpcpy(end, parts[i]) + 1;
+    for (size_t i = 0; i < rest_n; i++) end = stpcpy(end, rest[i]) + 1;
+    *end = '\0';
+    return flat;
+}
+
+// Make `current` the guest's /bin/sh, run with [parts] and then [rest] as its
+// argv. argv[0] is the program name itself: /bin/sh is busybox, which picks
+// its applet off it.
+static int exec_sh(
+    const char *const *parts, size_t n, const char *const *rest, size_t rest_n,
+    const char *const *env, size_t env_n) {
+    char *argv = flatten(parts, n, rest, rest_n);
+    char *envp = flatten(env, env_n, NULL, 0);
+    int err = _ENOMEM;
+    if (argv != NULL && envp != NULL) err = do_execve("/bin/sh", n + rest_n, argv, envp);
+    free(argv);
+    free(envp);
+    return err;
 }
 
 // Drop the byte a run's or a program's poll answers as its end.
@@ -391,6 +471,7 @@ ish_session *ish_session_init(
     int stdin_pipe[2] = {-1, -1};
     int stdout_pipe[2] = {-1, -1};
     int wake_pipe[2] = {-1, -1};
+    struct task *task = NULL;
     if (pipe(stdin_pipe) < 0 || pipe(stdout_pipe) < 0 || pipe(wake_pipe) < 0) {
         *error = "failed to create the session pipes";
         goto fail;
@@ -405,14 +486,11 @@ ish_session *ish_session_init(
         *error = "failed to create the guest task";
         goto fail;
     }
-    struct task *task = current;
+    task = current;
 
-    // A fresh init child's table is empty, so the three installs land on
-    // fds 0, 1 and 2 in this order.
-    fd_t in = guest_fd_from_host(stdin_pipe[0]);
-    fd_t out = guest_fd_from_host(stdout_pipe[1]);
-    fd_t errfd = guest_fd_from_host(stdout_pipe[1]);
-    if (in != 0 || out != 1 || errfd != 2) {
+    // stderr's own host fd: the guest closes each it was given.
+    int stderr_end = dup(stdout_pipe[1]);
+    if (!guest_stdio(&stdin_pipe[0], &stdout_pipe[1], &stderr_end)) {
         *error = "failed to wire the guest stdio";
         goto fail;
     }
@@ -428,19 +506,9 @@ ish_session *ish_session_init(
     }
     fs_chdir(task->fs, pwd);
 
-    // Start the persistent guest /bin/sh under the dispatcher. argv and envp
-    // are flat NUL-joined strings, the same shape xX_main_Xx builds. argv[0]
-    // is the program name itself: /bin/sh is busybox, which picks its applet
-    // off argv[0], and an argv that starts at "-c" reads as an applet named
-    // "-c" ("c: applet not found").
-    char argv[4096];
-    size_t pos = 0;
+    // The persistent guest /bin/sh, under the dispatcher.
     const char *parts[] = {"/bin/sh", "-c", dispatcher};
-    flatten(argv, sizeof(argv), &pos, parts, 3);
-    char envp[8192];
-    pos = 0;
-    flatten(envp, sizeof(envp), &pos, env, (size_t) env_count);
-    if (do_execve("/bin/sh", 3, argv, envp) < 0) {
+    if (exec_sh(parts, 3, NULL, 0, env, (size_t) env_count) < 0) {
         *error = "failed to exec /bin/sh in the guest; the rootfs has none";
         goto fail;
     }
@@ -450,14 +518,17 @@ ish_session *ish_session_init(
     s->wake_read = wake_pipe[0];
     s->wake_write = wake_pipe[1];
     // task_start sets the task's pthread going; do_execve only dressed it.
-    task_start(task);
+    if (task_start(task) < 0) {
+        *error = "failed to start the guest task";
+        goto fail;
+    }
     become_init();
 
     *error = NULL;
     return s;
 
 fail:
-    become_init();
+    abandon_start(task);
     for (int i = 0; i < 2; i++) {
         if (stdin_pipe[i] >= 0) close(stdin_pipe[i]);
         if (stdout_pipe[i] >= 0) close(stdout_pipe[i]);
@@ -817,6 +888,14 @@ static void pipe_input_drop(struct pipe_input *in) {
 // init/destroy take it around their own list edits.
 static ish_pipe_session *pipe_sessions = NULL;
 
+static void pipe_session_unregister(ish_pipe_session *session) {
+    lock(&pids_lock);
+    ish_pipe_session **link = &pipe_sessions;
+    while (*link != NULL && *link != session) link = &(*link)->next;
+    if (*link == session) *link = session->next;
+    unlock(&pids_lock);
+}
+
 // The kernel's exit hook for pipe sessions. do_exit calls it under pids_lock
 // when a task's whole thread group has exited, with the task and its raw status
 // (status << 8 for a normal exit, the bare signal number for a signal death —
@@ -879,6 +958,7 @@ ish_pipe_session *ish_pipe_init(
     int stdout_pipe[2] = {-1, -1};
     int stderr_pipe[2] = {-1, -1};
     int wake_pipe[2] = {-1, -1};
+    struct task *task = NULL;
     if (pipe(stdin_pipe) < 0 || pipe(stdout_pipe) < 0 ||
         pipe(stderr_pipe) < 0 || pipe(wake_pipe) < 0) {
         *error = "failed to create the session pipes";
@@ -901,7 +981,7 @@ ish_pipe_session *ish_pipe_init(
         *error = "failed to create the guest task";
         goto fail;
     }
-    struct task *task = current;
+    task = current;
 
     if (terminal) {
         // fds 0, 1 and 2 the terminal, which takes over the stdin pipe's read
@@ -916,11 +996,7 @@ ish_pipe_session *ish_pipe_init(
             goto fail;
         }
     } else {
-        // fds 0, 1 and 2, each to its own host pipe end.
-        fd_t in = guest_fd_from_host(stdin_pipe[0]);
-        fd_t out = guest_fd_from_host(stdout_pipe[1]);
-        fd_t errfd = guest_fd_from_host(stderr_pipe[1]);
-        if (in != 0 || out != 1 || errfd != 2) {
+        if (!guest_stdio(&stdin_pipe[0], &stdout_pipe[1], &stderr_pipe[1])) {
             *error = "failed to wire the guest stdio";
             goto fail;
         }
@@ -937,16 +1013,7 @@ ish_pipe_session *ish_pipe_init(
     // guest's PATH and the arguments reach it unsplit; the exec replaces the
     // shell, so the pid the signals go through is the program's own.
     const char *parts[] = {"/bin/sh", "-c", "exec \"$@\"", "sh"};
-    char argv_flat[4096];
-    size_t pos = 0;
-    size_t nparts = flatten(argv_flat, sizeof(argv_flat), &pos, parts, 4);
-    nparts += flatten(argv_flat, sizeof(argv_flat), &pos, argv, (size_t) argc);
-
-    char envp[8192];
-    pos = 0;
-    flatten(envp, sizeof(envp), &pos, env, (size_t) env_count);
-
-    if (do_execve("/bin/sh", nparts, argv_flat, envp) < 0) {
+    if (exec_sh(parts, 4, argv, (size_t) argc, env, (size_t) env_count) < 0) {
         *error = "failed to exec the program in the guest";
         goto fail;
     }
@@ -965,14 +1032,18 @@ ish_pipe_session *ish_pipe_init(
     pipe_sessions = s;
     unlock(&pids_lock);
 
-    task_start(task);
+    if (task_start(task) < 0) {
+        pipe_session_unregister(s);
+        *error = "failed to start the guest task";
+        goto fail;
+    }
     become_init();
 
     *error = NULL;
     return s;
 
 fail:
-    become_init();
+    abandon_start(task);
     for (int i = 0; i < 2; i++) {
         if (stdin_pipe[i] >= 0) close(stdin_pipe[i]);
         if (stdout_pipe[i] >= 0) close(stdout_pipe[i]);
@@ -1107,12 +1178,7 @@ void ish_pipe_destroy(ish_pipe_session *session) {
         unlock(&session->tty->lock);
         pipe_tty_put(session->tty);
     }
-    // Unlink from the registry.
-    lock(&pids_lock);
-    ish_pipe_session **link = &pipe_sessions;
-    while (*link != NULL && *link != session) link = &(*link)->next;
-    if (*link == session) *link = session->next;
-    unlock(&pids_lock);
+    pipe_session_unregister(session);
     free(session);
 }
 
@@ -1122,11 +1188,6 @@ int32_t ish_pipe_exit_code(ish_pipe_session *session) {
 }
 
 
-#if !GUEST_X86_64
-// The i386 core's alone: the unpack is the same whichever guest runs the
-// rootfs (one fakefs format), so the x86-64 core carries neither this nor the
-// libarchive it is built on.
-//
 // Convert a tarball into iSH's fakefs layout, in-process. iSH's own
 // tools/fakefsify does this against libarchive; this wraps the same
 // fakefs_import it calls, so the iOS rootfs unpack does not need a child
@@ -1176,4 +1237,3 @@ int32_t ish_fakefsify(const char *archive, const char *into) {
          : err.type == ERR_POSIX  ? -(err.code > 0 ? err.code : EIO)
                                   : -EIO;
 }
-#endif

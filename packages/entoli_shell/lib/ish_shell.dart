@@ -73,9 +73,7 @@ class IshShell extends Shell {
     try {
       _hostTools = HostTools(dir, mounts: _mounts)..install();
       using((arena) {
-        for (final core in IshCore.values) {
-          core.bridge?.setHostCalls(dir.toNativeUtf8(allocator: arena));
-        }
+        ishBridge?.setHostCalls(dir.toNativeUtf8(allocator: arena));
       });
     } catch (e) {
       logFailure("host-tools", "could not start", e);
@@ -118,7 +116,7 @@ class IshShell extends Shell {
   String get platformDescription {
     if (!rootfsInstalled) return _describe();
     final grep = hostToolsDir == null ? "" : ". ${HostTools.promptNote}";
-    return "${_describe()}. Every command runs in an x86 emulator, tens of "
+    return "${_describe()}. Every command runs in an emulator, tens of "
         "times slower than the device and heavy on its battery, so read "
         "files with the read tool rather than cat, head or sed, and keep to "
         "commands that need a shell$grep";
@@ -128,9 +126,7 @@ class IshShell extends Shell {
   /// or a test's fake for every owner. The suite runs where `ishLinked` is
   /// false, so without it the session logic would be reachable only from a
   /// device. One owner one isolate is what lets two chats' commands run at
-  /// once — a run parks the worker thread that drives it. The core is asked
-  /// for when a worker is made (per session), so the one the Linux picked
-  /// after startup runs on is the one driven.
+  /// once — a run parks the worker thread that drives it.
   final IshTransport Function() _transportFor;
 
   final Map<String, _IshSession> _sessions = {};
@@ -1040,11 +1036,6 @@ class IshRunBuffer {
 /// The protocol is Lists over a SendPort: `[tag, replyId, ...args]` for a
 /// request, `[replyId, result]` for a reply.
 class IshWorker implements IshTransport {
-  IshWorker({required this.core});
-
-  /// The emulator core this worker's sessions run on.
-  final IshCore core;
-
   SendPort? _sendPort;
   Future<void>? _starting;
   int _nextReplyId = 1;
@@ -1107,10 +1098,7 @@ class IshWorker implements IshTransport {
   Future<void> _spawn() async {
     final replies = ReceivePort();
     final exitPort = ReceivePort();
-    await Isolate.spawn(_entry, (
-      replies.sendPort,
-      core,
-    ), onExit: exitPort.sendPort);
+    await Isolate.spawn(_entry, replies.sendPort, onExit: exitPort.sendPort);
     spawnCount++;
     // One listener for the port's whole life: a ReceivePort is a
     // single-subscription stream, so reading the entry's hello with `.first`
@@ -1228,10 +1216,10 @@ class IshWorker implements IshTransport {
   }
 
   @override
-  void interrupt(int handle) => _poke(core.bridge?.interrupt, handle);
+  void interrupt(int handle) => _poke(ishBridge?.interrupt, handle);
 
   @override
-  void hangup(int handle) => _poke(core.bridge?.hangup, handle);
+  void hangup(int handle) => _poke(ishBridge?.hangup, handle);
 
   /// One of the two never-blocking bridging calls, made here rather than
   /// posted: the worker is unavailable while a run it owns is pending, and
@@ -1291,8 +1279,7 @@ class IshWorker implements IshTransport {
     }
   }
 
-  static void _entry((SendPort, IshCore) arg) {
-    final (main, core) = arg;
+  static void _entry(SendPort main) {
     final receive = ReceivePort();
     main.send(receive.sendPort);
     // The worker's own session table: the handle every FFI step goes through
@@ -1301,7 +1288,7 @@ class IshWorker implements IshTransport {
     final sessions = <int, ({IshSessionPtr handle, String token})>{};
 
     // Looked up here, on the isolate that will call it.
-    final bridge = core.bridge;
+    final bridge = ishBridge;
 
     receive.listen((msg) {
       if (msg is! List) return;

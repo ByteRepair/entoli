@@ -165,9 +165,8 @@ under proot on a real device — Codex's own exec sandbox above all; nothing
 here has run on one.
 
 `IshCliGuest` starts it inside the emulator (`GuestCliProcess`, the iSH
-bridge's pipe session), on the x86-64 core: its builds are the x86-64 ones,
-whatever the iPhone is, and it runs only in a Linux built for that — the
-x86-64 Alpine. The emulator sees the app's data directory at its own path,
+bridge's pipe session): its builds are the arm64 ones, as proot's are. The
+emulator sees the app's data directory at its own path,
 which is why iOS keeps the programs' cache there (`cliCacheRoot`) rather
 than in the OS cache, and why nothing needs binding.
 

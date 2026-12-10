@@ -54,18 +54,14 @@ Shell platformShell({
     // No host shell and no proot: IshShell drives the emulator through FFI,
     // resolving the rootfs per command; the guest boots once, so a swap after
     // the first command is refused until a restart. See ios/AGENTS.md.
-    String? rootfsDir() {
-      final rootfs = rootfsById(rootfsId?.call());
-      return rootfs != null ? rootfsStore?.directoryOfSync(rootfs.id) : null;
-    }
+    String? rootfsDir() => rootfsStore?.emulatedDirectory(rootfsId?.call());
 
     return IshShell(
       rootfsDir: () => rootfsDir() ?? "",
       dataDir: dataDir ?? "",
       environment: environment,
       hostToolsDir: hostToolsDir,
-      // Asked per session, since the setting is picked after startup.
-      transport: () => IshWorker(core: ishCoreOf(rootfsById(rootfsId?.call()))),
+      transport: IshWorker.new,
       platformDescription: () => rootfsDir() != null
           ? rootfsById(rootfsId?.call())!.describe(EmulatedLinux.key)
           : "iOS, with no Linux installed. Install one from the Terminal "
@@ -195,18 +191,20 @@ CliGuest? cliGuestOf(
     rootfsId: rootfsId,
   ),
   ProotLinux() || MissingProotLinux() => null,
-  // The x86-64 guest runs only a Linux built for it, so a picked one this
-  // device is not offered — an i386 Alpine kept from before — is none.
   EmulatedLinux() => IshCliGuest(
-    rootfsDir: () {
-      final rootfs = rootfsById(rootfsId());
-      return rootfs != null && linux.catalog.contains(rootfs)
-          ? store.directoryOfSync(rootfs.id)
-          : null;
-    },
+    rootfsDir: () => store.emulatedDirectory(rootfsId()),
     dataDir: dataDir,
   ),
 };
+
+extension on RootfsStore {
+  /// Where the Linux [id] names is installed, or null where the emulator has
+  /// none to run, an Alpine for another architecture included.
+  String? emulatedDirectory(String? id) {
+    final rootfs = const EmulatedLinux().offered(id);
+    return rootfs == null ? null : directoryOfSync(rootfs.id);
+  }
+}
 
 /// What keeps the host shell's commands in. Linux's is the Landlock helper
 /// [platformDriver] is built with, macOS's the Seatbelt one; a phone's is the
