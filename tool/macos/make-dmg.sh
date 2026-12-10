@@ -38,8 +38,17 @@ trap 'rm -rf "$work"' EXIT
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 
 identity=""
-if [ "${3:-}" = "--sign" ]; then
-  identity="${4:?"$usage"}"
+profile=""
+while [ "$#" -gt 2 ]; do
+  case "$3" in
+    --sign) identity="${4:?"$usage"}" ;;
+    --profile) profile="${4:?"$usage"}" ;;
+    *) echo "$usage" >&2; exit 1 ;;
+  esac
+  set -- "$1" "$2" "${@:5}"
+done
+
+if [ -n "$identity" ]; then
   # Signing comes before the staging copy: the clone is APFS copy-on-write, so
   # a staged-then-signed order leaves the volume holding the unsignatured
   # bytes. Two passes: --deep re-signs the frameworks Flutter produced ad-hoc
@@ -48,29 +57,18 @@ if [ "${3:-}" = "--sign" ]; then
   # passing those to the --deep pass would hand them to every framework too.
   # The force drops whatever the ad-hoc signature carried, so the file is
   # named here rather than inherited from the Xcode build.
-  if [ -n "${5:-}" ]; then
-    [ "$5" = "--profile" ] || { echo "$usage" >&2; exit 1; }
-    profile="${6:?"$usage"}"
+  entitlements="$script_dir/../../macos/Runner/Release.entitlements"
+  [ -f "$entitlements" ] || { echo "[dmg] $entitlements is missing" >&2; exit 1; }
+  if [ -n "$profile" ]; then
     entitlements="$work/release.entitlements"
-    "$script_dir/release-entitlements.sh" "$profile" "$entitlements"
+    "$script_dir/release-entitlements.sh" "$profile" "$identity" "$entitlements"
     cp "$profile" "$app/Contents/embedded.provisionprofile"
-  else
-    entitlements="$script_dir/../../macos/Runner/Release.entitlements"
-    [ -f "$entitlements" ] || { echo "[dmg] $entitlements is missing" >&2; exit 1; }
   fi
   codesign --force --deep --options runtime --timestamp \
     --sign "$identity" "$app"
   codesign --force --options runtime --timestamp \
     --entitlements "$entitlements" --sign "$identity" "$app"
   codesign --verify --deep --strict "$app"
-  if [ -n "${profile:-}" ]; then
-    # macOS kills the app at launch otherwise, which nothing before that says.
-    codesign -d --extract-certificates="$work/cert" "$app" 2>/dev/null
-    security cms -D -i "$profile" | plutil -extract DeveloperCertificates xml1 -o - - \
-      | tr -d '[:space:]' >"$work/permitted"
-    grep -qF "$(base64 -i "$work/cert0" | tr -d '[:space:]')" "$work/permitted" \
-      || { echo "[dmg] the profile is not for the certificate that signed" >&2; exit 1; }
-  fi
 fi
 
 # stderr of an hdiutil call — nothing while the call succeeds, everything but

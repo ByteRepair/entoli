@@ -486,7 +486,7 @@ jobs:
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
           profile="$RUNNER_TEMP/entoli.provisionprofile"
           printf '%s' "$PROFILE" | base64 -D -o "$profile"
-          tool/macos/release-entitlements.sh "$profile" "$RUNNER_TEMP/entitlements.plist"
+          tool/macos/release-entitlements.sh "$profile" "$identity" "$RUNNER_TEMP/entitlements.plist"
           echo "profile=$profile" >> "$GITHUB_OUTPUT"
           key="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
           printf '%s' "$API_KEY_P8" | base64 -D -o "$key"
