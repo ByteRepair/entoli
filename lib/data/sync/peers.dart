@@ -67,8 +67,33 @@ class LivePeer {
   final _gone = Completer<void>();
   bool get _closed => _gone.isCompleted;
 
-  /// Once this connection is over, replaced by a newer one included.
-  Future<void> get gone => _gone.future;
+  /// What is waited for of the peer on this connection.
+  final _awaited = <Completer<Object?>>{};
+
+  /// What [completer] is given, or null once this connection is over, a
+  /// newer one's taking its place included. With no [timeout], for as long as
+  /// that takes.
+  Future<T?> wait<T>(
+    Completer<T?> completer, {
+    Duration? timeout,
+    void Function()? onTimeout,
+  }) async {
+    if (_closed && !completer.isCompleted) return null;
+    _awaited.add(completer);
+    try {
+      final answer = completer.future;
+      if (timeout == null) return await answer;
+      return await answer.timeout(
+        timeout,
+        onTimeout: () {
+          onTimeout?.call();
+          return null;
+        },
+      );
+    } finally {
+      _awaited.remove(completer);
+    }
+  }
 
   /// Replaced by a newer connection to the same device: closing this one must
   /// not report the device gone, or it takes the new one down with it.
@@ -138,6 +163,9 @@ class LivePeer {
   }
 
   Future<void> _close() async {
+    for (final completer in _awaited) {
+      if (!completer.isCompleted) completer.complete(null);
+    }
     await pump?.cancel();
     await channel.close();
     if (!_superseded) _onClose();

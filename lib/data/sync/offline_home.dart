@@ -286,8 +286,12 @@ class OfflineHome {
   ) async {
     if (change.now == ChatFiles.emptyHash) return Uint8List(0);
     final bytes = await _link.fetch(peerId, chatId, change.path);
-    // Refused whole, so the peer keeps what it has and asks again.
-    if (bytes == null) throw StateError("$peerId sent no file");
+    // Gone since it was listed, or the peer is, which asks again when back.
+    if (bytes == null) {
+      throw _link.online.contains(peerId)
+          ? FileSystemException("no longer there", change.path)
+          : StateError("$peerId went");
+    }
     return bytes;
   }
 }

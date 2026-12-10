@@ -780,13 +780,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       await peer.send(
         SyncMessage.resourceRequest(id: id, chatId: chatId, resource: resource),
       );
-      final bytes = Future.any([
-        transfer.completer.future,
-        peer.gone.then((_) => null),
-      ]);
-      return timeout == null
-          ? await bytes
-          : await bytes.timeout(timeout, onTimeout: () => null);
+      return await peer.wait(transfer.completer, timeout: timeout);
     } finally {
       _pendingResources.remove(id);
     }
@@ -1251,17 +1245,11 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     _echoes.add(waiter);
     try {
       await peer.send(message);
-      final answer = Future.any([
-        waiter.done.future,
-        peer.gone.then((_) => null),
-      ]);
-      if (timeout == null) return await answer;
-      return await answer.timeout(
-        timeout,
-        onTimeout: () {
-          logFailure("sync", "${message.runtimeType} for $about: no answer");
-          return null;
-        },
+      return await peer.wait(
+        waiter.done,
+        timeout: timeout,
+        onTimeout: () =>
+            logFailure("sync", "${message.runtimeType} for $about: no answer"),
       );
     } finally {
       _echoes.remove(waiter);
@@ -1952,11 +1940,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     settingsSync.gone(deviceId);
     _home?.gone(deviceId);
     final live = _peers.remove(deviceId);
-    for (final echo in _echoes) {
-      if (echo.peerId == deviceId && !echo.done.isCompleted) {
-        echo.done.complete(null);
-      }
-    }
     // Both directions: the chats this device served them, and the ones it
     // mirrors from them — a mirror's page has a banner to raise, and nothing
     // else tells it the snapshot has stopped moving.

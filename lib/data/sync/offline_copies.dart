@@ -271,7 +271,10 @@ class OfflineCopies {
   void greet(String peerId, Iterable<String> chatIds) {
     final listed = chatIds.toSet();
     for (final copy in [..._copies.values]) {
-      if (!copy.deleted || copy.deviceId != peerId) continue;
+      if (copy.deviceId != peerId) continue;
+      // It may have been a full disk: tried again once a connection.
+      copy.refused.clear();
+      if (!copy.deleted) continue;
       if (listed.contains(copy.state.id)) {
         _tellDeleted(copy);
       } else {
