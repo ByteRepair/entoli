@@ -1458,6 +1458,7 @@ void main() {
       ChatState state, {
       bool online = true,
       bool omada = false,
+      bool kept = false,
     }) => RemoteChatEntry(
       chatId: state.id,
       deviceId: deviceId,
@@ -1465,6 +1466,7 @@ void main() {
       state: state,
       online: online,
       omada: omada,
+      kept: kept,
     );
 
     Future<void> openNew(WidgetTester tester) async {
@@ -1498,7 +1500,8 @@ void main() {
     ) async {
       // Seeded so arrival order differs from name order.
       await openEmpty(tester, [
-        mirrorOf("d2", "Phone", makeState("r3"), online: false),
+        mirrorOf("d2", "Phone", makeState("r3"), online: false, kept: true),
+        mirrorOf("d3", "Tablet", makeState("r4"), online: false),
         mirrorOf("d1", "Desktop", makeState("r1")),
         mirrorOf("d1", "Desktop", makeState("r2", project: "work")),
       ]);
