@@ -614,7 +614,7 @@ enum SettingsPhrase with Phrase {
     "The most context a chat grows to before it compacts, in tokens",
     greek:
         "Το μέγιστο πλαίσιο στο οποίο φτάνει μια συνομιλία πριν συμπτυχθεί, "
-        "σε tokens",
+        "σε token",
   ),
   autoCompact("Auto-compact", greek: "Αυτόματη σύμπτυξη"),
   summarizeLongConversations(
@@ -628,7 +628,7 @@ enum SettingsPhrase with Phrase {
     "conversation you read is unchanged. /compact does it by hand.",
     greek:
         "Όταν το πλαίσιο μιας συνομιλίας φτάσει το {percent}% των {total} "
-        "tokens (το Συνολικό πλαίσιο παραπάνω), το προηγούμενο μέρος του "
+        "token (το Συνολικό πλαίσιο παραπάνω), το προηγούμενο μέρος του "
         "συνοψίζεται για το μοντέλο· η συνομιλία που διαβάζετε δεν αλλάζει. "
         "Η εντολή /compact το κάνει χειροκίνητα.",
   ),
@@ -656,7 +656,7 @@ enum SettingsPhrase with Phrase {
     "Every reply is cut off at {length} tokens, whatever the model could "
     "write. Not applied to Codex CLI, which sets its own.",
     greek:
-        "Κάθε απάντηση κόβεται στα {length} tokens, όσα κι αν μπορούσε να "
+        "Κάθε απάντηση κόβεται στα {length} token, όσα κι αν μπορούσε να "
         "γράψει το μοντέλο. Δεν εφαρμόζεται στο Codex CLI, που ορίζει το "
         "δικό του.",
   ),
@@ -664,10 +664,10 @@ enum SettingsPhrase with Phrase {
     "Each model writes up to its own limit. {length} tokens is used for a "
     "model whose limit isn't known.",
     greek:
-        "Κάθε μοντέλο γράφει έως το δικό του όριο. Τα {length} tokens "
+        "Κάθε μοντέλο γράφει έως το δικό του όριο. Τα {length} token "
         "χρησιμοποιούνται για μοντέλο με άγνωστο όριο.",
   ),
-  countTokens("{count} tokens", greek: "{count} tokens"),
+  countTokens("{count} tokens", greek: "{count} token"),
   tapToChange("Tap to change", greek: "Πατήστε για αλλαγή"),
   textIsNotANumber(
     "\"{text}\" is not a number.",

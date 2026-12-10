@@ -78,8 +78,9 @@ class DataSettings extends ConsumerWidget {
         // The icons the explorer uses for the same two directions: a
         // download leaves the app, an upload arrives in it.
         AddButtonRow(
-          child: Row(
+          child: Wrap(
             spacing: 12,
+            runSpacing: 8,
             children: [
               FilledButton.icon(
                 icon: const Icon(Icons.download),
