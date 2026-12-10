@@ -168,10 +168,11 @@ class TriggerRunner implements TriggerRuns {
     );
   }
 
-  Future<
-    ({String chatId, TurnOutcome outcome, String snippet, bool targetGone})
-  >
-  _disarm(Trigger trigger, String chatId, String why) async {
+  Future<TriggerRunResult> _disarm(
+    Trigger trigger,
+    String chatId,
+    String why,
+  ) async {
     await alarms.notify(title: trigger.title(tr()), body: why);
     return (
       chatId: chatId,

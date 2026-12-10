@@ -639,13 +639,18 @@ class ChatRepository {
     // [BuiltinProject.turnInstructions] for a built-in and
     // [BuiltinProject.turnInstructionsForUserProject] for a user project,
     // with the user's own files read after the note where the answer says so.
-    final instructions = builtIn != null
+    var instructions = builtIn != null
         ? builtIn.turnInstructions(omada: omada)
         : BuiltinProject.turnInstructionsForUserProject(omada: omada);
-    // Of a paired device's chat, a trigger set here would fire here, in what
-    // is by then that device's again.
-    final copy = isOfflineProject(project);
-    if (copy) disabled.add(AgentCapability.trigger);
+    if (isOfflineProject(project)) {
+      instructions = (
+        note: [?instructions.note, offlineCopyNote].join("\n\n"),
+        includesUser: true,
+      );
+      // A trigger set here would fire here, when the chat may be its own
+      // device's again.
+      disabled.add(AgentCapability.trigger);
+    }
     final model = chatModelOf(meta, settings);
     return TurnSettings(
       model: model.modelId,
@@ -664,10 +669,8 @@ class ChatRepository {
           : await _resolveMemory(settings, project),
       sharedWorkspace: builtIn?.sharedWorkspace ?? true,
       disabled: disabled,
-      bundledInstructions: copy
-          ? [?instructions.note, offlineCopyNote].join("\n\n")
-          : instructions.note,
-      includesUserInstructions: copy || instructions.includesUser,
+      bundledInstructions: instructions.note,
+      includesUserInstructions: instructions.includesUser,
       // The room fact beside the note it words — also what puts the roster
       // tool on the turn's list, [bundledInstructions] being wording, not a
       // gate.
