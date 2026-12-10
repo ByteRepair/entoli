@@ -5,7 +5,9 @@ import "package:entoli_core/model/attachment_picker.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
+import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "composer.dart";
 import "devices/project.dart";
@@ -59,7 +61,7 @@ class NewChatSession {
     starting.value = false;
     if (!made) {
       text.edit(said, said.length);
-      say("Could not start a chat.");
+      say(_ref.read(translationProvider).shell.couldNotStartAChat);
     }
   }
 

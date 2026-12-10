@@ -9,6 +9,7 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/shell.dart" show isTildePath;
 import "package:entoli_core/model/work_folders.dart" show FolderRefusal;
 import "package:entoli_core/model/tristate.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
@@ -17,6 +18,7 @@ import "package:entoli_core/view/workspace/workspace_page.dart";
 import "../../app/devices/project.dart";
 import "../../app/project_edits.dart";
 import "../../app/settings/scope.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../chat/widgets/view_only_bar.dart" show DeviceNotice;
 import "../memory/memory_page.dart";
@@ -55,19 +57,18 @@ class ProjectSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final at = _at;
     Widget page(Widget body) => Scaffold(
       appBar: PageBar(
-        title: "Project Settings",
-        subtitle: projectLabel(project),
+        title: tr.shell.projectSettingsTitle,
+        subtitle: projectName(tr, project),
       ),
       body: body,
     );
     final on = ref.watch(projectProvider(at));
     if (ref.watch(on.gone)) {
-      return page(
-        const Center(child: Text("This project is no longer on that device.")),
-      );
+      return page(Center(child: Text(tr.shell.thisProjectIsNoLonger)));
     }
     if (!ref.watch(on.loaded)) {
       return page(const Center(child: CircularProgressIndicator()));
@@ -85,35 +86,35 @@ class ProjectSettingsPage extends ConsumerWidget {
     final count = ref.watch(on.chatCount);
     final rows = <Widget>[
       CopyableRow(
-        title: "Project name",
+        title: tr.shell.projectName,
         value: project,
-        said: "Copied project name",
+        said: tr.shell.copiedProjectName,
       ),
       if (on.filesHere)
         CopyableRow(
-          title: "Path",
+          title: tr.shell.path,
           value: config.projectDir(project: project),
-          said: "Copied project path",
+          said: tr.shell.copiedProjectPath,
         ),
       if (builtIn == null) _DescriptionRow(project: on),
       if (on.filesHere)
         OpenerRow(
           icon: Icons.folder_outlined,
-          title: "Workspace",
-          subtitle: "Browse files",
+          title: tr.model.workspace,
+          subtitle: tr.shell.browseFiles,
           onTap: () => openWorkspace(
             context,
             root: config.projectWorkspaceDir(project: project),
-            title: "Project workspace",
+            title: tr.shell.projectWorkspaceLabel,
           ),
         ),
       ListTile(
         leading: const Icon(Icons.chat_bubble_outline),
-        title: const Text("Chats"),
+        title: Text(tr.shell.chats),
         subtitle: Text("$count"),
       ),
       const Divider(),
-      if (!kept) const SectionHeader("What its turns are told"),
+      if (!kept) SectionHeader(tr.shell.whatItsTurnsAreTold),
       if (on.filesHere &&
           (builtIn?.bundledInstructions == null ||
               builtIn?.includesUserInstructions == true))
@@ -124,16 +125,16 @@ class ProjectSettingsPage extends ConsumerWidget {
           icon: kind == CompletionKind.skill
               ? Icons.extension_outlined
               : Icons.smart_toy_outlined,
-          title: kind.label,
+          title: kind.label.said(tr),
           label: switch (ref.watch(on.library).entries(kind).length) {
-            0 => "None",
+            0 => tr.common.none,
             final n => "$n",
           },
           onTap: () => openProjectPrompts(context, kind, address),
         ),
       if (!kept) ...[
         const Divider(),
-        const SectionHeader("Commands"),
+        SectionHeader(tr.shell.commands),
         ScopedEnvironment(setting: SettingKeys.environment, at: address),
         PermissionRulesSection(at: address),
         SandboxSettings(at: address),
@@ -156,7 +157,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       ],
       if (builtIn == null) ...[
         const Divider(),
-        const SectionHeader("Memory"),
+        SectionHeader(tr.catalog.memory),
         EnabledRows(
           enabled: ref.watch(on.keepsMemories),
           child: _MemoryChoice(project: on),
@@ -164,28 +165,29 @@ class ProjectSettingsPage extends ConsumerWidget {
         if (!kept)
           OpenerRow(
             icon: Icons.psychology_outlined,
-            title: "Memories",
-            subtitle: "Browse, add, pin, delete",
-            onTap: () =>
-                openMemories(context, project: at, title: "Project memories"),
+            title: tr.shell.memories,
+            subtitle: tr.shell.browseAddPinDelete,
+            onTap: () => openMemories(
+              context,
+              project: at,
+              title: tr.shell.projectMemories,
+            ),
           ),
       ],
       if (!kept || builtIn == null) const Divider(),
-      const SectionHeader("Rounds"),
+      SectionHeader(tr.shell.rounds),
       // A built-in's answer is its spec: the state shown, not offered. Off
       // stores nothing.
       ResettableSwitch(
-        title: "Omada",
-        subtitle:
-            "Several named agents take part in a chat's replies, alongside "
-            "the main one.",
+        title: tr.settings.omada,
+        subtitle: tr.shell.severalNamedAgentsTakePartInA,
         value: omada,
         enabled: builtIn == null,
         onChanged: setOmada,
         reset: builtIn == null && omada
             ? Reset(
-                title: "Omada",
-                to: const TheDefault("off"),
+                title: tr.settings.omada,
+                to: TheDefault(tr.shell.off),
                 restore: () => setOmada(false),
                 undo: () => setOmada(true),
               )
@@ -199,14 +201,14 @@ class ProjectSettingsPage extends ConsumerWidget {
       ScopedCount(
         setting: SettingKeys.turnMaxSteps,
         at: address,
-        title: "Max steps per turn",
+        title: tr.shell.maxStepsPerTurn,
         stops: SettingKeys.turnStepStops,
         unsetMeans: SettingKeys.defaultTurnMaxSteps,
       ),
       const Divider(),
-      const SectionHeader("Temporary chats"),
+      SectionHeader(tr.shell.temporaryChats),
       TempChatTtlField(
-        label: "Delete chats after",
+        label: tr.shell.deleteChatsAfter,
         value: settings.tempChatTtl,
         project: project,
         projectAt: address,
@@ -220,12 +222,12 @@ class ProjectSettingsPage extends ConsumerWidget {
         const Divider(),
         DestructiveButton(
           icon: Icons.delete,
-          label: "Delete Project",
-          confirmTitle: "Delete project?",
-          confirmMessage: deleteProjectMessage(project, count),
+          label: tr.shell.deleteProject,
+          confirmTitle: tr.shell.deleteProjectQuestion,
+          confirmMessage: deleteProjectMessage(project, count, tr),
           confirmOf: () async => (
-            message: deleteProjectMessage(project, await on.countChats()),
-            confirmLabel: "Delete",
+            message: deleteProjectMessage(project, await on.countChats(), tr),
+            confirmLabel: tr.common.delete,
           ),
           onConfirmed: () => _delete(context, on),
         ),
@@ -237,7 +239,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         children: [
           if (ref.watch(on.device.name) case final name?)
             DeviceNotice(
-              what: "project",
+              lives: tr.chat.thisProjectLivesOnDevice(device: name),
               deviceName: name,
               online: !away,
               kept: kept,
@@ -260,7 +262,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       if (await project.delete()) {
         if (!project.filesHere) leave();
       } else if (context.mounted) {
-        say(context, "The project was not deleted there.");
+        say(context, context.tr.shell.theProjectWasNotDeleted);
       }
     });
   }
@@ -281,21 +283,25 @@ class _DescriptionRow extends ConsumerWidget {
     );
     final notifier = ref.read(project.settings.notifier);
     return PromptedRow(
-      label: "Description",
+      label: context.tr.common.description,
       shown:
-          emptyChatQuestionFor(project.at.project, description: description) ??
-          "Empty",
+          emptyChatQuestionFor(
+            context.tr,
+            project.at.project,
+            description: description,
+          ) ??
+          context.tr.shell.empty,
       initial: description ?? "",
-      hint: defaultEmptyChatQuestion,
-      helper: projectDescriptionHelp,
+      hint: defaultEmptyChatQuestion.said(context.tr),
+      helper: projectDescriptionHelp.said(context.tr),
       minLines: 2,
       maxLines: 5,
       allowBlank: true,
       reset: description == null
           ? null
           : Reset(
-              title: "Description",
-              to: const NamedTarget("the default question"),
+              title: context.tr.common.description,
+              to: NamedTarget(context.tr.shell.theDefaultQuestion),
               restore: () =>
                   guarded(context, () => notifier.setDescription(null)),
               undo: () =>
@@ -336,8 +342,8 @@ class _InstructionsRowState extends ConsumerState<_InstructionsRow> {
   Widget build(BuildContext context) {
     return OpenerRow(
       icon: Icons.edit_outlined,
-      title: "Instructions",
-      label: _set ? "Set" : "Not set",
+      title: context.tr.transcript.instructions,
+      label: _set ? context.tr.shell.set : context.tr.shell.notSet,
       onTap: () async {
         await openProfile(context, project: widget.project);
         if (mounted) setState(() => _set = _isSet());
@@ -358,16 +364,15 @@ class _MemoryChoice extends ConsumerWidget {
     final value = ref.watch(project.settings.select((s) => s.memory));
     final enabled = EnabledRows.of(context);
     return TristateChoice(
-      label: "Project memory",
+      label: context.tr.shell.projectMemory,
       value: value,
-      unset: "Shared",
-      on: "Own",
+      unset: context.tr.shell.shared,
+      on: context.tr.shell.own,
       note: switch (value) {
-        _ when !enabled => "Keep memories is off in Settings > Memory.",
-        Tristate.off => "This project's chats have no memory.",
-        Tristate.inherit =>
-          "This project's chats share the default project's memories.",
-        Tristate.on => "This project keeps memories of its own.",
+        _ when !enabled => context.tr.shell.keepMemoriesIsOffIn,
+        Tristate.off => context.tr.shell.thisProjectsChatsHaveNo,
+        Tristate.inherit => context.tr.shell.thisProjectsChatsShareThe,
+        Tristate.on => context.tr.shell.thisProjectKeepsMemoriesOf,
       },
       // Shared stores nothing.
       onChanged: (memory) => guarded(
@@ -393,14 +398,13 @@ class _ProjectFolder extends ConsumerWidget {
     final edits = ref.read(projectEditsProvider);
     return _FolderSection(
       project: project,
-      title: "Project folder",
-      description:
-          "The folder this project's work is in. Chats work on a git "
-          "repository in a worktree of their own, removed with the chat, "
-          "unless asked to work in it directly.",
-      empty: "No folder yet.",
+      title: context.tr.shell.projectFolder,
+      description: context.tr.shell.theFolderThisProjectsWork,
+      empty: context.tr.shell.noFolderYet,
       folders: [?folder],
-      pickLabel: folder == null ? "Choose Folder…" : "Change Folder…",
+      pickLabel: folder == null
+          ? context.tr.shell.chooseFolder
+          : context.tr.shell.changeFolder,
       pickIcon: Icons.folder_open_outlined,
       onPick: () => edits.chooseProjectFolder(project),
       onRemove: (_) => edits.clearProjectFolder(project),
@@ -424,13 +428,11 @@ class _WorkFolders extends ConsumerWidget {
     final edits = ref.read(projectEditsProvider);
     return _FolderSection(
       project: project,
-      title: "Work folders",
-      description:
-          "Folders outside the workspace that this project's commands "
-          "may write to, with nothing to approve.",
-      empty: "No folders yet.",
+      title: context.tr.shell.workFolders,
+      description: context.tr.shell.foldersOutsideTheWorkspaceThat,
+      empty: context.tr.shell.noFoldersYet,
       folders: dirs,
-      pickLabel: "Add Folder…",
+      pickLabel: context.tr.shell.addFolder,
       pickIcon: Icons.create_new_folder_outlined,
       onPick: () => edits.addFolder(project),
       onRemove: (dir) => edits.removeFolder(project, dir),
@@ -481,8 +483,8 @@ class _FolderSection extends ConsumerWidget {
             // A `~` path is the turn's to resolve.
             subtitle: isTildePath(folder)
                 ? null
-                : edits.refusal(project, folder)?.row,
-            removeLabel: "Remove $folder",
+                : edits.refusal(project, folder)?.row.said(context.tr),
+            removeLabel: context.tr.shell.removeFolder(folder: folder),
             onRemove: () => guarded(context, () => onRemove(folder)),
           ),
         AddButtonRow(
@@ -492,7 +494,7 @@ class _FolderSection extends ConsumerWidget {
             onPressed: () => guarded(context, () async {
               final refused = await onPick();
               if (refused != null && context.mounted) {
-                say(context, refused.message);
+                say(context, refused.message.said(context.tr));
               }
             }),
           ),

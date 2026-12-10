@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/project.dart";
@@ -51,23 +52,53 @@ void main() {
       "the description set, the app default where nothing set, nothing where empty",
       () {
         expect(
-          emptyChatQuestionFor(null, description: null),
-          defaultEmptyChatQuestion,
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            null,
+            description: null,
+          ),
+          defaultEmptyChatQuestion.english,
         );
         expect(
-          emptyChatQuestionFor("work", description: null),
-          defaultEmptyChatQuestion,
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            "work",
+            description: null,
+          ),
+          defaultEmptyChatQuestion.english,
         );
         expect(
-          emptyChatQuestionFor("work", description: "What are we building?"),
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            "work",
+            description: "What are we building?",
+          ),
           "What are we building?",
         );
         expect(
-          emptyChatQuestionFor(null, description: "What are we building?"),
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            null,
+            description: "What are we building?",
+          ),
           "What are we building?",
         );
-        expect(emptyChatQuestionFor("work", description: ""), isNull);
-        expect(emptyChatQuestionFor("work", description: "  "), isNull);
+        expect(
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            "work",
+            description: "",
+          ),
+          isNull,
+        );
+        expect(
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            "work",
+            description: "  ",
+          ),
+          isNull,
+        );
       },
     );
   });
@@ -123,9 +154,9 @@ void main() {
     // They are read as labels rather than paths, and are always there to
     // resolve to, since they cannot be deleted.
     test("are labelled and always resolve to themselves", () {
-      expect(projectLabel(anonDir), anon.label);
-      expect(projectLabel(myTeamDir), myTeam.label);
-      expect(projectLabel(byteRepairDir), byteRepair.label);
+      expect(projectLabel(anonDir), anon.label.english);
+      expect(projectLabel(myTeamDir), myTeam.label.english);
+      expect(projectLabel(byteRepairDir), byteRepair.label.english);
       expect(projectOrDefault(anonDir, const []), anonDir);
       expect(projectOrDefault(myTeamDir, const []), myTeamDir);
       expect(projectOrDefault(byteRepairDir, const []), byteRepairDir);
@@ -138,13 +169,16 @@ void main() {
       expect(
         const BuiltinProject(
           dir: "work",
-          label: "work",
+          label: Verbatim("work"),
           omada: true,
         ).bundledInstructions,
         myTeam.bundledInstructions,
       );
       expect(
-        const BuiltinProject(dir: "work", label: "work").bundledInstructions,
+        const BuiltinProject(
+          dir: "work",
+          label: Verbatim("work"),
+        ).bundledInstructions,
         isNull,
       );
     });

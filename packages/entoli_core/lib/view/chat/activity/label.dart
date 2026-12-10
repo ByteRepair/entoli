@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../translation.dart";
 import "../../widgets/unfold.dart";
 
 /// The icon of a label whose run is still going.
@@ -127,7 +128,9 @@ class _ActivityGroupState extends State<ActivityGroup> {
                 child: const Icon(Icons.expand_more, size: 16),
               ),
               label: Text(
-                _collapsed ? "Expand activities" : "Collapse activities",
+                _collapsed
+                    ? context.tr.view.expandActivities
+                    : context.tr.view.collapseActivities,
               ),
               style: labelStyle(
                 theme.colorScheme.onSurfaceVariant,

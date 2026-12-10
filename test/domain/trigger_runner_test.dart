@@ -8,6 +8,7 @@ import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
@@ -52,6 +53,7 @@ void main() {
         sender: driver,
         alarms: alarms ?? const UnavailableReminderAlarms(),
         onListChanged: listed.add,
+        tr: () => AppLanguage.english.translations,
         onTriggerFired: (t) async => stamped.add(t),
       ),
       stamped,
@@ -155,6 +157,7 @@ void main() {
       sender: driver,
       alarms: const UnavailableReminderAlarms(),
       onListChanged: (_) {},
+      tr: () => AppLanguage.english.translations,
       onTriggerFired: (t) async {
         expect(t.lastFiredAt, firedAt);
         turnsAtStamp.add(driver.calls.length);

@@ -2,6 +2,9 @@ import "package:flutter/material.dart";
 import "package:entoli_core/transcript/activities/todo.dart" show TodoWords;
 import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/view/chat/widgets/plan_view.dart" show taskLook;
+import "package:entoli_core/view/translation.dart";
+
+import "../../../core/l10n/translation.dart";
 
 /// The latest turn's task list, one row above the composer while it has one:
 /// how far it is and the task under way, opening to every task. See "The
@@ -58,7 +61,7 @@ class _TodoStripState extends State<TodoStrip> {
                   ),
                   Expanded(
                     child: Text(
-                      list.headline,
+                      list.headline(context.tr),
                       style: theme.textTheme.bodyMedium,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -67,7 +70,9 @@ class _TodoStripState extends State<TodoStrip> {
                   Icon(
                     _open ? Icons.expand_more : Icons.expand_less,
                     size: 18,
-                    semanticLabel: _open ? "Hide the tasks" : "Show the tasks",
+                    semanticLabel: _open
+                        ? context.tr.chat.hideTheTasks
+                        : context.tr.chat.showTheTasks,
                   ),
                 ],
               ),
@@ -92,15 +97,15 @@ class _TodoChecklist extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [for (final item in list.items) _row(item, theme)],
+      children: [for (final item in list.items) _row(context, item)],
     );
   }
 
-  Widget _row(TodoItem item, ThemeData theme) {
+  Widget _row(BuildContext context, TodoItem item) {
+    final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final (icon, colour, status) = taskLook(item.status.asPlan, scheme);
     return Padding(
@@ -108,7 +113,12 @@ class _TodoChecklist extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: colour, semanticLabel: status),
+          Icon(
+            icon,
+            size: 16,
+            color: colour,
+            semanticLabel: status.said(context.tr),
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

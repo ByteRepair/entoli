@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 
 import "../../../model/cards/forecast.dart";
 import "../../../model/date_words.dart" show shortDate, shortWeekday;
+import "../../translation.dart";
 import "card_frame.dart";
 import "card_renderer.dart";
 import "sky_icons.dart";
@@ -45,11 +46,17 @@ class ForecastCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(now.sky.label, style: theme.textTheme.bodyMedium),
                     Text(
-                      "Feels ${_degrees(now.feelsLike)} · "
-                      "Wind ${now.wind.round()} ${unit.windUnit} · "
-                      "Humidity ${now.humidity}%",
+                      now.sky.label.said(context.tr),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    Text(
+                      context.tr.view.feelsFeelsWindWindUnit(
+                        feels: _degrees(now.feelsLike),
+                        humidity: now.humidity,
+                        unit: unit.windUnit,
+                        wind: now.wind.round(),
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
                   ],
@@ -86,13 +93,19 @@ class _Day extends StatelessWidget {
     final rain = day.rainChance;
     return Tooltip(
       message: [
-        shortDate(day.date),
-        day.sky.label,
-        if (rain != null && rain > 0) "$rain% chance of rain",
+        shortDate(day.date, context.tr),
+        day.sky.label.said(context.tr),
+        if (rain != null && rain > 0)
+          context.tr.view.rainChanceOfRain(rain: rain),
       ].join(" · "),
       child: Column(
         children: [
-          Text(isToday ? "Today" : shortWeekday(day.date), style: small),
+          Text(
+            isToday
+                ? context.tr.model.today
+                : shortWeekday(day.date, context.tr),
+            style: small,
+          ),
           const SizedBox(height: 4),
           Icon(iconOfSky(day.sky), size: 20),
           const SizedBox(height: 4),

@@ -3,11 +3,13 @@ import "package:flutter_riverpod/misc.dart"
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/activities/catalog.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/activity.dart";
 import "package:entoli_core/transcript/message.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
+import "package:entoli_core/transcript/translation.dart";
 
 void main() {
   // A UI is paired with its tool by the name alone, so a rename on either
@@ -26,8 +28,11 @@ void main() {
 
   test("a tool with no UI of its own gets the defaults", () {
     final ui = toolActivityFor("memory_save");
-    expect(ui.spoken, "Used memory_save");
-    expect(ui.approval.$2, "Allow memory_save?");
+    expect(ui.spoken(AppLanguage.english.translations), "Used memory_save");
+    expect(
+      ui.approval(AppLanguage.english.translations).$2,
+      "Allow memory_save?",
+    );
     expect(ui.important(const Run(chatId: "c", callId: "x")), isFalse);
   });
 
@@ -113,7 +118,10 @@ void main() {
 /// A reader for activities that read no settings.
 class _NoSettings implements SettingReader {
   @override
-  T watch<T>(ProviderListenable<T> provider) => throw UnsupportedError("");
+  T watch<T>(ProviderListenable<T> provider) =>
+      identical(provider, translationProvider)
+      ? AppLanguage.english.translations as T
+      : throw UnsupportedError("");
 
   @override
   T read<T>(ProviderListenable<T> provider) => throw UnsupportedError("");

@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:io";
 
 import "package:agent_chat/data/download.dart" show startDownload;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_voice/file_voice_model_store.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:archive/archive.dart";
@@ -44,7 +45,7 @@ void main() {
         id: "test-stt",
         name: "Test",
         engine: VoiceEngine.senseVoice,
-        languages: "English",
+        languages: Verbatim("English"),
         multilingual: false,
         model: "model.onnx",
         tokens: "tokens.txt",
@@ -114,7 +115,7 @@ void main() {
         id: "test-tts",
         name: "Test voice",
         engine: VoiceEngine.vits,
-        languages: "English",
+        languages: Verbatim("English"),
         multilingual: false,
         model: "model.onnx",
         tokens: "tokens.txt",

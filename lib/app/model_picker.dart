@@ -9,7 +9,10 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart"
     show LlmProvider, resolveIn;
+import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/translation.dart";
 import "../providers.dart"
     show
         appSettingsProvider,
@@ -40,9 +43,6 @@ class CatalogEntry {
   String get searched =>
       "${info.displayName} ${info.id} $providerName".toLowerCase();
 }
-
-/// A picker's page title: "Choose an image model".
-String pickerTitle(ModelRole role) => "Choose ${role.article} ${role.noun}";
 
 /// What a picker offers: each provider's models that [role] can use — the
 /// on-device one's, then the configured ones' from the catalog — then whatever
@@ -122,6 +122,7 @@ String modelFieldLabel({
   required List<LlmProviderConfig> providers,
   required List<ModelOption> listed,
   required List<LlmProvider> serving,
+  required Translations tr,
 }) {
   if (role.voice) {
     final pick = refOf(choice);
@@ -137,13 +138,16 @@ String modelFieldLabel({
     final model = provider == null ? null : defaultOf(provider);
     return model == null
         ? nullLabel
-        : "${provider!.displayName} - Default ($model)";
+        : tr.models.providerDefaultModel(
+            model: model,
+            provider: provider!.displayName,
+          );
   }
   final reachable =
       provider != null ||
       choice.providerId == null ||
       listed.any((m) => m.providerId == choice.providerId);
-  return reachable ? modelName(providers, listed, choice) : nullLabel;
+  return reachable ? modelName(providers, listed, choice, tr) : nullLabel;
 }
 
 /// A chosen model by the name the catalog gives it, then the on-device list's,
@@ -152,12 +156,13 @@ String modelName(
   List<LlmProviderConfig> providers,
   List<ModelOption> listed,
   ModelChoice choice,
+  Translations tr,
 ) {
   final provider = providers.firstWhereOrNull((p) => p.id == choice.providerId);
   final model =
       choice.modelId ??
       (provider == null ? null : LlmProviderConfig.chatDefaultOf(provider));
-  if (model == null) return "the app default";
+  if (model == null) return tr.models.theAppDefault;
   return modelInfoOf(provider, model)?.name ??
       listed
           // A model stored without its provider, as an older chat's was.
@@ -199,12 +204,13 @@ pickerView({
   required ModelRole role,
   required String nullLabel,
   required String? Function(LlmProviderConfig) defaultOf,
+  required Translations tr,
   bool searching = false,
 }) {
   bool picked(String? providerId, String? modelId) =>
       choice.providerId == providerId && choice.modelId == modelId;
   final byRef = {for (final e in entries) e.ref: e};
-  final media = searching ? null : role.emptyNote;
+  final media = searching ? null : role.empty(tr);
   return (
     quick: [
       (
@@ -217,7 +223,7 @@ pickerView({
         if (defaultOf(p) case final model?)
           (
             providerId: p.id,
-            title: "${p.displayName} - Default",
+            title: tr.models.providerDefault(provider: p.displayName),
             subtitle: modelInfoOf(p, model)?.displayName ?? model,
             selected: picked(p.id, null),
           ),
@@ -227,12 +233,10 @@ pickerView({
       for (final p in providers) p.id: p.displayName,
       for (final e in entries) e.providerId: e.providerName,
     }..removeWhere((id, _) => !entries.any((e) => e.providerId == id)),
-    noneTitle: media != null ? "No ${role.noun}s" : "No model matches",
+    noneTitle: media?.title ?? tr.models.noModelMatches,
     emptyNote: providers.isEmpty && !role.voice
-        ? "Add a provider in Settings > Providers to see its models."
-        : media ??
-              "Not every model is in the catalog. A fine-tune or a private "
-                  "deployment can be added by hand.",
+        ? tr.models.addAProviderInSettings
+        : media?.note ?? tr.models.notEveryModelIsIn,
   );
 }
 
@@ -247,17 +251,19 @@ String? modelFieldError({
   required bool loaded,
   required List<ModelOption> listed,
   required List<LlmProvider> serving,
+  required Translations tr,
 }) {
   final id = choice.providerId;
   if (role.voice || !loaded || id == null) return null;
   if (serving.any((p) => p.id == id) || listed.any((m) => m.providerId == id)) {
     return null;
   }
-  return missingProviderMessage(choice.modelId, id);
+  return missingProviderMessage(tr, choice.modelId, id);
 }
 
-/// What a field whose [modelFieldError] says its provider is gone reads as.
-const missingModelLabel = "Select New Model";
+/// What a field whose [modelFieldError] says its provider is gone reads as,
+/// translated where it is drawn.
+final missingModelLabel = Phrase((tr) => tr.models.selectNewModel);
 
 /// A model pick as its field reads: what it says, what is wrong with it,
 /// what its entry storing nothing is called, and the line naming what that
@@ -281,6 +287,7 @@ class ModelField {
         LlmProviderConfig.chatDefaultOf,
     ModelChoice? inherited,
   }) {
+    final tr = reader.tr;
     final providers = reader.watch(
       appSettingsProvider.select((s) => s.llmProviders),
     );
@@ -293,14 +300,15 @@ class ModelField {
       loaded: models.hasValue,
       listed: listed,
       serving: serving,
+      tr: tr,
     );
     final standsFor = inherited == null
         ? null
-        : modelName(providers, listed, inherited);
+        : modelName(providers, listed, inherited, tr);
     final unset = choice.providerId == null && choice.modelId == null;
     return ModelField._(
       label: error != null
-          ? missingModelLabel
+          ? missingModelLabel.said(tr)
           : modelFieldLabel(
               choice: choice,
               role: role,
@@ -309,10 +317,15 @@ class ModelField {
               providers: providers,
               listed: listed,
               serving: serving,
+              tr: tr,
             ),
       error: error,
-      nullEntry: standsFor == null ? nullLabel : "$nullLabel ($standsFor)",
-      using: unset && standsFor != null ? "Using $standsFor" : null,
+      nullEntry: standsFor == null
+          ? nullLabel
+          : tr.models.nameDefault(name: nullLabel, fallback: standsFor),
+      using: unset && standsFor != null
+          ? tr.models.usingName(name: standsFor)
+          : null,
     );
   }
 

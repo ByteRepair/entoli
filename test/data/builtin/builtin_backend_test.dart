@@ -3037,7 +3037,7 @@ void main() {
       }
       await subscription.cancel();
       expect(notes.single.chatId, chatId);
-      expect(notes.single.text, "Kept 2 memories.");
+      expect(notes.single.kept, 2);
     });
 
     test("no note where nothing new was kept", () async {

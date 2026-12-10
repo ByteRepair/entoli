@@ -1,4 +1,5 @@
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:http/http.dart" as http;
 
 import "../ical/ical_calendar.dart";
@@ -19,24 +20,20 @@ class AccountCalendar extends IcalCalendar with NeedsSettings {
   final CalDav _dav;
 
   @override
-  String get description =>
-      "Lets the agent read the events in your calendar account, and add, "
-      "change or delete them once you approve, signing in over CalDAV.";
+  Phrase get description => Phrase((tr) => tr.catalog.calendarAccount);
 
   @override
-  List<IntegrationField> get fields => const [
+  List<IntegrationField> get fields => [
     IntegrationField(
       CalDav.url,
-      label: "Server",
-      hint:
-          "https://caldav.icloud.com, https://caldav.fastmail.com, or your "
-          "Nextcloud's https://cloud.example.com/remote.php/dav.",
+      label: Phrase((tr) => tr.catalog.server),
+      hint: Phrase((tr) => tr.catalog.caldavServerHint),
     ),
-    IntegrationField(CalDav.user, label: "User name"),
+    IntegrationField(CalDav.user, label: Phrase((tr) => tr.catalog.userName)),
     IntegrationField(
       CalDav.password,
-      label: "Password",
-      hint: "An app password where your provider asks for one, as iCloud does.",
+      label: Phrase((tr) => tr.catalog.password),
+      hint: Phrase((tr) => tr.catalog.caldavPasswordHint),
       secret: true,
     ),
   ];

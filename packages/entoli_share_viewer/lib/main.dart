@@ -1,18 +1,24 @@
 import "dart:typed_data";
+import "dart:ui" show PlatformDispatcher;
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/handoff.dart";
 import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/transcript/host.dart";
+import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_core/view/transcript_bindings.dart";
 import "package:entoli_core/model/chat_share.dart";
 import "package:entoli_core/view/chat/activity/card.dart";
 import "package:entoli_core/view/theme.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_links/entoli_links.dart";
 import "package:flutter/material.dart";
+import "package:flutter_localizations/flutter_localizations.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:flutter_web_plugins/url_strategy.dart";
 
+import "translation.dart";
 import "home_page.dart";
 import "opened_chat.dart";
 import "shared_chat_hand_off.dart";
@@ -35,9 +41,7 @@ Future<void> main() async {
       : await OpenedChat.open(zip, payload: payload);
   runApp(
     opened == null
-        ? const ViewerApp(
-            problem: "This link is incomplete or not a shared chat.",
-          )
+        ? ViewerApp(problem: Phrase((tr) => tr.viewer.thisLinkIsIncompleteOr))
         : ViewerApp(opened: opened),
   );
 }
@@ -51,7 +55,7 @@ class ViewerApp extends StatefulWidget {
   final OpenedChat? opened;
 
   /// Why the link opened no chat, where it did not.
-  final String? problem;
+  final Phrase? problem;
 
   @override
   State<ViewerApp> createState() => _ViewerAppState();
@@ -63,8 +67,14 @@ class _ViewerAppState extends State<ViewerApp> {
   /// A browser's way out of the page is a new tab, which url_launcher opens.
   static const _launcher = PluginLinkLauncher();
 
+  /// The browser's, which the page is in wherever there is no context.
+  static final _language = AppLanguage.system.resolve([
+    for (final locale in PlatformDispatcher.instance.locales)
+      locale.languageCode,
+  ]);
+
   late OpenedChat? _opened = widget.opened;
-  late String? _problem = widget.problem;
+  late Phrase? _problem = widget.problem;
 
   @override
   void initState() {
@@ -81,7 +91,7 @@ class _ViewerAppState extends State<ViewerApp> {
     setState(() {
       _opened = opened;
       _problem = opened == null
-          ? "That file is incomplete or not a chat exported from Entoli."
+          ? Phrase((tr) => tr.viewer.thatFileIsIncompleteOr)
           : null;
     });
   }
@@ -92,12 +102,22 @@ class _ViewerAppState extends State<ViewerApp> {
     return ProviderScope(
       // A chat's bindings are its own: a new one is a new scope.
       key: ObjectKey(opened),
-      overrides: opened == null ? transcriptOverrides : _bindings(opened),
+      overrides: [
+        ...transcriptOverrides,
+        translationProvider.overrideWithValue(_language.translations),
+        if (opened != null) ..._bindings(opened),
+      ],
       child: MaterialApp(
         title: "Entoli",
         debugShowCheckedModeBanner: false,
         theme: entoliTheme(Brightness.light),
         darkTheme: entoliTheme(Brightness.dark),
+        locale: Locale(_language.code!),
+        supportedLocales: TranslationDelegate.locales,
+        localizationsDelegates: [
+          const TranslationDelegate(),
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         home: opened == null
             ? HomePage(files: _files, onChosen: _open, problem: _problem)
             : SharedChatPage(
@@ -115,7 +135,6 @@ class _ViewerAppState extends State<ViewerApp> {
 
   /// Every port the page needs for [opened], as the app's `main` binds its.
   static List<Override> _bindings(OpenedChat opened) => [
-    ...transcriptOverrides,
     fileSystemProvider.overrideWithValue(opened.fs),
     transcriptHostProvider.overrideWithValue(
       SharedChatHost(opened.chat, store: opened.store, config: opened.config),

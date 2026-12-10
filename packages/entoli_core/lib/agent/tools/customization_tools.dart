@@ -86,7 +86,7 @@ class SetToneTool extends AgentTool {
     "properties": {
       "tone": {
         "type": "string",
-        "enum": [for (final tone in Tone.values) tone.label.toLowerCase()],
+        "enum": [for (final tone in Tone.values) tone.wire],
       },
     },
     "required": ["tone"],
@@ -103,9 +103,9 @@ class SetToneTool extends AgentTool {
       );
       return;
     }
-    yield toolCalled(call, tone.label);
+    yield toolCalled(call, tone.wire);
     await turn.editSettings!((s) => s.tone = tone);
-    yield toolOk(call, "Tone set to ${tone.label}.");
+    yield toolOk(call, "Tone set to ${tone.wire}.");
   }
 }
 
@@ -139,8 +139,8 @@ class SetToneTool extends AgentTool {
   return (profile: next.isEmpty ? null : next, error: null);
 }
 
-/// The tone [argumentsJson] names, by its label, or null.
+/// The tone [argumentsJson] names, or null.
 Tone? toneArg(String argumentsJson) {
   final name = stringArg(argumentsJson, "tone")?.toLowerCase();
-  return Tone.values.where((t) => t.label.toLowerCase() == name).firstOrNull;
+  return Tone.values.where((t) => t.wire == name).firstOrNull;
 }

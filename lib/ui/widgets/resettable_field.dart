@@ -1,5 +1,8 @@
+import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
+import "../../core/l10n/translation.dart";
 import "enabled_rows.dart";
 import "reset.dart";
 
@@ -8,11 +11,11 @@ export "reset.dart";
 /// Label of the option that stores `null`, meaning "inherit whatever the next
 /// level up decides" — the app default for a chat, the backend default for the
 /// app. Always the first entry in a list of options.
-const defaultOptionLabel = "Default";
+final defaultOptionLabel = Phrase((tr) => tr.common.defaultLabel);
 
 /// Label of the option that stores nothing at all: no provider, no model.
 /// Distinct from [defaultOptionLabel], which resolves to something.
-const noneOptionLabel = "None";
+final noneOptionLabel = Phrase((tr) => tr.common.none);
 
 /// A field with its reset beside it, the slot kept while there is none.
 class ResettableField extends StatelessWidget {
@@ -161,14 +164,15 @@ class ResettableDropdown<T> extends StatelessWidget {
   /// out, so the user knows it exists and what they need to enable it.
   final Set<T> disabled;
 
-  String get _unsetLabel => inherited == null
-      ? defaultOptionLabel
-      : "$defaultOptionLabel ($inherited)";
+  String _unsetLabel(Translations tr) => switch (inherited) {
+    null => defaultOptionLabel.said(tr),
+    final inherited => tr.settings.defaultInherited(inherited: inherited),
+  };
 
   @override
   Widget build(BuildContext context) {
     // The field shows the plain label; only the open menu tags the default.
-    final shown = [if (offersUnset) _unsetLabel, ...options.values];
+    final shown = [if (offersUnset) _unsetLabel(context.tr), ...options.values];
     return LabelledField(
       label: label,
       child: ResettableField(
@@ -187,13 +191,18 @@ class ResettableDropdown<T> extends StatelessWidget {
           ],
           items: [
             if (offersUnset)
-              DropdownMenuItem<T?>(value: null, child: Text(_unsetLabel)),
+              DropdownMenuItem<T?>(
+                value: null,
+                child: Text(_unsetLabel(context.tr)),
+              ),
             for (final MapEntry(key: option, value: text) in options.entries)
               DropdownMenuItem<T?>(
                 value: option,
                 enabled: !disabled.contains(option),
                 child: Text(
-                  !offersUnset && option == standard ? "$text · default" : text,
+                  !offersUnset && option == standard
+                      ? context.tr.settings.optionDefault(option: text)
+                      : text,
                 ),
               ),
           ],

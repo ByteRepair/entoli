@@ -1,4 +1,5 @@
 import "package:agent_chat/app/settings/triggers.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/trigger.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -9,22 +10,34 @@ void main() {
 
   test("refuses a one-shot time in the past, and no prompt", () {
     final d = draft()..prompt = "Check the build";
-    expect(d.refusal, isNull);
+    expect(d.refusal(AppLanguage.english.translations), isNull);
     d.source = ScheduleSource(at: DateTime(2020));
-    expect(d.refusal, "Pick a time in the future.");
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      "Pick a time in the future.",
+    );
     d
       ..source = ScheduleSource(at: now.add(const Duration(hours: 1)))
       ..prompt = " ";
-    expect(d.refusal, "Write the prompt first.");
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      "Write the prompt first.",
+    );
   });
 
   test("asks for paths and a change where it watches files", () {
     final d = draft()
       ..prompt = "Summarise"
       ..kind = TriggerKind.file;
-    expect(d.refusal, "Name at least one path to watch.");
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      "Name at least one path to watch.",
+    );
     d.source = const FileSource(paths: ["project:notes.md"], events: {});
-    expect(d.refusal, startsWith("Pick what a change is"));
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      startsWith("Pick what a change is"),
+    );
   });
 
   test("a countdown runs from the save, and fires after it", () {
@@ -49,7 +62,10 @@ void main() {
     final d = draft()
       ..prompt = "Stand up"
       ..source = TimerSource(duration: Duration.zero, registeredAt: now);
-    expect(d.refusal, "Set a countdown of at least a minute.");
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      "Set a countdown of at least a minute.",
+    );
   });
 
   test("an edit keeps a file watch's cooldown", () {
@@ -97,7 +113,7 @@ void main() {
       ),
     );
     expect(d.registered, isTrue);
-    expect(d.refusal, isNull);
+    expect(d.refusal(AppLanguage.english.translations), isNull);
   });
 
   test("switching kind and back keeps what each held", () {

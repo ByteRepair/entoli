@@ -1,12 +1,15 @@
 import "package:path/path.dart" as p;
 
+import "../../agent/integrations/catalog.dart" show integrationLabel;
 import "../../model/config.dart" show instructionFileName;
 import "../../model/artifact.dart";
 import "../../model/integration_request.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/permission.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// The instruction files a turn was the first to read into the model's
@@ -24,25 +27,29 @@ final class InstructionsActivity extends Activity {
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final files = (run.part! as InstructionsPart).files;
     return LabelNode(
       this,
       run,
       glyph: TranscriptGlyph.file,
       text: switch (files) {
-        [final only] => "Read ${_basenameOf(only.path)}",
-        final several => "Read ${several.length} instruction files",
+        [final only] => tr.transcript.readName(name: _basenameOf(only.path)),
+        final several => tr.transcript.readNInstructionFiles(n: several.length),
       },
     );
   }
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: "Instructions",
+    title: reader.tr.transcript.instructions,
     glyph: TranscriptGlyph.file,
     sections: [
       for (final ref in (run.part! as InstructionsPart).files)
-        DetailSection(label: instructionKindPhrase(ref.kind), body: ref.path),
+        DetailSection(
+          label: instructionKindPhrase(ref.kind).said(reader.tr),
+          body: ref.path,
+        ),
     ],
   );
 }
@@ -64,17 +71,18 @@ final class ApprovalActivity extends Activity {
   @override
   bool important(Run run) => true;
 
-  String _answer(ApprovalPart part) => switch (part.answer) {
-    "asked" => "asked (never answered)",
-    "allow" => "allowed",
-    "alwaysAllowChat" => "allowed, always in this chat",
-    "alwaysAllowProject" => "allowed, always in this project",
-    "deny" => "denied",
+  String _answer(Translations tr, ApprovalPart part) => switch (part.answer) {
+    "asked" => tr.transcript.askedNeverAnswered,
+    "allow" => tr.transcript.allowed,
+    "alwaysAllowChat" => tr.transcript.allowedAlwaysInThisChat,
+    "alwaysAllowProject" => tr.transcript.allowedAlwaysInThisProject,
+    "deny" => tr.transcript.deniedLower,
     _ => part.answer,
   };
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final part = run.part! as ApprovalPart;
     // Raw answers, not the mapped wording: "deny" is what the enum records.
     final denied = part.answer == "deny" || part.answer == "asked";
@@ -85,9 +93,9 @@ final class ApprovalActivity extends Activity {
     final clause = switch (part.answer) {
       "alwaysAllowChat" || "alwaysAllowProject" || "asked" => null,
       _ when part.deniedDirs.isNotEmpty => null,
-      _ => run.result?.permissionOutcome,
+      _ => run.result?.permissionOutcome(tr),
     };
-    final answer = _answer(part);
+    final answer = _answer(tr, part);
     return LabelNode(
       this,
       run,
@@ -95,8 +103,15 @@ final class ApprovalActivity extends Activity {
           ? TranscriptGlyph.permissionDenied
           : TranscriptGlyph.permissionGranted,
       text: clause == null
-          ? "Permission: ${part.toolName} — $answer"
-          : "Permission: ${part.toolName} — $answer ($clause)",
+          ? tr.transcript.permissionToolAnswer(
+              answer: answer,
+              tool: part.toolName,
+            )
+          : tr.transcript.permissionToolAnswerClause(
+              answer: answer,
+              clause: clause,
+              tool: part.toolName,
+            ),
       isError: denied,
       markError: false,
     );
@@ -104,21 +119,23 @@ final class ApprovalActivity extends Activity {
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final part = run.part! as ApprovalPart;
-    final outcome = run.result?.permissionOutcome;
+    final outcome = run.result?.permissionOutcome(tr);
     return ActivityDetail(
-      title: "Permission",
+      title: tr.transcript.permission,
       glyph: TranscriptGlyph.shield,
       mono: true,
       sections: [
         DetailSection(label: part.toolName, body: part.argumentsText),
         if (part.deniedDirs.isNotEmpty)
           DetailSection(
-            label: "Sandbox dirs granted",
+            label: tr.transcript.sandboxDirsGranted,
             body: part.deniedDirs.join("\n"),
           ),
-        DetailSection(label: "Answer", body: _answer(part)),
-        if (outcome != null) DetailSection(label: "Outcome", body: outcome),
+        DetailSection(label: tr.transcript.answer, body: _answer(tr, part)),
+        if (outcome != null)
+          DetailSection(label: tr.transcript.outcome, body: outcome),
       ],
     );
   }
@@ -141,7 +158,7 @@ final class ArtifactActivity extends Activity {
       this,
       run,
       kind: OutputKind.artifact,
-      label: title.isEmpty ? "View artifact" : title,
+      label: title.isEmpty ? reader.tr.transcript.viewArtifact : title,
       opens: (handOff) => handOff.openArtifact(
         run.chatId,
         artifactId,
@@ -168,7 +185,7 @@ final class SkillInstallActivity extends Activity {
       this,
       run,
       kind: OutputKind.skill,
-      label: title.isEmpty ? "Install skill" : title,
+      label: title.isEmpty ? reader.tr.transcript.installSkill : title,
       opens: (handOff) => handOff.installSkill(run.chatId, installId),
     );
   }
@@ -185,18 +202,22 @@ final class IntegrationRequestActivity extends Activity {
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final request = run.part! as IntegrationRequestPart;
     return OutputNode(
       this,
       run,
       kind: OutputKind.integration,
-      label: "Switch on ${request.label}",
+      label: tr.transcript.switchOnName(
+        name: integrationLabel(request).said(tr),
+      ),
       detail: request.reason,
       isSpent: run.answered,
       outcome: switch (run.answer) {
         null => null,
-        IntegrationAnswer.allowed => "Accepted",
-        IntegrationAnswer.cancelled || IntegrationAnswer.refused => "Denied",
+        IntegrationAnswer.allowed => tr.transcript.accepted,
+        IntegrationAnswer.cancelled ||
+        IntegrationAnswer.refused => tr.transcript.denied,
       },
       opens: (handOff) => handOff.enableIntegration(run.chatId, request),
     );
@@ -211,7 +232,7 @@ final class IntegrationEnableToolActivity extends ToolActivity {
   String get tool => integrationEnableName;
 
   @override
-  String get spoken => "Asked to switch on an integration";
+  String spoken(Translations tr) => tr.transcript.askedToSwitchOnAn;
 }
 
 /// The `artifact` call itself; its card is the part's.
@@ -222,7 +243,7 @@ final class ArtifactToolActivity extends ToolActivity {
   String get tool => artifactToolName;
 
   @override
-  String get spoken => "Made an artifact";
+  String spoken(Translations tr) => tr.transcript.madeAnArtifact;
 }
 
 /// The directory grant: its banner is the whole grant.
@@ -233,6 +254,6 @@ final class AddDirectoryActivity extends ToolActivity {
   String get tool => addDirectoryName;
 
   @override
-  (TranscriptGlyph, String) get approval =>
-      (TranscriptGlyph.folderAdd, "Let the agent write here?");
+  (TranscriptGlyph, String) approval(Translations tr) =>
+      (TranscriptGlyph.folderAdd, tr.transcript.letTheAgentWriteHere);
 }

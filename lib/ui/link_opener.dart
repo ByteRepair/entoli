@@ -6,10 +6,12 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/link_launcher.dart";
 import "package:entoli_core/model/link_opener.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/web_view.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../core/l10n/translation.dart";
 import "../core/platform/artifact_server.dart";
 import "../core/platform/form_factor.dart";
 import "../core/platform/remote_artifact.dart" show RemoteArtifacts;
@@ -157,11 +159,7 @@ class PlatformLinkOpener implements LinkOpener {
     final dir = await remote.fetch(chatId, artifactId, entryFile: entryFile);
     if (dir == null) {
       if (!context.mounted) return true;
-      notify(
-        context,
-        "Could not open the artifact — the device it was "
-        "made on is away, or it is no longer there.",
-      );
+      notify(context, context.tr.chat.couldNotOpenTheArtifact);
       return true;
     }
     if (!_inAppArtifacts) {
@@ -224,13 +222,16 @@ class _WebViewPageState extends State<_WebViewPage> {
       actions: [
         PageAction.icon(
           icon: Icons.copy,
-          label: "Copy link",
-          onPressed: () =>
-              copyToClipboard(context, "$_at", said: "Copied link"),
+          label: context.tr.chat.copyLink,
+          onPressed: () => copyToClipboard(
+            context,
+            "$_at",
+            said: context.tr.chat.copiedLink,
+          ),
         ),
         PageAction.icon(
           icon: Icons.open_in_browser,
-          label: "Open in browser",
+          label: context.tr.chat.openInBrowser,
           onPressed: () =>
               catchAndSay(context, () => widget.launcher.openExternal(_at)),
         ),
@@ -286,7 +287,11 @@ class _ArtifactWebViewPageState extends State<_ArtifactWebViewPage> {
       server = await ArtifactServer.start(widget.dir);
     } catch (e) {
       logFailure("artifact", "could not serve ${widget.dir}", e);
-      if (mounted) setState(() => _error = "Failed to open the artifact: $e");
+      if (mounted) {
+        setState(
+          () => _error = context.tr.chat.failedToOpenTheArtifact(error: e),
+        );
+      }
       return;
     }
     if (!mounted) return server.stop();
@@ -304,7 +309,9 @@ class _ArtifactWebViewPageState extends State<_ArtifactWebViewPage> {
     final server = _server;
     final error = _error;
     return Scaffold(
-      appBar: PageBar(title: _named ?? widget.title ?? "Artifact"),
+      appBar: PageBar(
+        title: _named ?? widget.title ?? context.tr.transcript.artifact,
+      ),
       body: server != null
           ? widget.webView.view(
               url: Uri.parse("${server.baseUrl}/${widget.entryFile}"),

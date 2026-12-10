@@ -2,7 +2,9 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
+import "package:entoli_core/view/translation.dart";
 
+import "../../../core/l10n/translation.dart";
 import "../../../data/sync/peers.dart" show PeerStatus;
 import "../../../providers.dart";
 import "../../selection.dart";
@@ -24,6 +26,7 @@ class PairedProjectBadges extends ConsumerWidget {
     final peers = ref.watch(syncPeersProvider);
     final selected = ref.watch(selectedProjectProvider);
     final entries = remoteEntries(
+      context.tr,
       ref.watch(remoteChatsProvider),
       ref.watch(deviceProjectsProvider),
       peers,
@@ -36,7 +39,9 @@ class PairedProjectBadges extends ConsumerWidget {
           ConversationSeparator(
             text: peers[device]?.status == PeerStatus.online
                 ? peers[device]?.name ?? device
-                : "${peers[device]?.name ?? device} · offline",
+                : context.tr.chat.deviceOffline(
+                    device: peers[device]?.name ?? device,
+                  ),
           ),
           ChipRow(
             entries: [
@@ -87,7 +92,7 @@ class ProjectBadge extends ConsumerWidget {
     return ToggleChip(
       leading: icon == null ? null : Icon(icon, size: 18),
       label: Text(
-        projectLabel(project),
+        projectName(context.tr, project),
         style: projectLabelStyle(omada ?? ref.watch(omadaOnProvider(project))),
       ),
       selected: selected,

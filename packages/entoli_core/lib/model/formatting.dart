@@ -1,4 +1,5 @@
 import "package:path/path.dart" as p;
+import "l10n/translation.dart";
 
 /// [name] the [n]th time it is taken: `notes (2).md`. The browser's
 /// downloads and Android's share staging number a clash the same way.
@@ -39,15 +40,18 @@ String tokenCount(int n) {
 
 /// What a model costs per million tokens, in and out, the way providers quote
 /// it; null where nothing is known.
-String? modelPrice(double? input, double? output) {
+String? modelPrice(double? input, double? output, Translations tr) {
   if (input == null && output == null) return null;
-  if ((input ?? 0) == 0 && (output ?? 0) == 0) return "Free";
+  if ((input ?? 0) == 0 && (output ?? 0) == 0) return tr.model.free;
   String dollars(double v) {
     final text = v.toStringAsFixed(v < 0.1 ? 3 : 2);
     return text.contains(".") ? text.replaceFirst(RegExp(r"\.?0+$"), "") : text;
   }
 
-  return "\$${dollars(input ?? 0)} in · \$${dollars(output ?? 0)} out /M";
+  return tr.model.inputInOutputOutM(
+    input: "\$${dollars(input ?? 0)}",
+    output: "\$${dollars(output ?? 0)}",
+  );
 }
 
 /// The first [end] UTF-16 code units of [text], one fewer where [end] would
@@ -80,30 +84,40 @@ String plural(int count, String unit) => "$count $unit${count == 1 ? "" : "s"}";
 /// "a moment ago", "5 minutes ago", "2 days ago" — how long ago something
 /// happened. Coarse on purpose: it is read to decide whether carrying on still
 /// makes sense, not to know exactly when.
-String formatAge(Duration age) {
-  if (age.inMinutes < 1) return "a moment ago";
-  if (age.inHours < 1) return "${plural(age.inMinutes, "minute")} ago";
-  if (age.inDays < 1) return "${plural(age.inHours, "hour")} ago";
-  return "${plural(age.inDays, "day")} ago";
+String formatAge(Duration age, Translations tr) {
+  if (age.inMinutes < 1) return tr.model.aMomentAgo;
+  if (age.inHours < 1) {
+    return tr.model.nMinutesAgo(n: age.inMinutes);
+  }
+  if (age.inDays < 1) {
+    return tr.model.nHoursAgo(n: age.inHours);
+  }
+  return tr.model.nDaysAgo(n: age.inDays);
 }
 
 /// "23m left", "5h left", "3d left" — how long before a temporary chat expires.
 /// Coarse like [formatAge]: the shortest TTL is 24 hours, so minute precision
 /// is enough. "expiring" is the brief edge state before the sweep hides it.
-String formatRemaining(Duration remaining) {
-  if (remaining.inMinutes <= 0) return "expiring";
+String formatRemaining(Duration remaining, Translations tr) {
+  if (remaining.inMinutes <= 0) return tr.model.expiring;
   if (remaining.inHours < 1) {
-    return "${plural(remaining.inMinutes, "minute")} left";
+    return tr.model.nMinutesLeft(n: remaining.inMinutes);
   }
-  if (remaining.inDays < 1) return "${plural(remaining.inHours, "hour")} left";
-  return "${plural(remaining.inDays, "day")} left";
+  if (remaining.inDays < 1) {
+    return tr.model.nHoursLeft(n: remaining.inHours);
+  }
+  return tr.model.nDaysLeft(n: remaining.inDays);
 }
 
 /// "in 23 minutes", "in 5 hours", "in 3 days" — how long before something
 /// starts again. Coarse like [formatAge]; "now" under a minute.
-String formatUntil(Duration left) {
-  if (left.inMinutes < 1) return "now";
-  if (left.inHours < 1) return "in ${plural(left.inMinutes, "minute")}";
-  if (left.inDays < 1) return "in ${plural(left.inHours, "hour")}";
-  return "in ${plural(left.inDays, "day")}";
+String formatUntil(Duration left, Translations tr) {
+  if (left.inMinutes < 1) return tr.model.now;
+  if (left.inHours < 1) {
+    return tr.model.inNMinutesWord(n: left.inMinutes);
+  }
+  if (left.inDays < 1) {
+    return tr.model.inNHoursWord(n: left.inHours);
+  }
+  return tr.model.inNDays(n: left.inDays);
 }

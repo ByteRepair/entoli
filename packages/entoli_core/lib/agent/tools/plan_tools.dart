@@ -2,6 +2,7 @@ import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
 import "../../model/ask.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/plan.dart";
 import "../../model/shell.dart";
 import "../../model/system_notification.dart";
@@ -309,7 +310,7 @@ class PresentPlanTool extends AgentTool {
   bool get offered => offer.caps.ask;
 
   @override
-  String get runningLabel => "Presenting the plan";
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.presentingThePlan);
 
   @override
   String get fragment =>
@@ -364,7 +365,7 @@ class PresentPlanTool extends AgentTool {
     // call's own arguments name a title, not a question.
     final request = AskRequest(
       id: call.id,
-      questions: [planApprovalQuestion(args.title)],
+      questions: [PlanApproval(args.title)],
       argumentsJson: planApprovalQuestionsJson(args.title),
     );
     yield QuestionRequestEvent(request);

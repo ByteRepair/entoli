@@ -359,7 +359,7 @@ const spokenNote =
 /// same words for every reader; how another participant is told whose mail
 /// it is stays the projection's, as for any say.
 String reactionTurnText(ReactionPart reaction) {
-  final name = Reaction.of(reaction.emoji)?.name;
+  final name = Reaction.of(reaction.emoji)?.label.english;
   final emoji = name == null ? reaction.emoji : "${reaction.emoji} ($name)";
   final to = reaction.author == null ? "" : "${reaction.author} ";
   final quoted = reaction.excerpt.isEmpty

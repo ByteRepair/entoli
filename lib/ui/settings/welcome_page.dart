@@ -1,6 +1,8 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/foundation.dart" show LicenseParagraph;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/desk.dart";
@@ -10,6 +12,7 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
 
 import "../../app/first_run.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../app_licence.dart";
 import "../initial_setup_gate.dart";
@@ -116,7 +119,9 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     // go around the button.
     final gate = _pages[_page] is ModelSlide && !ref.watch(modelReadyProvider);
     return DeskScaffold(
-      appBar: widget.replay ? const PageBar(title: "Welcome") : null,
+      appBar: widget.replay
+          ? PageBar(title: context.tr.settings.welcome)
+          : null,
       body: PageView.builder(
         controller: _controller,
         physics: gate ? const NeverScrollableScrollPhysics() : null,
@@ -232,16 +237,19 @@ class _TourBar extends StatelessWidget {
           Row(
             children: [
               if (page > 0)
-                TextButton(onPressed: onPrevious, child: const Text("Back")),
+                TextButton(
+                  onPressed: onPrevious,
+                  child: Text(context.tr.common.back),
+                ),
               const Spacer(),
               last
                   ? FilledButton(
                       onPressed: doneEnabled ? onDone : null,
-                      child: const Text("Done"),
+                      child: Text(context.tr.common.done),
                     )
                   : FilledButton(
                       onPressed: nextEnabled ? onNext : null,
-                      child: const Text("Next"),
+                      child: Text(context.tr.common.next),
                     ),
             ],
           ),
@@ -285,29 +293,27 @@ class _IntroPage extends StatelessWidget {
   const _IntroPage();
 
   /// Each a name and, where it needs one, a line saying what it means.
-  static const _features = <(IconData, String, String?)>[
+  static final _features = <(IconData, Phrase, Phrase?)>[
     (
       Icons.hub_outlined,
-      "Connect and use all your providers",
-      "Ollama Cloud, Mistral, OpenAI, Anthropic, Google, Microsoft, and "
-          "more...",
+      Phrase((tr) => tr.devices.connectAndUseAllYour),
+      Phrase((tr) => tr.devices.ollamaCloudMistralOpenAIAnthropic),
     ),
-    (Icons.memory, "Data and processing on your device", null),
+    (Icons.memory, Phrase((tr) => tr.devices.dataAndProcessingOnYour), null),
     (
       Icons.bolt_outlined,
-      "Automate the boring parts of life",
-      "Automate tasks across your device, including the web",
+      Phrase((tr) => tr.devices.automateTheBoringPartsOf),
+      Phrase((tr) => tr.devices.automateTasksAcrossYourDevice),
     ),
     (
       Icons.sync,
-      "Sync across devices",
-      "Entoli can sync your chats and data privately across devices",
+      Phrase((tr) => tr.devices.syncAcrossDevices),
+      Phrase((tr) => tr.devices.entoliCanSyncYourChats),
     ),
     (
       Icons.lock_outline,
-      "Truly private",
-      "You control who sees your data with a powerful but simple provider "
-          "dashboard",
+      Phrase((tr) => tr.devices.trulyPrivate),
+      Phrase((tr) => tr.devices.youControlWhoSeesYour),
     ),
   ];
 
@@ -322,13 +328,13 @@ class _IntroPage extends StatelessWidget {
         const Center(child: AppMark(size: 76)),
         const SizedBox(height: 20),
         Text(
-          "Welcome to Entoli",
+          context.tr.devices.welcomeToEntoli,
           textAlign: TextAlign.center,
           style: theme.textTheme.displaySmall,
         ),
         const SizedBox(height: 12),
         Text(
-          "An assistant that runs on your machine and answers to you.",
+          context.tr.devices.anAssistantThatRunsOn,
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: scheme.onSurfaceVariant,
@@ -342,8 +348,8 @@ class _IntroPage extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(icon, color: scheme.onSurfaceVariant),
-              title: Text(title),
-              subtitle: detail == null ? null : Text(detail),
+              title: Text(title.said(context.tr)),
+              subtitle: detail == null ? null : Text(detail.said(context.tr)),
             ),
         ]),
       ],
@@ -386,9 +392,9 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
     final restart = ref.read(appRestartProvider);
     final ok = await confirm(
       context,
-      title: "Untick the licence?",
-      message: "By unticking, the app will restart.",
-      confirmLabel: "Restart",
+      title: context.tr.devices.untickTheLicence,
+      message: context.tr.devices.byUntickingTheAppWill,
+      confirmLabel: context.tr.devices.restart,
       destructive: true,
     );
     if (!ok) return;
@@ -404,10 +410,7 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
       valueListenable: widget.accepted,
       builder: (context, accepted, _) {
         final checkbox = CheckboxListTile(
-          title: const Text(
-            "I have read the licence, and I take full responsibility for "
-            "how I use Entoli and what I let it do.",
-          ),
+          title: Text(context.tr.devices.iHaveReadTheLicence),
           value: accepted,
           onChanged: (v) => _set(v ?? false),
         );
@@ -419,9 +422,9 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SlideHead(
-                    title: "Check Its Work",
-                    standfirst: "Scroll to the bottom to agree and continue",
+                  SlideHead(
+                    title: context.tr.devices.checkItsWork,
+                    standfirst: context.tr.devices.scrollToTheBottomTo,
                   ),
                   const SizedBox(height: 16),
                   // Only the head and the box are outside the scroll, so a
@@ -446,10 +449,7 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                "AI can make mistakes. Review what it does, "
-                                "and the commands you approve, before you "
-                                "rely on them. Entoli comes under the "
-                                "licence below, with no warranty.",
+                                context.tr.devices.aiCanMakeMistakesReview,
                                 style: theme.textTheme.bodyLarge?.copyWith(
                                   color: muted,
                                 ),
@@ -522,7 +522,7 @@ class _ScrollHint extends StatelessWidget {
                 Icon(Icons.keyboard_double_arrow_down, size: 18, color: muted),
                 const SizedBox(width: 6),
                 Text(
-                  "Scroll to the end to agree",
+                  context.tr.devices.scrollToTheEndTo,
                   style: TextStyle(color: muted),
                 ),
               ],

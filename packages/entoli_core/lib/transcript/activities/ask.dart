@@ -1,6 +1,8 @@
 import "../../model/ask.dart";
+import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// A question to the user, once it is history: the question on a label, the
@@ -15,7 +17,7 @@ final class AskActivity extends ToolActivity {
   String get tool => askToolName;
 
   @override
-  String? get spoken => null;
+  String? spoken(Translations tr) => null;
 
   @override
   bool important(Run run) => true;
@@ -24,13 +26,14 @@ final class AskActivity extends ToolActivity {
   ActivityNode node(SettingReader reader, Run run) {
     final questions = askQuestionsFrom(run.call?.argumentsJson);
     if (questions.isEmpty) return super.node(reader, run);
+    final tr = reader.tr;
     return LabelNode(
       this,
       run,
       glyph: TranscriptGlyph.question,
       text: questions.length == 1
           ? questions.single.question
-          : "Asked ${questions.length} questions",
+          : tr.transcript.askedNQuestions(n: questions.length),
     );
   }
 
@@ -38,15 +41,16 @@ final class AskActivity extends ToolActivity {
   ActivityDetail? detail(SettingReader reader, Run run) {
     final questions = askQuestionsFrom(run.call?.argumentsJson);
     if (questions.isEmpty) return super.detail(reader, run);
+    final tr = reader.tr;
     final answers = askAnswersFrom(run.result?.output);
     return ActivityDetail(
-      title: "Asked the user",
+      title: tr.transcript.askedTheUser,
       glyph: TranscriptGlyph.question,
       sections: [
         for (var i = 0; i < questions.length; i++)
           DetailSection(
             label: questions[i].question,
-            body: answers.elementAtOrNull(i) ?? "Not answered",
+            body: answers.elementAtOrNull(i) ?? tr.transcript.notAnswered,
           ),
       ],
     );

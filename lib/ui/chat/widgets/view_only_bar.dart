@@ -1,5 +1,7 @@
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
+import "../../../core/l10n/translation.dart";
 import "stand_in_bar.dart";
 
 /// What sits where the composer does while a paired device is away: why
@@ -8,9 +10,9 @@ class ViewOnlyBar extends StatelessWidget {
   const ViewOnlyBar({super.key});
 
   @override
-  Widget build(BuildContext context) => const StandInBar(
+  Widget build(BuildContext context) => StandInBar(
     icon: Icons.cloud_off_outlined,
-    text: "Offline — showing what this device last had",
+    text: context.tr.chat.offlineShowingWhatThisDevice,
     alarming: true,
   );
 }
@@ -41,19 +43,19 @@ class MirrorStrip extends StatelessWidget {
     final (icon, text, under, on) = switch (_standing) {
       _Standing.remote => (
         Icons.devices_other,
-        "On $deviceName",
+        context.tr.chat.onDevice(device: deviceName),
         scheme.primaryContainer,
         scheme.onPrimaryContainer,
       ),
       _Standing.offline => (
         Icons.wifi_off_outlined,
-        "$deviceName is offline",
+        context.tr.chat.deviceIsOffline(device: deviceName),
         scheme.errorContainer,
         scheme.onErrorContainer,
       ),
       _Standing.copy => (
         Icons.offline_pin_outlined,
-        "Offline copy, syncs with $deviceName when it is back",
+        context.tr.chat.offlineCopyOfDevice(device: deviceName),
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,
       ),
@@ -90,14 +92,14 @@ enum _Standing { remote, offline, copy }
 class DeviceNotice extends StatelessWidget {
   const DeviceNotice({
     super.key,
-    required this.what,
+    required this.lives,
     required this.deviceName,
     required this.online,
     this.kept = false,
   });
 
-  /// What lives there: "chat", "project".
-  final String what;
+  /// What says it lives there: "This chat lives on Laptop."
+  final String lives;
   final String deviceName;
   final bool online;
 
@@ -111,11 +113,10 @@ class DeviceNotice extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       child: Text(
         online
-            ? "This $what lives on $deviceName."
+            ? lives
             : kept
-            ? "$deviceName is offline. It gets your changes once it is back."
-            : "$deviceName is offline. These settings can be changed once it "
-                  "is back.",
+            ? context.tr.chat.deviceGetsYourChanges(device: deviceName)
+            : context.tr.chat.deviceIsOfflineTheseSettings(device: deviceName),
         style: theme.textTheme.bodySmall?.copyWith(
           color: online || kept
               ? theme.colorScheme.onSurfaceVariant

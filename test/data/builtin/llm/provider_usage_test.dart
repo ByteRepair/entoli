@@ -1,6 +1,8 @@
 import "dart:convert";
 
+import "package:agent_chat/core/l10n/translation.dart";
 import "package:clock/clock.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
@@ -57,7 +59,7 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "Daily requests",
+            label: Phrase((tr) => tr.catalog.dailyRequests),
             used: 30,
             max: 14400,
             unit: UsageUnit.requests,
@@ -66,7 +68,7 @@ void main() {
             ),
           ),
           UsageWindow(
-            label: "Tokens per minute",
+            label: Phrase((tr) => tr.catalog.tokensPerMinute),
             used: 3,
             max: 18000,
             unit: UsageUnit.tokens,
@@ -91,21 +93,21 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "Requests per minute",
+            label: Phrase((tr) => tr.catalog.requestsPerMinute),
             used: 1,
             max: 60,
             unit: UsageUnit.requests,
             resetsAt: now.add(const Duration(seconds: 1)),
           ),
           UsageWindow(
-            label: "Tokens per minute",
+            label: Phrase((tr) => tr.catalog.tokensPerMinute),
             used: 16,
             max: 150000,
             unit: UsageUnit.tokens,
             resetsAt: now.add(const Duration(minutes: 6)),
           ),
           UsageWindow(
-            label: "Project tokens per minute",
+            label: Phrase((tr) => tr.catalog.projectTokensPerMinute),
             used: 3000,
             max: 60000,
             unit: UsageUnit.tokens,
@@ -163,7 +165,7 @@ void main() {
       );
       List<String> shownAt(Duration later) => withClock(
         Clock.fixed(now.add(later)),
-        () => [for (final window in client.reportedUsage) window.label],
+        () => [for (final window in client.reportedUsage) window.label.english],
       );
 
       expect(client.reportedUsage, isEmpty);
@@ -199,7 +201,7 @@ void main() {
         ),
         [
           UsageWindow(
-            label: "Monthly",
+            label: Phrase((tr) => tr.model.monthly),
             used: 87.5,
             max: 300,
             unit: UsageUnit.usd,
@@ -225,8 +227,8 @@ void main() {
           key(limit: 50, remaining: 10),
           now,
         ).single,
-        const UsageWindow(
-          label: "Credit limit",
+        UsageWindow(
+          label: Phrase((tr) => tr.catalog.creditLimit),
           used: 40,
           max: 50,
           unit: UsageUnit.usd,
@@ -279,13 +281,16 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "Monthly credits",
+            label: Phrase((tr) => tr.catalog.monthlyCredits),
             used: 27.5,
             max: 100,
             unit: UsageUnit.usd,
             resetsAt: DateTime.utc(2026, 11, 15, 9, 30),
           ),
-          const CreditBalance(label: "Purchased credits", usd: 25),
+          CreditBalance(
+            label: Phrase((tr) => tr.catalog.purchasedCredits),
+            usd: 25,
+          ),
         ],
       );
     });
@@ -296,9 +301,9 @@ void main() {
           "included": {"balance_usd": 60, "allowance_usd": 60},
           "purchased": {"balance_usd": 0},
         }),
-        const [
+        [
           UsageWindow(
-            label: "Monthly credits",
+            label: Phrase((tr) => tr.catalog.monthlyCredits),
             used: 0,
             max: 60,
             unit: UsageUnit.usd,
@@ -324,14 +329,14 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "Session",
+            label: Phrase((tr) => tr.catalog.session),
             used: 0.25,
             max: 1,
             unit: UsageUnit.share,
             resetsAt: DateTime.utc(2026, 10, 1, 7),
           ),
           UsageWindow(
-            label: "Weekly",
+            label: Phrase((tr) => tr.model.weekly),
             used: 0.6,
             max: 1,
             unit: UsageUnit.share,
@@ -371,14 +376,14 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "API budget",
+            label: Phrase((tr) => tr.catalog.apiBudget),
             used: 127.5,
             max: 300,
             unit: UsageUnit.usd,
             resetsAt: DateTime.utc(2026, 12),
           ),
           UsageWindow(
-            label: "Vibe budget",
+            label: Phrase((tr) => tr.catalog.vibeBudget),
             used: 0.1,
             max: 1,
             unit: UsageUnit.share,
@@ -411,7 +416,7 @@ void main() {
 
     test("asks /v1/billing/budget with the key", () async {
       final asked = <http.Request>[];
-      await const MistralProvider().usage(
+      await MistralProvider().usage(
         "key",
         httpClient: MockClient((request) async {
           asked.add(request);
@@ -442,14 +447,14 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "5-hour",
+            label: Phrase((tr) => tr.models.fiveHour),
             used: 0.125,
             max: 1,
             unit: UsageUnit.share,
             resetsAt: DateTime.utc(2026, 11, 16),
           ),
-          const UsageWindow(
-            label: "Weekly",
+          UsageWindow(
+            label: Phrase((tr) => tr.model.weekly),
             used: 0.4,
             max: 1,
             unit: UsageUnit.share,
@@ -474,7 +479,7 @@ void main() {
       };
       expect(CodexCliProvider.usageOfLimits(capped("50", "usd")), [
         UsageWindow(
-          label: "Monthly spend",
+          label: Phrase((tr) => tr.models.monthlySpend),
           used: 12.5,
           max: 50,
           unit: UsageUnit.usd,
@@ -489,10 +494,10 @@ void main() {
     });
 
     test("a window's length as the user knows it", () {
-      expect(CodexCliProvider.windowLabel(1440), "Daily");
-      expect(CodexCliProvider.windowLabel(4320), "3-day");
-      expect(CodexCliProvider.windowLabel(90), "90-minute");
-      expect(CodexCliProvider.windowLabel(null), "Usage limit");
+      expect(CodexCliProvider.windowLabel(1440).english, "Daily");
+      expect(CodexCliProvider.windowLabel(4320).english, "3-day");
+      expect(CodexCliProvider.windowLabel(90).english, "90-minute");
+      expect(CodexCliProvider.windowLabel(null).english, "Usage limit");
     });
   });
 
@@ -501,57 +506,65 @@ void main() {
       expect(
         describeUsage(
           UsageWindow(
-            label: "Monthly",
+            label: Phrase((tr) => tr.model.monthly),
             used: 87.5,
             max: 300,
             unit: UsageUnit.usd,
             resetsAt: now.add(const Duration(days: 26, hours: 8)),
           ),
           now,
+          AppLanguage.english.translations,
         ),
         r"Monthly: $87.50 of $300.00 · resets in 26 days",
       );
       expect(
         describeUsage(
-          const UsageWindow(
-            label: "Weekly",
+          UsageWindow(
+            label: Phrase((tr) => tr.model.weekly),
             used: 0.123,
             max: 1,
             unit: UsageUnit.share,
           ),
           now,
+          AppLanguage.english.translations,
         ),
         "Weekly: 12% used",
       );
       expect(
         describeUsage(
-          const UsageWindow(
-            label: "Tokens",
+          UsageWindow(
+            label: Phrase((tr) => tr.models.tokens),
             used: 1200,
             max: 5000,
             unit: UsageUnit.tokens,
           ),
           now,
+          AppLanguage.english.translations,
         ),
         "Tokens: 1200 of 5000 tokens",
       );
       expect(
         describeUsage(
           UsageWindow(
-            label: "Daily requests",
+            label: Phrase((tr) => tr.catalog.dailyRequests),
             used: 30,
             max: 14400,
             unit: UsageUnit.requests,
             resetsAt: now.add(const Duration(hours: 1, minutes: 5)),
           ),
           now,
+          AppLanguage.english.translations,
         ),
         "Daily requests: 30 of 14400 requests · resets in 1 hour",
       );
       expect(
         describeUsage(
-          const CreditBalance(label: "Purchased credits", usd: 25),
+          CreditBalance(
+            label: Phrase((tr) => tr.catalog.purchasedCredits),
+            usd: 25,
+          ),
           now,
+          AppLanguage.english.translations,
         ),
         r"Purchased credits: $25.00 left",
       );

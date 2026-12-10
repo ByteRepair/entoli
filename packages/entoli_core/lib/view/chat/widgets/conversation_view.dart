@@ -11,6 +11,7 @@ import "../../../transcript/host.dart";
 import "../../../transcript/transcript.dart";
 import "../../../model/models.dart";
 import "../../../model/room/room_state.dart";
+import "../../translation.dart";
 import "../../widgets/scrolling.dart";
 import "../activity/card.dart" show ActivitySource, liveMessageOf;
 import "chapter_rail.dart";
@@ -525,7 +526,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
               atBottom ? const SizedBox.shrink() : child!,
           child: FloatingActionButton.small(
             heroTag: null,
-            tooltip: "Jump to latest",
+            tooltip: context.tr.view.jumpToLatest,
             onPressed: () => _glideTo(
               () => _scroll.position.maxScrollExtent,
               landed: _settleAtBottom,

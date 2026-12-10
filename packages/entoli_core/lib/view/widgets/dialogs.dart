@@ -4,6 +4,7 @@ import "package:flutter/material.dart";
 
 import "../rich_clipboard.dart";
 import "../../model/project.dart";
+import "../translation.dart";
 import "notice.dart";
 import "text_input.dart";
 export "notice.dart" show notify, say, sayLater;
@@ -44,7 +45,7 @@ Future<({String? project})?> pickProject(
   return showDialog<({String? project})>(
     context: context,
     builder: (context) => SimpleDialog(
-      title: const Text("Move to project"),
+      title: Text(context.tr.view.moveToProject),
       children: [
         for (final project in projects)
           SimpleDialogOption(
@@ -57,7 +58,7 @@ Future<({String? project})?> pickProject(
                   color: project == current ? null : Colors.transparent,
                 ),
                 const SizedBox(width: 12),
-                Expanded(child: Text(projectLabel(project))),
+                Expanded(child: Text(projectName(context.tr, project))),
               ],
             ),
           ),
@@ -115,7 +116,7 @@ Future<String?> promptForText(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text("Cancel"),
+          child: Text(context.tr.common.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, submit()),
@@ -167,11 +168,11 @@ Future<({String name, String value})?> promptForPair(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text("Cancel"),
+          child: Text(context.tr.common.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, submit()),
-          child: const Text("Save"),
+          child: Text(context.tr.common.save),
         ),
       ],
     ),
@@ -192,7 +193,7 @@ Future<void> tell(
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text("OK"),
+        child: Text(context.tr.common.ok),
       ),
     ],
   ),
@@ -205,7 +206,7 @@ Future<bool> confirm(
   required String title,
   required String message,
   String? confirmLabel,
-  String cancelLabel = "Cancel",
+  String? cancelLabel,
   bool destructive = false,
   bool dismissible = true,
 }) async {
@@ -218,7 +219,7 @@ Future<bool> confirm(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: Text(cancelLabel),
+          child: Text(cancelLabel ?? context.tr.common.cancel),
         ),
         if (confirmLabel != null)
           TextButton(

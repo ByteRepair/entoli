@@ -1,11 +1,13 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/notice.dart";
 
 import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show ModelRoleKeys;
 import "../../app/settings/scope.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart" show appSettingsProvider, showAdvancedProvider;
 import "../widgets/resettable_field.dart";
 import "scope_of.dart";
@@ -136,9 +138,10 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
     _undo = null;
     notify(
       context,
-      "${widget.title} is an advanced setting. It is back to its default "
-      "and hidden; Settings > General > Advanced Settings shows it.",
-      action: undo == null ? null : (label: "Undo", onPressed: undo),
+      context.tr.settings.titleIsAnAdvancedSetting(title: widget.title),
+      action: undo == null
+          ? null
+          : (label: context.tr.common.undo, onPressed: undo),
     );
   });
 }

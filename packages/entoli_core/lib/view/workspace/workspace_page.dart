@@ -3,9 +3,11 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
 
 import "../../model/file_handoff.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/workspace.dart";
 import "../../transcript/handoff.dart";
 import "../../transcript/storage.dart";
+import "../translation.dart";
 import "../widgets/busy.dart";
 import "../widgets/dialogs.dart";
 import "../widgets/discard_guard.dart";
@@ -107,8 +109,11 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
       !_edited.value ||
       await confirmDiscard(
         context,
-        title: TextFileView.discardTitle,
-        message: TextFileView.discardMessage(p.basename(_tree.opened!)),
+        title: TextFileView.discardTitle.said(context.tr),
+        message: TextFileView.discardMessage(
+          context.tr,
+          p.basename(_tree.opened!),
+        ),
       );
 
   /// Bumped for each file shown, keying its view: a rename moves the open
@@ -140,7 +145,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   bool get canShare => _handoff.canShare;
 
   @override
-  String? get fileManager => _handoff.fileManager;
+  Phrase? get fileManager => _handoff.fileManager;
 
   /// A text file is read here and everything else is another app's; the
   /// name is all this can decide on, and the view hands back what is not.
@@ -158,7 +163,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
 
   @override
   Future<void> newFolder(String dir) async {
-    final name = await _askName("New folder");
+    final name = await _askName(context.tr.view.newFolder);
     if (name == null || !mounted) return;
     await _guard(() async {
       await _write(() => ref.read(workspaceProvider).createFolder(dir, name));
@@ -168,7 +173,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
 
   @override
   Future<void> newFile(String dir) async {
-    final name = await _askName("New file");
+    final name = await _askName(context.tr.view.newFile);
     if (name == null || !mounted) return;
     String? made;
     await _guard(() async {
@@ -189,8 +194,8 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     context,
     title: title,
     initial: "",
-    hint: "Name",
-    confirmLabel: "Create",
+    hint: context.tr.common.nameLabel,
+    confirmLabel: context.tr.view.create,
   );
 
   @override
@@ -199,12 +204,12 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     final agreed = await confirm(
       context,
       title: paths.length == 1
-          ? "Delete \"${p.basename(paths.first)}\"?"
-          : "Delete ${paths.length} items?",
+          ? context.tr.view.deleteName(name: p.basename(paths.first))
+          : context.tr.view.deleteNItems(n: paths.length),
       message: folder
-          ? "A folder goes with everything in it. This cannot be undone."
-          : "This cannot be undone.",
-      confirmLabel: "Delete",
+          ? context.tr.view.aFolderGoesWithEverything
+          : context.tr.view.thisCannotBeUndone,
+      confirmLabel: context.tr.common.delete,
       destructive: true,
     );
     if (!agreed || !mounted) return;
@@ -234,10 +239,10 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   Future<void> rename(WorkspaceNode node) async {
     final name = await promptForText(
       context,
-      title: "Rename",
+      title: context.tr.common.rename,
       initial: node.name,
-      hint: "Name",
-      confirmLabel: "Rename",
+      hint: context.tr.common.nameLabel,
+      confirmLabel: context.tr.common.rename,
     );
     if (name == null || name == node.name || !mounted) return;
     await _guard(() async {
@@ -295,10 +300,10 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
           ),
           panel: panel!,
           child: opened == null
-              ? const EmptyPane(
+              ? EmptyPane(
                   icon: Icons.description_outlined,
-                  title: "No file open",
-                  detail: "Pick a file in the sidebar to open it here.",
+                  title: context.tr.view.noFileOpen,
+                  detail: context.tr.view.pickAFileInThe,
                 )
               : TextFileView(
                   key: ValueKey(_showing),

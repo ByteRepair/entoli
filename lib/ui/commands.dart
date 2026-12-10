@@ -7,6 +7,7 @@ import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../providers.dart";
 import "app_command.dart";
@@ -98,7 +99,7 @@ class Commands {
   Availability availability(AppItem item) => availabilityOf(item, facts);
 
   /// [item]'s title, saying which way a toggle goes.
-  String label(AppItem item) => titleOf(item, facts);
+  String label(AppItem item) => titleOf(item, facts).said(context.tr);
 
   /// Run [item] if it can be; what stopped it where it cannot.
   Availability run(AppItem item) {
@@ -119,7 +120,7 @@ class Commands {
       case AppAction.newChat:
         openNewChatIn(context, ref, null);
       case AppAction.newAnonymousChat:
-        openNewChatIn(context, ref, const AnonymousProject().dir);
+        openNewChatIn(context, ref, AnonymousProject().dir);
       case AppAction.newOmadaChat:
         openNewChatIn(context, ref, omadaBaseProject);
       case AppAction.pinChat ||

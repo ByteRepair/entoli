@@ -4,12 +4,14 @@ import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/sandbox_grant.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/downloads/rootfs_downloads.dart";
 import "../../app/devices/project.dart";
 import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart";
 import "../widgets/enabled_rows.dart";
@@ -29,21 +31,18 @@ class TerminalSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(
-    children: const [
-      TerminalSection(),
-      SandboxStatusCard(),
-      Divider(),
+    children: [
+      const TerminalSection(),
+      const SandboxStatusCard(),
+      const Divider(),
       PermissionRulesSection(
         at: _defaultProject,
-        description:
-            "Standing rules, consulted before the classifier and "
-            "the banner. A deny outranks an ask, which outranks an allow; a "
-            "command with segments a rule does not cover still waits.",
+        description: context.tr.settings.standingRulesConsultedBeforeThe,
       ),
-      SandboxSettings(at: _defaultProject),
+      const SandboxSettings(at: _defaultProject),
       // Draws its own divider, since a build with no proot in it has no
       // catalog to put under one.
-      RootfsCatalogSection(),
+      const RootfsCatalogSection(),
     ],
   );
 }
@@ -63,10 +62,8 @@ class TerminalSection extends ConsumerWidget {
     // below is the way one gets installed, so the section stays for it.
     if (!canRun && !linux.runsLinux) {
       return SectionHeader(
-        "Driver",
-        description:
-            "This platform has no terminal, so the agent has no "
-            "commands to run.",
+        context.tr.settings.driver,
+        description: context.tr.settings.thisPlatformHasNoTerminal,
       );
     }
     final installed = ref.watch(installedRootfsProvider);
@@ -79,12 +76,10 @@ class TerminalSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          "Driver",
-          description:
-              "What driver to use when running commands. Determines "
-              "the environment commands will run in."
-              "${linux.runsLinux ? " Commands run in a Linux installed below; "
-                        "with none, the agent has no terminal." : ""}",
+          context.tr.settings.driver,
+          description: linux.runsLinux
+              ? context.tr.settings.driverDescriptionNote
+              : context.tr.settings.driverDescription,
         ),
         // An APK built without proot looks exactly like the feature having
         // been removed. Only whoever built it can reach this, so the banner
@@ -99,11 +94,11 @@ class TerminalSection extends ConsumerWidget {
                 "tool/android/stage.sh, then build the APK again.",
           ),
         InstalledPicker(
-          label: "Commands run on",
+          label: context.tr.settings.commandsRunOn,
           // A phone offers no shell of its own, so nothing picked is no
           // terminal rather than an entry. On a desktop it is the machine's
           // own shell, an answer.
-          none: linux.hasHostShell ? "Host" : null,
+          none: linux.hasHostShell ? context.tr.settings.host : null,
           options: {
             for (final rootfs in linux.catalog)
               if (linux.runsLinux && installed.contains(rootfs.id))
@@ -134,17 +129,19 @@ class SandboxStatusCard extends ConsumerWidget {
         ? (
             Icons.warning_amber_rounded,
             scheme.error,
-            "This environment does not support sandboxing. Sandbox is not "
-                "enforced.",
+            context.tr.settings.thisEnvironmentDoesNotSupport,
           )
         : !enabled
         ? (
             Icons.warning_amber_rounded,
             scheme.error,
-            "This environment supports sandboxing, but it is disabled. "
-                "Enable it in Settings > Terminal > Sandbox.",
+            context.tr.settings.thisEnvironmentSupportsSandboxingBut,
           )
-        : (Icons.shield_outlined, scheme.primary, "Sandboxing is enforced.");
+        : (
+            Icons.shield_outlined,
+            scheme.primary,
+            context.tr.settings.sandboxingIsEnforced,
+          );
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: ListTile(
@@ -180,15 +177,14 @@ class SandboxSettings extends ConsumerWidget {
         ScopedSwitch(
           setting: SettingKeys.sandbox,
           at: at,
-          title: "Sandbox",
+          title: context.tr.transcript.sandbox,
           subtitle: base
-              ? "Commands may write only to the workspaces and the "
-                    "directories granted. A project can override this."
+              ? context.tr.settings.commandsMayWriteOnlyTo
               : sandboxed
               ? null
               : chat
-              ? "Off: this chat's commands write wherever you can."
-              : "Off: commands write wherever you can.",
+              ? context.tr.settings.offThisChatsCommandsWrite
+              : context.tr.settings.offCommandsWriteWhereverYou,
         ),
         if (!chat)
           EnabledRows(
@@ -200,8 +196,8 @@ class SandboxSettings extends ConsumerWidget {
                   ScopedSwitch(
                     setting: grant.setting,
                     at: at,
-                    title: grant.title,
-                    subtitle: grant.description,
+                    title: grant.title.said(context.tr),
+                    subtitle: grant.description.said(context.tr),
                   ),
               ],
             ),
@@ -224,11 +220,9 @@ class RootfsCatalogSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(),
-        const SectionHeader(
-          "Available",
-          description:
-              "Downloaded once and kept outside the app's data, so a "
-              "backup does not carry it and a restore does not delete it.",
+        SectionHeader(
+          context.tr.settings.available,
+          description: context.tr.settings.downloadedOnceAndKeptOutside,
         ),
         for (final rootfs in linux.catalog) RootfsTile(rootfs: rootfs),
       ],
@@ -257,9 +251,12 @@ class RootfsTile extends ConsumerWidget {
     return CatalogTile(
       title: Text("${rootfs.name} ${rootfs.version}"),
       summary: image == null
-          ? "No build for this device"
-          : "${image.arch} · ${formatSize(image.bytes)} to download · "
-                "${rootfs.packageManager} for everything else",
+          ? context.tr.settings.noBuildForThisDevice
+          : context.tr.settings.archSizeToDownloadManager(
+              arch: image.arch,
+              manager: rootfs.packageManager,
+              size: formatSize(image.bytes),
+            ),
       failure: failure,
       progress: progress,
       trailing: _Action(rootfs: rootfs, downloading: progress != null),
@@ -283,14 +280,13 @@ class _Action extends ConsumerWidget {
       installed: ref.watch(installedRootfsProvider).contains(rootfs.id),
       onCancel: () => downloads.cancel(rootfs.id),
       onDelete: () => guarded(context, () => downloads.delete(rootfs)),
-      deleteTitle: "Delete ${rootfs.name}?",
+      deleteTitle: context.tr.settings.deleteName(name: rootfs.name),
       // What it costs to agree depends on whether commands are running in
       // it.
       deleteMessage:
           ref.watch(appSettingsProvider.select((s) => s.rootfsId)) == rootfs.id
-          ? "Everything installed in it goes with it, and the agent has no "
-                "terminal until a Linux is installed again."
-          : "Everything installed in it goes with it.",
+          ? context.tr.settings.everythingInstalledInItGoesWithItAnd
+          : context.tr.settings.everythingInstalledInItGoesWithIt,
       // An architecture with no image is a row drawn dead rather than left
       // out, so the reader can see the distribution exists.
       onDownload: rootfs.imageFor(ref.watch(linuxHostProvider).imageKey) == null

@@ -4,15 +4,21 @@
 // `motion.ts`, `mood.ts`, `follow.ts` and `animator.ts` (MIT).
 import "dart:math" as math;
 
+import "../l10n/translation.dart";
+
 /// What the avatar is doing: at rest, working something out, or pleased.
 enum BotMood {
-  idle("Idle"),
-  thinking("Thinking"),
-  happy("Happy");
+  idle,
+  thinking,
+  happy;
 
-  const BotMood(this.label);
-
-  final String label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      idle => tr.model.idle,
+      thinking => tr.transcript.thinking,
+      happy => tr.model.happy,
+    },
+  );
 }
 
 enum EyeShape { pill, happy }

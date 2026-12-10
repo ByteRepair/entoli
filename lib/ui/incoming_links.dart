@@ -1,12 +1,15 @@
 import "dart:async";
 import "dart:typed_data";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/app_link.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "../app/chat_shares.dart";
 import "../app/marketplace/preview.dart";
@@ -61,7 +64,7 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
         navigator.popUntil((r) => r.isFirst);
         openNewChat(context, ref, prompt: prompt);
       case SharedEntryLink(:final kind):
-        final (entry, preview) = sharedEntry(link);
+        final (entry, preview) = sharedEntry(link, context.tr);
         if (link.bytes == null) {
           logFailure("links", "a shared ${kind.name} link arrived cut short");
         }
@@ -78,11 +81,14 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
       case SharedChatLink(:final zip):
         if (zip == null) {
           logFailure("links", "a shared chat link arrived cut short");
-          say(context, "This shared chat's link arrived cut short.");
+          say(context, context.tr.devices.thisSharedChatsLinkArrived);
           return;
         }
         navigator.popUntil((r) => r.isFirst);
-        await _importChat(zip, from: "link");
+        await _importChat(
+          zip,
+          empty: Phrase((tr) => tr.devices.thisLinkDoesNotHold),
+        );
       case ChatFileLink(:final file):
         navigator.popUntil((r) => r.isFirst);
         final Uint8List bytes;
@@ -90,10 +96,15 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
           bytes = await ref.read(fileHandoffProvider).readOpened(file);
         } catch (e) {
           logFailure("links", "an opened chat file could not be read", e);
-          if (mounted) say(context, "Could not open this file: $e");
+          if (mounted) {
+            say(context, context.tr.devices.couldNotOpenThisFile(error: e));
+          }
           return;
         }
-        await _importChat(bytes, from: "file");
+        await _importChat(
+          bytes,
+          empty: Phrase((tr) => tr.devices.thisFileDoesNotHold),
+        );
       case InstallLink(:final kind, :final slug):
         // The provider logs a failed fetch; a missing slug is this one's.
         final entries = await ref
@@ -104,26 +115,28 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
         if (!mounted) return;
         if (entry == null) {
           logFailure("links", "no marketplace ${kind.name}", slug);
-          say(context, "Could not find $slug in the marketplace.");
+          say(context, context.tr.devices.couldNotFindSlugIn(slug: slug));
           return;
         }
         unawaited(openMarketplaceEntry(context, kind: kind, entry: entry));
     }
   }
 
-  /// [zip] as a new chat, opened; [from] says what carried it.
-  Future<void> _importChat(Uint8List zip, {required String from}) async {
+  /// [zip] as a new chat, opened; [empty] is said where it holds none.
+  Future<void> _importChat(Uint8List zip, {required Phrase empty}) async {
     final String? id;
     try {
       id = await ref.read(chatSharesProvider).import(zip);
     } catch (e) {
       logFailure("links", "importing a shared chat failed", e);
-      if (mounted) say(context, "Could not import this chat: $e");
+      if (mounted) {
+        say(context, context.tr.devices.couldNotImportThisChat(error: e));
+      }
       return;
     }
     if (id == null && mounted) {
-      logFailure("links", "a shared chat $from held no chat");
-      say(context, "This $from does not hold a shared chat.");
+      logFailure("links", "what was opened held no chat");
+      say(context, empty.said(context.tr));
     }
   }
 

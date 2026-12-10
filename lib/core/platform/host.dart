@@ -7,6 +7,7 @@ import "package:ffi/ffi.dart";
 import "package:flutter/services.dart" show MethodChannel;
 import "package:path/path.dart" as p;
 import "package:entoli_cloud/entoli_cloud.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/model_process.dart";
@@ -69,6 +70,7 @@ import "../../data/local/io_file_watches.dart";
 import "../../data/local/linux_reminder_alarms.dart";
 import "../../data/local/macos_reminder_alarms.dart";
 import "../../data/tls.dart" show tlsClient;
+import "../l10n/translation.dart";
 import "form_factor.dart" show isPhone;
 import "keyring_secret_store.dart";
 import "signaling_server.dart";
@@ -122,7 +124,7 @@ ByteRepairStore createByteRepairStore(
   RootfsStore? rootfs,
 ) {
   final guest = Platform.isAndroid || Platform.isIOS;
-  final project = ByteRepairProject().dir;
+  final project = const ByteRepairProject().dir;
   return ByteRepairStore(
     config: config,
     project: project,
@@ -230,7 +232,7 @@ DeviceMemory? androidMemoryOf(int? total) => total == null
     : DeviceMemory(
         total: total,
         budget: ModelBudget.android(total),
-        readings: [(label: "RAM", bytes: total)],
+        readings: [(label: Phrase((tr) => tr.models.ram), bytes: total)],
       );
 
 /// Linux's RAM out of [meminfo], with what is still free beside it.
@@ -242,8 +244,9 @@ DeviceMemory? linuxMemoryOf(String? meminfo) {
     total: total,
     budget: ModelBudget.linux(total),
     readings: [
-      (label: "RAM", bytes: total),
-      if (available != null) (label: "Available", bytes: available),
+      (label: Phrase((tr) => tr.models.ram), bytes: total),
+      if (available != null)
+        (label: Phrase((tr) => tr.settings.available), bytes: available),
     ],
   );
 }
@@ -302,7 +305,10 @@ DeviceMemory? appleMemoryOf(Object? answer, {required bool mac}) {
   final graphics = memory["workingSet"] as int?;
   final headroom = memory["available"] as int?;
   if (graphics == null) return null;
-  final shown = (label: "Graphics memory", bytes: graphics);
+  final shown = (
+    label: Phrase((tr) => tr.models.graphicsMemory),
+    bytes: graphics,
+  );
   if (mac || headroom == null) {
     return DeviceMemory(
       total: graphics,
@@ -313,7 +319,10 @@ DeviceMemory? appleMemoryOf(Object? answer, {required bool mac}) {
   return DeviceMemory(
     total: min(graphics, headroom),
     budget: ModelBudget.phone(workingSet: graphics, available: headroom),
-    readings: [shown, (label: "App headroom", bytes: headroom)],
+    readings: [
+      shown,
+      (label: Phrase((tr) => tr.models.appHeadroom), bytes: headroom),
+    ],
   );
 }
 
@@ -368,7 +377,7 @@ Future<ReminderAlarms> createReminderAlarms() async {
   return const UnavailableReminderAlarms();
 }
 
-FileWatches createFileWatches() => IoFileWatches();
+FileWatches createFileWatches() => const IoFileWatches();
 
 /// Where this platform keeps the app's data and cache, resolved once.
 final _directories = appDirectories(home: LocalShell.machineHomeDir());

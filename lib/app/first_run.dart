@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:uuid/uuid.dart";
@@ -12,7 +13,9 @@ import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/rootfs.dart";
+import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "selection.dart";
 import "downloads/browser_downloads.dart";
@@ -98,13 +101,13 @@ abstract class SetupStep {
   const SetupStep();
 
   /// What is installed, as the page names it.
-  String get name;
+  Phrase get name;
 
   /// What it is for, after "Installing [name], so".
-  String get purpose;
+  Phrase get purpose;
 
   /// What becomes of it when skipped, after "Skipped, ".
-  String get whenSkipped;
+  Phrase get whenSkipped;
 
   /// Whether it runs again on a later launch where it is not [done], rather
   /// than on the first alone.
@@ -124,7 +127,7 @@ abstract class SetupStep {
   DownloadProgress? progressOf(Ref ref);
 
   /// Why it stopped, or null while it has not failed.
-  String? failureOf(Ref ref);
+  Phrase? failureOf(Ref ref);
 
   /// Picks it where it is already on disk, otherwise starts the download.
   void start(Ref ref);
@@ -134,14 +137,21 @@ abstract class SetupStep {
   void listen(Ref ref) {}
 
   /// The line under the bar, given where its download is.
-  String status(DownloadProgress? progress) => switch (progress) {
-    null => "Starting…",
-    DownloadProgress(unpacking: true) => "Unpacking $name…",
-    DownloadProgress(total: > 0) =>
-      "Downloading $name · ${formatSize(progress.received)} of "
-          "${formatSize(progress.total)}",
-    _ => "Downloading $name…",
-  };
+  String status(DownloadProgress? progress, Translations tr) {
+    final named = name.said(tr);
+    return switch (progress) {
+      null => tr.devices.starting,
+      DownloadProgress(unpacking: true) => tr.devices.unpackingName(
+        name: named,
+      ),
+      DownloadProgress(total: > 0) => tr.devices.downloadingNameReceivedOfTotal(
+        name: named,
+        received: formatSize(progress.received),
+        total: formatSize(progress.total),
+      ),
+      _ => tr.devices.downloadingName(name: named),
+    };
+  }
 }
 
 /// How the setup screen's bar reads.
@@ -206,12 +216,6 @@ class PlanProgress extends SetupProgress {
 abstract class DownloadSetupStep extends SetupStep {
   const DownloadSetupStep();
 
-  /// Where it can be installed later, should it be skipped.
-  String get settingsPage;
-
-  @override
-  String get whenSkipped => "it can be installed later under $settingsPage.";
-
   /// The catalog it downloads through, and its id there.
   ProviderListenable<DownloadState> get downloads;
   String get downloadId;
@@ -224,7 +228,11 @@ abstract class DownloadSetupStep extends SetupStep {
       ref.read(downloads).active[downloadId];
 
   @override
-  String? failureOf(Ref ref) => ref.read(downloads).failures[downloadId];
+  Phrase? failureOf(Ref ref) =>
+      switch (ref.read(downloads).failures[downloadId]) {
+        final failure? => Verbatim(failure),
+        null => null,
+      };
 }
 
 /// models.dev's catalog, which names every model a picker lists and says
@@ -235,13 +243,13 @@ class ModelCatalogSetup extends SetupStep {
   const ModelCatalogSetup();
 
   @override
-  String get name => "the model catalog";
+  Phrase get name => Phrase((tr) => tr.devices.theModelCatalog);
 
   @override
-  String get purpose => "the pickers can say what each model costs and does.";
+  Phrase get purpose => Phrase((tr) => tr.devices.thePickersCanSayWhat);
 
   @override
-  String get whenSkipped => "it is fetched again on the next launch.";
+  Phrase get whenSkipped => Phrase((tr) => tr.devices.itIsFetchedAgainOn);
 
   @override
   bool get repeats => true;
@@ -259,15 +267,17 @@ class ModelCatalogSetup extends SetupStep {
   DownloadProgress? progressOf(Ref ref) => null;
 
   @override
-  String? failureOf(Ref ref) =>
-      ref.read(_catalogFetchProvider) ? "models.dev did not send it." : null;
+  Phrase? failureOf(Ref ref) => ref.read(_catalogFetchProvider)
+      ? Phrase((tr) => tr.devices.modelsDevDidNotSend)
+      : null;
 
   @override
   void start(Ref ref) =>
       unawaited(ref.read(_catalogFetchProvider.notifier).fetch());
 
   @override
-  String status(DownloadProgress? progress) => "Downloading $name…";
+  String status(DownloadProgress? progress, Translations tr) =>
+      tr.devices.downloadingName(name: name.said(tr));
 }
 
 final _catalogFetchProvider = NotifierProvider.autoDispose<_CatalogFetch, bool>(
@@ -299,13 +309,13 @@ class AlpineSetup extends DownloadSetupStep {
   Rootfs get _default => _linux.catalog.first;
 
   @override
-  String get name => _default.name;
+  Phrase get name => Verbatim(_default.name);
 
   @override
-  String get purpose => "the agent has a terminal to work in.";
+  Phrase get purpose => Phrase((tr) => tr.devices.theAgentHasATerminal);
 
   @override
-  String get settingsPage => "Settings > Terminal";
+  Phrase get whenSkipped => Phrase((tr) => tr.devices.installLaterInTerminal);
 
   @override
   ProviderListenable<DownloadState> get downloads => rootfsDownloadsProvider;
@@ -341,13 +351,14 @@ class HeliumSetup extends DownloadSetupStep {
   const HeliumSetup();
 
   @override
-  String get name => "Helium";
+  Phrase get name => const Verbatim("Helium");
 
   @override
-  String get purpose => "the agent has a browser to open pages in.";
+  Phrase get purpose => Phrase((tr) => tr.devices.theAgentHasABrowser);
 
   @override
-  String get settingsPage => "Settings > Agent Browser";
+  Phrase get whenSkipped =>
+      Phrase((tr) => tr.devices.installLaterInAgentBrowser);
 
   @override
   ProviderListenable<DownloadState> get downloads =>
@@ -378,7 +389,7 @@ typedef SetupState = ({
   SetupStep? step,
   int index,
   DownloadProgress? progress,
-  String? failure,
+  Phrase? failure,
 });
 
 /// The first launch's setup, run over this device's plan: each step started
@@ -445,12 +456,13 @@ class FirstRunSetup extends Notifier<SetupState> {
 Future<void> finishWelcomeTour(ProviderContainer app) async {
   final repo = app.read(chatRepositoryProvider);
   try {
-    final chat = await repo.createChat(title: "Welcome to Entoli");
+    final tr = app.read(translationProvider);
+    final chat = await repo.createChat(title: tr.devices.welcomeToEntoli);
     final greeting = Message(
       id: const Uuid().v4(),
       role: MessageRole.assistant,
       createdAt: DateTime.now(),
-      parts: const [MessagePart.text(text: _greeting)],
+      parts: [MessagePart.text(text: _greeting.said(tr))],
     );
     await repo.append(chat.state.id, [
       ...recordsOf([repo.composeUserPrompt("/entoli-welcome-party"), greeting]),
@@ -465,9 +477,4 @@ Future<void> finishWelcomeTour(ProviderContainer app) async {
   await app.read(appSettingsProvider.notifier).finishTour();
 }
 
-const _greeting =
-    "Hello! Welcome to Entoli. I'm here to welcome you "
-    "and help you customize the experience.\n\n"
-    "By the way, if you ever want to talk to me again, just type "
-    "/entoli-welcome-party and I'll respond.\n\n"
-    "I have a few brief questions for you. What's your name?";
+final _greeting = Phrase((tr) => tr.devices.helloWelcomeToEntoliIm);

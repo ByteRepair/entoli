@@ -309,7 +309,7 @@ void main() {
       app.chooser.scripted = app.config.dataDir;
       await tester.tap(find.text("Add Folder…"));
       await settleIo(tester);
-      expect(find.text(FolderRefusal.appData.message), findsOneWidget);
+      expect(find.text(FolderRefusal.appData.message.english), findsOneWidget);
       expect(saved("research").writableDirs, isEmpty);
     });
 
@@ -377,7 +377,7 @@ void main() {
       app.chooser.scripted = app.config.dataDir;
       await tester.tap(find.text("Choose Folder…"));
       await settleIo(tester);
-      expect(find.text(FolderRefusal.appData.message), findsOneWidget);
+      expect(find.text(FolderRefusal.appData.message.english), findsOneWidget);
       expect(saved("research").projectFolder, isNull);
     });
 

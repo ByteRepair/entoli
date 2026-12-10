@@ -1,8 +1,10 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/view/chat/widgets/shell_run.dart"
     show LiveShellOutput;
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/live_log.dart";
+import "../../core/l10n/translation.dart";
 
 /// [log] folded under a "Log" row until it is opened, and nothing at all while
 /// the log is empty. Opened, it follows the log as it grows.
@@ -17,7 +19,10 @@ class LogPanel extends StatelessWidget {
     builder: (context, _) => log.isEmpty
         ? const SizedBox.shrink()
         : ExpansionTile(
-            title: Text("Log", style: Theme.of(context).textTheme.bodyMedium),
+            title: Text(
+              context.tr.settings.log,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
             tilePadding: const EdgeInsets.symmetric(horizontal: 16),
             childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
             shape: const Border(),

@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:http/http.dart" as http;
 
+import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/model_capability.dart";
 import "../../../model/model_registry.dart";
@@ -238,7 +239,7 @@ mixin OfferedByName on LlmProvider {
   String get serviceName;
 
   /// One line on what connecting it takes.
-  String get connectHint;
+  Phrase get connectHint;
 }
 
 /// A server nothing guards: no key is asked for, and any key is a yes.

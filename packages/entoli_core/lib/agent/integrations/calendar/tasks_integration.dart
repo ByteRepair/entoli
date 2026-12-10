@@ -1,3 +1,4 @@
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 import "calendar_integration.dart";
@@ -5,12 +6,10 @@ import "calendar_integration.dart";
 /// Under the calendar, since the stores that keep tasks are the calendar's
 /// — EventKit's reminders, Evolution's task lists — but a switch of its own:
 /// on Apple it is a permission of its own, and Android keeps no tasks.
-const tasksKind = IntegrationKind(
+final tasksKind = IntegrationKind(
   id: "tasks",
-  label: "Tasks",
-  description:
-      "Lets the agent read your to-do lists, and add, complete, change or "
-      "delete tasks once you approve.",
+  label: Phrase((tr) => tr.catalog.tasks),
+  description: Phrase((tr) => tr.catalog.letsTheAgentReadYour),
   parent: calendarKind,
 );
 
@@ -149,7 +148,7 @@ class TasksGetTool extends IntegrationCallTool<TaskQuery> {
   String get name => "tasks_get";
 
   @override
-  String? get runningLabel => "Reading the tasks";
+  Phrase? get runningLabel => Phrase((tr) => tr.transcript.readingTheTasks);
 
   @override
   String get failure => "The tasks could not be read";
@@ -315,7 +314,7 @@ class TasksDeleteTool extends IntegrationCallTool<String> {
       "`tasks_save` with `completed: true` instead.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "id": {"type": "string"},

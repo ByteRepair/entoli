@@ -1,10 +1,12 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 
 import "../../app/first_run.dart";
 import "../../app/settings/cli_account.dart" show connectCli;
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "advanced_row.dart" show AdvancedShown;
@@ -35,7 +37,7 @@ class ConnectModelPage extends ConsumerWidget {
                 onPressed: ref.watch(modelReadyProvider)
                     ? () => _done(context, ref)
                     : null,
-                child: const Text("Done"),
+                child: Text(context.tr.common.done),
               ),
             ],
           ),
@@ -65,17 +67,16 @@ class ModelSlide extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final count = agentModels(ref.watch(availableModelsProvider).value);
     final unanswered = ref.watch(
       appSettingsProvider.select((s) => s.defaultProviderId == null),
     );
     return Slide(
-      title: "Connect a Model",
-      standfirst: switch (count) {
-        0 => "Set one up to continue.",
-        1 => "1 model ready",
-        _ => "$count models ready",
-      },
+      title: tr.devices.connectAModel,
+      standfirst: count == 0
+          ? tr.devices.setOneUpToContinue
+          : tr.devices.nModelsReady(n: count),
       // Green only once nothing is left to pick before Next.
       done: count > 0 && !unanswered,
       children: [
@@ -85,24 +86,24 @@ class ModelSlide extends ConsumerWidget {
               _SetupRow(
                 icon: Icons.cloud_outlined,
                 title: service.serviceName,
-                detail: service.connectHint,
+                detail: service.connectHint.said(tr),
                 open: (context) => _connect(context, ref, service),
               ),
-          const _SetupRow.category(
-            title: "Local Model",
-            detail: "Download a model. No key, no network.",
+          _SetupRow.category(
+            title: tr.devices.localModel,
+            detail: tr.devices.downloadAModelNoKey,
             category: SettingsCategory.onDevice,
           ),
-          const _SetupRow.category(
-            title: "Advanced",
-            detail: "Other providers, and endpoints by URL.",
+          _SetupRow.category(
+            title: tr.models.advanced,
+            detail: tr.devices.otherProvidersAndEndpointsBy,
             category: SettingsCategory.providers,
           ),
         ]),
         if (count > 0 && unanswered) ...[
           const SizedBox(height: 16),
-          newChatModelField,
-          const AdvancedShown(child: titleModelField),
+          newChatModelField(tr),
+          AdvancedShown(child: titleModelField(tr)),
         ],
       ],
     );

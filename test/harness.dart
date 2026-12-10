@@ -70,6 +70,7 @@ import "package:agent_chat/data/builtin/llm/providers/presets.dart"
 import "package:agent_chat/data/local/apple_fm.dart" show AppleFm;
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/app/chat_controller.dart";
+import "package:agent_chat/app/l10n/language.dart";
 import "package:agent_chat/ui/chat/chat_page.dart";
 import "package:agent_chat/app/mirror_controller.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";
@@ -291,6 +292,7 @@ class TestApp {
       work: work,
       container: ProviderContainer(
         overrides: [
+          appTranslationOverride,
           chatStoreProvider.overrideWithValue(chats),
           agentBackendProvider.overrideWithValue(backend),
           ...appTranscriptOverrides,
@@ -1077,7 +1079,7 @@ Future<void> openCategory(
   if (find.widgetWithText(AppBar, "Settings").evaluate().isEmpty) {
     await pressBack(tester);
   }
-  final categoryTile = tile(category.label);
+  final categoryTile = tile(category.label.english);
   // Coming back from a far-down category, the one wanted can be above the
   // viewport, off the top of the list's extent. A drag down finds the top,
   // where [scrollTo]'s drag-up cannot.

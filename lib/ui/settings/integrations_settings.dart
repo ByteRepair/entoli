@@ -9,11 +9,13 @@ import "package:entoli_core/agent/integrations/location/location_integration.dar
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/integrations/music/music_integration.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
+import "../../core/l10n/translation.dart";
 import "../integrations/integration_dialogs.dart";
 import "../integrations/integration_settings_dialog.dart";
 import "../widgets/section_header.dart";
@@ -53,16 +55,9 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
     final rows = ref.watch(integrationStatesProvider).value ?? const [];
     return ListView(
       children: [
-        const SectionHeader(
-          "Integrations",
-          description:
-              "What of this device the agent may reach. An agent with no "
-              "tool list of its own can use every integration switched on "
-              "here; one with its own list needs it switched on in that "
-              "list, under Agents. What an agent reads through them is "
-              "sent to your chosen model provider, and is processed "
-              "according to their privacy policy. These switches are this "
-              "device's own: sync and backups do not carry them.",
+        SectionHeader(
+          context.tr.catalog.integrations,
+          description: context.tr.devices.whatOfThisDeviceThe,
         ),
         for (final state in rows) _IntegrationTile(state),
       ],
@@ -81,6 +76,7 @@ class _IntegrationTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final switches = ref.read(integrationSwitchesProvider);
     final parent = row.parent;
     final idle = parent != null && !parent.live;
@@ -90,18 +86,20 @@ class _IntegrationTile extends ConsumerWidget {
         end: 24,
       ),
       leading: Icon(_iconOf(_integration.kind)),
-      title: Text(_integration.kind.label),
+      title: Text(_integration.kind.label.said(tr)),
       subtitle: Text(
         idle
-            ? "${_integration.description} Works once "
-                  "${parent.integration.kind.label} is on."
+            ? tr.devices.descriptionWorksOnceParentIs(
+                description: _integration.description.said(tr),
+                parent: parent.integration.kind.label.said(tr),
+              )
             : row.access == IntegrationAccess.unset
-            ? "${_integration.description} Fill in its settings to switch "
-                  "it on."
+            ? tr.devices.descriptionFillInItsSettings(
+                description: _integration.description.said(tr),
+              )
             : row.revoked
-            ? "Entoli no longer has access, so no agent can use it. "
-                  "Allow it in the system's settings, or switch it off here."
-            : _integration.description,
+            ? tr.devices.entoliNoLongerHasAccess
+            : _integration.description.said(tr),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -109,7 +107,9 @@ class _IntegrationTile extends ConsumerWidget {
           if (_integration.fields.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
-              tooltip: "${_integration.kind.label} settings",
+              tooltip: tr.devices.integrationSettings(
+                integration: _integration.kind.label.said(tr),
+              ),
               onPressed: () => guarded(
                 context,
                 () => editIntegrationSettings(context, _integration),
@@ -135,16 +135,18 @@ class _IntegrationTile extends ConsumerWidget {
     );
   }
 
-  static IconData _iconOf(IntegrationKind kind) => switch (kind) {
-    locationKind => Icons.place_outlined,
-    calendarKind => Icons.calendar_month_outlined,
-    tasksKind => Icons.checklist_outlined,
-    clockKind => Icons.alarm_outlined,
-    musicKind => Icons.music_note_outlined,
-    emailKind => Icons.mail_outline,
-    messagesKind => Icons.chat_bubble_outline,
-    messageHistoryKind => Icons.history,
-    externalFilesKind => Icons.folder_shared_outlined,
-    _ => Icons.hub_outlined,
+  static final _icons = {
+    locationKind: Icons.place_outlined,
+    calendarKind: Icons.calendar_month_outlined,
+    tasksKind: Icons.checklist_outlined,
+    clockKind: Icons.alarm_outlined,
+    musicKind: Icons.music_note_outlined,
+    emailKind: Icons.mail_outline,
+    messagesKind: Icons.chat_bubble_outline,
+    messageHistoryKind: Icons.history,
+    externalFilesKind: Icons.folder_shared_outlined,
   };
+
+  static IconData _iconOf(IntegrationKind kind) =>
+      _icons[kind] ?? Icons.hub_outlined;
 }

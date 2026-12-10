@@ -62,7 +62,7 @@ final cliProviderPresets = [for (final kind in _cliKinds.values) kind()];
 /// What the welcome tour offers by the service's name, in the order it offers
 /// them. A plan someone already pays for, not an API key: an API is
 /// Advanced's, where the Providers page lists every one.
-const welcomeProviders = <OfferedByName>[
+final welcomeProviders = <OfferedByName>[
   OllamaCloudProvider(),
   CodexCliProvider(),
   ClaudeCliProvider(),

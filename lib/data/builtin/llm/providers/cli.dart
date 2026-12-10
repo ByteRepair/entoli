@@ -15,7 +15,9 @@ import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 
+import "../../../../core/l10n/translation.dart";
 import "../../../tls.dart";
 import "../../../download.dart";
 
@@ -67,9 +69,8 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   String get defaultCommand;
 
   /// What it is, in the words the provider list and dialog show.
-  String get about =>
-      "Runs ${config.displayName} on this computer, signed in as it already "
-      "is. Its own tools are off; it uses Entoli's.";
+  String about(Translations tr) =>
+      tr.models.runsNameOnThisComputer(name: config.displayName);
 
   /// Whose plan answers through it, by the name its user pays for: "Claude",
   /// "ChatGPT".
@@ -84,7 +85,8 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   };
 
   /// Whose account its prompts go to, for the provider list's tag.
-  String get account => "Uses your $planName account";
+  String account(Translations tr) =>
+      tr.models.usesYourPlanAccount(plan: planName);
 
   /// The folder of [cacheRoot] that is this program's: `bin/` the program
   /// itself, shared by every provider on it, and per provider `data/<id>/`

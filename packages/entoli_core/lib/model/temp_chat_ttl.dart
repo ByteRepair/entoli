@@ -1,3 +1,5 @@
+import "l10n/translation.dart";
+
 /// How long a temporary chat lives after its TTL is enabled. Declaration
 /// order is the order the settings page offers them in.
 ///
@@ -7,15 +9,21 @@
 /// from the anchor, so widening the app/project window extends an existing
 /// chat from its original anchor.
 enum TempChatTtl {
-  off("Off"),
-  hours24("24 hours"),
-  days7("7 days"),
-  month1("1 month"),
-  year1("1 year");
+  off,
+  hours24,
+  days7,
+  month1,
+  year1;
 
-  const TempChatTtl(this.label);
-
-  final String label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      off => tr.common.off,
+      hours24 => tr.model.hours24,
+      days7 => tr.model.days7,
+      month1 => tr.model.month1,
+      year1 => tr.model.year1,
+    },
+  );
 }
 
 /// Human-readable labels, shared by the app, project and chat settings pages

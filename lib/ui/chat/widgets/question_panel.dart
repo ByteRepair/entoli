@@ -1,5 +1,8 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/ask.dart";
+import "package:entoli_core/view/translation.dart";
+
+import "../../../core/l10n/translation.dart";
 
 /// What stands where the composer does while the agent is waiting on an answer.
 /// One question at a time, its options there to be clicked, and a bar of
@@ -76,7 +79,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final question = _questions[_at];
+    final question = _questions[_at].shown(context.tr);
     final answeredNothing = _answers.every((a) => a == null);
     // Asked one thing, there is nowhere to move and nothing to count: a
     // `Question 1 of 1` over a single segment and two dead arrows is the `1/1`
@@ -99,7 +102,10 @@ class _QuestionPanelState extends State<QuestionPanel> {
           children: [
             if (several) ...[
               Text(
-                "Question ${_at + 1} of ${_questions.length}",
+                context.tr.chat.questionNOfTotal(
+                  n: _at + 1,
+                  total: _questions.length,
+                ),
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -163,7 +169,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
                   TextButton.icon(
                     onPressed: _at > 0 ? () => _goTo(_at - 1) : null,
                     icon: const Icon(Icons.arrow_back, size: 16),
-                    label: const Text("Back"),
+                    label: Text(context.tr.common.back),
                     style: _compact,
                   ),
                   TextButton.icon(
@@ -172,7 +178,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
                         : null,
                     iconAlignment: IconAlignment.end,
                     icon: const Icon(Icons.arrow_forward, size: 16),
-                    label: const Text("Next"),
+                    label: Text(context.tr.common.next),
                     style: _compact,
                   ),
                 ],
@@ -182,7 +188,11 @@ class _QuestionPanelState extends State<QuestionPanel> {
                 // wording changes with what there is to send.
                 FilledButton(
                   onPressed: () => widget.onAnswered(List.of(_answers)),
-                  child: Text(answeredNothing ? "Skip" : "Send"),
+                  child: Text(
+                    answeredNothing
+                        ? context.tr.devices.skip
+                        : context.tr.common.send,
+                  ),
                 ),
               ],
             ),
@@ -380,8 +390,8 @@ class _TypedTile extends StatelessWidget {
                   minLines: 1,
                   maxLines: 4,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    hintText: "Something else — type your own answer",
+                  decoration: InputDecoration(
+                    hintText: context.tr.chat.somethingElseTypeYourOwn,
                     border: InputBorder.none,
                     isDense: true,
                   ),

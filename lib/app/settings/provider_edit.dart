@@ -1,7 +1,9 @@
 import "package:flutter/foundation.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/llm_provider.dart";
 
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart" show KeyCheck;
 
@@ -149,15 +151,16 @@ class ProviderEdit extends ChangeNotifier {
     super.dispose();
   }
 
-  String get title => provider != null
-      ? "Edit ${provider!.displayName}"
+  String title(Translations tr) => provider != null
+      ? tr.settings.editName(name: provider!.displayName)
       : preset != null
-      ? "Connect ${preset!.displayName}"
-      : "Add provider";
+      ? tr.models.connectName(name: preset!.displayName)
+      : tr.models.addProvider;
 
   /// The preset's own name, which the plain words are about whatever the
   /// entry is called.
-  String get service => preset?.displayName ?? "The provider";
+  String service(Translations tr) =>
+      preset?.displayName ?? tr.models.theProvider;
 
   String get resolvedName {
     final typed = name.trim();
@@ -177,10 +180,10 @@ class ProviderEdit extends ChangeNotifier {
     return typed.isNotEmpty ? typed : preset?.config.baseUrl ?? "";
   }
 
-  String? get nameError {
+  String? nameError(Translations tr) {
     final name = resolvedName;
     return name.isNotEmpty && nameTaken(name)
-        ? "Another provider is called $name"
+        ? tr.models.anotherProviderIsCalledName(name: name)
         : null;
   }
 
@@ -264,9 +267,13 @@ Future<bool?> checkProviderKey(KeyCheck check, ProviderDraft draft) async {
 }
 
 /// What a refused key is told.
-String keyRefused(LlmProviderConfig config) =>
-    "${presetOf(config)?.displayName ?? "The provider"} did not accept this "
-    "key. Check it was copied whole.";
+String keyRefused(LlmProviderConfig config, Translations tr) =>
+    switch (presetOf(config)) {
+      final preset? => tr.models.providerDidNotAcceptThis(
+        provider: preset.displayName,
+      ),
+      null => tr.models.theProviderDidNotAccept,
+    };
 
 /// Whether [config] can answer, in plain words for a preset. An endpoint
 /// typed in by hand is told apart by its address, which its owner knows.
@@ -274,16 +281,17 @@ String providerStatus(
   LlmProviderConfig config, {
   required String? storedKey,
   required String? Function(String name) env,
+  required Translations tr,
 }) {
   final provider = providerOf(config);
   final hasKey =
       (storedKey != null && storedKey.isNotEmpty) ||
       config.resolveKeyWith(env) != null;
   final status = !provider.needsKey
-      ? "On this computer"
+      ? tr.models.onThisComputer
       : hasKey
-      ? "Connected"
-      : "Needs a key";
+      ? tr.models.connected
+      : tr.models.needsAKey;
   if (provider is CliProvider) return "${provider.command} · $status";
   return provider.terms == null ? "${config.baseUrl} · $status" : status;
 }

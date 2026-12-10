@@ -1,3 +1,4 @@
+import "l10n/translation.dart";
 import "model_info.dart";
 
 /// What two provider names are told apart by: not case, nor the space around
@@ -262,26 +263,34 @@ enum PromptUse {
 enum ProviderTag {
   /// Not trained on, or never leaving the machine, with no setting that
   /// could change it.
-  private("Private", TagGroup.privacy),
+  private(TagGroup.privacy),
 
   /// Not trained on unless the account turns it on: off by default, but a
   /// setting away.
-  optInCollection("Opt-in data collection", TagGroup.privacy),
+  optInCollection(TagGroup.privacy),
 
   /// Trained on unless the account turns it off, or pays for a plan that
   /// is not: on by default.
-  optOutCollection("Opt-out data collection", TagGroup.privacy),
+  optOutCollection(TagGroup.privacy),
 
   /// A hosted service someone pays for. A model run here is neither this
   /// nor [free]: there is no service to pay or not.
-  paid("Paid", TagGroup.cost),
+  paid(TagGroup.cost),
 
   /// A hosted service with a free tier.
-  free("Free", TagGroup.cost);
+  free(TagGroup.cost);
 
-  const ProviderTag(this.label, this.group);
+  const ProviderTag(this.group);
 
-  final String label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      private => tr.model.private,
+      optInCollection => tr.model.optInDataCollection,
+      optOutCollection => tr.model.optOutDataCollection,
+      paid => tr.model.paid,
+      free => tr.model.free,
+    },
+  );
 
   /// The filters it is one of: what is done with the prompts, or what it
   /// costs. A filter picks at most one of a group.
@@ -310,7 +319,7 @@ class PresetTerms {
 
   /// Non-null where the preset can be used for free and that comes at a cost
   /// to privacy: what the user is told, and must accept, before adding it.
-  final String? freeTier;
+  final Phrase? freeTier;
 
   final String? policy;
 
@@ -321,6 +330,11 @@ class PresetTerms {
 /// What a model choice whose provider is not configured here says, in the
 /// turn's error and under the picker alike: the model, and the provider's
 /// id, which is all that is left of it.
-String missingProviderMessage(String? model, String providerId) =>
-    "The ${model ?? "Default"} provider (id: '$providerId') is not found. "
-    "Please pick another model.";
+String missingProviderMessage(
+  Translations tr,
+  String? model,
+  String providerId,
+) => tr.model.theModelProviderIdId(
+  id: providerId,
+  model: model ?? tr.common.defaultLabel,
+);

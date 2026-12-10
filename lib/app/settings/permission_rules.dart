@@ -1,71 +1,66 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/shell.dart" show bashToolName;
 import "package:entoli_core/model/web_search.dart" show webfetchToolName;
 
+import "../../core/l10n/translation.dart";
+
 /// Per tool: what it is called, with its own name beside it, and what the
 /// pattern field matches for it — a command, a path or a host.
-typedef RuleTool = ({String name, String field, String hint});
+typedef RuleTool = ({Phrase name, Phrase field, Phrase hint});
 
-const Map<String, RuleTool> ruleTools = {
+final Map<String, RuleTool> ruleTools = {
   bashToolName: (
-    name: "Shell commands (bash)",
-    field: "Command",
-    hint: "{podman,toolbox} *   (* any arguments, {a,b} either)",
+    name: Phrase((tr) => tr.settings.shellCommandsBash),
+    field: Phrase((tr) => tr.settings.command),
+    hint: Phrase((tr) => tr.settings.podmanToolboxAnyArgumentsA),
   ),
   "read": (
-    name: "Reading files (read)",
-    field: "File or folder",
-    hint: "~/Projects/x",
+    name: Phrase((tr) => tr.settings.readingFilesRead),
+    field: Phrase((tr) => tr.settings.fileOrFolder),
+    hint: Phrase((tr) => tr.settings.projectsX),
   ),
   "write": (
-    name: "Writing files (write)",
-    field: "File or folder",
-    hint: "~/Projects/x",
+    name: Phrase((tr) => tr.settings.writingFilesWrite),
+    field: Phrase((tr) => tr.settings.fileOrFolder),
+    hint: Phrase((tr) => tr.settings.projectsX),
   ),
   "edit": (
-    name: "Editing files (edit)",
-    field: "File or folder",
-    hint: "~/Projects/x",
+    name: Phrase((tr) => tr.settings.editingFilesEdit),
+    field: Phrase((tr) => tr.settings.fileOrFolder),
+    hint: Phrase((tr) => tr.settings.projectsX),
   ),
   webfetchToolName: (
-    name: "Web fetches (webfetch)",
-    field: "Domain",
-    hint: "example.com   (subdomains included)",
+    name: Phrase((tr) => tr.settings.webFetchesWebfetch),
+    field: Phrase((tr) => tr.settings.domain),
+    hint: Phrase((tr) => tr.settings.exampleComSubdomainsIncluded),
   ),
   "*": (
-    name: "Every tool (*)",
-    field: "Pattern",
-    hint: "a command, a path or a domain",
+    name: Phrase((tr) => tr.settings.everyTool),
+    field: Phrase((tr) => tr.settings.pattern),
+    hint: Phrase((tr) => tr.settings.aCommandAPathOr),
   ),
 };
 
-typedef RuleOption = ({String label, String help});
+typedef RuleOption = ({Phrase label, Phrase help});
 
 /// Null is the rule saying nothing, so the approval mode decides.
-const Map<PermissionDecision?, RuleOption> ruleDecisions = {
+final Map<PermissionDecision?, RuleOption> ruleDecisions = {
   null: (
-    label: "Default (the approval mode decides)",
-    help:
-        "This rule doesn't change it: the approval mode in Settings "
-        "decides, as for any other command (ask every time, let the "
-        "classifier decide, or run everything). Pick this when the rule is "
-        "only about what the command can write to.",
+    label: Phrase((tr) => tr.settings.defaultTheApprovalModeDecides),
+    help: Phrase((tr) => tr.settings.thisRuleDoesntChangeItTheApproval),
   ),
   PermissionDecision.allow: (
-    label: "Run without asking",
-    help:
-        "Runs straight away, without the approval banner or the "
-        "classifier.",
+    label: Phrase((tr) => tr.settings.runWithoutAsking),
+    help: Phrase((tr) => tr.settings.runsStraightAwayWithoutThe),
   ),
   PermissionDecision.ask: (
-    label: "Ask me first",
-    help:
-        "Always shows the approval banner, even where the classifier or "
-        "another rule would have let it through.",
+    label: Phrase((tr) => tr.settings.askMeFirst),
+    help: Phrase((tr) => tr.settings.alwaysShowsTheApprovalBanner),
   ),
   PermissionDecision.deny: (
-    label: "Block it",
-    help: "Never runs. The agent is told the call was blocked by a rule.",
+    label: Phrase((tr) => tr.settings.blockIt),
+    help: Phrase((tr) => tr.settings.neverRunsTheAgentIs),
   ),
 };
 
@@ -79,42 +74,42 @@ RuleScope ruleScopeOf(PermissionRule rule) => rule.unconfined
     ? RuleScope.workspaces
     : RuleScope.folders;
 
-const Map<RuleScope, RuleOption> ruleScopes = {
+final Map<RuleScope, RuleOption> ruleScopes = {
   RuleScope.workspaces: (
-    label: "Default (workspaces only)",
-    help:
-        "This rule doesn't change it: the command can write inside the "
-        "chat and project workspaces and the project's writable "
-        "directories. Everywhere else is read-only. Reading is never "
-        "blocked.",
+    label: Phrase((tr) => tr.settings.defaultWorkspacesOnly),
+    help: Phrase((tr) => tr.settings.thisRuleDoesntChangeItTheCommand),
   ),
   RuleScope.folders: (
-    label: "Workspaces and these folders",
-    help:
-        "The default, plus the folders below, for the commands this rule "
-        "matches only.",
+    label: Phrase((tr) => tr.settings.workspacesAndTheseFolders),
+    help: Phrase((tr) => tr.settings.theDefaultPlusTheFolders),
   ),
   RuleScope.anywhere: (
-    label: "Anywhere (no sandbox)",
-    help:
-        "Runs with your full user permissions, as in your own terminal. "
-        "For tools like podman or toolbox that write to system or runtime "
-        "folders.",
+    label: Phrase((tr) => tr.settings.anywhereNoSandbox),
+    help: Phrase((tr) => tr.settings.runsWithYourFullUser),
   ),
 };
 
 /// A rule's row: tool and pattern.
-String ruleTitle(PermissionRule rule) =>
-    "${ruleTools[rule.tool]?.name ?? rule.tool}: ${rule.pattern}";
+String ruleTitle(Translations tr, PermissionRule rule) {
+  final tool = ruleTools[rule.tool]?.name;
+  return "${tool == null ? rule.tool : tool.said(tr)}: ${rule.pattern}";
+}
 
 /// Its decision and, where [sandboxed], what it lets a command write.
-String ruleSubtitle(PermissionRule rule, {required bool sandboxed}) => [
-  if (rule.decision case final decision?) ruleDecisions[decision]!.label,
+String ruleSubtitle(
+  Translations tr,
+  PermissionRule rule, {
+  required bool sandboxed,
+}) => [
+  if (rule.decision case final decision?)
+    ruleDecisions[decision]!.label.said(tr),
   if (sandboxed && rule.setsSandbox)
     switch (ruleScopeOf(rule)) {
       RuleScope.workspaces => null,
-      RuleScope.folders => "Also writes to: ${rule.writes.join(", ")}",
-      RuleScope.anywhere => "No sandbox",
+      RuleScope.folders => tr.settings.alsoWritesToFolders(
+        folders: rule.writes.join(", "),
+      ),
+      RuleScope.anywhere => tr.settings.noSandbox,
     },
 ].nonNulls.join(" · ");
 
@@ -173,14 +168,14 @@ class PermissionRuleDraft {
 
   /// Why it cannot be saved, or null where it can. Empty where a field
   /// already says so, or where there is nothing to say yet.
-  String? get problem {
+  Phrase? get problem {
     final made = rule;
-    if (made.pattern.isEmpty || foldersMissing) return "";
+    if (made.pattern.isEmpty || foldersMissing) return const Verbatim("");
     // Folders kept for a sandboxed device do nothing on this one.
     if (made.saysNothing || (!sandboxed && made.decision == null)) {
       return asksScope
-          ? "With both on Default, this rule would change nothing."
-          : "On Default, this rule would change nothing.";
+          ? Phrase((tr) => tr.settings.withBothOnDefaultThis)
+          : Phrase((tr) => tr.settings.onDefaultThisRuleWould);
     }
     return null;
   }

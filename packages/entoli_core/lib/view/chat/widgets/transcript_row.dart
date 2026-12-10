@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 
 import "../../../transcript/transcript.dart";
+import "../../translation.dart";
 import "goal_mark_row.dart";
 import "message_text.dart";
 import "omada_separator.dart";
@@ -21,14 +22,14 @@ class TranscriptRowView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (row) {
-    final ModeRow row => ConversationSeparator(text: row.text),
+    final ModeRow row => ConversationSeparator(text: row.text(context.tr)),
     final GoalRow row => GoalMarkRow(row: row),
     CompactionRow(:final summary) => ConversationSeparator(
-      text: CompactionRow.text,
+      text: CompactionRow.text.said(context.tr),
       body: _text(context, summary, isError: false),
     ),
     CompactionFailedRow(:final reason) => ConversationSeparator(
-      text: CompactionFailedRow.text,
+      text: CompactionFailedRow.text.said(context.tr),
       body: _text(context, reason, isError: true),
     ),
     final MessageRow row => message(row),

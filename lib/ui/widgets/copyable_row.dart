@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 /// A value shown to be copied: its name, the value, and the copy button,
@@ -22,7 +23,7 @@ class CopyableRow extends StatelessWidget {
     subtitle: Text(value),
     trailing: IconButton(
       icon: const Icon(Icons.copy),
-      tooltip: "Copy",
+      tooltip: context.tr.common.copy,
       onPressed: () => copyToClipboard(context, value, said: said),
     ),
   );

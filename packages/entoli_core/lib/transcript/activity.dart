@@ -2,6 +2,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 import "../model/agent_browser.dart" show AgentBrowser, BrowserTab;
+import "../model/l10n/translation.dart";
 import "../model/models.dart";
 import "../model/plan.dart" show PlanSection;
 import "../model/room/room_state.dart" show ChatViewState;
@@ -359,14 +360,18 @@ typedef CardStateWrite =
     Future<void> Function(String callId, Map<String, dynamic>? state);
 
 enum OutputKind {
-  artifact("Artifact"),
-  skill("Skill"),
-  integration("Integration");
-
-  const OutputKind(this.caption);
+  artifact,
+  skill,
+  integration;
 
   /// What the card is headed with.
-  final String caption;
+  Phrase get caption => Phrase(
+    (tr) => switch (this) {
+      artifact => tr.transcript.artifact,
+      skill => tr.transcript.skill,
+      integration => tr.transcript.integration,
+    },
+  );
 }
 
 /// Something the turn made for the user, as a card to open: an artifact, a

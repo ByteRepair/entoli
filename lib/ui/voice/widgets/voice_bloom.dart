@@ -1,5 +1,6 @@
 import "dart:math" as math;
 
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 
@@ -128,7 +129,7 @@ class _VoiceBloomState extends State<VoiceBloom> with TickerProviderStateMixin {
       _light = BloomLight(lit, _hot(lit, theme.brightness));
     }
     final light = _light!;
-    final word = widget.state.word;
+    final word = widget.state.word.said(context.tr);
 
     return Column(
       mainAxisSize: MainAxisSize.min,

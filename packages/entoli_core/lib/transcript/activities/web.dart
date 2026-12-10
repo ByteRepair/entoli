@@ -1,7 +1,9 @@
+import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// A `websearch` or `webfetch` call: the query or URL read out of the call's
@@ -13,45 +15,50 @@ abstract class WebActivity extends ToolActivity {
   String get targetArg;
 
   /// "Searching" and "Searched", "Fetching" and "Fetched".
-  (String, String) get verbs;
+  (String, String) verbs(Translations tr);
 
   TranscriptGlyph get glyph;
 
-  String get detailTitle;
+  String detailTitle(Translations tr);
 
-  (String, String) get sectionLabels;
+  (String, String) sectionLabels(Translations tr);
 
   String _target(Run run) =>
       stringArg(run.call?.argumentsJson, targetArg) ?? "";
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final result = run.result;
     return LabelNode(
       this,
       run,
       glyph: glyph,
-      text: "${result == null ? verbs.$1 : verbs.$2}: ${_target(run)}",
+      text: "${result == null ? verbs(tr).$1 : verbs(tr).$2}: ${_target(run)}",
       isError: run.failed,
       busy: run.going && result == null,
     );
   }
 
   @override
-  ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: detailTitle,
-    glyph: glyph,
-    mono: true,
-    sections: [
-      DetailSection(label: sectionLabels.$1, body: _target(run)),
-      DetailSection(label: sectionLabels.$2, body: run.result?.output),
-      DetailSection(
-        label: "Error",
-        body: run.result?.exceptionInfo,
-        isError: true,
-      ),
-    ],
-  );
+  ActivityDetail detail(SettingReader reader, Run run) {
+    final tr = reader.tr;
+    final (sent, came) = sectionLabels(tr);
+    return ActivityDetail(
+      title: detailTitle(tr),
+      glyph: glyph,
+      mono: true,
+      sections: [
+        DetailSection(label: sent, body: _target(run)),
+        DetailSection(label: came, body: run.result?.output),
+        DetailSection(
+          label: tr.transcript.error,
+          body: run.result?.exceptionInfo,
+          isError: true,
+        ),
+      ],
+    );
+  }
 }
 
 final class WebSearchActivity extends WebActivity {
@@ -61,22 +68,24 @@ final class WebSearchActivity extends WebActivity {
   String get tool => websearchToolName;
 
   @override
-  String get spoken => "Searched the web";
+  String spoken(Translations tr) => tr.transcript.searchedTheWeb;
 
   @override
   String get targetArg => "query";
 
   @override
-  (String, String) get verbs => ("Searching", "Searched");
+  (String, String) verbs(Translations tr) =>
+      (tr.transcript.searching, tr.transcript.searched);
 
   @override
   TranscriptGlyph get glyph => TranscriptGlyph.search;
 
   @override
-  String get detailTitle => "Web search";
+  String detailTitle(Translations tr) => tr.transcript.webSearch;
 
   @override
-  (String, String) get sectionLabels => ("Query", "Results");
+  (String, String) sectionLabels(Translations tr) =>
+      (tr.transcript.query, tr.transcript.results);
 }
 
 final class WebFetchActivity extends WebActivity {
@@ -86,24 +95,26 @@ final class WebFetchActivity extends WebActivity {
   String get tool => webfetchToolName;
 
   @override
-  String get spoken => "Read a page";
+  String spoken(Translations tr) => tr.transcript.readAPage;
 
   @override
-  (TranscriptGlyph, String) get approval =>
-      (TranscriptGlyph.globe, "Fetch this page?");
+  (TranscriptGlyph, String) approval(Translations tr) =>
+      (TranscriptGlyph.globe, tr.transcript.fetchThisPage);
 
   @override
   String get targetArg => "url";
 
   @override
-  (String, String) get verbs => ("Fetching", "Fetched");
+  (String, String) verbs(Translations tr) =>
+      (tr.transcript.fetching, tr.transcript.fetched);
 
   @override
   TranscriptGlyph get glyph => TranscriptGlyph.web;
 
   @override
-  String get detailTitle => "Web fetch";
+  String detailTitle(Translations tr) => tr.transcript.webFetch;
 
   @override
-  (String, String) get sectionLabels => ("URL", "Content");
+  (String, String) sectionLabels(Translations tr) =>
+      (tr.transcript.url, tr.transcript.content);
 }

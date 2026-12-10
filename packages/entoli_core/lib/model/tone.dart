@@ -1,3 +1,5 @@
+import "l10n/translation.dart";
+
 /// How the agent is asked to word its replies, one sentence each, rendered
 /// into the system prompt by `profileSection`'s neighbour. `none` emits
 /// nothing, so the prompt and the warmed prefix over it keep the bytes they
@@ -5,14 +7,22 @@
 ///
 /// Declaration order is the order the settings pages offer them in.
 enum Tone {
-  none("Default"),
-  direct("Direct"),
-  kind("Kind"),
-  formal("Formal");
+  none,
+  direct,
+  kind,
+  formal;
 
-  const Tone(this.label);
+  /// What the model calls it.
+  String get wire => this == none ? "default" : name;
 
-  final String label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      none => tr.common.defaultLabel,
+      direct => tr.model.direct,
+      kind => tr.model.kind,
+      formal => tr.model.formal,
+    },
+  );
 
   /// The sentence the prompt carries. Only [Tone.none] has none.
   String? get instruction => switch (this) {

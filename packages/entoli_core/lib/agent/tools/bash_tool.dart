@@ -1,4 +1,5 @@
 import "../../model/agent_backend.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart" show ToolResult;
 import "../../model/permission.dart"
     show PermissionDecision, PermissionSource, addDirectoryName;
@@ -19,7 +20,7 @@ import "grant_nudge.dart";
 import "turn.dart";
 
 /// What the spinner says while a command runs, the user's `!` one included.
-const runningCommand = "Running a command";
+final runningCommand = Phrase((tr) => tr.transcript.runningACommand);
 
 /// The only tool for doing anything to the machine. Everything else — reading
 /// a file, editing it, running the tests — is a command.
@@ -44,7 +45,7 @@ class BashTool extends AgentTool {
   bool get offered => offer.caps.commands;
 
   @override
-  String get runningLabel => runningCommand;
+  Phrase get runningLabel => runningCommand;
 
   /// Claude Code's `bash` limit, below every other tool's: a command's output
   /// is most often a log, whose start and path say what to look for in it.

@@ -6,6 +6,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:agent_chat/providers.dart";
@@ -600,7 +601,7 @@ void main() {
             MessagePart.text(text: "Two files."),
           ],
         ),
-      ]);
+      ], AppLanguage.english.translations);
       expect(lines.map((l) => (l.kind, l.text)), [
         (VoiceLineKind.said, "what is here"),
         (VoiceLineKind.activity, "Ran a command"),
@@ -835,7 +836,7 @@ void main() {
       final view = voiceState(id);
       expect(view.paused, isTrue);
       expect(view.pushToTalk, isTrue);
-      expect(view.word, "Ready", reason: "nobody paused it");
+      expect(view.word.english, "Ready", reason: "nobody paused it");
     });
 
     test("holding opens the microphone and stops the reply", () async {

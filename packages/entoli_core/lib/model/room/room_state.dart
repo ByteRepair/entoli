@@ -1,5 +1,6 @@
 import "../agent_backend.dart";
 import "../ask.dart";
+import "../l10n/translation.dart";
 import "../models.dart";
 import "../shell_job.dart";
 
@@ -50,7 +51,7 @@ class ChatViewState {
   /// A notice for the [ResumeBar] when the turn ended resumable — "Step limit
   /// reached" for a step limit, null otherwise. Turn-scoped: not persisted, so
   /// a reload shows the default "Unfinished turn" text.
-  final String? unfinishedNotice;
+  final Phrase? unfinishedNotice;
 
   /// Why the last automatic compaction landed no marker, for the chat to say
   /// in red where the divider would have been. An automatic one has no turn
@@ -105,7 +106,7 @@ class ChatViewState {
     bool clearRetry = false,
     String? status,
     bool clearStatus = false,
-    String? unfinishedNotice,
+    Phrase? unfinishedNotice,
     bool clearUnfinishedNotice = false,
     String? compactFailure,
     bool clearCompactFailure = false,

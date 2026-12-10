@@ -6,9 +6,11 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/documents.dart" show RenameWriter;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/tone.dart";
 
+import "../core/l10n/translation.dart";
 import "../core/platform/form_factor.dart";
 import "../providers.dart";
 
@@ -78,8 +80,8 @@ class ProfileDraft {
     ...linked,
   ];
 
-  String nameOf(String path) =>
-      path == generalFile ? "General instructions" : p.basename(path);
+  String nameOf(Translations tr, String path) =>
+      path == generalFile ? tr.settings.generalInstructions : p.basename(path);
 
   void clear() {
     name = dob = religion = profession = instructions = "";
@@ -188,10 +190,10 @@ class ProfileEditor {
   }
 
   /// Null where it was saved, else what to say.
-  Future<String?> save(ProfileDraft draft) async {
+  Future<String?> save(ProfileDraft draft, Translations tr) async {
     final dob = draft.dob.trim();
     if (dob.isNotEmpty && DateTime.tryParse(dob) == null) {
-      return "The date of birth is written YYYY-MM-DD.";
+      return tr.settings.theDateOfBirthIs;
     }
     await _writeInstructions(
       _instructionsPath(draft.project),

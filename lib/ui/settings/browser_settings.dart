@@ -5,12 +5,14 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/browser_settings.dart";
 import "../../app/downloads/browser_downloads.dart";
 import "../../app/settings/scope.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
@@ -31,29 +33,24 @@ class BrowserSettings extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final browser = ref.watch(agentBrowserProvider);
     // The browser reads its pick off disk; watching the setting is what
     // redraws the switch once it changes.
     ref.watch(appSettingsProvider.select((s) => s.agentBrowser));
     return ListView(
       children: [
-        const SectionHeader(
-          "Agent browser",
-          description:
-              "A browser window the agent opens pages in, clicks and "
-              "types into, for pages that need JavaScript or a login. It runs "
-              "with a profile of its own, so what it logs into stays logged in "
-              "and your own browser's profile is never touched.",
+        SectionHeader(
+          tr.settings.agentBrowser,
+          description: tr.settings.aBrowserWindowTheAgent,
         ),
         // The phones' is the app's own WebView: on or off, nothing to pick.
         if (browser.inApp)
           // A pick between two browsers, not a setting with a default to
           // go back to: no reset, its slot kept so it lines up with the rest.
           ResettableSwitch(
-            title: "Let the agent use a browser",
-            subtitle:
-                "A WebView kept off screen. The chat's browser card shows its "
-                "page.",
+            title: tr.settings.letTheAgentUseA,
+            subtitle: tr.settings.aWebViewKeptOffScreen,
             value: browser.configured,
             reset: null,
             onChanged: (on) => guarded(
@@ -75,40 +72,35 @@ class BrowserSettings extends ConsumerWidget {
                 ScopedSwitch(
                   setting: SettingKeys.agentBrowserVisible,
                   at: _app,
-                  title: "Show the browser window",
-                  subtitle:
-                      "Off, it runs hidden. The agent can still "
-                      "open a window when it needs you to finish a check.",
+                  title: tr.settings.showTheBrowserWindow,
+                  subtitle: tr.settings.offItRunsHiddenThe,
                   // Restarts the browser, which a plain write would not.
                   write: ref.read(browserPickProvider.notifier).setVisible,
                 ),
-              const ScopedChoice(
+              ScopedChoice(
                 setting: SettingKeys.agentBrowserApproval,
                 at: _app,
-                title: "Before the agent acts",
+                title: tr.settings.beforeTheAgentActs,
                 options: {
-                  BrowserApproval.never: "Don't ask",
-                  BrowserApproval.classifier: "Let the classifier decide",
-                  BrowserApproval.always: "Ask every time",
+                  BrowserApproval.never: tr.settings.dontAsk,
+                  BrowserApproval.classifier:
+                      tr.settings.letTheClassifierDecide,
+                  BrowserApproval.always: tr.settings.askEveryTime,
                 },
-                description:
-                    "Opening a page, clicking, typing and dragging. A "
-                    "site you have denied in a permission rule stays denied.",
+                description: tr.settings.openingAPageClickingTyping,
               ),
               if (browser.trustedInput)
-                const ScopedChoice(
+                ScopedChoice(
                   setting: SettingKeys.agentBrowserUploads,
                   at: _app,
-                  title: "File uploads",
+                  title: tr.settings.fileUploads,
                   options: {
-                    BrowserUploadPolicy.classifier: "Let the classifier decide",
-                    BrowserUploadPolicy.allow: "Don't ask",
-                    BrowserUploadPolicy.user: "I choose the file",
+                    BrowserUploadPolicy.classifier:
+                        tr.settings.letTheClassifierDecide,
+                    BrowserUploadPolicy.allow: tr.settings.dontAsk,
+                    BrowserUploadPolicy.user: tr.settings.iChooseTheFile,
                   },
-                  description:
-                      "Who picks a file the agent uploads to a page. "
-                      "Apart from the setting above: take uploads from the "
-                      "agent and leave it the rest.",
+                  description: tr.settings.whoPicksAFileThe,
                 ),
             ],
           ),
@@ -116,25 +108,18 @@ class BrowserSettings extends ConsumerWidget {
         // Not disabled with the rest: a process left running can still quit.
         const _BrowserProcess(),
         ListTile(
-          title: const Text("Browser data"),
-          subtitle: const Text(
-            "The cookies, logins and history of the "
-            "browser's own profile, whichever browser is picked.",
-          ),
+          title: Text(tr.settings.browserData),
+          subtitle: Text(tr.settings.theCookiesLoginsAndHistory),
           trailing: OutlinedButton(
             onPressed: () => _clearData(context, browser),
-            child: const Text("Delete"),
+            child: Text(tr.common.delete),
           ),
         ),
         if (!browser.inApp) ...[
           const Divider(),
-          const SectionHeader(
-            "Embedded browser",
-            description:
-                "Helium, a Chromium browser that ships with uBlock "
-                "Origin: the pages the agent opens come without ads or "
-                "trackers, and with fewer scripts that try to talk it into "
-                "something. Downloaded from Helium's GitHub releases.",
+          SectionHeader(
+            tr.settings.embeddedBrowser,
+            description: tr.settings.heliumAChromiumBrowserThat,
           ),
           const _Helium(),
         ],
@@ -145,21 +130,22 @@ class BrowserSettings extends ConsumerWidget {
   Future<void> _clearData(BuildContext context, AgentBrowser browser) async {
     final sure = await confirm(
       context,
-      title: "Delete browser data?",
-      message:
-          "The browser quits, and its cookies, logins, history and "
-          "site data are deleted. Every site the agent signed into is "
-          "signed out.",
-      confirmLabel: "Delete",
+      title: context.tr.settings.deleteBrowserData,
+      message: context.tr.settings.theBrowserQuitsAndIts,
+      confirmLabel: context.tr.common.delete,
       destructive: true,
     );
     if (!sure || !context.mounted) return;
     try {
       await browser.clearData();
-      if (context.mounted) notify(context, "Browser data deleted.");
+      if (context.mounted) {
+        notify(context, context.tr.settings.browserDataDeleted);
+      }
     } catch (e) {
       logFailure("browser", "deleting the profile", e);
-      if (context.mounted) say(context, "Could not delete browser data: $e");
+      if (context.mounted) {
+        say(context, context.tr.settings.couldNotDeleteBrowserData(error: e));
+      }
     }
   }
 }
@@ -180,7 +166,7 @@ class _BrowserPicker extends ConsumerWidget {
         picked != embeddedBrowserId &&
         !found.any((b) => b.path == picked);
     return LabelledField(
-      label: "Browser",
+      label: context.tr.catalog.browser,
       child: DropdownButtonFormField<String?>(
         key: ValueKey(picked),
         initialValue: picked == embeddedBrowserId && installed == null
@@ -189,19 +175,23 @@ class _BrowserPicker extends ConsumerWidget {
         isExpanded: true,
         decoration: InputDecoration(
           helperText: pick.verifying
-              ? "Starting it to check it can be driven…"
+              ? context.tr.settings.startingItToCheckIt
               : picked == null
-              ? "Off: the agent has no browser tools."
-              : "Only Chromium-family browsers can be driven.",
+              ? context.tr.settings.offTheAgentHasNo
+              : context.tr.settings.onlyChromiumFamilyBrowsersCan,
           errorText: pick.problem,
           errorMaxLines: 4,
         ),
         items: [
-          const DropdownMenuItem(value: null, child: Text("Off")),
+          DropdownMenuItem(value: null, child: Text(context.tr.common.off)),
           if (installed != null)
             DropdownMenuItem(
               value: embeddedBrowserId,
-              child: Text("Embedded (Helium $installed)"),
+              child: Text(
+                context.tr.settings.embeddedHeliumInstalled(
+                  installed: installed,
+                ),
+              ),
             ),
           for (final found in found)
             DropdownMenuItem(value: found.path, child: Text(found.name)),
@@ -210,9 +200,9 @@ class _BrowserPicker extends ConsumerWidget {
               value: picked,
               child: Text(picked, overflow: TextOverflow.ellipsis),
             ),
-          const DropdownMenuItem(
+          DropdownMenuItem(
             value: _chooseBrowser,
-            child: Text("Choose a browser…"),
+            child: Text(context.tr.settings.chooseABrowser),
           ),
         ],
         onChanged: pick.verifying
@@ -222,7 +212,7 @@ class _BrowserPicker extends ConsumerWidget {
                 if (value != _chooseBrowser) return picker.pick(value);
                 final file = await ref
                     .read(filePickerProvider)
-                    .file(confirmLabel: "Use this browser");
+                    .file(confirmLabel: context.tr.settings.useThisBrowser);
                 if (file != null) await picker.pickFile(file.path);
               }),
       ),
@@ -238,19 +228,19 @@ class _BrowserProcess extends ConsumerWidget {
     final running = ref.watch(browserRunningProvider);
     final configured = ref.watch(agentBrowserProvider).configured;
     return ListTile(
-      title: const Text("Browser process"),
+      title: Text(context.tr.settings.browserProcess),
       subtitle: Text(
         running
-            ? "Running. It quits by itself after ten idle minutes."
+            ? context.tr.settings.runningItQuitsByItself
             : configured
-            ? "Not running. It starts when the agent opens a page."
-            : "Not running.",
+            ? context.tr.settings.notRunningItStartsWhen
+            : context.tr.settings.notRunning,
       ),
       trailing: OutlinedButton(
         onPressed: running
             ? () => guarded(context, ref.read(agentBrowserProvider).close)
             : null,
-        child: const Text("Quit"),
+        child: Text(context.tr.settings.quit),
       ),
     );
   }
@@ -270,8 +260,10 @@ class _Helium extends ConsumerWidget {
     final progress = downloads.active[id];
     final failure = downloads.failures[id];
     return CatalogTile(
-      title: const Text("Helium"),
-      summary: installed == null ? "Not downloaded" : "Version $installed",
+      title: Text(context.tr.settings.helium),
+      summary: installed == null
+          ? context.tr.settings.notDownloaded
+          : context.tr.settings.versionVersion(version: installed),
       failure: failure,
       progress: progress,
       trailing: CatalogAction(
@@ -279,10 +271,8 @@ class _Helium extends ConsumerWidget {
         installed: installed != null,
         onCancel: () => notifier.cancel(id),
         onDelete: () => guarded(context, () => notifier.delete(id)),
-        deleteTitle: "Delete Helium?",
-        deleteMessage:
-            "The agent has no embedded browser until it is downloaded "
-            "again.",
+        deleteTitle: context.tr.settings.deleteHelium,
+        deleteMessage: context.tr.settings.theAgentHasNoEmbedded,
         onDownload: () => notifier.install(id),
         onUpdate: () => notifier.install(id),
       ),

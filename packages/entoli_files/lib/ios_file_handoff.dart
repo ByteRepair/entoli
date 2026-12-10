@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "dart:io";
 
 import "package:flutter/services.dart";
@@ -15,7 +16,7 @@ class IosFileHandoff implements FileHandoff {
   static const channel = MethodChannel("agent_chat/files");
 
   @override
-  String get fileManager => "Files";
+  Phrase get fileManager => Phrase((tr) => tr.model.filesApp);
 
   @override
   bool get canShare => false;

@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart";
 
@@ -7,8 +8,8 @@ import "../data/sync/sync_hub.dart" show RemoteChatEntry;
 /// How a project on a paired device is read out. Its default project is the
 /// device's name alone — the local default has no name either, and inventing
 /// one here would be the only place in the app that gives it one.
-String remoteLabel(String deviceName, String? project) =>
-    project == null ? deviceName : "$deviceName · ${projectLabel(project)}";
+String remoteLabel(Translations tr, String deviceName, String? project) =>
+    project == null ? deviceName : "$deviceName · ${projectName(tr, project)}";
 
 /// A project on a paired device, as the switcher lists it.
 typedef RemoteEntry = ({ProjectRef scope, String label, bool omada, int count});
@@ -16,6 +17,7 @@ typedef RemoteEntry = ({ProjectRef scope, String label, bool omada, int count});
 /// Every project of every paired device, one entry each, device first: what
 /// the device last listed, whether or not anything of it is mirrored here.
 List<RemoteEntry> remoteEntries(
+  Translations tr,
   List<RemoteChatEntry> remotes,
   Map<String, List<String>> projects,
   Map<String, PeerState> peers,
@@ -33,7 +35,7 @@ List<RemoteEntry> remoteEntries(
         if ((device: device, project: project) case final ProjectRef scope)
           (
             scope: scope,
-            label: remoteLabel(peers[device]?.name ?? device, project),
+            label: remoteLabel(tr, peers[device]?.name ?? device, project),
             omada: omada.contains(scope),
             count: counts[scope] ?? 0,
           ),

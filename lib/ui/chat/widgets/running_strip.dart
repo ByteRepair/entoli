@@ -4,7 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/view/chat/activity/card.dart" show handOffOf;
-import "package:entoli_core/model/formatting.dart" show plural;
+import "package:entoli_core/view/translation.dart";
 
 import "../../../app/running.dart";
 import "running_pill.dart";
@@ -89,7 +89,7 @@ class _RunningStripState extends ConsumerState<RunningStrip> {
               ),
             for (final MapEntry(key: kind, value: things) in groups.entries)
               _Group(
-                label: "${plural(things.length, kind)} running",
+                label: things.first.kind.groupLabel(context.tr, things.length),
                 open: _open.contains(kind),
                 onToggle: () => setState(
                   () => _open.contains(kind)

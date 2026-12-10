@@ -1,14 +1,13 @@
 import "../../../model/cards/agenda.dart";
 import "../../../model/date_words.dart" show describeFire, shortDate;
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
-const calendarKind = IntegrationKind(
+final calendarKind = IntegrationKind(
   id: "calendar",
-  label: "Calendar",
-  description:
-      "Lets the agent read the events in this device's calendars, and add, "
-      "change or delete them once you approve.",
+  label: Phrase((tr) => tr.catalog.calendar),
+  description: Phrase((tr) => tr.catalog.letsTheAgentReadTheEvents),
 );
 
 /// One of the device's calendars.
@@ -226,7 +225,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
   String get name => "calendar_events";
 
   @override
-  String? get runningLabel => "Reading the calendar";
+  Phrase? get runningLabel => Phrase((tr) => tr.transcript.readingTheCalendar);
 
   @override
   String get failure => "The calendar could not be read";
@@ -272,7 +271,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
 
   @override
   Future<String> describe(EventQuery request) async =>
-      "${shortDate(request.from)} to ${shortDate(request.to)}";
+      "${shortDate(request.from, englishWords)} to ${shortDate(request.to, englishWords)}";
 
   @override
   Future<Object?> perform(EventQuery request) async {
@@ -494,5 +493,5 @@ String _named(CalendarEvent event, EventSpan span) {
 }
 
 String _when(DateTime start, bool? allDay) => allDay == true
-    ? "on ${shortDate(start)}"
-    : describeFire(start, DateTime.now());
+    ? "on ${shortDate(start, englishWords)}"
+    : describeFire(start, DateTime.now(), englishWords);

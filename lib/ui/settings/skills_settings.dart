@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/file_picker.dart";
@@ -6,10 +7,12 @@ import "package:entoli_core/model/project.dart" show promptsDirUserWritable;
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
 import "../../app/settings/scope.dart";
+import "../../core/l10n/translation.dart";
 import "../../app/devices/project.dart";
 import "../../providers.dart";
 import "../skills/new_skill_page.dart";
@@ -73,13 +76,17 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     final target = _global ? ref.read(skillDestinationProvider) : _project;
     SkillPackage? package;
     await _guard(() async {
-      final file = await ref.read(filePickerProvider).file(types: _skillFiles);
+      final file = await ref
+          .read(filePickerProvider)
+          .file(types: _skillFiles.named(context.tr.transcript.skill));
       if (file == null) return;
       final bytes = await file.readAsBytes();
       try {
         package = parseSkillPackage(bytes);
       } on SkillImportException catch (e) {
-        if (mounted) say(context, "That file cannot be imported: $e.");
+        if (mounted) {
+          say(context, context.tr.settings.thatFileCannotBeImportedWhy(why: e));
+        }
       }
     });
     final skill = package;
@@ -99,19 +106,18 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
   Future<void> _delete(String name) async {
     final confirmed = await confirm(
       context,
-      title: "Remove $name?",
-      message:
-          "The skill and its files are deleted. A bundled skill of the "
-          "same name, if there is one, is back the next time the library "
-          "loads.",
-      confirmLabel: "Remove",
+      title: context.tr.settings.removeNameQuestion(name: name),
+      message: context.tr.settings.theSkillAndItsFiles,
+      confirmLabel: context.tr.common.remove,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
     await _guard(() async {
       await _files.delete(name);
       await ref.read(promptChangesProvider).reload(_project);
-      if (mounted) notify(context, "Removed $name.");
+      if (mounted) {
+        notify(context, context.tr.settings.removedName(name: name));
+      }
     });
   }
 
@@ -122,7 +128,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     project: _global ? ref.read(skillDestinationProvider) : _project,
   );
 
-  void _open(String name, String? origin, {required bool own}) => openSkillPage(
+  void _open(String name, Phrase? origin, {required bool own}) => openSkillPage(
     context,
     SkillViewPage.library(
       LibrarySkill(name, project: _project, origin: origin),
@@ -143,15 +149,10 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
         if (!loaded.contains(name)) name,
     ]..sort();
     final description = !_writable
-        ? "Named procedures the agent can load in this project, offered as "
-              "/name in the composer. Shown read-only: the entries are this "
-              "project's, the default project's, or the app's own."
+        ? context.tr.settings.namedProceduresTheAgentCanLoadIn
         : skills.isEmpty
-        ? "Named procedures the agent can load, offered as /name in the "
-              "composer. None are installed yet."
-        : "Named procedures the agent can load, offered as /name in the "
-              "composer. The bundled ones ship with the app; the rest are "
-              "yours.";
+        ? context.tr.settings.skillsNoneInstalled
+        : context.tr.settings.skillsDescription;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,7 +161,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 8),
             children: [
-              SectionHeader("Skills", description: description),
+              SectionHeader(context.tr.model.skills, description: description),
               for (final skill in skills) _row(skill.name, own),
               for (final name in skipped) _row(name, own, loaded: false),
             ],
@@ -184,12 +185,12 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
                 children: [
                   FilledButton.icon(
                     icon: const Icon(Icons.add),
-                    label: const Text("New skill"),
+                    label: Text(context.tr.settings.newSkill),
                     onPressed: busy ? null : _new,
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.upload_file),
-                    label: const Text("Import skill"),
+                    label: Text(context.tr.settings.importSkill),
                     onPressed: busy ? null : _import,
                   ),
                 ],
@@ -212,7 +213,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     final inDir = own?.containsKey(name);
     final problems = own?[name] ?? const [];
     final origin = !loaded
-        ? "Not loaded"
+        ? Phrase((tr) => tr.settings.notLoaded)
         : inDir == true
         ? null
         : promptOrigin(CompletionKind.skill, name, _project);
@@ -221,10 +222,10 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
       name: name,
       project: _project,
       guard: _guard,
-      subtitle: loaded ? null : "Not loaded",
+      subtitle: loaded ? null : context.tr.settings.notLoaded,
       onTap: _local ? () => _open(name, origin, own: inDir == true) : null,
       onRemove: inDir == true && _writable ? () => _delete(name) : null,
-      origin: inDir == false ? origin : null,
+      origin: inDir == false && origin != null ? origin.said(context.tr) : null,
       warning: problems.isNotEmpty || !loaded,
       actions: _local,
       linkable: loaded,

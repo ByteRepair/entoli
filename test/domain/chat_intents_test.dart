@@ -320,7 +320,7 @@ void main() {
     test("refuses a project whose chats share no workspace", () async {
       expect(
         await refusal("addFiles", {
-          "project": const AnonymousProject().dir,
+          "project": AnonymousProject().dir,
           "files": [
             {"name": "a", "staged": staged("a")},
           ],

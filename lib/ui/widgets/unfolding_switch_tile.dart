@@ -1,6 +1,8 @@
 import "package:flutter/material.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
 
+import "../../core/l10n/translation.dart";
 import "tristate_switch.dart";
 
 /// A switch over a set of rows that starts folded. The switch sets the whole
@@ -44,8 +46,8 @@ class _UnfoldingSwitchTileState extends State<UnfoldingSwitchTile> {
         ),
         leading: IconButton(
           tooltip: _open
-              ? "Collapse ${widget.title}"
-              : "Expand ${widget.title}",
+              ? context.tr.settings.collapseTitle(title: widget.title)
+              : context.tr.settings.expandTitle(title: widget.title),
           icon: UnfoldTurn(
             open: _open,
             turns: 0.25,

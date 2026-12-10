@@ -10,7 +10,7 @@ import "package:flutter_test/flutter_test.dart";
 /// the system sentinels have no files and no download, so a rule stated over
 /// them would have to carry an exception, and a rule with an exception in it is
 /// harder to read than the two lists it is really about.
-const sherpaModels = <VoiceModel>[...recognitionModels, ...speechModels];
+final sherpaModels = <VoiceModel>[...recognitionModels, ...speechModels];
 
 void main() {
   test("every id is unique — it is the directory a model installs into", () {

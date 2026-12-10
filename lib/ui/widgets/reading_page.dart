@@ -126,16 +126,21 @@ class FactTable extends StatelessWidget {
 
 /// One row of a [FactTable]: plain words, or a link that opens elsewhere.
 class Fact {
-  const Fact(this.label, this.text) : onOpen = null;
+  const Fact(this.label, this.text, {String? key})
+    : key = key ?? label,
+      onOpen = null;
 
   /// [text] in the accent, since it acts: it opens [onOpen].
   const Fact.link(
     this.label,
     this.text,
     void Function(BuildContext context) this.onOpen,
-  );
+  ) : key = label;
 
   final String label;
+
+  /// What it is a fact of, whatever the language [label] is in: "author".
+  final String key;
   final String text;
   final void Function(BuildContext context)? onOpen;
 

@@ -14,7 +14,7 @@ void main() {
     }, mac: false)!;
     expect(memory.total, 6 * gb);
     expect(memory.budget.bytes, 6 * gb * 7 ~/ 10);
-    expect(memory.readings.map((r) => r.label), [
+    expect(memory.readings.map((r) => r.label.english), [
       "Graphics memory",
       "App headroom",
     ]);
@@ -22,7 +22,7 @@ void main() {
     // reading it did give is still shown.
     final partial = appleMemoryOf({"workingSet": 8 * gb}, mac: false)!;
     expect(partial.budget.bytes, isNull);
-    expect(partial.readings.single.label, "Graphics memory");
+    expect(partial.readings.single.label.english, "Graphics memory");
     expect(appleMemoryOf({"workingSet": 8 * gb}, mac: true)!.total, 8 * gb);
   });
 

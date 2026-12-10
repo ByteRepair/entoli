@@ -10,6 +10,7 @@
 /// user a way to stop it from outside the app.
 library;
 
+import "l10n/translation.dart";
 import "package:flutter/foundation.dart" show listEquals;
 
 /// What the process is being held open for, each one a different thing to
@@ -66,9 +67,10 @@ class SyncNotice {
 /// name — each catalog has one and they are distinct, so there is nothing else
 /// to invent.
 class DownloadHold {
-  DownloadHold(this._work);
+  DownloadHold(this._work, this._tr);
 
   final BackgroundWork _work;
+  final Translations Function() _tr;
 
   /// By source, so a catalog only ever speaks for itself.
   final _notices = <String, DownloadNotice>{};
@@ -91,7 +93,7 @@ class DownloadHold {
       // thing being downloaded.
       label: _notices.length == 1
           ? _notices.values.single.label
-          : "${_notices.length} downloads",
+          : _tr().model.nDownloads(n: _notices.length),
       received: _notices.values.fold(0, (sum, n) => sum + n.received),
       total: _notices.values.fold(0, (sum, n) => sum + n.total),
     );

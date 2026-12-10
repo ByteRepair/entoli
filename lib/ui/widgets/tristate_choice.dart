@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/tristate.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "enabled_rows.dart";
 import "resettable_field.dart";
@@ -13,7 +14,7 @@ class TristateChoice extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unset,
-    this.on = "On",
+    this.on,
     required this.note,
     required this.onChanged,
   });
@@ -21,9 +22,10 @@ class TristateChoice extends StatelessWidget {
   final String label;
   final Tristate value;
 
-  /// What [Tristate.inherit] and [Tristate.on] read as.
+  /// What [Tristate.inherit] and [Tristate.on] read as, "On" for the latter
+  /// unless given.
   final String unset;
-  final String on;
+  final String? on;
 
   /// What it does as it stands.
   final String note;
@@ -31,6 +33,8 @@ class TristateChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
+    final byDefault = tr.common.defaultLabel;
     return LabelledField(
       label: label,
       child: Column(
@@ -47,13 +51,16 @@ class TristateChoice extends StatelessWidget {
                   ),
             child: SegmentedButton<Tristate>(
               segments: [
-                const ButtonSegment(value: Tristate.off, label: Text("Off")),
+                ButtonSegment(value: Tristate.off, label: Text(tr.common.off)),
                 ButtonSegment(
                   value: Tristate.inherit,
                   label: Text(unset),
-                  tooltip: unset == "Default" ? null : "Default",
+                  tooltip: unset == byDefault ? null : byDefault,
                 ),
-                ButtonSegment(value: Tristate.on, label: Text(on)),
+                ButtonSegment(
+                  value: Tristate.on,
+                  label: Text(on ?? tr.common.on),
+                ),
               ],
               selected: {value},
               onSelectionChanged: EnabledRows.of(context)

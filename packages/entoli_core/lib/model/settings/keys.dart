@@ -1,6 +1,7 @@
 import "../agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "../app_theme.dart";
 import "../assistant_view.dart";
+import "../l10n/app_language.dart";
 import "../llm_provider.dart";
 import "../local_llm.dart" show maxLocalModelsAllowed;
 import "../local_model.dart" show localProviderId;
@@ -400,6 +401,14 @@ abstract final class SettingKeys {
     "appTheme",
     EnumCodec(AppTheme.values),
     fallback: AppTheme.system,
+  );
+
+  /// The language the interface is in, the system's by default. App-level
+  /// only, like the theme.
+  static const language = DefaultedSetting<AppLanguage>(
+    "language",
+    EnumCodec(AppLanguage.values),
+    fallback: AppLanguage.system,
   );
 
   /// Whether the new-chat screen offers a chip per `/skill` and `@agent` the

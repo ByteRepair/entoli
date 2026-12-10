@@ -5,6 +5,7 @@
 import "dart:io";
 import "dart:typed_data";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/zip.dart" show archiveOf;
 import "package:entoli_core/model/app_link.dart" show AppLink;
@@ -20,6 +21,7 @@ import "package:entoli_core/store/prompts/skill_import.dart"
     show SkillImportException, SkillPackage, skillDirectory, agentFilePath;
 import "package:entoli_core/store/prompts/skill_package.dart"
     show packageSkillBytes;
+import "../../core/l10n/translation.dart";
 
 /// What the exported file is called: a `.skill` zip for a skill — the format
 /// `parseSkillPackage` reads — and the agent's own `.md` otherwise.
@@ -30,13 +32,17 @@ String promptExportName(CompletionKind kind, String name) => switch (kind) {
 
 /// What the save dialog offers an export as. By extension alone: a type
 /// like a zip's would have a dialog name a `.skill` for it.
-FileTypes promptExportTypes(CompletionKind kind) => switch (kind) {
-  CompletionKind.skill => const FileTypes(
-    label: "Skill",
-    extensions: ["skill"],
-  ),
-  CompletionKind.agent => const FileTypes(label: "Agent", extensions: ["md"]),
-};
+FileTypes promptExportTypes(CompletionKind kind, Translations tr) =>
+    switch (kind) {
+      CompletionKind.skill => FileTypes(
+        label: tr.transcript.skill,
+        extensions: const ["skill"],
+      ),
+      CompletionKind.agent => FileTypes(
+        label: tr.chat.agent,
+        extensions: const ["md"],
+      ),
+    };
 
 /// The bytes a row's Export saves, in the order the library serves the entry:
 /// the page project's own directory, then the default project's — the entry a
@@ -88,6 +94,7 @@ Future<void> exportAndSave(
   BackupHandoff handoff,
   CompletionKind kind,
   String name, {
+  required Translations tr,
   String? project,
 }) async {
   final bytes = await exportPromptBytes(config, kind, name, project: project);
@@ -97,7 +104,7 @@ Future<void> exportAndSave(
   await handoff.save(
     promptExportName(kind, name),
     (path) => File(path).writeAsBytes(bytes),
-    types: promptExportTypes(kind),
+    types: promptExportTypes(kind, tr),
   );
 }
 

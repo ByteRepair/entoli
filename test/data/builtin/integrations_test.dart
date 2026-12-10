@@ -62,7 +62,7 @@ class _EndingTurn implements Turn {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
-const _asking = ToolOffer(customizing: true, switchable: [locationKind]);
+final _asking = ToolOffer(customizing: true, switchable: [locationKind]);
 
 Future<List<AgentEvent>> _ask(String args, _EndingTurn turn) =>
     IntegrationEnableTool(_asking)
@@ -129,7 +129,7 @@ void main() {
         "answer", () {
       expect(offered(_asking), contains(integrationEnableName));
       expect(
-        offered(const ToolOffer(switchable: [locationKind])),
+        offered(ToolOffer(switchable: [locationKind])),
         isNot(contains(integrationEnableName)),
       );
       expect(
@@ -140,7 +140,7 @@ void main() {
         offered(
           ToolOffer(
             customizing: true,
-            switchable: const [locationKind],
+            switchable: [locationKind],
             caps: AgentCapabilities.full.unattended,
           ),
         ),
@@ -151,7 +151,7 @@ void main() {
         offered(
           ToolOffer(
             customizing: true,
-            switchable: const [locationKind],
+            switchable: [locationKind],
             agent: agentWith("read"),
           ),
         ),
@@ -173,10 +173,7 @@ void main() {
             answer: (request) async => request.unanswered,
             switchable: switchable,
           );
-      expect(
-        agent(switchable: const [locationKind]).offer.caps.integrations,
-        isTrue,
-      );
+      expect(agent(switchable: [locationKind]).offer.caps.integrations, isTrue);
       expect(agent().offer.caps.integrations, isFalse);
     });
 
@@ -282,7 +279,7 @@ void main() {
 
     test("reach no anonymous chat", () {
       expect(
-        const AnonymousProject().disabled,
+        AnonymousProject().disabled,
         contains(AgentCapability.integrations),
       );
     });

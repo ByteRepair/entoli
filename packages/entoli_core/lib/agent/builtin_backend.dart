@@ -6,6 +6,7 @@ import "package:flutter/foundation.dart";
 import "package:path/path.dart" as p;
 import "package:uuid/uuid.dart";
 
+import "../model/l10n/translation.dart";
 import "../model/config.dart";
 import "../model/log.dart";
 import "../model/agent_backend.dart";
@@ -324,7 +325,7 @@ class BuiltinBackend implements AgentBackend {
               // Removed from Settings, or never here (a chat mirrored from
               // another device): the id is all that is left to name it by.
               : endpoint == null
-              ? missingProviderMessage(settings.model, provider)
+              ? missingProviderMessage(englishWords, settings.model, provider)
               : isShortAskModel(provider, settings.model)
               ? "The Apple on-device model only names chats and checks "
                     "commands: its context is too small for the agent. Pick "
@@ -847,7 +848,7 @@ class BuiltinBackend implements AgentBackend {
       readOnly: await _readOnlyFor(chatId, project),
     );
     unawaited(stopped.then((_) => run.kill()));
-    controller.add(StatusEvent(runningCommand));
+    controller.add(StatusEvent(runningCommand.english));
     _reportOutput(controller, run);
 
     // The session does not feed the command and the command does not feed it:
@@ -1430,14 +1431,7 @@ class BuiltinBackend implements AgentBackend {
         chat: chatId,
       );
       if (result.added > 0) {
-        _memoryNotes.add(
-          MemoryNote(
-            chatId,
-            result.added == 1
-                ? "Kept 1 memory."
-                : "Kept ${result.added} memories.",
-          ),
-        );
+        _memoryNotes.add(MemoryNote(chatId, result.added));
       }
     } catch (e) {
       logFailure("memory", "extraction failed: $e");

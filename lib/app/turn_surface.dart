@@ -1,4 +1,5 @@
 import "package:entoli_core/model/ask.dart" show AskRequest;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show ToolApproval;
 import "package:entoli_core/model/room/room_state.dart";
 
@@ -9,7 +10,7 @@ extension type const TurnSurfaceModel(ChatViewState view) {
   /// The offer to carry on an interrupted turn, from when it started. Only
   /// while nothing runs: the turn carried on is the one at the end, so the
   /// offer and the work are never both on screen.
-  ({DateTime startedAt, String? notice})? get resume {
+  ({DateTime startedAt, Phrase? notice})? get resume {
     final chat = view.chat;
     if (chat == null || !chat.unfinished || view.isRunning) return null;
     return (

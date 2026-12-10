@@ -1,3 +1,5 @@
+import "l10n/translation.dart";
+
 /// What one of a provider's allowances is counted in. A share is a fraction
 /// of the allowance with nothing behind it to count: a provider that only says
 /// "37% of your week" is a [share] with a max of 1.
@@ -11,7 +13,7 @@ sealed class ProviderUsage {
 
   /// What it is, in the provider's own words for its period: "Weekly",
   /// "Monthly credits", "Purchased credits".
-  final String label;
+  final Phrase label;
 }
 
 /// One allowance a provider meters, and how much of it is spent: a five-hour
@@ -20,7 +22,7 @@ sealed class ProviderUsage {
 /// is read, so every bar fills the same way.
 class UsageWindow extends ProviderUsage {
   const UsageWindow({
-    required String label,
+    required Phrase label,
     required this.used,
     required this.max,
     required this.unit,
@@ -59,7 +61,7 @@ class UsageWindow extends ProviderUsage {
 /// rather than granted by a plan — so there is what is left and nothing to
 /// measure it against.
 class CreditBalance extends ProviderUsage {
-  const CreditBalance({required String label, required this.usd})
+  const CreditBalance({required Phrase label, required this.usd})
     : super(label);
 
   /// What is left, in dollars.

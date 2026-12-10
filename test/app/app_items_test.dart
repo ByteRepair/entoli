@@ -73,7 +73,7 @@ void main() {
   });
 
   test("a toggle is titled by which way it goes", () {
-    expect(titleOf(Destination.toggleSidebar, facts), "Hide Sidebar");
+    expect(titleOf(Destination.toggleSidebar, facts).english, "Hide Sidebar");
     expect(
       titleOf(AppAction.pinChat, (
         front: true,
@@ -85,7 +85,7 @@ void main() {
         hasWorkspace: true,
         hasMemories: true,
         hasSettings: true,
-      )),
+      )).english,
       "Unpin Chat",
     );
   });

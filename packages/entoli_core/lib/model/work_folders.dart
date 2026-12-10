@@ -1,6 +1,7 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
+import "l10n/translation.dart";
 import "shell.dart" show isTildePath, pathInside, pathsOverlap;
 
 /// Why a folder cannot be granted for writing outside the workspaces —
@@ -31,23 +32,21 @@ enum FolderRefusal {
   workspaces;
 
   /// What the settings page says when this folder is refused.
-  String get message => switch (this) {
-    missing || notADirectory => "That is not a folder on this device.",
-    root => "The whole disk cannot be granted.",
-    home => "Your home folder, or one holding it, cannot be granted.",
-    appData => "That folder holds the app's own data, so it cannot be granted.",
-    workspaces =>
-      "That folder holds the project's workspace, which is "
-          "already writable.",
+  Phrase get message => switch (this) {
+    missing || notADirectory => Phrase((tr) => tr.model.thatIsNotAFolder),
+    root => Phrase((tr) => tr.model.theWholeDiskCannotBe),
+    home => Phrase((tr) => tr.model.yourHomeFolderOrOne),
+    appData => Phrase((tr) => tr.model.thatFolderHoldsTheApps),
+    workspaces => Phrase((tr) => tr.model.thatFolderHoldsTheProjects),
   };
 
   /// What a work folder's row says under its path while this holds.
-  String get row => switch (this) {
-    missing || notADirectory => "Missing on this device",
-    root => "The whole disk, so it grants nothing",
-    home => "Your home folder or above it, so it grants nothing",
-    appData => "Holds the app's own data, so it grants nothing",
-    workspaces => "Holds the project's workspace, so it grants nothing",
+  Phrase get row => switch (this) {
+    missing || notADirectory => Phrase((tr) => tr.model.missingOnThisDevice),
+    root => Phrase((tr) => tr.model.theWholeDiskSoIt),
+    home => Phrase((tr) => tr.model.yourHomeFolderOrAbove),
+    appData => Phrase((tr) => tr.model.holdsTheAppsOwnData),
+    workspaces => Phrase((tr) => tr.model.holdsTheProjectsWorkspaceSo),
   };
 }
 

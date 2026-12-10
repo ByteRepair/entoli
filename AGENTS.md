@@ -25,6 +25,8 @@ named in a cross-reference is findable from this list.
   The projection, Compaction, Callbacks, and the wired skill, Goals, Carrying on
   an interrupted turn, Starting a chat, and naming it, Skills and agents, Tools
   per agent, Resending a message, Reactions, Attachments, Reminders
+- `packages/entoli_core/lib/model/l10n/AGENTS.md` — The app's languages: how a
+  phrase is translated, what is not, and adding a language
 - `packages/entoli_core/lib/model/bot_avatar/AGENTS.md` — Bot Avatars: the
   spec an agent wears, the presets and the user's imports, the engine ported
   from Open Bot Avatar, and the editor

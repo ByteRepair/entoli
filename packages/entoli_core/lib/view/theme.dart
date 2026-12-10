@@ -39,6 +39,7 @@ ThemeData entoliTheme(Brightness brightness) {
   return ThemeData(
     colorScheme: scheme,
     fontFamily: bodyFamily,
+    fontFamilyFallback: fallbackFamilies,
     textTheme: _faces,
     extensions: [edition],
     scaffoldBackgroundColor: scheme.surface,

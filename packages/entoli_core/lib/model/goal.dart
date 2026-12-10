@@ -3,6 +3,7 @@
 /// met. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
 library;
 
+import "l10n/translation.dart";
 import "models.dart";
 import "system_notification.dart";
 
@@ -219,13 +220,10 @@ String goalNudge(String objective, String reason, String? next) =>
 
 /// Where a goal stands, in one line: "Goal active: ship it". The one wording
 /// for it, so the strip's tooltip and a row that reports one cannot drift.
-String goalHeadline(ChatGoal goal) =>
-    "${goalStatusLabel(goal.status)}: ${goal.objective}";
-
-/// The status line for the goal row's tooltip.
-String goalSummary(ChatGoal? goal) => goal == null
-    ? "No goal is set. Set one with /goal <objective>"
-    : [goalHeadline(goal), ?goal.reason].join(" · ");
+String goalHeadline(Translations tr, ChatGoal goal) => tr.model.statusObjective(
+  objective: goal.objective,
+  status: goalStatusLabel(goal.status).said(tr),
+);
 
 /// What a `/goal` that changed nothing found, as the row it leaves.
 ///
@@ -234,23 +232,23 @@ String goalSummary(ChatGoal? goal) => goal == null
 /// row is worded as the answer it is: the state it found, or that there was
 /// none. See [GoalChange.answered].
 String goalAnswer(ChatGoal? goal) =>
-    goal == null ? "No goal was set" : goalHeadline(goal);
+    goal == null ? "No goal was set" : goalHeadline(englishWords, goal);
 
 /// What a goal standing at [status] is called on screen.
-String goalStatusLabel(GoalStatus status) => switch (status) {
-  GoalStatus.active => "Goal active",
-  GoalStatus.paused => "Goal paused",
-  GoalStatus.met => "Goal met",
-  GoalStatus.blocked => "Goal blocked",
+Phrase goalStatusLabel(GoalStatus status) => switch (status) {
+  GoalStatus.active => Phrase((tr) => tr.transcript.goalActive),
+  GoalStatus.paused => Phrase((tr) => tr.transcript.goalPaused),
+  GoalStatus.met => Phrase((tr) => tr.transcript.goalMet),
+  GoalStatus.blocked => Phrase((tr) => tr.transcript.goalBlocked),
 };
 
 /// What a [GoalMark] says happened, as its row in the conversation reads.
-String goalChangeLabel(GoalChange change) => switch (change) {
-  GoalChange.set => "Goal set",
-  GoalChange.resumed => "Goal resumed",
-  GoalChange.paused => "Goal paused",
-  GoalChange.cleared => "Goal cleared",
-  GoalChange.met => "Goal met",
-  GoalChange.blocked => "Goal blocked",
-  GoalChange.answered => "Goal answered",
+Phrase goalChangeLabel(GoalChange change) => switch (change) {
+  GoalChange.set => Phrase((tr) => tr.transcript.goalSet),
+  GoalChange.resumed => Phrase((tr) => tr.transcript.goalResumed),
+  GoalChange.paused => Phrase((tr) => tr.transcript.goalPaused),
+  GoalChange.cleared => Phrase((tr) => tr.transcript.goalCleared),
+  GoalChange.met => Phrase((tr) => tr.transcript.goalMet),
+  GoalChange.blocked => Phrase((tr) => tr.transcript.goalBlocked),
+  GoalChange.answered => Phrase((tr) => tr.transcript.goalAnswered),
 };

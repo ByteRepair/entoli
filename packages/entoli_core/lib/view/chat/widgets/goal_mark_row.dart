@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 
 import "../../../transcript/transcript.dart" show GoalRow;
+import "../../translation.dart";
 import "../activity/card.dart";
 import "../activity/glyphs.dart";
 import "../activity/label.dart";
@@ -21,7 +22,7 @@ class GoalMarkRow extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
     child: ActivityLabel(
       icon: iconOf(row.glyph),
-      text: row.label,
+      text: row.label(context.tr),
       isError: row.isError,
       onTap: () => openGoalMark(context, row),
     ),
@@ -30,4 +31,7 @@ class GoalMarkRow extends StatelessWidget {
 
 /// [row]'s detail, a sheet as every activity's is.
 Future<void> openGoalMark(BuildContext context, GoalRow row) =>
-    showActivityCard<void>(context, (_) => ActivityCard(detail: row.detail));
+    showActivityCard<void>(
+      context,
+      (_) => ActivityCard(detail: row.detail(context.tr)),
+    );

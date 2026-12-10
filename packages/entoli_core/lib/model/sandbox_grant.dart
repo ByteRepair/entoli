@@ -1,3 +1,4 @@
+import "l10n/translation.dart";
 import "settings/keys.dart";
 import "settings/setting.dart";
 
@@ -8,35 +9,31 @@ import "settings/setting.dart";
 /// and is drawn as its own toggle rather than as a work folder. See
 /// "Approvals" in `packages/entoli_core/lib/agent/AGENTS.md`.
 enum SandboxGrant {
-  systemTemps(
-    SettingKeys.sandboxTemps,
-    "System temp folders",
-    "/tmp and your user's temp folder, for tools that ignore TMPDIR.",
-  ),
-  caches(
-    SettingKeys.sandboxCaches,
-    "Package and build caches",
-    "~/.cache, ~/.npm, ~/.pub-cache, Cargo, Gradle, Xcode's DerivedData and "
-        "the like.",
-  ),
-  toolchains(
-    SettingKeys.sandboxToolchains,
-    "Language toolchains",
-    "Where uv keeps the Pythons it downloads and rustup its toolchains. "
-        "Nothing on your PATH.",
-  ),
-  git(
-    SettingKeys.sandboxGit,
-    "Git repositories",
-    "The .git folder of a repository a command works in, so a commit lands. "
-        "Auto mode asks before a command changes its hooks or config.",
-  );
+  systemTemps(SettingKeys.sandboxTemps),
+  caches(SettingKeys.sandboxCaches),
+  toolchains(SettingKeys.sandboxToolchains),
+  git(SettingKeys.sandboxGit);
 
-  const SandboxGrant(this.setting, this.title, this.description);
+  const SandboxGrant(this.setting);
 
   final Setting<bool> setting;
-  final String title;
-  final String description;
+
+  Phrase get title => Phrase(
+    (tr) => switch (this) {
+      systemTemps => tr.model.systemTempFolders,
+      caches => tr.model.packageAndBuildCaches,
+      toolchains => tr.model.languageToolchains,
+      git => tr.model.gitRepositories,
+    },
+  );
+  Phrase get description => Phrase(
+    (tr) => switch (this) {
+      systemTemps => tr.model.tmpAndYourUsersTemp,
+      caches => tr.model.cacheNpmPubCacheCargo,
+      toolchains => tr.model.whereUvKeepsThePythons,
+      git => tr.model.theGitFolderOfA,
+    },
+  );
 
   /// The settings page's id for this grant's toggle.
   String get settingId => "sandbox.$name";

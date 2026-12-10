@@ -3,6 +3,7 @@ import "dart:async";
 import "package:collection/collection.dart";
 import "package:uuid/uuid.dart";
 
+import "../l10n/translation.dart";
 import "../log.dart";
 import "../agent_backend.dart";
 import "../chat_log.dart";
@@ -355,7 +356,7 @@ class ChatRoom {
         case WiredSkill.compact:
           if (state.isRunning) {
             _view = state.copyWith(
-              status: "Wait for the turn to finish before compacting",
+              status: englishWords.transcript.waitBeforeCompacting,
             );
             return;
           }
@@ -722,7 +723,7 @@ class ChatRoom {
           // Said on the running turn's next step, which is the only place it
           // can be read: a resume is a turn, and one turn per participant.
           _view = state.copyWith(
-            status: "Wait for the turn to finish before resuming the goal",
+            status: englishWords.transcript.waitBeforeResumingGoal,
           );
           return;
         }
@@ -730,7 +731,7 @@ class ChatRoom {
       case GoalSet():
         if (state.isRunning) {
           _view = state.copyWith(
-            status: "Wait for the turn to finish before setting a goal",
+            status: englishWords.transcript.waitBeforeSettingGoal,
           );
           return;
         }
@@ -789,7 +790,9 @@ class ChatRoom {
     // The wait says what it is: a summarizer over a long conversation is a
     // read of minutes, and a spinner that cannot be told apart from a hang is
     // the row that says nothing.
-    _view = state.copyWith(status: "Compacting the conversation");
+    _view = state.copyWith(
+      status: englishWords.transcript.compactingTheConversation,
+    );
     try {
       final failure = await compact(
         instructions: arguments.trim().isEmpty ? null : arguments.trim(),
@@ -1429,7 +1432,7 @@ class ChatRoom {
       clearStatus: _turns.isEmpty,
       shellOutput: _withoutTurn(state.shellOutput, turn.replyId),
       unfinishedNotice: reason == TurnEnd.stepLimit
-          ? "Step limit reached"
+          ? Phrase((tr) => tr.transcript.stepLimitReached)
           : null,
     );
     done.complete(reason);

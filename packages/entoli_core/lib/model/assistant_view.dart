@@ -1,3 +1,5 @@
+import "l10n/translation.dart";
+
 /// Which view a launch from the system's assistant gesture opens. Declaration
 /// order is the order the settings page offers them in.
 ///
@@ -5,10 +7,13 @@
 /// the negation of chat, and the setting is structured so a third can join
 /// without the field changing shape. See issue #54.
 enum AssistantView {
-  chat("Chat view"),
-  voice("Voice view");
+  chat,
+  voice;
 
-  const AssistantView(this.label);
-
-  final String label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      chat => tr.model.chatView,
+      voice => tr.model.voiceView,
+    },
+  );
 }

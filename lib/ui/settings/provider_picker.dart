@@ -1,11 +1,14 @@
 import "dart:math";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/provider_filter.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart" show InfoTag, InfoTone;
@@ -89,14 +92,14 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
 
   Widget _page(BuildContext context, List<LlmProvider> shown) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Add provider")),
+      appBar: AppBar(title: Text(context.tr.models.addProvider)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           _FilterRow(
             items: ProviderTag.values,
             leading: (tag) => Icon(tag.icon, size: 18),
-            label: (tag) => tag.label,
+            label: (tag) => tag.label.said(context.tr),
             selected: _filter.tags.contains,
             onToggle: (tag) => setState(() => _filter = _filter.toggleTag(tag)),
           ),
@@ -111,10 +114,10 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
           ),
           const SizedBox(height: 16),
           if (shown.isEmpty)
-            const EmptyPane(
+            EmptyPane(
               icon: Icons.filter_alt_off_outlined,
-              title: "No provider is all of these.",
-              detail: "Untick a filter to see more.",
+              title: context.tr.models.noProviderIsAllOf,
+              detail: context.tr.models.untickAFilterToSee,
             ),
           _CardGrid(
             children: [
@@ -124,7 +127,7 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
               if (_filter.isEmpty)
                 _OfferCard(
                   leading: const CircleAvatar(child: Icon(Icons.link)),
-                  title: "Custom endpoint",
+                  title: context.tr.models.customEndpoint,
                   onTap: () => _choose(null),
                 ),
             ],
@@ -239,37 +242,38 @@ class ProviderCard extends StatelessWidget {
     tags: [
       for (final tag in ProviderTag.values)
         if (offer.tags.contains(tag))
-          InfoTag(tag.icon, tag.label, tone: tag.tone),
-      ?_caveat(offer.terms?.prompts),
+          InfoTag(tag.icon, tag.label.said(context.tr), tone: tag.tone),
+      ?_caveat(context, offer.terms?.prompts),
       if (offer case final CliProvider cli)
-        InfoTag(Icons.account_circle_outlined, cli.account),
+        InfoTag(Icons.account_circle_outlined, cli.account(context.tr)),
       if (offer.imageModel != null)
-        const InfoTag(Icons.image_outlined, "Images"),
+        InfoTag(Icons.image_outlined, context.tr.catalog.images),
     ],
     onTap: onTap,
   );
 
   /// What the tags leave unsaid about the prompts.
-  static InfoTag? _caveat(PromptUse? use) => switch (use) {
-    PromptUse.trainedWhenFree => const InfoTag(
-      Icons.visibility_outlined,
-      "Free tier trains on prompts",
-      tone: InfoTone.warn,
-    ),
-    PromptUse.unstated => const InfoTag(
-      Icons.help_outline,
-      "Free tier terms unclear",
-      tone: InfoTone.warn,
-    ),
-    PromptUse.dependsOnRoute => const InfoTag(
-      Icons.alt_route,
-      "Training depends on the model",
-    ),
-    PromptUse.local ||
-    PromptUse.notTrained ||
-    PromptUse.notTrainedUnlessOptedIn ||
-    null => null,
-  };
+  static InfoTag? _caveat(BuildContext context, PromptUse? use) =>
+      switch (use) {
+        PromptUse.trainedWhenFree => InfoTag(
+          Icons.visibility_outlined,
+          context.tr.models.freeTierTrainsOnPrompts,
+          tone: InfoTone.warn,
+        ),
+        PromptUse.unstated => InfoTag(
+          Icons.help_outline,
+          context.tr.models.freeTierTermsUnclear,
+          tone: InfoTone.warn,
+        ),
+        PromptUse.dependsOnRoute => InfoTag(
+          Icons.alt_route,
+          context.tr.models.trainingDependsOnTheModel,
+        ),
+        PromptUse.local ||
+        PromptUse.notTrained ||
+        PromptUse.notTrainedUnlessOptedIn ||
+        null => null,
+      };
 }
 
 class _OfferCard extends StatelessWidget {
@@ -349,7 +353,7 @@ Future<bool> _acceptFreeTier(
   WidgetRef ref,
   LlmProvider preset,
   PresetTerms terms,
-  String warning,
+  Phrase warning,
 ) async {
   final colors = Theme.of(context).colorScheme;
   final policy = terms.policy;
@@ -357,17 +361,19 @@ Future<bool> _acceptFreeTier(
     context: context,
     builder: (context) => AlertDialog(
       icon: Icon(Icons.privacy_tip_outlined, color: colors.error),
-      title: Text("${preset.displayName}'s free tier is not private"),
+      title: Text(
+        context.tr.models.providerSFreeTierIs(provider: preset.displayName),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(warning),
+          Text(warning.said(context.tr)),
           if (policy != null) ...[
             const SizedBox(height: 8),
             TextButton.icon(
               icon: const Icon(Icons.open_in_new, size: 18),
-              label: const Text("Read their terms"),
+              label: Text(context.tr.models.readTheirTerms),
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, Uri.parse(policy)),
             ),
@@ -377,12 +383,12 @@ Future<bool> _acceptFreeTier(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text("Cancel"),
+          child: Text(context.tr.common.cancel),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
           style: TextButton.styleFrom(foregroundColor: colors.error),
-          child: const Text("I understand, add it"),
+          child: Text(context.tr.models.iUnderstandAddIt),
         ),
       ],
     ),

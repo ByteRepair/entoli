@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -5,6 +6,8 @@ import "../../app/mirror_controller.dart";
 import "package:entoli_core/model/formatting.dart" show tokenCount;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
+import "package:entoli_core/view/translation.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
@@ -42,14 +45,12 @@ class ContextPage extends ConsumerWidget {
     final threshold = settings.autoCompact ? settings.autoCompactPercent : null;
     final authors = contexts.keys.toList()..sort();
     return Scaffold(
-      appBar: PageBar(title: "Context"),
+      appBar: PageBar(title: context.tr.models.context),
       body: contexts.isEmpty
-          ? const EmptyPane(
+          ? EmptyPane(
               icon: Icons.data_usage,
-              title: "Nothing measured yet",
-              detail:
-                  "The context is measured on each request. Send a message "
-                  "to see it.",
+              title: context.tr.chat.nothingMeasuredYet,
+              detail: context.tr.chat.theContextIsMeasuredOn,
             )
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -67,8 +68,7 @@ class ContextPage extends ConsumerWidget {
                 const SizedBox(height: 4),
                 mutedParagraph(
                   context,
-                  "The total is the provider's count where it reports one. "
-                  "The split is estimated at four characters a token.",
+                  context.tr.chat.theTotalIsTheProviders,
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -79,28 +79,48 @@ class ContextPage extends ConsumerWidget {
 
 /// [usage] as one bar over [window], each part's share of the provider's
 /// count end to end, and a mark where auto-compact steps in.
-SegmentedMeter _meter(ContextUsage usage, int window, {int? threshold}) {
-  MeterSegment segment(String label, int tokens, Color color) =>
-      MeterSegment(label, tokenCount(tokens), tokens / window, color);
+SegmentedMeter _meter(
+  ContextUsage usage,
+  int window,
+  Translations tr, {
+  int? threshold,
+}) {
+  MeterSegment segment(Phrase label, int tokens, Color color) =>
+      MeterSegment(label.said(tr), tokenCount(tokens), tokens / window, color);
   return SegmentedMeter(
     mark: threshold == null
         ? null
-        : MeterMark(threshold / 100, "Auto-compact $threshold%"),
-    unit: "tokens",
+        : MeterMark(
+            threshold / 100,
+            tr.chat.autoCompactPercent(percent: threshold),
+          ),
+    unit: tr.chat.tokens,
     segments: [
-      segment("System prompt", usage.share(usage.system), Colors.grey.shade500),
       segment(
-        "Tool definitions",
+        Phrase((tr) => tr.chat.systemPrompt),
+        usage.share(usage.system),
+        Colors.grey.shade500,
+      ),
+      segment(
+        Phrase((tr) => tr.chat.toolDefinitions),
         usage.share(usage.tools),
         Colors.orange.shade400,
       ),
-      segment("Profile", usage.share(usage.profile), Colors.green.shade500),
       segment(
-        "Instructions",
+        Phrase((tr) => tr.chat.profile),
+        usage.share(usage.profile),
+        Colors.green.shade500,
+      ),
+      segment(
+        Phrase((tr) => tr.transcript.instructions),
         usage.share(usage.instructions),
         Colors.purple.shade300,
       ),
-      segment("Chat", usage.share(usage.chat), Colors.blue.shade500),
+      segment(
+        Phrase((tr) => tr.shell.chat),
+        usage.share(usage.chat),
+        Colors.blue.shade500,
+      ),
     ],
   );
 }
@@ -163,7 +183,7 @@ class _ParticipantCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            _meter(usage, window, threshold: threshold),
+            _meter(usage, window, context.tr, threshold: threshold),
           ],
         ),
       ),

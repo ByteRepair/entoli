@@ -1,3 +1,4 @@
+import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/model_info.dart";
 import "../gemini_client.dart";
@@ -5,8 +6,7 @@ import "../openai_client.dart";
 import "provider.dart";
 
 class GoogleProvider extends OpenAiCompatibleProvider {
-  const GoogleProvider([LlmProviderConfig config = preset])
-    : super(config, _terms);
+  GoogleProvider([LlmProviderConfig config = preset]) : super(config, _terms);
 
   static const preset = LlmProviderConfig(
     catalogId: "google",
@@ -20,14 +20,10 @@ class GoogleProvider extends OpenAiCompatibleProvider {
     defaultLightModelId: "gemini-flash-lite-latest",
   );
 
-  static const _terms = PresetTerms(
+  static final _terms = PresetTerms(
     maker: "Google",
     prompts: PromptUse.trainedWhenFree,
-    freeTier:
-        "On Google's free tier, your prompts and the replies are used "
-        "to improve Google's products, and people at Google may read them. "
-        "Do not send anything private, confidential or personal. A key with "
-        "billing turned on is not used this way.",
+    freeTier: Phrase((tr) => tr.catalog.onGooglesFreeTierYour),
     policy: "https://ai.google.dev/gemini-api/terms",
     keyUrl: "https://aistudio.google.com/apikey",
   );

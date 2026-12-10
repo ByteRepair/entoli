@@ -1,14 +1,12 @@
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../compose.dart";
 import "../integration.dart";
 
-const messagesKind = IntegrationKind(
+final messagesKind = IntegrationKind(
   id: "messages",
-  label: "Messages",
-  description:
-      "Lets the agent write text messages for you to send and, where the "
-      "messages app allows it, list your conversations and send what you "
-      "approve.",
+  label: Phrase((tr) => tr.catalog.messages),
+  description: Phrase((tr) => tr.catalog.letsTheAgentWriteText),
 );
 
 /// A conversation in the messages app.

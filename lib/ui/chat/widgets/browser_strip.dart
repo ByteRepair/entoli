@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/foundation.dart"
     show defaultTargetPlatform, TargetPlatform;
 import "package:flutter/gestures.dart";
@@ -10,7 +11,9 @@ import "package:entoli_core/view/widgets/anchored_menu.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/file_picker.dart";
+import "package:entoli_core/view/translation.dart";
 
+import "../../../core/l10n/translation.dart";
 import "../../../providers.dart";
 import "browser_input.dart";
 import "../../../app/running.dart" show browserTabOf;
@@ -150,8 +153,8 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
   Future<void> _choose() async {
     final picker = ref.read(filePickerProvider);
     final picked = widget.request.multiple
-        ? await picker.files(confirmLabel: "Choose")
-        : [?await picker.file(confirmLabel: "Choose")];
+        ? await picker.files(confirmLabel: context.tr.shell.choose)
+        : [?await picker.file(confirmLabel: context.tr.shell.choose)];
     if (picked.isEmpty || !mounted) return;
     setState(() => _chosen = picked);
   }
@@ -165,6 +168,14 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
           }),
     );
   }
+
+  String _uploadAsk(Translations tr, String host) =>
+      switch ((widget.request.multiple, host.isEmpty)) {
+        (true, true) => tr.chat.theAgentWantsToUploadFiles,
+        (true, false) => tr.chat.theAgentWantsToUploadFilesTo(host: host),
+        (false, true) => tr.chat.theAgentWantsToUploadAFile,
+        (false, false) => tr.chat.theAgentWantsToUploadAFileTo(host: host),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -182,20 +193,18 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  "The agent wants to upload "
-                  "${widget.request.multiple ? "files" : "a file"}"
-                  "${host.isEmpty ? "" : " to $host"}",
+                  _uploadAsk(context.tr, host),
                   style: theme.textTheme.titleSmall,
                 ),
               ),
               TextButton(
                 onPressed: widget.onWatch,
-                child: const Text("See the page"),
+                child: Text(context.tr.chat.seeThePage),
               ),
             ],
           ),
           Text(
-            "You choose what is sent. Sending a message cancels it.",
+            context.tr.chat.youChooseWhatIsSent,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -214,17 +223,21 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
             children: [
               TextButton(
                 onPressed: () => widget.tab.cancelUpload(),
-                child: const Text("Cancel"),
+                child: Text(context.tr.common.cancel),
               ),
               const SizedBox(width: 8),
               OutlinedButton(
                 onPressed: () => unawaited(_choose()),
-                child: Text(_chosen.isEmpty ? "Choose file…" : "Choose again…"),
+                child: Text(
+                  _chosen.isEmpty
+                      ? context.tr.chat.chooseFile
+                      : context.tr.chat.chooseAgain,
+                ),
               ),
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: _chosen.isEmpty ? null : _upload,
-                child: const Text("Upload"),
+                child: Text(context.tr.chat.upload),
               ),
             ],
           ),
@@ -299,12 +312,12 @@ class _CredentialPanelState extends State<CredentialPanel> {
                 ),
                 TextButton(
                   onPressed: widget.onWatch,
-                  child: const Text("See the page"),
+                  child: Text(context.tr.chat.seeThePage),
                 ),
               ],
             ),
             Text(
-              "Typed into the page by the app. The agent never sees it.",
+              context.tr.chat.typedIntoThePageBy,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -336,10 +349,13 @@ class _CredentialPanelState extends State<CredentialPanel> {
               children: [
                 TextButton(
                   onPressed: widget.tab.declineCredentials,
-                  child: const Text("Decline"),
+                  child: Text(context.tr.chat.decline),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(onPressed: _submit, child: const Text("Sign in")),
+                FilledButton(
+                  onPressed: _submit,
+                  child: Text(context.tr.models.signIn),
+                ),
               ],
             ),
           ],
@@ -481,12 +497,18 @@ class _BrowserCardState extends State<BrowserCard> {
   /// would offer for editing, against the user's clipboard. Chrome draws its
   /// menu nowhere a hidden browser or the screencast could show it.
   Future<void> _menu(Offset global) async {
-    final choice = await showMenuAt<PageEdit>(context, global, const [
-      PopupMenuItem(value: PageEdit.cut, child: Text("Cut")),
-      PopupMenuItem(value: PageEdit.copy, child: Text("Copy")),
-      PopupMenuItem(value: PageEdit.paste, child: Text("Paste")),
-      PopupMenuDivider(),
-      PopupMenuItem(value: PageEdit.selectAll, child: Text("Select all")),
+    final choice = await showMenuAt<PageEdit>(context, global, [
+      PopupMenuItem(value: PageEdit.cut, child: Text(context.tr.chat.cut)),
+      PopupMenuItem(value: PageEdit.copy, child: Text(context.tr.common.copy)),
+      PopupMenuItem(
+        value: PageEdit.paste,
+        child: Text(context.tr.common.paste),
+      ),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: PageEdit.selectAll,
+        child: Text(context.tr.chat.selectAll),
+      ),
     ]);
     if (!mounted || choice == null) return;
     _focus.requestFocus();
@@ -702,6 +724,7 @@ class _BrowserCardState extends State<BrowserCard> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final frame = _frame;
     final open = !_ended;
@@ -722,19 +745,19 @@ class _BrowserCardState extends State<BrowserCard> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: "Back",
+                    tooltip: tr.common.back,
                     icon: const Icon(Icons.arrow_back),
                     onPressed: open
                         ? () => _send(widget.tab.historyBack)
                         : null,
                   ),
                   IconButton(
-                    tooltip: "Forward",
+                    tooltip: tr.chat.forward,
                     icon: const Icon(Icons.arrow_forward),
                     onPressed: open ? () => _send(widget.tab.forward) : null,
                   ),
                   IconButton(
-                    tooltip: "Reload",
+                    tooltip: tr.chat.reload,
                     icon: const Icon(Icons.refresh),
                     onPressed: open ? () => _send(widget.tab.reload) : null,
                   ),
@@ -748,14 +771,14 @@ class _BrowserCardState extends State<BrowserCard> {
                         children: [
                           Text(
                             page == null || page.title.isEmpty
-                                ? "Browser"
+                                ? tr.catalog.browser
                                 : page.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleSmall,
                           ),
                           Text(
-                            page?.url ?? "Closed",
+                            page?.url ?? tr.chat.closed,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -768,7 +791,7 @@ class _BrowserCardState extends State<BrowserCard> {
                   ),
                   if (widget.window)
                     IconButton(
-                      tooltip: "Open in a window",
+                      tooltip: tr.chat.openInAWindow,
                       icon: const Icon(Icons.open_in_new),
                       onPressed: open
                           ? () => _send(() => widget.tab.show())
@@ -778,25 +801,25 @@ class _BrowserCardState extends State<BrowserCard> {
                     valueListenable: widget.tab.hold,
                     builder: (context, hold, _) => hold == null
                         ? IconButton(
-                            tooltip: "Hide from agent",
+                            tooltip: tr.chat.hideFromAgent,
                             icon: const Icon(Icons.visibility_off_outlined),
                             onPressed: () =>
                                 widget.tab.hide(const BrowserHold()),
                           )
                         : IconButton(
-                            tooltip: "Give back to agent",
+                            tooltip: tr.chat.giveBackToAgent,
                             icon: const Icon(Icons.visibility_outlined),
                             onPressed: widget.tab.unhide,
                           ),
                   ),
                   IconButton(
-                    tooltip: "Quit the browser",
+                    tooltip: tr.chat.quitTheBrowser,
                     icon: const Icon(Icons.power_settings_new),
                     color: theme.colorScheme.error,
                     onPressed: open ? () => unawaited(widget.onQuit()) : null,
                   ),
                   IconButton(
-                    tooltip: "Close",
+                    tooltip: tr.common.close,
                     icon: const Icon(Icons.close),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -822,9 +845,10 @@ class _BrowserCardState extends State<BrowserCard> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                "${hold.reason ?? "Hidden from the agent"}. "
-                                "The agent can do nothing in the browser until "
-                                "you give it back.",
+                                tr.chat.reasonTheAgentCanDo(
+                                  reason:
+                                      hold.reason ?? tr.chat.hiddenFromTheAgent,
+                                ),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSecondaryContainer,
                                 ),
@@ -832,7 +856,7 @@ class _BrowserCardState extends State<BrowserCard> {
                             ),
                             TextButton(
                               onPressed: widget.tab.unhide,
-                              child: const Text("Give back to agent"),
+                              child: Text(tr.chat.giveBackToAgent),
                             ),
                           ],
                         ),
@@ -848,7 +872,7 @@ class _BrowserCardState extends State<BrowserCard> {
                       ? Center(
                           child: _ended
                               ? Text(
-                                  "The browser has closed.",
+                                  tr.chat.theBrowserHasClosed,
                                   style: theme.textTheme.bodyMedium,
                                 )
                               : const CircularProgressIndicator(),

@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "dart:async";
 import "dart:convert";
 import "dart:io";
@@ -238,6 +239,7 @@ class FakeAppMenus implements AppMenus {
   @override
   void show(
     List<AppMenu> menus, {
+    required String Function(AppMenu menu) menuTitle,
     required String Function(AppItem item) title,
     required bool Function(AppItem item) enabled,
   }) => shown = {
@@ -678,7 +680,7 @@ class FakeReminderAlarms implements ReminderAlarms {
 /// named constructors are those two.
 class FakeFileHandoff implements FileHandoff {
   FakeFileHandoff({bool canReveal = false, this.canShare = false})
-    : fileManager = canReveal ? "File Manager" : null;
+    : fileManager = canReveal ? Phrase((tr) => tr.model.fileManager) : null;
 
   /// A desktop: a file manager and a viewer, nothing else.
   factory FakeFileHandoff.desktop() => FakeFileHandoff(canReveal: true);
@@ -687,7 +689,7 @@ class FakeFileHandoff implements FileHandoff {
   factory FakeFileHandoff.android() => FakeFileHandoff(canShare: true);
 
   @override
-  final String? fileManager;
+  final Phrase? fileManager;
   @override
   final bool canShare;
 

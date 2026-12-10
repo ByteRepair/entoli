@@ -3,10 +3,12 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart" show appSettingsProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/environment_section.dart";
@@ -25,12 +27,12 @@ export "scope_of.dart";
 /// (`SettingsScope.offersUnset`), and where a reset would change anything
 /// (`SettingsScope.offersReset`).
 
-/// How a level is named where a lower one follows it: "the app's".
-String whoseSetting(SettingsScope level) => switch (level) {
-  AppScope() => "the app's",
-  ProjectScope(project: null) => "the default project's",
-  ProjectScope() => "the project's",
-  ChatScope() => "the chat's",
+/// Whose setting a lower level follows.
+Owner whoseSetting(SettingsScope level) => switch (level) {
+  AppScope() => Owner.app,
+  ProjectScope(project: null) => Owner.defaultProject,
+  ProjectScope() => Owner.project,
+  ChatScope() => Owner.chat,
 };
 
 /// The reset a control over one setting carries, for every row drawn from
@@ -124,7 +126,7 @@ class ScopedSwitch extends ConsumerWidget {
           setting,
           title: title,
           write: set,
-          describe: (on) => on ? "on" : "off",
+          describe: (on) => on ? context.tr.shell.on : context.tr.shell.off,
         ),
       ),
     );
@@ -205,7 +207,9 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
                 ButtonSegment(
                   value: v,
                   label: Text(label),
-                  tooltip: v == inherited ? "Default" : null,
+                  tooltip: v == inherited
+                      ? context.tr.common.defaultLabel
+                      : null,
                   enabled: !disabled.contains(v),
                 ),
             ],

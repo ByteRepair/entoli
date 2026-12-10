@@ -6,9 +6,11 @@ library;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "memory/memory_page.dart";
 import "sidebar/project_settings_page.dart";
@@ -19,7 +21,9 @@ void openProjectWorkspace(BuildContext context, WidgetRef ref, ProjectRef at) =>
       root: ref
           .read(appConfigProvider)
           .projectWorkspaceDir(project: at.project),
-      title: "${projectLabel(at.project)} workspace",
+      title: context.tr.shell.projectWorkspace(
+        project: projectName(context.tr, at.project),
+      ),
     );
 
 /// The app's own store: what the default project shows beside its workspace
@@ -28,7 +32,7 @@ void openProjectWorkspace(BuildContext context, WidgetRef ref, ProjectRef at) =>
 void openProjectMemories(BuildContext context, ProjectRef at) => openMemories(
   context,
   project: (device: at.device, project: null),
-  title: "Memories",
+  title: context.tr.shell.memories,
 );
 
 void openProjectSettings(BuildContext context, ProjectRef at) => openDrawer(

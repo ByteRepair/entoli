@@ -1,6 +1,9 @@
 import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ImageModel;
+import "package:entoli_core/model/l10n/translation.dart";
+
+import "../core/l10n/translation.dart";
 
 /// What a picker's model is for, which decides what it is offered.
 enum ModelRole {
@@ -40,31 +43,29 @@ enum ModelRole {
 
   bool get voice => this == transcription || this == speech;
 
-  /// What the picker's page is called, and what its empty list says.
-  String get noun => switch (this) {
-    image => "image model",
-    transcription => "transcription model",
-    speech => "speech model",
-    _ => "model",
+  /// What the picker's page is called.
+  String title(Translations tr) => switch (this) {
+    image => tr.models.chooseAnImageModel,
+    transcription => tr.models.chooseATranscriptionModel,
+    speech => tr.models.chooseASpeechModel,
+    _ => tr.models.chooseAModel,
   };
-
-  /// The article [noun] takes: "an image model", "a model".
-  String get article => "aeiou".contains(noun[0]) ? "an" : "a";
 
   /// What a picker with no models at all says, for a role that is most often
   /// a provider without such models rather than a model missing from a list.
-  String? get emptyNote => switch (this) {
-    image =>
-      "None of your providers makes images. OpenAI, Google and OpenRouter do: add "
-          "one in Settings > Providers.",
-    transcription =>
-      "Nothing here can listen yet. Download a model in Settings > "
-          "On-device, or add a provider with one: Groq has Whisper, and "
-          "OpenAI's whisper-1 can be added by hand.",
-    speech =>
-      "Nothing here can speak yet. Download a model in Settings > "
-          "On-device, or add a provider with one: Groq and Google have them, "
-          "and OpenAI's tts-1 can be added by hand.",
+  ({String title, String note})? empty(Translations tr) => switch (this) {
+    image => (
+      title: tr.models.noImageModels,
+      note: tr.models.noneOfYourProvidersMakes,
+    ),
+    transcription => (
+      title: tr.models.noTranscriptionModels,
+      note: tr.models.nothingHereCanListenYet,
+    ),
+    speech => (
+      title: tr.models.noSpeechModels,
+      note: tr.models.nothingHereCanSpeakYet,
+    ),
     _ => null,
   };
 }

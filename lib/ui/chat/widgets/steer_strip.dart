@@ -1,6 +1,9 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
+
+import "../../../core/l10n/translation.dart";
 
 /// What the user has said to the running turn that it has not read yet, one
 /// row each, above the composer. A row goes when the turn reads it, landing
@@ -53,7 +56,10 @@ class SteerStrip extends StatelessWidget {
                           text: line(say),
                           style: theme.textTheme.bodyMedium,
                         ),
-                        TextSpan(text: "  at the next step", style: quiet),
+                        TextSpan(
+                          text: "  ${context.tr.chat.atTheNextStep}",
+                          style: quiet,
+                        ),
                       ],
                     ),
                     maxLines: 1,
@@ -62,13 +68,13 @@ class SteerStrip extends StatelessWidget {
                 ),
                 ActionIcon(
                   icon: Icons.schedule_send,
-                  tooltip: "Send after this turn instead",
+                  tooltip: context.tr.chat.sendAfterThisTurnInstead,
                   onPressed: () => onQueue(say.id),
                 ),
                 if (onWithdraw case final withdraw?)
                   ActionIcon(
                     icon: Icons.close,
-                    tooltip: "Take back",
+                    tooltip: context.tr.chat.takeBack,
                     onPressed: () => withdraw(say.id),
                   ),
               ],

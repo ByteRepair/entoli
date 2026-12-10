@@ -1,26 +1,30 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
-import "package:entoli_core/model/formatting.dart" show plural, safeCut;
+import "package:entoli_core/model/formatting.dart" show safeCut;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
 import "package:entoli_core/view/edition.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/paper.dart";
 
 import "../../app/marketplace/face.dart";
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/reading_page.dart";
 
 /// What an entry or a collection of another repository's says it is.
-const externalBadge = "External";
+final externalBadge = Phrase((tr) => tr.library.external);
 
 /// How many [kind] there are, as a heading or a card says it.
-String countOf(CompletionKind kind, int n) => plural(n, switch (kind) {
-  CompletionKind.skill => "skill",
-  CompletionKind.agent => "agent",
-});
+String countOf(Translations tr, CompletionKind kind, int n) => switch (kind) {
+  CompletionKind.skill => tr.library.nSkills(n: n),
+  CompletionKind.agent => tr.library.nAgents(n: n),
+};
 
 /// [text] cut at a word to about two lines of a row.
 String _short(String text, [int max = 140]) {
@@ -35,15 +39,21 @@ List<Fact> entryFacts(
   MarketplaceEntry entry,
   T Function<T>(ProviderListenable<T> provider) read,
 ) {
+  final tr = read(translationProvider);
   final authors = entry.authors;
   return [
     if (authors.isNotEmpty)
-      Fact(authors.length == 1 ? "Author" : "Authors", authors.join(", ")),
-    if (entry.version case final version?) Fact("Version", version),
-    if (entry.tags.isNotEmpty) Fact("Tags", entry.tags.join(", ")),
+      Fact(
+        authors.length == 1 ? tr.library.author : tr.library.authors,
+        authors.join(", "),
+        key: "author",
+      ),
+    if (entry.version case final version?)
+      Fact(tr.library.version, version, key: "version"),
+    if (entry.tags.isNotEmpty) Fact(tr.library.tags, entry.tags.join(", ")),
     if (entry.location case final location?)
       Fact.link(
-        "Source",
+        tr.library.source,
         "${location.repo}/${location.dir}",
         (context) => read(linkOpenerProvider).open(context, location.page),
       ),
@@ -126,7 +136,7 @@ class EntryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final byline = [
-      ?entry.byline,
+      ?entry.byline(context.tr),
       if (entry.version case final version?) "v$version",
     ].join(" · ");
     return InkWell(
@@ -155,9 +165,9 @@ class EntryRow extends StatelessWidget {
                         ),
                       ),
                       if (entry.external)
-                        const Padding(
-                          padding: EdgeInsets.only(left: 8),
-                          child: LabelPill(externalBadge),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: LabelPill(externalBadge.said(context.tr)),
                         ),
                     ],
                   ),
@@ -268,7 +278,8 @@ class CollectionCard extends StatelessWidget {
                     icon: Icons.folder_outlined,
                   ),
                   const Spacer(),
-                  if (collection.external) const LabelPill(externalBadge),
+                  if (collection.external)
+                    LabelPill(externalBadge.said(context.tr)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -276,7 +287,7 @@ class CollectionCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: MarketplaceByline(
-                  countOf(kind, collection.members.length),
+                  countOf(context.tr, kind, collection.members.length),
                 ),
               ),
               if (collection.summary.isNotEmpty)

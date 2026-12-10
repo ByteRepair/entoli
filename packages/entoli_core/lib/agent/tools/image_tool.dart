@@ -1,4 +1,5 @@
 import "../../model/agent_backend.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
@@ -23,7 +24,7 @@ class ImageGenerationTool extends AgentTool {
   bool get offered => offer.images;
 
   @override
-  String get runningLabel => "Generating an image";
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.generatingAnImage);
 
   @override
   String get description =>

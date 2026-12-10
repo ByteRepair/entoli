@@ -10,6 +10,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/transcript/translation.dart";
 
 import "../../data/sync/sync_hub.dart" show RemoteMemories;
 import "../../providers.dart";
@@ -124,7 +125,9 @@ class LocalProject extends Project {
   bool get startsHere => true;
 
   @override
-  late final label = _constant(projectLabel(name));
+  late final label = Provider(
+    (ref) => projectName(ref.watch(translationProvider), name),
+  );
 
   @override
   ProviderListenable<bool> get omada => omadaOnProvider(name);
@@ -230,8 +233,13 @@ class PeerProject extends Project {
   bool get startsHere => false;
 
   @override
-  ProviderListenable<String> get label => syncPeersProvider.select(
-    (peers) => remoteLabel(peers[deviceId]?.name ?? deviceId, name),
+  late final ProviderListenable<String> label = Provider(
+    (ref) => remoteLabel(
+      ref.watch(translationProvider),
+      ref.watch(syncPeersProvider.select((peers) => peers[deviceId]?.name)) ??
+          deviceId,
+      name,
+    ),
   );
 
   @override
@@ -286,9 +294,16 @@ class PeerProject extends Project {
       remoteProjectProvider(at).select((p) => p?.sandboxed ?? true);
 
   @override
-  ProviderListenable<String> get question => remoteProjectProvider(at).select(
-    (p) =>
-        emptyChatQuestionFor(name, description: p?.settings.description) ?? "",
+  late final ProviderListenable<String> question = Provider.autoDispose(
+    (ref) =>
+        emptyChatQuestionFor(
+          ref.watch(translationProvider),
+          name,
+          description: ref.watch(
+            remoteProjectProvider(at).select((p) => p?.settings.description),
+          ),
+        ) ??
+        "",
   );
 
   @override

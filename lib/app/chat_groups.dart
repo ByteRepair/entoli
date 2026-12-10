@@ -1,7 +1,10 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 
+import "../core/l10n/translation.dart";
+
 /// The heading pinned chats sit under, ahead of every date group.
-const pinnedHeading = "Pinned";
+final pinnedHeading = Phrase((tr) => tr.shell.pinned);
 
 /// The chats under one of the sidebar's headings.
 class ChatGroup {
@@ -25,6 +28,7 @@ class ChatGroup {
 List<ChatGroup> groupChatsByDate(
   Iterable<ChatState> chats, {
   required DateTime now,
+  required Translations tr,
 }) {
   final sorted = chats.toList()
     ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -32,11 +36,11 @@ List<ChatGroup> groupChatsByDate(
   final rest = sorted.where((c) => !c.pinned).toList();
   final groups = <String, List<ChatState>>{};
   for (final chat in rest) {
-    final heading = _heading(chat.updatedAt.toLocal(), now.toLocal());
+    final heading = _heading(chat.updatedAt.toLocal(), now.toLocal(), tr);
     groups.putIfAbsent(heading, () => []).add(chat);
   }
   return [
-    if (pinned.isNotEmpty) ChatGroup(pinnedHeading, pinned),
+    if (pinned.isNotEmpty) ChatGroup(pinnedHeading.said(tr), pinned),
     for (final MapEntry(key: heading, value: chats) in groups.entries)
       ChatGroup(heading, chats),
   ];
@@ -44,32 +48,32 @@ List<ChatGroup> groupChatsByDate(
 
 /// A month of an earlier year says the year, or August 2025 and August 2026
 /// would read as one.
-String _heading(DateTime at, DateTime now) {
+String _heading(DateTime at, DateTime now, Translations tr) {
   final days = _daysBetween(at, now);
   // A chat dated in the future is a clock that has gone back, and today is the
   // least surprising place for it.
-  if (days <= 0) return "Today";
-  if (days == 1) return "Yesterday";
-  if (days < 7) return "Previous 7 days";
-  if (days < 30) return "Previous 30 days";
-  final month = _months[at.month - 1];
+  if (days <= 0) return tr.model.today;
+  if (days == 1) return tr.shell.yesterday;
+  if (days < 7) return tr.shell.previous7Days;
+  if (days < 30) return tr.shell.previous30Days;
+  final month = _month(at, tr);
   return at.year == now.year ? month : "$month ${at.year}";
 }
 
-const _months = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
+String _month(DateTime at, Translations tr) => [
+  tr.shell.january,
+  tr.shell.february,
+  tr.shell.march,
+  tr.shell.april,
+  tr.model.may,
+  tr.shell.june,
+  tr.shell.july,
+  tr.shell.august,
+  tr.shell.september,
+  tr.shell.october,
+  tr.shell.november,
+  tr.shell.december,
+][at.month - 1];
 
 /// Whole days from one local date to another, counted on a UTC calendar: a
 /// local day either side of a clock change is 23 or 25 hours long, and

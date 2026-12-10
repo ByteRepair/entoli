@@ -5,9 +5,11 @@ import "package:entoli_core/model/file_handoff.dart";
 import "package:entoli_core/model/models.dart" show ChatTitle;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/transcript/storage.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/section_header.dart";
 
@@ -34,40 +36,36 @@ class ShareTargetPage extends ConsumerWidget {
     );
     final chats = ref.watch(chatListProvider).value ?? const [];
     return Scaffold(
-      appBar: PageBar(
-        title: files.length == 1
-            ? "Share 1 File To"
-            : "Share ${files.length} Files To",
-      ),
+      appBar: PageBar(title: context.tr.chat.shareNFilesTo(n: files.length)),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const SectionHeader("Projects"),
+          SectionHeader(context.tr.shell.projects),
           for (final project in projects)
             _Target(
               icon: Icons.folder_outlined,
-              title: projectLabel(project),
-              subtitle: "Shared workspace",
+              title: projectName(context.tr, project),
+              subtitle: context.tr.chat.sharedWorkspace,
               onTap: () => _save(
                 ref,
                 context,
                 config.projectWorkspaceDir(project: project),
-                projectLabel(project),
+                projectName(context.tr, project),
               ),
             ),
           if (chats.isNotEmpty) ...[
             const Divider(),
-            const SectionHeader("Chats"),
+            SectionHeader(context.tr.shell.chats),
             for (final chat in chats)
               _Target(
                 icon: Icons.chat_bubble_outline,
-                title: chat.title.orUntitled,
-                subtitle: projectLabel(chat.project),
+                title: chat.title.titled(context.tr),
+                subtitle: projectName(context.tr, chat.project),
                 onTap: () => _save(
                   ref,
                   context,
                   config.workspaceDir(chat.id, project: chat.project),
-                  chat.title.orUntitled,
+                  chat.title.titled(context.tr),
                 ),
               ),
           ],
@@ -89,7 +87,9 @@ class ShareTargetPage extends ConsumerWidget {
       // landed before it has landed, and a second pick would only move the
       // rest.
       logFailure("share", "could not save the share to $title", e);
-      if (context.mounted) say(context, "Could not save: $e");
+      if (context.mounted) {
+        say(context, context.tr.chat.couldNotSaveError(error: e));
+      }
       return;
     }
     if (!context.mounted) return;
@@ -97,8 +97,11 @@ class ShareTargetPage extends ConsumerWidget {
     notify(
       context,
       files.length == 1
-          ? "Saved ${files.single.path} to $title"
-          : "Saved ${files.length} files to $title",
+          ? context.tr.chat.savedNameToTitle(
+              name: files.single.path,
+              title: title,
+            )
+          : context.tr.chat.savedNFilesToTitle(n: files.length, title: title),
     );
   }
 }

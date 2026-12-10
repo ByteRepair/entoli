@@ -9,6 +9,7 @@ import "../../code_grammars.dart";
 import "../../edition.dart";
 import "../../fonts.dart";
 import "../../selection/copied_block_scope.dart";
+import "../../translation.dart";
 import "../../widgets/action_icon.dart";
 import "../../widgets/dialogs.dart";
 
@@ -245,9 +246,12 @@ class CodeBlock extends StatelessWidget {
           // for this to own.
           ActionIcon(
             icon: Icons.copy_outlined,
-            tooltip: "Copy code",
-            onPressed: () =>
-                copyToClipboard(context, code, said: "Code copied"),
+            tooltip: context.tr.view.copyCode,
+            onPressed: () => copyToClipboard(
+              context,
+              code,
+              said: context.tr.view.codeCopied,
+            ),
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:io";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/config.dart";
@@ -10,6 +11,7 @@ import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/store/prompts/skill_import.dart"
     show agentFilePath, isFolderName;
 
+import "../../core/l10n/translation.dart";
 import "../../core/platform/platform.dart" as platform;
 import "../../data/prompts/agent_pictures.dart";
 
@@ -117,17 +119,17 @@ class AgentFiles {
   static ({String name, String source})? import(
     String fileName,
     List<int> bytes, {
-    required void Function(String why) refuse,
+    required void Function(Phrase why) refuse,
   }) {
     final source = utf8.decode(bytes, allowMalformed: true);
     final document = PromptDocument.parse(CompletionKind.agent, "", source);
     if (document.body.isEmpty) {
-      refuse("That file cannot be imported: there is no prompt in it.");
+      refuse(Phrase((tr) => tr.settings.thatFileCannotBeImportedThere));
       return null;
     }
     final name = p.basenameWithoutExtension(fileName);
     if (!isFolderName(name)) {
-      refuse("That file cannot be imported: its name cannot be a file name.");
+      refuse(Phrase((tr) => tr.settings.thatFileCannotBeImportedIts));
       return null;
     }
     return (name: name, source: source);

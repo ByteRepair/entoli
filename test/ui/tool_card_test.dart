@@ -2,6 +2,7 @@ import "package:entoli_core/model/cards/agenda.dart";
 import "package:entoli_core/model/cards/countdown.dart";
 import "package:entoli_core/model/cards/forecast.dart";
 import "package:entoli_core/model/date_words.dart" show shortDate;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/activities/weather.dart";
 import "package:entoli_core/transcript/activity.dart";
@@ -113,8 +114,16 @@ void main() {
     );
     await draw(tester, agenda.card);
 
-    expect(find.text(shortDate(first)), findsOneWidget);
-    expect(find.text(shortDate(DateTime(2030, 3, 2))), findsNothing);
+    expect(
+      find.text(shortDate(first, AppLanguage.english.translations)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        shortDate(DateTime(2030, 3, 2), AppLanguage.english.translations),
+      ),
+      findsNothing,
+    );
     expect(find.text("Conference"), findsOneWidget);
   });
 

@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "../../model/agent_backend.dart";
 import "../../model/cards/card_data.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart" show ToolCard;
 import "../../model/shell.dart" show ShellResult;
 import "../../model/tool_arg.dart" show decodeArgs;
@@ -56,7 +57,7 @@ abstract class Integration implements ToolSource {
 
   /// Where what the user sees about this device's implementation differs
   /// from the kind's: an approximate source says so.
-  String get description => kind.description;
+  Phrase get description => kind.description;
 
   /// The sub-integrations this device implements.
   List<Integration> get children => const [];

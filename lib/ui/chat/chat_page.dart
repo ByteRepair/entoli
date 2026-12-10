@@ -8,6 +8,7 @@ import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/project.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
@@ -45,6 +46,7 @@ import "widgets/composer_embed.dart";
 import "widgets/paired_project_badges.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
+import "package:entoli_core/view/translation.dart";
 import "widgets/imported_bar.dart";
 import "widgets/needs_setup_bar.dart";
 import "widgets/view_only_bar.dart";
@@ -144,7 +146,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
           if (ref.watch(projectProvider(at)).startsHere)
             IconButton(
               icon: const Icon(Icons.tune),
-              tooltip: "Chat settings",
+              tooltip: context.tr.chat.chatSettings,
               onPressed: _openSettings,
             ),
         ],
@@ -357,7 +359,7 @@ class _CommandHint extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
       child: Text(
-        "Type / for commands, @ for agents.",
+        context.tr.chat.typeForCommandsForAgents,
         textAlign: TextAlign.center,
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.outline,
@@ -547,7 +549,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         .where((note) => note.chatId == widget.chatId)
         .listen((note) {
           if (!mounted) return;
-          notify(context, note.text);
+          notify(context, context.tr.chat.keptNMemories(n: note.kept));
         });
   }
 
@@ -627,7 +629,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       // The device is the strip's to say.
       details: const [],
       editing: online && !chat.state.imported ? driver : null,
-      whenEmpty: const Center(child: Text("No messages yet")),
+      whenEmpty: Center(child: Text(context.tr.chat.noMessagesYet)),
       banner: online
           ? MirrorStrip.remote(deviceName: deviceName)
           : MirrorStrip.offline(deviceName: deviceName),
@@ -670,7 +672,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           // is.
           SizedBox(
             height: MediaQuery.textScalerOf(context).scale(_titleHeight),
-            child: Text(chat.state.title.orUntitled),
+            child: Text(chat.state.title.titled(context.tr)),
           ),
           ...lines,
         ],
@@ -802,7 +804,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     // Every chat is in a project, so naming the default one says nothing.
     // A built-in's directory name is read as its label, not its path.
     final project = state.project != null
-        ? _TitleLine(text: projectLabel(state.project))
+        ? _TitleLine(text: projectName(context.tr, state.project))
         : null;
     final expiresAt = state.tempTtlExpiresAt;
     return [
@@ -817,7 +819,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         )
       else
         ?project,
-      if (state.pinned) _TitleLine(icon: Icons.push_pin, text: "Pinned"),
+      if (state.pinned)
+        _TitleLine(icon: Icons.push_pin, text: context.tr.shell.pinned),
     ];
   }
 
@@ -908,7 +911,7 @@ class _TtlLineState extends State<_TtlLine> {
     final remaining = widget.expiresAt.difference(DateTime.now());
     return _TitleLine(
       icon: Icons.hourglass_empty,
-      text: formatRemaining(remaining),
+      text: formatRemaining(remaining, context.tr),
     );
   }
 }

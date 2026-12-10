@@ -1,10 +1,13 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/chat_search.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/devices/project.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../app_command.dart";
 import "../chat_actions.dart";
@@ -66,19 +69,21 @@ class _SidebarState extends ConsumerState<Sidebar> {
     if (project.hasWorkspace)
       IconButton(
         icon: const Icon(Icons.folder_outlined),
-        tooltip: "${projectLabel(project.name)} workspace",
+        tooltip: context.tr.shell.projectWorkspace(
+          project: projectName(context.tr, project.name),
+        ),
         onPressed: () => openProjectWorkspace(context, ref, project.at),
       ),
     if (project.hasMemories)
       IconButton(
         icon: const Icon(Icons.psychology_outlined),
-        tooltip: "Memories",
+        tooltip: context.tr.shell.memories,
         onPressed: () => openProjectMemories(context, project.at),
       ),
     if (project.hasSettings)
       IconButton(
         icon: const Icon(Icons.settings),
-        tooltip: "Project settings",
+        tooltip: context.tr.shell.projectSettings,
         onPressed: () => openProjectSettings(context, project.at),
       ),
   ];
@@ -96,12 +101,12 @@ class _SidebarState extends ConsumerState<Sidebar> {
       children: [
         ListTile(
           leading: const Icon(Icons.storefront_outlined),
-          title: const Text("Marketplace"),
+          title: Text(context.tr.shell.marketplace),
           onTap: () => openMarketplace(context),
         ),
         ListTile(
           leading: const Icon(Icons.settings),
-          title: const Text("Settings"),
+          title: Text(context.tr.common.settings),
           onTap: () => openSettings(context),
         ),
       ],
@@ -145,7 +150,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
   }
 }
 
-const _noMatch = "No chat's title matches that.";
+final _noMatch = Phrase((tr) => tr.shell.noChatsTitleMatchesThat);
 
 /// [list] under the search field, whose round button is new chat while the
 /// field is empty and clear once it holds anything. With no [list] — no chats
@@ -155,7 +160,7 @@ class _Searchable extends ConsumerWidget {
   const _Searchable({required this.search, required this.nothing, this.list});
 
   final TextEditingController search;
-  final String nothing;
+  final Phrase nothing;
   final Widget? list;
 
   @override
@@ -163,13 +168,13 @@ class _Searchable extends ConsumerWidget {
     Widget button(bool empty) => empty
         ? IconButton.filled(
             icon: const Icon(Icons.add),
-            tooltip: "New chat",
+            tooltip: context.tr.shell.newChatLabel,
             visualDensity: VisualDensity.standard,
             onPressed: () => openNewChat(context, ref),
           )
         : IconButton.filledTonal(
             icon: const Icon(Icons.close),
-            tooltip: "Clear search",
+            tooltip: context.tr.shell.clearSearch,
             visualDensity: VisualDensity.standard,
             onPressed: search.clear,
           );
@@ -184,10 +189,10 @@ class _Searchable extends ConsumerWidget {
         else
           SearchField(
             controller: search,
-            hint: "Search chats",
+            hint: context.tr.shell.searchChats,
             trailing: button,
           ),
-        Expanded(child: list ?? Nothing(nothing)),
+        Expanded(child: list ?? Nothing(nothing.said(context.tr))),
       ],
     );
   }
@@ -222,14 +227,14 @@ class _LocalChatList extends ConsumerWidget {
                 .toList();
             return _Searchable(
               search: search,
-              nothing: "No chats in this project yet.",
+              nothing: Phrase((tr) => tr.shell.noChatsInThisProject),
               list: chats.isEmpty
                   ? null
                   : _ChatList(chats: chats, query: query),
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text("Error: $e")),
+          error: (e, _) => Center(child: Text(context.tr.shell.errorE(e: e))),
         );
   }
 }
@@ -264,7 +269,7 @@ class _RemoteChatList extends ConsumerWidget {
           ..sort((a, b) => b.state.updatedAt.compareTo(a.state.updatedAt));
     return _Searchable(
       search: search,
-      nothing: "Nothing mirrored from this device yet.",
+      nothing: Phrase((tr) => tr.shell.nothingMirroredFromThisDevice),
       list: chats.isEmpty
           ? null
           : ValueListenableBuilder<String>(
@@ -275,7 +280,7 @@ class _RemoteChatList extends ConsumerWidget {
                     .where((entry) => titleMatches(entry.state, needle))
                     .toList();
                 if (matching.isEmpty) {
-                  return const Nothing(_noMatch);
+                  return Nothing(_noMatch.said(context.tr));
                 }
                 return ListView.builder(
                   itemCount: matching.length,
@@ -297,7 +302,7 @@ class _RemoteChatList extends ConsumerWidget {
                         subtitle: entry.online || entry.local
                             ? null
                             : Text(
-                                "offline",
+                                context.tr.shell.offline,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.error,
                                 ),
@@ -328,7 +333,7 @@ class _ChatList extends ConsumerWidget {
       valueListenable: query,
       builder: (context, text, _) {
         final found = chatsMatching(chats, text);
-        if (found.isEmpty) return const Nothing(_noMatch);
+        if (found.isEmpty) return Nothing(_noMatch.said(context.tr));
         final now = DateTime.now();
         // A sliver per group rather than one list over headings and chats
         // flattened together: the flat form has to say which of the two each
@@ -336,7 +341,11 @@ class _ChatList extends ConsumerWidget {
         // fields of which exactly one is ever set.
         return CustomScrollView(
           slivers: [
-            for (final group in groupChatsByDate(found, now: now)) ...[
+            for (final group in groupChatsByDate(
+              found,
+              now: now,
+              tr: context.tr,
+            )) ...[
               SliverToBoxAdapter(child: ListHeading(group.heading)),
               SliverList.builder(
                 itemCount: group.chats.length,
@@ -384,7 +393,7 @@ class _ChatTile extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: ContextMenuRegion<AppAction>(
-        items: mutable ? _items : null,
+        items: mutable ? _items(context) : null,
         onSelected: (command) => runOnChat(context, ref, chat, command),
         child: PaperSlip(
           raised: selected,
@@ -405,7 +414,10 @@ class _ChatTile extends ConsumerWidget {
               ),
             ),
             // The heading above says when, so the row is the title and nothing else.
-            title: Text(chat.title.orUntitled, overflow: TextOverflow.ellipsis),
+            title: Text(
+              chat.title.titled(context.tr),
+              overflow: TextOverflow.ellipsis,
+            ),
             subtitle: subtitle,
             onTap: () => openChat(context, ref, chat.id),
             trailing: _badges(context),
@@ -425,9 +437,12 @@ class _ChatTile extends ConsumerWidget {
     final badges = [
       if (kept)
         Tooltip(
-          message: "Kept offline",
+          message: context.tr.shell.keptOffline,
           excludeFromSemantics: true,
-          child: icon(Icons.offline_pin_outlined, label: "Kept offline"),
+          child: icon(
+            Icons.offline_pin_outlined,
+            label: context.tr.shell.keptOffline,
+          ),
         ),
       if (mutable && chat.tempTtlExpiresAt != null) icon(Icons.hourglass_empty),
     ];
@@ -438,17 +453,18 @@ class _ChatTile extends ConsumerWidget {
 
   /// The row's menu: the chat commands, in the row's own shorter words, less
   /// what a mirror cannot have here ([onMirror]).
-  List<PopupMenuEntry<AppAction>> get _items => [
+  List<PopupMenuEntry<AppAction>> _items(BuildContext context) => [
     for (final command in chatCommands)
       if (!remote || onMirror(command).isAvailable)
         PopupMenuItem(
           value: command,
           child: Text(switch (command) {
-            AppAction.pinChat => chat.pinned ? "Unpin" : "Pin",
-            AppAction.renameChat => "Rename",
-            AppAction.moveChat => "Move to project…",
-            AppAction.shareChat => "Share…",
-            _ => "Delete",
+            AppAction.pinChat =>
+              chat.pinned ? context.tr.shell.unpin : context.tr.shell.pin,
+            AppAction.renameChat => context.tr.common.rename,
+            AppAction.moveChat => context.tr.shell.moveToProject,
+            AppAction.shareChat => context.tr.view.share,
+            _ => context.tr.common.delete,
           }),
         ),
   ];
@@ -468,7 +484,7 @@ class _ProjectMenu extends ConsumerWidget {
     final label = ref.watch(project.label);
     final omada = ref.watch(project.omada);
     return Tooltip(
-      message: "Switch project",
+      message: context.tr.shell.switchProject,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => showProjectPalette(context, ref),

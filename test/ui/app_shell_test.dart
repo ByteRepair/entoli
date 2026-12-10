@@ -141,7 +141,7 @@ void main() {
       await io(tester, () => app.openSomeChat());
       app.container
           .read(selectedProjectProvider.notifier)
-          .select(localProject(const AnonymousProject().dir));
+          .select(localProject(AnonymousProject().dir));
       await settleIo(tester);
 
       await chord(tester, LogicalKeyboardKey.keyN);
@@ -159,7 +159,7 @@ void main() {
 
       expect(
         app.container.read(selectedProjectProvider),
-        localProject(const AnonymousProject().dir),
+        localProject(AnonymousProject().dir),
       );
     });
 
@@ -187,13 +187,13 @@ void main() {
       )).state.pinned;
 
       await chord(tester, LogicalKeyboardKey.keyP, shift: true);
-      await pumpUntil(tester, find.text(pinnedHeading));
+      await pumpUntil(tester, find.text(pinnedHeading.english));
       expect(await pinned(), isTrue);
 
       await chord(tester, LogicalKeyboardKey.keyP, shift: true);
       await settleUntil(
         tester,
-        () => find.text(pinnedHeading).evaluate().isEmpty,
+        () => find.text(pinnedHeading.english).evaluate().isEmpty,
         what: "the pinned heading going",
       );
       expect(await pinned(), isFalse);

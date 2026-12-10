@@ -1,7 +1,9 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/transcript/translation.dart";
 
+import "../../core/l10n/translation.dart";
 import "../../data/sync/peers.dart" show PeerStatus;
 import "../../providers.dart";
 
@@ -54,8 +56,11 @@ class PeerDevice extends Device {
   final String id;
 
   @override
-  ProviderListenable<String?> get name =>
-      syncPeersProvider.select((peers) => peers[id]?.name ?? "The device");
+  late final ProviderListenable<String?> name = Provider(
+    (ref) =>
+        ref.watch(syncPeersProvider.select((peers) => peers[id]?.name)) ??
+        ref.watch(translationProvider).shell.theDevice,
+  );
 
   @override
   ProviderListenable<bool> get online => syncPeersProvider.select(

@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -6,6 +7,7 @@ import "package:entoli_core/model/settings/setting.dart";
 
 import "../../app/byte_repair.dart" show byteRepairRunProvider;
 import "../../app/settings/scope.dart" show ProjectAddress;
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "scoped.dart" show scopeOf;
 
@@ -23,30 +25,53 @@ import "scoped.dart" show scopeOf;
 /// Welcome, Shortcuts and About are the app rather than anything it does,
 /// which is why they are last.
 enum SettingsCategory {
-  profile("Profile", Icons.person_outline),
-  general("General", Icons.tune),
-  providers("Providers", Icons.cloud_outlined),
-  onDevice("On-device", Icons.memory),
-  llms("LLMs", Icons.auto_awesome_outlined),
-  images("Image Generation", Icons.image_outlined),
-  memory("Memory", Icons.psychology, dividerAbove: true),
-  voice("Voice", Icons.graphic_eq),
-  triggers("Triggers", Icons.alarm),
-  agents("Agents", Icons.person_outline, dividerAbove: true),
-  skills("Skills", Icons.extension),
-  integrations("Integrations", Icons.hub_outlined),
-  terminal("Terminal", Icons.terminal, dividerAbove: true),
-  agentBrowser("Agent Browser", Icons.travel_explore),
-  byteRepair("Byte Repair", Icons.verified_user),
-  sync("Sync", Icons.sync, dividerAbove: true),
-  data("Data", Icons.inventory_2_outlined),
-  welcome("Welcome", Icons.waving_hand, dividerAbove: true),
-  shortcuts("Shortcuts", Icons.keyboard_outlined),
-  about("About", Icons.info_outline);
+  profile(Icons.person_outline),
+  general(Icons.tune),
+  providers(Icons.cloud_outlined),
+  onDevice(Icons.memory),
+  llms(Icons.auto_awesome_outlined),
+  images(Icons.image_outlined),
+  memory(Icons.psychology, dividerAbove: true),
+  voice(Icons.graphic_eq),
+  triggers(Icons.alarm),
+  agents(Icons.person_outline, dividerAbove: true),
+  skills(Icons.extension),
+  integrations(Icons.hub_outlined),
+  terminal(Icons.terminal, dividerAbove: true),
+  agentBrowser(Icons.travel_explore),
+  byteRepair(Icons.verified_user),
+  sync(Icons.sync, dividerAbove: true),
+  data(Icons.inventory_2_outlined),
+  welcome(Icons.waving_hand, dividerAbove: true),
+  shortcuts(Icons.keyboard_outlined),
+  about(Icons.info_outline);
 
-  const SettingsCategory(this.label, this.icon, {this.dividerAbove = false});
+  const SettingsCategory(this.icon, {this.dividerAbove = false});
 
-  final String label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      profile => tr.chat.profile,
+      general => tr.settings.general,
+      providers => tr.settings.providers,
+      onDevice => tr.catalog.onDevice,
+      llms => tr.settings.llms,
+      images => tr.settings.imageGenerationTitle,
+      memory => tr.catalog.memory,
+      voice => tr.chat.voice,
+      triggers => tr.catalog.triggers,
+      agents => tr.model.agents,
+      skills => tr.model.skills,
+      integrations => tr.catalog.integrations,
+      terminal => tr.settings.terminal,
+      agentBrowser => tr.settings.agentBrowserTitle,
+      byteRepair => tr.settings.byteRepair,
+      sync => tr.settings.sync,
+      data => tr.settings.data,
+      welcome => tr.settings.welcome,
+      shortcuts => tr.settings.shortcuts,
+      about => tr.settings.about,
+    },
+  );
   final IconData icon;
 
   /// A divider drawn above the category's tile, where one group of categories

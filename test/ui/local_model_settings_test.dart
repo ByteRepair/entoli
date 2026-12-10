@@ -61,8 +61,8 @@ void main() {
     useWindow(tester, const Size(1200, 1600));
     await app.pump(tester, const SettingsPage());
 
-    expect(tile(SettingsCategory.onDevice.label), findsNothing);
-    expect(tile(SettingsCategory.providers.label), findsOneWidget);
+    expect(tile(SettingsCategory.onDevice.label.english), findsNothing);
+    expect(tile(SettingsCategory.providers.label.english), findsOneWidget);
   });
 
   testWidgets("where it can run one, the catalog is offered with its size", (

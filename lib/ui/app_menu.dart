@@ -1,3 +1,4 @@
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/services.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -52,6 +53,7 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
       final commands = Commands.watch(context, ref);
       menus.show(
         appMenus,
+        menuTitle: (menu) => menu.title.said(context.tr),
         title: commands.label,
         enabled: (item) => commands.availability(item).isAvailable,
       );

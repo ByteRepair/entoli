@@ -1,11 +1,13 @@
 import "dart:typed_data";
 
 import "package:flutter/material.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
 import "package:entoli_core/view/widgets/notice.dart";
 
 import "../../app/marketplace/install.dart" show ReplaceQuestion;
+import "../../core/l10n/translation.dart";
 import "install_destination.dart";
 
 /// Install pressed: [replacing], where there is one, asked first, then
@@ -22,7 +24,7 @@ Future<void> runInstall(
       context,
       title: replacing.title,
       message: replacing.message,
-      confirmLabel: "Replace",
+      confirmLabel: context.tr.settings.replace,
     );
     if (!ok || !context.mounted) return;
   }
@@ -58,7 +60,7 @@ class InstallButton extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2),
           )
         : const Icon(Icons.install_desktop),
-    label: Text(installing ? "Installing…" : label),
+    label: Text(installing ? context.tr.models.installing : label),
   );
 }
 
@@ -148,7 +150,7 @@ class PackageFileList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text("Files", style: theme.textTheme.titleSmall),
+        Text(context.tr.view.files, style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
         for (final (name, bytes) in entries)
           Padding(

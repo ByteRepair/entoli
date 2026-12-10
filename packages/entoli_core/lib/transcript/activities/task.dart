@@ -1,8 +1,10 @@
 import "../../model/agent_backend.dart" show taskToolName;
+import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
 import "../host.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// A sub-agent's call, read from the call's own arguments.
@@ -13,7 +15,7 @@ final class TaskActivity extends ToolActivity {
   String get tool => taskToolName;
 
   @override
-  String get spoken => "Ran a sub-agent";
+  String spoken(Translations tr) => tr.transcript.ranASubAgent;
 
   SubAgentActivity _agentOf(Run run) => SubAgentActivity(
     agent: stringArg(run.call?.argumentsJson, "agent") ?? "task",
@@ -41,14 +43,17 @@ final class SubAgentActivity extends Activity {
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final result = run.result;
     return LabelNode(
       this,
       run,
       glyph: TranscriptGlyph.subAgent,
-      text: result == null
-          ? "Running sub-agent @$agent"
-          : "Sub-agent @$agent ${run.failed ? "failed" : "finished"}",
+      text: switch ((result, run.failed)) {
+        (null, _) => tr.transcript.runningSubAgentAgent(agent: agent),
+        (_, true) => tr.transcript.subAgentAgentFailed(agent: agent),
+        _ => tr.transcript.subAgentAgentFinished(agent: agent),
+      },
       isError: run.failed,
       busy: run.going && result == null,
     );
@@ -56,6 +61,7 @@ final class SubAgentActivity extends Activity {
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final result = run.result;
     final sub = (chatId: run.chatId, callId: run.callId!);
     final source = reader.read(transcriptHostProvider).subAgent(sub);
@@ -63,17 +69,18 @@ final class SubAgentActivity extends Activity {
     final transcript = live.message;
     final drawn = transcript != null && transcript.parts.isNotEmpty;
     return ActivityDetail(
-      title: "Sub-agent @$agent",
+      title: tr.transcript.subAgentAgent(agent: agent),
       glyph: TranscriptGlyph.subAgent,
       sections: [
         DetailSection(
-          label: "Prompt",
+          label: tr.transcript.prompt,
           body: stringArg(run.call?.argumentsJson, "prompt") ?? prompt,
         ),
         // The transcript's text joined, so left out where it is drawn.
-        if (!drawn) DetailSection(label: "Output", body: result?.output),
+        if (!drawn)
+          DetailSection(label: tr.transcript.output, body: result?.output),
         DetailSection(
-          label: "Error",
+          label: tr.transcript.error,
           body: result?.exceptionInfo,
           isError: true,
         ),

@@ -3,7 +3,9 @@ import "dart:async";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/file_picker.dart";
+import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "live_log.dart";
 
@@ -60,13 +62,14 @@ class ByteRepairRun extends Notifier<SetupRun> {
     final error = await store.deleteEnvironment(log: log);
     if (error != null) return error;
     final repo = ref.read(chatRepositoryProvider);
-    final project = ByteRepairProject().dir;
+    final project = const ByteRepairProject().dir;
     final chats = (await repo.listChats())
         .where((chat) => chat.project == project)
         .toList();
-    log.writeln("Deleting ${chats.length} chats in the project");
+    final tr = ref.read(translationProvider);
+    log.writeln(tr.settings.deletingNChatsInThe(n: chats.length));
     await Future.wait(chats.map((chat) => repo.deleteChat(chat.id)));
-    log.writeln("Done");
+    log.writeln(tr.common.done);
     if (ref.mounted) _refresh();
     return null;
   });
@@ -74,7 +77,7 @@ class ByteRepairRun extends Notifier<SetupRun> {
   /// What setup changes, re-asked once it has.
   void _refresh() {
     ref.invalidate(byteRepairToolVersionsProvider);
-    ref.invalidate(setupCompleteProvider(ByteRepairProject().dir));
+    ref.invalidate(setupCompleteProvider(const ByteRepairProject().dir));
   }
 
   /// [work] with the buttons dead and [log] cleared for it; what it returns

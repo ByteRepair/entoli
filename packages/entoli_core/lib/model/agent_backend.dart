@@ -389,10 +389,12 @@ class MemorySettings {
 /// it — the "kept a note" line. The turn's own event stream is closed by then,
 /// so this is the half of it the stream cannot carry.
 class MemoryNote {
-  const MemoryNote(this.chatId, this.text);
+  const MemoryNote(this.chatId, this.kept);
 
   final String chatId;
-  final String text;
+
+  /// How many memories were kept.
+  final int kept;
 }
 
 /// The one-shot side of the backend: the notes are added as they land and a

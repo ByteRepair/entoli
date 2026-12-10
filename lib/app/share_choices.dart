@@ -3,12 +3,14 @@ import "dart:async";
 import "package:flutter/foundation.dart";
 import "package:entoli_core/model/chat_share.dart";
 import "package:entoli_core/model/chat_store.dart" show attachmentFilename;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/link_bytes.dart" show appLinkMaxLength;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/chat_share.dart"
     show ChatShareSource, ShareFile;
 
+import "../core/l10n/translation.dart";
 import "chat_shares.dart";
 
 /// One file the share dialog can tick, and what its line says.
@@ -30,10 +32,11 @@ class ShareRow {
 /// a lower bound says unread; the file tab needs the real size, so turning
 /// [exact] on measures those again.
 class ShareChoices extends ChangeNotifier {
-  ShareChoices(this._shares, this.chat);
+  ShareChoices(this._shares, this.chat, this._tr);
 
   final ChatShares _shares;
   final ChatState chat;
+  final Translations _tr;
 
   ChatShareSource? _source;
   Map<ShareSection, List<ShareRow>>? _rows;
@@ -75,7 +78,7 @@ class ShareChoices extends ChangeNotifier {
         ShareSection.attachments => attachmentFilename(file.path),
         ShareSection.artifacts => titles[file.path] ?? file.path,
         ShareSection.workspace => file.folder ? "${file.path}/" : file.path,
-        ShareSection.cards => "Where its cards were moved to",
+        ShareSection.cards => _tr.chat.whereItsCardsWereMoved,
       };
       rows = {
         for (final MapEntry(key: section, value: files) in candidates.entries)
@@ -87,7 +90,7 @@ class ShareChoices extends ChangeNotifier {
     } catch (e) {
       logFailure("share", "listing a chat's files failed", e);
       _rows = {for (final s in ShareSection.values) s: []};
-      error = "Could not read this chat: $e";
+      error = _tr.chat.couldNotReadThisChat(error: e);
       _notify();
       return;
     }
@@ -102,7 +105,7 @@ class ShareChoices extends ChangeNotifier {
       _base = await source.base();
     } catch (e) {
       logFailure("share", "measuring a chat failed", e);
-      error = "Could not read this chat: $e";
+      error = _tr.chat.couldNotReadThisChat(error: e);
     }
     _notify();
   }

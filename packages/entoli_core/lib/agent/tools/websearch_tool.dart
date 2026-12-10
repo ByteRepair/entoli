@@ -1,3 +1,4 @@
+import "../../model/l10n/translation.dart";
 import "../../model/log.dart";
 import "../../model/agent_backend.dart";
 import "../../model/cards/search_results.dart";
@@ -29,7 +30,7 @@ class WebSearchTool extends AgentTool {
   bool get offered => offer.caps.webSearch;
 
   @override
-  String get runningLabel => "Searching the web";
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.searchingTheWeb);
 
   /// Said for both where both are handed; [WebFetchTool] says its own
   /// otherwise.
@@ -135,7 +136,7 @@ class WebFetchTool extends AgentTool {
   bool get offered => offer.caps.webSearch;
 
   @override
-  String get runningLabel => "Fetching a page";
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.fetchingAPage);
 
   @override
   String get description =>

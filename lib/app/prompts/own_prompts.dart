@@ -1,8 +1,10 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/prompts/skill_import.dart"
     show isBundledPromptName;
 
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "agent_files.dart";
 import "skill_files.dart";
@@ -60,5 +62,7 @@ class PromptChanges {
 
 /// Where an entry a project's directory does not hold came from: a preset
 /// the binary embeds, or a default-project entry this project inherits.
-String promptOrigin(CompletionKind kind, String name, String? project) =>
-    isBundledPromptName(kind, name, project: project) ? "Bundled" : "Inherited";
+Phrase promptOrigin(CompletionKind kind, String name, String? project) =>
+    isBundledPromptName(kind, name, project: project)
+    ? Phrase((tr) => tr.settings.bundled)
+    : Phrase((tr) => tr.settings.inherited);

@@ -19,6 +19,7 @@ void main() {
     final bar = _Bar();
     HostAppMenus(bar).show(
       appMenus,
+      menuTitle: (menu) => menu.title.english,
       title: (item) => "T ${item.id}",
       enabled: (item) => item != Destination.about,
     );

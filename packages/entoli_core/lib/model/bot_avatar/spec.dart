@@ -3,24 +3,25 @@
 // an agent and what a preset is.
 import "dart:convert";
 
+import "../l10n/translation.dart";
 import "definition.dart";
 import "pose.dart" show hashString;
 
 /// The body colours the reference picker offers, in its order.
 abstract final class BotPalette {
-  static const white = BotSwatch(0xf4f4f4, "White");
-  static const brown = BotSwatch(0xa8693f, "Brown");
-  static const red = BotSwatch(0xf2384b, "Red");
-  static const orange = BotSwatch(0xff6a1a, "Orange");
-  static const amber = BotSwatch(0xf8a01c, "Amber");
-  static const green = BotSwatch(0x1fbf68, "Green");
-  static const teal = BotSwatch(0x14b3a5, "Teal");
-  static const blue = BotSwatch(0x1f7cf2, "Blue");
-  static const purple = BotSwatch(0x8b5cf6, "Purple");
-  static const pink = BotSwatch(0xec4899, "Pink");
-  static const gray = BotSwatch(0x7a7a7a, "Gray");
+  static final white = BotSwatch(0xf4f4f4, Phrase((tr) => tr.model.white));
+  static final brown = BotSwatch(0xa8693f, Phrase((tr) => tr.model.brown));
+  static final red = BotSwatch(0xf2384b, Phrase((tr) => tr.model.red));
+  static final orange = BotSwatch(0xff6a1a, Phrase((tr) => tr.model.orange));
+  static final amber = BotSwatch(0xf8a01c, Phrase((tr) => tr.model.amber));
+  static final green = BotSwatch(0x1fbf68, Phrase((tr) => tr.model.green));
+  static final teal = BotSwatch(0x14b3a5, Phrase((tr) => tr.model.teal));
+  static final blue = BotSwatch(0x1f7cf2, Phrase((tr) => tr.model.blue));
+  static final purple = BotSwatch(0x8b5cf6, Phrase((tr) => tr.model.purple));
+  static final pink = BotSwatch(0xec4899, Phrase((tr) => tr.model.pink));
+  static final gray = BotSwatch(0x7a7a7a, Phrase((tr) => tr.model.gray));
 
-  static const all = [
+  static final all = [
     white,
     brown,
     red,
@@ -35,7 +36,7 @@ abstract final class BotPalette {
   ];
 
   /// The colour an avatar gets where nobody picked one.
-  static const signature = orange;
+  static final signature = orange;
 
   /// The colour of an avatar of the user's own that nobody has coloured: a
   /// bright palette colour picked from its id, so it is the same everywhere.
@@ -48,7 +49,7 @@ abstract final class BotPalette {
   }
 
   /// The name of [rgb] where it is on the palette.
-  static String? nameOf(int rgb) {
+  static Phrase? nameOf(int rgb) {
     for (final s in all) {
       if (s.rgb == rgb) return s.name;
     }
@@ -61,7 +62,7 @@ class BotSwatch {
 
   /// 0xRRGGBB.
   final int rgb;
-  final String name;
+  final Phrase name;
 }
 
 /// `#rrggbb` (or `#rgb`) as 0xRRGGBB, or null where it is neither.

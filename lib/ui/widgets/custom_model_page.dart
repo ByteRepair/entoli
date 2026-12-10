@@ -1,13 +1,16 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/transcript/reader.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/custom_model.dart";
 import "../../app/model_role.dart";
+import "../../core/l10n/translation.dart";
 
 /// [draft] as a page: the model's facts, what it is, and what it can do.
 /// Pops true once saved.
@@ -25,22 +28,21 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
   var _saving = false;
   String? _failed;
 
-  static const _caps = {
+  static final _caps = {
     ModelCap.toolCall: (
-      "Tool calling",
-      "Required for agentic use: without it, the model is not offered for "
-          "chats",
+      Phrase((tr) => tr.models.toolCalling),
+      Phrase((tr) => tr.models.requiredForAgenticUseWithout),
     ),
-    ModelCap.reasoning: ("Reasoning", null),
+    ModelCap.reasoning: (Phrase((tr) => tr.models.reasoning), null),
     ModelCap.readsImages: (
-      "Sees images",
-      "Images are sent to it rather than named",
+      Phrase((tr) => tr.models.seesImages),
+      Phrase((tr) => tr.models.imagesAreSentToIt),
     ),
     ModelCap.readsPdfs: (
-      "Reads PDFs",
-      "PDFs are sent to it, where the provider takes them",
+      Phrase((tr) => tr.models.readsPDFs),
+      Phrase((tr) => tr.models.pDFsAreSentToIt),
     ),
-    ModelCap.makesImages: ("Makes images", null),
+    ModelCap.makesImages: (Phrase((tr) => tr.models.makesImages), null),
   };
 
   void _edit(void Function() change) => setState(() {
@@ -82,6 +84,7 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final d = _draft;
     final error = TextStyle(color: theme.colorScheme.error);
@@ -90,10 +93,10 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
       edited: () => d.edited,
       child: Scaffold(
         appBar: PageBar(
-          title: d.isNew ? "Add model" : "Edit model",
+          title: d.isNew ? tr.models.addModel : tr.models.editModel,
           actions: [
             PageAction.text(
-              label: "Save",
+              label: tr.common.save,
               onPressed: d.ready && !_saving ? () => unawaited(_save()) : null,
             ),
           ],
@@ -102,16 +105,14 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              "For a model models.dev does not list: a fine-tune, a private "
-              "deployment. Entoli trusts what you enter here, so take it "
-              "from the provider's documentation.",
+              tr.models.forAModelModelsDev,
               style: theme.textTheme.bodyMedium,
             ),
             gap,
             DropdownButtonFormField<String>(
               initialValue: d.provider.isEmpty ? null : d.provider,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: "Provider"),
+              decoration: InputDecoration(labelText: tr.models.provider),
               items: [
                 for (final (id, name) in d.providers)
                   DropdownMenuItem(value: id, child: Text(name)),
@@ -122,57 +123,69 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             ),
             gap,
             _text(
-              "Model id",
+              tr.models.modelId,
               d.id,
               (t) => d.id = t,
-              helper: "Exactly as the provider's API names it",
+              helper: tr.models.exactlyAsTheProvidersApi,
               focused: d.isNew,
             ),
             gap,
-            _text("Display name (optional)", d.name, (t) => d.name = t),
+            _text(tr.models.displayNameOptional, d.name, (t) => d.name = t),
             gap,
             _text(
-              "Context window",
+              tr.models.contextWindow,
               d.context,
               (t) => d.context = t,
-              helper: "Tokens",
-              error: CustomModelDraft.notNumber(d.context),
+              helper: tr.models.tokens,
+              error: CustomModelDraft.notNumber(d.context)?.said(tr),
             ),
             gap,
             _text(
-              "Max output",
+              tr.models.maxOutput,
               d.output,
               (t) => d.output = t,
-              helper: "Tokens",
-              error: CustomModelDraft.notNumber(d.output),
+              helper: tr.models.tokens,
+              error: CustomModelDraft.notNumber(d.output)?.said(tr),
             ),
             gap,
             _text(
-              "Input price",
+              tr.models.inputPrice,
               d.inputCost,
               (t) => d.inputCost = t,
-              helper: r"$ per million tokens",
-              error: CustomModelDraft.notNumber(d.inputCost, decimal: true),
+              helper: tr.models.perMillionTokens,
+              error: CustomModelDraft.notNumber(
+                d.inputCost,
+                decimal: true,
+              )?.said(tr),
             ),
             gap,
             _text(
-              "Output price",
+              tr.models.outputPrice,
               d.outputCost,
               (t) => d.outputCost = t,
-              helper: r"$ per million tokens",
-              error: CustomModelDraft.notNumber(d.outputCost, decimal: true),
+              helper: tr.models.perMillionTokens,
+              error: CustomModelDraft.notNumber(
+                d.outputCost,
+                decimal: true,
+              )?.said(tr),
             ),
             gap,
-            Text("It is", style: theme.textTheme.titleSmall),
+            Text(tr.models.itIs, style: theme.textTheme.titleSmall),
             const SizedBox(height: 4),
             SegmentedButton<ModelRole>(
-              segments: const [
-                ButtonSegment(value: ModelRole.text, label: Text("Chat")),
+              segments: [
+                ButtonSegment(
+                  value: ModelRole.text,
+                  label: Text(tr.shell.chat),
+                ),
                 ButtonSegment(
                   value: ModelRole.transcription,
-                  label: Text("Transcribes"),
+                  label: Text(tr.models.transcribes),
                 ),
-                ButtonSegment(value: ModelRole.speech, label: Text("Speaks")),
+                ButtonSegment(
+                  value: ModelRole.speech,
+                  label: Text(tr.models.speaks),
+                ),
               ],
               selected: {d.kind},
               onSelectionChanged: (picked) =>
@@ -182,19 +195,18 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             if (!d.chat)
               Text(
                 d.kind == ModelRole.transcription
-                    ? "Called at /audio/transcriptions, for voice mode's "
-                          "listening."
-                    : "Called at /audio/speech, for voice mode's speaking.",
+                    ? tr.models.calledAtAudioTranscriptionsFor
+                    : tr.models.calledAtAudioSpeechFor,
                 style: theme.textTheme.bodyMedium,
               )
             else ...[
-              Text("What it can do", style: theme.textTheme.titleSmall),
+              Text(tr.models.whatItCanDo, style: theme.textTheme.titleSmall),
               for (final MapEntry(key: cap, value: (label, help))
                   in _caps.entries)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(label),
-                  subtitle: help == null ? null : Text(help),
+                  title: Text(label.said(tr)),
+                  subtitle: help == null ? null : Text(help.said(tr)),
                   value: d.caps.contains(cap),
                   onChanged: (on) => _edit(
                     () => d.caps = {
@@ -205,17 +217,11 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
                   ),
                 ),
               if (!d.caps.contains(ModelCap.toolCall))
-                Text(
-                  "Without tool calling it is not offered for chats.",
-                  style: error,
-                ),
+                Text(tr.models.withoutToolCallingItIs, style: error),
               if (d.role == ModelRole.image &&
                   !d.caps.contains(ModelCap.makesImages)) ...[
                 gap,
-                const Text(
-                  "It will not be offered as an image model unless it makes "
-                  "images.",
-                ),
+                Text(tr.models.itWillNotBeOffered),
               ],
             ],
             if (_failed case final failed?) ...[

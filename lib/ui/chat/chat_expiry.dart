@@ -1,9 +1,11 @@
 import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/chat_controller.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../selection.dart";
 
@@ -21,12 +23,10 @@ Future<void> checkChatExpiry(
   // Not dismissed: the chat is kept or deleted, one or the other.
   final keep = !await confirm(
     context,
-    title: "Temporary chat expired",
-    message:
-        "This temporary chat has passed its expiry. Turn temporary chat off "
-        "to keep it, or delete it now.",
-    confirmLabel: "Delete",
-    cancelLabel: "Keep",
+    title: context.tr.chat.temporaryChatExpired,
+    message: context.tr.chat.thisTemporaryChatHasPassed,
+    confirmLabel: context.tr.common.delete,
+    cancelLabel: context.tr.chat.keep,
     destructive: true,
     dismissible: false,
   );

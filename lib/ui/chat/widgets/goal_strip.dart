@@ -3,6 +3,9 @@ import "package:entoli_core/transcript/transcript.dart" show goalGlyph;
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
 import "package:entoli_core/view/chat/activity/glyphs.dart";
+import "package:entoli_core/view/translation.dart";
+
+import "../../../core/l10n/translation.dart";
 
 /// The chat's goal, one row above the composer while there is one: what it
 /// is, where it stands, and the buttons `/goal pause`, `resume` and `clear`
@@ -32,7 +35,7 @@ class GoalStrip extends StatelessWidget {
       color: scheme.onSurfaceVariant,
     );
     return Tooltip(
-      message: goalSummary(goal),
+      message: [goalHeadline(context.tr, goal), ?goal.reason].join(" · "),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
@@ -49,7 +52,8 @@ class GoalStrip extends StatelessWidget {
                 TextSpan(
                   children: [
                     TextSpan(
-                      text: "${goalStatusLabel(goal.status)}  ",
+                      text:
+                          "${goalStatusLabel(goal.status).said(context.tr)}  ",
                       style: quiet,
                     ),
                     TextSpan(
@@ -65,18 +69,18 @@ class GoalStrip extends StatelessWidget {
             if (goal.isActive)
               ActionIcon(
                 icon: Icons.pause,
-                tooltip: "Pause the goal",
+                tooltip: context.tr.chat.pauseTheGoal,
                 onPressed: () => onCommand(const GoalPause().text),
               )
             else if (goal.status != GoalStatus.met)
               ActionIcon(
                 icon: Icons.play_arrow,
-                tooltip: "Resume the goal",
+                tooltip: context.tr.chat.resumeTheGoal,
                 onPressed: () => onCommand(const GoalResume().text),
               ),
             ActionIcon(
               icon: Icons.close,
-              tooltip: "Clear the goal",
+              tooltip: context.tr.chat.clearTheGoal,
               onPressed: () => onCommand(const GoalClear().text),
             ),
           ],

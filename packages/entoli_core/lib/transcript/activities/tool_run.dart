@@ -1,10 +1,12 @@
 import "dart:convert";
 
 import "../../model/config.dart" show instructionBlockHeader;
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/tool_arg.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 
 /// How one tool's calls are shown: an [Activity] like any other in a reply,
 /// plus what voice mode says of a call and what the approval banner asks.
@@ -18,37 +20,46 @@ abstract class ToolActivity extends Activity {
   String get tool;
 
   /// What voice mode says the call did, or null to say nothing.
-  String? get spoken => "Used $tool";
+  String? spoken(Translations tr) => tr.transcript.usedTool(tool: tool);
 
   /// The approval banner's icon and question for a call of this tool.
-  (TranscriptGlyph, String) get approval =>
-      (TranscriptGlyph.shield, "Allow $tool?");
+  (TranscriptGlyph, String) approval(Translations tr) =>
+      (TranscriptGlyph.shield, tr.transcript.allowTool(tool: tool));
 
   /// The argument set apart as the command the call ran.
   String? get commandArg => null;
 
   /// The detail's title, where the tool's name is not it.
-  String? title(Run run) => null;
+  String? title(Run run, Translations tr) => null;
 
   /// The line under the detail's title.
-  DetailStatus? status(Run run) => null;
+  DetailStatus? status(Run run, Translations tr) => null;
 
   /// The label in place of the tool's name, where the call said what it was
   /// doing.
-  String? summary(Run run) => null;
+  String? summary(Run run, Translations tr) => null;
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final name = run.call?.name;
     final result = run.result;
-    final verb = result == null ? "Using tool" : "Used tool";
-    final outcome = result?.permissionOutcome;
-    final said = summary(run) ?? (name == null ? verb : "$verb: $name");
+    final outcome = result?.permissionOutcome(tr);
+    final said =
+        summary(run, tr) ??
+        switch ((name, result)) {
+          (null, null) => tr.transcript.usingTool,
+          (null, _) => tr.transcript.usedToolLabel,
+          (final name?, null) => tr.transcript.usingToolName(name: name),
+          (final name?, _) => tr.transcript.usedToolName(name: name),
+        };
     return LabelNode(
       this,
       run,
       glyph: TranscriptGlyph.terminal,
-      text: name == null || outcome == null ? said : "$said — $outcome",
+      text: name == null || outcome == null
+          ? said
+          : tr.transcript.saidOutcome(outcome: outcome, said: said),
       isError: run.failed || (result?.violations.isNotEmpty ?? false),
       busy: run.going && result == null,
     );
@@ -56,20 +67,21 @@ abstract class ToolActivity extends Activity {
 
   @override
   ActivityDetail? detail(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final call = run.call;
     final result = run.result;
     final arg = commandArg;
     return ActivityDetail(
-      title: title(run) ?? call?.name ?? "Tool",
+      title: title(run, tr) ?? call?.name ?? tr.transcript.tool,
       glyph: TranscriptGlyph.terminal,
       command: arg == null ? null : stringArg(call?.argumentsJson, arg),
-      status: status(run),
+      status: status(run, tr),
       mono: true,
       sections: [
-        ...runSections(call, result, printing: run.printing, besides: arg),
+        ...runSections(tr, call, result, printing: run.printing, besides: arg),
         if (result != null && result.violations.isNotEmpty)
           DetailSection(
-            label: "Sandbox",
+            label: tr.transcript.sandbox,
             body: result.violations.join("\n"),
             isError: true,
           ),
@@ -95,6 +107,7 @@ final class GenericToolActivity extends ToolActivity {
 /// [printing] stands in for output not returned yet; the argument named
 /// [besides] is drawn above as the command, and left out here.
 List<DetailSection> runSections(
+  Translations tr,
   ToolCall? call,
   ToolResult? result, {
   String? printing,
@@ -107,10 +120,20 @@ List<DetailSection> runSections(
     if (at >= 0) shown = output.substring(0, at).trimRight();
   }
   return [
-    DetailSection(label: "Arguments", body: _argsBesides(call, besides)),
-    DetailSection(label: "Output", body: shown),
-    DetailSection(label: "Error", body: result?.exceptionInfo, isError: true),
-    DetailSection(label: "Outcome", body: result?.permissionOutcome),
+    DetailSection(
+      label: tr.transcript.arguments,
+      body: _argsBesides(call, besides),
+    ),
+    DetailSection(label: tr.transcript.output, body: shown),
+    DetailSection(
+      label: tr.transcript.error,
+      body: result?.exceptionInfo,
+      isError: true,
+    ),
+    DetailSection(
+      label: tr.transcript.outcome,
+      body: result?.permissionOutcome(tr),
+    ),
   ];
 }
 
@@ -128,51 +151,64 @@ String? _argsBesides(ToolCall? call, String? key) {
 /// result carries none: a log from before the field existed, or a call
 /// nothing stood in front of.
 String? _outcomeText(
-  PermissionSource? by,
+  Translations tr,
+  PermissionSource? source,
   List<PermissionTier> tiers,
   PermissionDecision? decided,
 ) {
-  final allowed = switch (decided) {
-    PermissionDecision.deny => "denied",
-    null => null,
-    _ => "allowed",
+  final verdict = decided == PermissionDecision.deny
+      ? tr.transcript.deniedLower
+      : tr.transcript.allowed;
+  String? where() => switch (tiers) {
+    [] => null,
+    [PermissionTier.once] => tr.transcript.verdictByYou(verdict: verdict),
+    [PermissionTier.chat] => tr.transcript.verdictByThisChatsRules(
+      verdict: verdict,
+    ),
+    [PermissionTier.project] => tr.transcript.verdictByTheProjectsRules(
+      verdict: verdict,
+    ),
+    [PermissionTier.defaultProject] => tr.transcript.verdictByTheAppsRules(
+      verdict: verdict,
+    ),
+    [PermissionTier.runtime] => tr.transcript.verdictByARuleGranted(
+      verdict: verdict,
+    ),
+    _ => tr.transcript.verdictByTheRulesOf(
+      tiers: tiers.map((t) => _tierName(tr, t)).join(" ${tr.transcript.and} "),
+      verdict: verdict,
+    ),
   };
-  final where = switch (tiers) {
-    [] => "",
-    [PermissionTier.once] => " by you",
-    [PermissionTier.chat] => " by this chat's rules",
-    [PermissionTier.project] => " by the project's rules",
-    [PermissionTier.defaultProject] => " by the app's rules",
-    [PermissionTier.runtime] => " by a rule granted this turn",
-    _ => " by the rules of ${tiers.map(_tierName).join(" and ")}",
-  };
-  return switch (by) {
-    PermissionSource.rule =>
-      tiers.isEmpty ? null : "${allowed ?? "allowed"}$where",
+  return switch (source) {
+    PermissionSource.rule => where(),
     PermissionSource.classifier =>
       decided == null
-          ? "by the classifier"
-          : "${allowed ?? "allowed"} by the classifier",
-    PermissionSource.human => "${allowed ?? "allowed"}$where",
-    PermissionSource.mode => "${allowed ?? "allowed"} by the approve mode",
-    PermissionSource.parse => "${allowed ?? "allowed"} by the command parse",
-    PermissionSource.rerun => "rerun unconfined after you approved",
+          ? tr.transcript.byTheClassifier
+          : tr.transcript.verdictByTheClassifier(verdict: verdict),
+    PermissionSource.human => where() ?? verdict,
+    PermissionSource.mode => tr.transcript.verdictByTheApproveMode(
+      verdict: verdict,
+    ),
+    PermissionSource.parse => tr.transcript.verdictByTheCommandParse(
+      verdict: verdict,
+    ),
+    PermissionSource.rerun => tr.transcript.rerunUnconfinedAfterYouApproved,
     _ => null,
   };
 }
 
-String _tierName(PermissionTier tier) => switch (tier) {
-  PermissionTier.chat => "this chat",
-  PermissionTier.project => "the project",
-  PermissionTier.defaultProject => "the app",
+String _tierName(Translations tr, PermissionTier tier) => switch (tier) {
+  PermissionTier.chat => tr.transcript.thisChat,
+  PermissionTier.project => tr.transcript.theProject,
+  PermissionTier.defaultProject => tr.transcript.theApp,
   _ => tier.name,
 };
 
 extension PermissionOutcome on ToolResult {
   /// The outcome wording for this run's recorded decision. Null where
   /// nothing was recorded, which is the old-log case and the ungated call's.
-  String? get permissionOutcome {
-    final wording = _outcomeText(decidedBy, decidedTier, decided);
+  String? permissionOutcome(Translations tr) {
+    final wording = _outcomeText(tr, decidedBy, decidedTier, decided);
     if (wording == null) return null;
     // An old log records who decided but not what — the exit code is the
     // only witness there, and it is right except for the banner answers,

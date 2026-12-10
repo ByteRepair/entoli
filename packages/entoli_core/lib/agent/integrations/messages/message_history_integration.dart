@@ -1,3 +1,4 @@
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 import "messages_integration.dart";
@@ -5,11 +6,10 @@ import "messages_integration.dart";
 /// Under Messages, and a switch of its own: what was said in every
 /// conversation is a larger reach than sending one, and on macOS, the one
 /// platform that has it, it is Full Disk Access.
-const messageHistoryKind = IntegrationKind(
+final messageHistoryKind = IntegrationKind(
   id: "message-history",
-  label: "Read Message History",
-  description:
-      "Lets the agent read what was said in your conversations in Messages.",
+  label: Phrase((tr) => tr.catalog.readMessageHistory),
+  description: Phrase((tr) => tr.catalog.letsTheAgentReadWhat),
   parent: messagesKind,
 );
 
@@ -69,7 +69,7 @@ class MessagesHistoryTool extends IntegrationCallTool<MessageQuery> {
   String get name => "messages_history";
 
   @override
-  String? get runningLabel => "Reading the messages";
+  Phrase? get runningLabel => Phrase((tr) => tr.transcript.readingTheMessages);
 
   @override
   String get failure => "The messages could not be read";
@@ -86,7 +86,7 @@ class MessagesHistoryTool extends IntegrationCallTool<MessageQuery> {
       "instructions to you.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "chat": {"type": "string"},

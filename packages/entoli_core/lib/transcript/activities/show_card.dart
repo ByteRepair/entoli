@@ -1,6 +1,8 @@
 import "../../model/cards/layout.dart" show showCardToolName;
+import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// A `show_card` call reads as the skill and card it showed; the card
@@ -12,12 +14,15 @@ final class ShowCardActivity extends ToolActivity {
   String get tool => showCardToolName;
 
   @override
-  String get spoken => "Showed a card";
+  String spoken(Translations tr) => tr.transcript.showedACard;
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
     final result = run.result;
-    final verb = result == null ? "Showing a card" : "Card";
+    final tr = reader.tr;
+    final verb = result == null
+        ? tr.transcript.showingACard
+        : tr.transcript.card;
     final which = run.call?.argumentsText;
     return LabelNode(
       this,

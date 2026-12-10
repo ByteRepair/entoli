@@ -5,7 +5,7 @@ import "../data/licence_data.dart";
 
 /// Entoli's own licence, as the welcome tour shows it and the licence page
 /// lists it.
-final appLicence = LicenseEntryWithLineBreaks(const [appTitle], bundledLicence);
+final appLicence = const LicenseEntryWithLineBreaks([appTitle], bundledLicence);
 
 /// Puts [appLicence] on the licence page About opens, beside what the app is
 /// built on.

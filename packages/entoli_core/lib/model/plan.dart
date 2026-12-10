@@ -1,6 +1,7 @@
 import "dart:convert";
 
 import "ask.dart";
+import "l10n/translation.dart";
 import "models.dart";
 import "tool_arg.dart";
 
@@ -357,15 +358,25 @@ String planDoneResult(PlanTask task, (int done, int total) progress) =>
 /// typed into the panel's own answer, and is the change they want. A bare
 /// "request changes" button used to be the other option, and it ended the
 /// question with nothing said about what to change.
-AskQuestion planApprovalQuestion(String? title) => AskQuestion(
-  question: title == null || title.isEmpty
-      ? "Approve this plan?"
-      : "Approve the plan \"$title\"?",
-  summary:
-      "The plan is in the chat above; tap a task to read its plan. "
-      "Go starts the work; to change it, type what to adjust.",
-  options: const [AskOption(label: "Go", value: "go")],
-);
+class PlanApproval extends AskQuestion {
+  PlanApproval(String? title, [Translations? tr])
+    : this._(title, tr ?? englishWords);
+
+  PlanApproval._(this.title, Translations tr)
+    : super(
+        question: title == null || title.isEmpty
+            ? tr.transcript.approveThisPlan
+            : tr.transcript.approveThePlanTitle(title: title),
+        summary: tr.transcript.thePlanIsInThe,
+        options: [AskOption(label: tr.transcript.go, value: "go")],
+      );
+
+  final String? title;
+
+  /// The app's own words, unlike a question of the model's.
+  @override
+  PlanApproval shown(Translations tr) => PlanApproval(title, tr);
+}
 
 /// The question as another device reads it off a `present_plan` call's
 /// arguments, in the one shape `askQuestionsFrom` round-trips. The call's
@@ -373,7 +384,7 @@ AskQuestion planApprovalQuestion(String? title) => AskQuestion(
 /// the tool args, are what travels as `AskRequest.argumentsJson`.
 String planApprovalQuestionsJson(String? title) => const JsonEncoder().convert({
   "questions": [
-    for (final question in [planApprovalQuestion(title)])
+    for (final question in [PlanApproval(title)])
       {
         "question": question.question,
         "summary": question.summary,

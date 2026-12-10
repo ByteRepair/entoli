@@ -82,7 +82,7 @@ Every settings page is a plain widget. The layers under them:
   drawn by `CustomModelPage`), and the file work behind the Agents and
   Skills pages (`lib/app/prompts/`).
 
-The default and title model pickers are widgets (`newChatModelField`,
+The default and title model pickers are functions (`newChatModelField`,
 `titleModelField` in `llm_settings.dart`), which the welcome tour draws too.
 
 The welcome tour is not settings: it is a widget page (`WelcomePage`,

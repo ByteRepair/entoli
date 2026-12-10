@@ -1,5 +1,7 @@
 import "dart:io";
 
+import "package:agent_chat/core/l10n/translation.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/ui/skills/skill_view.dart";
@@ -15,12 +17,16 @@ void main() {
     WidgetTester tester,
     String name, {
     String? project,
-    String? origin = "Bundled",
+    Phrase? origin,
   }) async {
     await app.pump(
       tester,
       SkillViewPage.library(
-        LibrarySkill(name, project: project, origin: origin),
+        LibrarySkill(
+          name,
+          project: project,
+          origin: origin ?? Phrase((tr) => tr.settings.bundled),
+        ),
       ),
     );
     await settleIo(tester);
@@ -122,7 +128,11 @@ void main() {
       await dir.writeAsString("---\nname: Bad-Name\n---\n\nBody.\n");
     });
 
-    await openSkill(tester, "Bad-Name", origin: "Not loaded");
+    await openSkill(
+      tester,
+      "Bad-Name",
+      origin: Phrase((tr) => tr.settings.notLoaded),
+    );
 
     expect(find.text("Not loaded"), findsWidgets);
     expect(find.text("Does not conform"), findsOneWidget);
@@ -134,7 +144,11 @@ void main() {
   testWidgets("a folder with no SKILL.md is said, not rendered as empty", (
     tester,
   ) async {
-    await openSkill(tester, "nowhere-at-all", origin: "Not loaded");
+    await openSkill(
+      tester,
+      "nowhere-at-all",
+      origin: Phrase((tr) => tr.settings.notLoaded),
+    );
 
     expect(find.textContaining("could not be read"), findsOneWidget);
   });

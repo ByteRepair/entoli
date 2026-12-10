@@ -2,18 +2,16 @@ import "dart:convert";
 
 import "package:path/path.dart" as p;
 
+import "../../../model/l10n/translation.dart";
 import "../../../model/shell.dart" show pathInside, realPath;
 import "../../tools/agent_tool.dart";
 import "../../tools/turn.dart";
 import "../integration.dart";
 
-const externalFilesKind = IntegrationKind(
+final externalFilesKind = IntegrationKind(
   id: "external_files",
-  label: "External Files",
-  description:
-      "Lets the agent read the folders you pick from your files, iCloud "
-      "Drive, Google Drive or Dropbox among them, and change them once you "
-      "approve.",
+  label: Phrase((tr) => tr.catalog.externalFiles),
+  description: Phrase((tr) => tr.catalog.letsTheAgentReadTheFolders),
 );
 
 /// A path the agent names: a picked folder's name, then the path inside it.
@@ -102,9 +100,8 @@ abstract class ExternalFilesIntegration extends Integration
     FolderListField(
       folders,
       picker: this,
-      label: "Folders",
-      hint:
-          "The agent sees these folders and what is in them, and nothing else.",
+      label: Phrase((tr) => tr.catalog.folders),
+      hint: Phrase((tr) => tr.catalog.theAgentSeesTheseFolders),
     ),
   ];
 
@@ -528,7 +525,7 @@ class _PutTool extends _ExternalTool<_Put> {
       "(`path`), replacing what is there and making missing folders.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "from": {"type": "string"},

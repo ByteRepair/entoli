@@ -54,6 +54,8 @@ import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/trigger_kinds.dart";
 import "package:entoli_core/model/trigger_runner.dart";
+import "package:entoli_core/transcript/translation.dart"
+    show translationProvider;
 import "package:entoli_core/model/turn_sender.dart";
 import "package:entoli_core/model/trigger_manager.dart";
 import "package:entoli_core/model/rootfs.dart" show LinuxHost, NoLinux;
@@ -1366,7 +1368,10 @@ final isMirroredChatProvider = Provider.family<bool, String>(
 /// The single owner of the platform's download slot — see [DownloadHold]. Every
 /// catalog's notifier reports through it rather than to [BackgroundWork].
 final downloadHoldProvider = Provider<DownloadHold>(
-  (ref) => DownloadHold(ref.watch(backgroundWorkProvider)),
+  (ref) => DownloadHold(
+    ref.watch(backgroundWorkProvider),
+    () => ref.read(translationProvider),
+  ),
 );
 
 /// Read once in `main` for its effect: it listens to the backend from the
@@ -1686,10 +1691,12 @@ final triggerManagerProvider = Provider<TriggerManager>((ref) {
       onListChanged: (_) => ref.invalidate(chatListProvider),
       onTriggerFired: (trigger) =>
           ref.read(triggersProvider.notifier).replace(trigger),
+      tr: () => ref.read(translationProvider),
       clock: ref.watch(clockProvider),
     ),
     list: ref.watch(triggersProvider.notifier),
     projects: () => ref.read(chatRepositoryProvider).listProjects(),
+    tr: () => ref.read(translationProvider),
     clock: ref.watch(clockProvider),
   );
   ref.onDispose(manager.dispose);
@@ -1950,7 +1957,12 @@ final emptyChatQuestionProvider = Provider.family<String, String?>((
       : ref.watch(
           projectSettingsProvider(project).select((s) => s.description),
         );
-  return emptyChatQuestionFor(project, description: description) ?? "";
+  return emptyChatQuestionFor(
+        ref.watch(translationProvider),
+        project,
+        description: description,
+      ) ??
+      "";
 });
 
 class ProjectSettingsNotifier extends Notifier<ProjectSettings> {

@@ -5,6 +5,7 @@ import "package:agent_chat/data/sync/sync_hub.dart"
     show RemoteChatEntry, RemoteProject;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/confinement.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
@@ -225,6 +226,7 @@ void main() {
 
   test("every project a device names is listed, mirrored or not", () {
     final entries = remoteEntries(
+      AppLanguage.english.translations,
       const [],
       {
         "device-1": ["work"],

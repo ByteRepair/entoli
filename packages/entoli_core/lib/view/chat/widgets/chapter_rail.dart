@@ -6,6 +6,7 @@ import "package:flutter/material.dart";
 
 import "../../../transcript/chapters.dart";
 export "../../../transcript/chapters.dart";
+import "../../translation.dart";
 
 /// The conversation's table of contents: a tick per prompt beside the column,
 /// the one being read picked out, a fork where the turn has other threads.
@@ -166,7 +167,10 @@ class _TickState extends State<_Tick> {
         : scheme.onSurfaceVariant.withValues(alpha: _hovered ? 0.9 : 0.45);
     return Tooltip(
       message: branched
-          ? "${chapter.preview}\n${chapter.threads} threads branch here"
+          ? context.tr.view.previewNThreadsBranchHere(
+              n: chapter.threads,
+              preview: chapter.preview,
+            )
           : chapter.preview,
       waitDuration: const Duration(milliseconds: 300),
       preferBelow: false,

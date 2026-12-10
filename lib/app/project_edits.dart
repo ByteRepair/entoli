@@ -1,6 +1,9 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/work_folders.dart";
+import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 
 /// The folders a project's settings page grants it: its work folders and its
@@ -28,7 +31,7 @@ class ProjectEdits {
   /// [project]'s work folders: what refused it, or null where it was added
   /// or nothing was picked.
   Future<FolderRefusal?> addFolder(String? project) =>
-      _pick(project, "Add", (picked) async {
+      _pick(project, _ref.read(translationProvider).common.add, (picked) async {
         final settings = projectSettingsProvider(project);
         final dirs = _ref.read(settings).writableDirs;
         if (!dirs.contains(picked)) {
@@ -63,7 +66,7 @@ class ProjectEdits {
   /// a work folder takes.
   Future<FolderRefusal?> chooseProjectFolder(String? project) => _pick(
     project,
-    "Choose",
+    _ref.read(translationProvider).shell.choose,
     _ref.read(projectSettingsProvider(project).notifier).setProjectFolder,
   );
 
@@ -75,6 +78,5 @@ class ProjectEdits {
 final projectEditsProvider = Provider(ProjectEdits.new);
 
 /// What deleting [project] with its [count] chats asks.
-String deleteProjectMessage(String project, int count) =>
-    "Delete \"$project\", its $count ${count == 1 ? "chat" : "chats"} "
-    "and its shared workspace? This cannot be undone.";
+String deleteProjectMessage(String project, int count, Translations tr) =>
+    tr.shell.deleteProjectItsNChats(n: count, project: project);

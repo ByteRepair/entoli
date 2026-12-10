@@ -1,16 +1,21 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/notice.dart";
 
+import "../../core/l10n/translation.dart";
+
 /// What a reset puts a value back on, and the words for it: the tooltip
-/// before, the notice after.
+/// before, the notice after. A value it names is shown as it is, so a caller
+/// translates it.
 sealed class ResetTarget {
   const ResetTarget();
 
   /// The button's tooltip.
-  String get tooltip;
+  String tooltip(Translations tr);
 
   /// The notice once done, about the setting called [title].
-  String said(String? title);
+  String said(Translations tr, String? title);
 }
 
 /// The built-in default, at the top level for a setting.
@@ -20,33 +25,79 @@ final class TheDefault extends ResetTarget {
   /// How the default reads, "on" or "20"; null where it has no short name.
   final String? value;
 
-  String get _named => value == null ? "the default" : "the default ($value)";
+  @override
+  String tooltip(Translations tr) => switch (value) {
+    null => tr.settings.resetToTheDefault,
+    final value => tr.settings.resetToTheDefaultValue(value: value),
+  };
 
   @override
-  String get tooltip => "Reset to $_named";
+  String said(Translations tr, String? title) {
+    title ??= tr.settings.it;
+    return switch (value) {
+      null => tr.settings.titleIsBackToTheDefault(title: title),
+      final value => tr.settings.titleIsBackToTheDefaultValue(
+        title: title,
+        value: value,
+      ),
+    };
+  }
+}
 
-  @override
-  String said(String? title) => "${title ?? "It"} is back to $_named.";
+/// Whose setting a level follows where it holds none of its own.
+enum Owner {
+  app,
+  defaultProject,
+  project,
+  chat;
+
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      app => tr.settings.theApps,
+      defaultProject => tr.settings.theDefaultProjects,
+      project => tr.settings.theProjects,
+      chat => tr.settings.theChats,
+    },
+  );
 }
 
 /// Whatever the level above answers, which the value then follows.
 final class TheLevelAbove extends ResetTarget {
   const TheLevelAbove(this.owner, [this.value]);
 
-  /// Whose setting it follows: "the app's", "the project's".
-  final String owner;
+  final Owner owner;
 
   /// What that level answers now.
   final String? value;
 
-  String get _named =>
-      value == null ? "$owner setting" : "$owner setting ($value)";
+  @override
+  String tooltip(Translations tr) {
+    final owner = this.owner.label.said(tr);
+    return switch (value) {
+      null => tr.settings.useOwnerSetting(owner: owner),
+      final value => tr.settings.useOwnerSettingValue(
+        owner: owner,
+        value: value,
+      ),
+    };
+  }
 
   @override
-  String get tooltip => "Use $_named";
-
-  @override
-  String said(String? title) => "${title ?? "It"} follows $_named again.";
+  String said(Translations tr, String? title) {
+    title ??= tr.settings.it;
+    final owner = this.owner.label.said(tr);
+    return switch (value) {
+      null => tr.settings.titleFollowsOwnerSettingAgain(
+        title: title,
+        owner: owner,
+      ),
+      final value => tr.settings.titleFollowsOwnerSettingValue(
+        title: title,
+        owner: owner,
+        value: value,
+      ),
+    };
+  }
 }
 
 /// A target only its caller can name: a provider's default model, a
@@ -54,13 +105,17 @@ final class TheLevelAbove extends ResetTarget {
 final class NamedTarget extends ResetTarget {
   const NamedTarget(this.label);
 
+  /// Already translated where it is a phrase.
   final String label;
 
   @override
-  String get tooltip => "Reset to $label";
+  String tooltip(Translations tr) => tr.settings.resetToName(label: label);
 
   @override
-  String said(String? title) => "${title ?? "It"} is back to $label.";
+  String said(Translations tr, String? title) => tr.settings.titleIsBackToName(
+    label: label,
+    title: title ?? tr.settings.it,
+  );
 }
 
 /// A control's reset: what it restores, the write that does, and the write
@@ -84,8 +139,10 @@ final class Reset {
     final undo = this.undo;
     notify(
       context,
-      to.said(title),
-      action: undo == null ? null : (label: "Undo", onPressed: undo),
+      to.said(context.tr, title),
+      action: undo == null
+          ? null
+          : (label: context.tr.common.undo, onPressed: undo),
     );
   }
 }
@@ -119,7 +176,7 @@ class ResetButton extends StatelessWidget {
       // Its own colour, so a disabled row around it does not grey a reset
       // that still works.
       color: Theme.of(context).colorScheme.onSurfaceVariant,
-      tooltip: reset?.to.tooltip,
+      tooltip: reset?.to.tooltip(context.tr),
       onPressed: reset == null ? null : () => reset.run(context),
     );
     return reset == null

@@ -1,5 +1,6 @@
 import "package:http/http.dart" as http;
 
+import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/provider_usage.dart";
 import "../http_stream.dart";
@@ -10,8 +11,7 @@ import "provider.dart";
 /// on Mistral Vibe's page draws on the plan's allowance, and past it on the
 /// account's pay-as-you-go, the same key an API account makes.
 class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
-  const MistralProvider([LlmProviderConfig config = preset])
-    : super(config, _terms);
+  MistralProvider([LlmProviderConfig config = preset]) : super(config, _terms);
 
   static const preset = LlmProviderConfig(
     catalogId: "mistral",
@@ -23,13 +23,10 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
     defaultLightModelId: "mistral-small-latest",
   );
 
-  static const _terms = PresetTerms(
+  static final _terms = PresetTerms(
     maker: "Mistral",
     prompts: PromptUse.trainedWhenFree,
-    freeTier:
-        "On Mistral's free Experiment plan your prompts may be used to train "
-        "its models. A paid plan, or a Le Chat Pro or Team key, is not used "
-        "this way.",
+    freeTier: Phrase((tr) => tr.catalog.onMistralsFreeExperimentPlan),
     policy: "https://legal.mistral.ai/terms/privacy-policy",
     keyUrl: "https://chat.mistral.ai/code/extensions",
   );
@@ -38,8 +35,7 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   String get serviceName => "Mistral Le Chat";
 
   @override
-  String get connectHint =>
-      "Use your Le Chat plan, with a key from Mistral Vibe.";
+  Phrase get connectHint => Phrase((tr) => tr.catalog.useYourLeChatPlan);
 
   @override
   MistralClient client(String? apiKey) =>
@@ -64,11 +60,11 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   /// without that budget, not one all spent. The documented examples write
   /// the numbers as strings, so both are read.
   static List<ProviderUsage> usageOfBudget(Map<String, dynamic> json) => [
-    ?_budgetOf("API budget", json["api_budget"]),
-    ?_budgetOf("Vibe budget", json["vibe_budget"]),
+    ?_budgetOf(Phrase((tr) => tr.catalog.apiBudget), json["api_budget"]),
+    ?_budgetOf(Phrase((tr) => tr.catalog.vibeBudget), json["vibe_budget"]),
   ];
 
-  static UsageWindow? _budgetOf(String label, Object? budget) {
+  static UsageWindow? _budgetOf(Phrase label, Object? budget) {
     if (budget is! Map<String, dynamic>) return null;
     final size = _number(budget["initial_budget"]);
     final percent = _number(budget["usage_percentage"]);

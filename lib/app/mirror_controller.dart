@@ -6,7 +6,9 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/room/roster.dart" show isCommand;
 import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/translation.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
 import "chat_controller.dart" show TurnDriver, chatControllerProvider;
@@ -76,7 +78,7 @@ class MirrorChatController extends Notifier<ChatViewState>
       // and an approval nothing can carry the answer to is worse than none.
       status: online
           ? mirror.status
-          : "offline — showing what this device last had",
+          : ref.read(translationProvider).chat.offlineShowingWhatThisDevice,
     );
   }
 
@@ -98,7 +100,9 @@ class MirrorChatController extends Notifier<ChatViewState>
       queue: queue,
     );
     if (reply == null || !reply.ok) {
-      throw const Undelivered("The message did not reach the other device.");
+      throw Undelivered(
+        ref.read(translationProvider).chat.theMessageDidNotReach,
+      );
     }
   }
 

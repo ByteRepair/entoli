@@ -1,3 +1,5 @@
+import "package:entoli_core/model/l10n/translation.dart";
+import "../../core/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/installable.dart";
 import "package:entoli_core/model/local_model.dart";
@@ -26,6 +28,9 @@ class ModelDownloads extends Downloads<Installable> {
 
   @override
   String get plural => "models";
+
+  @override
+  String several(Translations tr, int n) => tr.models.nModels(n: n);
 
   /// One added by link leaves [addedLocalModelsProvider] once it is on disk,
   /// where it is listed as downloaded like any other.

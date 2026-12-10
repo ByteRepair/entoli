@@ -121,7 +121,8 @@ final class CliFinishing extends CliAccountStage {
 final class CliFailed extends CliAccountStage {
   const CliFailed(this.reason);
 
-  final String reason;
+  /// What the program said, or null where it said nothing.
+  final String? reason;
 
   @override
   bool get signingIn => true;
@@ -228,12 +229,7 @@ class CliAccount extends ChangeNotifier {
         unawaited(work.signingIn(null));
         if (_signIn == signIn) _signIn = null;
       }
-      _show(
-        run,
-        done
-            ? const CliSignedIn()
-            : CliFailed(signIn.failure ?? "The sign-in did not finish."),
-      );
+      _show(run, done ? const CliSignedIn() : CliFailed(signIn.failure));
       return done && run == _run;
     } catch (e) {
       logFailure("cli", "connecting ${cli.config.displayName} failed", e);

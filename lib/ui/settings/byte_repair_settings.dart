@@ -2,9 +2,11 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/view/chat/widgets/code_block.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/byte_repair.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/local/byte_repair_store.dart";
 import "../../providers.dart";
 import "../widgets/destructive_button.dart";
@@ -22,16 +24,17 @@ import "../widgets/settings_warning_banner.dart";
 class ByteRepairSettings extends ConsumerWidget {
   const ByteRepairSettings({super.key});
 
-  Future<void> _import(WidgetRef ref) async {
+  Future<void> _import(BuildContext context, WidgetRef ref) async {
     final file = await ref
         .read(filePickerProvider)
-        .file(types: const FileTypes(label: "ESBMC binary"));
+        .file(types: FileTypes(label: context.tr.settings.esbmcBinary));
     if (file == null) return;
     await ref.read(byteRepairRunProvider.notifier).importEsbmc(file);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final store = ref.watch(byteRepairStoreProvider);
     final run = ref.watch(byteRepairRunProvider);
@@ -40,32 +43,29 @@ class ByteRepairSettings extends ConsumerWidget {
     final error = run.error;
     return ListView(
       children: [
-        const SectionHeader(
-          "Byte Repair",
-          description:
-              "Installs ESBMC and supporting tooling for formal "
-              "verification of C code. Runs through the configured terminal "
-              "environment, so it needs one with a package manager.",
+        SectionHeader(
+          tr.settings.byteRepair,
+          description: tr.settings.installsEsbmcAndSupportingTooling,
         ),
         if (blocked != null)
           SettingsWarningBanner(
             icon: Icons.warning_amber_rounded,
             color: theme.colorScheme.error,
-            text: blocked,
+            text: blocked.said(tr),
           )
         else ...[
           if (store.setupNotice case final notice?)
             SettingsWarningBanner(
               icon: Icons.info_outline,
               color: theme.colorScheme.onSurfaceVariant,
-              text: notice,
+              text: notice.said(tr),
             ),
           // What only the user can install, as a reply's code block so it
           // carries the same copy button.
           if (store.prerequisite case (:final why, :final command)) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(why, style: theme.textTheme.bodySmall),
+              child: Text(why.said(tr), style: theme.textTheme.bodySmall),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -94,14 +94,14 @@ class ByteRepairSettings extends ConsumerWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.download_outlined),
-                  label: const Text("Run Setup"),
+                  label: Text(tr.settings.runSetup),
                 ),
                 OutlinedButton.icon(
                   onPressed: run.running
                       ? null
-                      : () => guarded(context, () => _import(ref)),
+                      : () => guarded(context, () => _import(context, ref)),
                   icon: const Icon(Icons.file_upload_outlined),
-                  label: const Text("Import ESBMC"),
+                  label: Text(tr.settings.importEsbmc),
                 ),
               ],
             ),
@@ -131,9 +131,9 @@ class ByteRepairSettings extends ConsumerWidget {
         const SizedBox(height: 8),
         DestructiveButton(
           icon: Icons.delete_outline,
-          label: "Delete Byte Repair Data",
-          confirmTitle: "Delete Byte Repair environment?",
-          confirmMessage: store.deleteConfirmMessage,
+          label: tr.settings.deleteByteRepairData,
+          confirmTitle: tr.settings.deleteByteRepairEnvironment,
+          confirmMessage: store.deleteConfirmMessage(tr),
           onConfirmed: runner.delete,
           enabled: !run.running,
         ),
@@ -173,7 +173,9 @@ class _ToolStatusList extends ConsumerWidget {
                   ),
                   Expanded(
                     child: Text(
-                      checking ? "Checking…" : found[tool] ?? "Not installed",
+                      checking
+                          ? context.tr.settings.checking
+                          : found[tool] ?? context.tr.settings.notInstalled,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: checking || found[tool] != null
                             ? theme.colorScheme.onSurfaceVariant

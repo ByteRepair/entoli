@@ -8,6 +8,7 @@ import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/settings/setting.dart" show StringCodec;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -49,8 +50,8 @@ class _Account extends Integration with NeedsSettings {
 
   @override
   List<IntegrationField> get fields => const [
-    IntegrationField(address, label: "Email address"),
-    IntegrationField(password, label: "Password", secret: true),
+    IntegrationField(address, label: Verbatim("Email address")),
+    IntegrationField(password, label: Verbatim("Password"), secret: true),
   ];
 
   @override

@@ -1,4 +1,5 @@
 import "chat_meta.dart";
+import "l10n/translation.dart";
 import "permission.dart";
 import "temp_chat_ttl.dart";
 import "date_words.dart" show describeFire;
@@ -6,15 +7,21 @@ import "date_words.dart" show describeFire;
 /// How often a schedule repeats. Declaration order is the order the editor
 /// offers them in.
 enum ScheduleRepeat {
-  off("Does not repeat"),
-  hourly("Hourly"),
-  daily("Daily"),
-  weekly("Weekly"),
-  monthly("Monthly");
+  off,
+  hourly,
+  daily,
+  weekly,
+  monthly;
 
-  const ScheduleRepeat(this.label);
-
-  final String label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      off => tr.model.doesNotRepeat,
+      hourly => tr.model.hourly,
+      daily => tr.model.daily,
+      weekly => tr.model.weekly,
+      monthly => tr.model.monthly,
+    },
+  );
 }
 
 /// When a file trigger fires, and over which kinds of change. Declaration
@@ -24,14 +31,19 @@ enum ScheduleRepeat {
 /// translated at [IoFileWatches], the edge, and nothing inside matches by
 /// string names.
 enum FileEvent {
-  create("Created"),
-  change("Changed"),
-  delete("Deleted"),
-  move("Moved");
+  create,
+  change,
+  delete,
+  move;
 
-  const FileEvent(this.label);
-
-  final String label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      create => tr.model.created,
+      change => tr.model.changed,
+      delete => tr.model.deleted,
+      move => tr.model.moved,
+    },
+  );
 
   /// Throws on a name this build does not know: the tool's parse wants the
   /// refusal. A stored list reads tolerantly instead, in [Trigger.fromJson].
@@ -53,7 +65,7 @@ sealed class TriggerSource {
   /// the stored [Trigger.nextFireAt] is what a boot receiver reads.
   DateTime? nextAfter(DateTime after);
 
-  /// A description the trigger row, the editor and the tools' results read:
+  /// A description the tools' results and a fire's reason read, in English:
   /// what this source is, in the user's own words. [now] is the moment a
   /// relative wording ("today") is judged against — the caller's clock, not
   /// the wall's, the same steerability everything else date-shaped here has.
@@ -75,10 +87,10 @@ class ScheduleSource extends TriggerSource {
 
   @override
   String describe({DateTime? now}) {
-    final when = describeFire(at, now ?? DateTime.now());
+    final when = describeFire(at, now ?? DateTime.now(), englishWords);
     return switch (repeat) {
       ScheduleRepeat.off => when,
-      _ => "$when, ${repeat.label.toLowerCase()}",
+      _ => "$when, ${repeat.label.english.toLowerCase()}",
     };
   }
 
@@ -177,22 +189,27 @@ class TimerSource extends TriggerSource {
   }
 
   @override
-  String describe({DateTime? now}) {
+  String describe({DateTime? now}) => countdown(englishWords);
+
+  /// How long it waits, as the editor shows it.
+  String countdown(Translations tr) {
     // Sub-minute first: the tool takes seconds, and a truncated "In 0
     // minutes" tells the model nothing about what it armed.
     if (duration < const Duration(minutes: 1)) {
-      return "In ${duration.inSeconds} seconds";
+      return tr.model.inNSeconds(n: duration.inSeconds);
     }
     final minutes = duration.inMinutes;
     if (minutes < 60) {
       final leftover = duration.inSeconds % 60;
       return leftover == 0
-          ? "In $minutes minutes"
-          : "In $minutes min $leftover sec";
+          ? tr.model.inNMinutes(n: minutes)
+          : tr.model.inNMinSSec(n: minutes, s: leftover);
     }
     final hours = duration.inHours;
     final leftover = minutes % 60;
-    return leftover == 0 ? "In $hours hours" : "In $hours h $leftover min";
+    return leftover == 0
+        ? tr.model.inNHours(n: hours)
+        : tr.model.inNHMMin(m: leftover, n: hours);
   }
 
   @override
@@ -237,7 +254,7 @@ class FileSource extends TriggerSource {
   @override
   String describe({DateTime? now}) =>
       "${paths.length > 1 ? "${paths.length} paths" : paths.first}, "
-      "${events.map((e) => e.label.toLowerCase()).toSet().join(" or ")} changes";
+      "${events.map((e) => e.label.english.toLowerCase()).toSet().join(" or ")} changes";
 
   @override
   Map<String, dynamic> toJson() => {
@@ -345,7 +362,7 @@ class Trigger {
   /// What a completion notification titles where the trigger carries no
   /// name. One copy of the fallback, so the wording of a nameless trigger
   /// agrees wherever it is said.
-  String get title => name.isEmpty ? "Reminder" : name;
+  String title(Translations tr) => name.isEmpty ? tr.model.reminder : name;
 
   /// What a fire names itself where one line of it is shown — the arms'
   /// notification, the settings tile. One copy of the rule, so what a

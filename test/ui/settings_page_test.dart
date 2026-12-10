@@ -1,5 +1,6 @@
 import "dart:io";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/foundation.dart"
     show debugDefaultTargetPlatformOverride, TargetPlatform;
 import "package:flutter/material.dart";
@@ -316,12 +317,12 @@ void main() {
     await io(tester, () => app.seedProviders([ollama]));
     app.backend.providerUsageHolder[otherProvider] = const [
       UsageWindow(
-        label: "Monthly credits",
+        label: Verbatim("Monthly credits"),
         used: 27.5,
         max: 100,
         unit: UsageUnit.usd,
       ),
-      CreditBalance(label: "Purchased credits", usd: 25),
+      CreditBalance(label: Verbatim("Purchased credits"), usd: 25),
     ];
     await pumpSettings(tester, app, SettingsCategory.providers);
 
@@ -508,7 +509,7 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.llms);
 
       expect(tester.takeException(), isNull);
-      expect(find.text(noneOptionLabel), findsOneWidget);
+      expect(find.text(noneOptionLabel.english), findsOneWidget);
     },
   );
 
@@ -666,7 +667,9 @@ void main() {
 
     // No provider is configured in this fixture, so no Default entry exists
     // to name and reset lands on None.
-    await tester.tap(find.byTooltip("Reset to $noneOptionLabel").last);
+    await tester.tap(
+      find.byTooltip("Reset to ${noneOptionLabel.english}").last,
+    );
     await settleIo(tester);
 
     expect(app.container.read(appSettingsProvider).defaultProviderId, isNull);

@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../../model/cards/search_results.dart";
 import "../../../model/web_search.dart" show SearchHit;
 import "../../../transcript/handoff.dart" show linkOpenerProvider;
+import "../../translation.dart";
 import "card_frame.dart";
 import "card_renderer.dart";
 
@@ -46,7 +47,7 @@ class _SearchCardState extends State<SearchCard> {
           if (hidden > 0)
             TextButton(
               onPressed: () => setState(() => _open = true),
-              child: Text("Show $hidden more"),
+              child: Text(context.tr.view.showHiddenMore(hidden: hidden)),
             ),
         ],
       ),

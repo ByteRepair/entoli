@@ -101,7 +101,7 @@ void main() {
 
   test("the send button names the callback typed, not every callback's", () {
     String label() =>
-        logic.mode.sendLabel(queues: false, callback: logic.callback);
+        logic.mode.sendLabel(queues: false, callback: logic.callback).english;
 
     controller.text = "/compact";
     expect(logic.mode, ComposerMode.callback);

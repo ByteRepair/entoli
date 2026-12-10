@@ -2,8 +2,10 @@ import "dart:typed_data";
 
 import "package:entoli_core/model/chat_share.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/link_bytes.dart" show appLinkMaxLength;
 
+import "../core/l10n/translation.dart";
 import "share_choices.dart";
 
 /// What a share dialog's footer says, and whether it is a problem.
@@ -14,48 +16,57 @@ typedef ShareStatus = ({String text, bool alarming});
 /// themselves are [ShareChoices], one for both tabs.
 enum ShareTarget {
   /// A link anyone can open in the viewer, up to [appLinkMaxLength] long.
-  link("Link", exact: false),
+  link(exact: false),
 
   /// An `.entoli_chat` file, which has no length to keep under.
-  file("File", exact: true);
+  file(exact: true);
 
-  const ShareTarget(this.tab, {required this.exact});
+  const ShareTarget({required this.exact});
 
-  final String tab;
+  Phrase get tab => Phrase(
+    (tr) => switch (this) {
+      link => tr.models.link,
+      file => tr.shell.file,
+    },
+  );
 
   /// Whether it needs every size measured whole.
   final bool exact;
 
   /// The line over the list.
-  String get intro =>
-      "The conversation and its sub-agents always go. "
-      "Anyone with the ${tab.toLowerCase()} can read all of it.";
+  String intro(Translations tr) => switch (this) {
+    link => tr.chat.shareGoesToAnyoneWithLink,
+    file => tr.chat.shareGoesToAnyoneWithFile,
+  };
 
-  ShareStatus status(ShareChoices choices) => switch (this) {
+  ShareStatus status(ShareChoices choices, Translations tr) => switch (this) {
     link => switch (choices.linkFit) {
-      null => (text: "Measuring the link…", alarming: false),
+      null => (text: tr.chat.measuringTheLink, alarming: false),
       final fit when !fit.fits => (
-        text:
-            "Too long to share as a link, even with no files: "
-            "${formatSize(fit.length)} of ${formatSize(appLinkMaxLength)}.",
+        text: tr.chat.tooLongToShareAs(
+          max: formatSize(appLinkMaxLength),
+          size: formatSize(fit.length),
+        ),
         alarming: true,
       ),
       ShareFit(:final dropped) when dropped.isNotEmpty => (
-        text:
-            "Too long for a link: what is in red is left out. Untick "
-            "something to keep the rest.",
+        text: tr.chat.tooLongForALink,
         alarming: true,
       ),
       final fit => (
-        text:
-            "${formatSize(fit.length)} of ${formatSize(appLinkMaxLength)} "
-            "of link.",
+        text: tr.chat.sizeOfMaxOfLink(
+          max: formatSize(appLinkMaxLength),
+          size: formatSize(fit.length),
+        ),
         alarming: false,
       ),
     },
     file => switch (choices.zipSize) {
-      null => (text: "Measuring the file…", alarming: false),
-      final size => (text: "${formatSize(size)} in all.", alarming: false),
+      null => (text: tr.chat.measuringTheFile, alarming: false),
+      final size => (
+        text: tr.chat.sizeInAll(size: formatSize(size)),
+        alarming: false,
+      ),
     },
   };
 

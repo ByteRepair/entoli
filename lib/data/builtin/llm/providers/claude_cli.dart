@@ -4,6 +4,7 @@ import "dart:ffi" show Abi;
 import "dart:io";
 
 import "package:collection/collection.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/log.dart";
@@ -14,6 +15,7 @@ import "package:entoli_core/agent/llm/anthropic_client.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 
+import "../../../../core/l10n/translation.dart";
 import "../mcp_tool_bridge.dart";
 import "cli.dart";
 
@@ -65,7 +67,7 @@ class ClaudeCliProvider extends CliProvider with OfferedByName {
   String get serviceName => "Claude Pro";
 
   @override
-  String get connectHint => "Use your Claude plan, through Claude CLI.";
+  Phrase get connectHint => Phrase((tr) => tr.devices.useYourClaudePlanThrough);
 
   @override
   String get workFolder => "claude-cli";

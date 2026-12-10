@@ -6,8 +6,10 @@ import "dart:typed_data";
 import "package:entoli_core/model/chat_share.dart" show chatFileExtension;
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/file_handoff.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/link_launcher.dart";
 import "package:entoli_core/model/link_opener.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:file/file.dart";
 import "package:flutter/widgets.dart";
 import "package:path/path.dart" as p;
@@ -36,7 +38,7 @@ class WebFileHandoff implements FileHandoff {
   }
 
   @override
-  String? get fileManager => null;
+  Phrase? get fileManager => null;
 
   @override
   Future<void> reveal(String dir) async {}
@@ -92,6 +94,7 @@ class WebLinkOpener implements LinkOpener {
     required String entryFile,
     String? title,
   }) async {
+    final untitled = context.tr.transcript.artifact;
     final dir = await store.artifactPath(chatId, artifactId);
     final file = fs.file(p.join(dir, entryFile));
     if (!file.existsSync()) return;
@@ -102,7 +105,7 @@ class WebLinkOpener implements LinkOpener {
     // blob of it would run as this origin, with this tab as its opener.
     tab.opener = null;
     final doc = tab.document;
-    doc.title = title ?? "Artifact";
+    doc.title = title ?? untitled;
     final frame = doc.createElement("iframe") as web.HTMLIFrameElement
       ..setAttribute(
         "sandbox",

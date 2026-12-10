@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:ffi" show Abi;
 import "dart:io";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:file/local.dart";
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
@@ -11,6 +12,7 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 
+import "../../../../core/l10n/translation.dart";
 import "../mcp_tool_bridge.dart";
 import "acp.dart";
 import "cli.dart";
@@ -51,7 +53,7 @@ class AntigravityCliProvider extends AcpProvider with OfferedByName {
   String get serviceName => "Google AI Pro";
 
   @override
-  String get connectHint => "Use your Google AI plan, through Antigravity CLI.";
+  Phrase get connectHint => Phrase((tr) => tr.devices.useYourGoogleAiPlan);
 
   @override
   String get workFolder => "antigravity-cli";

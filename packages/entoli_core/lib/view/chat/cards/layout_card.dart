@@ -11,6 +11,7 @@ import "../../../model/log.dart";
 import "../../../model/models.dart" show ToolCard;
 import "../../../transcript/activity.dart" show CardWrite;
 import "../../../transcript/handoff.dart" show linkOpenerProvider;
+import "../../translation.dart";
 import "../../widgets/action_icon.dart";
 import "../../widgets/notice.dart" show notify;
 import "card_frame.dart";
@@ -118,7 +119,7 @@ class _LayoutCardViewState extends State<LayoutCardView> {
   void _press(BuildContext context, LayoutButton button, Scope scope) {
     final script = widget.script;
     if (script == null) {
-      notify(context, "This button isn't hooked up to anything");
+      notify(context, context.tr.view.thisButtonIsntHookedUp);
       return;
     }
     try {
@@ -138,7 +139,7 @@ class _LayoutCardViewState extends State<LayoutCardView> {
 
   @override
   Widget build(BuildContext context) {
-    final scope = Scope(_current);
+    final scope = Scope(_current, tr: context.tr);
     final body = _Stack(_built(widget.layout.root.children, scope, _press));
     if (widget.script == null) return CardFrame(child: body);
     return CardFrame(
@@ -150,7 +151,7 @@ class _LayoutCardViewState extends State<LayoutCardView> {
             right: -6,
             child: ActionIcon(
               icon: Icons.restart_alt,
-              tooltip: "Reset",
+              tooltip: context.tr.common.reset,
               onPressed: _state == null ? null : () => unawaited(_write(null)),
             ),
           ),
@@ -360,7 +361,7 @@ class _FoldState extends State<_Fold> {
       ...widget.children.take(widget.after),
       TextButton(
         onPressed: () => setState(() => _open = true),
-        child: Text("Show $hidden more"),
+        child: Text(context.tr.view.showHiddenMore(hidden: hidden)),
       ),
     ]);
   }

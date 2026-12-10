@@ -307,7 +307,7 @@ void main() {
     await expectLater(
       voice.start(
         hearing: HearOnDevice(sherpaRecognition),
-        speaking: const SpeakOnDevice(nativeSpeech),
+        speaking: SpeakOnDevice(nativeSpeech),
       ),
       throwsA(
         isA<StateError>().having(

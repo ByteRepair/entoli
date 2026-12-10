@@ -10,6 +10,7 @@ import "../../transcript/handoff.dart";
 import "../chat/widgets/code_block.dart";
 import "../chat/widgets/markdown_text.dart";
 import "../fonts.dart";
+import "../translation.dart";
 import "editor_completion.dart";
 
 /// How a document is read: the reader's, not the file's, so both outlive the
@@ -98,7 +99,9 @@ class DocumentEditor extends ConsumerWidget {
           builder: (context, _) {
             final text = controller.text;
             if (text.isEmpty && !editing) {
-              return Center(child: Text(placeholder ?? "This file is empty"));
+              return Center(
+                child: Text(placeholder ?? context.tr.view.thisFileIsEmpty),
+              );
             }
             if (!editing && markdown) return _markdown(context, ref, text);
             return switch (completion) {
