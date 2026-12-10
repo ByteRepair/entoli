@@ -466,9 +466,9 @@ class ConversationViewState extends ConsumerState<ConversationView>
     return ReadableColumn(
       banner: widget.banner,
       bottom: widget.bottom,
-      side: _rail((rail) => rail),
+      side: _rail,
       sideWidth: ChapterRail.width,
-      narrowSide: _rail((rail) => EdgeDrawer(child: rail), inDrawer: true),
+      narrowSide: _railDrawer,
       child: chat == null || chat.messages.isEmpty
           ? widget.whenEmpty
           : _conversation(
@@ -481,23 +481,33 @@ class ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  /// The chapter rail as [placed], once there is a chapter to go to.
-  Widget _rail(
-    Widget Function(ChapterRail rail) placed, {
-    bool inDrawer = false,
-  }) => ValueListenableBuilder<_Outline>(
-    valueListenable: _outline,
-    builder: (context, outline, _) => outline.chapters.isEmpty
-        ? const SizedBox.shrink()
-        : placed(
-            ChapterRail(
-              chapters: outline.chapters,
-              current: _chapter,
-              onSelect: _goToChapter,
-              inDrawer: inDrawer,
-            ),
-          ),
+  // Held, so that a streamed delta leaves them as they are.
+  late final Widget _rail = _withChapters(
+    (chapters) => ChapterRail(
+      chapters: chapters,
+      current: _chapter,
+      onSelect: _goToChapter,
+    ),
   );
+
+  late final Widget _railDrawer = _withChapters(
+    (chapters) => EdgeDrawer(
+      child: ChapterRail.inDrawer(
+        chapters: chapters,
+        current: _chapter,
+        onSelect: _goToChapter,
+      ),
+    ),
+  );
+
+  /// What [build] makes of the chapters, once there are any.
+  Widget _withChapters(Widget Function(List<Chapter> chapters) build) =>
+      ValueListenableBuilder<_Outline>(
+        valueListenable: _outline,
+        builder: (context, outline, _) => outline.chapters.isEmpty
+            ? const SizedBox.shrink()
+            : build(outline.chapters),
+      );
 
   GlobalKey _keyOf(String id) => _chapterKeys.putIfAbsent(id, GlobalKey.new);
 

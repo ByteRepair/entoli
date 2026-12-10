@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 
+import "closed_by_back.dart";
+
 /// Where a panel beside the content stops fitting. The chat's sidebar becomes a
 /// drawer here; the settings page's categories become a page of their own.
 const double navBreakpoint = 900.0;
@@ -30,32 +32,7 @@ class NavDrawer extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     return Drawer(
       width: width < compactWidth ? width : null,
-      child: ClosedByBack(
-        onBack: () => Scaffold.of(context).closeDrawer(),
-        child: child,
-      ),
+      child: ClosedByBack(child: child),
     );
   }
-}
-
-/// What an open drawer holds, for the back key to close it.
-///
-/// Claims the key from Android, which the drawer's own `LocalHistoryEntry`
-/// does not — see AGENTS.md. Deleting this as dead code is how it shipped
-/// broken once.
-class ClosedByBack extends StatelessWidget {
-  const ClosedByBack({super.key, required this.onBack, required this.child});
-
-  final VoidCallback onBack;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    // True when the route popped anyway, and then there is nothing to close.
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) onBack();
-    },
-    child: child,
-  );
 }

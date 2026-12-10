@@ -28,7 +28,6 @@ import "package:agent_chat/ui/sidebar/sidebar.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:agent_chat/ui/chat/chat_page.dart";
 import "package:entoli_core/view/chat/widgets/chapter_rail.dart";
-import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";
 import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
@@ -1133,32 +1132,22 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      Future<ScrollPosition> openNarrow(WidgetTester tester) async {
+      Future<void> openNarrow(WidgetTester tester) async {
         useWindow(tester, const Size(400, 800));
         final chat = await seedLongChat(tester);
         await open(tester, chat.state.id);
         expect(rail, findsNothing);
-        return tester
-            .state<ScrollableState>(
-              find
-                  .descendant(
-                    of: find.byType(ConversationView),
-                    matching: find.byType(Scrollable),
-                  )
-                  .first,
-            )
-            .position;
       }
 
       testWidgets("a swipe from the right edge brings it, and a tick goes to "
           "its prompt and leaves it there", (tester) async {
-        final position = await openNarrow(tester);
+        await openNarrow(tester);
         await swipeFromEdge(tester);
         expect(tester.getRect(rail).right, 400);
 
         await tester.tap(find.byTooltip("line 0"));
         await tester.pumpAndSettle();
-        expect(position.pixels, 0);
+        expect(position(tester).pixels, 0);
         expect(rail, findsOneWidget);
       });
 
@@ -1169,7 +1158,7 @@ void main() {
         for (final close in [
           () => tester.tapAt(const Offset(100, 400)),
           () => tester.dragFrom(const Offset(100, 400), const Offset(200, 0)),
-          () => tester.binding.handlePopRoute(),
+          () => pressBack(tester),
         ]) {
           await swipeFromEdge(tester);
           expect(rail, findsOneWidget);
@@ -1184,7 +1173,6 @@ void main() {
         tester,
       ) async {
         tester.view.systemGestureInsets = const FakeViewPadding(right: 30);
-        addTearDown(tester.view.resetSystemGestureInsets);
         await openNarrow(tester);
         await swipeFromEdge(tester, at: 45);
         expect(rail, findsOneWidget);
@@ -1205,7 +1193,7 @@ void main() {
       });
 
       testWidgets("a finger held on a tick still scrubs", (tester) async {
-        final position = await openNarrow(tester);
+        await openNarrow(tester);
         await swipeFromEdge(tester);
         final first = tester.getCenter(find.byTooltip("line 0"));
         final from = tester.getCenter(find.byTooltip("line 8"));
@@ -1216,7 +1204,7 @@ void main() {
         await finger.moveTo(first);
         await finger.moveTo(first);
         await tester.pump(const Duration(milliseconds: 500));
-        expect(position.pixels, 0);
+        expect(position(tester).pixels, 0);
         expect(label(tester), "line 0");
         await finger.up();
       });
@@ -1224,17 +1212,17 @@ void main() {
       testWidgets("a swipe along the strip closes it and goes nowhere", (
         tester,
       ) async {
-        final position = await openNarrow(tester);
-        final was = position.pixels;
+        await openNarrow(tester);
+        final was = position(tester).pixels;
         await swipeFromEdge(tester);
         await tester.drag(find.byTooltip("line 0"), const Offset(200, 0));
         await tester.pumpAndSettle();
         expect(rail, findsNothing);
-        expect(position.pixels, was);
+        expect(position(tester).pixels, was);
       });
 
       testWidgets("a drag along the strip scrubs", (tester) async {
-        final position = await openNarrow(tester);
+        await openNarrow(tester);
         await swipeFromEdge(tester);
         final top = tester.getCenter(find.byTooltip("line 0"));
         await tester.dragFrom(
@@ -1242,7 +1230,7 @@ void main() {
           Offset(0, top.dy - 400),
         );
         await tester.pumpAndSettle();
-        expect(position.pixels, 0);
+        expect(position(tester).pixels, 0);
         expect(rail, findsOneWidget);
       });
 
