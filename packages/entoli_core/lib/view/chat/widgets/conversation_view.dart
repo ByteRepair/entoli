@@ -12,6 +12,7 @@ import "../../../transcript/transcript.dart";
 import "../../../model/models.dart";
 import "../../../model/room/room_state.dart";
 import "../../translation.dart";
+import "../../widgets/edge_drawer.dart";
 import "../../widgets/scrolling.dart";
 import "../activity/card.dart" show ActivitySource, liveMessageOf;
 import "chapter_rail.dart";
@@ -27,7 +28,7 @@ import "transcript_row.dart";
 /// [side] goes in the margin to the right of the column, [sideWidth] wide, and
 /// only where the margin has that much room: it is laid over the margin rather
 /// than beside the column, so the column stays centred whether it is there or
-/// not.
+/// not. Where it has less, [narrowSide] is laid over the column instead.
 class ReadableColumn extends StatelessWidget {
   const ReadableColumn({
     super.key,
@@ -36,6 +37,7 @@ class ReadableColumn extends StatelessWidget {
     this.banner,
     this.side,
     this.sideWidth = 0,
+    this.narrowSide,
   });
 
   final Widget child;
@@ -43,6 +45,7 @@ class ReadableColumn extends StatelessWidget {
   final Widget? banner;
   final Widget? side;
   final double sideWidth;
+  final Widget? narrowSide;
 
   /// Between the column's edge and [side].
   static const _sideGap = 16.0;
@@ -81,7 +84,9 @@ class ReadableColumn extends StatelessWidget {
                     left: constraints.maxWidth - margin + _sideGap,
                     width: sideWidth,
                     child: side!,
-                  ),
+                  )
+                else if (narrowSide case final narrow?)
+                  Positioned.fill(child: narrow),
               ],
             );
           },
@@ -134,7 +139,8 @@ class _MeasureAll extends ExtentPrecalculationPolicy {
 final _measureAll = _MeasureAll();
 
 /// A conversation as it is read: its rows in a list that opens at the latest
-/// and follows a turn while the reader is there, the chapter rail beside it,
+/// and follows a turn while the reader is there, the chapter rail beside it
+/// or, where that has no room, in a drawer at the right edge,
 /// and the way back to the end once the reader has left it. Fed by the
 /// host's view of the chat (`TranscriptHost.view`) — the app's controller or
 /// mirror, the share viewer's unpacked chat.
@@ -460,15 +466,9 @@ class ConversationViewState extends ConsumerState<ConversationView>
     return ReadableColumn(
       banner: widget.banner,
       bottom: widget.bottom,
-      side: ValueListenableBuilder<_Outline>(
-        valueListenable: _outline,
-        builder: (context, outline, _) => ChapterRail(
-          chapters: outline.chapters,
-          current: _chapter,
-          onSelect: _goToChapter,
-        ),
-      ),
+      side: _rail((rail) => rail),
       sideWidth: ChapterRail.width,
+      narrowSide: _rail((rail) => EdgeDrawer(child: rail), labelled: true),
       child: chat == null || chat.messages.isEmpty
           ? widget.whenEmpty
           : _conversation(
@@ -480,6 +480,24 @@ class ConversationViewState extends ConsumerState<ConversationView>
             ),
     );
   }
+
+  /// The chapter rail as [placed], once there is a chapter to go to.
+  Widget _rail(
+    Widget Function(ChapterRail rail) placed, {
+    bool labelled = false,
+  }) => ValueListenableBuilder<_Outline>(
+    valueListenable: _outline,
+    builder: (context, outline, _) => outline.chapters.isEmpty
+        ? const SizedBox.shrink()
+        : placed(
+            ChapterRail(
+              chapters: outline.chapters,
+              current: _chapter,
+              onSelect: _goToChapter,
+              labelled: labelled,
+            ),
+          ),
+  );
 
   GlobalKey _keyOf(String id) => _chapterKeys.putIfAbsent(id, GlobalKey.new);
 

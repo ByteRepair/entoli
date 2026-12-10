@@ -30,17 +30,32 @@ class NavDrawer extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     return Drawer(
       width: width < compactWidth ? width : null,
-      // Claims the back key from Android, which the drawer's own
-      // `LocalHistoryEntry` does not — see AGENTS.md. Deleting this as dead
-      // code is how it shipped broken once.
-      child: PopScope(
-        canPop: false,
-        // True when the route popped anyway, and then there is nothing to close.
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) Scaffold.of(context).closeDrawer();
-        },
+      child: ClosedByBack(
+        onBack: () => Scaffold.of(context).closeDrawer(),
         child: child,
       ),
     );
   }
+}
+
+/// What an open drawer holds, for the back key to close it.
+///
+/// Claims the key from Android, which the drawer's own `LocalHistoryEntry`
+/// does not — see AGENTS.md. Deleting this as dead code is how it shipped
+/// broken once.
+class ClosedByBack extends StatelessWidget {
+  const ClosedByBack({super.key, required this.onBack, required this.child});
+
+  final VoidCallback onBack;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    // True when the route popped anyway, and then there is nothing to close.
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) onBack();
+    },
+    child: child,
+  );
 }

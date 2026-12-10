@@ -10,8 +10,8 @@ import "../../translation.dart";
 
 /// The conversation's table of contents: a tick per prompt beside the column,
 /// the one being read picked out, a fork where the turn has other threads.
-/// It only exists where the margin beside the column has room for it, so it
-/// never moves the conversation over.
+/// It is beside the column only where the margin has room for it, so it never
+/// moves the conversation over, and in an [EdgeDrawer] elsewhere.
 ///
 /// A press selects, not a tap, and so does every move while pressed: dragging
 /// a mouse or a finger along the rail scrubs the conversation from prompt to
@@ -26,6 +26,7 @@ class ChapterRail extends StatefulWidget {
     required this.chapters,
     required this.current,
     required this.onSelect,
+    this.labelled = false,
   });
 
   /// The width it needs beside the column.
@@ -41,6 +42,10 @@ class ChapterRail extends StatefulWidget {
   /// the press itself, which wants to land at once rather than animate.
   final void Function(int index, {required bool scrubbing}) onSelect;
 
+  /// Whether a press says which prompt it is on, as a hover does: for a
+  /// finger, which hovers over nothing.
+  final bool labelled;
+
   @override
   State<ChapterRail> createState() => _ChapterRailState();
 }
@@ -53,6 +58,8 @@ class _ChapterRailState extends State<ChapterRail> {
   /// The tick the press is on, so a move within it selects nothing again.
   int? _pressed;
 
+  final _labels = <int, GlobalKey<TooltipState>>{};
+
   int _at(double y, double pitch) =>
       (y / pitch).floor().clamp(0, widget.chapters.length - 1);
 
@@ -61,7 +68,16 @@ class _ChapterRailState extends State<ChapterRail> {
     final i = _at(event.localPosition.dy, pitch);
     if (scrubbing && i == _pressed) return;
     _pressed = i;
+    if (widget.labelled) {
+      Tooltip.dismissAllToolTips();
+      _labels[i]?.currentState?.ensureTooltipVisible();
+    }
     widget.onSelect(i, scrubbing: scrubbing);
+  }
+
+  void _release(PointerEvent _) {
+    _pressed = null;
+    if (widget.labelled) Tooltip.dismissAllToolTips();
   }
 
   @override
@@ -79,13 +95,14 @@ class _ChapterRailState extends State<ChapterRail> {
               behavior: HitTestBehavior.opaque,
               onPointerDown: (e) => _press(e, pitch, scrubbing: false),
               onPointerMove: (e) => _press(e, pitch, scrubbing: true),
-              onPointerUp: (_) => _pressed = null,
-              onPointerCancel: (_) => _pressed = null,
+              onPointerUp: _release,
+              onPointerCancel: _release,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final (i, chapter) in chapters.indexed)
                     _Tick(
+                      label: _labels.putIfAbsent(i, GlobalKey.new),
                       chapter: chapter,
                       index: i,
                       current: widget.current,
@@ -103,12 +120,14 @@ class _ChapterRailState extends State<ChapterRail> {
 
 class _Tick extends StatefulWidget {
   const _Tick({
+    required this.label,
     required this.chapter,
     required this.index,
     required this.current,
     required this.height,
   });
 
+  final GlobalKey<TooltipState> label;
   final Chapter chapter;
   final int index;
 
@@ -166,6 +185,7 @@ class _TickState extends State<_Tick> {
         ? scheme.primary
         : scheme.onSurfaceVariant.withValues(alpha: _hovered ? 0.9 : 0.45);
     return Tooltip(
+      key: widget.label,
       message: branched
           ? context.tr.view.previewNThreadsBranchHere(
               n: chapter.threads,

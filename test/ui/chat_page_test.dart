@@ -28,6 +28,7 @@ import "package:agent_chat/ui/sidebar/sidebar.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:agent_chat/ui/chat/chat_page.dart";
 import "package:entoli_core/view/chat/widgets/chapter_rail.dart";
+import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";
 import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
@@ -1119,6 +1120,102 @@ void main() {
       await open(tester, chat.state.id);
 
       expect(find.byType(ChapterRail), findsNothing);
+    });
+
+    group("where the margin has no room for it", () {
+      final rail = find.byType(ChapterRail);
+
+      Future<void> swipeFromEdge(WidgetTester tester, {double at = 1}) async {
+        await tester.dragFrom(Offset(400 - at, 400), const Offset(-200, 0));
+        await tester.pumpAndSettle();
+      }
+
+      Future<ScrollPosition> openNarrow(WidgetTester tester) async {
+        useWindow(tester, const Size(400, 800));
+        final chat = await seedLongChat(tester);
+        await open(tester, chat.state.id);
+        expect(rail, findsNothing);
+        return tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(ConversationView),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+      }
+
+      testWidgets("a swipe from the right edge brings it, and a tick goes to "
+          "its prompt and leaves it there", (tester) async {
+        final position = await openNarrow(tester);
+        await swipeFromEdge(tester);
+        expect(tester.getRect(rail).right, 400);
+
+        await tester.tap(find.byTooltip("line 0"));
+        await tester.pumpAndSettle();
+        expect(position.pixels, 0);
+        expect(rail, findsOneWidget);
+      });
+
+      testWidgets("a tap beside it, a swipe or the back key closes it", (
+        tester,
+      ) async {
+        await openNarrow(tester);
+        for (final close in [
+          () => tester.tapAt(const Offset(100, 400)),
+          () => tester.dragFrom(const Offset(100, 400), const Offset(200, 0)),
+          () => tester.binding.handlePopRoute(),
+        ]) {
+          await swipeFromEdge(tester);
+          expect(rail, findsOneWidget);
+          await close();
+          await tester.pumpAndSettle();
+          expect(rail, findsNothing);
+        }
+        expect(find.byType(ChatPage), findsOneWidget);
+      });
+
+      testWidgets("a swipe starts inside the one the system takes", (
+        tester,
+      ) async {
+        tester.view.systemGestureInsets = const FakeViewPadding(right: 30);
+        addTearDown(tester.view.resetSystemGestureInsets);
+        await openNarrow(tester);
+        await swipeFromEdge(tester, at: 45);
+        expect(rail, findsOneWidget);
+      });
+
+      testWidgets("a finger on a tick reads its prompt", (tester) async {
+        await openNarrow(tester);
+        await swipeFromEdge(tester);
+        // A tick's message is not on screen until it is shown.
+        final label = find.descendant(
+          of: find.byType(Overlay),
+          matching: find.text("line 38"),
+        );
+        final drawn = label.evaluate().length;
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byTooltip("line 38")),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(label.evaluate().length, drawn + 1);
+
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(label.evaluate().length, drawn);
+      });
+
+      testWidgets("with nothing said there is nothing to swipe in", (
+        tester,
+      ) async {
+        useWindow(tester, const Size(400, 800));
+        final chat = await io(tester, () => app.repo.createChat());
+        await open(tester, chat.state.id);
+        await swipeFromEdge(tester);
+        expect(rail, findsNothing);
+      });
     });
 
     testWidgets(
