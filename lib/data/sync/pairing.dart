@@ -572,6 +572,7 @@ class SyncPairing {
             );
       unawaited(
         answered.catchError((Object error) {
+          if (error is AttemptCancelled) return;
           logFailure("sync", "answering an offer failed", error);
           if (known == null) _fail(error);
         }),

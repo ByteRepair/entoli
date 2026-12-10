@@ -89,6 +89,8 @@ void main() {
       auto.wake();
       time.flushMicrotasks();
       expect(dialled, ["mac"]);
+      time.elapse(const Duration(seconds: 2));
+      expect(dialled, hasLength(2));
     });
   });
 

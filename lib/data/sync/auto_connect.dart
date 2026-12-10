@@ -82,8 +82,10 @@ class _Redial {
     _delay = _delay * 2 < _longest ? _delay * 2 : _longest;
   }
 
-  /// Dials without waiting, where it is not dialling already.
+  /// Dials without waiting, where it is not dialling already, and soon again
+  /// if that fails: a phone just opened may not be on its network yet.
   void now() {
+    _delay = _first;
     if (!_timer.isActive) return;
     _timer.cancel();
     unawaited(_try());
