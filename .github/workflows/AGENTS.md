@@ -35,7 +35,7 @@ assets.** The builds are `release-build.yml`'s, which it calls with the tag
 and which is dispatchable on its own, so whether a tag builds can be found
 out without publishing a release to ask. The two Linux builds share the
 composite `.github/actions/linux-appimage` and differ in the mode they pass
-it; the nine signing secrets are named at the call site rather than
+it; the ten signing secrets are named at the call site rather than
 `inherit`ed, three jobs signing.
 
 ## The jobs
@@ -241,6 +241,16 @@ gh secret set MACOS_CERT_PASSWORD
 ```
 
 A DMG notarized before the expiry keeps opening after it.
+
+`MACOS_PROFILE` is the Developer ID provisioning profile that permits the app
+iCloud (see "The entitlements" in `macos/AGENTS.md`). It names the
+certificate, so a new certificate wants a new profile. Make it at
+developer.apple.com > Profiles > `+` > Developer ID, for the App ID
+`io.byterepair.entoli` with its iCloud and Push Notifications on:
+
+```sh
+base64 -i entoli.provisionprofile | gh secret set MACOS_PROFILE
+```
 
 ## The publisher
 

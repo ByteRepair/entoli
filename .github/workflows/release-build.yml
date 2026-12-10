@@ -52,6 +52,8 @@ on:
         required: false
       MACOS_CERT_PASSWORD:
         required: false
+      MACOS_PROFILE:
+        required: false
     outputs:
       version:
         value: ${{ jobs.version.outputs.version }}
@@ -445,17 +447,18 @@ jobs:
       # partition list lets codesign use the key without a prompt. The
       # keychain path is an output at once, so the removal step runs even when
       # the import fails.
-      - name: Import the Developer ID certificate and the API key
+      - name: Import the Developer ID certificate, its profile and the API key
         id: cert
         env:
           CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.MACOS_PROFILE }}
           API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
           set -euo pipefail
-          for name in CERT_P12 CERT_PASSWORD API_ISSUER API_KEY_ID API_KEY_P8; do
+          for name in CERT_P12 CERT_PASSWORD PROFILE API_ISSUER API_KEY_ID API_KEY_P8; do
             [ -n "${!name}" ] || { echo "::error::Secret for $name is empty"; exit 1; }
           done
           keychain="$RUNNER_TEMP/signing.keychain-db"
@@ -477,6 +480,9 @@ jobs:
             exit 1
           fi
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          profile="$RUNNER_TEMP/entoli.provisionprofile"
+          printf '%s' "$PROFILE" | base64 -D -o "$profile"
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
           key="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
           printf '%s' "$API_KEY_P8" | base64 -D -o "$key"
           xcrun notarytool history --key "$key" --key-id "$API_KEY_ID" \
@@ -494,6 +500,7 @@ jobs:
       - name: Build and sign the DMG
         env:
           IDENTITY: ${{ steps.cert.outputs.identity }}
+          PROFILE: ${{ steps.cert.outputs.profile }}
         run: |
           set -euo pipefail
           # Apple silicon only: x86_64 is not supported on macOS, and
@@ -501,7 +508,7 @@ jobs:
           # still adds x86_64, where `import EntoliMLX` resolves to nothing.
           flutter config --enable-macos-arm64-only
           flutter build macos --release --build-number="${{ needs.version.outputs.code }}"
-          tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app "dist/$DMG" --sign "$IDENTITY"
+          tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app "dist/$DMG" --sign "$IDENTITY" --profile "$PROFILE"
 
       # The status decides, not notarytool's exit, so a rejection still prints
       # Apple's log. Three hours: the team's first submission outlasted one.
