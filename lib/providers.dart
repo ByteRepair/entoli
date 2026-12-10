@@ -1406,7 +1406,7 @@ final cloudSyncProvider = Provider<CloudSync?>((ref) {
     (_, _) => unawaited(cloud.refresh()),
   );
   ref.listen(appHiddenProvider, (_, hidden) {
-    if (!hidden) unawaited(cloud.refresh());
+    if (!hidden) unawaited(cloud.reopened());
   });
   return cloud;
 });

@@ -741,9 +741,9 @@ statuses. Its dials leave the status alone until one connects, so an
 unreachable device neither flickers on the page nor holds the keep-alive.
 
 **One attempt per device** (`Attempts`, `attempts.dart`), a dial or an
-answer. A press of Connect joins the one under way, or
-replaces an automatic dial, which may not wake the device as it may. Two devices dialling each
-other would each close the connection the other kept, so the larger id's dial
+answer. A press of Connect joins the one under way, or replaces an automatic
+dial, which may not wake the device as it may. Two devices dialling each other
+would each close the connection the other kept, so the larger id's dial
 stands once it has reached the other device: that one drops its own to answer,
 and the larger answers back only if its dial then fails. A stopped attempt
 closes what it opened, and one that got through anyway is refused by the
@@ -777,9 +777,9 @@ reached the dial says so as a version mismatch. Pairing by code still probes
 
 ## Meeting through iCloud
 
-`CloudSync` (`cloud/cloud_sync.dart`, with `CloudDialer` swapping the SDP) is the user's own devices pairing with
-no code and dialling each other from anywhere, over notes in their iCloud
-account: the core's `CloudBoard`, which `entoli_cloud` is on an Apple build
+`CloudSync` (`cloud/cloud_sync.dart`, with `CloudDialer` swapping the SDP) is
+the user's own devices pairing with no code and dialling each other from
+anywhere, over notes in their iCloud account: the core's `CloudBoard`, which `entoli_cloud` is on an Apple build
 signed for it and nothing is elsewhere. Off with Enable iCloud Sync, an
 advanced setting, on by default and drawn only where there is a board.
 
@@ -798,16 +798,17 @@ is gone, so nothing pairs with it, and a running device renews its own daily.
 cards are passed over until that device is paired with by hand.
 
 **A dial over the board** is an offer left for a device, which answers with a
-note of its own. The other device hears by push, the dialler by push or
-by looking every 5s for 45, and the dialler clears both away. The handshake still runs on the
-pair's secret, so a note nobody in the pair wrote goes nowhere.
+note of its own. The other device hears by push, the dialler by push or by
+looking every 5s for 45, and the dialler clears both away. The handshake still
+runs on the pair's secret, so a note nobody in the pair wrote goes nowhere.
 
 **Only a press of Connect wakes a phone.** Its card says it sleeps, and
 automatic dials leave one that does alone, or a Mac would wake a phone in a
 pocket every five minutes. CloudKit's push is for the whole database, so a
 dial between two Macs wakes the phones too: one left unanswered is not
-repeated unasked for an hour, unless that device dials meanwhile. iOS gives a woken app about half a minute, and a
-Live Activity cannot be started from there, so Keep connected off screen has
+repeated unasked for an hour, unless that device dials meanwhile or the user
+comes back to the app. iOS gives a woken app about half a minute, and a Live
+Activity cannot be started from there, so Keep connected off screen has
 nothing to hold a connection made that way with.
 
 ## When something on the wire goes wrong

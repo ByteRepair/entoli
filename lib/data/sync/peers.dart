@@ -66,7 +66,6 @@ class LivePeer {
   final void Function() _onClose;
   final _gone = Completer<void>();
   bool get _closed => _gone.isCompleted;
-  Future<void>? _closing;
 
   /// Replaced by a newer connection to the same device: closing this one must
   /// not report the device gone, or it takes the new one down with it.
@@ -130,10 +129,12 @@ class LivePeer {
   }
 
   /// Completes once the peer is reported gone, whoever closed it first.
-  Future<void> close() => _closing ??= _close();
+  Future<void> close() {
+    if (!_closed) _gone.complete(_close());
+    return _gone.future;
+  }
 
   Future<void> _close() async {
-    _gone.complete();
     await pump?.cancel();
     await channel.close();
     if (!_superseded) _onClose();

@@ -55,7 +55,7 @@ class CloudSync {
   bool _joined = false;
 
   /// The board as it was last read.
-  Map<String, String>? _notes;
+  Map<String, String> _notes = const {};
 
   /// When each device last left a dial unanswered.
   final _unansweredAt = <String, DateTime>{};
@@ -68,6 +68,13 @@ class CloudSync {
     return _refreshing ??= _refreshAll();
   }
 
+  /// The user came back to the app: [refresh], and whatever was silent
+  /// before may have come back too.
+  Future<void> reopened() {
+    _unansweredAt.clear();
+    return refresh();
+  }
+
   /// Whether [device] is this one's to pair with and keep: one that paired
   /// here, while this is switched on.
   bool keeps(PairedDevice device) => device.viaCloud && _enabled();
@@ -76,9 +83,8 @@ class CloudSync {
   /// silent just now, is left alone unless [wake].
   Future<bool> canReach(String deviceId, {required bool wake}) async {
     if (!_enabled()) return false;
-    final notes = _notes ??= await _board.read();
     final note = DeviceCard.noteOf(deviceId);
-    final card = await DeviceCard.read(note, notes[note]);
+    final card = await DeviceCard.read(note, _notes[note]);
     if (card == null) return false;
     return wake || !(card.sleeps || _isResting(deviceId));
   }

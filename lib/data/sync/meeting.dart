@@ -10,6 +10,9 @@ sealed class Meeting {
   /// Throws where the connection is no longer wanted.
   void check() {}
 
+  /// The device was found, and is about to be sent an offer.
+  void reached() {}
+
   /// Has calling the connection off [close] what it is made over.
   void closeOnStop(Future<void> Function() close) {}
 }
@@ -30,11 +33,11 @@ final class Reconnect extends Meeting {
   /// Whether it may wake the device.
   bool get wakes => _attempt.wakes;
 
-  /// The device was found, and is about to be sent the offer.
-  void reached() => _attempt.reached();
-
   @override
   void check() => _attempt.check();
+
+  @override
+  void reached() => _attempt.reached();
 
   @override
   void closeOnStop(Future<void> Function() close) =>

@@ -50,25 +50,35 @@ class CloudDialer {
     final offer = CloudSignal(id: const Uuid().v4(), sdp: sdp);
     final offerNote = "${_offersTo(deviceId)}$_selfId";
     final answer = _awaited[offer.id] = Completer<String>();
-    final poll = Timer.periodic(_poll, (_) async {
+    final poll = Timer.periodic(_poll, (_) {
       try {
         check();
-        hear(await _board.read());
+        unawaited(_look());
       } catch (error) {
         if (!answer.isCompleted) answer.completeError(error);
       }
     });
     try {
-      await _board.post(offerNote, offer.encode());
-      return await answer.future.timeout(
-        CloudSignal.life,
-        onTimeout: () => throw const NoAnswerException(),
-      );
+      return await _board
+          .post(offerNote, offer.encode())
+          .then((_) => answer.future)
+          .timeout(
+            CloudSignal.life,
+            onTimeout: () => throw const NoAnswerException(),
+          );
     } finally {
       poll.cancel();
       _awaited.remove(offer.id);
       answer.future.ignore();
       unawaited(_clear([offerNote, "${_answersTo(_selfId)}$deviceId"]));
+    }
+  }
+
+  Future<void> _look() async {
+    try {
+      hear(await _board.read());
+    } catch (error) {
+      logFailure("sync", "looking for an answer in iCloud", error);
     }
   }
 
