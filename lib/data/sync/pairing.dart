@@ -436,7 +436,7 @@ class SyncPairing {
     if (_peers.hasLive(deviceId)) return;
     _peers.setStatus(deviceId, PeerStatus.connecting);
     try {
-      await _dial(deviceId, wakes: true);
+      await dial(deviceId, wakes: true);
     } catch (error) {
       // One sentence, said twice: the row keeps the reason and the caller
       // throws it with the device's name on the front.
@@ -449,15 +449,9 @@ class SyncPairing {
   /// Dial a paired device again, or join the attempt already under way. Its
   /// status moves only once it is online, or as what called the dial off set
   /// it.
-  Future<void> dial(String deviceId) => _dial(deviceId, wakes: false);
-
-  Future<void> _dial(String deviceId, {required bool wakes}) async {
+  Future<void> dial(String deviceId, {bool wakes = false}) async {
     if (_peers.hasLive(deviceId)) return;
-    try {
-      await _attempts.dial(deviceId, _dialRoutes, wakes: wakes);
-    } on AttemptCancelled {
-      // Called off by the user, so nobody is owed a reason.
-    }
+    await _attempts.dial(deviceId, _dialRoutes, wakes: wakes);
   }
 
   /// Tries each way to a paired device until one connects it.
@@ -619,17 +613,11 @@ class SyncPairing {
     String psk,
     String sdp,
     _Reply reply,
-  ) async {
-    try {
-      await _attempts.answer(
-        deviceId,
-        (attempt) => _answerOffer(sdp, Reconnect(attempt, psk), reply),
-        ourDialStands: _leads(deviceId),
-      );
-    } on AttemptCancelled {
-      // Called off by the user, so nobody is owed a reason.
-    }
-  }
+  ) => _attempts.answer(
+    deviceId,
+    (attempt) => _answerOffer(sdp, Reconnect(attempt, psk), reply),
+    ourDialStands: _leads(deviceId),
+  );
 
   Future<void> _answerOffer(String sdp, Meeting meeting, _Reply reply) =>
       _connect(meeting, (createLink) async {
@@ -780,7 +768,7 @@ class SyncPairing {
   Future<bool> _dialViaCloud(Reconnect meeting) async {
     final cloud = this.cloud;
     final deviceId = meeting.deviceId;
-    if (cloud == null || !await cloud.canReach(deviceId, wake: meeting.wakes)) {
+    if (cloud == null || !cloud.canReach(deviceId, wakes: meeting.wakes)) {
       return false;
     }
     await _connect(meeting, (createLink) async {

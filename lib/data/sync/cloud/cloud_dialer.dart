@@ -26,6 +26,13 @@ class CloudDialer {
   /// How often an answer is looked for, where no push says it has come.
   final Duration _poll;
 
+  /// How long a device that left a dial unanswered is not dialled again
+  /// unasked: every note put up wakes the user's phones.
+  static const _rest = Duration(hours: 1);
+
+  /// When each device last left a dial unanswered.
+  final _unansweredAt = <String, DateTime>{};
+
   /// The answers waited on, by the offer's id.
   final _awaited = <String, Completer<String>>{};
 
@@ -39,6 +46,14 @@ class CloudDialer {
 
   /// Completes once every offer being answered has been.
   Future<void> get settled => Future.wait(_answering.toList());
+
+  /// Whether [deviceId] left a dial unanswered not long ago.
+  bool isSilent(String deviceId) {
+    final at = _unansweredAt[deviceId];
+    return at != null && DateTime.now().difference(at) < _rest;
+  }
+
+  void forgetSilences() => _unansweredAt.clear();
 
   /// Leaves [deviceId] the offer [sdp], and completes with its answer.
   /// [check] throws where the dial is called off.
@@ -64,7 +79,10 @@ class CloudDialer {
           .then((_) => answer.future)
           .timeout(
             CloudSignal.life,
-            onTimeout: () => throw const NoAnswerException(),
+            onTimeout: () {
+              _unansweredAt[deviceId] = DateTime.now();
+              throw const SignalingException("the other device did not answer");
+            },
           );
     } finally {
       poll.cancel();
@@ -102,6 +120,7 @@ class CloudDialer {
       // Its sender did not live to clear it up.
       unawaited(_clear([note]));
     } else if (_answered.add(signal.id)) {
+      _unansweredAt.remove(deviceId);
       final answering = _answer(deviceId, signal);
       _answering.add(answering);
       unawaited(answering.whenComplete(() => _answering.remove(answering)));
@@ -132,8 +151,4 @@ class CloudDialer {
       logFailure("sync", "clearing up in iCloud", error);
     }
   }
-}
-
-class NoAnswerException extends SignalingException {
-  const NoAnswerException() : super("the other device did not answer");
 }

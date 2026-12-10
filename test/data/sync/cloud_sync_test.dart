@@ -134,17 +134,17 @@ void main() {
     test("a device that sleeps is left so, unless it is to be woken", () async {
       await meet();
 
-      expect(await phone.cloud.canReach(mac.id, wake: false), isTrue);
-      expect(await mac.cloud.canReach(phone.id, wake: false), isFalse);
-      expect(await mac.cloud.canReach(phone.id, wake: true), isTrue);
+      expect(phone.cloud.canReach(mac.id, wakes: false), isTrue);
+      expect(mac.cloud.canReach(phone.id, wakes: false), isFalse);
+      expect(mac.cloud.canReach(phone.id, wakes: true), isTrue);
     });
 
     test("a device with no card, or with it switched off, is not", () async {
       await meet();
-      expect(await mac.cloud.canReach("another", wake: true), isFalse);
+      expect(mac.cloud.canReach("another", wakes: true), isFalse);
 
       mac.enabled = false;
-      expect(await mac.cloud.canReach(phone.id, wake: true), isFalse);
+      expect(mac.cloud.canReach(phone.id, wakes: true), isFalse);
     });
 
     test("a device silent just now rests until the app is reopened", () async {
@@ -156,16 +156,16 @@ void main() {
         day: DateTime.now(),
       );
       await mac.cloud.refresh();
-      expect(await mac.cloud.canReach(gone.id, wake: false), isTrue);
+      expect(mac.cloud.canReach(gone.id, wakes: false), isTrue);
 
       fakeAsync((time) {
         mac.cloud.exchange(gone.id, "offer", check: () {}).ignore();
         time.elapse(CloudSignal.life);
       });
-      expect(await mac.cloud.canReach(gone.id, wake: false), isFalse);
+      expect(mac.cloud.canReach(gone.id, wakes: false), isFalse);
 
       await mac.cloud.reopened();
-      expect(await mac.cloud.canReach(gone.id, wake: false), isTrue);
+      expect(mac.cloud.canReach(gone.id, wakes: false), isTrue);
     });
 
     test("a dial called off leaves nothing on the board", () async {
