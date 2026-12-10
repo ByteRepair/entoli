@@ -147,7 +147,8 @@ class ChatRepository {
 
   RemoteChats? remote;
 
-  bool _mirrored(String chatId) => remote?.stateOf(chatId) != null;
+  /// Whether [chatId] is a paired device's, and runs there.
+  bool isMirrored(String chatId) => remote?.stateOf(chatId) != null;
 
   /// Everything written through this repository, as it lands.
   Stream<RepoEvent> get changes => _changes.stream;
@@ -284,7 +285,7 @@ class ChatRepository {
   /// Returns what was written, anchor and all, since it is not what was passed
   /// in and a caller showing the chat has to draw the difference.
   Future<ChatState> saveState(ChatState state, {bool reanchor = false}) async {
-    if (_mirrored(state.id)) {
+    if (isMirrored(state.id)) {
       return remote!.saveState(state, reanchor: reanchor);
     }
     // Where the chat already is wins, as in the store: a copy is listed under
@@ -393,7 +394,7 @@ class ChatRepository {
   /// A title change on its own — the title and nothing else. The conversation
   /// is deliberately not written: a turn may still be adding to it.
   Future<void> retitle(String chatId, String title) async {
-    if (_mirrored(chatId)) return remote!.retitle(chatId, title);
+    if (isMirrored(chatId)) return remote!.retitle(chatId, title);
     await _store.retitle(chatId, title);
     // A mirror is sent the whole state, and only the store knows the rest of
     // it: the caller's copy is older than the turn writing beside it.
@@ -441,7 +442,7 @@ class ChatRepository {
       remote?.metaOf(chatId) ?? await _store.loadMeta(chatId);
 
   Future<void> saveMeta(String chatId, ChatMeta meta) async {
-    if (_mirrored(chatId)) return remote!.saveMeta(chatId, meta);
+    if (isMirrored(chatId)) return remote!.saveMeta(chatId, meta);
     await _store.saveMeta(chatId, meta);
     _changes.add(MetaChanged(chatId, meta));
   }
@@ -797,7 +798,7 @@ class ChatRepository {
   }
 
   /// Which project a chat's files are in.
-  Future<String?> projectOf(String chatId) async => _mirrored(chatId)
+  Future<String?> projectOf(String chatId) async => isMirrored(chatId)
       ? remote!.stateOf(chatId)!.project
       : await _store.projectOf(chatId);
 
@@ -874,7 +875,7 @@ class ChatRepository {
       ChatRecord.rewind(messageId: messageId),
     );
     final id = chat.state.id;
-    if (chat.cardStates.isEmpty || _mirrored(id)) return now;
+    if (chat.cardStates.isEmpty || isMirrored(id)) return now;
     // Every thread's calls, not just the one on screen.
     final live = replayTree(await readRecords(id)).calls;
     return now.copyWith(cardStates: await cards.keepOnly(id, live));
@@ -897,7 +898,7 @@ class ChatRepository {
   Future<void> abort(String chatId) => _backend.abort(chatId);
 
   Future<void> deleteChat(String id) =>
-      _mirrored(id) ? remote!.delete(id) : deleteHere(id);
+      isMirrored(id) ? remote!.delete(id) : deleteHere(id);
 
   /// What this device holds of [id]: the chat, or the copy kept of a paired
   /// device's.

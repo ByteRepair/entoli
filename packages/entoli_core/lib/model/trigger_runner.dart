@@ -149,16 +149,11 @@ class TriggerRunner implements TriggerRuns {
     }
     if (chat == null) {
       logFailure("triggers", "target chat is gone; disarming", chatId);
-      await alarms.notify(
-        title: trigger.title(tr()),
-        body: tr().model.theChatThisTriggerRuns,
-      );
-      return (
-        chatId: chatId,
-        outcome: TurnOutcome.error,
-        snippet: "",
-        targetGone: true,
-      );
+      return _disarm(trigger, chatId, tr().model.theChatThisTriggerRuns);
+    }
+    if (repo.isMirrored(chatId)) {
+      logFailure("triggers", "a paired device's chat; disarming", chatId);
+      return _disarm(trigger, chatId, tr().model.thisTriggersChatIsElsewhere);
     }
     await onTriggerFired(trigger.copyWith(lastFiredAt: clock.now()));
     final result = await sender.send(
@@ -170,6 +165,19 @@ class TriggerRunner implements TriggerRuns {
       outcome: result.outcome,
       snippet: result.snippet,
       targetGone: false,
+    );
+  }
+
+  Future<
+    ({String chatId, TurnOutcome outcome, String snippet, bool targetGone})
+  >
+  _disarm(Trigger trigger, String chatId, String why) async {
+    await alarms.notify(title: trigger.title(tr()), body: why);
+    return (
+      chatId: chatId,
+      outcome: TurnOutcome.error,
+      snippet: "",
+      targetGone: true,
     );
   }
 

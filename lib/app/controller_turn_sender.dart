@@ -1,11 +1,9 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/chat_log.dart";
-import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/turn_sender.dart";
 
 import "../providers.dart";
 import "chat_controller.dart";
-import "devices/chat.dart";
 
 /// Sends a turn — a trigger's, a shortcut's — through [ChatController], the
 /// same path the user takes — the same path [VoiceController] takes when it speaks into a chat.
@@ -26,11 +24,6 @@ class ChatControllerTurnSender implements TurnSender {
     String chatId,
     String prompt,
   ) async {
-    // Only its own device runs it, and that is not this one for now.
-    if (!_ref.read(deviceChatProvider(chatId)).runsHere) {
-      logFailure("chat", "nothing was sent to $chatId, a paired device's");
-      return (outcome: TurnOutcome.error, snippet: "");
-    }
     // Held until the reply is read: the turn ending can let go a chat
     // nobody has open.
     final hold = _ref.listen(chatControllerProvider(chatId), (_, _) {});
