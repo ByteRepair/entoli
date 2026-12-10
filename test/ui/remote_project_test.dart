@@ -244,4 +244,43 @@ void main() {
     expect(labels, containsAll(["Desktop", "Desktop · work"]));
     expect(entries.firstWhere((e) => e.label == "Desktop · work").scope, work);
   });
+
+  test("a device away lists only the projects with a chat kept here", () {
+    RemoteChatEntry chat(String id, String project, {required bool kept}) =>
+        RemoteChatEntry(
+          chatId: id,
+          deviceId: "device-1",
+          deviceName: "Desktop",
+          state: makeState(id).copyWith(project: project),
+          online: false,
+          kept: kept,
+          local: kept,
+        );
+    final chats = [
+      chat("a", "work", kept: true),
+      chat("b", "other", kept: false),
+    ];
+    final peers = {
+      "device-1": PeerState(
+        deviceId: "device-1",
+        name: "Desktop",
+        status: PeerStatus.offline,
+      ),
+    };
+    // What it listed while connected, and nothing since the app started.
+    for (final listed in [
+      {
+        "device-1": ["work", "other"],
+      },
+      <String, List<String>>{},
+    ]) {
+      final entries = remoteEntries(
+        AppLanguage.english.translations,
+        chats,
+        listed,
+        peers,
+      );
+      expect([for (final e in entries) e.scope], [work]);
+    }
+  });
 }

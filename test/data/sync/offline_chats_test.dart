@@ -363,15 +363,26 @@ void main() {
     await until(() => !cards.existsSync());
   });
 
-  test("an anonymous chat is not kept until it is moved out", () async {
-    await home.start(project: "anonymous");
-    await home.start(id: "other");
-    await connect();
-    await until(() => away.hub.remotes.value.any((e) => e.kept));
-    expect(away.keeps, isFalse);
+  for (final project in ["anonymous", "byte-repair"]) {
+    test("a chat of $project is not kept until it is moved out", () async {
+      await home.start(project: project);
+      await home.start(id: "other");
+      await connect();
+      await until(() => away.hub.remotes.value.any((e) => e.kept));
+      expect(away.keeps, isFalse);
 
-    await home.repo.moveChat(_chat, null);
-    await until(() => away.keeps);
+      await home.repo.moveChat(_chat, null);
+      await until(() => away.keeps);
+    });
+  }
+
+  test("what was said in a copy reaches home before the copy goes", () async {
+    await keptAndApart();
+    await away.say("theirs");
+    await home.repo.moveChat(_chat, "byte-repair");
+    await connect(again: true);
+    await until(() async => (await home.said()).contains("theirs"));
+    await until(() => !away.keeps);
   });
 
   test("only what is new of a log is sent", () async {

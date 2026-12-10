@@ -381,10 +381,10 @@ A chat is kept where its `keepOffline` says so; unset, where the keeping
 device's `keepChatsOffline` does and it comes to 50 MB or less, which the home
 device, having the files, is the one to check.
 
-A built-in project's chat runs under the same spec here as at home
-(`homeProject`), with this device's copy of its skills, agents and setup
-(`runsAs`). An anonymous chat is never kept. A data channel holding 16 MB unsent is closed by libwebrtc, which is why
-`ByteRtcChannel` waits for it to drain.
+A built-in project says whether its chats are kept (`keepsOffline`): not
+Anonymous's, nor Byte Repair's, which need its tools. A data channel holding
+16 MB unsent is closed by libwebrtc, which is why `ByteRtcChannel` waits for
+it to drain.
 
 ### Writing to a mirrored chat
 

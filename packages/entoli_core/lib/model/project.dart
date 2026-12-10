@@ -38,13 +38,6 @@ String? homeProject(String? project) {
   return offline.directory == defaultProjectDir ? null : offline.directory;
 }
 
-/// The project here whose skills, agents and setup [project] runs with: for a
-/// built-in's chats kept of another device, that built-in; else itself.
-String? runsAs(String? project) {
-  final home = homeProject(project);
-  return isBuiltinProject(home) ? home : project;
-}
-
 /// This device's [project].
 ProjectRef localProject(String? project) => (device: null, project: project);
 

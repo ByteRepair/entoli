@@ -1,4 +1,3 @@
-import "package:entoli_core/model/offline_project.dart";
 import "dart:convert";
 import "dart:io";
 
@@ -738,18 +737,6 @@ void main() {
       },
     );
   });
-
-  test(
-    "a built-in's chat kept of another device has the built-in's agents",
-    () {
-      final kept = OfflineProject("desk", "byte-repair").name;
-      expect(promptTiers(project: kept, config: tempConfig()), [
-        "default",
-        "byte-repair",
-        kept,
-      ]);
-    },
-  );
 
   test("the bundled agents wear the faces shipped beside them, under one the "
       "user gives them", () async {

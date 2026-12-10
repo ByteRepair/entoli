@@ -5,7 +5,6 @@ import "dart:isolate";
 import "package:ffi/ffi.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/builtin_project.dart";
-import "package:entoli_core/model/project.dart" show homeProject;
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/download.dart";
@@ -134,7 +133,8 @@ ShellDriver? platformDriver({
   return LocalShell.hostDriver(
     tools: tools,
     environment:
-        builtinProjectOf(homeProject(project))?.requiresSetup == true &&
+        project != null &&
+            builtinProjectOf(project)?.requiresSetup == true &&
             byteRepairBinDir != null
         ? {
             "PATH":

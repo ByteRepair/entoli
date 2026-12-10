@@ -3,6 +3,7 @@ import "package:agent_chat/data/sync/sync_hub.dart";
 import "package:agent_chat/ui/chat/chat_page.dart";
 import "package:agent_chat/ui/chat/chat_settings_page.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";
+import "package:agent_chat/ui/chat/widgets/imported_bar.dart";
 import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
 import "package:agent_chat/providers.dart";
@@ -118,6 +119,22 @@ void main() {
       expect(strip, findsOneWidget);
       expect(tester.widget<EditableText>(field).controller.text, "half a mess");
     }
+  });
+
+  testWidgets("a copy of an imported chat is enabled on its own device", (
+    tester,
+  ) async {
+    final copy = entry(online: false, local: true);
+    app = TestApp.create(remotes: [copy]);
+    await io(
+      tester,
+      () => app.store.saveState(copy.state.copyWith(imported: true)),
+    );
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byType(ImportedBar));
+    expect(find.byType(ImportedBar), findsOneWidget);
+    expect(find.text("Enable Chat"), findsNothing);
   });
 
   testWidgets("a copy in use is not offered Share, which its device does", (

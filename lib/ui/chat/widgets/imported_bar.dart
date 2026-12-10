@@ -41,8 +41,8 @@ class _ImportedBarState extends ConsumerState<ImportedBar> {
 
   @override
   Widget build(BuildContext context) {
-    // A mirror's is its home device's to enable.
-    if (!ref.watch(deviceChatProvider(widget.chat.id)).runsHere) {
+    // Another device's is its own to enable, which a copy does not carry.
+    if (!ref.watch(deviceChatProvider(widget.chat.id)).livesHere) {
       return StandInBar(
         icon: Icons.shield_outlined,
         text: context.tr.chat.thisConversationIsImportedAnd,

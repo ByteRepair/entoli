@@ -280,6 +280,17 @@ void main() {
       await settleIo(tester);
     }
 
+    /// That project as it was left open when its device went away.
+    Future<void> leftOpen(WidgetTester tester) async {
+      app = appWith(online: false);
+      app.container.read(selectedProjectProvider.notifier).select((
+        device: "device-1",
+        project: null,
+      ));
+      await app.pump(tester, const Sidebar());
+      await settleIo(tester);
+    }
+
     testWidgets("its name is styled by Omada on the device, not here", (
       tester,
     ) async {
@@ -309,8 +320,7 @@ void main() {
     });
 
     testWidgets("a row says when the device is gone", (tester) async {
-      app = appWith(online: false);
-      await pickRemote(tester);
+      await leftOpen(tester);
 
       expect(find.text("On the desktop"), findsOneWidget);
       expect(find.text("offline"), findsOneWidget);
@@ -332,8 +342,7 @@ void main() {
     });
 
     testWidgets("an offline remote row has no menu", (tester) async {
-      app = appWith(online: false);
-      await pickRemote(tester);
+      await leftOpen(tester);
 
       await tester.longPress(find.text("On the desktop"));
       await settleIo(tester);

@@ -24,18 +24,6 @@ void main() {
   );
 
   // What `projectNameFrom` produces is what the path helpers will accept.
-  test(
-    "a built-in's kept chats run as the built-in, a user's as their own",
-    () {
-      final kept = OfflineProject("desk", "byte-repair").name;
-      final work = OfflineProject("desk", "work").name;
-      expect(runsAs(kept), "byte-repair");
-      // Not this device's project of the same name.
-      expect(runsAs(work), work);
-      expect(runsAs(null), isNull);
-    },
-  );
-
   test("what a name is sanitized into is a project name", () {
     expect(isProjectName(projectNameFrom("my side project")!), isTrue);
     expect(isProjectName("../etc"), isFalse);

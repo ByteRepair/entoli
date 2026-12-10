@@ -2,7 +2,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart";
 
-import "../data/sync/peers.dart" show PeerState;
+import "../data/sync/peers.dart" show PeerState, PeerStatus;
 import "../data/sync/sync_hub.dart" show RemoteChatEntry;
 
 /// How a project on a paired device is read out. Its default project is the
@@ -14,8 +14,8 @@ String remoteLabel(Translations tr, String deviceName, String? project) =>
 /// A project on a paired device, as the switcher lists it.
 typedef RemoteEntry = ({ProjectRef scope, String label, bool omada, int count});
 
-/// Every project of every paired device, one entry each, device first: what
-/// the device last listed, whether or not anything of it is mirrored here.
+/// The paired devices' projects, one entry each, device first: all that one
+/// connected lists, and of one away those with a chat kept here.
 List<RemoteEntry> remoteEntries(
   Translations tr,
   List<RemoteChatEntry> remotes,
@@ -29,16 +29,27 @@ List<RemoteEntry> remoteEntries(
     counts[scope] = (counts[scope] ?? 0) + 1;
     if (entry.omada) omada.add(scope);
   }
-  final entries = [
+  bool online(String? device) => peers[device]?.status == PeerStatus.online;
+  final scopes = <ProjectRef>{
     for (final MapEntry(key: device, value: named) in projects.entries)
-      for (final project in everyProject(named))
-        if ((device: device, project: project) case final ProjectRef scope)
-          (
-            scope: scope,
-            label: remoteLabel(tr, peers[device]?.name ?? device, project),
-            omada: omada.contains(scope),
-            count: counts[scope] ?? 0,
-          ),
+      if (online(device))
+        for (final project in everyProject(named))
+          (device: device, project: project),
+    for (final entry in remotes)
+      if (entry.kept && !online(entry.deviceId)) entry.project,
+  };
+  final entries = [
+    for (final scope in scopes)
+      (
+        scope: scope,
+        label: remoteLabel(
+          tr,
+          peers[scope.device]?.name ?? scope.device!,
+          scope.project,
+        ),
+        omada: omada.contains(scope),
+        count: counts[scope] ?? 0,
+      ),
   ];
   entries.sort(
     (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),

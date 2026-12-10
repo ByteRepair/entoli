@@ -1,4 +1,3 @@
-import "package:entoli_core/model/offline_project.dart";
 import "dart:async";
 import "dart:convert";
 import "dart:io";
@@ -302,12 +301,6 @@ void main() {
       // user's instruction files on top of it.
       expect(br.bundledInstructions, contains("ESBMC"));
       expect(br.includesUserInstructions, isTrue);
-
-      // Kept of another device's, it carries the same.
-      final kept = await turnSettings(
-        OfflineProject("desk", "byte-repair").name,
-      );
-      expect(kept.bundledInstructions, br.bundledInstructions);
 
       // Anonymous: the app's profile is set, but the built-in says none.
       final anon = await turnSettings("anonymous");
