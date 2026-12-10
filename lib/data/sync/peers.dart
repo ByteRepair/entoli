@@ -65,7 +65,9 @@ class LivePeer {
   final String deviceName;
   final void Function() _onClose;
   final _gone = Completer<void>();
-  bool get _closed => _gone.isCompleted;
+
+  /// Or closing, and listed until it has.
+  bool get isClosed => _gone.isCompleted;
 
   /// What is waited for of the peer on this connection.
   final _awaited = <Completer<Object?>>{};
@@ -78,7 +80,7 @@ class LivePeer {
     Duration? timeout,
     void Function()? onTimeout,
   }) async {
-    if (_closed && !completer.isCompleted) return null;
+    if (isClosed && !completer.isCompleted) return null;
     _awaited.add(completer);
     try {
       final answer = completer.future;
@@ -118,7 +120,7 @@ class LivePeer {
   Future<void> _queue = Future.value();
 
   void enqueue(SyncMessage message) {
-    if (_closed) return;
+    if (isClosed) return;
     _queue = _queue
         .then((_) => handle?.call(message))
         .catchError(
@@ -135,7 +137,7 @@ class LivePeer {
   /// one vanishing mid-broadcast into an unhandled exception in whichever
   /// loop happened to be writing to it.
   Future<void> send(SyncMessage message) async {
-    if (_closed) return;
+    if (isClosed) return;
     try {
       await channel.sendJson(message.toJson());
     } catch (error) {
@@ -158,7 +160,7 @@ class LivePeer {
 
   /// Completes once the peer is reported gone, whoever closed it first.
   Future<void> close() {
-    if (!_closed) _gone.complete(_close());
+    if (!isClosed) _gone.complete(_close());
     return _gone.future;
   }
 

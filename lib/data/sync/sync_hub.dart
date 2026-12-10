@@ -2070,7 +2070,10 @@ class _OfflineLink implements OfflineLink {
   final SyncHub _hub;
 
   @override
-  Iterable<String> get online => _hub._peers.live.map((p) => p.deviceId);
+  Iterable<String> get online => [
+    for (final peer in _hub._peers.live)
+      if (!peer.isClosed) peer.deviceId,
+  ];
 
   @override
   Future<void> send(String peerId, SyncMessage message) async =>
