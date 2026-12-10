@@ -2,11 +2,11 @@ import "dart:convert";
 
 import "package:cryptography/cryptography.dart";
 import "package:cryptography/dart.dart";
+import "package:entoli_core/model/link_bytes.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 
 import "../key_derivation.dart";
-import "../signaling/pairing_payload.dart" show encodePsk;
 
 /// What a device leaves on the cloud board for the user's others to pair with
 /// it by: its public keys and its name, signed.
@@ -70,10 +70,22 @@ class DeviceCard {
     });
   }
 
+  /// The cards among [notes], by the id of the device whose each is.
+  static Future<Map<String, DeviceCard>> allIn(
+    Map<String, String> notes,
+  ) async {
+    final cards = <String, DeviceCard>{};
+    for (final MapEntry(key: note, value: text) in notes.entries) {
+      final card = await read(note, text);
+      if (card != null) cards[card.device.id] = card;
+    }
+    return cards;
+  }
+
   /// The card in a note, or null where the note is not one or does not prove
   /// itself the device's it names.
-  static Future<DeviceCard?> read(String note, String? text) async {
-    if (text == null || !note.startsWith(_prefix)) return null;
+  static Future<DeviceCard?> read(String note, String text) async {
+    if (!note.startsWith(_prefix)) return null;
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
       final publicKey = base64Decode(json["publicKey"] as String);
@@ -115,7 +127,7 @@ class DeviceCard {
       await shared.extractBytes(),
       "$_secretInfo/${ids.join("/")}",
     );
-    return encodePsk(await secret.extractBytes());
+    return encodeLinkBytes(await secret.extractBytes());
   }
 
   /// Derived from the identity rather than kept beside it, so the device

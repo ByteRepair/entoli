@@ -22,10 +22,6 @@ class CloudSync {
     required this._onOffer,
   });
 
-  /// How long a device that left a dial unanswered is not dialled again
-  /// unasked: every note put up wakes the user's phones.
-  static const _rest = Duration(hours: 1);
-
   final CloudBoard _board;
   final SyncIdentity _identity;
   final DeviceRegistry _registry;
@@ -41,10 +37,7 @@ class CloudSync {
   late final _dialer = CloudDialer(
     board: _board,
     selfId: _identity.id,
-    onOffer: (offer) {
-      _unansweredAt.remove(offer.deviceId);
-      return _onOffer(offer);
-    },
+    onOffer: _onOffer,
   );
 
   Future<void>? _refreshing;
@@ -54,11 +47,8 @@ class CloudSync {
   /// Whether this device's card may be up.
   bool _joined = false;
 
-  /// The board as it was last read.
-  Map<String, String> _notes = const {};
-
-  /// When each device last left a dial unanswered.
-  final _unansweredAt = <String, DateTime>{};
+  /// The cards on the board when it was last read, by device.
+  Map<String, DeviceCard> _cards = const {};
 
   /// Brings this device and the board up to date with each other: its card
   /// put up, the devices there paired with, and their offers answered.
@@ -71,7 +61,7 @@ class CloudSync {
   /// The user came back to the app: [refresh], and whatever was silent
   /// before may have come back too.
   Future<void> reopened() {
-    _unansweredAt.clear();
+    _dialer.forgetSilences();
     return refresh();
   }
 
@@ -80,13 +70,11 @@ class CloudSync {
   bool keeps(PairedDevice device) => device.viaCloud && _enabled();
 
   /// Whether [deviceId] can be dialled here. One that sleeps, or that was
-  /// silent just now, is left alone unless [wake].
-  Future<bool> canReach(String deviceId, {required bool wake}) async {
-    if (!_enabled()) return false;
-    final note = DeviceCard.noteOf(deviceId);
-    final card = await DeviceCard.read(note, _notes[note]);
-    if (card == null) return false;
-    return wake || !(card.sleeps || _isResting(deviceId));
+  /// silent just now, is left alone unless the dial [wakes].
+  bool canReach(String deviceId, {required bool wakes}) {
+    final card = _cards[deviceId];
+    if (!_enabled() || card == null) return false;
+    return wakes || !(card.sleeps || _dialer.isSilent(deviceId));
   }
 
   /// Leaves [deviceId] the offer [sdp], and completes with its answer.
@@ -95,19 +83,7 @@ class CloudSync {
     String deviceId,
     String sdp, {
     required void Function() check,
-  }) async {
-    try {
-      return await _dialer.exchange(deviceId, sdp, check: check);
-    } on NoAnswerException {
-      _unansweredAt[deviceId] = DateTime.now();
-      rethrow;
-    }
-  }
-
-  bool _isResting(String deviceId) {
-    final at = _unansweredAt[deviceId];
-    return at != null && DateTime.now().difference(at) < _rest;
-  }
+  }) => _dialer.exchange(deviceId, sdp, check: check);
 
   /// The board changed. Completes once any dial found there is answered.
   Future<void> _changed() async {
@@ -132,10 +108,12 @@ class CloudSync {
       await _board.listen(_changed);
       _listening = true;
     }
-    final notes = _notes = await _board.read();
-    await _putUpCard(notes);
-    await _pairWithThoseIn(notes);
+    final notes = await _board.read();
+    _cards = await DeviceCard.allIn(notes);
+    await _pairWithNew();
     _dialer.hear(notes);
+    // Last, as a device just woken has seconds to answer a dial in.
+    await _putUpCard(notes);
   }
 
   /// Asks nothing of the board where this run put nothing on it, so a user
@@ -158,17 +136,15 @@ class CloudSync {
     if (notes[note] != card) await _board.post(note, card);
   }
 
-  Future<void> _pairWithThoseIn(Map<String, String> notes) async {
+  Future<void> _pairWithNew() async {
     final passedOver = {
-      DeviceCard.noteOf(_identity.id),
-      for (final id in await _registry.unpaired()) DeviceCard.noteOf(id),
-      for (final device in await _registry.list()) DeviceCard.noteOf(device.id),
+      _identity.id,
+      ...await _registry.unpaired(),
+      for (final device in await _registry.list()) device.id,
     };
     var paired = false;
-    for (final MapEntry(key: note, value: text) in notes.entries) {
-      if (passedOver.contains(note)) continue;
-      final card = await DeviceCard.read(note, text);
-      if (card == null || card.isStale) continue;
+    for (final card in _cards.values) {
+      if (passedOver.contains(card.device.id) || card.isStale) continue;
       await _registry.setPairingSecret(
         card.device.id,
         await card.pairingSecret(_identity),

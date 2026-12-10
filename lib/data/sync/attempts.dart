@@ -35,8 +35,6 @@ class Attempts {
     if (ours != null && ours._reached && ourDialStands) {
       try {
         return await ours._outcome.future;
-      } on AttemptCancelled {
-        rethrow;
       } catch (_) {
         // Ours came to nothing, so theirs is the one to take.
       }
@@ -45,6 +43,8 @@ class Attempts {
     await _start(deviceId, work, wakes: true)._outcome.future;
   }
 
+  /// Stops the attempt at [deviceId]. Whoever waits on it hears of no
+  /// failure, there being none.
   void cancel(String deviceId) => _inFlight.remove(deviceId)?._cancel();
 
   void cancelAll() => _inFlight.keys.toList().forEach(cancel);
@@ -107,7 +107,7 @@ class Attempt {
     }
   }
 
-  void _cancel() => _stop(Future.error(const AttemptCancelled()));
+  void _cancel() => _stop(Future.value());
 
   void _replacedBy(Attempt next) => _stop(next._outcome.future);
 
@@ -131,7 +131,7 @@ class Attempt {
   }
 }
 
-/// The attempt was called off, so there is no failure to report.
+/// The attempt was called off, which unwinds its work.
 class AttemptCancelled implements Exception {
   const AttemptCancelled();
 

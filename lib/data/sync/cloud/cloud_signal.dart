@@ -24,8 +24,7 @@ class CloudSignal {
   });
 
   /// The signal in a note, or null where there is none.
-  static CloudSignal? decode(String? text) {
-    if (text == null) return null;
+  static CloudSignal? decode(String text) {
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
       return CloudSignal._(
