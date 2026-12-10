@@ -138,6 +138,10 @@ sealed class SyncMessage with _$SyncMessage {
 
   const factory SyncMessage.pong() = SyncPong;
 
+  /// The user here disconnected: the last message before the link closes,
+  /// and what keeps the other device from dialling straight back.
+  const factory SyncMessage.disconnect() = SyncDisconnect;
+
   // ---- Driving a turn from the other end. -------------------------------
 
   /// The turn-scoped view state a mirror cannot get from the log: whether one

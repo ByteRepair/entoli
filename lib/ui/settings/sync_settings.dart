@@ -3,7 +3,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/translation.dart";
-import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/settings/advanced.dart";
@@ -67,11 +66,24 @@ class SyncSettings extends ConsumerWidget {
                 : context.tr(DevicesPhrase.holdOpenWithLiveActivity),
           ),
         ],
-        const AdvancedHeader(
-          values: [_relay, ..._turn],
+        AdvancedHeader(
+          values: [_autoConnect, _icloud, _relay, ..._turn],
           at: AppAddress(),
           child: Divider(),
         ),
+        ScopedSwitch(
+          setting: SettingKeys.syncAutoConnect,
+          at: const AppAddress(),
+          title: context.tr(DevicesPhrase.connectAutomatically),
+          subtitle: context.tr(DevicesPhrase.connectPairedDevicesWhen),
+        ),
+        if (hub.cloud != null)
+          ScopedSwitch(
+            setting: SettingKeys.icloudSync,
+            at: const AppAddress(),
+            title: context.tr(DevicesPhrase.enableIcloudSync),
+            subtitle: context.tr(DevicesPhrase.pairYourAppleDevices),
+          ),
         AdvancedRow(
           title: context.tr(DevicesPhrase.internetRelay),
           values: const [_relay],
@@ -109,6 +121,8 @@ class SyncSettings extends ConsumerWidget {
   }
 }
 
+const _autoConnect = AdvancedSetting(SettingKeys.syncAutoConnect);
+const _icloud = AdvancedSetting(SettingKeys.icloudSync);
 const _relay = AdvancedSetting(SettingKeys.syncRelayUrl);
 const _turn = [
   AdvancedSetting(SettingKeys.turnUrl),
@@ -277,18 +291,17 @@ class _PairedDevices extends ConsumerWidget {
   }
 }
 
-class _PairedDeviceRow extends StatelessWidget {
+class _PairedDeviceRow extends ConsumerWidget {
   const _PairedDeviceRow({required this.hub, required this.peer});
 
   final SyncHub hub;
   final PeerState peer;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final status = peer.status;
     final theme = Theme.of(context);
     final failure = peer.error;
-    void tried(Future<void> Function() work) => catchAndSay(context, work);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: InkWell(
@@ -310,29 +323,23 @@ class _PairedDeviceRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Text(peer.name)),
-                if (status == PeerStatus.online)
-                  TextButton(
-                    onPressed: () => tried(() => hub.disconnect(peer.deviceId)),
-                    child: Text(context.tr(DevicesPhrase.disconnect)),
-                  )
-                else
-                  TextButton(
-                    onPressed: status == PeerStatus.connecting
-                        ? null
-                        : () => tried(() => hub.connect(peer.deviceId)),
-                    child: Text(context.tr(DevicesPhrase.connect)),
-                  ),
-                TextButton(
-                  onPressed: () => confirmRevokeDevice(
-                    context,
-                    peer.name,
-                    () => hub.revoke(peer.deviceId),
-                  ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                  ),
-                  child: Text(context.tr(DevicesPhrase.revoke)),
+                PeerConnectButton(
+                  hub: hub,
+                  deviceId: peer.deviceId,
+                  status: status,
                 ),
+                if (ref.watch(mayRevokeProvider(peer.deviceId)).value ?? false)
+                  TextButton(
+                    onPressed: () => confirmRevokeDevice(
+                      context,
+                      peer.name,
+                      () => hub.revoke(peer.deviceId),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                    ),
+                    child: Text(context.tr(DevicesPhrase.revoke)),
+                  ),
               ],
             ),
             if (failure != null)

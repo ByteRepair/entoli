@@ -62,6 +62,7 @@ jobs:
       APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
       MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
       MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      MACOS_PROFILE: ${{ secrets.MACOS_PROFILE }}
 
   # Every channel waits on a published release, or they drift apart: v6.0.0's
   # draft got assets and TestFlight while Play failed. To this read-only token

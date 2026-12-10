@@ -5,7 +5,7 @@ publish_to: "none"
 # No `+build` suffix: release-build.yml derives the Android version code from
 # these three numbers, and a second number to bump is a second number to
 # forget.
-version: 9.4.2
+version: 9.5.0
 
 environment:
   sdk: ^3.12.2
@@ -26,6 +26,7 @@ workspace:
   - packages/entoli_menu
   - packages/entoli_browser
   - packages/entoli_integrations
+  - packages/entoli_cloud
 
 dependencies:
   flutter:
@@ -67,6 +68,9 @@ dependencies:
   # The menu bar on macOS and iPadOS.
   entoli_menu:
     path: packages/entoli_menu
+  # The user's iCloud, which their own devices find each other through.
+  entoli_cloud:
+    path: packages/entoli_cloud
   # The browser the agent drives: Chromium over CDP, or the phones' web views.
   entoli_browser:
     path: packages/entoli_browser

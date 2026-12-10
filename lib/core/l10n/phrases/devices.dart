@@ -651,7 +651,25 @@ enum DevicesPhrase with Phrase {
         "διέπεται από την παρακάτω άδεια χρήσης, χωρίς εγγύηση.",
   ),
   scrollToTheEndTo("Scroll to the end to agree"),
-  copyPairingCode("Copy pairing code", greek: "Αντιγραφή κωδικού σύζευξης");
+  copyPairingCode("Copy pairing code", greek: "Αντιγραφή κωδικού σύζευξης"),
+  disconnected("Disconnected", greek: "Αποσυνδεδεμένη"),
+  pairedByIcloudSync(
+    "Paired by iCloud Sync, which keeps it paired while it is on.",
+    greek:
+        "Σε σύζευξη μέσω του συγχρονισμού iCloud, που τη διατηρεί όσο είναι ενεργός.",
+  ),
+  connectAutomatically("Connect automatically", greek: "Αυτόματη σύνδεση"),
+  connectPairedDevicesWhen(
+    "Connect paired devices when Entoli opens, and again when one drops. One you disconnect stays so until you connect it, or either device restarts Entoli.",
+    greek:
+        "Σύνδεση με τις συζευγμένες συσκευές όταν ανοίγει το Entoli, και ξανά όταν διακοπεί κάποια. Όποια αποσυνδέσετε μένει έτσι μέχρι να τη συνδέσετε ή να επανεκκινήσει το Entoli σε μία από τις δύο συσκευές.",
+  ),
+  enableIcloudSync("Enable iCloud Sync", greek: "Συγχρονισμός iCloud"),
+  pairYourAppleDevices(
+    "Pair your Apple devices by themselves, and reach them away from home. Any device signed in to your Apple Account with Entoli on it can then use this one's chats, and stays paired while this is on.",
+    greek:
+        "Αυτόματη σύζευξη των συσκευών Apple σας και πρόσβαση σε αυτές εκτός σπιτιού. Κάθε συσκευή με το Entoli που είναι συνδεδεμένη στον Λογαριασμό Apple σας μπορεί τότε να χρησιμοποιεί τις συνομιλίες αυτής εδώ, και μένει σε σύζευξη όσο αυτό είναι ενεργό.",
+  );
 
   const DevicesPhrase(this.english, {this.greek});
 

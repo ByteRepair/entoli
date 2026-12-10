@@ -15,6 +15,8 @@ and approves.
 | Impersonation on reconnect | Each device has a persistent Ed25519 keypair. Peer keys are pinned in `devices.json`; reconnects verify the peer's identity via signed transcript, the handshake refuses an id that is not the hash of the signing key, and `requirePeerId` refuses a different key. |
 | Stolen/replayed pairing payload | Pairing secrets are single-use for fresh pairs; reconnect tokens are derived per-pair. Channel keys are per-connection via ephemeral X25519. |
 | Message injection/replay/ordering | AEAD nonces are monotonic per-direction counters; a replayed or reordered frame fails its MAC. Role enforcement at dispatch disconnects on violation. |
+| The cloud account's provider | iCloud holds public keys, signed, and SDP; the pairing secret is worked out from them on each device and never put there. A provider that swapped a whole card for one of its own would be paired with: comparing the fingerprints is what shows it. |
+| Somebody else in the user's Apple Account | Not answered: with iCloud Sync on, a device signed in to the account is the user's. |
 | Compromised paired device | Devices are individually revocable. Mirrors are RAM-only on the viewing device — never written to the data dir, so never in backups. |
 
 Key hygiene: secrets never enter logs, errors, or `conv.jsonl`. The first wire
@@ -137,6 +139,9 @@ exposes `sendJson` / `jsonIncoming` for the NDJSON control protocol and
 3. **Manual copy-paste**: the SDP rides in the pairing blob itself, pasted
    through a human. Universal fallback; the only route that works with no
    network beyond the data channel's own ICE.
+
+Two devices that are paired have a fourth, the cloud account they share; see
+"Meeting through iCloud".
 
 `startPairingWindow` throws `SyncPairing.noRoute` where neither the LAN nor
 the relay route is available.
@@ -354,7 +359,8 @@ home device's.
 
 These messages made the protocol 2; the project messages, the control lock's
 removal and splitting a message across frames made it 3; the LAN probe's
-proof and the hello's list of addresses made it 4. A build before them
+proof and the hello's list of addresses made it 4; `disconnect` made it 10.
+A build before them
 drops the link on the first frame it cannot parse, or reads the first piece of
 a large message as a whole one, so the handshake refuses it up front with a
 version mismatch instead. Both devices update together. **Adding, removing or
@@ -718,8 +724,7 @@ and a LAN dial that reaches nobody says so in its error. Windows and macOS
 firewall by app rather than by port, and Fedora Workstation opens 1025-65535;
 the hand-written Linux rule that opens only TCP is the case this is for. Replies from
 this device's own addresses are dropped, since its own server holds the same
-token and would take the offer. Only a press of Connect asks; nothing redials
-on its own.
+token and would take the offer.
 
 It was a scan of the /24s first, and is not because 253 connects to one port
 is the horizontal scan a campus or office network quarantines a device for;
@@ -727,6 +732,34 @@ a broadcast is what every printer sends. What it costs: Android may drop
 broadcasts with the screen off, so a phone in a pocket may not answer, and
 iOS sends none at all without Apple's multicast entitlement, which this app
 does not have — the send fails, is logged, and the dial goes on to the relay.
+
+**Nobody has to press Connect.** `AutoConnect` (`auto_connect.dart`, the
+advanced Connect automatically switch, on by default) dials every paired
+device that is out of reach: at launch, on coming back to the app, and after
+a drop at intervals from 2s doubling to 5 minutes. It reads nothing but the peers'
+statuses. Its dials leave the status alone until one connects, so an
+unreachable device neither flickers on the page nor holds the keep-alive.
+
+**One attempt per device** (`Attempts`, `attempts.dart`), a dial or an
+answer. A press of Connect joins the one under way, or replaces an automatic
+dial, which may not wake the device as it may. Two devices dialling each other
+would each close the connection the other kept, so the larger id's dial
+stands once it has reached the other device: that one drops its own to answer,
+and the larger answers back only if its dial then fails. A stopped attempt
+closes what it opened, and one that got through anyway is refused by the
+`check` before the peer is adopted. What a connection is for, a first pairing
+or a reconnect, is a `Meeting`, which every route is handed.
+
+**A dial that reaches nobody opens no peer connection.** Dials now repeat for
+as long as a device is away, so every route goes through `_connect`, which
+creates the link only once the route asks for it: on the LAN, when an address
+has answered its probe.
+
+**A disconnect stays one.** `PeerStatus.disconnected` is offline by the user's
+choice, which `AutoConnect` leaves alone until a Connect or a restart. The
+`disconnect` message says so to the other device, which would otherwise dial
+straight back. It is the last message before the link closes, and the reader
+closes first: closing the sender's end at once loses it.
 
 **The token goes only to a host that proves it holds it.** Whoever is on the
 network hears a broadcast, café Wi-Fi or a carrier's 10/8, and a stale saved
@@ -741,6 +774,42 @@ observer on the path, who reads the cleartext offer either way. A host that
 answers the probe 404 is a build from before it, and with nothing else
 reached the dial says so as a version mismatch. Pairing by code still probes
 `/entoli/health`: there is no token yet, and the code came by the QR.
+
+## Meeting through iCloud
+
+`CloudSync` (`cloud/cloud_sync.dart`, with `CloudDialer` swapping the SDP) is
+the user's own devices pairing with no code and dialling each other from
+anywhere, over notes in their iCloud account: the core's `CloudBoard`, which `entoli_cloud` is on an Apple build
+signed for it and nothing is elsewhere. Off with Enable iCloud Sync, an
+advanced setting, on by default and drawn only where there is a board.
+
+**A device leaves a card** (`DeviceCard`): its identity's public key, an
+X25519 public key derived from the same seed and signed by it, its name and
+the day. Reading another's card pairs with it, with the secret both work out
+by X25519, so there are no codes to compare: being in the account is the
+proof. A pair that has a secret keeps it. A card a month old is a device that
+is gone, so nothing pairs with it, and a running device renews its own daily.
+
+**A device paired this way cannot be unpaired while iCloud Sync is on**
+(`SyncHub.mayRevoke`): the Sync page draws no Revoke for it. The record's
+`viaCloud` says which those are, so a pair made by hand is the user's to end.
+
+**Unpairing holds.** The registry keeps the ids the user unpaired, and their
+cards are passed over until that device is paired with by hand.
+
+**A dial over the board** is an offer left for a device, which answers with a
+note of its own. The other device hears by push, the dialler by push or by
+looking every 5s for 45, and the dialler clears both away. The handshake still
+runs on the pair's secret, so a note nobody in the pair wrote goes nowhere.
+
+**Only a press of Connect wakes a phone.** Its card says it sleeps, and
+automatic dials leave one that does alone, or a Mac would wake a phone in a
+pocket every five minutes. CloudKit's push is for the whole database, so a
+dial between two Macs wakes the phones too: one left unanswered is not
+repeated unasked for an hour, unless that device dials meanwhile or the user
+comes back to the app. iOS gives a woken app about half a minute, and a Live
+Activity cannot be started from there, so Keep connected off screen has
+nothing to hold a connection made that way with.
 
 ## When something on the wire goes wrong
 
@@ -973,7 +1042,7 @@ stays in `settings.json` beside the TURN URL.
 ## Data dir layout
 
 ```
-<dataDir>/sync/devices.json    # public: paired peers, addresses, last seen
+<dataDir>/sync/devices.json    # public: paired peers, addresses, last seen, unpaired ids
 <dataDir>/sync/secrets.json    # private: only where no keyring answered
 <dataDir>/sync/settings/<id>.json  # per peer: precedence, agreed hashes
 ```

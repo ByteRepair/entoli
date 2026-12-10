@@ -41,6 +41,13 @@ behind an Xcode configuration of its own, not as a fork of this one. That
 build re-enters the Powerbox territory deliberately, since a MAS archive
 cannot ship without it.
 
+iCloud Sync's are `iCloud.entitlements`, apart because macOS kills an app that
+claims them without a provisioning profile permitting it, so no local build
+may carry them; there the Sync page simply offers no iCloud. `make-dmg.sh
+--sign --profile` is what does: it embeds the profile and signs with the two
+files merged (`tool/macos/release-entitlements.sh`, which refuses a profile
+that permits too little).
+
 The deployment target is 15.0, iOS 18's year; it is above mlx-swift-lm's
 floor of 14. FoundationModels
 is weak-linked in the Debug and Release xcconfigs, since 15 does not carry
@@ -473,7 +480,7 @@ The `prompt` icon has no macOS copy, the way it has no Linux or Windows one.
 
 ## The DMG
 
-`tool/macos/make-dmg.sh <app> <output.dmg> [--sign identity]` is the packaging
+`tool/macos/make-dmg.sh <app> <output.dmg> [--sign identity [--profile file]]` is the packaging
 shape the AppImage's is: staging of app and `/Applications` symlink, one
 artifact out. The volume takes the app's name plus Installer — "Entoli
 Installer" — so what a user sees mounted reads as the thing being installed,

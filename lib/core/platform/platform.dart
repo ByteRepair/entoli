@@ -43,6 +43,7 @@ export "host.dart"
         cliCacheRoot,
         cliGuestOf,
         createAssistantLaunch,
+        createCloudBoard,
         createFileWatches,
         createLanSignaling,
         createLocalEngine,

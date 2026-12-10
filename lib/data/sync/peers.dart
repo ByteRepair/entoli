@@ -7,7 +7,16 @@ import "package:entoli_core/model/sync/protocol.dart";
 
 import "framing.dart";
 
-enum PeerStatus { connecting, online, offline, error }
+enum PeerStatus {
+  connecting,
+  online,
+  offline,
+
+  /// Offline because a user disconnected it, on either device: it stays so
+  /// until one of them connects it.
+  disconnected,
+  error,
+}
 
 /// A paired device as the Sync page draws it. By value, so republishing the
 /// same list is not a change — the page copies and sorts on every one.
@@ -55,7 +64,8 @@ class LivePeer {
   /// updates, with this as their fallback.
   final String deviceName;
   final void Function() _onClose;
-  bool _closed = false;
+  final _gone = Completer<void>();
+  bool get _closed => _gone.isCompleted;
 
   /// Replaced by a newer connection to the same device: closing this one must
   /// not report the device gone, or it takes the new one down with it.
@@ -108,9 +118,23 @@ class LivePeer {
     }
   }
 
-  Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
+  /// Says the user here disconnected, so the other device does not dial
+  /// straight back, and closes. The other end closes on reading it; closing
+  /// this one at once would lose a message still on its way out.
+  Future<void> hangUp() async {
+    await send(const SyncMessage.disconnect())
+        .then((_) => _gone.future)
+        .timeout(const Duration(seconds: 1), onTimeout: () {});
+    await close();
+  }
+
+  /// Completes once the peer is reported gone, whoever closed it first.
+  Future<void> close() {
+    if (!_closed) _gone.complete(_close());
+    return _gone.future;
+  }
+
+  Future<void> _close() async {
     await pump?.cancel();
     await channel.close();
     if (!_superseded) _onClose();
@@ -155,6 +179,11 @@ class SyncPeers {
   static bool connected(PeerStatus status) =>
       status == PeerStatus.online || status == PeerStatus.connecting;
 
+  /// Whether a device with [status] is one to go and find: not connected,
+  /// and not so by the user's choice.
+  static bool outOfReach(PeerStatus status) =>
+      status == PeerStatus.offline || status == PeerStatus.error;
+
   void adopt(LivePeer peer) {
     final old = _live[peer.deviceId];
     if (old != null) unawaited((old.._superseded = true).close());
@@ -172,28 +201,26 @@ class SyncPeers {
     }
   }
 
+  /// Moves [deviceId]'s status, keeping the name it is listed under where
+  /// none is given. A device neither listed nor named is left out.
   void setStatus(
-    String deviceId, {
-    required String name,
-    required PeerStatus status,
+    String deviceId,
+    PeerStatus status, {
+    String? name,
     String? error,
   }) {
+    final called = name ?? states.value[deviceId]?.name;
+    if (called == null) return;
     final next = {
       ...states.value,
       deviceId: PeerState(
         deviceId: deviceId,
-        name: name,
+        name: called,
         status: status,
         error: error,
       ),
     };
     if (!mapEquals(next, states.value)) states.value = next;
-  }
-
-  void markOffline(String deviceId) {
-    final existing = states.value[deviceId];
-    if (existing == null || existing.status == PeerStatus.error) return;
-    setStatus(deviceId, name: existing.name, status: PeerStatus.offline);
   }
 
   /// What [deviceId] is filed under from now on. Only the name moves: a
@@ -204,12 +231,7 @@ class SyncPeers {
   void renamed(String deviceId, String name) {
     final existing = states.value[deviceId];
     if (existing == null) return;
-    setStatus(
-      deviceId,
-      name: name,
-      status: existing.status,
-      error: existing.error,
-    );
+    setStatus(deviceId, existing.status, name: name, error: existing.error);
   }
 
   void forget(String deviceId) =>

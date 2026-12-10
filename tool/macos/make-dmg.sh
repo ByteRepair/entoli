@@ -4,8 +4,10 @@
 #
 # The app is what Flutter built: arm64, ad-hoc signed. `--sign` re-signs it
 # with a Developer ID under hardened runtime, which is what notarization demands,
-# and signs the image too; an ad-hoc build skips this, and Gatekeeper then
-# refuses it on another Mac until Privacy & Security's Open Anyway is clicked.
+# and signs the image too; `--profile` embeds the provisioning profile that
+# iCloud Sync needs, without which the signed app has none. An ad-hoc build
+# skips all this, and Gatekeeper then refuses it on another Mac until Privacy &
+# Security's Open Anyway is clicked.
 # Notarization is a distribution step rather than a packaging one:
 # `xcrun notarytool submit <dmg>`, then `xcrun stapler staple <dmg>`, the image
 # being notarizable whole so the ticket travels inside it.
@@ -20,7 +22,7 @@
 # deprecation notice is swallowed.
 set -euo pipefail
 
-usage="usage: make-dmg.sh <app> <output.dmg> [--sign <identity>]"
+usage="usage: make-dmg.sh <app> <output.dmg> [--sign <identity> [--profile <file>]]"
 app="${1:?"$usage"}"
 output="${2:?"$usage"}"
 name="$(basename "$app" .app)"
@@ -36,18 +38,33 @@ trap 'rm -rf "$work"' EXIT
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 
 identity=""
-if [ "${3:-}" = "--sign" ]; then
-  identity="${4:?"$usage"}"
+profile=""
+shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --sign) identity="${2:?"$usage"}" ;;
+    --profile) profile="${2:?"$usage"}" ;;
+    *) echo "$usage" >&2; exit 1 ;;
+  esac
+  shift 2
+done
+
+if [ -n "$identity" ]; then
   # Signing comes before the staging copy: the clone is APFS copy-on-write, so
   # a staged-then-signed order leaves the volume holding the unsignatured
   # bytes. Two passes: --deep re-signs the frameworks Flutter produced ad-hoc
   # (the engine and the plugins) with the same identity and no entitlements,
-  # then the outer bundle alone is signed again with Release.entitlements —
+  # then the outer bundle alone is signed again with the entitlements —
   # passing those to the --deep pass would hand them to every framework too.
   # The force drops whatever the ad-hoc signature carried, so the file is
   # named here rather than inherited from the Xcode build.
   entitlements="$script_dir/../../macos/Runner/Release.entitlements"
   [ -f "$entitlements" ] || { echo "[dmg] $entitlements is missing" >&2; exit 1; }
+  if [ -n "$profile" ]; then
+    entitlements="$work/release.entitlements"
+    "$script_dir/release-entitlements.sh" "$profile" "$identity" "$entitlements"
+    cp "$profile" "$app/Contents/embedded.provisionprofile"
+  fi
   codesign --force --deep --options runtime --timestamp \
     --sign "$identity" "$app"
   codesign --force --options runtime --timestamp \

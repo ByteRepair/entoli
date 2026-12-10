@@ -14,6 +14,7 @@ class PairedDevice {
     DateTime? lastSeenAt,
     this.addresses = const [],
     this.renamed = false,
+    this.viaCloud = false,
   }) : lastSeenAt = lastSeenAt ?? addedAt;
 
   /// The peer's identity id — derived from its public key, so it travels with
@@ -33,6 +34,9 @@ class PairedDevice {
   /// Whether [name] is one the user gave it here. Until then it is the name
   /// the device calls itself, taken again on every connection.
   final bool renamed;
+
+  /// Whether it paired by itself, over the cloud account the two share.
+  final bool viaCloud;
 
   /// The record as the user named it: what a rename is. The name is final
   /// on the record, so a rename is this replacement — every other fact
@@ -55,6 +59,7 @@ class PairedDevice {
     lastSeenAt: lastSeenAt,
     addresses: addresses,
     renamed: renamed,
+    viaCloud: viaCloud,
   );
 
   /// The fingerprint over this record's stored key, or null where it will
@@ -77,6 +82,7 @@ class PairedDevice {
     "lastSeenAt": lastSeenAt.toIso8601String(),
     if (addresses.isNotEmpty) "addresses": addresses,
     if (renamed) "renamed": true,
+    if (viaCloud) "viaCloud": true,
   };
 
   static PairedDevice fromJson(Map<String, dynamic> json) => PairedDevice(
@@ -92,6 +98,7 @@ class PairedDevice {
         (json["addresses"] as List<Object?>?)?.cast<String>() ??
         [?json["lastAddress"] as String?],
     renamed: json["renamed"] as bool? ?? false,
+    viaCloud: json["viaCloud"] as bool? ?? false,
   );
 }
 
@@ -107,6 +114,10 @@ abstract interface class DeviceRegistry {
 
   /// Drops the record and its stored pairing secret with it.
   Future<void> remove(String id);
+
+  /// The ids the user unpaired and has not paired again: a device that pairs
+  /// by itself is not to come back.
+  Future<Set<String>> unpaired();
 
   Future<void> markSeen(String id, {List<String>? addresses});
 

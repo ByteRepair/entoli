@@ -1,5 +1,7 @@
 import "dart:convert";
 import "dart:math";
+
+import "package:entoli_core/model/link_bytes.dart";
 import "dart:typed_data";
 
 /// What one device tells another so the two can find each other and open a
@@ -113,7 +115,7 @@ String generatePsk() {
   for (var i = 0; i < bytes.length; i++) {
     bytes[i] = _random.nextInt(256);
   }
-  return base64UrlEncode(bytes).replaceAll("=", "");
+  return encodeLinkBytes(bytes);
 }
 
 /// Six characters from an unambiguous set, grouped — typed into the other

@@ -13,6 +13,8 @@ flutter pub get ${CI:+--enforce-lockfile}
 (cd packages/entoli_core && dart run build_runner build)
 # The menu bar's protocol, both ends.
 (cd packages/entoli_menu && dart run pigeon --input pigeons/menu.dart)
+# CloudKit's contract, both ends.
+(cd packages/entoli_cloud && dart run pigeon --input pigeons/cloud.dart)
 # Each platform's integration contract, both ends.
 (cd packages/entoli_integrations && for contract in pigeons/*.dart; do
   dart run pigeon --input "$contract"
