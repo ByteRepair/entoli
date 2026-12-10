@@ -311,6 +311,10 @@ final builtinProjects = <BuiltinProject>[
   ByteRepairProject(),
 ];
 
+/// Whether paired devices may keep [project]'s chats offline.
+bool keepsOffline(String? project) =>
+    builtinProjectOf(project)?.keepsOffline ?? true;
+
 /// The built-in project [dir] is one, or null for a user's. [dir] is read the
 /// way a typed name is, so a stored name and a menu entry are one thing.
 BuiltinProject? builtinProjectOf(String? dir) {

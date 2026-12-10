@@ -1,3 +1,8 @@
+import "dart:async";
+
+import "package:agent_chat/app/chat_controller.dart";
+import "package:agent_chat/app/chat_edits.dart";
+import "package:agent_chat/app/chat_settings_draft.dart";
 import "package:agent_chat/app/selection.dart";
 import "package:agent_chat/data/sync/sync_hub.dart";
 import "package:agent_chat/ui/chat/chat_page.dart";
@@ -6,9 +11,10 @@ import "package:agent_chat/ui/chat/widgets/composer.dart";
 import "package:agent_chat/ui/chat/widgets/imported_bar.dart";
 import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
-import "package:agent_chat/providers.dart";
+import "package:agent_chat/providers.dart" hide RemoteChats;
 import "package:entoli_core/model/chat_meta.dart";
-import "package:entoli_core/model/models.dart" show Chat;
+import "package:entoli_core/model/chat_repository.dart" show RemoteChats;
+import "package:entoli_core/model/models.dart" show Chat, ChatState;
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
@@ -165,6 +171,61 @@ void main() {
     await settleIo(tester);
   }
 
+  testWidgets("settings half changed are not saved to the other device", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 2000));
+    final copy = entry(online: false, local: true);
+    app = TestApp.create(remotes: [copy]);
+    await io(tester, () => app.store.saveState(copy.state));
+    await app.pump(tester, const ChatSettingsPage(chatId: "c"));
+    await settleIo(tester);
+    await tester.tap(find.text("On").first);
+    await tester.pump();
+    bool edited() =>
+        tester.widget<DiscardGuard>(find.byType(DiscardGuard)).edited();
+    expect(edited(), isTrue);
+
+    (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats).set([
+      entry(online: true),
+    ]);
+    await settleIo(tester);
+    expect(edited(), isFalse);
+  });
+
+  test(
+    "a mirror's settings are saved over its title, not its copy's",
+    () async {
+      app = TestApp.create(remotes: [entry(online: true)]);
+      await app.store.saveState(makeState("c").copyWith(title: "Untitled"));
+      final home = _Home(makeState("c").copyWith(title: "Named"));
+      app.repo.remote = home;
+      final editor = app.container.read(chatSettingsEditorProvider);
+      final draft = await editor.load("c");
+      await editor.save(draft);
+      draft.dispose();
+      expect(home.state.title, "Named");
+    },
+  );
+
+  test("a copy pinned from its row stays in its project here", () async {
+    final copy = entry(online: false, local: true);
+    app = TestApp.create(remotes: [copy]);
+    await app.store.saveState(copy.state);
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    final loaded = Completer<void>();
+    final chat = app.container.listen(chatControllerProvider("c"), (_, now) {
+      if (now.chat != null && !loaded.isCompleted) loaded.complete();
+    });
+    if (chat.read().chat == null) await loaded.future;
+    // The row's is as its home device has it.
+    await app.container
+        .read(chatEditsProvider)
+        .setPinned(copy.state.copyWith(project: "work"), true);
+    expect(chat.read().chat!.state.pinned, isTrue);
+    expect(chat.read().chat!.state.project, isNull);
+  });
+
   testWidgets("keeping a chat offline is off, on or left to the device", (
     tester,
   ) async {
@@ -219,4 +280,29 @@ void main() {
     expect(meta.tempChatTtl, TempChatTtl.off);
     expect(meta.keepOffline, isTrue);
   });
+}
+
+/// A chat as its home device has it.
+class _Home extends Fake implements RemoteChats {
+  _Home(this.state);
+
+  ChatState state;
+
+  @override
+  ChatState stateOf(String chatId) => state;
+
+  @override
+  Chat chatOf(String chatId) => Chat(state: state);
+
+  @override
+  ChatMeta metaOf(String chatId) => ChatMeta();
+
+  @override
+  Future<void> saveMeta(String chatId, ChatMeta meta) async {}
+
+  @override
+  Future<ChatState> saveState(
+    ChatState state, {
+    required bool reanchor,
+  }) async => this.state = state;
 }

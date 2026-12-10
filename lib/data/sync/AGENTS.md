@@ -370,7 +370,8 @@ out has it made again.
 - **What else a project has** does not cross: its instructions, its skills and
   agents, and its memories, which a copy keeping its own starts empty.
 - **A file home cannot write** (`copyIndex.refused`) stays the copy's alone
-  until it changes, and holds nothing else up.
+  until it changes, and holds nothing else up. A copy with one is not dropped
+  where the chat is no longer to be kept, or has moved.
 - **A chat with the id of one of this device's own**, as after restoring the
   other's backup, is not kept.
 - **A chat moved to another project** there is kept anew in that one's.
@@ -453,8 +454,8 @@ What can be read and done in a project is `Project` (`lib/app/devices/`), a
 written once against `Project` and asks it what it can do.
 
 The welcome and `chatsChanged` name the home device's projects (`projects`,
-the user's; the default and the built-ins are on every device), so a device
-offers all of them whether or not anything of it is mirrored, and which run
+the user's; the default and the built-ins are on every device), so a connected
+device offers all of them whether or not anything of it is mirrored, and which run
 Omada there (`omadaProjects`), so a paired device's badge is styled by its own
 answer rather than by a local project that shares the name. A project made or
 deleted is a `ProjectsChanged` from the repository, which sends the list again;

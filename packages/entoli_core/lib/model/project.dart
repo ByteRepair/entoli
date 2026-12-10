@@ -52,7 +52,7 @@ String projectName(Translations tr, String? project) {
       : builtinProjectOf(home)?.label.said(tr) ?? home;
 }
 
-/// Whether [project] runs Omada. One rule, three readers: a built-in's answer
+/// Whether [project] runs Omada. A built-in's answer
 /// is its spec, a user project's is the toggle in its `project.json`
 /// ([projectOmada], the answer the caller has already read), and the default
 /// project — which has no settings page for one — is false whatever a

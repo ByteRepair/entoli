@@ -77,6 +77,16 @@ class OfflineCopy {
     _edited = null;
   }
 
+  /// All that was [sent] is at home, but for what it refused.
+  void merged(SentCopy sent) {
+    edits = 0;
+    agree(head, meta);
+    files
+      ..clear()
+      ..addAll(sent.files)
+      ..removeWhere((path, _) => refused.containsKey(path));
+  }
+
   /// What differs of [here], the files as they are now, for its home device
   /// to take.
   List<SyncFileChange> changesTo(Map<String, String> here) => [

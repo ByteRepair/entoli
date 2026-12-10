@@ -400,6 +400,33 @@ void main() {
       () => away.hub.remotes.value.any((e) => e.chatId == "next" && e.kept),
     );
     expect(away.read("plan.txt"), "theirs");
+    expect(away.entry.local, isFalse);
+  });
+
+  test("a file home could not write outlives its chat's move", () async {
+    await keptAndApart();
+    await away.write("plan.txt", "theirs");
+    await Directory(p.join(home.workspace, "plan.txt")).create(recursive: true);
+    await connect(again: true);
+    await away.say("m3");
+    await until(() async => (await home.said()).contains("m3"));
+
+    await home.repo.createProject("other");
+    await home.repo.moveChat(_chat, "other");
+    await home.start(id: "next");
+    await until(
+      () => away.hub.remotes.value.any((e) => e.chatId == "next" && e.kept),
+    );
+    expect(away.read("plan.txt"), "theirs");
+  });
+
+  test("what a copy is given with its device there reaches it", () async {
+    await home.start();
+    await connect();
+    await until(() => away.keeps && !away.entry.local);
+    await away.say("m3");
+    await until(() async => (await home.said()).contains("m3"));
+    await until(() => !away.entry.local);
   });
 
   test("only what is new of a log is sent", () async {

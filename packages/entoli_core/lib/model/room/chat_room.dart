@@ -305,7 +305,9 @@ class ChatRoom {
   void applyState(ChatState written) {
     final chat = state.chat;
     if (chat == null) return;
-    _view = state.copyWith(chat: chat.copyWith(state: written));
+    // A copy's is listed under its project's name at home.
+    final here = written.copyWith(project: chat.state.project);
+    _view = state.copyWith(chat: chat.copyWith(state: here));
   }
 
   /// Retitle in place, for the same reason.

@@ -1,7 +1,7 @@
 import "dart:async";
 import "dart:typed_data";
 
-import "package:entoli_core/model/builtin_project.dart" show builtinProjectOf;
+import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
@@ -145,7 +145,7 @@ class OfflineHome {
     if (await _repo.isCopy(chatId)) {
       return _refusal(request);
     }
-    final none = SyncMessage.copyIndex(requestId: request.requestId);
+    final none = SyncCopyIndex(requestId: request.requestId);
     if (await _repo.loadState(chatId) == null) return none;
     if (request.settings case final settings?) {
       await _mergeSettings(request.project, settings);
@@ -170,8 +170,7 @@ class OfflineHome {
       }
       refused = merged;
       if (!await _keeps(peerId, request, folder)) {
-        // The copy is all there is of those.
-        return refused.isEmpty ? none : _refusal(request);
+        return none.copyWith(refused: refused);
       }
       log = await _repo.readRecords(chatId);
     }
@@ -194,7 +193,7 @@ class OfflineHome {
   ) async {
     final meta = await _repo.loadMeta(request.chatId);
     final keeps =
-        (builtinProjectOf(folder.project)?.keepsOffline ?? true) &&
+        keepsOffline(folder.project) &&
         (meta.keepOffline ??
             (request.byDefault && !await folder.exceeds(maxByDefault)));
     if (keeps) {

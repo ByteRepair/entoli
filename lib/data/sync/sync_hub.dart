@@ -315,8 +315,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   bool isChatOnline(String chatId) => _chats.hostOf(chatId) != null;
 
   /// Per paired device, the projects it named last: its own, the default and
-  /// the built-ins being on every device. Kept while it is away, so its
-  /// projects stay listed, read-only, until it is back.
+  /// the built-ins being on every device. Kept while it is away, so that
+  /// one open is not taken for gone.
   final deviceProjects = ValueNotifier<Map<String, List<String>>>(const {});
 
   final _projects = <ProjectRef, RemoteProject>{};

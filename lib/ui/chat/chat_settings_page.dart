@@ -140,6 +140,11 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
         _load();
       }
     });
+    // Whichever of mirror and copy it now is, permissions and all.
+    ref.listen(
+      deviceChatProvider(chatId).select((chat) => chat.runsOn),
+      (_, _) => _load(),
+    );
     final draft = _draft;
     return DiscardGuard(
       edited: () => _draft?.edited ?? false,
@@ -400,7 +405,7 @@ class ChatSettingsFields extends ConsumerWidget {
             onChanged: (ttl) => scope.write(SettingKeys.tempChatTtl, ttl),
           ),
         ),
-        if (builtinProjectOf(draft.project)?.keepsOffline ?? true) ...[
+        if (keepsOffline(draft.project)) ...[
           const Divider(),
           SectionHeader(tr.settings.sync),
           _KeepOfflineChoice(scope: scope),

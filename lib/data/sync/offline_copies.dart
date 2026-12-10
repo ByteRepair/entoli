@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:typed_data";
 
+import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
@@ -199,7 +200,13 @@ class OfflineCopies {
     } else {
       copy.edit(event is StateChanged ? event.state : null);
       // Written down once: which edit it was is nothing to a restart.
-      if (copy.edits == 1) _save(copy);
+      if (copy.edits == 1) {
+        _save(copy);
+        // As of a job that outlived its turn.
+        if (_link.online.contains(copy.deviceId)) {
+          refresh(copy.deviceId, copy.state.id);
+        }
+      }
       // What is listed of it is its head, and that it is in use.
       if (copy.edits > 1 && event is! StateChanged) return true;
     }
@@ -288,15 +295,18 @@ class OfflineCopies {
     // from here to where its edits are cleared, or one made then is lost.
     if (copy?.edits != edits) return refresh(peerId, chatId);
     final SyncCopyIndex(:state, :meta) = answer;
-    if (state == null || meta == null) return dropped(chatId);
+    if (copy != null && sent != null) copy.noteRefused(answer.refused, sent);
+    if (state == null || meta == null || !keepsOffline(state.project)) {
+      await _letGo(chatId, sent);
+      return;
+    }
     if (state.id != chatId) return;
     if (copy != null && state.project != copy.state.project) {
       // Merged, and in another place here from now on.
-      await dropped(chatId);
-      return refresh(peerId, chatId);
+      if (await _letGo(chatId, sent)) refresh(peerId, chatId);
+      return;
     }
     if (copy != null && sent != null) {
-      copy.noteRefused(answer.refused, sent);
       if (copy.matches(answer, sent)) {
         if (answer.settings case final settings?) {
           await _takeSettings(copy.project, settings);
@@ -328,6 +338,21 @@ class OfflineCopies {
     await _repo.rewritten(chatId);
     _link.reload(chatId);
     _link.copiesChanged();
+  }
+
+  /// The copy, merged, is to go: whether it did. One with files its home
+  /// device could not write is all there is of them, and stays.
+  Future<bool> _letGo(String chatId, SentCopy? sent) async {
+    final copy = _copies[chatId];
+    if (copy == null || sent == null || copy.refused.isEmpty) {
+      await dropped(chatId);
+      return true;
+    }
+    copy.merged(sent);
+    _link.copiesChanged();
+    await _ledger.write(copy);
+    _link.reload(chatId);
+    return false;
   }
 
   Future<SyncMessage Function(String requestId)> _request(
