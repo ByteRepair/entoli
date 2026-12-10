@@ -337,6 +337,13 @@ static void bind_host_calls(void) {
     if (bind_host_dir(host_calls_dir, "/run/entoli", 0) == 0) bound = true;
 }
 
+// Reap what has ended under init, which runs no program of its own to wait for
+// it: an unreaped task keeps its pid, and the kernel spins once none is left.
+static void reap_finished(void) {
+    const dword_t no_hang = 1;
+    while ((int_t) sys_wait4(-1, 0, no_hang, 0) > 0) {}
+}
+
 // Boot the guest from [rootfs_dir] where it has not been, then bind what a
 // session needs: [data_dir] at its host path with [read_only] beside it, and
 // [home] at /root. An empty string is a bind not wanted. False, with *error
@@ -357,6 +364,7 @@ static bool guest_prepare(
         }
     }
     become_init();
+    reap_finished();
     bind_host_calls();
     if (data_dir[0] != '\0') {
         bind_data_dir(data_dir);
@@ -375,20 +383,36 @@ static void abandon_start(struct task *task) {
     become_init();
 }
 
-// Append [parts] to the NUL-joined strings in [buf] from [*pos] — do_execve's
-// shape (kernel/exec.c) — as many as fit with room left for the closing NUL,
-// which is written after them. How many were appended.
-static size_t flatten(
-    char *buf, size_t cap, size_t *pos, const char *const *parts, size_t n) {
-    size_t done = 0;
-    for (; done < n; done++) {
-        size_t len = strlen(parts[done]) + 1;
-        if (*pos + len > cap - 1) break;
-        memcpy(&buf[*pos], parts[done], len);
-        *pos += len;
-    }
-    buf[*pos] = '\0';
-    return done;
+// [parts] and then [rest] as one string of NUL-joined strings with a NUL after
+// them all, the shape do_execve takes (kernel/exec.c). The caller's to free;
+// null where there is no memory for it.
+static char *flatten(
+    const char *const *parts, size_t n, const char *const *rest, size_t rest_n) {
+    size_t size = 1;
+    for (size_t i = 0; i < n; i++) size += strlen(parts[i]) + 1;
+    for (size_t i = 0; i < rest_n; i++) size += strlen(rest[i]) + 1;
+    char *flat = malloc(size);
+    if (flat == NULL) return NULL;
+    char *end = flat;
+    for (size_t i = 0; i < n; i++) end = stpcpy(end, parts[i]) + 1;
+    for (size_t i = 0; i < rest_n; i++) end = stpcpy(end, rest[i]) + 1;
+    *end = '\0';
+    return flat;
+}
+
+// Make `current` the guest's /bin/sh, run with [parts] and then [rest] as its
+// argv. argv[0] is the program name itself: /bin/sh is busybox, which picks
+// its applet off it.
+static int exec_sh(
+    const char *const *parts, size_t n, const char *const *rest, size_t rest_n,
+    const char *const *env, size_t env_n) {
+    char *argv = flatten(parts, n, rest, rest_n);
+    char *envp = flatten(env, env_n, NULL, 0);
+    int err = _ENOMEM;
+    if (argv != NULL && envp != NULL) err = do_execve("/bin/sh", n + rest_n, argv, envp);
+    free(argv);
+    free(envp);
+    return err;
 }
 
 // Drop the byte a run's or a program's poll answers as its end.
@@ -482,19 +506,9 @@ ish_session *ish_session_init(
     }
     fs_chdir(task->fs, pwd);
 
-    // Start the persistent guest /bin/sh under the dispatcher. argv and envp
-    // are flat NUL-joined strings, the same shape xX_main_Xx builds. argv[0]
-    // is the program name itself: /bin/sh is busybox, which picks its applet
-    // off argv[0], and an argv that starts at "-c" reads as an applet named
-    // "-c" ("c: applet not found").
-    char argv[4096];
-    size_t pos = 0;
+    // The persistent guest /bin/sh, under the dispatcher.
     const char *parts[] = {"/bin/sh", "-c", dispatcher};
-    flatten(argv, sizeof(argv), &pos, parts, 3);
-    char envp[8192];
-    pos = 0;
-    flatten(envp, sizeof(envp), &pos, env, (size_t) env_count);
-    if (do_execve("/bin/sh", 3, argv, envp) < 0) {
+    if (exec_sh(parts, 3, NULL, 0, env, (size_t) env_count) < 0) {
         *error = "failed to exec /bin/sh in the guest; the rootfs has none";
         goto fail;
     }
@@ -999,16 +1013,7 @@ ish_pipe_session *ish_pipe_init(
     // guest's PATH and the arguments reach it unsplit; the exec replaces the
     // shell, so the pid the signals go through is the program's own.
     const char *parts[] = {"/bin/sh", "-c", "exec \"$@\"", "sh"};
-    char argv_flat[4096];
-    size_t pos = 0;
-    size_t nparts = flatten(argv_flat, sizeof(argv_flat), &pos, parts, 4);
-    nparts += flatten(argv_flat, sizeof(argv_flat), &pos, argv, (size_t) argc);
-
-    char envp[8192];
-    pos = 0;
-    flatten(envp, sizeof(envp), &pos, env, (size_t) env_count);
-
-    if (do_execve("/bin/sh", nparts, argv_flat, envp) < 0) {
+    if (exec_sh(parts, 4, argv, (size_t) argc, env, (size_t) env_count) < 0) {
         *error = "failed to exec the program in the guest";
         goto fail;
     }

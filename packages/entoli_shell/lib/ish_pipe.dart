@@ -87,6 +87,7 @@ class GuestCliProcess extends CliProcess {
       }
       if (!exitCode.isCompleted) exitCode.complete(-1);
       unawaited(sub.cancel());
+      exitPort.close();
       replies.close();
     });
 
@@ -235,6 +236,7 @@ void _pipeEntry(
   final bridge = ishBridge;
   if (bridge == null) {
     main.send(const [_kReply, "iSH is not linked", null]);
+    receive.close();
     return;
   }
 
@@ -260,6 +262,7 @@ void _pipeEntry(
 
   if (error != null || handle.address == 0) {
     main.send([_kReply, error ?? "the program failed to start", null]);
+    receive.close();
     return;
   }
   main.send([_kReply, null, handle.address]);
