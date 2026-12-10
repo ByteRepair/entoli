@@ -7,18 +7,17 @@ typedef Catalogue = Map<String, String>;
 /// is the key, so the code reads as what it shows and a phrase with no
 /// translation is shown in English rather than not at all.
 class Translation {
-  const Translation(this.language, this._words);
+  const Translation(this._catalogues);
 
-  static const english = Translation(AppLanguage.english, {});
+  static const english = Translation([]);
 
-  final AppLanguage language;
-  final Catalogue _words;
+  final List<Catalogue> _catalogues;
 
   /// [phrase] in this language, each `{name}` in it filled from [values].
   ///
   ///     tr("Delete {name}?", {"name": chat.title})
   String call(String phrase, [Map<String, Object?> values = const {}]) {
-    final said = _words[phrase] ?? phrase;
+    final said = _find(phrase) ?? phrase;
     if (values.isEmpty) return said;
     // One pass, so a value that itself holds a `{name}` is left alone.
     return said.replaceAllMapped(
@@ -37,7 +36,22 @@ class Translation {
     Map<String, Object?> values = const {},
   ]) => call(n == 1 ? one : other, {"n": n, ...values});
 
-  bool has(String phrase) => _words.containsKey(phrase);
+  /// [phrase] where there is one.
+  String? maybe(String? phrase) => phrase == null ? null : call(phrase);
+
+  /// The labels of a map of options, each in this language.
+  Map<T, String> labels<T>(Map<T, String> english) => {
+    for (final MapEntry(:key, :value) in english.entries) key: call(value),
+  };
+
+  bool has(String phrase) => _find(phrase) != null;
+
+  String? _find(String phrase) {
+    for (final catalogue in _catalogues) {
+      if (catalogue[phrase] case final said?) return said;
+    }
+    return null;
+  }
 
   static final _placeholder = RegExp(r"\{(\w+)\}");
 }
@@ -49,8 +63,6 @@ class Translations {
 
   final Map<AppLanguage, List<Catalogue>> _catalogues;
 
-  Translation of(AppLanguage language) => Translation(language, {
-    for (final catalogue in _catalogues[language] ?? const <Catalogue>[])
-      ...catalogue,
-  });
+  Translation of(AppLanguage language) =>
+      Translation(_catalogues[language] ?? const []);
 }

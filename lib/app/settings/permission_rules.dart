@@ -182,14 +182,14 @@ class PermissionRuleDraft {
 
   /// Why it cannot be saved, or null where it can. Empty where a field
   /// already says so, or where there is nothing to say yet.
-  String? problem(Translation tr) {
+  String? get problem {
     final made = rule;
     if (made.pattern.isEmpty || foldersMissing) return "";
     // Folders kept for a sandboxed device do nothing on this one.
     if (made.saysNothing || (!sandboxed && made.decision == null)) {
       return asksScope
-          ? tr("With both on Default, this rule would change nothing.")
-          : tr("On Default, this rule would change nothing.");
+          ? "With both on Default, this rule would change nothing."
+          : "On Default, this rule would change nothing.";
     }
     return null;
   }

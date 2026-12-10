@@ -1,3 +1,4 @@
+import "l10n/translation.dart";
 import "model_info.dart";
 
 /// What two provider names are told apart by: not case, nor the space around
@@ -321,6 +322,11 @@ class PresetTerms {
 /// What a model choice whose provider is not configured here says, in the
 /// turn's error and under the picker alike: the model, and the provider's
 /// id, which is all that is left of it.
-String missingProviderMessage(String? model, String providerId) =>
-    "The ${model ?? "Default"} provider (id: '$providerId') is not found. "
-    "Please pick another model.";
+String missingProviderMessage(
+  Translation tr,
+  String? model,
+  String providerId,
+) => tr(
+  "The {model} provider (id: '{id}') is not found. Please pick another model.",
+  {"model": model ?? tr("Default"), "id": providerId},
+);

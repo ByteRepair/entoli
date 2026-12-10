@@ -3,7 +3,6 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 
-import "projects.dart" show projectName;
 import "remote_projects.dart";
 
 /// Running chats first, then the rest; most recently touched first in each.

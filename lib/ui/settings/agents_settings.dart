@@ -94,7 +94,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
     );
     if (edit == null || !mounted) return;
     final said = context.tr("Saved {name}.", {"name": edit.agent.name});
-    if (!await _mayReplace(edit.agent.name, "Saving")) return;
+    if (!await _mayReplace(edit.agent.name)) return;
     await _write(
       edit.agent.name,
       edit.agent.toSource(),
@@ -189,17 +189,17 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
     final agent = read;
     if (agent == null || !mounted) return;
     final said = context.tr("Imported {name}.", {"name": agent.name});
-    if (!await _mayReplace(agent.name, "Importing")) return;
+    if (!await _mayReplace(agent.name)) return;
     await _write(agent.name, agent.source, said: said);
   }
 
   /// False where [name] is already in this project's directory and the user
   /// would rather keep it.
-  Future<bool> _mayReplace(String name, String doing) async {
+  Future<bool> _mayReplace(String name) async {
     final replacing = PromptInstall(
       ref.read,
       target: _project,
-    ).replacingAgent(name, doing: doing);
+    ).replacingAgent(name);
     return replacing == null ||
         await confirm(
           context,

@@ -33,13 +33,7 @@ class GoalStrip extends StatelessWidget {
       color: scheme.onSurfaceVariant,
     );
     return Tooltip(
-      message: [
-        context.tr("{status}: {objective}", {
-          "status": context.tr(goalStatusLabel(goal.status)),
-          "objective": goal.objective,
-        }),
-        ?goal.reason,
-      ].join(" · "),
+      message: [goalHeadline(context.tr, goal), ?goal.reason].join(" · "),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),

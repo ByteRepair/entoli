@@ -123,7 +123,7 @@ Future<void> deleteChat(
     context,
     title: context.tr("Delete chat?"),
     message: context.tr("Delete \"{title}\"? This cannot be undone.", {
-      "title": chat.title.isEmpty ? context.tr("(untitled)") : chat.title,
+      "title": chat.title.titled(context.tr),
     }),
     confirmLabel: context.tr("Delete"),
     destructive: true,

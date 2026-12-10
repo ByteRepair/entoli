@@ -69,7 +69,7 @@ class LlmSettings extends StatelessWidget {
         setting: SettingKeys.reasoningEffort,
         at: _app,
         title: context.tr("Thinking"),
-        stops: reasoningEffortLabels,
+        stops: context.tr.labels(reasoningEffortLabels),
         help: context.tr(
           "How long a model that reasons thinks before it answers; longer "
           "is slower and costs more. Models that do not reason are sent "
@@ -116,7 +116,7 @@ class ImageSettings extends ConsumerWidget {
             setting: SettingKeys.imageQuality,
             at: _app,
             title: context.tr("Quality"),
-            stops: imageQualityLabels,
+            stops: context.tr.labels(imageQualityLabels),
             help: context.tr(
               "Higher costs more and takes longer. Some providers may not "
               "accept a quality setting, and it may have no effect.",
@@ -192,7 +192,7 @@ class ApproveModeChoice extends ConsumerWidget {
       setting: SettingKeys.approveMode,
       at: at,
       title: context.tr("Running commands"),
-      options: approveModeLabels,
+      options: context.tr.labels(approveModeLabels),
       disabled: {if (noClassifier) ApproveMode.auto},
       description: !auto
           ? null

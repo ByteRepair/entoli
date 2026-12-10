@@ -51,7 +51,7 @@ class SharedChatPage extends ConsumerWidget {
                 icon: const Icon(Icons.close),
                 onPressed: onClose,
               ),
-        title: Text(chat.state.title.orUntitled),
+        title: Text(chat.state.title.titled(context.tr)),
         actions: [
           PlanButton(chatId: chatId),
           IconButton(

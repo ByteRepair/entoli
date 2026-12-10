@@ -114,7 +114,7 @@ String triggerSummary(
         tr("File: {paths}", {"paths": paths.join(", ")}),
     if (trigger.source case ScheduleSource(:final repeat)) tr(repeat.label),
     if (trigger.member != null) "@${trigger.member}",
-    if (project != null) projectLabel(project),
+    if (project != null) projectName(tr, project),
     if (trigger.byAgent) tr("Set by the agent"),
   ].join(" · ");
   return said.isNotEmpty

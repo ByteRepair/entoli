@@ -13,7 +13,6 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
-import "../app/projects.dart";
 import "../providers.dart";
 export "../app/projects.dart";
 import "memory/memory_page.dart";

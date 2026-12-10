@@ -182,13 +182,7 @@ class _Title extends ConsumerWidget {
               chatId!,
             ).select((view) => view.chat?.state.title),
           );
-    return Text(
-      title == null
-          ? context.tr("Voice")
-          : title.isEmpty
-          ? context.tr("(untitled)")
-          : title,
-    );
+    return Text(title == null ? context.tr("Voice") : title.titled(context.tr));
   }
 }
 

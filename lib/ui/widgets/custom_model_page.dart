@@ -143,7 +143,7 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
               d.context,
               (t) => d.context = t,
               helper: context.tr("Tokens"),
-              error: CustomModelDraft.notNumber(d.context, context.tr),
+              error: context.tr.maybe(CustomModelDraft.notNumber(d.context)),
             ),
             gap,
             _text(
@@ -151,7 +151,7 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
               d.output,
               (t) => d.output = t,
               helper: context.tr("Tokens"),
-              error: CustomModelDraft.notNumber(d.output, context.tr),
+              error: context.tr.maybe(CustomModelDraft.notNumber(d.output)),
             ),
             gap,
             _text(
@@ -159,10 +159,8 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
               d.inputCost,
               (t) => d.inputCost = t,
               helper: context.tr("\$ per million tokens"),
-              error: CustomModelDraft.notNumber(
-                d.inputCost,
-                context.tr,
-                decimal: true,
+              error: context.tr.maybe(
+                CustomModelDraft.notNumber(d.inputCost, decimal: true),
               ),
             ),
             gap,
@@ -171,10 +169,8 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
               d.outputCost,
               (t) => d.outputCost = t,
               helper: context.tr("\$ per million tokens"),
-              error: CustomModelDraft.notNumber(
-                d.outputCost,
-                context.tr,
-                decimal: true,
+              error: context.tr.maybe(
+                CustomModelDraft.notNumber(d.outputCost, decimal: true),
               ),
             ),
             gap,

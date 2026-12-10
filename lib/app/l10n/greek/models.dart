@@ -276,8 +276,6 @@ const greekModels = <String, String>{
       "Προσθέστε έναν πάροχο στις Ρυθμίσεις > Πάροχοι για να δείτε τα μοντέλα του.",
   "Not every model is in the catalog. A fine-tune or a private deployment can be added by hand.":
       "Δεν υπάρχουν όλα τα μοντέλα στον κατάλογο. Μια βελτιστοποιημένη εκδοχή ή μια ιδιωτική εγκατάσταση μπορεί να προστεθεί με το χέρι.",
-  "The {model} provider (id: '{id}') is not found. Please pick another model.":
-      "Ο πάροχος «{model}» (αναγνωριστικό: «{id}») δεν βρέθηκε. Επιλέξτε άλλο μοντέλο.",
   "{name} ({default})": "{name} ({default})",
   "Using {name}": "Χρήση του {name}",
   "Select New Model": "Επιλέξτε νέο μοντέλο",
@@ -288,7 +286,6 @@ const greekModels = <String, String>{
   "No image models": "Κανένα μοντέλο εικόνων",
   "No transcription models": "Κανένα μοντέλο μεταγραφής",
   "No speech models": "Κανένα μοντέλο ομιλίας",
-  "No models": "Κανένα μοντέλο",
   "None of your providers makes images. OpenAI, Google and OpenRouter do: add one in Settings > Providers.":
       "Κανένας από τους παρόχους σας δεν δημιουργεί εικόνες. Το OpenAI, η Google και το OpenRouter το κάνουν: προσθέστε έναν στις Ρυθμίσεις > Πάροχοι.",
   "Nothing here can listen yet. Download a model in Settings > On-device, or add a provider with one: Groq has Whisper, and OpenAI's whisper-1 can be added by hand.":

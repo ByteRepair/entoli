@@ -55,9 +55,7 @@ class TempChatTtlField extends ConsumerWidget {
       label: label,
       value: held,
       inherited: context.tr(inherited.label),
-      options: {
-        for (final e in tempChatTtlLabels.entries) e.key: context.tr(e.value),
-      },
+      options: context.tr.labels(tempChatTtlLabels),
       onChanged: onChanged,
       reset: held == null
           ? null

@@ -153,8 +153,7 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   final ScopeAddress at;
   final String title;
 
-  /// Each value offered, in order, and how it reads, in English: it is
-  /// translated where drawn.
+  /// Each value offered, in order, and how it reads.
   final Map<T, String> options;
 
   /// What nothing set stands for where no level above says.
@@ -175,18 +174,11 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
       scope: scope,
       at: at,
       title: title,
-      control: _control(context, scope, {
-        for (final MapEntry(:key, :value) in options.entries)
-          key: context.tr(value),
-      }),
+      control: _control(context, scope),
     );
   }
 
-  Widget _control(
-    BuildContext context,
-    SettingsScope scope,
-    Map<T, String> options,
-  ) {
+  Widget _control(BuildContext context, SettingsScope scope) {
     void set(T? value) => guarded(
       context,
       () => write?.call(value) ?? scope.write(setting, value),
@@ -258,18 +250,12 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
   final Setting<T> setting;
   final ScopeAddress at;
   final String title;
-
-  /// Each stop's label in English, translated where drawn.
   final Map<T, String> stops;
   final String? help;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    final stops = {
-      for (final MapEntry(:key, :value) in this.stops.entries)
-        key: context.tr(value),
-    };
     final own = scope.shown(setting);
     final inherited = scope.inherited(setting);
     final shown = own ?? inherited ?? stops.keys.first;

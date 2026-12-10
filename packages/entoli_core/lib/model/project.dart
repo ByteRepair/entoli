@@ -2,6 +2,7 @@ import "package:flutter/material.dart" show FontStyle, IconData, TextStyle;
 import "package:path/path.dart" as p;
 
 import "builtin_project.dart";
+import "l10n/translation.dart";
 
 /// A project is a directory holding its own chats and a workspace they share.
 /// It is named by that directory, so the name is what the agent sees in a path
@@ -35,6 +36,13 @@ String projectLabel(String? project) => project == null
     ? defaultProjectLabel
     : builtinProjectOf(project)?.label ?? project;
 
+/// [projectLabel] as it is drawn: the default's and a built-in's translated,
+/// a user's own name as typed.
+String projectName(Translation tr, String? project) =>
+    project == null || isBuiltinProject(project)
+    ? tr(projectLabel(project))
+    : project;
+
 /// The style an Omada project's label is drawn in, wherever a project name is
 /// shown. Null is the label's own style.
 TextStyle? projectLabelStyle(bool omada) =>
@@ -59,10 +67,14 @@ const projectDescriptionHelp = "What a new chat in this project asks.";
 /// asks nothing — else the default. The built-in-first step is what mirrors
 /// [projectLabel]; the description comes in from the settings rather than
 /// being read here.
-String? emptyChatQuestionFor(String? project, {required String? description}) {
+String? emptyChatQuestionFor(
+  Translation tr,
+  String? project, {
+  required String? description,
+}) {
   final builtIn = builtinProjectOf(project)?.emptyChatQuestion;
-  if (builtIn != null) return builtIn;
-  if (description == null) return defaultEmptyChatQuestion;
+  if (builtIn != null) return tr(builtIn);
+  if (description == null) return tr(defaultEmptyChatQuestion);
   return description.trim().isEmpty ? null : description;
 }
 

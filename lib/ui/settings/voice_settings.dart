@@ -398,7 +398,10 @@ class _AssistantSection extends ConsumerWidget {
           setting: SettingKeys.assistantView,
           at: _app,
           title: context.tr("Opens"),
-          options: {for (final view in AssistantView.values) view: view.label},
+          options: {
+            for (final view in AssistantView.values)
+              view: context.tr(view.label),
+          },
         ),
       ],
     );

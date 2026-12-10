@@ -3,6 +3,7 @@
 /// met. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
 library;
 
+import "l10n/translation.dart";
 import "models.dart";
 import "system_notification.dart";
 
@@ -219,8 +220,10 @@ String goalNudge(String objective, String reason, String? next) =>
 
 /// Where a goal stands, in one line: "Goal active: ship it". The one wording
 /// for it, so the strip's tooltip and a row that reports one cannot drift.
-String goalHeadline(ChatGoal goal) =>
-    "${goalStatusLabel(goal.status)}: ${goal.objective}";
+String goalHeadline(Translation tr, ChatGoal goal) => tr(
+  "{status}: {objective}",
+  {"status": tr(goalStatusLabel(goal.status)), "objective": goal.objective},
+);
 
 /// What a `/goal` that changed nothing found, as the row it leaves.
 ///
@@ -229,7 +232,7 @@ String goalHeadline(ChatGoal goal) =>
 /// row is worded as the answer it is: the state it found, or that there was
 /// none. See [GoalChange.answered].
 String goalAnswer(ChatGoal? goal) =>
-    goal == null ? "No goal was set" : goalHeadline(goal);
+    goal == null ? "No goal was set" : goalHeadline(Translation.english, goal);
 
 /// What a goal standing at [status] is called on screen.
 String goalStatusLabel(GoalStatus status) => switch (status) {

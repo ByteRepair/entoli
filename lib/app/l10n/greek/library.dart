@@ -27,17 +27,7 @@ const greekLibrary = <String, String>{
       "Προσφέρεται ως /όνομα στο πεδίο σύνταξης. Η περιγραφή είναι αυτό που διαβάζει ο πράκτορας για να αποφασίσει πότε θα τη φορτώσει.",
   "What it does, and when the agent should use it":
       "Τι κάνει και πότε πρέπει να τη χρησιμοποιεί ο πράκτορας",
-  "Installing": "Η εγκατάσταση",
-  "Importing": "Η εισαγωγή",
-  "Installed": "Εγκαταστάθηκε",
-  "Imported": "Εισήχθη",
-  "{verb} {name}.": "{verb}: {name}.",
-  "{verb} {name} to {project}.": "{verb}: {name} στο έργο {project}.",
   "Replace {name}?": "Αντικατάσταση του {name};",
-  "A skill with that name is already installed there. {doing} this one replaces it, files included.":
-      "Εκεί υπάρχει ήδη εγκατεστημένη δεξιότητα με αυτό το όνομα. {doing} αυτής την αντικαθιστά, μαζί με τα αρχεία της.",
-  "An agent with that name is already installed. {doing} this one replaces it.":
-      "Υπάρχει ήδη εγκατεστημένος πράκτορας με αυτό το όνομα. {doing} αυτού τον αντικαθιστά.",
   "This agent cannot be installed: its name cannot be a file name.":
       "Αυτός ο πράκτορας δεν μπορεί να εγκατασταθεί: το όνομά του δεν μπορεί να είναι όνομα αρχείου.",
   "No installable package is served for this skill.":
@@ -172,5 +162,11 @@ const greekLibrary = <String, String>{
   "Instruction files": "Αρχεία οδηγιών",
   "Your instructions, as this project's chats read them.":
       "Οι οδηγίες σας, όπως τις διαβάζουν οι συνομιλίες αυτού του έργου.",
-  "Saving": "Η αποθήκευση",
+  "A skill with that name is already installed there. This one replaces it, files included.":
+      "Εκεί υπάρχει ήδη εγκατεστημένη δεξιότητα με αυτό το όνομα. Αυτή θα την αντικαταστήσει, μαζί με τα αρχεία της.",
+  "An agent with that name is already installed. This one replaces it.":
+      "Υπάρχει ήδη εγκατεστημένος πράκτορας με αυτό το όνομα. Αυτός θα τον αντικαταστήσει.",
+  "Installed {name}.": "Εγκαταστάθηκε: {name}.",
+  "Installed {name} to {project}.": "Εγκαταστάθηκε: {name} στο έργο {project}.",
+  "Imported {name} to {project}.": "Εισήχθη: {name} στο έργο {project}.",
 };

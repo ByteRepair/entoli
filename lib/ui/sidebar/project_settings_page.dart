@@ -59,7 +59,7 @@ class ProjectSettingsPage extends ConsumerWidget {
     Widget page(Widget body) => Scaffold(
       appBar: PageBar(
         title: context.tr("Project Settings"),
-        subtitle: projectLabel(project),
+        subtitle: projectName(context.tr, project),
       ),
       body: body,
     );
@@ -247,7 +247,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         children: [
           if (_remote)
             DeviceNotice(
-              what: "project",
+              lives: "This project lives on {device}.",
               deviceName:
                   ref.watch(syncPeersProvider.select((p) => p[device]?.name)) ??
                   context.tr("The device"),
@@ -297,10 +297,13 @@ class _DescriptionRow extends ConsumerWidget {
     final notifier = ref.read(projectSettingsOf(at).notifier);
     return PromptedRow(
       label: context.tr("Description"),
-      shown: description == null
-          ? context.tr(defaultEmptyChatQuestion)
-          : emptyChatQuestionFor(at.project, description: description) ??
-                context.tr("Empty"),
+      shown:
+          emptyChatQuestionFor(
+            context.tr,
+            at.project,
+            description: description,
+          ) ??
+          context.tr("Empty"),
       initial: description ?? "",
       hint: context.tr(defaultEmptyChatQuestion),
       helper: context.tr(projectDescriptionHelp),
@@ -537,10 +540,7 @@ class _FolderSection extends ConsumerWidget {
             // A `~` path is the turn's to resolve.
             subtitle: isTildePath(folder)
                 ? null
-                : switch (edits.refusal(project, folder)) {
-                    final refused? => context.tr(refused.row),
-                    null => null,
-                  },
+                : context.tr.maybe(edits.refusal(project, folder)?.row),
             removeLabel: context.tr("Remove {folder}", {"folder": folder}),
             onRemove: () => guarded(context, () => onRemove(folder)),
           ),

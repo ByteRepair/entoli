@@ -512,13 +512,10 @@ class _InstallRowState extends ConsumerState<_InstallRow> {
     return runInstall(
       context,
       _installing,
-      replacing: install.replacingSkill(
-        widget.package,
-        doing: importing ? "Importing" : "Installing",
-      ),
+      replacing: install.replacingSkill(widget.package),
       install: () => install.skill(
         widget.package,
-        done: importing ? "Imported" : "Installed",
+        verb: importing ? InstallVerb.import : InstallVerb.install,
       ),
     );
   }

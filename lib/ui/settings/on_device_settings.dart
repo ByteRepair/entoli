@@ -503,10 +503,7 @@ class ModelDownloadTile extends ConsumerWidget {
         ],
       ),
       tags: modelTags(model.facts, context.tr),
-      note: switch (model.note) {
-        final note? => context.tr(note),
-        null => null,
-      },
+      note: context.tr.maybe(model.note),
       failure: failure,
       progress: progress,
       trailing: CatalogAction(
@@ -774,8 +771,8 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
 
   bool get _ready =>
       _url.text.trim().isNotEmpty &&
-      modelLinkProblem(_url.text, context.tr) == null &&
-      modelHashProblem(_sha256.text, context.tr) == null;
+      modelLinkProblem(_url.text) == null &&
+      modelHashProblem(_sha256.text) == null;
 
   void _add() {
     addLocalModelByLink(
@@ -819,7 +816,7 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
             helper: context.tr(
               "To a .gguf file, e.g. a Hugging Face \"resolve\" link",
             ),
-            error: modelLinkProblem(_url.text, context.tr),
+            error: context.tr.maybe(modelLinkProblem(_url.text)),
             autofocus: true,
           ),
           const SizedBox(height: 16),
@@ -841,7 +838,7 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
             _sha256,
             "SHA-256",
             helper: context.tr("Checked before the file is kept, where given"),
-            error: modelHashProblem(_sha256.text, context.tr),
+            error: context.tr.maybe(modelHashProblem(_sha256.text)),
           ),
           const SizedBox(height: 24),
           Align(

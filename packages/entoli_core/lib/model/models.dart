@@ -2,6 +2,7 @@ import "dart:typed_data";
 
 import "package:freezed_annotation/freezed_annotation.dart";
 
+import "l10n/translation.dart";
 import "cards/card_states.dart";
 
 export "cards/card_states.dart" show CardStates;
@@ -989,4 +990,7 @@ extension MessageParts on Message {
 
 extension ChatTitle on String {
   String get orUntitled => isEmpty ? "(untitled)" : this;
+
+  /// [orUntitled] as it is drawn.
+  String titled(Translation tr) => isEmpty ? tr(orUntitled) : this;
 }

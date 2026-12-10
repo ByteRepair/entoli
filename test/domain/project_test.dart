@@ -1,5 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/builtin_project.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/project.dart";
 
 void main() {
@@ -51,23 +52,37 @@ void main() {
       "the description set, the app default where nothing set, nothing where empty",
       () {
         expect(
-          emptyChatQuestionFor(null, description: null),
+          emptyChatQuestionFor(Translation.english, null, description: null),
           defaultEmptyChatQuestion,
         );
         expect(
-          emptyChatQuestionFor("work", description: null),
+          emptyChatQuestionFor(Translation.english, "work", description: null),
           defaultEmptyChatQuestion,
         );
         expect(
-          emptyChatQuestionFor("work", description: "What are we building?"),
+          emptyChatQuestionFor(
+            Translation.english,
+            "work",
+            description: "What are we building?",
+          ),
           "What are we building?",
         );
         expect(
-          emptyChatQuestionFor(null, description: "What are we building?"),
+          emptyChatQuestionFor(
+            Translation.english,
+            null,
+            description: "What are we building?",
+          ),
           "What are we building?",
         );
-        expect(emptyChatQuestionFor("work", description: ""), isNull);
-        expect(emptyChatQuestionFor("work", description: "  "), isNull);
+        expect(
+          emptyChatQuestionFor(Translation.english, "work", description: ""),
+          isNull,
+        );
+        expect(
+          emptyChatQuestionFor(Translation.english, "work", description: "  "),
+          isNull,
+        );
       },
     );
   });

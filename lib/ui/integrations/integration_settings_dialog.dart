@@ -130,7 +130,7 @@ class _IntegrationSettingsDialogState
     }
     final decoration = InputDecoration(
       labelText: context.tr(field.label),
-      helperText: field.hint == null ? null : context.tr(field.hint!),
+      helperText: context.tr.maybe(field.hint),
       helperMaxLines: 3,
     );
     switch (field.setting.codec) {

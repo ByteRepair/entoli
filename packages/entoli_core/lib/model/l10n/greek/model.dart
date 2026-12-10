@@ -130,9 +130,6 @@ const greekModel = <String, String>{
   "Git repositories": "Αποθετήρια Git",
   "The .git folder of a repository a command works in, so a commit lands. Auto mode asks before a command changes its hooks or config.":
       "Ο φάκελος .git ενός αποθετηρίου όπου εργάζεται μια εντολή, ώστε να καταγράφεται ένα commit. Ο αυτόματος τρόπος ρωτά πριν μια εντολή αλλάξει τα hooks ή τις ρυθμίσεις του.",
-  "{paths}, {events} changes": "{paths}, αλλαγές: {events}",
-  "{n} paths": "{n} διαδρομές",
-  " or ": " ή ",
   "Made by Yiannis Charalambous": "Δημιουργία: Yiannis Charalambous",
   "Reminder": "Υπενθύμιση",
   "Finished.": "Ολοκληρώθηκε.",
@@ -186,4 +183,8 @@ const greekModel = <String, String>{
       "Η απάντηση φαίνεται κομμένη· ζητήστε από το μοντέλο τον πλήρη ορισμό.",
   "Paste the model's reply exactly as returned.":
       "Επικολλήστε την απάντηση του μοντέλου ακριβώς όπως επιστράφηκε.",
+  "(untitled)": "(χωρίς τίτλο)",
+  "The {model} provider (id: '{id}') is not found. Please pick another model.":
+      "Ο πάροχος «{model}» (αναγνωριστικό: «{id}») δεν βρέθηκε. Επιλέξτε άλλο μοντέλο.",
+  "{status}: {objective}": "{status}: {objective}",
 };

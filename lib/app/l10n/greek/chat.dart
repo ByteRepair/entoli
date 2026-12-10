@@ -42,7 +42,6 @@ const greekChat = <String, String>{
   "Type / for commands, @ for agents.":
       "Πληκτρολογήστε / για εντολές, @ για πράκτορες.",
   "No messages yet": "Κανένα μήνυμα ακόμη",
-  "(untitled)": "(χωρίς τίτλο)",
   "Chat settings saved.": "Οι ρυθμίσεις συνομιλίας αποθηκεύτηκαν.",
   "Chat Settings": "Ρυθμίσεις συνομιλίας",
   "Could not read the settings: {error}":
@@ -149,7 +148,6 @@ const greekChat = <String, String>{
   "Pause goal": "Παύση στόχου",
   "Clear goal": "Διαγραφή στόχου",
   "Show goal": "Εμφάνιση στόχου",
-  "{status}: {objective}": "{status}: {objective}",
   "Goal active": "Ενεργός στόχος",
   "Pause the goal": "Παύση του στόχου",
   "Resume the goal": "Συνέχιση του στόχου",

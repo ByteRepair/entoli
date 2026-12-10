@@ -86,7 +86,7 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
           return;
         }
         navigator.popUntil((r) => r.isFirst);
-        await _importChat(zip, from: "link");
+        await _importChat(zip, empty: "This link does not hold a shared chat.");
       case ChatFileLink(:final file):
         navigator.popUntil((r) => r.isFirst);
         final Uint8List bytes;
@@ -102,7 +102,10 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
           }
           return;
         }
-        await _importChat(bytes, from: "file");
+        await _importChat(
+          bytes,
+          empty: "This file does not hold a shared chat.",
+        );
       case InstallLink(:final kind, :final slug):
         // The provider logs a failed fetch; a missing slug is this one's.
         final entries = await ref
@@ -125,8 +128,8 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
     }
   }
 
-  /// [zip] as a new chat, opened; [from] says what carried it.
-  Future<void> _importChat(Uint8List zip, {required String from}) async {
+  /// [zip] as a new chat, opened; [empty] is said where it holds none.
+  Future<void> _importChat(Uint8List zip, {required String empty}) async {
     final String? id;
     try {
       id = await ref.read(chatSharesProvider).import(zip);
@@ -141,13 +144,8 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
       return;
     }
     if (id == null && mounted) {
-      logFailure("links", "a shared chat $from held no chat");
-      say(
-        context,
-        from == "link"
-            ? context.tr("This link does not hold a shared chat.")
-            : context.tr("This file does not hold a shared chat."),
-      );
+      logFailure("links", "what was opened held no chat");
+      say(context, context.tr(empty));
     }
   }
 

@@ -74,13 +74,13 @@ class MirrorStrip extends StatelessWidget {
 class DeviceNotice extends StatelessWidget {
   const DeviceNotice({
     super.key,
-    required this.what,
+    required this.lives,
     required this.deviceName,
     required this.online,
   });
 
-  /// What lives there: "chat", "project".
-  final String what;
+  /// What says it lives there, with a {device}: "This chat lives on {device}."
+  final String lives;
   final String deviceName;
   final bool online;
 
@@ -97,9 +97,7 @@ class DeviceNotice extends StatelessWidget {
                 "is back.",
                 values,
               )
-            : what == "project"
-            ? context.tr("This project lives on {device}.", values)
-            : context.tr("This chat lives on {device}.", values),
+            : context.tr(lives, values),
         style: theme.textTheme.bodySmall?.copyWith(
           color: online
               ? theme.colorScheme.onSurfaceVariant

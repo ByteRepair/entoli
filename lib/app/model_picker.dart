@@ -209,7 +209,7 @@ pickerView({
   bool picked(String? providerId, String? modelId) =>
       choice.providerId == providerId && choice.modelId == modelId;
   final byRef = {for (final e in entries) e.ref: e};
-  final media = searching ? null : role.emptyNote(tr);
+  final media = searching ? null : role.empty(tr);
   return (
     quick: [
       (
@@ -232,10 +232,10 @@ pickerView({
       for (final p in providers) p.id: p.displayName,
       for (final e in entries) e.providerId: e.providerName,
     }..removeWhere((id, _) => !entries.any((e) => e.providerId == id)),
-    noneTitle: media != null ? role.none(tr) : tr("No model matches"),
+    noneTitle: media?.title ?? tr("No model matches"),
     emptyNote: providers.isEmpty && !role.voice
         ? tr("Add a provider in Settings > Providers to see its models.")
-        : media ??
+        : media?.note ??
               tr(
                 "Not every model is in the catalog. A fine-tune or a private "
                 "deployment can be added by hand.",
@@ -261,10 +261,7 @@ String? modelFieldError({
   if (serving.any((p) => p.id == id) || listed.any((m) => m.providerId == id)) {
     return null;
   }
-  return tr(
-    "The {model} provider (id: '{id}') is not found. Please pick another model.",
-    {"model": choice.modelId ?? tr("Default"), "id": id},
-  );
+  return missingProviderMessage(tr, choice.modelId, id);
 }
 
 /// What a field whose [modelFieldError] says its provider is gone reads as,

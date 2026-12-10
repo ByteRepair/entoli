@@ -7,7 +7,6 @@
 library;
 
 import "package:entoli_core/model/builtin_project.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/project.dart";
 
 bool projectHasWorkspace(ProjectRef at) =>
@@ -18,10 +17,3 @@ bool projectHasMemories(ProjectRef at) =>
     builtinProjectOf(at.project)?.memory != MemoryPolicy.off;
 
 bool projectHasSettings(ProjectRef at) => projectHasSettingsPage(at.project);
-
-/// [project]'s name as drawn: the default's and a built-in's label translated,
-/// a user's own name as typed.
-String projectName(Translation tr, String? project) =>
-    project == null || builtinProjectOf(project) != null
-    ? tr(projectLabel(project))
-    : project;

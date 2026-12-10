@@ -98,13 +98,13 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
   }
 
   void _save() {
-    if (_draft.problem(context.tr) == null) Navigator.pop(context, _draft.rule);
+    if (_draft.problem == null) Navigator.pop(context, _draft.rule);
   }
 
   @override
   Widget build(BuildContext context) {
     final tool = ruleTools[_draft.tool] ?? ruleTools.values.first;
-    final problem = _draft.problem(context.tr);
+    final problem = _draft.problem;
     return AlertDialog(
       title: Text(
         widget.rule == null ? context.tr("Add rule") : context.tr("Edit rule"),
@@ -179,7 +179,7 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
               if (problem != null && problem.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Text(
-                  problem,
+                  context.tr(problem),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],

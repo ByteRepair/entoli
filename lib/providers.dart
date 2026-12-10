@@ -1941,7 +1941,12 @@ final emptyChatQuestionProvider = Provider.family<String, String?>((
       : ref.watch(
           projectSettingsProvider(project).select((s) => s.description),
         );
-  return emptyChatQuestionFor(project, description: description) ?? "";
+  return emptyChatQuestionFor(
+        ref.watch(translationProvider),
+        project,
+        description: description,
+      ) ??
+      "";
 });
 
 /// [emptyChatQuestionProvider] for wherever the next chat goes: a paired
@@ -1950,6 +1955,7 @@ final newChatQuestionProvider = Provider.autoDispose.family<String, ProjectRef>(
   (ref, at) => at.device == null
       ? ref.watch(emptyChatQuestionProvider(at.project))
       : emptyChatQuestionFor(
+              ref.watch(translationProvider),
               at.project,
               description: ref
                   .watch(remoteProjectProvider(at))

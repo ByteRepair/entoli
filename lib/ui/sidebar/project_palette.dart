@@ -18,7 +18,6 @@ import "../widgets/nothing.dart";
 import "../../app/palette.dart";
 import "../../app/remote_projects.dart";
 export "../../app/palette.dart";
-import "../../app/projects.dart" show projectName;
 import "../app_routes.dart";
 import "../selection.dart";
 
@@ -271,7 +270,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
                   active: active,
                   current: chat.id == selectedChat,
                   running: runningIds.contains(chat.id),
-                  label: chat.title.orUntitled,
+                  label: chat.title.titled(context.tr),
                   trailing: _ProjectTag(projectName(context.tr, chat.project)),
                 ),
                 action: (context, ref) {

@@ -166,7 +166,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                 children: [
                   if (device != null)
                     DeviceNotice(
-                      what: "chat",
+                      lives: "This chat lives on {device}.",
                       deviceName: device.name,
                       online: device.online,
                     ),
@@ -349,7 +349,7 @@ class ChatSettingsFields extends ConsumerWidget {
             setting: SettingKeys.reasoningEffort,
             at: at,
             title: context.tr("Thinking"),
-            stops: reasoningEffortLabels,
+            stops: context.tr.labels(reasoningEffortLabels),
           ),
           const Divider(),
         ],

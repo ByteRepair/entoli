@@ -91,9 +91,11 @@ class BrowserSettings extends ConsumerWidget {
                 at: _app,
                 title: context.tr("Before the agent acts"),
                 options: {
-                  BrowserApproval.never: "Don't ask",
-                  BrowserApproval.classifier: "Let the classifier decide",
-                  BrowserApproval.always: "Ask every time",
+                  BrowserApproval.never: context.tr("Don't ask"),
+                  BrowserApproval.classifier: context.tr(
+                    "Let the classifier decide",
+                  ),
+                  BrowserApproval.always: context.tr("Ask every time"),
                 },
                 description: context.tr(
                   "Opening a page, clicking, typing and dragging. A "
@@ -106,9 +108,11 @@ class BrowserSettings extends ConsumerWidget {
                   at: _app,
                   title: context.tr("File uploads"),
                   options: {
-                    BrowserUploadPolicy.classifier: "Let the classifier decide",
-                    BrowserUploadPolicy.allow: "Don't ask",
-                    BrowserUploadPolicy.user: "I choose the file",
+                    BrowserUploadPolicy.classifier: context.tr(
+                      "Let the classifier decide",
+                    ),
+                    BrowserUploadPolicy.allow: context.tr("Don't ask"),
+                    BrowserUploadPolicy.user: context.tr("I choose the file"),
                   },
                   description: context.tr(
                     "Who picks a file the agent uploads to a page. "

@@ -411,7 +411,10 @@ class _ChatTile extends ConsumerWidget {
               ),
             ),
             // The heading above says when, so the row is the title and nothing else.
-            title: Text(chat.title.orUntitled, overflow: TextOverflow.ellipsis),
+            title: Text(
+              chat.title.titled(context.tr),
+              overflow: TextOverflow.ellipsis,
+            ),
             subtitle: subtitle,
             onTap: () => openChat(context, ref, chat.id),
             trailing: !mutable || chat.tempTtlExpiresAt == null

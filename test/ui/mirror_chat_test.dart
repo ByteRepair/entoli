@@ -71,7 +71,7 @@ void main() {
         isRunning: running,
         approvals: {"r1": approvals},
         questions: {"r1": questions},
-        status: online ? null : "offline — showing what this device last had",
+        status: online ? null : "Offline — showing what this device last had",
       ),
     },
   );

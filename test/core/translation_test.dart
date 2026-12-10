@@ -89,11 +89,13 @@ void main() {
   }
 
   group("a translation", () {
-    const tr = Translation(AppLanguage.greek, {
-      "Delete {name}?": "Διαγραφή: {name};",
-      "{n} chat": "{n} συνομιλία",
-      "{n} chats": "{n} συνομιλίες",
-    });
+    const tr = Translation([
+      {
+        "Delete {name}?": "Διαγραφή: {name};",
+        "{n} chat": "{n} συνομιλία",
+        "{n} chats": "{n} συνομιλίες",
+      },
+    ]);
 
     test("fills values into the translated phrase", () {
       expect(tr("Delete {name}?", {"name": "x"}), "Διαγραφή: x;");

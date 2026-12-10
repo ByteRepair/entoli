@@ -1,19 +1,30 @@
 import "dart:typed_data";
 
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
+import "package:entoli_core/model/project.dart" show projectName;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/transcript/translation.dart";
 
 import "../../providers.dart";
-import "../projects.dart" show projectName;
 import "../prompts/agent_files.dart";
 import "../prompts/own_prompts.dart";
 import "../prompts/skill_files.dart";
 
 /// What an install asks before it replaces something already there.
 typedef ReplaceQuestion = ({String title, String message});
+
+/// How a thing from outside arrived, as the snack bar says it.
+enum InstallVerb {
+  install("Installed {name}.", "Installed {name} to {project}."),
+  import("Imported {name}.", "Imported {name} to {project}.");
+
+  const InstallVerb(this.landed, this.landedIn);
+
+  final String landed;
+  final String landedIn;
+}
 
 /// An install from outside the app's own pages (a marketplace entry, a
 /// shared link, a skill a turn drafted) into [target], Global where null.
@@ -25,11 +36,7 @@ class PromptInstall {
   final T Function<T>(ProviderListenable<T> provider) read;
   final String? target;
 
-  /// [doing] is how the question names the write.
-  ReplaceQuestion? replacingSkill(
-    SkillPackage package, {
-    String doing = "Installing",
-  }) {
+  ReplaceQuestion? replacingSkill(SkillPackage package) {
     if (!SkillFiles(
       read(appConfigProvider),
     ).has(package.name, target: target)) {
@@ -39,20 +46,19 @@ class PromptInstall {
     return (
       title: tr("Replace {name}?", {"name": package.name}),
       message: tr(
-        "A skill with that name is already installed there. {doing} this one replaces it, files included.",
-        {"doing": tr(doing)},
+        "A skill with that name is already installed there. This one replaces it, files included.",
       ),
     );
   }
 
-  /// Returns what to say once it has landed, [done] naming the write.
+  /// Returns what to say once it has landed.
   Future<String> skill(
     SkillPackage package, {
-    String done = "Installed",
+    InstallVerb verb = InstallVerb.install,
   }) async {
     await SkillFiles(read(appConfigProvider)).install(package, target: target);
     await read(promptChangesProvider).reload(target);
-    return _installed(done, package.name);
+    return _landed(verb, package.name);
   }
 
   /// Why an agent cannot be installed as [name], or null where it can.
@@ -62,7 +68,7 @@ class PromptInstall {
           "This agent cannot be installed: its name cannot be a file name.",
         );
 
-  ReplaceQuestion? replacingAgent(String name, {String doing = "Installing"}) {
+  ReplaceQuestion? replacingAgent(String name) {
     if (!AgentFiles(read(appConfigProvider), project: target).has(name)) {
       return null;
     }
@@ -70,8 +76,7 @@ class PromptInstall {
     return (
       title: tr("Replace {name}?", {"name": name}),
       message: tr(
-        "An agent with that name is already installed. {doing} this one replaces it.",
-        {"doing": tr(doing)},
+        "An agent with that name is already installed. This one replaces it.",
       ),
     );
   }
@@ -85,20 +90,16 @@ class PromptInstall {
       project: target,
     ).write(name, source, face: picture == null ? null : AgentPhoto(picture));
     await read(promptChangesProvider).reload(target);
-    return _installed("Installed", name);
+    return _landed(InstallVerb.install, name);
   }
 
   /// What a snack bar says [name] landed as, the destination named unless
   /// it is the default project.
-  String _installed(String verb, String name) {
+  String _landed(InstallVerb verb, String name) {
     final tr = read(translationProvider);
     return target == null
-        ? tr("{verb} {name}.", {"verb": tr(verb), "name": name})
-        : tr("{verb} {name} to {project}.", {
-            "verb": tr(verb),
-            "name": name,
-            "project": projectName(tr, target),
-          });
+        ? tr(verb.landed, {"name": name})
+        : tr(verb.landedIn, {"name": name, "project": projectName(tr, target)});
   }
 }
 

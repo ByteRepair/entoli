@@ -2,7 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/file_handoff.dart";
-import "package:entoli_core/model/models.dart" show ChatState;
+import "package:entoli_core/model/models.dart" show ChatTitle;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/view/translation.dart";
@@ -34,8 +34,6 @@ class ShareTargetPage extends ConsumerWidget {
       ref.watch(projectListProvider).value ?? const [],
     );
     final chats = ref.watch(chatListProvider).value ?? const [];
-    String named(ChatState chat) =>
-        chat.title.isEmpty ? context.tr("(untitled)") : chat.title;
     return Scaffold(
       appBar: PageBar(
         title: context.tr.count(
@@ -51,13 +49,13 @@ class ShareTargetPage extends ConsumerWidget {
           for (final project in projects)
             _Target(
               icon: Icons.folder_outlined,
-              title: projectLabel(project),
+              title: projectName(context.tr, project),
               subtitle: context.tr("Shared workspace"),
               onTap: () => _save(
                 ref,
                 context,
                 config.projectWorkspaceDir(project: project),
-                projectLabel(project),
+                projectName(context.tr, project),
               ),
             ),
           if (chats.isNotEmpty) ...[
@@ -66,13 +64,13 @@ class ShareTargetPage extends ConsumerWidget {
             for (final chat in chats)
               _Target(
                 icon: Icons.chat_bubble_outline,
-                title: named(chat),
-                subtitle: projectLabel(chat.project),
+                title: chat.title.titled(context.tr),
+                subtitle: projectName(context.tr, chat.project),
                 onTap: () => _save(
                   ref,
                   context,
                   config.workspaceDir(chat.id, project: chat.project),
-                  named(chat),
+                  chat.title.titled(context.tr),
                 ),
               ),
           ],

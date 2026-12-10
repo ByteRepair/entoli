@@ -59,7 +59,9 @@ class _AppearanceSection extends StatelessWidget {
         at: _app,
         title: context.tr("Theme"),
         segmented: true,
-        options: {for (final theme in AppTheme.values) theme: theme.label},
+        options: {
+          for (final theme in AppTheme.values) theme: context.tr(theme.label),
+        },
       ),
       ScopedChoice(
         setting: SettingKeys.language,
@@ -67,7 +69,8 @@ class _AppearanceSection extends StatelessWidget {
         title: context.tr("App Language"),
         // A language is named in its own words; only "System" is not one.
         options: {
-          for (final language in AppLanguage.values) language: language.label,
+          for (final language in AppLanguage.values)
+            language: context.tr(language.label),
         },
       ),
       // Discovery rather than decoration: the chips are the one place a
@@ -146,7 +149,7 @@ class OmadaRows extends ConsumerWidget {
                 setting: SettingKeys.omadaOrdering,
                 at: at,
                 title: context.tr("Default round order"),
-                options: omadaOrderingLabels,
+                options: context.tr.labels(omadaOrderingLabels),
                 unsetMeans: defaultOmadaOrdering,
               ),
               Footnote(context.tr(omadaOrderingDescriptions[ordering]!)),
@@ -204,7 +207,7 @@ class _TempChatSection extends ConsumerWidget {
           setting: SettingKeys.tempChatTtl,
           at: _app,
           title: context.tr("Delete chats after"),
-          options: tempChatTtlLabels,
+          options: context.tr.labels(tempChatTtlLabels),
           // The setter re-anchors every chat to now, so the badges appear at
           // once.
           write: notifier.setTempChatTtl,

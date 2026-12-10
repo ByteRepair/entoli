@@ -398,7 +398,7 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
     final TimerSource timer => [
       ListTile(
         leading: const Icon(Icons.timer_outlined),
-        title: Text(timer.describe(tr: context.tr)),
+        title: Text(timer.countdown(context.tr)),
         subtitle: Text(context.tr("From being saved")),
         onTap: editable ? () => _pickDuration(timer.duration) : null,
       ),

@@ -91,7 +91,7 @@ class ProjectBadge extends ConsumerWidget {
     return ToggleChip(
       leading: icon == null ? null : Icon(icon, size: 18),
       label: Text(
-        projectLabel(project),
+        projectName(context.tr, project),
         style: projectLabelStyle(omada ?? ref.watch(omadaOnProvider(project))),
       ),
       selected: selected,

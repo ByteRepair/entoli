@@ -666,11 +666,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           // is.
           SizedBox(
             height: MediaQuery.textScalerOf(context).scale(_titleHeight),
-            child: Text(
-              chat.state.title.isEmpty
-                  ? context.tr("(untitled)")
-                  : chat.state.title,
-            ),
+            child: Text(chat.state.title.titled(context.tr)),
           ),
           ...lines,
         ],
@@ -802,7 +798,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     // Every chat is in a project, so naming the default one says nothing.
     // A built-in's directory name is read as its label, not its path.
     final project = state.project != null
-        ? _TitleLine(text: projectLabel(state.project))
+        ? _TitleLine(text: projectName(context.tr, state.project))
         : null;
     final expiresAt = state.tempTtlExpiresAt;
     return [

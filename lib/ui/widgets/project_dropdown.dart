@@ -3,7 +3,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/translation.dart";
 
-import "../../app/projects.dart" show projectName;
 import "../../providers.dart";
 import "enabled_rows.dart";
 import "resettable_field.dart";

@@ -58,7 +58,7 @@ Future<({String? project})?> pickProject(
                   color: project == current ? null : Colors.transparent,
                 ),
                 const SizedBox(width: 12),
-                Expanded(child: Text(projectLabel(project))),
+                Expanded(child: Text(projectName(context.tr, project))),
               ],
             ),
           ),
