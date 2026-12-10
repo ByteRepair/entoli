@@ -7,7 +7,15 @@ export "translations.g.dart" show Translations;
 /// The core's words in each language, read from `l10n/<code>.csv`.
 final _translations = {
   for (final locale in TranslationLocale.values)
-    locale.languageCode: locale.buildSync(),
+    locale.languageCode: locale.buildSync(
+      cardinalResolver: pluralsOf(locale.languageCode),
+    ),
+};
+
+/// How a language slang has no plural rule for counts; null for one it has.
+PluralResolver? pluralsOf(String code) => switch (code) {
+  "el" => PluralResolvers.cardinal("en"),
+  _ => null,
 };
 
 extension TranslatedLanguage on AppLanguage {

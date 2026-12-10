@@ -1,6 +1,6 @@
 /// The language the interface is in: the system's, or one of those it is
 /// translated to. Declaration order is the order the settings page offers
-/// them in. A new one is an entry here and its words in every [Phrase].
+/// them in. A new one is an entry here and a CSV in each `l10n/`.
 enum AppLanguage {
   system("System", null),
   english("English", "en"),

@@ -1,9 +1,11 @@
 import "dart:typed_data";
+import "dart:ui" show PlatformDispatcher;
 
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/handoff.dart";
 import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/transcript/host.dart";
+import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_core/view/transcript_bindings.dart";
 import "package:entoli_core/model/chat_share.dart";
 import "package:entoli_core/view/chat/activity/card.dart";
@@ -65,6 +67,12 @@ class _ViewerAppState extends State<ViewerApp> {
   /// A browser's way out of the page is a new tab, which url_launcher opens.
   static const _launcher = PluginLinkLauncher();
 
+  /// The browser's, which the page is in wherever there is no context.
+  static final _language = AppLanguage.system.resolve([
+    for (final locale in PlatformDispatcher.instance.locales)
+      locale.languageCode,
+  ]);
+
   late OpenedChat? _opened = widget.opened;
   late Phrase? _problem = widget.problem;
 
@@ -94,12 +102,17 @@ class _ViewerAppState extends State<ViewerApp> {
     return ProviderScope(
       // A chat's bindings are its own: a new one is a new scope.
       key: ObjectKey(opened),
-      overrides: opened == null ? transcriptOverrides : _bindings(opened),
+      overrides: [
+        ...transcriptOverrides,
+        translationProvider.overrideWithValue(_language.translations),
+        if (opened != null) ..._bindings(opened),
+      ],
       child: MaterialApp(
         title: "Entoli",
         debugShowCheckedModeBanner: false,
         theme: entoliTheme(Brightness.light),
         darkTheme: entoliTheme(Brightness.dark),
+        locale: Locale(_language.code!),
         supportedLocales: TranslationDelegate.locales,
         localizationsDelegates: [
           const TranslationDelegate(),
@@ -122,7 +135,6 @@ class _ViewerAppState extends State<ViewerApp> {
 
   /// Every port the page needs for [opened], as the app's `main` binds its.
   static List<Override> _bindings(OpenedChat opened) => [
-    ...transcriptOverrides,
     fileSystemProvider.overrideWithValue(opened.fs),
     transcriptHostProvider.overrideWithValue(
       SharedChatHost(opened.chat, store: opened.store, config: opened.config),

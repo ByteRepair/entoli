@@ -5,7 +5,9 @@ import "translations.g.dart";
 /// The viewer's words in each language, read from `l10n/<code>.csv`.
 final _translations = {
   for (final locale in ViewerTranslationLocale.values)
-    locale.languageCode: locale.buildSync(),
+    locale.languageCode: locale.buildSync(
+      cardinalResolver: pluralsOf(locale.languageCode),
+    ),
 };
 
 /// The viewer's words, read beside the core's.

@@ -36,4 +36,5 @@ package turns them into the typed `Translations` (untracked, and one of
   drawn (`WaitingTrailing`), from the statuses it lists.
 
 Adding a language is a CSV in each of the three, an `AppLanguage`, and its
-code in `CFBundleLocalizations` in both Apple `Info.plist`s.
+code in `CFBundleLocalizations` in both Apple `Info.plist`s. One slang has no
+plural rule for is given one in `pluralsOf`, or every count logs an error.

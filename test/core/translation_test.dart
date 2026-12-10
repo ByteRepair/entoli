@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 
 import "package:agent_chat/core/l10n/translation.dart";
@@ -46,6 +47,21 @@ void main() {
       }
     });
   }
+
+  test("every language has a plural rule", () {
+    final logged = <String>[];
+    runZoned(
+      () {
+        for (final language in AppLanguage.translated) {
+          expect(language.translations.model.nDaysAgo(n: 2), contains("2"));
+        }
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) => logged.add(line),
+      ),
+    );
+    expect(logged, isEmpty);
+  });
 
   test("a phrase is said in the language it is drawn in", () {
     final phrase = Phrase((tr) => tr.common.save);
