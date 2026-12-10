@@ -152,7 +152,9 @@ final class WaitingTrailing extends Trailing {
   final String? status;
   final String? notice;
 
-  String? get line => notice ?? status;
+  /// A status is a phrase and what varies: "Reading the prompt · 43%".
+  String? line(Translation tr) =>
+      notice ?? status?.split(" · ").map((part) => tr(part)).join(" · ");
 }
 
 /// What a running command has printed so far.

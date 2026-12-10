@@ -371,4 +371,17 @@ const greekModels = <String, String>{
       "Στο δωρεάν πλάνο Experiment της Mistral, οι προτροπές σας μπορεί να χρησιμοποιηθούν για την εκπαίδευση των μοντέλων της. Ένα πληρωμένο πλάνο ή ένα κλειδί Le Chat Pro ή Team δεν χρησιμοποιείται με αυτόν τον τρόπο.",
   "The GLM Flash models are free. Z.ai's terms do not say how prompts sent to the free models are handled, so treat them as not private.":
       "Τα μοντέλα GLM Flash είναι δωρεάν. Οι όροι του Z.ai δεν αναφέρουν πώς διαχειρίζονται οι προτροπές που στέλνονται στα δωρεάν μοντέλα, γι' αυτό θεωρήστε τις μη ιδιωτικές.",
+  "Monthly spend": "Μηνιαία δαπάνη",
+  "Usage limit": "Όριο χρήσης",
+  "5-hour": "5ωρη",
+  "API budget": "Προϋπολογισμός API",
+  "Vibe budget": "Προϋπολογισμός Vibe",
+  "Monthly credits": "Μηνιαίες μονάδες",
+  "Purchased credits": "Αγορασμένες μονάδες",
+  "Session": "Συνεδρία",
+  "Credit limit": "Όριο μονάδων",
+  "Daily requests": "Ημερήσια αιτήματα",
+  "Requests per minute": "Αιτήματα ανά λεπτό",
+  "Project tokens per minute": "Token έργου ανά λεπτό",
+  "Tokens per minute": "Token ανά λεπτό",
 };

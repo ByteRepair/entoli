@@ -77,7 +77,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final question = _questions[_at];
+    final question = _questions[_at].shown(context.tr);
     final answeredNothing = _answers.every((a) => a == null);
     // Asked one thing, there is nowhere to move and nothing to count: a
     // `Question 1 of 1` over a single segment and two dead arrows is the `1/1`

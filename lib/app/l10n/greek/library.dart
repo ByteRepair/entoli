@@ -172,4 +172,5 @@ const greekLibrary = <String, String>{
   "Instruction files": "Αρχεία οδηγιών",
   "Your instructions, as this project's chats read them.":
       "Οι οδηγίες σας, όπως τις διαβάζουν οι συνομιλίες αυτού του έργου.",
+  "Saving": "Η αποθήκευση",
 };

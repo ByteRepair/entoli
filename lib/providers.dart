@@ -54,6 +54,8 @@ import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/trigger_kinds.dart";
 import "package:entoli_core/model/trigger_runner.dart";
+import "package:entoli_core/transcript/translation.dart"
+    show translationProvider;
 import "package:entoli_core/model/turn_sender.dart";
 import "package:entoli_core/model/trigger_manager.dart";
 import "package:entoli_core/model/rootfs.dart" show LinuxHost, NoLinux;
@@ -1629,10 +1631,12 @@ final triggerManagerProvider = Provider<TriggerManager>((ref) {
       onListChanged: (_) => ref.invalidate(chatListProvider),
       onTriggerFired: (trigger) =>
           ref.read(triggersProvider.notifier).replace(trigger),
+      tr: () => ref.read(translationProvider),
       clock: ref.watch(clockProvider),
     ),
     list: ref.watch(triggersProvider.notifier),
     projects: () => ref.read(chatRepositoryProvider).listProjects(),
+    tr: () => ref.read(translationProvider),
     clock: ref.watch(clockProvider),
   );
   ref.onDispose(manager.dispose);

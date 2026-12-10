@@ -7,7 +7,7 @@ import "package:entoli_core/model/provider_usage.dart";
 String describeUsage(ProviderUsage usage, DateTime now, Translation tr) =>
     switch (usage) {
       CreditBalance(:final label, :final usd) => tr("{label}: {amount} left", {
-        "label": label,
+        "label": tr(label),
         "amount": _usd(usd),
       }),
       final UsageWindow window => _describeWindow(window, now, tr),
@@ -37,7 +37,7 @@ String _describeWindow(UsageWindow window, DateTime now, Translation tr) {
   };
   final resets = window.resetsAt;
   return [
-    "${window.label}: $amount",
+    "${tr(window.label)}: $amount",
     if (resets != null)
       tr("resets {when}", {"when": formatUntil(resets.difference(now), tr)}),
   ].join(" · ");

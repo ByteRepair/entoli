@@ -273,11 +273,11 @@ Some prose, with a list that is not the plan:
     });
   });
 
-  group("planApprovalQuestion", () {
+  group("PlanApproval", () {
     test(
       "asks one question with the two answers, and the document round-trips",
       () {
-        final q = planApprovalQuestion("The work");
+        final q = PlanApproval("The work");
         expect(q.question, contains("The work"));
         expect(q.options.map((o) => o.label), ["Go"]);
         expect(q.options.map((o) => o.answer), ["go"]);

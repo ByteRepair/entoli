@@ -503,7 +503,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     return switch (trailing) {
       WaitingTrailing() => _Spinner(
         color: theme.colorScheme.onSurfaceVariant,
-        line: trailing.line,
+        line: trailing.line(context.tr),
         isError: trailing.notice != null,
       ),
       LiveOutputTrailing(:final output) => LiveShellOutput(code: output),

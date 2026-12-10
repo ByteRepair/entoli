@@ -222,11 +222,6 @@ String goalNudge(String objective, String reason, String? next) =>
 String goalHeadline(ChatGoal goal) =>
     "${goalStatusLabel(goal.status)}: ${goal.objective}";
 
-/// The status line for the goal row's tooltip.
-String goalSummary(ChatGoal? goal) => goal == null
-    ? "No goal is set. Set one with /goal <objective>"
-    : [goalHeadline(goal), ?goal.reason].join(" · ");
-
 /// What a `/goal` that changed nothing found, as the row it leaves.
 ///
 /// A command that changes no goal — a clear with nothing to clear, a pause of

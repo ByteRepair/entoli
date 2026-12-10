@@ -487,18 +487,18 @@ class BotAvatarImportNotes extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
-                e,
+                context.tr(e),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.error,
                 ),
               ),
             ),
           const SizedBox(height: 8),
-          for (final h in hints) Text("• $h", style: muted),
+          for (final h in hints) Text("• ${context.tr(h)}", style: muted),
         ],
         if (result.notes.isNotEmpty) ...[
           const SizedBox(height: 8),
-          for (final n in result.notes) Text(n, style: muted),
+          for (final n in result.notes) Text(context.tr(n), style: muted),
         ],
       ],
     );

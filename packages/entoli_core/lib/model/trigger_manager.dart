@@ -3,6 +3,7 @@ import "dart:async";
 import "package:clock/clock.dart";
 import "package:flutter/foundation.dart" show debugPrintStack, kDebugMode;
 
+import "l10n/translation.dart";
 import "log.dart" show logFailure;
 import "reminder_alarms.dart";
 import "prompt_library.dart";
@@ -72,6 +73,7 @@ class TriggerManager {
     required this.runner,
     required this.list,
     required this.projects,
+    required this.tr,
     this.clock = const Clock(),
   });
 
@@ -90,6 +92,9 @@ class TriggerManager {
   final TriggerRuns runner;
   final TriggerList list;
 
+  /// The interface's language as a fire ends.
+  final Translation Function() tr;
+
   /// The projects that exist, asked only when a fire has to name a new
   /// chat's project — a chat-targeted fire resolves nothing in it.
   final Future<List<String>> Function() projects;
@@ -97,7 +102,7 @@ class TriggerManager {
 
   /// What a completion notification titles where the trigger carries no
   /// name. One wording, [Trigger.title]'s; there is no second copy.
-  String nameOf(Trigger trigger) => trigger.title;
+  String nameOf(Trigger trigger) => trigger.title(tr());
 
   StreamSubscription<void>? _nudges;
   final Map<TriggerKind, StreamSubscription<TriggerFire>> _watches = {};
@@ -300,15 +305,19 @@ class TriggerManager {
       // fire was due at — the nudge's and the catch-up's the same, no
       // watcher's race deciding the wording.
       final late = now.difference(trigger.nextFireAt ?? now) > ClockKind.late;
+      final tr = this.tr();
       await alarmPort.notify(
         title: nameOf(trigger),
         body: switch (result.outcome) {
           TurnOutcome.done when result.snippet.isNotEmpty =>
-            late ? "Ran late.\n\n${result.snippet}" : result.snippet,
-          TurnOutcome.done => late ? "Ran late. Finished." : "Finished.",
+            late
+                ? tr("Ran late.\n\n{snippet}", {"snippet": result.snippet})
+                : result.snippet,
+          TurnOutcome.done =>
+            late ? tr("Ran late. Finished.") : tr("Finished."),
           TurnOutcome.error =>
-            late ? "Ran late. The task failed." : "The task failed.",
-          TurnOutcome.aborted => "The task was stopped.",
+            late ? tr("Ran late. The task failed.") : tr("The task failed."),
+          TurnOutcome.aborted => tr("The task was stopped."),
         },
         chatId: result.chatId,
       );

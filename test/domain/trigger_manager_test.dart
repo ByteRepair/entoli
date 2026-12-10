@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:clock/clock.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/trigger_kinds.dart";
@@ -58,6 +59,7 @@ TriggerManager manager(
   alarmPort: alarms,
   runner: runner,
   list: list,
+  tr: () => Translation.english,
   projects: () async => const [],
   clock: clock,
 );
@@ -461,6 +463,7 @@ void main() {
           alarmPort: alarms,
           runner: runner,
           list: list,
+          tr: () => Translation.english,
           projects: () async => const [],
           clock: _now,
         );
@@ -506,6 +509,7 @@ void main() {
           alarmPort: alarms,
           runner: runs,
           list: list,
+          tr: () => Translation.english,
           projects: () async => const [],
           clock: _now,
         );
@@ -544,7 +548,7 @@ class _GoneTargetRuns implements TriggerRuns {
   ) async {
     firedIds.add(trigger.id);
     posts.add((
-      title: trigger.title,
+      title: trigger.title(Translation.english),
       body:
           "The chat this trigger runs in no "
           "longer exists, so it was switched off.",

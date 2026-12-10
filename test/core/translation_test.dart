@@ -16,10 +16,13 @@ final _comment = RegExp(r"^\s*//.*$", multiLine: true);
 /// Every phrase the sources hand a `Translation` as a literal, and the file
 /// it is in. One that comes out of a constant is not seen here.
 Map<String, String> _phrases() {
+  const tr = r"(?:\b_?tr(?:\(\))?|translationProvider\))";
   final calls = [
-    RegExp(r"\btr\(\s*" + _literals),
-    RegExp(r"\btr\.count\(\s*[^,]+,\s*" + _literals),
-    RegExp(r"\btr\.count\(\s*[^,]+,\s*" + _literals + r",\s*" + _literals),
+    RegExp("$tr\\(\\s*$_literals"),
+    RegExp("$tr\\.count\\(\\s*[^,]+,\\s*$_literals"),
+    RegExp("$tr\\.count\\(\\s*[^,]+,\\s*$_literals,\\s*$_literals"),
+    // What a running reply says of itself, translated where it is drawn.
+    RegExp("(?:\\brunningLabel =>|\\bStatusEvent\\(|\\bstatus:)\\s*$_literals"),
   ];
   return {
     for (final dir in ["lib", coreLib])

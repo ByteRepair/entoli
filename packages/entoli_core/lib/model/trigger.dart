@@ -355,7 +355,7 @@ class Trigger {
   /// What a completion notification titles where the trigger carries no
   /// name. One copy of the fallback, so the wording of a nameless trigger
   /// agrees wherever it is said.
-  String get title => name.isEmpty ? "Reminder" : name;
+  String title(Translation tr) => name.isEmpty ? tr("Reminder") : name;
 
   /// What a fire names itself where one line of it is shown — the arms'
   /// notification, the settings tile. One copy of the rule, so what a

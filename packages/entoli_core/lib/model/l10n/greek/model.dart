@@ -134,4 +134,56 @@ const greekModel = <String, String>{
   "{n} paths": "{n} διαδρομές",
   " or ": " ή ",
   "Made by Yiannis Charalambous": "Δημιουργία: Yiannis Charalambous",
+  "Reminder": "Υπενθύμιση",
+  "Finished.": "Ολοκληρώθηκε.",
+  "Ran late. Finished.": "Εκτελέστηκε με καθυστέρηση. Ολοκληρώθηκε.",
+  "Ran late.\n\n{snippet}": "Εκτελέστηκε με καθυστέρηση.\n\n{snippet}",
+  "The task failed.": "Η εργασία απέτυχε.",
+  "Ran late. The task failed.":
+      "Εκτελέστηκε με καθυστέρηση. Η εργασία απέτυχε.",
+  "The task was stopped.": "Η εργασία διακόπηκε.",
+  "The chat this trigger runs in no longer exists, so it was switched off.":
+      "Η συνομιλία στην οποία εκτελείται αυτό το έναυσμα δεν υπάρχει πια, οπότε απενεργοποιήθηκε.",
+  "That is not a folder on this device.":
+      "Αυτό δεν είναι φάκελος σε αυτή τη συσκευή.",
+  "The whole disk cannot be granted.":
+      "Δεν μπορεί να δοθεί πρόσβαση σε ολόκληρο τον δίσκο.",
+  "Your home folder, or one holding it, cannot be granted.":
+      "Δεν μπορεί να δοθεί πρόσβαση στον προσωπικό σας φάκελο ή σε φάκελο που τον περιέχει.",
+  "That folder holds the app's own data, so it cannot be granted.":
+      "Αυτός ο φάκελος περιέχει τα δεδομένα της εφαρμογής, οπότε δεν μπορεί να δοθεί πρόσβαση.",
+  "That folder holds the project's workspace, which is already writable.":
+      "Αυτός ο φάκελος περιέχει τον χώρο εργασίας του έργου, που είναι ήδη εγγράψιμος.",
+  "Missing on this device": "Λείπει από αυτή τη συσκευή",
+  "The whole disk, so it grants nothing":
+      "Ολόκληρος ο δίσκος, οπότε δεν δίνει πρόσβαση",
+  "Your home folder or above it, so it grants nothing":
+      "Ο προσωπικός σας φάκελος ή ανώτερος, οπότε δεν δίνει πρόσβαση",
+  "Holds the app's own data, so it grants nothing":
+      "Περιέχει τα δεδομένα της εφαρμογής, οπότε δεν δίνει πρόσβαση",
+  "Holds the project's workspace, so it grants nothing":
+      "Περιέχει τον χώρο εργασίας του έργου, οπότε δεν δίνει πρόσβαση",
+  "Nothing to import yet.": "Δεν υπάρχει ακόμη κάτι για εισαγωγή.",
+  "Paste the JSON a model returned for the avatar.":
+      "Επικολλήστε το JSON που επέστρεψε ένα μοντέλο για το avatar.",
+  "The list is empty.": "Η λίστα είναι κενή.",
+  "Paste one definition object, or a list of them.":
+      "Επικολλήστε ένα αντικείμενο ορισμού ή μια λίστα από αυτά.",
+  "Send these errors back to the model that wrote it and ask for a corrected definition.":
+      "Στείλτε αυτά τα σφάλματα στο μοντέλο που το έγραψε και ζητήστε διορθωμένο ορισμό.",
+  "Keep geometry only: one body path and the eye pair. Colours and animation are applied here.":
+      "Κρατήστε μόνο τη γεωμετρία: ένα περίγραμμα σώματος και το ζεύγος ματιών. Τα χρώματα και η κίνηση εφαρμόζονται εδώ.",
+  "Used the JSON inside the code fence.":
+      "Χρησιμοποιήθηκε το JSON μέσα στο μπλοκ κώδικα.",
+  "Ignored text outside the JSON.": "Το κείμενο έξω από το JSON αγνοήθηκε.",
+  "Remove trailing commas before } or ].":
+      "Αφαιρέστε τα κόμματα πριν από } ή ].",
+  "Use double quotes for keys and strings.":
+      "Χρησιμοποιήστε διπλά εισαγωγικά για κλειδιά και κείμενα.",
+  "Remove comments — JSON does not allow them.":
+      "Αφαιρέστε τα σχόλια — το JSON δεν τα επιτρέπει.",
+  "The reply looks cut off; ask the model for the complete definition.":
+      "Η απάντηση φαίνεται κομμένη· ζητήστε από το μοντέλο τον πλήρη ορισμό.",
+  "Paste the model's reply exactly as returned.":
+      "Επικολλήστε την απάντηση του μοντέλου ακριβώς όπως επιστράφηκε.",
 };

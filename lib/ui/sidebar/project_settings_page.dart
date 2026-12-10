@@ -537,7 +537,10 @@ class _FolderSection extends ConsumerWidget {
             // A `~` path is the turn's to resolve.
             subtitle: isTildePath(folder)
                 ? null
-                : edits.refusal(project, folder)?.row,
+                : switch (edits.refusal(project, folder)) {
+                    final refused? => context.tr(refused.row),
+                    null => null,
+                  },
             removeLabel: context.tr("Remove {folder}", {"folder": folder}),
             onRemove: () => guarded(context, () => onRemove(folder)),
           ),
@@ -548,7 +551,7 @@ class _FolderSection extends ConsumerWidget {
             onPressed: () => guarded(context, () async {
               final refused = await onPick();
               if (refused != null && context.mounted) {
-                say(context, refused.message);
+                say(context, context.tr(refused.message));
               }
             }),
           ),

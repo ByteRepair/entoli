@@ -1,5 +1,6 @@
 import "dart:convert";
 
+import "l10n/translation.dart";
 import "tool_arg.dart";
 
 /// The tool the agent asks with. Named here rather than beside the schema that
@@ -38,6 +39,9 @@ class AskQuestion {
   /// Never empty: a question with nothing to click is not askable, and
   /// [askQuestionsFrom] drops it.
   final List<AskOption> options;
+
+  /// This as the panel shows it: in the model's words, so as they are.
+  AskQuestion shown(Translation tr) => this;
 }
 
 /// One `ask_user` call, under the tool call's id — which is what its answers

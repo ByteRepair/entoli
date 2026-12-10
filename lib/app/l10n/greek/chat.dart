@@ -223,4 +223,12 @@ const greekChat = <String, String>{
   "Shut the microphone": "Κλείσιμο μικροφώνου",
   "Listen": "Ακρόαση",
   "Mute": "Σίγαση",
+  "No speech model is picked.": "Δεν έχει επιλεγεί μοντέλο ομιλίας.",
+  "Pick a recognition model and a speech model in Settings first.":
+      "Επιλέξτε πρώτα μοντέλο αναγνώρισης και μοντέλο ομιλίας στις Ρυθμίσεις.",
+  "The message did not reach the other device.":
+      "Το μήνυμα δεν έφτασε στην άλλη συσκευή.",
+  "Where its cards were moved to": "Πού μετακινήθηκαν οι κάρτες της",
+  "Could not read this chat: {error}":
+      "Δεν ήταν δυνατή η ανάγνωση της συνομιλίας: {error}",
 };

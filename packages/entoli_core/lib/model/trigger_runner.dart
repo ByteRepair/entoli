@@ -4,6 +4,7 @@ import "chat_repository.dart";
 import "models.dart" show Chat, CompletionKind;
 import "project.dart";
 import "reminder_alarms.dart";
+import "l10n/translation.dart";
 import "log.dart";
 import "trigger.dart";
 import "turn_sender.dart";
@@ -51,6 +52,7 @@ class TriggerRunner implements TriggerRuns {
     required this.alarms,
     required this.onListChanged,
     required this.onTriggerFired,
+    required this.tr,
     this.clock = const Clock(),
   });
 
@@ -68,6 +70,9 @@ class TriggerRunner implements TriggerRuns {
   /// Stamps [Trigger.lastFiredAt] through whoever owns the list, before the
   /// turn runs.
   final Future<void> Function(Trigger trigger) onTriggerFired;
+
+  /// The interface's language as a fire runs.
+  final Translation Function() tr;
 
   @override
   Future<
@@ -88,7 +93,7 @@ class TriggerRunner implements TriggerRuns {
   _runNewChat(Trigger trigger, String reason, List<String> projects) async {
     final project = projectOrDefault(trigger.project, projects);
     final chat = await repo.createChat(
-      title: trigger.title,
+      title: trigger.title(tr()),
       project: project,
       meta: trigger.meta,
     );
@@ -145,10 +150,11 @@ class TriggerRunner implements TriggerRuns {
     if (chat == null) {
       logFailure("triggers", "target chat is gone; disarming", chatId);
       await alarms.notify(
-        title: trigger.title,
-        body:
-            "The chat this trigger runs in no longer exists, so it was "
-            "switched off.",
+        title: trigger.title(tr()),
+        body: tr()(
+          "The chat this trigger runs in no longer exists, so it was "
+          "switched off.",
+        ),
       );
       return (
         chatId: chatId,

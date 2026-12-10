@@ -364,7 +364,7 @@ class PresentPlanTool extends AgentTool {
     // call's own arguments name a title, not a question.
     final request = AskRequest(
       id: call.id,
-      questions: [planApprovalQuestion(args.title)],
+      questions: [PlanApproval(args.title)],
       argumentsJson: planApprovalQuestionsJson(args.title),
     );
     yield QuestionRequestEvent(request);
