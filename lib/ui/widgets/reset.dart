@@ -53,10 +53,10 @@ enum Owner {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      Owner.app => tr.settings.theApps,
-      Owner.defaultProject => tr.settings.theDefaultProjects,
-      Owner.project => tr.settings.theProjects,
-      Owner.chat => tr.settings.theChats,
+      app => tr.settings.theApps,
+      defaultProject => tr.settings.theDefaultProjects,
+      project => tr.settings.theProjects,
+      chat => tr.settings.theChats,
     },
   );
 }

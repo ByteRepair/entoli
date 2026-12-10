@@ -24,12 +24,12 @@ enum Reaction {
   /// beside it: a small model reading 😠 alone is guessing.
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      Reaction.thumbsUp => tr.model.thumbsUp,
-      Reaction.thumbsDown => tr.model.thumbsDown,
-      Reaction.fire => tr.model.fire,
-      Reaction.angry => tr.model.anger,
-      Reaction.sad => tr.model.sadness,
-      Reaction.thinking => tr.model.thoughtful,
+      thumbsUp => tr.model.thumbsUp,
+      thumbsDown => tr.model.thumbsDown,
+      fire => tr.model.fire,
+      angry => tr.model.anger,
+      sad => tr.model.sadness,
+      thinking => tr.model.thoughtful,
     },
   );
 

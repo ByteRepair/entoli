@@ -167,7 +167,7 @@ class ClockSetAlarmTool extends IntegrationCallTool<AlarmRequest> {
   Future<String> describe(AlarmRequest request) async {
     final time = timeOfDay(
       DateTime(2000, 1, 1, request.hour, request.minute),
-      AppLanguage.english.translations,
+      englishWords,
     );
     final label = request.label == null ? "" : " “${request.label}”";
     final days = request.days.isEmpty
@@ -211,7 +211,7 @@ class ClockSetTimerTool extends IntegrationCallTool<TimerRequest> {
       "passed.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "seconds": {"type": "integer", "minimum": 1},

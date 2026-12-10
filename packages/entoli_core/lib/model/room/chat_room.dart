@@ -356,11 +356,7 @@ class ChatRoom {
         case WiredSkill.compact:
           if (state.isRunning) {
             _view = state.copyWith(
-              status: AppLanguage
-                  .english
-                  .translations
-                  .transcript
-                  .waitBeforeCompacting,
+              status: englishWords.transcript.waitBeforeCompacting,
             );
             return;
           }
@@ -727,11 +723,7 @@ class ChatRoom {
           // Said on the running turn's next step, which is the only place it
           // can be read: a resume is a turn, and one turn per participant.
           _view = state.copyWith(
-            status: AppLanguage
-                .english
-                .translations
-                .transcript
-                .waitBeforeResumingGoal,
+            status: englishWords.transcript.waitBeforeResumingGoal,
           );
           return;
         }
@@ -739,11 +731,7 @@ class ChatRoom {
       case GoalSet():
         if (state.isRunning) {
           _view = state.copyWith(
-            status: AppLanguage
-                .english
-                .translations
-                .transcript
-                .waitBeforeSettingGoal,
+            status: englishWords.transcript.waitBeforeSettingGoal,
           );
           return;
         }
@@ -803,8 +791,7 @@ class ChatRoom {
     // read of minutes, and a spinner that cannot be told apart from a hang is
     // the row that says nothing.
     _view = state.copyWith(
-      status:
-          AppLanguage.english.translations.transcript.compactingTheConversation,
+      status: englishWords.transcript.compactingTheConversation,
     );
     try {
       final failure = await compact(

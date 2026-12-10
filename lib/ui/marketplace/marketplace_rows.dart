@@ -46,8 +46,10 @@ List<Fact> entryFacts(
       Fact(
         authors.length == 1 ? tr.library.author : tr.library.authors,
         authors.join(", "),
+        key: "author",
       ),
-    if (entry.version case final version?) Fact(tr.library.version, version),
+    if (entry.version case final version?)
+      Fact(tr.library.version, version, key: "version"),
     if (entry.tags.isNotEmpty) Fact(tr.library.tags, entry.tags.join(", ")),
     if (entry.location case final location?)
       Fact.link(

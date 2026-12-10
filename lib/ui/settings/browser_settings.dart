@@ -33,6 +33,7 @@ class BrowserSettings extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final browser = ref.watch(agentBrowserProvider);
     // The browser reads its pick off disk; watching the setting is what
     // redraws the switch once it changes.
@@ -40,16 +41,16 @@ class BrowserSettings extends ConsumerWidget {
     return ListView(
       children: [
         SectionHeader(
-          context.tr.settings.agentBrowser,
-          description: context.tr.settings.aBrowserWindowTheAgent,
+          tr.settings.agentBrowser,
+          description: tr.settings.aBrowserWindowTheAgent,
         ),
         // The phones' is the app's own WebView: on or off, nothing to pick.
         if (browser.inApp)
           // A pick between two browsers, not a setting with a default to
           // go back to: no reset, its slot kept so it lines up with the rest.
           ResettableSwitch(
-            title: context.tr.settings.letTheAgentUseA,
-            subtitle: context.tr.settings.aWebViewKeptOffScreen,
+            title: tr.settings.letTheAgentUseA,
+            subtitle: tr.settings.aWebViewKeptOffScreen,
             value: browser.configured,
             reset: null,
             onChanged: (on) => guarded(
@@ -71,36 +72,35 @@ class BrowserSettings extends ConsumerWidget {
                 ScopedSwitch(
                   setting: SettingKeys.agentBrowserVisible,
                   at: _app,
-                  title: context.tr.settings.showTheBrowserWindow,
-                  subtitle: context.tr.settings.offItRunsHiddenThe,
+                  title: tr.settings.showTheBrowserWindow,
+                  subtitle: tr.settings.offItRunsHiddenThe,
                   // Restarts the browser, which a plain write would not.
                   write: ref.read(browserPickProvider.notifier).setVisible,
                 ),
               ScopedChoice(
                 setting: SettingKeys.agentBrowserApproval,
                 at: _app,
-                title: context.tr.settings.beforeTheAgentActs,
+                title: tr.settings.beforeTheAgentActs,
                 options: {
-                  BrowserApproval.never: context.tr.settings.dontAsk,
+                  BrowserApproval.never: tr.settings.dontAsk,
                   BrowserApproval.classifier:
-                      context.tr.settings.letTheClassifierDecide,
-                  BrowserApproval.always: context.tr.settings.askEveryTime,
+                      tr.settings.letTheClassifierDecide,
+                  BrowserApproval.always: tr.settings.askEveryTime,
                 },
-                description: context.tr.settings.openingAPageClickingTyping,
+                description: tr.settings.openingAPageClickingTyping,
               ),
               if (browser.trustedInput)
                 ScopedChoice(
                   setting: SettingKeys.agentBrowserUploads,
                   at: _app,
-                  title: context.tr.settings.fileUploads,
+                  title: tr.settings.fileUploads,
                   options: {
                     BrowserUploadPolicy.classifier:
-                        context.tr.settings.letTheClassifierDecide,
-                    BrowserUploadPolicy.allow: context.tr.settings.dontAsk,
-                    BrowserUploadPolicy.user:
-                        context.tr.settings.iChooseTheFile,
+                        tr.settings.letTheClassifierDecide,
+                    BrowserUploadPolicy.allow: tr.settings.dontAsk,
+                    BrowserUploadPolicy.user: tr.settings.iChooseTheFile,
                   },
-                  description: context.tr.settings.whoPicksAFileThe,
+                  description: tr.settings.whoPicksAFileThe,
                 ),
             ],
           ),
@@ -108,18 +108,18 @@ class BrowserSettings extends ConsumerWidget {
         // Not disabled with the rest: a process left running can still quit.
         const _BrowserProcess(),
         ListTile(
-          title: Text(context.tr.settings.browserData),
-          subtitle: Text(context.tr.settings.theCookiesLoginsAndHistory),
+          title: Text(tr.settings.browserData),
+          subtitle: Text(tr.settings.theCookiesLoginsAndHistory),
           trailing: OutlinedButton(
             onPressed: () => _clearData(context, browser),
-            child: Text(context.tr.common.delete),
+            child: Text(tr.common.delete),
           ),
         ),
         if (!browser.inApp) ...[
           const Divider(),
           SectionHeader(
-            context.tr.settings.embeddedBrowser,
-            description: context.tr.settings.heliumAChromiumBrowserThat,
+            tr.settings.embeddedBrowser,
+            description: tr.settings.heliumAChromiumBrowserThat,
           ),
           const _Helium(),
         ],

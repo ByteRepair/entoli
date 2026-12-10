@@ -84,9 +84,9 @@ enum OpenRouterPeriod {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      OpenRouterPeriod.daily => tr.model.daily,
-      OpenRouterPeriod.weekly => tr.model.weekly,
-      OpenRouterPeriod.monthly => tr.model.monthly,
+      daily => tr.model.daily,
+      weekly => tr.model.weekly,
+      monthly => tr.model.monthly,
     },
   );
 

@@ -38,10 +38,10 @@ enum ShareSection {
 
   Phrase get heading => Phrase(
     (tr) => switch (this) {
-      ShareSection.attachments => tr.model.attachments,
-      ShareSection.artifacts => tr.model.artifacts,
-      ShareSection.workspace => tr.model.workspace,
-      ShareSection.cards => tr.model.cards,
+      attachments => tr.model.attachments,
+      artifacts => tr.model.artifacts,
+      workspace => tr.model.workspace,
+      cards => tr.model.cards,
     },
   );
 

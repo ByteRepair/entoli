@@ -50,15 +50,15 @@ enum AppAction implements AppItem {
   @override
   Phrase get title => Phrase(
     (tr) => switch (this) {
-      AppAction.newChat => tr.shell.newChat,
-      AppAction.newAnonymousChat => tr.shell.newAnonymousChat,
-      AppAction.newOmadaChat => tr.shell.newOmadaChat,
-      AppAction.pinChat => tr.shell.pinChat,
-      AppAction.renameChat => tr.shell.renameChat,
-      AppAction.moveChat => tr.shell.moveChatToProject,
-      AppAction.shareChat => tr.shell.shareChat,
-      AppAction.deleteChat => tr.shell.deleteChat,
-      AppAction.stopTurn => tr.shell.stopTurn,
+      newChat => tr.shell.newChat,
+      newAnonymousChat => tr.shell.newAnonymousChat,
+      newOmadaChat => tr.shell.newOmadaChat,
+      pinChat => tr.shell.pinChat,
+      renameChat => tr.shell.renameChat,
+      moveChat => tr.shell.moveChatToProject,
+      shareChat => tr.shell.shareChat,
+      deleteChat => tr.shell.deleteChat,
+      stopTurn => tr.shell.stopTurn,
     },
   );
   @override
@@ -92,20 +92,20 @@ enum Destination implements AppItem {
   @override
   Phrase get title => Phrase(
     (tr) => switch (this) {
-      Destination.about => tr.shell.aboutEntoli,
-      Destination.settings => tr.shell.settings,
-      Destination.marketplace => tr.shell.marketplaceItem,
-      Destination.backUp => tr.shell.backUp,
-      Destination.welcome => tr.shell.welcomeTour,
-      Destination.keyboardShortcuts => tr.shell.keyboardShortcuts,
-      Destination.switchProject => tr.shell.switchProjectItem,
-      Destination.toggleSidebar => tr.shell.toggleSidebar,
-      Destination.chatSettings => tr.shell.chatSettings,
-      Destination.showPlan => tr.shell.showPlan,
-      Destination.voiceMode => tr.shell.voiceMode,
-      Destination.projectWorkspace => tr.model.workspace,
-      Destination.projectMemories => tr.shell.memories,
-      Destination.projectSettings => tr.shell.projectSettingsItem,
+      about => tr.shell.aboutEntoli,
+      settings => tr.shell.settings,
+      marketplace => tr.shell.marketplaceItem,
+      backUp => tr.shell.backUp,
+      welcome => tr.shell.welcomeTour,
+      keyboardShortcuts => tr.shell.keyboardShortcuts,
+      switchProject => tr.shell.switchProjectItem,
+      toggleSidebar => tr.shell.toggleSidebar,
+      chatSettings => tr.shell.chatSettings,
+      showPlan => tr.shell.showPlan,
+      voiceMode => tr.shell.voiceMode,
+      projectWorkspace => tr.model.workspace,
+      projectMemories => tr.shell.memories,
+      projectSettings => tr.shell.projectSettingsItem,
     },
   );
   @override

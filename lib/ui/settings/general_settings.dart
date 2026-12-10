@@ -69,12 +69,9 @@ class _AppearanceSection extends StatelessWidget {
         setting: SettingKeys.language,
         at: _app,
         title: context.tr.settings.appLanguage,
-        // A language is named in its own words; only "System" is not one.
         options: {
           for (final language in AppLanguage.values)
-            language: language == AppLanguage.system
-                ? context.tr.common.system
-                : language.label,
+            language: language.label ?? context.tr.common.system,
         },
       ),
       // Discovery rather than decoration: the chips are the one place a
@@ -208,7 +205,7 @@ class _EnvironmentSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AdvancedRow(
     title: context.tr.settings.environment,
-    values: [const AdvancedSetting(SettingKeys.environment)],
+    values: const [AdvancedSetting(SettingKeys.environment)],
     at: _app,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

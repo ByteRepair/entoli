@@ -34,6 +34,7 @@ class ByteRepairSettings extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final store = ref.watch(byteRepairStoreProvider);
     final run = ref.watch(byteRepairRunProvider);
@@ -43,31 +44,28 @@ class ByteRepairSettings extends ConsumerWidget {
     return ListView(
       children: [
         SectionHeader(
-          context.tr.settings.byteRepair,
-          description: context.tr.settings.installsEsbmcAndSupportingTooling,
+          tr.settings.byteRepair,
+          description: tr.settings.installsEsbmcAndSupportingTooling,
         ),
         if (blocked != null)
           SettingsWarningBanner(
             icon: Icons.warning_amber_rounded,
             color: theme.colorScheme.error,
-            text: blocked.said(context.tr),
+            text: blocked.said(tr),
           )
         else ...[
           if (store.setupNotice case final notice?)
             SettingsWarningBanner(
               icon: Icons.info_outline,
               color: theme.colorScheme.onSurfaceVariant,
-              text: notice.said(context.tr),
+              text: notice.said(tr),
             ),
           // What only the user can install, as a reply's code block so it
           // carries the same copy button.
           if (store.prerequisite case (:final why, :final command)) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                why.said(context.tr),
-                style: theme.textTheme.bodySmall,
-              ),
+              child: Text(why.said(tr), style: theme.textTheme.bodySmall),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -96,14 +94,14 @@ class ByteRepairSettings extends ConsumerWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.download_outlined),
-                  label: Text(context.tr.settings.runSetup),
+                  label: Text(tr.settings.runSetup),
                 ),
                 OutlinedButton.icon(
                   onPressed: run.running
                       ? null
                       : () => guarded(context, () => _import(context, ref)),
                   icon: const Icon(Icons.file_upload_outlined),
-                  label: Text(context.tr.settings.importEsbmc),
+                  label: Text(tr.settings.importEsbmc),
                 ),
               ],
             ),
@@ -133,9 +131,9 @@ class ByteRepairSettings extends ConsumerWidget {
         const SizedBox(height: 8),
         DestructiveButton(
           icon: Icons.delete_outline,
-          label: context.tr.settings.deleteByteRepairData,
-          confirmTitle: context.tr.settings.deleteByteRepairEnvironment,
-          confirmMessage: store.deleteConfirmMessage(context.tr),
+          label: tr.settings.deleteByteRepairData,
+          confirmTitle: tr.settings.deleteByteRepairEnvironment,
+          confirmMessage: store.deleteConfirmMessage(tr),
           onConfirmed: runner.delete,
           enabled: !run.running,
         ),

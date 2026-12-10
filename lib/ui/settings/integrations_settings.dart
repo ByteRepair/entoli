@@ -76,6 +76,7 @@ class _IntegrationTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final switches = ref.read(integrationSwitchesProvider);
     final parent = row.parent;
     final idle = parent != null && !parent.live;
@@ -85,20 +86,20 @@ class _IntegrationTile extends ConsumerWidget {
         end: 24,
       ),
       leading: Icon(_iconOf(_integration.kind)),
-      title: Text(_integration.kind.label.said(context.tr)),
+      title: Text(_integration.kind.label.said(tr)),
       subtitle: Text(
         idle
-            ? context.tr.devices.descriptionWorksOnceParentIs(
-                description: _integration.description.said(context.tr),
-                parent: parent.integration.kind.label.said(context.tr),
+            ? tr.devices.descriptionWorksOnceParentIs(
+                description: _integration.description.said(tr),
+                parent: parent.integration.kind.label.said(tr),
               )
             : row.access == IntegrationAccess.unset
-            ? context.tr.devices.descriptionFillInItsSettings(
-                description: _integration.description.said(context.tr),
+            ? tr.devices.descriptionFillInItsSettings(
+                description: _integration.description.said(tr),
               )
             : row.revoked
-            ? context.tr.devices.entoliNoLongerHasAccess
-            : _integration.description.said(context.tr),
+            ? tr.devices.entoliNoLongerHasAccess
+            : _integration.description.said(tr),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -106,8 +107,8 @@ class _IntegrationTile extends ConsumerWidget {
           if (_integration.fields.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
-              tooltip: context.tr.devices.integrationSettings(
-                integration: _integration.kind.label.said(context.tr),
+              tooltip: tr.devices.integrationSettings(
+                integration: _integration.kind.label.said(tr),
               ),
               onPressed: () => guarded(
                 context,

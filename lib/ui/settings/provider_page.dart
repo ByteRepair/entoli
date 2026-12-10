@@ -425,52 +425,53 @@ class _HttpFields extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final stored = edit.storedKey != null;
     final env = (edit.provider ?? edit.preset?.config)?.apiKeyEnv;
     final store = ref.read(appSecretsProvider).encrypted
-        ? context.tr.models.osKeyring
-        : context.tr.models.appSecretStore;
+        ? tr.models.osKeyring
+        : tr.models.appSecretStore;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Field(
-          label: context.tr.models.baseUrl,
+          label: tr.models.baseUrl,
           value: edit.baseUrl,
           hint: edit.preset?.config.baseUrl,
-          helper: context.tr.models.theVersionedRootEG,
+          helper: tr.models.theVersionedRootEG,
           onChanged: (text) => edit.change(() => edit.baseUrl = text),
         ),
         const SizedBox(height: 16),
         if (withKey) ...[
           _KeyField(
             edit,
-            label: context.tr.models.apiKey,
+            label: tr.models.apiKey,
             helper: stored
-                ? context.tr.models.leaveEmptyToKeepTheStored
+                ? tr.models.leaveEmptyToKeepTheStored
                 : env == null
-                ? context.tr.models.storedInTheStore(store: store)
-                : context.tr.models.leaveEmptyToReadEnv(env: env),
+                ? tr.models.storedInTheStore(store: store)
+                : tr.models.leaveEmptyToReadEnv(env: env),
           ),
           const SizedBox(height: 16),
         ] else if (env != null && !stored) ...[
           Text(
-            context.tr.models.withTheAccessKeyLeft(env: env),
+            tr.models.withTheAccessKeyLeft(env: env),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
         ],
         _Field(
-          label: context.tr.models.modelsEndpoint,
+          label: tr.models.modelsEndpoint,
           value: edit.modelsEndpoint,
-          helper: context.tr.models.emptyListsTheModelsModels,
+          helper: tr.models.emptyListsTheModelsModels,
           onChanged: (text) => edit.change(() => edit.modelsEndpoint = text),
         ),
         const SizedBox(height: 16),
         _Field(
-          label: context.tr.models.providerId,
+          label: tr.models.providerId,
           value: edit.catalogId,
           hint: edit.preset?.config.catalogId,
-          helper: context.tr.models.itsIdOnModelsDev,
+          helper: tr.models.itsIdOnModelsDev,
           onChanged: (text) => edit.change(() => edit.catalogId = text),
         ),
       ],

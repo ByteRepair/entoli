@@ -102,14 +102,13 @@ sealed class PageAction {
   }) = PageMenuAction;
 
   /// [items] as buttons of their own where the bar has the room ([spread]),
-  /// and folded into a menu named [label] where it does not; [pinned] are
+  /// and folded into a menu where it does not; [pinned] are
   /// buttons either way. Every item spread or pinned needs an icon, and a
   /// [PageMenuItem.checked] one is drawn selected or not.
   const factory PageAction.overflow({
     List<PageMenuItem> pinned,
     required List<PageMenuItem> items,
     required bool spread,
-    String label,
   }) = PageOverflowAction;
 
   /// As the [AppBar] draws it.
@@ -238,13 +237,11 @@ class PageOverflowAction extends PageAction {
     this.pinned = const [],
     required this.items,
     required this.spread,
-    this.label,
   });
 
   final List<PageMenuItem> pinned;
   final List<PageMenuItem> items;
   final bool spread;
-  final String? label;
 
   @override
   Widget _button(BuildContext context) => Row(
@@ -255,7 +252,7 @@ class PageOverflowAction extends PageAction {
         for (final item in items) _ItemButton(item)
       else if (items.isNotEmpty)
         PageMenuAction(
-          label: label ?? context.tr.view.more,
+          label: context.tr.view.more,
           items: items,
         )._button(context),
     ],

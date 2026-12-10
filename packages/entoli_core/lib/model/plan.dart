@@ -360,7 +360,7 @@ String planDoneResult(PlanTask task, (int done, int total) progress) =>
 /// question with nothing said about what to change.
 class PlanApproval extends AskQuestion {
   PlanApproval(String? title, [Translations? tr])
-    : this._(title, tr ?? AppLanguage.english.translations);
+    : this._(title, tr ?? englishWords);
 
   PlanApproval._(this.title, Translations tr)
     : super(

@@ -12,12 +12,15 @@ enum Tone {
   kind,
   formal;
 
+  /// What the model calls it.
+  String get wire => this == none ? "default" : name;
+
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      Tone.none => tr.common.defaultLabel,
-      Tone.direct => tr.model.direct,
-      Tone.kind => tr.model.kind,
-      Tone.formal => tr.model.formal,
+      none => tr.common.defaultLabel,
+      direct => tr.model.direct,
+      kind => tr.model.kind,
+      formal => tr.model.formal,
     },
   );
 

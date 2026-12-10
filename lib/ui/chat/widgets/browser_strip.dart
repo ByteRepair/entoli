@@ -724,6 +724,7 @@ class _BrowserCardState extends State<BrowserCard> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final frame = _frame;
     final open = !_ended;
@@ -744,19 +745,19 @@ class _BrowserCardState extends State<BrowserCard> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: context.tr.common.back,
+                    tooltip: tr.common.back,
                     icon: const Icon(Icons.arrow_back),
                     onPressed: open
                         ? () => _send(widget.tab.historyBack)
                         : null,
                   ),
                   IconButton(
-                    tooltip: context.tr.chat.forward,
+                    tooltip: tr.chat.forward,
                     icon: const Icon(Icons.arrow_forward),
                     onPressed: open ? () => _send(widget.tab.forward) : null,
                   ),
                   IconButton(
-                    tooltip: context.tr.chat.reload,
+                    tooltip: tr.chat.reload,
                     icon: const Icon(Icons.refresh),
                     onPressed: open ? () => _send(widget.tab.reload) : null,
                   ),
@@ -770,14 +771,14 @@ class _BrowserCardState extends State<BrowserCard> {
                         children: [
                           Text(
                             page == null || page.title.isEmpty
-                                ? context.tr.catalog.browser
+                                ? tr.catalog.browser
                                 : page.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleSmall,
                           ),
                           Text(
-                            page?.url ?? context.tr.chat.closed,
+                            page?.url ?? tr.chat.closed,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -790,7 +791,7 @@ class _BrowserCardState extends State<BrowserCard> {
                   ),
                   if (widget.window)
                     IconButton(
-                      tooltip: context.tr.chat.openInAWindow,
+                      tooltip: tr.chat.openInAWindow,
                       icon: const Icon(Icons.open_in_new),
                       onPressed: open
                           ? () => _send(() => widget.tab.show())
@@ -800,25 +801,25 @@ class _BrowserCardState extends State<BrowserCard> {
                     valueListenable: widget.tab.hold,
                     builder: (context, hold, _) => hold == null
                         ? IconButton(
-                            tooltip: context.tr.chat.hideFromAgent,
+                            tooltip: tr.chat.hideFromAgent,
                             icon: const Icon(Icons.visibility_off_outlined),
                             onPressed: () =>
                                 widget.tab.hide(const BrowserHold()),
                           )
                         : IconButton(
-                            tooltip: context.tr.chat.giveBackToAgent,
+                            tooltip: tr.chat.giveBackToAgent,
                             icon: const Icon(Icons.visibility_outlined),
                             onPressed: widget.tab.unhide,
                           ),
                   ),
                   IconButton(
-                    tooltip: context.tr.chat.quitTheBrowser,
+                    tooltip: tr.chat.quitTheBrowser,
                     icon: const Icon(Icons.power_settings_new),
                     color: theme.colorScheme.error,
                     onPressed: open ? () => unawaited(widget.onQuit()) : null,
                   ),
                   IconButton(
-                    tooltip: context.tr.common.close,
+                    tooltip: tr.common.close,
                     icon: const Icon(Icons.close),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -844,10 +845,9 @@ class _BrowserCardState extends State<BrowserCard> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                context.tr.chat.reasonTheAgentCanDo(
+                                tr.chat.reasonTheAgentCanDo(
                                   reason:
-                                      hold.reason ??
-                                      context.tr.chat.hiddenFromTheAgent,
+                                      hold.reason ?? tr.chat.hiddenFromTheAgent,
                                 ),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSecondaryContainer,
@@ -856,7 +856,7 @@ class _BrowserCardState extends State<BrowserCard> {
                             ),
                             TextButton(
                               onPressed: widget.tab.unhide,
-                              child: Text(context.tr.chat.giveBackToAgent),
+                              child: Text(tr.chat.giveBackToAgent),
                             ),
                           ],
                         ),
@@ -872,7 +872,7 @@ class _BrowserCardState extends State<BrowserCard> {
                       ? Center(
                           child: _ended
                               ? Text(
-                                  context.tr.chat.theBrowserHasClosed,
+                                  tr.chat.theBrowserHasClosed,
                                   style: theme.textTheme.bodyMedium,
                                 )
                               : const CircularProgressIndicator(),

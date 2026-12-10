@@ -19,7 +19,6 @@ class DestructiveButton extends StatelessWidget {
     required this.confirmTitle,
     required this.confirmMessage,
     this.confirmOf,
-    this.confirmLabel,
     required this.onConfirmed,
     this.enabled = true,
   });
@@ -29,10 +28,9 @@ class DestructiveButton extends StatelessWidget {
   final String confirmTitle;
   final String confirmMessage;
 
-  /// In place of [confirmMessage] and [confirmLabel], asked for when
+  /// In place of [confirmMessage], asked for when
   /// pressed: a count read then rather than when the button was drawn.
   final Future<ConfirmWords> Function()? confirmOf;
-  final String? confirmLabel;
   final Future<void> Function() onConfirmed;
   final bool enabled;
 
@@ -52,7 +50,7 @@ class DestructiveButton extends StatelessWidget {
             : () async {
                 ConfirmWords words = (
                   message: confirmMessage,
-                  confirmLabel: confirmLabel ?? context.tr.common.delete,
+                  confirmLabel: context.tr.common.delete,
                 );
                 try {
                   words = await confirmOf?.call() ?? words;

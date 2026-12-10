@@ -56,24 +56,24 @@ String _heading(DateTime at, DateTime now, Translations tr) {
   if (days == 1) return tr.shell.yesterday;
   if (days < 7) return tr.shell.previous7Days;
   if (days < 30) return tr.shell.previous30Days;
-  final month = (_months[at.month - 1]).said(tr);
+  final month = _month(at, tr);
   return at.year == now.year ? month : "$month ${at.year}";
 }
 
-final _months = <Phrase>[
-  Phrase((tr) => tr.shell.january),
-  Phrase((tr) => tr.shell.february),
-  Phrase((tr) => tr.shell.march),
-  Phrase((tr) => tr.shell.april),
-  Phrase((tr) => tr.model.may),
-  Phrase((tr) => tr.shell.june),
-  Phrase((tr) => tr.shell.july),
-  Phrase((tr) => tr.shell.august),
-  Phrase((tr) => tr.shell.september),
-  Phrase((tr) => tr.shell.october),
-  Phrase((tr) => tr.shell.november),
-  Phrase((tr) => tr.shell.december),
-];
+String _month(DateTime at, Translations tr) => [
+  tr.shell.january,
+  tr.shell.february,
+  tr.shell.march,
+  tr.shell.april,
+  tr.model.may,
+  tr.shell.june,
+  tr.shell.july,
+  tr.shell.august,
+  tr.shell.september,
+  tr.shell.october,
+  tr.shell.november,
+  tr.shell.december,
+][at.month - 1];
 
 /// Whole days from one local date to another, counted on a UTC calendar: a
 /// local day either side of a clock change is 23 or 25 hours long, and

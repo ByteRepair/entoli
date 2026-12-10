@@ -231,9 +231,8 @@ String goalHeadline(Translations tr, ChatGoal goal) => tr.model.statusObjective(
 /// a goal already paused, `/goal` alone — reports rather than changes, so its
 /// row is worded as the answer it is: the state it found, or that there was
 /// none. See [GoalChange.answered].
-String goalAnswer(ChatGoal? goal) => goal == null
-    ? "No goal was set"
-    : goalHeadline(AppLanguage.english.translations, goal);
+String goalAnswer(ChatGoal? goal) =>
+    goal == null ? "No goal was set" : goalHeadline(englishWords, goal);
 
 /// What a goal standing at [status] is called on screen.
 Phrase goalStatusLabel(GoalStatus status) => switch (status) {

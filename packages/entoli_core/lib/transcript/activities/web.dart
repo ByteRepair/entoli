@@ -15,13 +15,13 @@ abstract class WebActivity extends ToolActivity {
   String get targetArg;
 
   /// "Searching" and "Searched", "Fetching" and "Fetched".
-  (Phrase, Phrase) get verbs;
+  (String, String) verbs(Translations tr);
 
   TranscriptGlyph get glyph;
 
-  Phrase get detailTitle;
+  String detailTitle(Translations tr);
 
-  (Phrase, Phrase) get sectionLabels;
+  (String, String) sectionLabels(Translations tr);
 
   String _target(Run run) =>
       stringArg(run.call?.argumentsJson, targetArg) ?? "";
@@ -34,34 +34,31 @@ abstract class WebActivity extends ToolActivity {
       this,
       run,
       glyph: glyph,
-      text:
-          "${(result == null ? verbs.$1 : verbs.$2).said(tr)}: ${_target(run)}",
+      text: "${result == null ? verbs(tr).$1 : verbs(tr).$2}: ${_target(run)}",
       isError: run.failed,
       busy: run.going && result == null,
     );
   }
 
   @override
-  ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: detailTitle.said(reader.tr),
-    glyph: glyph,
-    mono: true,
-    sections: [
-      DetailSection(
-        label: (sectionLabels.$1).said(reader.tr),
-        body: _target(run),
-      ),
-      DetailSection(
-        label: (sectionLabels.$2).said(reader.tr),
-        body: run.result?.output,
-      ),
-      DetailSection(
-        label: reader.tr.transcript.error,
-        body: run.result?.exceptionInfo,
-        isError: true,
-      ),
-    ],
-  );
+  ActivityDetail detail(SettingReader reader, Run run) {
+    final tr = reader.tr;
+    final (sent, came) = sectionLabels(tr);
+    return ActivityDetail(
+      title: detailTitle(tr),
+      glyph: glyph,
+      mono: true,
+      sections: [
+        DetailSection(label: sent, body: _target(run)),
+        DetailSection(label: came, body: run.result?.output),
+        DetailSection(
+          label: tr.transcript.error,
+          body: run.result?.exceptionInfo,
+          isError: true,
+        ),
+      ],
+    );
+  }
 }
 
 final class WebSearchActivity extends WebActivity {
@@ -77,22 +74,18 @@ final class WebSearchActivity extends WebActivity {
   String get targetArg => "query";
 
   @override
-  (Phrase, Phrase) get verbs => (
-    Phrase((tr) => tr.transcript.searching),
-    Phrase((tr) => tr.transcript.searched),
-  );
+  (String, String) verbs(Translations tr) =>
+      (tr.transcript.searching, tr.transcript.searched);
 
   @override
   TranscriptGlyph get glyph => TranscriptGlyph.search;
 
   @override
-  Phrase get detailTitle => Phrase((tr) => tr.transcript.webSearch);
+  String detailTitle(Translations tr) => tr.transcript.webSearch;
 
   @override
-  (Phrase, Phrase) get sectionLabels => (
-    Phrase((tr) => tr.transcript.query),
-    Phrase((tr) => tr.transcript.results),
-  );
+  (String, String) sectionLabels(Translations tr) =>
+      (tr.transcript.query, tr.transcript.results);
 }
 
 final class WebFetchActivity extends WebActivity {
@@ -112,20 +105,16 @@ final class WebFetchActivity extends WebActivity {
   String get targetArg => "url";
 
   @override
-  (Phrase, Phrase) get verbs => (
-    Phrase((tr) => tr.transcript.fetching),
-    Phrase((tr) => tr.transcript.fetched),
-  );
+  (String, String) verbs(Translations tr) =>
+      (tr.transcript.fetching, tr.transcript.fetched);
 
   @override
   TranscriptGlyph get glyph => TranscriptGlyph.web;
 
   @override
-  Phrase get detailTitle => Phrase((tr) => tr.transcript.webFetch);
+  String detailTitle(Translations tr) => tr.transcript.webFetch;
 
   @override
-  (Phrase, Phrase) get sectionLabels => (
-    Phrase((tr) => tr.transcript.url),
-    Phrase((tr) => tr.transcript.content),
-  );
+  (String, String) sectionLabels(Translations tr) =>
+      (tr.transcript.url, tr.transcript.content);
 }

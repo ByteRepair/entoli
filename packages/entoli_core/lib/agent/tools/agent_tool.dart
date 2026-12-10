@@ -205,19 +205,19 @@ enum ToolGroup {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      ToolGroup.files => tr.view.files,
-      ToolGroup.shell => tr.catalog.shell,
-      ToolGroup.web => tr.catalog.web,
-      ToolGroup.browser => tr.catalog.browser,
-      ToolGroup.skills => tr.model.skills,
-      ToolGroup.plan => tr.transcript.plan,
-      ToolGroup.memory => tr.catalog.memory,
-      ToolGroup.triggers => tr.catalog.triggers,
-      ToolGroup.artifacts => tr.model.artifacts,
-      ToolGroup.images => tr.catalog.images,
-      ToolGroup.directories => tr.catalog.directories,
-      ToolGroup.settings => tr.common.settings,
-      ToolGroup.integrations => tr.catalog.integrations,
+      files => tr.view.files,
+      shell => tr.catalog.shell,
+      web => tr.catalog.web,
+      browser => tr.catalog.browser,
+      skills => tr.model.skills,
+      plan => tr.transcript.plan,
+      memory => tr.catalog.memory,
+      triggers => tr.catalog.triggers,
+      artifacts => tr.model.artifacts,
+      images => tr.catalog.images,
+      directories => tr.catalog.directories,
+      settings => tr.common.settings,
+      integrations => tr.catalog.integrations,
     },
   );
 }

@@ -518,6 +518,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final dir = _dir;
     // Said only where it differs from what was typed, which is the case
@@ -533,7 +534,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  context.tr.shell.newProjectLabel,
+                  tr.shell.newProjectLabel,
                   style: theme.textTheme.titleLarge,
                 ),
               ),
@@ -550,13 +551,11 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 autofocus: true,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  labelText: context.tr.common.nameLabel,
+                  labelText: tr.common.nameLabel,
                   border: const OutlineInputBorder(),
-                  helperText: renamed
-                      ? context.tr.shell.savedAsDir(dir: dir)
-                      : null,
+                  helperText: renamed ? tr.shell.savedAsDir(dir: dir) : null,
                   errorText: _name.text.trim().isNotEmpty && dir == null
-                      ? context.tr.shell.notANameAProject
+                      ? tr.shell.notANameAProject
                       : null,
                 ),
               ),
@@ -566,9 +565,9 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 minLines: 2,
                 maxLines: 5,
                 decoration: InputDecoration(
-                  labelText: context.tr.common.description,
-                  hintText: defaultEmptyChatQuestion.said(context.tr),
-                  helperText: projectDescriptionHelp.said(context.tr),
+                  labelText: tr.common.description,
+                  hintText: defaultEmptyChatQuestion.said(tr),
+                  helperText: projectDescriptionHelp.said(tr),
                   border: const OutlineInputBorder(),
                   alignLabelWithHint: true,
                 ),
@@ -576,10 +575,8 @@ class _NewProjectState extends ConsumerState<_NewProject> {
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(context.tr.shell.teamChatsOmada),
-                subtitle: Text(
-                  context.tr.shell.severalNamedAgentsTakePartInThis,
-                ),
+                title: Text(tr.shell.teamChatsOmada),
+                subtitle: Text(tr.shell.severalNamedAgentsTakePartInThis),
                 value: _omada,
                 onChanged: (value) => setState(() => _omada = value),
               ),
@@ -597,7 +594,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(context.tr.view.create),
+                  : Text(tr.view.create),
             ),
           ),
         ),

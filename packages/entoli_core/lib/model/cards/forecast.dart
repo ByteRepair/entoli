@@ -21,15 +21,15 @@ enum Sky {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      Sky.clear => tr.model.clearSky,
-      Sky.partlyCloudy => tr.model.partlyCloudy,
-      Sky.cloudy => tr.model.cloudy,
-      Sky.fog => tr.model.fog,
-      Sky.drizzle => tr.model.drizzle,
-      Sky.rain => tr.model.rain,
-      Sky.snow => tr.model.snow,
-      Sky.showers => tr.model.showers,
-      Sky.thunder => tr.model.thunderstorm,
+      clear => tr.model.clearSky,
+      partlyCloudy => tr.model.partlyCloudy,
+      cloudy => tr.model.cloudy,
+      fog => tr.model.fog,
+      drizzle => tr.model.drizzle,
+      rain => tr.model.rain,
+      snow => tr.model.snow,
+      showers => tr.model.showers,
+      thunder => tr.model.thunderstorm,
     },
   );
 }

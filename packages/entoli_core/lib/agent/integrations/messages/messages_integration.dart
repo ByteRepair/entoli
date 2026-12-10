@@ -206,7 +206,7 @@ class MessagesSendTool extends IntegrationCallTool<MessageSend> {
     final chatId = args.string("chat");
     final recipient = args.string("to");
     if ((chatId == null) == (recipient == null)) {
-      throw ToolArgError("Say `chat` or `to`, one of them.");
+      throw const ToolArgError("Say `chat` or `to`, one of them.");
     }
     return (
       text: args.requireString("text"),

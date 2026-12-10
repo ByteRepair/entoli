@@ -3,12 +3,10 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "translations.g.dart";
 
 /// The viewer's words in each language, read from `l10n/<code>.csv`.
-final _translations = {
-  for (final locale in ViewerTranslationLocale.values)
-    locale.languageCode: locale.buildSync(
-      cardinalResolver: pluralsOf(locale.languageCode),
-    ),
-};
+final _translations =
+    translationsOf<ViewerTranslationLocale, ViewerTranslations>(
+      ViewerTranslationLocale.values,
+    );
 
 /// The viewer's words, read beside the core's.
 extension ViewerTranslated on Translations {

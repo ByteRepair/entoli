@@ -84,6 +84,7 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final d = _draft;
     final error = TextStyle(color: theme.colorScheme.error);
@@ -92,12 +93,10 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
       edited: () => d.edited,
       child: Scaffold(
         appBar: PageBar(
-          title: d.isNew
-              ? context.tr.models.addModel
-              : context.tr.models.editModel,
+          title: d.isNew ? tr.models.addModel : tr.models.editModel,
           actions: [
             PageAction.text(
-              label: context.tr.common.save,
+              label: tr.common.save,
               onPressed: d.ready && !_saving ? () => unawaited(_save()) : null,
             ),
           ],
@@ -106,16 +105,14 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              context.tr.models.forAModelModelsDev,
+              tr.models.forAModelModelsDev,
               style: theme.textTheme.bodyMedium,
             ),
             gap,
             DropdownButtonFormField<String>(
               initialValue: d.provider.isEmpty ? null : d.provider,
               isExpanded: true,
-              decoration: InputDecoration(
-                labelText: context.tr.models.provider,
-              ),
+              decoration: InputDecoration(labelText: tr.models.provider),
               items: [
                 for (final (id, name) in d.providers)
                   DropdownMenuItem(value: id, child: Text(name)),
@@ -126,72 +123,68 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             ),
             gap,
             _text(
-              context.tr.models.modelId,
+              tr.models.modelId,
               d.id,
               (t) => d.id = t,
-              helper: context.tr.models.exactlyAsTheProvidersApi,
+              helper: tr.models.exactlyAsTheProvidersApi,
               focused: d.isNew,
             ),
             gap,
-            _text(
-              context.tr.models.displayNameOptional,
-              d.name,
-              (t) => d.name = t,
-            ),
+            _text(tr.models.displayNameOptional, d.name, (t) => d.name = t),
             gap,
             _text(
-              context.tr.models.contextWindow,
+              tr.models.contextWindow,
               d.context,
               (t) => d.context = t,
-              helper: context.tr.models.tokens,
-              error: CustomModelDraft.notNumber(d.context)?.said(context.tr),
+              helper: tr.models.tokens,
+              error: CustomModelDraft.notNumber(d.context)?.said(tr),
             ),
             gap,
             _text(
-              context.tr.models.maxOutput,
+              tr.models.maxOutput,
               d.output,
               (t) => d.output = t,
-              helper: context.tr.models.tokens,
-              error: CustomModelDraft.notNumber(d.output)?.said(context.tr),
+              helper: tr.models.tokens,
+              error: CustomModelDraft.notNumber(d.output)?.said(tr),
             ),
             gap,
             _text(
-              context.tr.models.inputPrice,
+              tr.models.inputPrice,
               d.inputCost,
               (t) => d.inputCost = t,
-              helper: context.tr.models.perMillionTokens,
+              helper: tr.models.perMillionTokens,
               error: CustomModelDraft.notNumber(
                 d.inputCost,
                 decimal: true,
-              )?.said(context.tr),
+              )?.said(tr),
             ),
             gap,
             _text(
-              context.tr.models.outputPrice,
+              tr.models.outputPrice,
               d.outputCost,
               (t) => d.outputCost = t,
-              helper: context.tr.models.perMillionTokens,
+              helper: tr.models.perMillionTokens,
               error: CustomModelDraft.notNumber(
                 d.outputCost,
                 decimal: true,
-              )?.said(context.tr),
+              )?.said(tr),
             ),
             gap,
-            Text(context.tr.models.itIs, style: theme.textTheme.titleSmall),
+            Text(tr.models.itIs, style: theme.textTheme.titleSmall),
             const SizedBox(height: 4),
             SegmentedButton<ModelRole>(
               segments: [
                 ButtonSegment(
                   value: ModelRole.text,
-                  label: Text(context.tr.shell.chat),
+                  label: Text(tr.shell.chat),
                 ),
                 ButtonSegment(
                   value: ModelRole.transcription,
-                  label: Text(context.tr.models.transcribes),
+                  label: Text(tr.models.transcribes),
                 ),
                 ButtonSegment(
                   value: ModelRole.speech,
-                  label: Text(context.tr.models.speaks),
+                  label: Text(tr.models.speaks),
                 ),
               ],
               selected: {d.kind},
@@ -202,21 +195,18 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             if (!d.chat)
               Text(
                 d.kind == ModelRole.transcription
-                    ? context.tr.models.calledAtAudioTranscriptionsFor
-                    : context.tr.models.calledAtAudioSpeechFor,
+                    ? tr.models.calledAtAudioTranscriptionsFor
+                    : tr.models.calledAtAudioSpeechFor,
                 style: theme.textTheme.bodyMedium,
               )
             else ...[
-              Text(
-                context.tr.models.whatItCanDo,
-                style: theme.textTheme.titleSmall,
-              ),
+              Text(tr.models.whatItCanDo, style: theme.textTheme.titleSmall),
               for (final MapEntry(key: cap, value: (label, help))
                   in _caps.entries)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(label.said(context.tr)),
-                  subtitle: help == null ? null : Text(help.said(context.tr)),
+                  title: Text(label.said(tr)),
+                  subtitle: help == null ? null : Text(help.said(tr)),
                   value: d.caps.contains(cap),
                   onChanged: (on) => _edit(
                     () => d.caps = {
@@ -227,11 +217,11 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
                   ),
                 ),
               if (!d.caps.contains(ModelCap.toolCall))
-                Text(context.tr.models.withoutToolCallingItIs, style: error),
+                Text(tr.models.withoutToolCallingItIs, style: error),
               if (d.role == ModelRole.image &&
                   !d.caps.contains(ModelCap.makesImages)) ...[
                 gap,
-                Text(context.tr.models.itWillNotBeOffered),
+                Text(tr.models.itWillNotBeOffered),
               ],
             ],
             if (_failed case final failed?) ...[

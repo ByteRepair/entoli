@@ -191,6 +191,7 @@ class _TurnsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final scope = scopeOf(ref, _app);
     void write<T extends Object>(Setting<T> setting, T? value) =>
         guarded(context, () => scope.write(setting, value));
@@ -206,37 +207,34 @@ class _TurnsSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AdvancedHeader(
-          values: [
-            const AdvancedSetting(SettingKeys.turnRetries),
-            const AdvancedSetting(SettingKeys.turnMaxSteps),
-            const AdvancedSetting(SettingKeys.totalContext),
-            const AdvancedSetting(SettingKeys.autoCompact),
-            const AdvancedSetting(SettingKeys.autoCompactPercent),
-            const AdvancedSetting(SettingKeys.capResponseLength),
-            const AdvancedSetting(SettingKeys.responseLength),
+          values: const [
+            AdvancedSetting(SettingKeys.turnRetries),
+            AdvancedSetting(SettingKeys.turnMaxSteps),
+            AdvancedSetting(SettingKeys.totalContext),
+            AdvancedSetting(SettingKeys.autoCompact),
+            AdvancedSetting(SettingKeys.autoCompactPercent),
+            AdvancedSetting(SettingKeys.capResponseLength),
+            AdvancedSetting(SettingKeys.responseLength),
           ],
           at: _app,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Divider(),
-              SectionHeader(context.tr.settings.turns),
-            ],
+            children: [const Divider(), SectionHeader(tr.settings.turns)],
           ),
         ),
         // Off is the switch; the slider is the count.
         AdvancedRow(
-          title: context.tr.settings.retryFailedTurns,
+          title: tr.settings.retryFailedTurns,
           values: const [AdvancedSetting(SettingKeys.turnRetries)],
           at: _app,
           child: LabelledField(
-            label: context.tr.settings.retryFailedTurns,
+            label: tr.settings.retryFailedTurns,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  title: Text(context.tr.settings.automaticRetry),
+                  title: Text(tr.settings.automaticRetry),
                   value: retrying,
                   onChanged: (on) => write(
                     SettingKeys.turnRetries,
@@ -258,10 +256,8 @@ class _TurnsSection extends ConsumerWidget {
                 mutedParagraph(
                   context,
                   retrying
-                      ? context.tr.settings.carriedOnAutomaticallyUpToNTimes(
-                          n: retries,
-                        )
-                      : context.tr.settings.offAFailedTurnWaits,
+                      ? tr.settings.carriedOnAutomaticallyUpToNTimes(n: retries)
+                      : tr.settings.offAFailedTurnWaits,
                 ),
               ],
             ),
@@ -272,26 +268,26 @@ class _TurnsSection extends ConsumerWidget {
         ScopedCount(
           setting: SettingKeys.turnMaxSteps,
           at: _app,
-          title: context.tr.shell.maxStepsPerTurn,
+          title: tr.shell.maxStepsPerTurn,
           stops: SettingKeys.turnStepStops,
           unsetMeans: SettingKeys.defaultTurnMaxSteps,
         ),
         AdvancedRow(
-          title: context.tr.settings.totalContext,
+          title: tr.settings.totalContext,
           values: const [AdvancedSetting(SettingKeys.totalContext)],
           at: _app,
           ownReset: true,
           child: _TokenCountTile(
             setting: SettingKeys.totalContext,
-            title: context.tr.settings.totalContext,
-            hint: context.tr.settings.theMostContextAChat,
+            title: tr.settings.totalContext,
+            hint: tr.settings.theMostContextAChat,
             min: SettingKeys.minTotalContext,
             max: SettingKeys.maxTotalContext,
           ),
         ),
         // Off, a long chat grows until the provider refuses it.
         AdvancedRow(
-          title: context.tr.settings.autoCompact,
+          title: tr.settings.autoCompact,
           values: const [
             AdvancedSetting(SettingKeys.autoCompact),
             AdvancedSetting(SettingKeys.autoCompactPercent),
@@ -299,32 +295,32 @@ class _TurnsSection extends ConsumerWidget {
           at: _app,
           ownReset: true,
           child: LabelledField(
-            label: context.tr.settings.autoCompact,
+            label: tr.settings.autoCompact,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ScopedSwitch(
                   setting: SettingKeys.autoCompact,
                   at: _app,
-                  title: context.tr.settings.summarizeLongConversations,
+                  title: tr.settings.summarizeLongConversations,
                 ),
                 EnabledRows(
                   enabled: compacting,
                   child: ScopedCount(
                     setting: SettingKeys.autoCompactPercent,
                     at: _app,
-                    title: context.tr.settings.compactAt,
+                    title: tr.settings.compactAt,
                     stops: SettingKeys.autoCompactPercentStops,
                   ),
                 ),
                 mutedParagraph(
                   context,
                   compacting
-                      ? context.tr.settings.whenAChatsContextReaches(
+                      ? tr.settings.whenAChatsContextReaches(
                           percent: percent,
                           total: inK(total),
                         )
-                      : context.tr.settings.offALongChatGrows,
+                      : tr.settings.offALongChatGrows,
                 ),
               ],
             ),
@@ -335,7 +331,7 @@ class _TurnsSection extends ConsumerWidget {
         // Codex builds its own requests and offers no setting for their
         // length.
         AdvancedRow(
-          title: context.tr.settings.maximumResponseLength,
+          title: tr.settings.maximumResponseLength,
           values: const [
             AdvancedSetting(SettingKeys.capResponseLength),
             AdvancedSetting(SettingKeys.responseLength),
@@ -343,19 +339,19 @@ class _TurnsSection extends ConsumerWidget {
           at: _app,
           ownReset: true,
           child: LabelledField(
-            label: context.tr.settings.maximumResponseLength,
+            label: tr.settings.maximumResponseLength,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ScopedSwitch(
                   setting: SettingKeys.capResponseLength,
                   at: _app,
-                  title: context.tr.settings.applyAMaximumResponseLength,
+                  title: tr.settings.applyAMaximumResponseLength,
                 ),
                 _TokenCountTile(
                   setting: SettingKeys.responseLength,
-                  title: context.tr.settings.maximumResponseLength,
-                  hint: context.tr.settings.tokensAtLeastMin(
+                  title: tr.settings.maximumResponseLength,
+                  hint: tr.settings.tokensAtLeastMin(
                     min: SettingKeys.minResponseLength,
                   ),
                   min: SettingKeys.minResponseLength,
@@ -365,12 +361,8 @@ class _TurnsSection extends ConsumerWidget {
                 mutedParagraph(
                   context,
                   capped
-                      ? context.tr.settings.everyReplyIsCutOff(
-                          length: inK(length),
-                        )
-                      : context.tr.settings.eachModelWritesUpTo(
-                          length: inK(length),
-                        ),
+                      ? tr.settings.everyReplyIsCutOff(length: inK(length))
+                      : tr.settings.eachModelWritesUpTo(length: inK(length)),
                 ),
               ],
             ),

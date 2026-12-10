@@ -33,8 +33,7 @@ typedef ProjectRef = ({String? device, String? project});
 /// This device's [project].
 ProjectRef localProject(String? project) => (device: null, project: project);
 
-String projectLabel(String? project) =>
-    projectName(AppLanguage.english.translations, project);
+String projectLabel(String? project) => projectName(englishWords, project);
 
 /// [projectLabel] as it is drawn: the default's and a built-in's translated,
 /// a user's own name as typed.
@@ -52,9 +51,7 @@ TextStyle? projectLabelStyle(bool omada) =>
 /// [projectLabel] in resolving a built-in's shipped value.
 IconData? projectIcon(String? project) => builtinProjectOf(project)?.icon;
 
-/// The empty-chat screen's question when no built-in ships its own. A const
-/// the way [defaultProjectLabel] is, so the screen and its tests name one
-/// string.
+/// The empty-chat screen's question when no built-in ships its own.
 final defaultEmptyChatQuestion = Phrase(
   (tr) => tr.model.whatWouldYouLikeToDiscuss,
 );

@@ -5,32 +5,6 @@ import "l10n/translation.dart";
 /// is one edit and the three readers cannot drift; [describeFire] takes
 /// [now] rather than reading the clock, so a test's own idea of today
 /// steers it the way everything else date-shaped here is steered.
-final _weekdays = [
-  Phrase((tr) => tr.model.mon),
-  Phrase((tr) => tr.model.tue),
-  Phrase((tr) => tr.model.wed),
-  Phrase((tr) => tr.model.thu),
-  Phrase((tr) => tr.model.fri),
-  Phrase((tr) => tr.model.sat),
-  Phrase((tr) => tr.model.sun),
-];
-
-/// The months' three-letter English names, January first.
-final shortMonths = [
-  Phrase((tr) => tr.model.jan),
-  Phrase((tr) => tr.model.feb),
-  Phrase((tr) => tr.model.mar),
-  Phrase((tr) => tr.model.apr),
-  Phrase((tr) => tr.model.may),
-  Phrase((tr) => tr.model.jun),
-  Phrase((tr) => tr.model.jul),
-  Phrase((tr) => tr.model.aug),
-  Phrase((tr) => tr.model.sep),
-  Phrase((tr) => tr.model.oct),
-  Phrase((tr) => tr.model.nov),
-  Phrase((tr) => tr.model.dec),
-];
-
 /// A moment relative to [now]: today and tomorrow by name, then the date.
 String describeFire(DateTime at, DateTime now, Translations tr) =>
     "${dayWord(at, now, tr)} ${timeOfDay(at, tr)}";
@@ -51,11 +25,33 @@ String dayWord(DateTime at, DateTime now, Translations tr) {
 
 /// The date alone, weekday first: "Mon 3 Jan".
 String shortDate(DateTime at, Translations tr) =>
-    "${shortWeekday(at, tr)} ${at.day} ${(shortMonths[at.month - 1]).said(tr)}";
+    "${shortWeekday(at, tr)} ${at.day} ${_shortMonth(at, tr)}";
 
 /// The weekday alone: "Mon".
-String shortWeekday(DateTime at, Translations tr) =>
-    (_weekdays[at.weekday - 1]).said(tr);
+String shortWeekday(DateTime at, Translations tr) => [
+  tr.model.mon,
+  tr.model.tue,
+  tr.model.wed,
+  tr.model.thu,
+  tr.model.fri,
+  tr.model.sat,
+  tr.model.sun,
+][at.weekday - 1];
+
+String _shortMonth(DateTime at, Translations tr) => [
+  tr.model.jan,
+  tr.model.feb,
+  tr.model.mar,
+  tr.model.apr,
+  tr.model.may,
+  tr.model.jun,
+  tr.model.jul,
+  tr.model.aug,
+  tr.model.sep,
+  tr.model.oct,
+  tr.model.nov,
+  tr.model.dec,
+][at.month - 1];
 
 /// [date] as a calendar date, for what has no time of day: "2026-12-07".
 String wireDate(DateTime date) => date.toIso8601String().split("T").first;

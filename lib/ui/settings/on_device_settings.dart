@@ -507,11 +507,12 @@ class LocalLlmSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final controls = ref.watch(localEngineProvider).controls;
     final prefill = ref.watch(localPrefillProvider) != null;
     final notifier = ref.read(appSettingsProvider.notifier);
     return Scaffold(
-      appBar: PageBar(title: context.tr.models.llmSettings),
+      appBar: PageBar(title: tr.models.llmSettings),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
@@ -521,10 +522,10 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ScopedChoice(
               setting: SettingKeys.maxLocalModels,
               at: const AppAddress(),
-              title: context.tr.models.maxLLMsRunning,
+              title: tr.models.maxLLMsRunning,
               options: {
-                1: context.tr.models.oneAtATime,
-                2: context.tr.models.twoASmallModelNaming,
+                1: tr.models.oneAtATime,
+                2: tr.models.twoASmallModelNaming,
               },
               write: notifier.setMaxLocalModels,
             ),
@@ -535,11 +536,11 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ScopedChoice(
               setting: SettingKeys.localModelContext,
               at: const AppAddress(),
-              title: context.tr.models.context,
-              unsetLabel: context.tr.models.perModel,
+              title: tr.models.context,
+              unsetLabel: tr.models.perModel,
               options: {
                 for (final size in const [2048, 4096, 8192, 16384, 32768])
-                  size: context.tr.models.nTokens(n: size),
+                  size: tr.models.nTokens(n: size),
               },
               write: notifier.setLocalContext,
             ),
@@ -548,8 +549,8 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ScopedSwitch(
               setting: SettingKeys.localModelPrefill,
               at: const AppAddress(),
-              title: context.tr.models.prefillThePrompt,
-              subtitle: context.tr.models.warmTheDefaultModelsSystem,
+              title: tr.models.prefillThePrompt,
+              subtitle: tr.models.warmTheDefaultModelsSystem,
               write: notifier.setLocalPrefill,
             ),
           // One dump is one request to the model, so a turn that runs five
@@ -558,13 +559,13 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ScopedChoice(
               setting: SettingKeys.localModelKvCachePrompts,
               at: const AppAddress(),
-              title: context.tr.models.cachedPrompts,
-              description: context.tr.models.keptAcrossEveryChatAnd,
+              title: tr.models.cachedPrompts,
+              description: tr.models.keptAcrossEveryChatAnd,
               unsetMeans: AppSettings.defaultKvCachePrompts,
               options: {
-                0: context.tr.common.off,
+                0: tr.common.off,
                 for (final n in const [5, 20, 30, 50])
-                  n: context.tr.models.nPrompts(n: n),
+                  n: tr.models.nPrompts(n: n),
               },
               write: notifier.setLocalKvCachePrompts,
             ),
@@ -740,6 +741,7 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     TextField field(
       TextEditingController controller,
       String label, {
@@ -758,37 +760,37 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
       ),
     );
     return Scaffold(
-      appBar: PageBar(title: context.tr.models.addModel),
+      appBar: PageBar(title: tr.models.addModel),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           field(
             _url,
-            context.tr.models.link,
-            helper: context.tr.models.toAGgufFileE,
-            error: modelLinkProblem(_url.text)?.said(context.tr),
+            tr.models.link,
+            helper: tr.models.toAGgufFileE,
+            error: modelLinkProblem(_url.text)?.said(tr),
             autofocus: true,
           ),
           const SizedBox(height: 16),
           field(
             _name,
-            context.tr.common.nameLabel,
-            helper: context.tr.models.emptyTakesTheOneInside,
+            tr.common.nameLabel,
+            helper: tr.models.emptyTakesTheOneInside,
           ),
           const SizedBox(height: 16),
           field(
             _parameters,
-            context.tr.models.parameters,
-            helper: context.tr.models.asThePublisherWritesIt,
+            tr.models.parameters,
+            helper: tr.models.asThePublisherWritesIt,
           ),
           const SizedBox(height: 16),
-          field(_licence, context.tr.models.licence),
+          field(_licence, tr.models.licence),
           const SizedBox(height: 16),
           field(
             _sha256,
             "SHA-256",
-            helper: context.tr.models.checkedBeforeTheFileIs,
-            error: modelHashProblem(_sha256.text)?.said(context.tr),
+            helper: tr.models.checkedBeforeTheFileIs,
+            error: modelHashProblem(_sha256.text)?.said(tr),
           ),
           const SizedBox(height: 24),
           Align(
@@ -797,7 +799,7 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
               onPressed: _ready
                   ? () => guarded(context, () async => _add())
                   : null,
-              child: Text(context.tr.common.download),
+              child: Text(tr.common.download),
             ),
           ),
         ],

@@ -284,11 +284,11 @@ enum ProviderTag {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      ProviderTag.private => tr.model.private,
-      ProviderTag.optInCollection => tr.model.optInDataCollection,
-      ProviderTag.optOutCollection => tr.model.optOutDataCollection,
-      ProviderTag.paid => tr.model.paid,
-      ProviderTag.free => tr.model.free,
+      private => tr.model.private,
+      optInCollection => tr.model.optInDataCollection,
+      optOutCollection => tr.model.optOutDataCollection,
+      paid => tr.model.paid,
+      free => tr.model.free,
     },
   );
 

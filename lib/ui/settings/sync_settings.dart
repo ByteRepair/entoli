@@ -28,18 +28,19 @@ class SyncSettings extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final settings = ref.watch(appSettingsProvider);
     final hub = ref.watch(syncHubProvider);
     return ListView(
       children: [
         SectionHeader(
-          context.tr.settings.sync,
-          description: context.tr.devices.pairWithAnotherDeviceTo,
+          tr.settings.sync,
+          description: tr.devices.pairWithAnotherDeviceTo,
         ),
         // The name the other device would file this one under with nothing
         // typed here, rather than a stand-in for it.
         _SettingText(
-          context.tr.devices.deviceName,
+          tr.devices.deviceName,
           SettingKeys.deviceName,
           hint: hub.defaultDeviceName,
         ),
@@ -47,8 +48,8 @@ class SyncSettings extends ConsumerWidget {
         // Always here: a pairing in flight is its own screen, so pairing
         // another device is always one button away.
         SectionHeader(
-          context.tr.devices.pairANewDevice,
-          description: context.tr.devices.openAWindowAndShow,
+          tr.devices.pairANewDevice,
+          description: tr.devices.openAWindowAndShow,
         ),
         PairingControls(flow: ref.watch(pairingFlowProvider)),
         const Divider(),
@@ -57,8 +58,8 @@ class SyncSettings extends ConsumerWidget {
         ScopedSwitch(
           setting: SettingKeys.keepChatsOffline,
           at: const AppAddress(),
-          title: context.tr.devices.keepChatsOffline,
-          subtitle: context.tr.devices.keepChatsOfflineHelp,
+          title: tr.devices.keepChatsOffline,
+          subtitle: tr.devices.keepChatsOfflineHelp,
         ),
         // The phones freeze the process with the screen, so only they have a
         // keep-alive to switch.
@@ -67,10 +68,10 @@ class SyncSettings extends ConsumerWidget {
           ScopedSwitch(
             setting: SettingKeys.syncKeepAlive,
             at: const AppAddress(),
-            title: context.tr.devices.keepConnectedOffScreen,
+            title: tr.devices.keepConnectedOffScreen,
             subtitle: isAndroid
-                ? context.tr.devices.holdOpenWithNotification
-                : context.tr.devices.holdOpenWithLiveActivity,
+                ? tr.devices.holdOpenWithNotification
+                : tr.devices.holdOpenWithLiveActivity,
           ),
         ],
         AdvancedHeader(
@@ -81,30 +82,30 @@ class SyncSettings extends ConsumerWidget {
         ScopedSwitch(
           setting: SettingKeys.syncAutoConnect,
           at: const AppAddress(),
-          title: context.tr.devices.connectAutomatically,
-          subtitle: context.tr.devices.connectPairedDevicesWhen,
+          title: tr.devices.connectAutomatically,
+          subtitle: tr.devices.connectPairedDevicesWhen,
         ),
         if (hub.cloud != null)
           ScopedSwitch(
             setting: SettingKeys.icloudSync,
             at: const AppAddress(),
-            title: context.tr.devices.enableIcloudSync,
-            subtitle: context.tr.devices.pairYourAppleDevices,
+            title: tr.devices.enableIcloudSync,
+            subtitle: tr.devices.pairYourAppleDevices,
           ),
         AdvancedRow(
-          title: context.tr.devices.internetRelay,
+          title: tr.devices.internetRelay,
           values: const [_relay],
           at: const AppAddress(),
           child: OpenerRow(
-            title: context.tr.devices.internetRelay,
-            subtitle: settings.syncRelayUrl ?? context.tr.shell.notSet,
+            title: tr.devices.internetRelay,
+            subtitle: settings.syncRelayUrl ?? tr.shell.notSet,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const RelaySettingsPage()),
             ),
           ),
         ),
         AdvancedRow(
-          title: context.tr.devices.turnServer,
+          title: tr.devices.turnServer,
           values: _turn,
           at: const AppAddress(),
           // The password goes with the server it was for.
@@ -116,8 +117,8 @@ class SyncSettings extends ConsumerWidget {
             await ref.read(appSecretsProvider).setTurnPassword(null);
           },
           child: OpenerRow(
-            title: context.tr.devices.turnServer,
-            subtitle: settings.turnUrl ?? context.tr.shell.notSet,
+            title: tr.devices.turnServer,
+            subtitle: settings.turnUrl ?? tr.shell.notSet,
             onTap: () => Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),

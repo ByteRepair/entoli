@@ -185,20 +185,14 @@ enum AgentCapability {
   integrations,
 }
 
-/// What the menus and the title bar call the anonymous built-in. A const so
-/// the label and the tests that assert it name one string, the way
-/// `defaultProjectLabel` does for the default project. The incognito glyph is
+/// What the menus and the title bar call the anonymous built-in. The incognito glyph is
 /// the project's [BuiltinProject.icon], not the emoji it once carried.
 final anonProjectLabel = Phrase((tr) => tr.model.anon);
 
-/// What the menus and the title bar call the Byte Repair built-in. A const for
-/// the same reason `anonProjectLabel` is one; the shield is its
-/// [BuiltinProject.icon].
+/// What the menus and the title bar call the Byte Repair built-in.
 const byteRepairProjectLabel = Verbatim("Byte-Repair");
 
-/// What the menus and the title bar call the My Team built-in. A const for the
-/// same reason the other two labels are ones; the people glyph is its
-/// [BuiltinProject.icon].
+/// What the menus and the title bar call the My Team built-in.
 final myTeamProjectLabel = Phrase((tr) => tr.model.myTeam);
 
 /// The directory the Omada prompt data derives from, the way every project's

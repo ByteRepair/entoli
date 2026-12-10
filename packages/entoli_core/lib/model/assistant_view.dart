@@ -12,8 +12,8 @@ enum AssistantView {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      AssistantView.chat => tr.model.chatView,
-      AssistantView.voice => tr.model.voiceView,
+      chat => tr.model.chatView,
+      voice => tr.model.voiceView,
     },
   );
 }

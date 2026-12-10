@@ -62,7 +62,7 @@ import "system_prompt.dart";
 String readingPrompt(LlmPromptProgress progress) {
   final fraction = progress.fraction;
   return fraction == null
-      ? AppLanguage.english.translations.transcript.readingThePrompt
+      ? englishWords.transcript.readingThePrompt
       : "Reading the prompt · ${(fraction * 100).round()}%";
 }
 
@@ -1107,9 +1107,7 @@ class BuiltinAgent implements Turn {
           // The reply that stopped is in the session before the reviewer
           // reads it.
           _sayWhatWasSaid();
-          yield StatusEvent(
-            AppLanguage.english.translations.transcript.checkingTheGoal,
-          );
+          yield StatusEvent(englishWords.transcript.checkingTheGoal);
           final review = await _reviewGoal(asked);
           yield const StatusEvent(null);
           if (review != null) yield review.event;
@@ -1520,7 +1518,7 @@ class BuiltinAgent implements Turn {
       // starts. On a hosted provider it is the whole of what can be known until
       // the first token; on a local one it is replaced by real progress within
       // a second.
-      yield StatusEvent(AppLanguage.english.translations.transcript.thinking);
+      yield StatusEvent(englishWords.transcript.thinking);
 
       try {
         await for (final chunk in _untilStoppedStream(

@@ -18,13 +18,11 @@ class ProjectDropdown extends ConsumerWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    this.label,
     this.reset,
   });
 
   final String? value;
   final ValueChanged<String?> onChanged;
-  final String? label;
   final Reset? reset;
 
   @override
@@ -32,7 +30,7 @@ class ProjectDropdown extends ConsumerWidget {
     final named = ref.watch(projectListProvider).value ?? const <String>[];
     final value = projectOrDefault(this.value, named);
     return LabelledField(
-      label: label ?? context.tr.shell.project,
+      label: context.tr.shell.project,
       child: ResettableField(
         reset: reset,
         child: DropdownButtonFormField<String?>(

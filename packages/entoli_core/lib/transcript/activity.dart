@@ -367,9 +367,9 @@ enum OutputKind {
   /// What the card is headed with.
   Phrase get caption => Phrase(
     (tr) => switch (this) {
-      OutputKind.artifact => tr.transcript.artifact,
-      OutputKind.skill => tr.transcript.skill,
-      OutputKind.integration => tr.transcript.integration,
+      artifact => tr.transcript.artifact,
+      skill => tr.transcript.skill,
+      integration => tr.transcript.integration,
     },
   );
 }

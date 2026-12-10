@@ -186,7 +186,7 @@ enum Filter {
 class Scope {
   Scope(this.data, {DateTime? now, Translations? tr})
     : now = now ?? DateTime.now(),
-      tr = tr ?? AppLanguage.english.translations,
+      tr = tr ?? englishWords,
       _items = const {};
 
   Scope._(this.data, this.now, this.tr, this._items);

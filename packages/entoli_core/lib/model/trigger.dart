@@ -15,11 +15,11 @@ enum ScheduleRepeat {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      ScheduleRepeat.off => tr.model.doesNotRepeat,
-      ScheduleRepeat.hourly => tr.model.hourly,
-      ScheduleRepeat.daily => tr.model.daily,
-      ScheduleRepeat.weekly => tr.model.weekly,
-      ScheduleRepeat.monthly => tr.model.monthly,
+      off => tr.model.doesNotRepeat,
+      hourly => tr.model.hourly,
+      daily => tr.model.daily,
+      weekly => tr.model.weekly,
+      monthly => tr.model.monthly,
     },
   );
 }
@@ -38,10 +38,10 @@ enum FileEvent {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      FileEvent.create => tr.model.created,
-      FileEvent.change => tr.model.changed,
-      FileEvent.delete => tr.model.deleted,
-      FileEvent.move => tr.model.moved,
+      create => tr.model.created,
+      change => tr.model.changed,
+      delete => tr.model.deleted,
+      move => tr.model.moved,
     },
   );
 
@@ -87,11 +87,7 @@ class ScheduleSource extends TriggerSource {
 
   @override
   String describe({DateTime? now}) {
-    final when = describeFire(
-      at,
-      now ?? DateTime.now(),
-      AppLanguage.english.translations,
-    );
+    final when = describeFire(at, now ?? DateTime.now(), englishWords);
     return switch (repeat) {
       ScheduleRepeat.off => when,
       _ => "$when, ${repeat.label.english.toLowerCase()}",
@@ -193,8 +189,7 @@ class TimerSource extends TriggerSource {
   }
 
   @override
-  String describe({DateTime? now}) =>
-      countdown(AppLanguage.english.translations);
+  String describe({DateTime? now}) => countdown(englishWords);
 
   /// How long it waits, as the editor shows it.
   String countdown(Translations tr) {

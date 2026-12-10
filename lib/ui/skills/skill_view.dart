@@ -353,13 +353,13 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     final problems = detail?.problems ?? const [];
     final files = detail?.files ?? const [];
     final previews = detail?.previews ?? const [];
-    // One fact a label, its source's over its frontmatter's: a marketplace
+    // One fact a key, its source's over its frontmatter's: a marketplace
     // Author and a metadata `author` are one fact.
-    final named = {for (final fact in content.about) fact.label.toLowerCase()};
+    final named = {for (final fact in content.about) fact.key.toLowerCase()};
     final facts = [
       ...content.about,
       for (final fact in _factsOf(parsed, context.tr))
-        if (!named.contains(fact.label.toLowerCase())) fact,
+        if (!named.contains(fact.key.toLowerCase())) fact,
     ];
     final description = content.standfirst ?? parsed?.description;
     final action = widget.action?.build(content, _load);

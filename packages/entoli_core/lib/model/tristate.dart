@@ -9,9 +9,9 @@ enum Tristate {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      Tristate.off => tr.common.off,
-      Tristate.inherit => tr.model.inherit,
-      Tristate.on => tr.common.on,
+      off => tr.common.off,
+      inherit => tr.model.inherit,
+      on => tr.common.on,
     },
   );
 }

@@ -17,11 +17,11 @@ enum TempChatTtl {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      TempChatTtl.off => tr.common.off,
-      TempChatTtl.hours24 => tr.model.hours24,
-      TempChatTtl.days7 => tr.model.days7,
-      TempChatTtl.month1 => tr.model.month1,
-      TempChatTtl.year1 => tr.model.year1,
+      off => tr.common.off,
+      hours24 => tr.model.hours24,
+      days7 => tr.model.days7,
+      month1 => tr.model.month1,
+      year1 => tr.model.year1,
     },
   );
 }

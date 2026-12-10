@@ -2,7 +2,7 @@
 /// fetch, and what its files are called once it is installed. `voice.dart` is
 /// what runs them and `voice_model_store.dart` is what puts them on disk.
 ///
-/// The catalog is a const list because there is nothing to discover: a model
+/// The catalog is a list because there is nothing to discover: a model
 /// Entoli can run is one someone wired an engine for, so a new entry is a line
 /// here and a case in the adapter. Sizes are the download's, exact, so the
 /// settings page can say what a row will cost before anything is fetched.

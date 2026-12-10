@@ -5,15 +5,23 @@ export "app_language.dart";
 export "translations.g.dart" show Translations;
 
 /// The core's words in each language, read from `l10n/<code>.csv`.
-final _translations = {
-  for (final locale in TranslationLocale.values)
+final _translations = translationsOf<TranslationLocale, Translations>(
+  TranslationLocale.values,
+);
+
+/// What each of a package's [locales] says, by its language's code.
+Map<String, T> translationsOf<
+  E extends BaseAppLocale<E, T>,
+  T extends BaseTranslations<E, T>
+>(List<E> locales) => {
+  for (final locale in locales)
     locale.languageCode: locale.buildSync(
-      cardinalResolver: pluralsOf(locale.languageCode),
+      cardinalResolver: _pluralsOf(locale.languageCode),
     ),
 };
 
 /// How a language slang has no plural rule for counts; null for one it has.
-PluralResolver? pluralsOf(String code) => switch (code) {
+PluralResolver? _pluralsOf(String code) => switch (code) {
   "el" => PluralResolvers.cardinal("en"),
   _ => null,
 };
@@ -22,6 +30,10 @@ extension TranslatedLanguage on AppLanguage {
   /// What the core says in this language.
   Translations get translations => _translations[resolve(const []).code]!;
 }
+
+/// What is said in English whatever the language: to the model, the log and
+/// the paired devices.
+final englishWords = AppLanguage.english.translations;
 
 /// Words kept to be drawn later, in whichever language that is: an enum's
 /// label, a menu item's title.
@@ -34,7 +46,7 @@ abstract class Phrase {
 
   String said(Translations tr);
 
-  String get english => said(AppLanguage.english.translations);
+  String get english => said(englishWords);
 
   /// By its English: what makes one is a closure, equal only to itself.
   @override

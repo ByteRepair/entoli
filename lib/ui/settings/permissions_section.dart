@@ -107,13 +107,12 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final tool = ruleTools[_draft.tool] ?? ruleTools.values.first;
     final problem = _draft.problem;
     return AlertDialog(
       title: Text(
-        widget.rule == null
-            ? context.tr.settings.addRule
-            : context.tr.settings.editRule,
+        widget.rule == null ? tr.settings.addRule : tr.settings.editRule,
       ),
       content: SizedBox(
         width: 480,
@@ -122,18 +121,16 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Question(context.tr.settings.appliesTo),
+              _Question(tr.settings.appliesTo),
               DropdownButtonFormField<String>(
                 initialValue: _draft.tool,
                 isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: context.tr.transcript.tool,
-                ),
+                decoration: InputDecoration(labelText: tr.transcript.tool),
                 items: [
                   for (final MapEntry(:key, :value) in ruleTools.entries)
                     DropdownMenuItem(
                       value: key,
-                      child: Text(value.name.said(context.tr)),
+                      child: Text(value.name.said(tr)),
                     ),
                 ],
                 onChanged: (value) =>
@@ -144,20 +141,20 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
                 controller: _pattern,
                 autofocus: widget.rule == null,
                 decoration: InputDecoration(
-                  labelText: tool.field.said(context.tr),
-                  hintText: tool.hint.said(context.tr),
+                  labelText: tool.field.said(tr),
+                  hintText: tool.hint.said(tr),
                 ),
                 onChanged: (text) => setState(() => _draft.pattern = text),
                 onSubmitted: (_) => _save(),
               ),
-              _Question(context.tr.settings.beforeItRuns),
+              _Question(tr.settings.beforeItRuns),
               _OptionField<PermissionDecision?>(
                 value: _draft.decision,
                 options: ruleDecisions,
                 onChanged: (value) => setState(() => _draft.decision = value),
               ),
               if (_draft.asksScope) ...[
-                _Question(context.tr.settings.whatItCanWriteTo),
+                _Question(tr.settings.whatItCanWriteTo),
                 _OptionField<RuleScope>(
                   value: _draft.scope,
                   options: ruleScopes,
@@ -170,11 +167,11 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
                   TextField(
                     controller: _folders,
                     decoration: InputDecoration(
-                      labelText: context.tr.catalog.folders,
+                      labelText: tr.catalog.folders,
                       hintText: "/run/user/1000/libpod, ~/.cache/x",
-                      helperText: context.tr.settings.separateFoldersWithCommas,
+                      helperText: tr.settings.separateFoldersWithCommas,
                       errorText: _draft.foldersMissing
-                          ? context.tr.settings.addAtLeastOneFolder
+                          ? tr.settings.addAtLeastOneFolder
                           : null,
                     ),
                     onChanged: (text) => setState(() => _draft.folders = text),
@@ -185,7 +182,7 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
               if (problem != null && problem.english.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Text(
-                  problem.said(context.tr),
+                  problem.said(tr),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
@@ -196,11 +193,11 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(context.tr.common.cancel),
+          child: Text(tr.common.cancel),
         ),
         FilledButton(
           onPressed: problem == null ? _save : null,
-          child: Text(context.tr.common.save),
+          child: Text(tr.common.save),
         ),
       ],
     );

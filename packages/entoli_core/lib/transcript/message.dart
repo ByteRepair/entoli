@@ -295,10 +295,7 @@ class MessageLayout {
       Phrase((tr) => tr.transcript.tool),
       BubbleTint.tool,
     ),
-    MessageRole.system => Speaker(
-      Phrase((tr) => tr.common.system),
-      BubbleTint.system,
-    ),
+    MessageRole.system => Speaker(noticeSpeaker, BubbleTint.system),
   };
 
   /// The turn's last round failed: within a round nothing follows an error,

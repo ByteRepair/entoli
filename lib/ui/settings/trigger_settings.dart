@@ -156,6 +156,7 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     // Null until it loads, when the trigger's own project stands: resolved
     // against no list, it would read as the default.
     final named = ref.watch(projectListProvider).value;
@@ -164,28 +165,26 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
         : projectOrDefault(_draft.project, named);
     final registered = _draft.registered;
     final editable = !registered;
-    final refusal = _draft.refusal(context.tr);
+    final refusal = _draft.refusal(tr);
     final theme = Theme.of(context);
     return DiscardGuard(
       edited: () => _draft.edited,
-      message: context.tr.models.throwAwayTheEditsTo,
+      message: tr.models.throwAwayTheEditsTo,
       child: Scaffold(
         appBar: PageBar(
-          title: _draft.isNew
-              ? context.tr.models.newTrigger
-              : context.tr.models.editTrigger,
+          title: _draft.isNew ? tr.models.newTrigger : tr.models.editTrigger,
           actions: [
             if (!_draft.isNew)
               PageAction.icon(
                 icon: Icons.delete_outline,
-                label: context.tr.models.deleteTrigger,
+                label: tr.models.deleteTrigger,
                 onPressed: _delete,
               ),
             // Anything saved from here would rewrite what the agent's
             // conversation armed, from a page whose prompt it may not touch.
             if (editable)
               PageAction.text(
-                label: context.tr.common.save,
+                label: tr.common.save,
                 onPressed: refusal == null ? _save : null,
               ),
           ],
@@ -200,7 +199,7 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
                   vertical: 8,
                 ),
                 child: Text(
-                  context.tr.models.thisTriggerWasSetBy,
+                  tr.models.thisTriggerWasSetBy,
                   style: const TextStyle(fontStyle: FontStyle.italic),
                 ),
               )
@@ -220,26 +219,24 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
                 controller: _name,
                 enabled: editable,
                 onChanged: (name) => _draft.name = name,
-                decoration: InputDecoration(
-                  labelText: context.tr.common.nameLabel,
-                ),
+                decoration: InputDecoration(labelText: tr.common.nameLabel),
               ),
             ),
             LabelledField(
-              label: context.tr.models.when,
+              label: tr.models.when,
               child: SegmentedButton<TriggerKind>(
                 segments: [
                   ButtonSegment(
                     value: TriggerKind.schedule,
-                    label: Text(context.tr.models.time),
+                    label: Text(tr.models.time),
                   ),
                   ButtonSegment(
                     value: TriggerKind.timer,
-                    label: Text(context.tr.models.countdown),
+                    label: Text(tr.models.countdown),
                   ),
                   ButtonSegment(
                     value: TriggerKind.file,
-                    label: Text(context.tr.view.files),
+                    label: Text(tr.view.files),
                   ),
                 ],
                 selected: {_draft.kind},
@@ -251,9 +248,9 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
             ..._sourceFields(editable),
             _memberField(editable),
             PromptField(
-              label: context.tr.transcript.prompt,
+              label: tr.transcript.prompt,
               value: _draft.prompt,
-              hint: context.tr.models.whatShouldTheAgentDo,
+              hint: tr.models.whatShouldTheAgentDo,
               project: _draft.project,
               editable: editable,
               onChanged: (prompt) => _edit((d) => d.prompt = prompt),

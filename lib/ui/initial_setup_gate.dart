@@ -46,12 +46,13 @@ class _Step extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final plan = ref.watch(firstRunSetupProvider.notifier).plan;
     final count = plan.steps.length;
     final failure = setup.failure;
-    final status = step.status(setup.progress, context.tr);
+    final status = step.status(setup.progress, tr);
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
@@ -67,22 +68,18 @@ class _Step extends ConsumerWidget {
               const Center(child: AppMark(size: 88)),
               const SizedBox(height: 28),
               Text(
-                plan.firstRun
-                    ? context.tr.devices.initialSetup
-                    : context.tr.devices.setup,
+                plan.firstRun ? tr.devices.initialSetup : tr.devices.setup,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineMedium,
               ),
               const SizedBox(height: 12),
               Text(
                 failure == null
-                    ? context.tr.devices.installingNameSoPurpose(
-                        name: step.name.said(context.tr),
-                        purpose: step.purpose.said(context.tr),
+                    ? tr.devices.installingNameSoPurpose(
+                        name: step.name.said(tr),
+                        purpose: step.purpose.said(tr),
                       )
-                    : context.tr.devices.couldNotInstallName(
-                        name: step.name.said(context.tr),
-                      ),
+                    : tr.devices.couldNotInstallName(name: step.name.said(tr)),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -105,7 +102,7 @@ class _Step extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   count > 1
-                      ? context.tr.devices.stepStepOfCountStatus(
+                      ? tr.devices.stepStepOfCountStatus(
                           count: count,
                           status: status,
                           step: setup.index + 1,
@@ -116,7 +113,7 @@ class _Step extends ConsumerWidget {
                 ),
               ] else ...[
                 Text(
-                  failure.said(context.tr),
+                  failure.said(tr),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.error,
@@ -128,19 +125,19 @@ class _Step extends ConsumerWidget {
                   children: [
                     TextButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).skip,
-                      child: Text(context.tr.devices.skip),
+                      child: Text(tr.devices.skip),
                     ),
                     const SizedBox(width: 12),
                     FilledButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).retry,
-                      child: Text(context.tr.common.retry),
+                      child: Text(tr.common.retry),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  context.tr.devices.skippedWhenSkipped(
-                    whenSkipped: step.whenSkipped.said(context.tr),
+                  tr.devices.skippedWhenSkipped(
+                    whenSkipped: step.whenSkipped.said(tr),
                   ),
                   textAlign: TextAlign.center,
                   style: muted,

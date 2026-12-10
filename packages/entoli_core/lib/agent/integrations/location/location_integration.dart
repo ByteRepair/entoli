@@ -72,7 +72,7 @@ abstract class LocationIntegration extends Integration {
 
   /// How long one reading stands. A person moves less often than a turn
   /// asks, and a fix and its place name each cost a request.
-  Duration get freshFor => Duration(minutes: 2);
+  Duration get freshFor => const Duration(minutes: 2);
 
   /// The location, read again only once the last reading is stale. Calls
   /// that overlap — a turn and its sub-agents — share one reading, and a

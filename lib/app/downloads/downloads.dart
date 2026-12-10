@@ -36,13 +36,13 @@ abstract class Downloads<T> extends Notifier<DownloadState> {
   /// that raised it is expected to have been dead already.
   Download? begin(T item);
 
-  /// What the notification calls one of these, and the plural it counts them
-  /// in — "3 voice models", "3 systems". Two words from the catalog rather
-  /// than a sentence, since the counting is the same either way.
+  /// What the notification calls one of these.
   String nameOf(T item);
+
+  /// What the hold and the log call the catalog.
   String get plural;
 
-  /// [plural], counted.
+  /// Some of them, counted, as the notification says it: "3 models".
   String several(Translations tr, int n);
 
   /// Read what is installed again. The only thing that changes that answer is

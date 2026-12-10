@@ -67,15 +67,16 @@ class ModelSlide extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final count = agentModels(ref.watch(availableModelsProvider).value);
     final unanswered = ref.watch(
       appSettingsProvider.select((s) => s.defaultProviderId == null),
     );
     return Slide(
-      title: context.tr.devices.connectAModel,
+      title: tr.devices.connectAModel,
       standfirst: count == 0
-          ? context.tr.devices.setOneUpToContinue
-          : context.tr.devices.nModelsReady(n: count),
+          ? tr.devices.setOneUpToContinue
+          : tr.devices.nModelsReady(n: count),
       // Green only once nothing is left to pick before Next.
       done: count > 0 && !unanswered,
       children: [
@@ -85,24 +86,24 @@ class ModelSlide extends ConsumerWidget {
               _SetupRow(
                 icon: Icons.cloud_outlined,
                 title: service.serviceName,
-                detail: service.connectHint.said(context.tr),
+                detail: service.connectHint.said(tr),
                 open: (context) => _connect(context, ref, service),
               ),
           _SetupRow.category(
-            title: context.tr.devices.localModel,
-            detail: context.tr.devices.downloadAModelNoKey,
+            title: tr.devices.localModel,
+            detail: tr.devices.downloadAModelNoKey,
             category: SettingsCategory.onDevice,
           ),
           _SetupRow.category(
-            title: context.tr.models.advanced,
-            detail: context.tr.devices.otherProvidersAndEndpointsBy,
+            title: tr.models.advanced,
+            detail: tr.devices.otherProvidersAndEndpointsBy,
             category: SettingsCategory.providers,
           ),
         ]),
         if (count > 0 && unanswered) ...[
           const SizedBox(height: 16),
-          newChatModelField(context.tr),
-          AdvancedShown(child: titleModelField(context.tr)),
+          newChatModelField(tr),
+          AdvancedShown(child: titleModelField(tr)),
         ],
       ],
     );

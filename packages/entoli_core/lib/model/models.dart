@@ -922,8 +922,8 @@ enum CompletionKind {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      CompletionKind.skill => tr.model.skills,
-      CompletionKind.agent => tr.model.agents,
+      skill => tr.model.skills,
+      agent => tr.model.agents,
     },
   );
 
@@ -1003,8 +1003,7 @@ extension MessageParts on Message {
 }
 
 extension ChatTitle on String {
-  String get orUntitled =>
-      isEmpty ? AppLanguage.english.translations.model.untitled : this;
+  String get orUntitled => titled(englishWords);
 
   /// [orUntitled] as it is drawn.
   String titled(Translations tr) => isEmpty ? tr.model.untitled : this;

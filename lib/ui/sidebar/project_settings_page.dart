@@ -57,17 +57,18 @@ class ProjectSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final at = _at;
     Widget page(Widget body) => Scaffold(
       appBar: PageBar(
-        title: context.tr.shell.projectSettingsTitle,
-        subtitle: projectName(context.tr, project),
+        title: tr.shell.projectSettingsTitle,
+        subtitle: projectName(tr, project),
       ),
       body: body,
     );
     final on = ref.watch(projectProvider(at));
     if (ref.watch(on.gone)) {
-      return page(Center(child: Text(context.tr.shell.thisProjectIsNoLonger)));
+      return page(Center(child: Text(tr.shell.thisProjectIsNoLonger)));
     }
     if (!ref.watch(on.loaded)) {
       return page(const Center(child: CircularProgressIndicator()));
@@ -83,38 +84,37 @@ class ProjectSettingsPage extends ConsumerWidget {
     void setOmada(bool value) =>
         guarded(context, () => ref.read(on.settings.notifier).setOmada(value));
     final count = ref.watch(on.chatCount);
-    final tr = context.tr;
     final rows = <Widget>[
       CopyableRow(
-        title: context.tr.shell.projectName,
+        title: tr.shell.projectName,
         value: project,
-        said: context.tr.shell.copiedProjectName,
+        said: tr.shell.copiedProjectName,
       ),
       if (on.filesHere)
         CopyableRow(
-          title: context.tr.shell.path,
+          title: tr.shell.path,
           value: config.projectDir(project: project),
-          said: context.tr.shell.copiedProjectPath,
+          said: tr.shell.copiedProjectPath,
         ),
       if (builtIn == null) _DescriptionRow(project: on),
       if (on.filesHere)
         OpenerRow(
           icon: Icons.folder_outlined,
-          title: context.tr.model.workspace,
-          subtitle: context.tr.shell.browseFiles,
+          title: tr.model.workspace,
+          subtitle: tr.shell.browseFiles,
           onTap: () => openWorkspace(
             context,
             root: config.projectWorkspaceDir(project: project),
-            title: context.tr.shell.projectWorkspaceLabel,
+            title: tr.shell.projectWorkspaceLabel,
           ),
         ),
       ListTile(
         leading: const Icon(Icons.chat_bubble_outline),
-        title: Text(context.tr.shell.chats),
+        title: Text(tr.shell.chats),
         subtitle: Text("$count"),
       ),
       const Divider(),
-      if (!kept) SectionHeader(context.tr.shell.whatItsTurnsAreTold),
+      if (!kept) SectionHeader(tr.shell.whatItsTurnsAreTold),
       if (on.filesHere &&
           (builtIn?.bundledInstructions == null ||
               builtIn?.includesUserInstructions == true))
@@ -125,16 +125,16 @@ class ProjectSettingsPage extends ConsumerWidget {
           icon: kind == CompletionKind.skill
               ? Icons.extension_outlined
               : Icons.smart_toy_outlined,
-          title: kind.label.said(context.tr),
+          title: kind.label.said(tr),
           label: switch (ref.watch(on.library).entries(kind).length) {
-            0 => context.tr.common.none,
+            0 => tr.common.none,
             final n => "$n",
           },
           onTap: () => openProjectPrompts(context, kind, address),
         ),
       if (!kept) ...[
         const Divider(),
-        SectionHeader(context.tr.shell.commands),
+        SectionHeader(tr.shell.commands),
         ScopedEnvironment(setting: SettingKeys.environment, at: address),
         PermissionRulesSection(at: address),
         SandboxSettings(at: address),
@@ -157,7 +157,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       ],
       if (builtIn == null) ...[
         const Divider(),
-        SectionHeader(context.tr.catalog.memory),
+        SectionHeader(tr.catalog.memory),
         EnabledRows(
           enabled: ref.watch(on.keepsMemories),
           child: _MemoryChoice(project: on),
@@ -165,29 +165,29 @@ class ProjectSettingsPage extends ConsumerWidget {
         if (!kept)
           OpenerRow(
             icon: Icons.psychology_outlined,
-            title: context.tr.shell.memories,
-            subtitle: context.tr.shell.browseAddPinDelete,
+            title: tr.shell.memories,
+            subtitle: tr.shell.browseAddPinDelete,
             onTap: () => openMemories(
               context,
               project: at,
-              title: context.tr.shell.projectMemories,
+              title: tr.shell.projectMemories,
             ),
           ),
       ],
       if (!kept || builtIn == null) const Divider(),
-      SectionHeader(context.tr.shell.rounds),
+      SectionHeader(tr.shell.rounds),
       // A built-in's answer is its spec: the state shown, not offered. Off
       // stores nothing.
       ResettableSwitch(
-        title: context.tr.settings.omada,
-        subtitle: context.tr.shell.severalNamedAgentsTakePartInA,
+        title: tr.settings.omada,
+        subtitle: tr.shell.severalNamedAgentsTakePartInA,
         value: omada,
         enabled: builtIn == null,
         onChanged: setOmada,
         reset: builtIn == null && omada
             ? Reset(
-                title: context.tr.settings.omada,
-                to: TheDefault(context.tr.shell.off),
+                title: tr.settings.omada,
+                to: TheDefault(tr.shell.off),
                 restore: () => setOmada(false),
                 undo: () => setOmada(true),
               )
@@ -201,14 +201,14 @@ class ProjectSettingsPage extends ConsumerWidget {
       ScopedCount(
         setting: SettingKeys.turnMaxSteps,
         at: address,
-        title: context.tr.shell.maxStepsPerTurn,
+        title: tr.shell.maxStepsPerTurn,
         stops: SettingKeys.turnStepStops,
         unsetMeans: SettingKeys.defaultTurnMaxSteps,
       ),
       const Divider(),
-      SectionHeader(context.tr.shell.temporaryChats),
+      SectionHeader(tr.shell.temporaryChats),
       TempChatTtlField(
-        label: context.tr.shell.deleteChatsAfter,
+        label: tr.shell.deleteChatsAfter,
         value: settings.tempChatTtl,
         project: project,
         projectAt: address,
@@ -222,9 +222,9 @@ class ProjectSettingsPage extends ConsumerWidget {
         const Divider(),
         DestructiveButton(
           icon: Icons.delete,
-          label: context.tr.shell.deleteProject,
-          confirmTitle: context.tr.shell.deleteProjectQuestion,
-          confirmMessage: deleteProjectMessage(project, count, context.tr),
+          label: tr.shell.deleteProject,
+          confirmTitle: tr.shell.deleteProjectQuestion,
+          confirmMessage: deleteProjectMessage(project, count, tr),
           confirmOf: () async => (
             message: deleteProjectMessage(project, await on.countChats(), tr),
             confirmLabel: tr.common.delete,
@@ -239,7 +239,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         children: [
           if (ref.watch(on.device.name) case final name?)
             DeviceNotice(
-              lives: context.tr.chat.thisProjectLivesOnDevice(device: name),
+              lives: tr.chat.thisProjectLivesOnDevice(device: name),
               deviceName: name,
               online: !away,
               kept: kept,

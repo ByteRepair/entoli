@@ -14,9 +14,9 @@ enum BotMood {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      BotMood.idle => tr.model.idle,
-      BotMood.thinking => tr.transcript.thinking,
-      BotMood.happy => tr.model.happy,
+      idle => tr.model.idle,
+      thinking => tr.transcript.thinking,
+      happy => tr.model.happy,
     },
   );
 }

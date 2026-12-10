@@ -42,6 +42,7 @@ class VoiceControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final speaking = state.status == VoiceStatus.speaking;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -50,25 +51,25 @@ class VoiceControls extends StatelessWidget {
         if (state.pushToTalk)
           _Key(
             icon: state.paused ? Icons.mic_none : Icons.mic,
-            label: context.tr.chat.talk,
-            tooltip: context.tr.chat.holdToTalk,
+            label: tr.chat.talk,
+            tooltip: tr.chat.holdToTalk,
             held: !state.paused,
             onHold: state.isOn ? onTalk : null,
           )
         else
           _Key(
             icon: state.paused ? Icons.mic_off_outlined : Icons.mic_none,
-            label: state.paused ? context.tr.chat.listen : context.tr.chat.mute,
+            label: state.paused ? tr.chat.listen : tr.chat.mute,
             tooltip: state.paused
-                ? context.tr.chat.openTheMicrophone
-                : context.tr.chat.shutTheMicrophone,
+                ? tr.chat.openTheMicrophone
+                : tr.chat.shutTheMicrophone,
             held: state.paused,
             onPressed: state.isOn ? onMute : null,
           ),
         _Key(
           icon: Icons.stop_rounded,
-          label: context.tr.common.stop,
-          tooltip: context.tr.chat.stopTheReply,
+          label: tr.common.stop,
+          tooltip: tr.chat.stopTheReply,
           // The reply's own colour, so the one button that comes alive
           // mid-turn is lit in what is doing the talking.
           accent: speaking ? voiceColour(state, Theme.of(context)) : null,
@@ -76,8 +77,8 @@ class VoiceControls extends StatelessWidget {
         ),
         _Key(
           icon: Icons.keyboard_arrow_down_rounded,
-          label: context.tr.common.done,
-          tooltip: context.tr.chat.backToTyping,
+          label: tr.common.done,
+          tooltip: tr.chat.backToTyping,
           onPressed: onDone,
         ),
       ],

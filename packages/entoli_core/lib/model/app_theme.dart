@@ -13,9 +13,9 @@ enum AppTheme {
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
-      AppTheme.system => tr.model.auto,
-      AppTheme.light => tr.model.light,
-      AppTheme.dark => tr.model.dark,
+      system => tr.model.auto,
+      light => tr.model.light,
+      dark => tr.model.dark,
     },
   );
 }

@@ -44,6 +44,7 @@ class _InstructionsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final scope = scopeOf(ref, _app);
     final excludes = scope.resolve(SettingKeys.instructionExcludes)!;
     Future<void> setExcludes(List<String> patterns) => guarded(
@@ -57,40 +58,38 @@ class _InstructionsSection extends ConsumerWidget {
           values: _instructionValues,
           at: _app,
           child: SectionHeader(
-            context.tr.transcript.instructions,
-            description: context.tr.settings.theAgentsMdFilesAre,
+            tr.transcript.instructions,
+            description: tr.settings.theAgentsMdFilesAre,
           ),
         ),
         ScopedSwitch(
           setting: SettingKeys.instructionImports,
           at: _app,
-          title: context.tr.settings.followFileImports,
-          subtitle: context.tr.settings.anPathInsideAnAgents,
+          title: tr.settings.followFileImports,
+          subtitle: tr.settings.anPathInsideAnAgents,
         ),
         ScopedSwitch(
           setting: SettingKeys.nestedInstructions,
           at: _app,
-          title: context.tr.settings.nestedAgentsMd,
-          subtitle: context.tr.settings.readingAFilePullsIn,
+          title: tr.settings.nestedAgentsMd,
+          subtitle: tr.settings.readingAFilePullsIn,
         ),
         AdvancedRow(
-          title: context.tr.settings.excludedFiles,
+          title: tr.settings.excludedFiles,
           values: const [AdvancedSetting(SettingKeys.instructionExcludes)],
           at: _app,
           ownReset: true,
           child: EditableRow(
-            title: context.tr.settings.excludedFiles,
-            subtitle: excludes.isEmpty
-                ? context.tr.common.none
-                : excludes.join("\n"),
-            removeLabel: context.tr.settings.clearExclusions,
+            title: tr.settings.excludedFiles,
+            subtitle: excludes.isEmpty ? tr.common.none : excludes.join("\n"),
+            removeLabel: tr.settings.clearExclusions,
             onTap: () async {
               final text = await promptForText(
                 context,
-                title: context.tr.settings.excludedFiles,
+                title: tr.settings.excludedFiles,
                 initial: excludes.join("\n"),
-                confirmLabel: context.tr.common.save,
-                hint: context.tr.settings.oneGlobPerLineSpans,
+                confirmLabel: tr.common.save,
+                hint: tr.settings.oneGlobPerLineSpans,
                 maxLines: 5,
                 allowBlank: true,
               );
@@ -120,19 +119,20 @@ class _AutoMemorySection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
     final on = scopeOf(ref, _app).resolve(SettingKeys.autoMemory)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          context.tr.settings.autoMemory,
-          description: context.tr.settings.aPerProjectStoreOf,
+          tr.settings.autoMemory,
+          description: tr.settings.aPerProjectStoreOf,
         ),
         ScopedSwitch(
           setting: SettingKeys.autoMemory,
           at: _app,
-          title: context.tr.settings.keepMemories,
-          subtitle: context.tr.settings.offTheAgentKeepsNo,
+          title: tr.settings.keepMemories,
+          subtitle: tr.settings.offTheAgentKeepsNo,
         ),
         EnabledRows(
           enabled: on,
@@ -142,29 +142,29 @@ class _AutoMemorySection extends ConsumerWidget {
               ScopedSwitch(
                 setting: SettingKeys.memoryRecall,
                 at: _app,
-                title: context.tr.settings.recallRelevantMemories,
-                subtitle: context.tr.settings.eachTurnIsOfferedThe,
+                title: tr.settings.recallRelevantMemories,
+                subtitle: tr.settings.eachTurnIsOfferedThe,
               ),
               ScopedSwitch(
                 setting: SettingKeys.memoryExtraction,
                 at: _app,
-                title: context.tr.settings.writeMemoriesAfterATurn,
-                subtitle: context.tr.settings.aBackgroundModelKeepsThe,
+                title: tr.settings.writeMemoriesAfterATurn,
+                subtitle: tr.settings.aBackgroundModelKeepsThe,
               ),
               ScopedSwitch(
                 setting: SettingKeys.memoryAgentTool,
                 at: _app,
-                title: context.tr.settings.memoryTools,
-                subtitle: context.tr.settings.theAgentCanSaveA,
+                title: tr.settings.memoryTools,
+                subtitle: tr.settings.theAgentCanSaveA,
               ),
               ScopedModel(
                 keys: memoryRole,
                 at: _app,
-                title: context.tr.settings.memoryLlm,
-                nullLabel: context.tr.common.off,
+                title: tr.settings.memoryLlm,
+                nullLabel: tr.common.off,
                 defaultOf: LlmProviderConfig.lightDefaultOf,
                 role: ModelRole.text,
-                description: context.tr.settings.whatWritesMemoriesInThe,
+                description: tr.settings.whatWritesMemoriesInThe,
               ),
             ],
           ),

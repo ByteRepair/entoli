@@ -251,6 +251,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final target = _target;
     final (items, lines) = _entries;
@@ -286,8 +287,8 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
           r.file.suggested
               ? formatSize(r.file.size)
               : r.file.folder
-              ? context.tr.chat.secretOrBuildFolder
-              : context.tr.chat.secretOrBuildFile,
+              ? tr.chat.secretOrBuildFolder
+              : tr.chat.secretOrBuildFile,
           style: redIfOut(r.section, ticked, theme.textTheme.bodySmall),
         ),
       );
@@ -305,7 +306,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
         selected: selected,
         controlAffinity: ListTileControlAffinity.leading,
         title: Text(
-          context.tr.chat.chatAttachments,
+          tr.chat.chatAttachments,
           style: redIfOut(
             ShareSection.attachments,
             ticked ?? true,
@@ -313,7 +314,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
           ),
         ),
         subtitle: Text(
-          context.tr.chat.nFilesSize(n: all.length, size: formatSize(size)),
+          tr.chat.nFilesSize(n: all.length, size: formatSize(size)),
           style: redIfOut(
             ShareSection.attachments,
             ticked ?? true,
@@ -322,8 +323,8 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
         ),
         secondary: IconButton(
           tooltip: _attachmentsOpen
-              ? context.tr.chat.hideAttachments
-              : context.tr.chat.showAttachments,
+              ? tr.chat.hideAttachments
+              : tr.chat.showAttachments,
           icon: Icon(_attachmentsOpen ? Icons.expand_less : Icons.expand_more),
           onPressed: () => setState(() => _attachmentsOpen = !_attachmentsOpen),
         ),
@@ -332,7 +333,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
 
     Widget heading(Phrase text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(text.said(context.tr), style: theme.textTheme.labelLarge),
+      child: Text(text.said(tr), style: theme.textTheme.labelLarge),
     );
 
     Widget item(_Item item) => switch (item) {
@@ -350,7 +351,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
     final problem = _error ?? _choices.error;
     final ShareStatus status = problem != null
         ? (text: problem, alarming: true)
-        : target.status(_choices, context.tr);
+        : target.status(_choices, tr);
 
     return CallbackShortcuts(
       bindings: {
@@ -371,7 +372,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
                   controller: _tabs,
                   tabs: [
                     for (final t in ShareTarget.values)
-                      Tab(text: t.tab.said(context.tr)),
+                      Tab(text: t.tab.said(tr)),
                   ],
                 ),
               ),
@@ -381,7 +382,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
             padding: const EdgeInsets.all(12),
             child: SearchField(
               controller: _search,
-              hint: context.tr.chat.searchFilesToShare,
+              hint: tr.chat.searchFilesToShare,
               padding: EdgeInsets.zero,
               autofocus: true,
               textInputAction: TextInputAction.go,
@@ -400,7 +401,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
                         ? Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                             child: Text(
-                              target.intro(context.tr),
+                              target.intro(tr),
                               style: theme.textTheme.bodySmall,
                             ),
                           )
@@ -408,7 +409,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
                         ? item(items[i - 1])
                         : Padding(
                             padding: const EdgeInsets.symmetric(vertical: 24),
-                            child: Nothing(context.tr.chat.noFileMatches),
+                            child: Nothing(tr.chat.noFileMatches),
                           ),
                   ),
           ),
@@ -434,7 +435,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.ios_share),
-                  label: Text(context.tr.common.share),
+                  label: Text(tr.common.share),
                 ),
               ],
             ),

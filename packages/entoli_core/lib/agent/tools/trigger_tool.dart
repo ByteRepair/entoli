@@ -305,7 +305,7 @@ class TriggerListTool extends _TriggerTool {
     final source = trigger.source;
     return switch (source) {
       ScheduleSource(:final repeat) =>
-        "${describeFire(at, DateTime.now(), AppLanguage.english.translations)}"
+        "${describeFire(at, DateTime.now(), englishWords)}"
             "${repeat == ScheduleRepeat.off ? "" : ", ${repeat.label.english.toLowerCase()}"}",
       _ => source.describe(),
     };

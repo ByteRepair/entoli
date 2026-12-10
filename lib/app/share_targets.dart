@@ -25,8 +25,8 @@ enum ShareTarget {
 
   Phrase get tab => Phrase(
     (tr) => switch (this) {
-      ShareTarget.link => tr.models.link,
-      ShareTarget.file => tr.shell.file,
+      link => tr.models.link,
+      file => tr.shell.file,
     },
   );
 

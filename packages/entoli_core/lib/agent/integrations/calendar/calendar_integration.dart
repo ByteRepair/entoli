@@ -271,7 +271,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
 
   @override
   Future<String> describe(EventQuery request) async =>
-      "${shortDate(request.from, AppLanguage.english.translations)} to ${shortDate(request.to, AppLanguage.english.translations)}";
+      "${shortDate(request.from, englishWords)} to ${shortDate(request.to, englishWords)}";
 
   @override
   Future<Object?> perform(EventQuery request) async {
@@ -382,7 +382,7 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
       }
     }
     if (start != null && end != null && end.isBefore(start)) {
-      throw ToolArgError("`end` is not before `start`.");
+      throw const ToolArgError("`end` is not before `start`.");
     }
     final fields = EventFields(
       calendarId: args.string("calendar"),
@@ -493,5 +493,5 @@ String _named(CalendarEvent event, EventSpan span) {
 }
 
 String _when(DateTime start, bool? allDay) => allDay == true
-    ? "on ${shortDate(start, AppLanguage.english.translations)}"
-    : describeFire(start, DateTime.now(), AppLanguage.english.translations);
+    ? "on ${shortDate(start, englishWords)}"
+    : describeFire(start, DateTime.now(), englishWords);

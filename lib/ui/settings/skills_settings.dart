@@ -22,8 +22,8 @@ import "../widgets/install_destination.dart";
 import "../widgets/section_header.dart";
 import "copy_install_link.dart";
 
-FileTypes _skillFiles(Translations tr) => FileTypes(
-  label: tr.transcript.skill,
+const _skillFiles = FileTypes(
+  label: "Skill",
   extensions: ["skill", "zip"],
   mimeTypes: ["application/zip"],
   uniformTypeIdentifiers: ["public.zip-archive"],
@@ -78,7 +78,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     await _guard(() async {
       final file = await ref
           .read(filePickerProvider)
-          .file(types: _skillFiles(context.tr));
+          .file(types: _skillFiles.named(context.tr.transcript.skill));
       if (file == null) return;
       final bytes = await file.readAsBytes();
       try {

@@ -1,5 +1,4 @@
 import "package:enough_mail/enough_mail.dart" as mail;
-import "package:entoli_core/model/date_words.dart" show shortMonths;
 import "package:entoli_core/model/html_text.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart" show logFailure;
@@ -129,6 +128,22 @@ class AccountMail extends EmailIntegration
           ..sort((a, b) => b.date.compareTo(a.date));
       });
 
+  /// IMAP's own, in any language.
+  static const _months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+
   /// IMAP's search words for [query], every one of which a message must
   /// match. Text past ASCII needs the charset named first.
   @visibleForTesting
@@ -141,7 +156,7 @@ class AccountMail extends EmailIntegration
       if (query.from case final from?) "FROM ${quoted(from)}",
       if (query.subject case final subject?) "SUBJECT ${quoted(subject)}",
       if (since != null)
-        "SINCE ${since.day}-${shortMonths[since.month - 1].english}-${since.year}",
+        "SINCE ${since.day}-${_months[since.month - 1]}-${since.year}",
     ];
     if (words.isEmpty) return "ALL";
     final text = words.join(" ");

@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/agent_definition.dart";
@@ -37,8 +36,8 @@ import "../widgets/section_header.dart";
 import "../widgets/unfolding_switch_tile.dart";
 import "copy_install_link.dart";
 
-FileTypes _agentFiles(Translations tr) => FileTypes(
-  label: tr.chat.agent,
+const _agentFiles = FileTypes(
+  label: "Agent",
   extensions: ["md"],
   mimeTypes: ["text/markdown"],
   uniformTypeIdentifiers: ["net.daringfireball.markdown"],
@@ -175,7 +174,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
     await _guard(() async {
       final file = await ref
           .read(filePickerProvider)
-          .file(types: _agentFiles(context.tr));
+          .file(types: _agentFiles.named(context.tr.chat.agent));
       if (file == null) return;
       read = AgentFiles.import(
         file.name,

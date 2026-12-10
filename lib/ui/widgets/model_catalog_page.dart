@@ -147,6 +147,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     // Drawn again as the providers change.
     ref.watch(appSettingsProvider.select((s) => s.llmProviders));
@@ -175,18 +176,18 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
           role: widget.role,
           nullLabel: widget.nullEntry,
           defaultOf: widget.defaultOf,
-          tr: context.tr,
+          tr: tr,
           searching: searching,
         );
         final names = view.providers;
         final starred = view.starred;
         return Scaffold(
           appBar: PageBar(
-            title: widget.role.title(context.tr),
+            title: widget.role.title(tr),
             actions: [
               PageIconAction(
                 icon: Icons.refresh,
-                label: context.tr.models.refreshModels,
+                label: tr.models.refreshModels,
                 onPressed: _refreshCatalog,
               ),
             ],
@@ -202,9 +203,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                           SearchField(
                             controller: _search,
                             autofocus: true,
-                            hint: context.tr.models.searchNModels(
-                              n: all.length,
-                            ),
+                            hint: tr.models.searchNModels(n: all.length),
                             padding: EdgeInsets.zero,
                             onChanged: (_) => setState(() {}),
                           ),
@@ -215,14 +214,14 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                               scrollDirection: Axis.horizontal,
                               children: [
                                 _Filter(
-                                  context.tr.models.reasoning,
+                                  tr.models.reasoning,
                                   Icons.psychology_alt_outlined,
                                   _reasoning,
                                   (v) => setState(() => _reasoning = v),
                                 ),
                                 if (widget.role.chat)
                                   _Filter(
-                                    context.tr.models.seesImages,
+                                    tr.models.seesImages,
                                     Icons.image_search,
                                     _seesImages,
                                     (v) => setState(() => _seesImages = v),
@@ -255,7 +254,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
               : FloatingActionButton.extended(
                   onPressed: _addModel,
                   icon: const Icon(Icons.add),
-                  label: Text(context.tr.models.addModel),
+                  label: Text(tr.models.addModel),
                 ),
           body: _Readable(
             CustomScrollView(
@@ -268,18 +267,14 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                         color: theme.colorScheme.secondaryContainer,
                         child: ListTile(
                           leading: const Icon(Icons.cloud_off_outlined),
-                          title: Text(
-                            context.tr.models.onlyTheDefaultModelsFor,
-                          ),
-                          subtitle: Text(
-                            context.tr.models.theFullCatalogComesFrom,
-                          ),
+                          title: Text(tr.models.onlyTheDefaultModelsFor),
+                          subtitle: Text(tr.models.theFullCatalogComesFrom),
                         ),
                       ),
                     ),
                   ),
                 if (!searching) ...[
-                  _header(theme, context.tr.models.quickPicks),
+                  _header(theme, tr.models.quickPicks),
                   SliverList.list(
                     children: [
                       for (final q in view.quick)
@@ -296,7 +291,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                   ),
                 ],
                 if (!searching && starred.isNotEmpty) ...[
-                  _header(theme, context.tr.models.favourites),
+                  _header(theme, tr.models.favourites),
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     sliver: SliverList.list(
@@ -304,7 +299,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                     ),
                   ),
                 ],
-                _header(theme, context.tr.models.nModels(n: shown.length)),
+                _header(theme, tr.models.nModels(n: shown.length)),
                 if (shown.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
@@ -445,10 +440,11 @@ class _ModelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final info = entry.info;
-    final price = modelPrice(info.inputCost, info.outputCost, context.tr);
+    final price = modelPrice(info.inputCost, info.outputCost, tr);
     // The theme's corners with an outline of our own: the app's card shape
     // replaces the outlined card's, border and all.
     final base = theme.cardTheme.shape is OutlinedBorder
@@ -502,8 +498,8 @@ class _ModelCard extends StatelessWidget {
                   if (selected) Icon(Icons.check_circle, color: scheme.primary),
                   IconButton(
                     tooltip: favourite
-                        ? context.tr.models.removeFromFavourites
-                        : context.tr.models.addToFavourites,
+                        ? tr.models.removeFromFavourites
+                        : tr.models.addToFavourites,
                     isSelected: favourite,
                     icon: const Icon(Icons.star_border),
                     selectedIcon: Icon(Icons.star, color: scheme.primary),
@@ -511,16 +507,16 @@ class _ModelCard extends StatelessWidget {
                   ),
                   if (manage case final manage?)
                     PopupMenuButton<VoidCallback>(
-                      tooltip: context.tr.models.modelOptions,
+                      tooltip: tr.models.modelOptions,
                       onSelected: (action) => action(),
                       itemBuilder: (_) => [
                         PopupMenuItem(
                           value: manage.edit,
-                          child: Text(context.tr.common.edit),
+                          child: Text(tr.common.edit),
                         ),
                         PopupMenuItem(
                           value: manage.delete,
-                          child: Text(context.tr.common.delete),
+                          child: Text(tr.common.delete),
                         ),
                       ],
                     ),
@@ -534,32 +530,23 @@ class _ModelCard extends StatelessWidget {
                   if (info.context != null)
                     InfoTag(
                       Icons.data_usage,
-                      context.tr.models.nContext(n: tokenCount(info.context!)),
+                      tr.models.nContext(n: tokenCount(info.context!)),
                     ),
                   if (price != null) InfoTag(Icons.payments_outlined, price),
                   if (info.toolCall)
-                    InfoTag(Icons.build_outlined, context.tr.settings.tools),
+                    InfoTag(Icons.build_outlined, tr.settings.tools),
                   if (info.reasoning)
-                    InfoTag(
-                      Icons.psychology_alt_outlined,
-                      context.tr.models.reasoning,
-                    ),
+                    InfoTag(Icons.psychology_alt_outlined, tr.models.reasoning),
                   if (info.readsImages)
-                    InfoTag(Icons.image_search, context.tr.models.seesImages),
+                    InfoTag(Icons.image_search, tr.models.seesImages),
                   if (info.makesImages)
-                    InfoTag(
-                      Icons.brush_outlined,
-                      context.tr.models.makesImages,
-                    ),
+                    InfoTag(Icons.brush_outlined, tr.models.makesImages),
                   if (info.transcribes)
-                    InfoTag(Icons.hearing, context.tr.models.transcribes),
+                    InfoTag(Icons.hearing, tr.models.transcribes),
                   if (info.speaks)
-                    InfoTag(
-                      Icons.record_voice_over_outlined,
-                      context.tr.models.speaks,
-                    ),
+                    InfoTag(Icons.record_voice_over_outlined, tr.models.speaks),
                   if (entry.custom)
-                    InfoTag(Icons.edit_outlined, context.tr.models.addedByYou),
+                    InfoTag(Icons.edit_outlined, tr.models.addedByYou),
                 ],
               ),
             ],

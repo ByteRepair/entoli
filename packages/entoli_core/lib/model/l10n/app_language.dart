@@ -2,15 +2,15 @@
 /// translated to. Declaration order is the order the settings page offers
 /// them in. A new one is an entry here and a CSV in each `l10n/`.
 enum AppLanguage {
-  system("System", null),
+  system(null, null),
   english("English", "en"),
   greek("Ελληνικά", "el");
 
   const AppLanguage(this.label, this.code);
 
   /// As the settings page names it: a language in its own words, so that it
-  /// is readable to whoever is looking for it.
-  final String label;
+  /// is readable to whoever is looking for it. Null for [system].
+  final String? label;
 
   /// Its ISO 639 code; null for [system], which is not a language itself.
   final String? code;

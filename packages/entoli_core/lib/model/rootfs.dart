@@ -1,7 +1,7 @@
 /// The Linux systems Entoli can put on a phone, as data. `rootfs_store.dart`
 /// is what fetches one and `sandbox.dart` is what runs commands inside it.
 ///
-/// A const list for the reason `voice_model.dart` is one: a distribution Entoli
+/// A list for the reason `voice_model.dart` is one: a distribution Entoli
 /// can run is one someone checked the tarball of, so a new entry is a line here
 /// rather than anything to discover. Sizes and checksums are exact, so the
 /// settings page can say what a row costs before it is fetched and the download

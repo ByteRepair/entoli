@@ -389,7 +389,7 @@ class EmailSendTool extends IntegrationCallTool<EmailDraft> {
   @override
   EmailDraft parse(ToolArgs args) {
     final draft = _draftOf(args);
-    if (draft.to.isEmpty) throw ToolArgError("Say who it is `to`.");
+    if (draft.to.isEmpty) throw const ToolArgError("Say who it is `to`.");
     return draft;
   }
 
