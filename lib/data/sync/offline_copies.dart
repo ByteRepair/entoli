@@ -199,16 +199,15 @@ class OfflineCopies {
       _tellDeleted(copy);
     } else {
       copy.edit(event is StateChanged ? event.state : null);
-      // Written down once: which edit it was is nothing to a restart.
       if (copy.edits == 1) {
+        // Written down once: which edit it was is nothing to a restart.
         _save(copy);
-        // As of a job that outlived its turn.
-        if (_link.online.contains(copy.deviceId)) {
-          refresh(copy.deviceId, copy.state.id);
-        }
+        // Its device may be here, as for a job that outlived its turn.
+        refresh(copy.deviceId, copy.state.id);
+      } else if (event is! StateChanged) {
+        // What is listed of it is its head, and that it is in use.
+        return true;
       }
-      // What is listed of it is its head, and that it is in use.
-      if (copy.edits > 1 && event is! StateChanged) return true;
     }
     _link.copiesChanged();
     return true;
@@ -279,11 +278,11 @@ class OfflineCopies {
     final sent = copy == null
         ? null
         : SentCopy(
+            copy,
             await _folder(copy).index(),
             await _repo.readRecords(chatId),
-            copy.lines,
           );
-    final request = await _request(peerId, chatId, copy, sent);
+    final request = await _request(chatId, sent);
     final answer = await _link.ask(peerId, request);
     if (answer == null || !identical(_copies[chatId], copy)) return;
     if (answer.resend) {
@@ -295,24 +294,22 @@ class OfflineCopies {
     // from here to where its edits are cleared, or one made then is lost.
     if (copy?.edits != edits) return refresh(peerId, chatId);
     final SyncCopyIndex(:state, :meta) = answer;
-    if (copy != null && sent != null) copy.noteRefused(answer.refused, sent);
+    if (state != null && state.id != chatId) return;
+    sent?.noteRefused(answer.refused);
     if (state == null || meta == null || !keepsOffline(state.project)) {
-      await _letGo(chatId, sent);
-      return;
+      return _letGo(chatId, sent);
     }
-    if (state.id != chatId) return;
     if (copy != null && state.project != copy.state.project) {
-      // Merged, and in another place here from now on.
-      if (await _letGo(chatId, sent)) refresh(peerId, chatId);
+      // Merged, and in another place here from now on, unless it had to stay.
+      await _letGo(chatId, sent);
+      if (_copies[chatId] == null) refresh(peerId, chatId);
       return;
     }
-    if (copy != null && sent != null) {
-      if (copy.matches(answer, sent)) {
-        if (answer.settings case final settings?) {
-          await _takeSettings(copy.project, settings);
-        }
-        return;
+    if (copy != null && (sent?.matches(answer) ?? false)) {
+      if (answer.settings case final settings?) {
+        await _takeSettings(copy.project, settings);
       }
+      return;
     }
     final kept =
         copy ?? OfflineCopy(deviceId: peerId, state: state, meta: meta);
@@ -340,34 +337,28 @@ class OfflineCopies {
     _link.copiesChanged();
   }
 
-  /// The copy, merged, is to go: whether it did. One with files its home
-  /// device could not write is all there is of them, and stays.
-  Future<bool> _letGo(String chatId, SentCopy? sent) async {
-    final copy = _copies[chatId];
-    if (copy == null || sent == null || copy.refused.isEmpty) {
-      await dropped(chatId);
-      return true;
-    }
-    copy.merged(sent);
+  /// The copy, merged, goes, unless it has files its home device could not
+  /// write, being all there is of them.
+  Future<void> _letGo(String chatId, SentCopy? sent) async {
+    if (sent == null || sent.copy.refused.isEmpty) return dropped(chatId);
+    sent.noteMerged();
     _link.copiesChanged();
-    await _ledger.write(copy);
+    await _ledger.write(sent.copy);
     _link.reload(chatId);
-    return false;
   }
 
   Future<SyncMessage Function(String requestId)> _request(
-    String peerId,
     String chatId,
-    OfflineCopy? copy,
     SentCopy? sent,
   ) async {
-    if (copy == null || sent == null) {
+    if (sent == null) {
       return (id) => SyncMessage.copyRequest(
         requestId: id,
         chatId: chatId,
         byDefault: byDefault(),
       );
     }
+    final copy = sent.copy;
     final folder = _folder(copy);
     final head = copy.changed ? await _repo.loadState(chatId) : null;
     final meta = copy.changed ? await _repo.loadMeta(chatId) : null;
@@ -455,8 +446,8 @@ class _Taking {
   Future<bool> take(Map<String, String> files) async {
     await _removeAllBut(files);
     for (final MapEntry(key: path, value: hash) in files.entries) {
-      if (!ChatFiles.isNameable(path)) continue;
-      if (!await _takeFile(path, hash)) return false;
+      if (isOver()) return false;
+      if (ChatFiles.isNameable(path)) await _takeFile(path, hash);
     }
     return !isOver();
   }
@@ -478,21 +469,20 @@ class _Taking {
     }
   }
 
-  Future<bool> _takeFile(String path, String hash) async {
+  Future<void> _takeFile(String path, String hash) async {
     if (_isUnsent(path)) {
       if (sent?[path] == hash) _copy.files[path] = hash;
-      return true;
+      return;
     }
     if (here[path] == hash) {
       _copy.files[path] = hash;
-      return true;
+      return;
     }
     final bytes = hash == ChatFiles.emptyHash
         ? Uint8List(0)
         : await _link.fetch(_copy.deviceId, _copy.state.id, path);
-    if (isOver()) return false;
     // Gone since it was listed; the next listing says so.
-    if (bytes == null) return true;
+    if (bytes == null || isOver()) return;
     try {
       await _folder.write(path, bytes);
       _copy.files[path] = await _folder.hash(path) ?? hash;
@@ -500,6 +490,5 @@ class _Taking {
       // A name this system has no way to write, say.
       logFailure("sync", "a file of ${_copy.state.id} could not be kept", e);
     }
-    return true;
   }
 }

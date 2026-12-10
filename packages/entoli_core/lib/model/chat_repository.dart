@@ -283,7 +283,10 @@ class ChatRepository {
     if (_mirrored(state.id)) {
       return remote!.saveState(state, reanchor: reanchor);
     }
-    final ttl = await _resolveTempTtl(state.id, project: state.project);
+    // Where the chat already is wins, as in the store: a copy is listed under
+    // its project's name at home.
+    final project = await _store.projectOf(state.id) ?? state.project;
+    final ttl = await _resolveTempTtl(state.id, project: project);
     final dur = tempChatTtlDuration(ttl);
     DateTime? since = state.tempTtlSince;
     DateTime? expiresAt = state.tempTtlExpiresAt;
@@ -295,12 +298,19 @@ class ChatRepository {
       expiresAt = since.add(dur);
     }
     final anchored = state.copyWith(
+      project: project,
       tempTtlSince: since,
       tempTtlExpiresAt: expiresAt,
     );
     await _store.saveState(anchored);
     _changes.add(StateChanged(anchored));
     return anchored;
+  }
+
+  /// Re-anchor one chat to now: what was written, null where it has no state.
+  Future<ChatState?> reanchorTtl(String chatId) async {
+    final state = remote?.stateOf(chatId) ?? await loadState(chatId);
+    return state == null ? null : saveState(state, reanchor: true);
   }
 
   /// Re-anchor every chat in a project to now, so a project-level TTL change

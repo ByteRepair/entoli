@@ -15,6 +15,7 @@ import "package:agent_chat/providers.dart" hide RemoteChats;
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart" show RemoteChats;
 import "package:entoli_core/model/models.dart" show Chat, ChatState;
+import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
@@ -211,7 +212,8 @@ void main() {
   test("a copy pinned from its row stays in its project here", () async {
     final copy = entry(online: false, local: true);
     app = TestApp.create(remotes: [copy]);
-    await app.store.saveState(copy.state);
+    final project = const OfflineProject("desk", "work").name;
+    await app.store.saveState(copy.state.copyWith(project: project));
     app.container.read(selectedChatIdProvider.notifier).select("c");
     final loaded = Completer<void>();
     final chat = app.container.listen(chatControllerProvider("c"), (_, now) {
@@ -223,7 +225,7 @@ void main() {
         .read(chatEditsProvider)
         .setPinned(copy.state.copyWith(project: "work"), true);
     expect(chat.read().chat!.state.pinned, isTrue);
-    expect(chat.read().chat!.state.project, isNull);
+    expect(chat.read().chat!.state.project, project);
   });
 
   testWidgets("keeping a chat offline is off, on or left to the device", (

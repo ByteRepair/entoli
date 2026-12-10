@@ -45,19 +45,20 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<void> connect({bool again = false}) async {
+  Future<void> connect({_Device? to, bool again = false}) async {
+    final peer = to ?? home;
     final (a, b) = loopbackPair();
     disconnect = () async {
       await a.close();
       await until(
         () =>
-            !away.hub.isDeviceOnline(home.id) &&
-            !home.hub.isDeviceOnline(away.id),
+            !away.hub.isDeviceOnline(peer.id) &&
+            !peer.hub.isDeviceOnline(away.id),
       );
     };
     final psk = generatePsk();
     final ends = [
-      home.hub.establishForTest(
+      peer.hub.establishForTest(
         link: a,
         weOffered: true,
         psk: psk,
@@ -67,11 +68,11 @@ void main() {
         link: b,
         weOffered: false,
         psk: psk,
-        knownDeviceId: again ? home.id : null,
+        knownDeviceId: again ? peer.id : null,
       ),
     ];
     if (!again) {
-      for (final hub in [home.hub, away.hub]) {
+      for (final hub in [peer.hub, away.hub]) {
         await until(() => hub.pairing.value?.stage == PairingStage.confirming);
         hub.confirmPairing(true);
       }
@@ -227,17 +228,7 @@ void main() {
 
     final other = await _Device.create(p.join(root.path, "other"));
     addTearDown(other.hub.dispose);
-    final (a, b) = loopbackPair();
-    final psk = generatePsk();
-    final ends = [
-      other.hub.establishForTest(link: a, weOffered: true, psk: psk),
-      away.hub.establishForTest(link: b, weOffered: false, psk: psk),
-    ];
-    for (final hub in [other.hub, away.hub]) {
-      await until(() => hub.pairing.value?.stage == PairingStage.confirming);
-      hub.confirmPairing(true);
-    }
-    await Future.wait(ends);
+    await connect(to: other);
     // Heard of after the deletion, the chat being sent on the same connection.
     await other.repo.saveState(makeState("mark"));
     await until(() => away.hub.remotes.value.any((e) => e.chatId == "mark"));

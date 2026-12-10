@@ -1244,16 +1244,14 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   }) {
     final added = _chats.listed(peer, chats, omadaProjects: omadaProjects);
     final listed = {for (final chat in chats) chat.id};
-    for (final id in _desired) {
-      if (reconnect ? listed.contains(id) : added.contains(id)) {
-        _openOnPeer(peer, id);
-      }
+    final opens = reconnect ? listed : added;
+    for (final id in _desired.where(opens.contains)) {
+      _openOnPeer(peer, id);
     }
     // After the chats: the home device takes a sub-agent's open only from a
     // peer already following its chat.
     for (final (chatId, callId) in _desiredSubAgents) {
-      if (_desired.contains(chatId) &&
-          (reconnect ? listed.contains(chatId) : added.contains(chatId))) {
+      if (_desired.contains(chatId) && opens.contains(chatId)) {
         _openSubAgentOnPeer(peer, chatId, callId);
       }
     }

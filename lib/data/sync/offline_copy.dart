@@ -77,16 +77,6 @@ class OfflineCopy {
     _edited = null;
   }
 
-  /// All that was [sent] is at home, but for what it refused.
-  void merged(SentCopy sent) {
-    edits = 0;
-    agree(head, meta);
-    files
-      ..clear()
-      ..addAll(sent.files)
-      ..removeWhere((path, _) => refused.containsKey(path));
-  }
-
   /// What differs of [here], the files as they are now, for its home device
   /// to take.
   List<SyncFileChange> changesTo(Map<String, String> here) => [
@@ -96,24 +86,6 @@ class OfflineCopy {
           (here[path] == null || here[path] != refused[path]))
         SyncFileChange(path: path, was: files[path], now: here[path]),
   ];
-
-  /// Whether it is what [answer] says already, having been [sent].
-  bool matches(SyncCopyIndex answer, SentCopy sent) =>
-      !changed &&
-      answer.records.isEmpty &&
-      lines == sent.log.length &&
-      mapEquals(files, sent.files) &&
-      mapEquals(files, answer.files) &&
-      state == answer.state &&
-      jsonEncode(meta.toJson()) == jsonEncode(answer.meta?.toJson());
-
-  /// Its home device could not write [paths], as it was [sent] them.
-  void noteRefused(List<String> paths, SentCopy sent) {
-    refused.removeWhere((path, hash) => sent.files[path] != hash);
-    for (final path in paths) {
-      if (sent.files[path] case final hash?) refused[path] = hash;
-    }
-  }
 
   Map<String, Object?> toJson() => {
     "state": state.toJson(),
@@ -138,10 +110,12 @@ class OfflineCopy {
       );
 }
 
-/// What a copy held as it was sent to its home device.
+/// What [copy] held as it was sent to its home device, and what comes of it.
 class SentCopy {
-  SentCopy(this.files, this.log, int lines) : lines = min(lines, log.length);
+  SentCopy(this.copy, this.files, this.log)
+    : lines = min(copy.lines, log.length);
 
+  final OfflineCopy copy;
   final Map<String, String> files;
   final List<ChatRecord> log;
 
@@ -150,6 +124,35 @@ class SentCopy {
 
   Iterable<ChatRecord> get shared => log.take(lines);
   Iterable<ChatRecord> get added => log.skip(lines);
+
+  /// Whether it is what [answer] says already.
+  bool matches(SyncCopyIndex answer) =>
+      !copy.changed &&
+      answer.records.isEmpty &&
+      copy.lines == log.length &&
+      mapEquals(copy.files, files) &&
+      mapEquals(copy.files, answer.files) &&
+      copy.state == answer.state &&
+      jsonEncode(copy.meta.toJson()) == jsonEncode(answer.meta?.toJson());
+
+  /// Its home device could not write [paths].
+  void noteRefused(List<String> paths) {
+    copy.refused.removeWhere((path, hash) => files[path] != hash);
+    for (final path in paths) {
+      if (files[path] case final hash?) copy.refused[path] = hash;
+    }
+  }
+
+  /// All of it is at home, but for what was refused.
+  void noteMerged() {
+    copy
+      ..edits = 0
+      ..agree(copy.head, copy.meta);
+    copy.files
+      ..clear()
+      ..addAll(files)
+      ..removeWhere((path, _) => copy.refused.containsKey(path));
+  }
 }
 
 /// Where the copies are written down: `copies/<chat>.json` in each device's
