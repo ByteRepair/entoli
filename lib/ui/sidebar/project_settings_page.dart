@@ -15,8 +15,8 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
+import "../../app/devices/project.dart";
 import "../../app/project_edits.dart";
-import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
@@ -52,7 +52,6 @@ class ProjectSettingsPage extends ConsumerWidget {
   final String? device;
 
   ProjectRef get _at => (device: device, project: project);
-  bool get _remote => device != null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -64,23 +63,22 @@ class ProjectSettingsPage extends ConsumerWidget {
       ),
       body: body,
     );
-    if (ref.watch(projectGoneProvider(at))) {
+    final on = ref.watch(projectProvider(at));
+    if (ref.watch(on.gone)) {
       return page(Center(child: Text(context.tr.shell.thisProjectIsNoLonger)));
     }
-    if (!ref.watch(projectLoadedProvider(at))) {
+    if (!ref.watch(on.loaded)) {
       return page(const Center(child: CircularProgressIndicator()));
     }
-    final frozen = ref.watch(projectFrozenProvider(at));
+    final frozen = !ref.watch(on.device.online);
     final address = ProjectAddress(project, device: device);
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
-    final settings = ref.watch(projectSettingsOf(at));
+    final settings = ref.watch(on.settings);
     final omada = builtIn?.omada ?? settings.omada;
-    void setOmada(bool on) => guarded(
-      context,
-      () => ref.read(projectSettingsOf(at).notifier).setOmada(on),
-    );
-    final count = ref.watch(projectChatCountProvider(at));
+    void setOmada(bool value) =>
+        guarded(context, () => ref.read(on.settings.notifier).setOmada(value));
+    final count = ref.watch(on.chatCount);
     final tr = context.tr;
     final rows = <Widget>[
       CopyableRow(
@@ -88,14 +86,14 @@ class ProjectSettingsPage extends ConsumerWidget {
         value: project,
         said: context.tr.shell.copiedProjectName,
       ),
-      if (!_remote)
+      if (on.filesHere)
         CopyableRow(
           title: context.tr.shell.path,
           value: config.projectDir(project: project),
           said: context.tr.shell.copiedProjectPath,
         ),
-      if (builtIn == null) _DescriptionRow(at: at),
-      if (!_remote)
+      if (builtIn == null) _DescriptionRow(project: on),
+      if (on.filesHere)
         OpenerRow(
           icon: Icons.folder_outlined,
           title: context.tr.model.workspace,
@@ -113,7 +111,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       ),
       const Divider(),
       SectionHeader(context.tr.shell.whatItsTurnsAreTold),
-      if (!_remote &&
+      if (on.filesHere &&
           (builtIn?.bundledInstructions == null ||
               builtIn?.includesUserInstructions == true))
         _InstructionsRow(project: project),
@@ -123,7 +121,7 @@ class ProjectSettingsPage extends ConsumerWidget {
               ? Icons.extension_outlined
               : Icons.smart_toy_outlined,
           title: kind.label.said(context.tr),
-          label: switch (ref.watch(promptLibraryOf(at)).entries(kind).length) {
+          label: switch (ref.watch(on.library).entries(kind).length) {
             0 => context.tr.common.none,
             final n => "$n",
           },
@@ -136,7 +134,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       SandboxSettings(at: address),
       // A path on this machine, offered where its commands reach one: what
       // it tells the turn holds where nothing is confined, Windows included.
-      if (!_remote &&
+      if (on.filesHere &&
           ref
               .watch(shellProvider)
               .projectFolders(project: project)
@@ -146,20 +144,16 @@ class ProjectSettingsPage extends ConsumerWidget {
       ],
       // Folders on this machine, granted to the host's sandbox: not a paired
       // device's, and not where nothing is confined.
-      if (!_remote && ref.watch(sandboxSupportedProvider)) ...[
+      if (on.filesHere && ref.watch(on.sandboxed)) ...[
         const Divider(),
         _WorkFolders(project: project),
       ],
       if (builtIn == null) ...[
         const Divider(),
         SectionHeader(context.tr.catalog.memory),
-        // A paired device's project answers to that device's switch, which
-        // this one cannot read.
         EnabledRows(
-          enabled:
-              _remote ||
-              ref.watch(appSettingsProvider.select((s) => s.autoMemory)),
-          child: _MemoryChoice(at: at),
+          enabled: ref.watch(on.keepsMemories),
+          child: _MemoryChoice(project: on),
         ),
         OpenerRow(
           icon: Icons.psychology_outlined,
@@ -213,7 +207,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         // The notifier's, which a remote project's sends to its device.
         onChanged: (ttl) => guarded(
           context,
-          () => ref.read(projectSettingsOf(at).notifier).setTempChatTtl(ttl),
+          () => ref.read(on.settings.notifier).setTempChatTtl(ttl),
         ),
       ),
       if (builtIn == null) ...[
@@ -224,30 +218,21 @@ class ProjectSettingsPage extends ConsumerWidget {
           confirmTitle: context.tr.shell.deleteProjectQuestion,
           confirmMessage: deleteProjectMessage(project, count, context.tr),
           confirmOf: () async => (
-            message: deleteProjectMessage(
-              project,
-              await ref.read(projectEditsProvider).chatCount(at),
-              tr,
-            ),
+            message: deleteProjectMessage(project, await on.countChats(), tr),
             confirmLabel: tr.common.delete,
           ),
-          onConfirmed: () => _delete(context, ref),
+          onConfirmed: () => _delete(context, on),
         ),
       ],
     ];
-    final deviceName =
-        ref.watch(syncPeersProvider.select((p) => p[device]?.name)) ??
-        tr.shell.theDevice;
     return page(
       ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          if (_remote)
+          if (ref.watch(on.device.name) case final name?)
             DeviceNotice(
-              lives: context.tr.chat.thisProjectLivesOnDevice(
-                device: deviceName,
-              ),
-              deviceName: deviceName,
+              lives: context.tr.chat.thisProjectLivesOnDevice(device: name),
+              deviceName: name,
               online: !frozen,
             ),
           // What the device last said, readable and not written until it is
@@ -258,23 +243,19 @@ class ProjectSettingsPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
-    final edits = ref.read(projectEditsProvider);
+  /// A project here is off the screen before it goes; a paired device's only
+  /// once that device says it went.
+  Future<void> _delete(BuildContext context, Project project) async {
     final navigator = Navigator.of(context);
-    if (device case final device?) {
-      await guarded(context, () async {
-        if (!await edits.deleteRemote(device, project)) {
-          if (context.mounted) {
-            say(context, context.tr.shell.theProjectWasNotDeleted);
-          }
-          return;
-        }
-        navigator.popUntil((route) => route.isFirst);
-      });
-      return;
-    }
-    navigator.popUntil((route) => route.isFirst);
-    await guarded(context, () => edits.delete(project));
+    void leave() => navigator.popUntil((route) => route.isFirst);
+    if (project.filesHere) leave();
+    await guarded(context, () async {
+      if (await project.delete()) {
+        if (!project.filesHere) leave();
+      } else if (context.mounted) {
+        say(context, context.tr.shell.theProjectWasNotDeleted);
+      }
+    });
   }
 }
 
@@ -282,22 +263,22 @@ class ProjectSettingsPage extends ConsumerWidget {
 /// answer of its own, the screen asking nothing; the reset is the way back
 /// to the app's question.
 class _DescriptionRow extends ConsumerWidget {
-  const _DescriptionRow({required this.at});
+  const _DescriptionRow({required this.project});
 
-  final ProjectRef at;
+  final Project project;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final description = ref.watch(
-      projectSettingsOf(at).select((s) => s.description),
+      project.settings.select((s) => s.description),
     );
-    final notifier = ref.read(projectSettingsOf(at).notifier);
+    final notifier = ref.read(project.settings.notifier);
     return PromptedRow(
       label: context.tr.common.description,
       shown:
           emptyChatQuestionFor(
             context.tr,
-            at.project,
+            project.at.project,
             description: description,
           ) ??
           context.tr.shell.empty,
@@ -365,18 +346,18 @@ class _InstructionsRowState extends ConsumerState<_InstructionsRow> {
 /// Which memories this project's chats keep: none, the default project's,
 /// or its own.
 class _MemoryChoice extends ConsumerWidget {
-  const _MemoryChoice({required this.at});
+  const _MemoryChoice({required this.project});
 
-  final ProjectRef at;
+  final Project project;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(projectSettingsOf(at).select((s) => s.memory));
+    final value = ref.watch(project.settings.select((s) => s.memory));
     final enabled = EnabledRows.of(context);
     // Shared stores nothing.
     void set(Tristate memory) => guarded(
       context,
-      () => ref.read(projectSettingsOf(at).notifier).setMemory(memory),
+      () => ref.read(project.settings.notifier).setMemory(memory),
     );
     return LabelledField(
       label: context.tr.shell.projectMemory,

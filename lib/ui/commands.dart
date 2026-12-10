@@ -12,6 +12,7 @@ import "package:entoli_core/view/translation.dart";
 import "../providers.dart";
 import "app_command.dart";
 import "../app/chat_controller.dart";
+import "../app/devices/project.dart";
 import "chat/chat_settings_page.dart";
 import "chat_actions.dart";
 import "marketplace/marketplace_page.dart";
@@ -63,6 +64,7 @@ class Commands {
             ),
           );
     final project = get(selectedProjectProvider);
+    final pages = get(projectProvider(project));
     return Commands._(
       context,
       ref,
@@ -75,9 +77,9 @@ class Commands {
         pinned: open?.pinned ?? false,
         running: open?.running ?? false,
         sidebarShown: get(sidebarShownProvider),
-        hasWorkspace: projectHasWorkspace(project),
-        hasMemories: projectHasMemories(project),
-        hasSettings: projectHasSettings(project),
+        hasWorkspace: pages.hasWorkspace,
+        hasMemories: pages.hasMemories,
+        hasSettings: pages.hasSettings,
       ),
     );
   }

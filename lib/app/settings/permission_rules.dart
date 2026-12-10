@@ -126,8 +126,8 @@ class PermissionRuleDraft {
       scope = rule == null ? RuleScope.workspaces : ruleScopeOf(rule),
       folders = rule?.writes.join(", ") ?? "";
 
-  /// Whether the form offers the sandbox's question: `sandboxSupportedOn`
-  /// the rule's project.
+  /// Whether the form offers the sandbox's question: `Project.sandboxed`
+  /// of the rule's project.
   final bool sandboxed;
 
   String tool;

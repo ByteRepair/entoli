@@ -5,7 +5,7 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
-import "../../app/settings/confinement.dart";
+import "../../app/devices/project.dart";
 import "../../app/settings/permission_rules.dart";
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
@@ -27,7 +27,7 @@ class PermissionRulesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final rules = scope.own(SettingKeys.permissions) ?? const [];
-    final sandboxed = ref.watch(sandboxSupportedOn(at.ref));
+    final sandboxed = ref.watch(ref.watch(projectProvider(at.ref)).sandboxed);
     Future<void> save(List<PermissionRule> next) =>
         guarded(context, () => scope.write(SettingKeys.permissions, next));
     Future<void> edit({PermissionRule? rule, int? index}) async {

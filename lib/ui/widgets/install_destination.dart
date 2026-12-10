@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/project.dart" show projectLabel;
+import "package:entoli_core/model/project.dart" show projectName;
 import "package:entoli_core/view/translation.dart";
 
 import "../../core/l10n/translation.dart";
@@ -36,7 +36,7 @@ class InstallDestination extends ConsumerWidget {
         for (final project in projects)
           DropdownMenuItem<String?>(
             value: project,
-            child: Text(projectLabel(project)),
+            child: Text(projectName(context.tr, project)),
           ),
       ],
       onChanged: onChanged,

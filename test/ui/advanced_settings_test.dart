@@ -115,9 +115,9 @@ void main() {
     useWindow(tester, const Size(1200, 1600));
     await io(
       tester,
-      () => app.container
-          .read(projectSettingsOf((device: null, project: null)).notifier)
-          .putAll({SettingKeys.sandbox: false}),
+      () => app.container.read(projectSettingsProvider(null).notifier).putAll({
+        SettingKeys.sandbox: false,
+      }),
     );
     await pumpSettings(tester, app, SettingsCategory.general);
     expect(tile("Terminal"), findsOneWidget);
@@ -129,9 +129,9 @@ void main() {
     useWindow(tester, const Size(1200, 1600));
     await io(
       tester,
-      () => app.container
-          .read(projectSettingsOf((device: null, project: null)).notifier)
-          .putAll({SettingKeys.sandbox: true}),
+      () => app.container.read(projectSettingsProvider(null).notifier).putAll({
+        SettingKeys.sandbox: true,
+      }),
     );
     await pumpSettings(tester, app, SettingsCategory.general);
     expect(tile("Terminal"), findsNothing);

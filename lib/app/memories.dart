@@ -7,7 +7,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
-import "../providers.dart";
+import "devices/project.dart";
 
 /// What the memories page shows: the store's entries for [query], null
 /// until the first read lands.
@@ -43,13 +43,15 @@ class MemoryListController extends Notifier<MemoryList> {
   int _generation = 0;
   String _query = "";
 
-  Memories get _store => ref.read(memoriesProvider(project));
+  Project get _project => ref.read(projectProvider(project));
+
+  Memories get _store => _project.memories;
 
   @override
   MemoryList build() {
     // Back is read again rather than trusted.
-    ref.listen(projectFrozenProvider(project), (was, now) {
-      if (was == true && !now) _reload();
+    ref.listen(_project.device.online, (was, now) {
+      if (was == false && now) _reload();
     });
     _reload();
     return const MemoryList();

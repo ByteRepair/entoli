@@ -22,6 +22,7 @@ import "../../app/settings/integrations.dart";
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/prompts/agent_pictures.dart" show readOwnAgentFace;
+import "../../app/devices/project.dart";
 import "../../providers.dart";
 import "../bot_avatar/bot_avatar_editor.dart";
 import "../widgets/add_button_row.dart";
@@ -67,7 +68,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
 
   String? get _project => _address.project;
 
-  bool get _local => _address.device == null;
+  bool get _local => ref.read(projectProvider(_address.ref)).filesHere;
 
   bool get _writable => _local && promptsDirUserWritable(_project);
 
@@ -210,7 +211,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
   @override
   Widget build(BuildContext context) {
     final agents = ref
-        .watch(promptLibraryOf(_address.ref))
+        .watch(ref.watch(projectProvider(_address.ref)).library)
         .entries(CompletionKind.agent);
     // Null while the scan is out: neither the actions nor the badge of an
     // entry is known until it lands.

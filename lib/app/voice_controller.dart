@@ -427,7 +427,7 @@ class VoiceController extends Notifier<VoiceViewState> {
   Future<bool> _startChat() async {
     final id = await (_creating ??= ref
         .read(selectedChatIdProvider.notifier)
-        .create(meta: _meta));
+        .create(ref.read(selectedProjectProvider), meta: _meta));
     _creating = null;
     if (!ref.mounted) return false;
     // Won by the utterance that asked first, which is the one whose chat this

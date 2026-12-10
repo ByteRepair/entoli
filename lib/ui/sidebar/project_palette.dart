@@ -7,7 +7,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
-import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify;
 
@@ -17,6 +16,7 @@ import "package:entoli_core/view/widgets/nav_drawer.dart";
 import "../widgets/palette_drawer.dart";
 import "../widgets/search_field.dart";
 import "../widgets/nothing.dart";
+import "../../app/devices/device.dart";
 import "../../app/palette.dart";
 import "../../app/remote_projects.dart";
 export "../../app/palette.dart";
@@ -66,33 +66,15 @@ typedef NewProjectAnswer = ({String name, String description, bool omada});
 /// palette's new-project page.
 PaletteAction createProject(NewProjectAnswer answer, String? device) =>
     (context, ref) async {
-      if (device != null) {
-        final description = answer.description.trim();
-        if (!await ref
-            .read(syncHubProvider)
-            .createRemoteProject(
-              device,
-              answer.name,
-              settings: answer.omada || description.isNotEmpty
-                  ? ProjectSettings(
-                      omada: answer.omada,
-                      description: description.isEmpty ? null : description,
-                    )
-                  : null,
-            )) {
-          throw StateError("${answer.name} was not made on $device");
-        }
-        selectProject(ref, (device: device, project: answer.name));
-        return;
-      }
-      await ref.read(chatRepositoryProvider).createProject(answer.name);
-      final settings = ref.read(projectSettingsProvider(answer.name).notifier);
-      if (answer.omada) await settings.setOmada(true);
-      if (answer.description.trim().isNotEmpty) {
-        await settings.setDescription(answer.description.trim());
-      }
-      ref.invalidate(projectListProvider);
-      selectProject(ref, localProject(answer.name));
+      final description = answer.description.trim();
+      await ref
+          .read(deviceProvider(device))
+          .createProject(
+            answer.name,
+            omada: answer.omada,
+            description: description.isEmpty ? null : description,
+          );
+      selectProject(ref, (device: device, project: answer.name));
     };
 
 sealed class _Item {

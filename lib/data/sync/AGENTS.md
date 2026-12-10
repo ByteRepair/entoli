@@ -383,6 +383,11 @@ are still built from the name alone, and only for this device's: `AppConfig`
 and the other `String? project` parameters are about this disk, and nothing
 remote ever becomes one.
 
+What can be read and done in a project is `Project` (`lib/app/devices/`), a
+`LocalProject` or a `PeerProject`, over the `Device` it is on.
+`projectProvider(ref)` is the one place that asks which device, so a page is
+written once against `Project` and asks it what it can do.
+
 The welcome and `chatsChanged` name the home device's projects (`projects`,
 the user's; the default and the built-ins are on every device), so a device
 offers all of them whether or not anything of it is mirrored, and which run
@@ -404,17 +409,17 @@ listens to controllers for `servedChats`). The sandbox answer is an optional
 field rather than a new arm, so it needs no protocol bump: an older build
 ignores it and sends none, and a project whose device said nothing keeps its
 sandbox controls, as before. A page waits on
-`projectLoadedProvider` and draws a spinner until the first one lands, unless
-`projectGoneProvider` says the device's listing no longer names the project:
+`Project.loaded` and draws a spinner until the first one lands, unless
+`Project.gone` says the device's listing no longer names the project:
 the listing is what answers for a project deleted there, open or not, so a
 refused `projectOpen` needs no reply of its own.
 
-**The same page, either device.** `projectSettingsOf(ref)` is
+**The same page, either device.** `Project.settings` is
 `projectSettingsProvider` for this device's and
 `RemoteProjectSettingsNotifier` for a paired one's — the same setters, each
 sent as a `projectWrite` and waited on for its reply, the value put back where
 it was refused — and
-`appSettingsOf(ref)` is the inherited values the rows name, that device's.
+`Project.appSettings` is the inherited values the rows name, that device's.
 `ProjectSettingsNotifier.replace` is the home end of a write, re-anchoring the
 project's TTLs when that changed. The path, the workspace and the instructions
 are left off a paired device's page: they are files there, and nothing here
@@ -426,7 +431,7 @@ sent again only when the library changes: a settings write is a few hundred
 bytes, not the default project's hundred-odd kilobytes of skills. A peer's
 project sends go through one queue (`_inOrder`), so a write's reply goes out
 behind the snapshot it set off.
-`promptLibraryOf(ref)` is
+`Project.library` is
 `promptLibraryProvider` here and the followed project's library there, so the
 composer's `/` and `@` offer the paired device's set and only that; the field
 holds the project followed while it is up, so the menu is there when `/` is
@@ -435,7 +440,7 @@ device, from its own copy. The pages list a paired device's entries and stop:
 the view page and Export read the files, and importing or editing one is not
 routed.
 
-**Its memories are asked for, not held.** `memoriesProvider(ref)` is a
+**Its memories are asked for, not held.** `Project.memories` is a
 `MemoryStore` here and a `RemoteMemories` there, which sends each read or
 change as a `memoryCall` and returns the entries of the `reply` that answers
 it — the list after a change, the matches for a search. Nothing is kept between calls; the
@@ -958,8 +963,9 @@ Nothing but the question travels until one has been made.
 
 The pieces are three, each a class. `mergeSettings`
 (`packages/entoli_core/lib/model/sync/settings_merge.dart`) is the pure
-merge: items are `profile` and `provider:<id>`, each a map of fields, and it
-is three-way against what the two last agreed. A field only one side changed
+merge: items are `profile` and `provider:<id>`, each a map of fields and each
+of a `SyncedKind`, which says what else must hold of its own. The merge is
+three-way against what the two last agreed. A field only one side changed
 since keeps that edit, so the latest edit wins wherever there is no conflict;
 one both changed differently is the winner's; an item one side removed and the
 other left alone goes, and one removed against an edit is the winner's to keep
@@ -979,12 +985,15 @@ against, and edits made meanwhile go with the offer the reply prompts. A new
 choice of precedence is which settings to keep, as at a first sync, so what
 the pair agreed under the old one is dropped. `SettingsSyncDriver`
 (`lib/app/settings_sync.dart`) is the app's side of the `SyncedSettings`
-port: it reads the settings and the secret store into items and writes merged
+port, over one `_Kept` for each kind: it reads the settings and the secret store into items and writes merged
 items back through `setReplyStyle`, `setProviderKey` and `setProviders`, and
 tells the exchange of every change to either. A CLI provider's `command` and
 `env` are this machine's, so they are not synced and a merged provider keeps
 the local ones: `LlmProviderConfig.toPortableJson` and `fromPortable` say
 which fields those are.
+
+What a project or a chat sets for itself says whether it means the same on
+another device (`Setting.reach`), and a test holds each to saying.
 
 A provider is synced by its id, so a rename on one device is the same
 provider renamed on the other, the winner's name where both renamed it. Names

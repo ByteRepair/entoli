@@ -324,7 +324,7 @@ itself whether its chat is the one on screen and whether it is a mirror, so no
 caller passes either. The writes are apart from the dialogs because Shortcuts
 makes the same edits with no dialog to show — see "Shortcuts" in
 `macos/AGENTS.md`. The project's pages beside its chats are
-`project_actions.dart`, which says which of them a project has for the
+`project_actions.dart`, and `Project` says which of them it has for the
 switcher's buttons and the Project menu alike. A mirrored chat runs none of
 them from the menu: its state is its home device's.
 

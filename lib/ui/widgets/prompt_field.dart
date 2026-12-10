@@ -7,8 +7,8 @@ import "package:entoli_core/view/chat/widgets/markdown_text.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 
+import "../../app/devices/project.dart" show completionsProvider;
 import "../../core/l10n/translation.dart";
-import "../../providers.dart" show completionsProvider;
 import "prompt_completions.dart";
 import "resettable_field.dart";
 

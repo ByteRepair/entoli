@@ -95,10 +95,10 @@ the sandbox (`SandboxSettings`), the permission rules — it is that page's
 widget given the level, so the rules and the words are said once. A chat's
 level is a `ChatAddress`: its draft's `meta.json` (`ChatSettingsDraft` in
 `lib/app/chat_settings_draft.dart`), written as the page changes it and saved
-whole by Save. What a project's page does beyond its settings — counting and
-deleting it, here or on a paired device, and its work folders — is
-`ProjectEdits` (`lib/app/project_edits.dart`). Every row that holds a value
-carries its reset, and a choice shows where it stands unset — the thinking
+whole by Save. What a project's page does beyond its settings is `Project`'s
+(`lib/app/devices/project.dart`), counting and deleting it on whichever
+device, and `ProjectEdits`' (`lib/app/project_edits.dart`), its work folders.
+Every row that holds a value carries its reset, and a choice shows where it stands unset — the thinking
 slider at the level above's answer. While a paired device is away,
 its project's rows are drawn and do nothing.
 
@@ -312,7 +312,7 @@ environment and nothing more, and the switches elsewhere say only "Sandbox".
 It reads two things, the picked driver's `Confinement` and the default
 project's switch, and says one of three sentences — no support, supported but
 off, enforced — and it is drawn whatever the driver. Every other sandbox
-control is drawn only where `sandboxSupportedOn` says the project's device
+control is drawn only where `Project.sandboxed` says the project's device
 enforces one — this device's picked `Confinement`, or what a paired device
 said with the project's snapshot, the controls kept where it said nothing
 (see "Streamed, not cached" in `lib/data/sync/AGENTS.md`): the switch and its
