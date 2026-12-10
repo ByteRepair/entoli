@@ -30,10 +30,13 @@ class LanSignaler {
   /// outlasted the host's patience before the live one was reached.
   final Duration probeTimeout;
 
-  /// Probes every `host:port` in [addresses] at once and posts [offerSdp] —
+  /// Probes every `host:port` in [addresses] at once and posts [offer] —
   /// under [code], or for a reconnect the [token] derived from this pair's
   /// secret — to each that answers, in the order they answered, until one
   /// takes it. Returns the answer SDP and the address that gave it.
+  ///
+  /// [offer] is asked for once, when the first address answers: making one
+  /// costs seconds and a STUN round trip, and most dials reach nobody.
   ///
   /// The offer itself goes to one address at a time: a host reachable on two
   /// would otherwise answer the same reconnect twice. A reconnect's probe
@@ -43,16 +46,18 @@ class LanSignaler {
     required List<String> addresses,
     String code = "",
     String token = "",
-    required String offerSdp,
+    required Future<String> Function() offer,
     Duration timeout = const Duration(seconds: 45),
   }) async {
     Object? last;
+    String? offerSdp;
     final heard = <_Probed>{};
     await for (final (address, probed) in Stream.fromFutures(
       addresses.toSet().map((address) => _probe(address, token)),
     )) {
       heard.add(probed);
       if (probed != _Probed.ok) continue;
+      offerSdp ??= await offer();
       try {
         return (
           answer: await _exchange(address, code, token, offerSdp, timeout),

@@ -423,6 +423,7 @@ class AppSession {
     container.read(turnKeepAliveProvider);
     // Each read once to set going: they listen for the container's life.
     container.read(syncKeepAliveProvider);
+    container.read(autoConnectProvider);
     container.read(remoteTurnDriverProvider);
     container.read(localPrefillTriggerProvider);
     container.read(chatDeletionRefreshProvider);

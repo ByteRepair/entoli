@@ -580,6 +580,19 @@ void main() {
     });
   });
 
+  testWidgets("connecting automatically is on until switched off", (
+    tester,
+  ) async {
+    await open(tester);
+
+    await scrollTo(tester, find.text("Connect automatically"));
+    expect(AppSettings.load(app.config).syncAutoConnect, isTrue);
+    await tester.tap(find.text("Connect automatically"));
+    await settleIo(tester);
+
+    expect(AppSettings.load(app.config).syncAutoConnect, isFalse);
+  });
+
   group("keeping connected off screen", () {
     // The phones' row only — the platforms whose process freezes with the
     // screen. The override is undone in the body: flutter_test refuses

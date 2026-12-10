@@ -299,6 +299,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   void cancelManualInvite() => _signaling.cancelManualInvite();
   void confirmPairing(bool ok) => _signaling.confirmPairing(ok);
   Future<void> connect(String deviceId) => _signaling.connect(deviceId);
+  Future<void> dial(String deviceId) => _signaling.dial(deviceId);
   Future<void> disconnect(String deviceId) => _signaling.disconnect(deviceId);
   Future<void> ensureReady() => _signaling.ensureReady();
   Future<void> relisten() => _signaling.relisten();
@@ -688,6 +689,9 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         await peer.send(const SyncMessage.pong());
       case SyncPong():
         break; // its frame was counted on arrival, in [SecureChannel.lastFrame]
+      case SyncDisconnect():
+        await peer.close();
+        _peers.setStatus(peer.deviceId, PeerStatus.disconnected);
       case SyncReply():
         break; // the asker's echo, matched below
       case SyncSettingsOffer():
@@ -1756,13 +1760,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     for (final chatId in {...?live?.subscriptions, ..._mirrorsOf(deviceId)}) {
       _touch(chatId);
     }
-    _peers.setStatus(
-      deviceId,
-      // The book's name — a rename landed in the status already; the
-      // connection's snapshot is the fallback for what has gone missing.
-      name: _peers.states.value[deviceId]?.name ?? live?.deviceName ?? deviceId,
-      status: PeerStatus.offline,
-    );
+    _peers.setStatus(deviceId, PeerStatus.offline);
     _peers.refreshServed();
     _rebuildRemotes();
   }

@@ -791,6 +791,23 @@ void main() {
     expect(await away.hub.fetchResource(state.id, "gone.bin"), isNull);
   });
 
+  test("a disconnect is held to on both devices", () async {
+    final links = loopbackPair();
+    await pair(links.$1, links.$2);
+
+    await home.hub.disconnect(away.identity.id);
+
+    await waitForSync(
+      () =>
+          away.hub.peers.value[home.identity.id]?.status ==
+          PeerStatus.disconnected,
+    );
+    expect(
+      home.hub.peers.value[away.identity.id]?.status,
+      PeerStatus.disconnected,
+    );
+  });
+
   test("going offline keeps the stale snapshot and says so", () async {
     final state = _seedChat(home);
     final links = loopbackPair();

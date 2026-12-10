@@ -91,6 +91,7 @@ import "data/prompts/agent_pictures.dart";
 import "data/local/local_prefill.dart";
 import "data/local/byte_repair_store.dart";
 import "data/sync/sync_hub.dart";
+import "data/sync/auto_connect.dart";
 import "data/sync/sync_keep_alive.dart";
 
 final chatStoreProvider = Provider<ChatStore>(
@@ -1391,6 +1392,24 @@ final syncKeepAliveProvider = Provider<SyncKeepAlive>((ref) {
   );
   ref.onDispose(keepAlive.dispose);
   return keepAlive;
+});
+
+final autoConnectProvider = Provider<AutoConnect>((ref) {
+  final hub = ref.watch(syncHubProvider);
+  final autoConnect = AutoConnect(
+    peers: hub.peers,
+    dial: hub.dial,
+    enabled: () => ref.read(appSettingsProvider).syncAutoConnect,
+  );
+  ref.listen(
+    appSettingsProvider.select((s) => s.syncAutoConnect),
+    (_, _) => autoConnect.refresh(),
+  );
+  ref.listen(appHiddenProvider, (_, hidden) {
+    if (!hidden) autoConnect.wake();
+  });
+  ref.onDispose(autoConnect.dispose);
+  return autoConnect;
 });
 
 final reminderAlarmsProvider = Provider<ReminderAlarms>(

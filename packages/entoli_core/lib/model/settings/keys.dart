@@ -543,6 +543,15 @@ abstract final class SettingKeys {
     advancedAt: _advancedInApp,
   );
 
+  /// Whether paired devices are connected on their own, at launch and when
+  /// one drops, rather than only where Connect is pressed.
+  static const syncAutoConnect = DefaultedSetting<bool>(
+    "syncAutoConnect",
+    BoolCodec(),
+    fallback: true,
+    advancedAt: _advancedInApp,
+  );
+
   /// Whether a connected peer holds the process open off screen, as a
   /// foreground service with a notification naming the connected devices and
   /// a Disconnect action. Off by default: the cost is a wake lock and a

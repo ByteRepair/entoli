@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
-import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/settings/advanced.dart";
@@ -72,9 +71,18 @@ class SyncSettings extends ConsumerWidget {
           ),
         ],
         const AdvancedHeader(
-          values: [_relay, ..._turn],
+          values: [_autoConnect, _relay, ..._turn],
           at: AppAddress(),
           child: Divider(),
+        ),
+        const ScopedSwitch(
+          setting: SettingKeys.syncAutoConnect,
+          at: AppAddress(),
+          title: "Connect automatically",
+          subtitle:
+              "Connect paired devices when Entoli opens, and again when one "
+              "drops. One you disconnect stays so until you connect it, or "
+              "either device restarts Entoli.",
         ),
         AdvancedRow(
           title: "Internet relay",
@@ -113,6 +121,7 @@ class SyncSettings extends ConsumerWidget {
   }
 }
 
+const _autoConnect = AdvancedSetting(SettingKeys.syncAutoConnect);
 const _relay = AdvancedSetting(SettingKeys.syncRelayUrl);
 const _turn = [
   AdvancedSetting(SettingKeys.turnUrl),
@@ -296,7 +305,6 @@ class _PairedDeviceRow extends StatelessWidget {
     final status = peer.status;
     final theme = Theme.of(context);
     final failure = peer.error;
-    void tried(Future<void> Function() work) => catchAndSay(context, work);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: InkWell(
@@ -318,18 +326,11 @@ class _PairedDeviceRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Text(peer.name)),
-                if (status == PeerStatus.online)
-                  TextButton(
-                    onPressed: () => tried(() => hub.disconnect(peer.deviceId)),
-                    child: const Text("Disconnect"),
-                  )
-                else
-                  TextButton(
-                    onPressed: status == PeerStatus.connecting
-                        ? null
-                        : () => tried(() => hub.connect(peer.deviceId)),
-                    child: const Text("Connect"),
-                  ),
+                PeerConnectButton(
+                  hub: hub,
+                  deviceId: peer.deviceId,
+                  status: status,
+                ),
                 TextButton(
                   onPressed: () => confirmRevokeDevice(
                     context,

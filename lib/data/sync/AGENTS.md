@@ -354,7 +354,8 @@ home device's.
 
 These messages made the protocol 2; the project messages, the control lock's
 removal and splitting a message across frames made it 3; the LAN probe's
-proof and the hello's list of addresses made it 4. A build before them
+proof and the hello's list of addresses made it 4; `disconnect` made it 10.
+A build before them
 drops the link on the first frame it cannot parse, or reads the first piece of
 a large message as a whole one, so the handshake refuses it up front with a
 version mismatch instead. Both devices update together. **Adding, removing or
@@ -718,8 +719,7 @@ and a LAN dial that reaches nobody says so in its error. Windows and macOS
 firewall by app rather than by port, and Fedora Workstation opens 1025-65535;
 the hand-written Linux rule that opens only TCP is the case this is for. Replies from
 this device's own addresses are dropped, since its own server holds the same
-token and would take the offer. Only a press of Connect asks; nothing redials
-on its own.
+token and would take the offer.
 
 It was a scan of the /24s first, and is not because 253 connects to one port
 is the horizontal scan a campus or office network quarantines a device for;
@@ -727,6 +727,33 @@ a broadcast is what every printer sends. What it costs: Android may drop
 broadcasts with the screen off, so a phone in a pocket may not answer, and
 iOS sends none at all without Apple's multicast entitlement, which this app
 does not have — the send fails, is logged, and the dial goes on to the relay.
+
+**Nobody has to press Connect.** `AutoConnect` (`auto_connect.dart`, the
+advanced Connect automatically switch, on by default) dials every paired
+device that is out of reach: at launch, on coming back to the app, and after
+a drop at intervals from 2s doubling to 5 minutes. It reads nothing but the peers'
+statuses. Its dials leave the status alone until one connects, so an
+unreachable device neither flickers on the page nor holds the keep-alive.
+
+**One attempt per device** (`Attempts`, `attempts.dart`), a dial or an
+answer. A press of Connect joins the one under way. Two devices dialling each
+other would each close the connection the other kept, so the larger id's dial
+stands once it has reached the other device: that one drops its own to answer,
+and the larger answers back only if its dial then fails. A stopped attempt
+closes what it opened, and one that got through anyway is refused by the
+`check` before the peer is adopted. What a connection is for, a first pairing
+or a reconnect, is a `Meeting`, which every route is handed.
+
+**A dial that reaches nobody opens no peer connection.** Dials now repeat for
+as long as a device is away, so every route goes through `_connect`, which
+creates the link only once the route asks for it: on the LAN, when an address
+has answered its probe.
+
+**A disconnect stays one.** `PeerStatus.disconnected` is offline by the user's
+choice, which `AutoConnect` leaves alone until a Connect or a restart. The
+`disconnect` message says so to the other device, which would otherwise dial
+straight back. It is the last message before the link closes, and the reader
+closes first: closing the sender's end at once loses it.
 
 **The token goes only to a host that proves it holds it.** Whoever is on the
 network hears a broadcast, café Wi-Fi or a carrier's 10/8, and a stale saved
