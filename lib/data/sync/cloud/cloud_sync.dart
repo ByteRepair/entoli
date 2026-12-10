@@ -68,6 +68,10 @@ class CloudSync {
     return _refreshing ??= _refreshAll();
   }
 
+  /// Whether [device] is this one's to pair with and keep: one that paired
+  /// here, while this is switched on.
+  bool keeps(PairedDevice device) => device.viaCloud && _enabled();
+
   /// Whether [deviceId] can be dialled here. One that sleeps, or that was
   /// silent just now, is left alone unless [wake].
   Future<bool> canReach(String deviceId, {required bool wake}) async {

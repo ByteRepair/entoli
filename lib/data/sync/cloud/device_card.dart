@@ -93,6 +93,7 @@ class DeviceCard {
           name: json["name"] as String,
           publicKey: base64Encode(publicKey),
           addedAt: DateTime.now(),
+          viaCloud: true,
         ),
         sleeps: json["sleeps"] as bool,
         postedOn: DateTime.parse(json["day"] as String),

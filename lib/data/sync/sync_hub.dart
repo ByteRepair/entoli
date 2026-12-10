@@ -1843,9 +1843,18 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     _rebuildRemotes();
   }
 
+  /// Whether the user may unpair [deviceId]: not one iCloud Sync keeps.
+  Future<bool> mayRevoke(String deviceId) async {
+    final device = await registry.byId(deviceId);
+    return device == null || !(cloud?.keeps(device) ?? false);
+  }
+
   /// Unpairs: drops the record, its secret, and any live connection. The
   /// other device keeps ours until someone revokes there too.
   Future<void> revoke(String deviceId) async {
+    if (!await mayRevoke(deviceId)) {
+      throw StateError("iCloud Sync keeps this device paired");
+    }
     await _peers.remove(deviceId)?.close();
     await _signaling.forgetDevice(deviceId);
     await settingsSync.forget(deviceId);
