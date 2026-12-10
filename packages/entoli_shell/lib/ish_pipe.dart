@@ -25,7 +25,6 @@ import "ish_shell.dart" show IshWorker;
 class GuestCliProcess extends CliProcess {
   GuestCliProcess._({
     required this.handle,
-    required this.worker,
     required this.stdout,
     required this.stderr,
     required Completer<int> exitCode,
@@ -52,14 +51,7 @@ class GuestCliProcess extends CliProcess {
     final replies = ReceivePort();
     final exitPort = ReceivePort();
     final handle = Completer<int>();
-    SendPort? sendPort;
-    late final StreamSubscription<dynamic> sub;
-
-    sub = replies.listen((msg) {
-      if (msg is SendPort) {
-        sendPort = msg;
-        return;
-      }
+    replies.listen((msg) {
       if (msg is! List) return;
       switch (msg[0] as int) {
         case _kReply:
@@ -76,9 +68,6 @@ class GuestCliProcess extends CliProcess {
           );
         case _kExit:
           if (!exitCode.isCompleted) exitCode.complete(msg[1] as int);
-          unawaited(sub.cancel());
-          exitPort.close();
-          replies.close();
       }
     });
     exitPort.listen((_) {
@@ -86,7 +75,6 @@ class GuestCliProcess extends CliProcess {
         handle.completeError(StateError("The iSH pipe driver stopped."));
       }
       if (!exitCode.isCompleted) exitCode.complete(-1);
-      unawaited(sub.cancel());
       exitPort.close();
       replies.close();
     });
@@ -108,24 +96,19 @@ class GuestCliProcess extends CliProcess {
 
     final process = GuestCliProcess._(
       handle: address,
-      worker: sendPort!,
       stdout: stdout,
       stderr: stderr,
       exitCode: exitCode,
     );
-    // The interface has no close(): once the process is gone, the worker
-    // isolate and the C session must still be torn down, so destroy rides the
-    // exit rather than a caller that will not come.
+    // The interface has no close(): once the process is gone, the C session
+    // must still be torn down, so destroy rides the exit rather than a caller
+    // that will not come.
     unawaited(exitCode.future.then((_) => process.destroy()));
     return process;
   }
 
   /// The pipe session's C handle address, for the pokes that bypass the worker.
   final int handle;
-
-  /// The worker isolate's port. [destroy] is the one message that still needs
-  /// it; the pokes below reach the bridge directly.
-  final SendPort worker;
 
   final StreamController<List<int>> stdout;
   final StreamController<List<int>> stderr;
@@ -173,13 +156,11 @@ class GuestCliProcess extends CliProcess {
     );
   }
 
-  /// Ends the worker isolate and frees the guest process, once the process is
-  /// gone. Called by the session's close path.
+  /// Frees the guest process, once the process is gone.
   void destroy() {
     if (_closed) return;
     _closed = true;
     ishBridge?.pipeDestroy(Pointer.fromAddress(handle));
-    worker.send(const [_kStop]);
   }
 }
 
@@ -221,7 +202,6 @@ class IshCliGuest extends LinuxCliGuest {
 const _kReply = 0;
 const _kOutput = 1;
 const _kExit = 2;
-const _kStop = 3;
 
 /// The worker isolate's entry point: resolve the pipe entry points, spawn the
 /// guest process, stream its output, and report its exit code. Writes and
@@ -230,13 +210,10 @@ void _pipeEntry(
   (SendPort, String, String, String, List<String>, List<String>, bool) arg,
 ) {
   final (main, rootfsDir, dataDir, cwd, argv, env, terminal) = arg;
-  final receive = ReceivePort();
-  main.send(receive.sendPort);
 
   final bridge = ishBridge;
   if (bridge == null) {
     main.send(const [_kReply, "iSH is not linked", null]);
-    receive.close();
     return;
   }
 
@@ -262,7 +239,6 @@ void _pipeEntry(
 
   if (error != null || handle.address == 0) {
     main.send([_kReply, error ?? "the program failed to start", null]);
-    receive.close();
     return;
   }
   main.send([_kReply, null, handle.address]);
@@ -304,11 +280,4 @@ void _pipeEntry(
     calloc.free(buf);
   }
   main.send([_kExit, bridge.pipeExitCode(handle)]);
-
-  // The process is gone; the isolate has nothing left but a stop or destroy.
-  receive.listen((msg) {
-    if (msg is List && msg.isNotEmpty && msg[0] == _kStop) {
-      Isolate.exit();
-    }
-  });
 }

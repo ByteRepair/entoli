@@ -77,8 +77,8 @@ static void become_init(void) {
 // Takes [real_fd] over, closing it where this fails.
 static fd_t guest_fd_from_host(int real_fd) {
     struct stat host;
-    if (fstat(real_fd, &host) < 0) return (fd_t) -1;
-    struct fd *fd = adhoc_fd_create(&realfs_fdops);
+    struct fd *fd =
+        fstat(real_fd, &host) == 0 ? adhoc_fd_create(&realfs_fdops) : NULL;
     if (fd == NULL) {
         close(real_fd);
         return (fd_t) -1;
