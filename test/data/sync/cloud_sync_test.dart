@@ -110,9 +110,10 @@ void main() {
     expect(board.notes, isEmpty);
   });
 
-  test("withdrawing takes the card down", () async {
+  test("switched off, its card comes down", () async {
     await mac.cloud.refresh();
-    await mac.cloud.withdraw();
+    mac.enabled = false;
+    await mac.cloud.refresh();
     expect(board.notes, isEmpty);
   });
 

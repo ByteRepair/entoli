@@ -42,11 +42,17 @@ class CloudSync {
 
   /// A paired device is dialling. Completes once it is connected, or not.
   final Future<void> Function(CloudOffer offer) _onOffer;
+
+  /// How often an answer is looked for, where no push says it has come.
   final Duration _poll;
 
+  final _changes = StreamController<void>.broadcast();
   Future<void>? _refreshing;
   bool _again = false;
   bool _listening = false;
+
+  /// Whether this device's card may be up.
+  bool _joined = false;
 
   /// The offers already answered: one stays up until its sender sees that.
   final _answered = <String>{};
@@ -54,52 +60,60 @@ class CloudSync {
 
   /// Brings this device and the board up to date with each other: its card
   /// put up, the devices there paired with, and their offers answered.
+  /// Switched off, its card is taken down and what it paired with kept.
   Future<void> refresh() {
     _again = true;
-    return _refreshing ??= _run().whenComplete(() => _refreshing = null);
-  }
-
-  /// Takes this device off the board, as switching iCloud Sync off does.
-  /// What it paired with stays paired.
-  Future<void> withdraw() async {
-    await _refreshing;
-    await _clear([DeviceCard.noteOf(_identity.id)]);
+    return _refreshing ??= _refreshAll();
   }
 
   /// The board changed. Completes once any dial found there is answered.
   Future<void> _changed() async {
     await refresh();
+    _changes.add(null);
     await Future.wait(_answering.toList());
   }
 
-  Future<void> _run() async {
+  Future<void> _refreshAll() async {
     while (_again) {
       _again = false;
       try {
-        await _refresh();
+        await (_enabled() ? _join() : _leave());
       } catch (error) {
-        logFailure("sync", "reading iCloud", error);
+        logFailure("sync", "reaching iCloud", error);
       }
     }
+    _refreshing = null;
   }
 
-  Future<void> _refresh() async {
-    if (!_enabled()) return;
+  Future<void> _join() async {
     if (!_listening) {
       await _board.listen(_changed);
       _listening = true;
     }
     final notes = await _board.read();
-    final ourNote = DeviceCard.noteOf(_identity.id);
-    final ours = await DeviceCard.write(
+    await _putUpCard(notes);
+    await _pairWith(await _cardsIn(notes));
+    _answerOffersIn(notes);
+  }
+
+  /// Asks nothing of the board where this run put nothing on it, so a user
+  /// who switched it off is left alone.
+  Future<void> _leave() async {
+    if (!_joined) return;
+    await _board.takeDown(DeviceCard.noteOf(_identity.id));
+    _joined = false;
+  }
+
+  Future<void> _putUpCard(Map<String, String> notes) async {
+    final note = DeviceCard.noteOf(_identity.id);
+    final card = await DeviceCard.write(
       _identity,
       name: _deviceName(),
       sleeps: _sleeps,
       day: DateTime.now(),
     );
-    if (notes[ourNote] != ours) await _board.post(ourNote, ours);
-    await _pairWith(await _cardsIn(notes));
-    _answerOffersIn(notes);
+    _joined = true;
+    if (notes[note] != card) await _board.post(note, card);
   }
 
   Future<List<DeviceCard>> _cardsIn(Map<String, String> notes) async => [
@@ -197,7 +211,7 @@ class CloudSync {
         final waited = Stopwatch()..start();
         waited.elapsed < CloudSignal.life;
       ) {
-        await Future<void>.delayed(_poll);
+        await _changes.stream.first.timeout(_poll, onTimeout: () {});
         check();
         final answer = CloudSignal.decode((await _board.read())[answerNote]);
         if (answer?.id == sent.id) return answer!.sdp;

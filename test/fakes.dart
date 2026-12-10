@@ -67,6 +67,7 @@ import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/secret_store.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
+import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
@@ -1994,6 +1995,49 @@ class FakeMirrorChat extends MirrorChatController {
   a.other = b;
   b.other = a;
   return (a, b);
+}
+
+/// Peer connections over loopback, between hubs in one test: an offer's SDP
+/// is the name its answerer finds the other end of the channel by.
+class FakePeerLinks {
+  final _offered = <String, ByteChannel>{};
+
+  Future<PeerLink> create({
+    required List<Map<String, Object>> iceServers,
+  }) async => _FakePeerLink(_offered);
+}
+
+class _FakePeerLink implements PeerLink {
+  _FakePeerLink(this._offered);
+
+  final Map<String, ByteChannel> _offered;
+  ByteChannel? _channel;
+
+  @override
+  Future<String> offer() async {
+    final (ours, theirs) = loopbackPair();
+    _channel = ours;
+    final sdp = "offer ${_offered.length}";
+    _offered[sdp] = theirs;
+    return sdp;
+  }
+
+  @override
+  Future<String> answer(String remoteSdp) async {
+    _channel = _offered[remoteSdp];
+    return "answer";
+  }
+
+  @override
+  Future<void> acceptAnswer(String remoteSdp) async {}
+
+  @override
+  Future<ByteChannel> open({
+    Duration timeout = const Duration(seconds: 30),
+  }) async => _channel!;
+
+  @override
+  Future<void> close() async => _channel?.close();
 }
 
 class LoopbackChannel implements ByteChannel {

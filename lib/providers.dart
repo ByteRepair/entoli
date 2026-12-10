@@ -1401,15 +1401,9 @@ final cloudSyncProvider = Provider<CloudSync?>((ref) {
   final cloud = ref.watch(syncHubProvider).cloud;
   if (cloud == null) return null;
   ref.listen(
-    appSettingsProvider.select((s) => (on: s.icloudSync, name: s.deviceName)),
+    appSettingsProvider.select((s) => (s.icloudSync, s.deviceName)),
     fireImmediately: true,
-    (before, now) {
-      if (now.on) {
-        unawaited(cloud.refresh());
-      } else if (before?.on ?? false) {
-        unawaited(cloud.withdraw());
-      }
-    },
+    (_, _) => unawaited(cloud.refresh()),
   );
   ref.listen(appHiddenProvider, (_, hidden) {
     if (!hidden) unawaited(cloud.refresh());

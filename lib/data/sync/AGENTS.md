@@ -794,8 +794,8 @@ is gone, so nothing pairs with it, and a running device renews its own daily.
 cards are passed over until that device is paired with by hand.
 
 **A dial over the board** is an offer left for a device, which answers with a
-note of its own. The other device hears by push, the dialler reads every 3s
-for 45, and the dialler clears both away. The handshake still runs on the
+note of its own. The other device hears by push, the dialler by push or
+by looking every 3s for 45, and the dialler clears both away. The handshake still runs on the
 pair's secret, so a note nobody in the pair wrote goes nowhere.
 
 **Only a press of Connect wakes a phone.** Its card says it sleeps, and

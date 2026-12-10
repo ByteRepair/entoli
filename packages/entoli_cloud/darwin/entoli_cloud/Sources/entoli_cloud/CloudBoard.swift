@@ -58,6 +58,8 @@ final class CloudBoard: NSObject, NativeCloudBoard {
       do {
         try await self.save(record)
       } catch let error as CKError where error.hasNoZone {
+        // Deleted first, as one whose encryption the user reset has to be.
+        _ = try? await self.database.deleteRecordZone(withID: self.zone.zoneID)
         _ = try await self.database.save(self.zone)
         try await self.save(record)
       }
@@ -122,7 +124,8 @@ final class CloudBoard: NSObject, NativeCloudBoard {
 extension CloudBoard: CKSyncEngineDelegate {
   func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
     guard case .fetchedRecordZoneChanges = event else { return }
-    await tellDart()
+    // Not awaited: the engine reports nothing else until this returns.
+    Task { await tellDart() }
   }
 
   /// Nothing is sent through the engine.
