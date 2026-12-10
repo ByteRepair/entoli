@@ -86,15 +86,11 @@ class ChatMeta {
   bool? get keepOffline => doc.read(SettingKeys.keepOffline);
   set keepOffline(bool? value) => doc.set(SettingKeys.keepOffline, value);
 
-  /// What means the same on another device. What the chat may do on this
-  /// one, its permissions, folders and sandbox, does not.
-  static const _shared = <List<Setting>>[
-    [SettingKeys.model, SettingKeys.provider],
-    [SettingKeys.reasoningEffort],
-    [SettingKeys.tempChatTtl],
-    [SettingKeys.memoryOff],
-    [SettingKeys.headless],
-    [SettingKeys.keepOffline],
+  static const _model = <Setting>[SettingKeys.model, SettingKeys.provider];
+  static final _shared = [
+    _model,
+    for (final setting in SettingKeys.shared(SettingScope.chat))
+      if (!_model.contains(setting)) [setting],
   ];
 
   /// These less what is this device's own.

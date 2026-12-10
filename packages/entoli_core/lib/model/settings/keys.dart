@@ -149,6 +149,15 @@ abstract final class SettingKeys {
     provider,
     memoryOff,
     headless,
+    keepOffline,
+  ];
+
+  /// Of those, what [scope] says that the user's other devices take on.
+  static List<Setting> shared(SettingScope scope) => [
+    for (final setting in overrides)
+      if (setting.scopes.contains(scope) &&
+          setting.reach == SettingReach.everyDevice)
+        setting,
   ];
 
   static const defaultModelId = Setting<String>(
@@ -950,6 +959,7 @@ abstract final class SettingKeys {
     "keepOffline",
     BoolCodec(),
     scopes: {SettingScope.chat},
+    reach: SettingReach.everyDevice,
   );
 
   /// A chat nobody watches — a trigger's new one. Every turn on it drops
