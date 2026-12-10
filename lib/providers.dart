@@ -1084,9 +1084,19 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     };
   }
 
-  /// Written by the tour's Done, and cleared by unticking the licence.
+  /// What the tour's Done writes.
+  Future<void> finishTour() => _update(
+    (s) => s
+      ..licenceAccepted = true
+      ..providerSet = true,
+  );
+
+  /// Cleared by unticking the licence.
   Future<void> setLicenceAccepted(bool accepted) =>
       _update((s) => s.licenceAccepted = accepted);
+
+  /// What the model page's Done writes.
+  Future<void> setProviderSet() => _update((s) => s.providerSet = true);
 
   /// Sets [setting] to [value], or clears it: what a settings controller
   /// writes, where no setter of its own has more to do.

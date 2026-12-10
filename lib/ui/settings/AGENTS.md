@@ -216,6 +216,11 @@ each. It is the first-run
 screen too: `openFirstRun`, asked as the app starts, opens it
 over the app while `licenceAccepted` in `settings.json` is still false, and
 on a first launch it cannot be left but by its Done, which writes the flag.
+Done writes `providerSet` too: past the tour, a launch where that is false —
+iOS's migration to an arm64 Linux, which deletes every CLI provider — opens
+`ConnectModelPage`, the tour's `ModelSlide` (`connect_model.dart`) on its own
+with the same gate, whose Done sets it. It is set on leaving rather than on
+opening, so an app killed there asks again.
 Ahead of it, on any launch, `SetupPage` (`lib/ui/initial_setup_gate.dart`)
 runs over the device's `SetupPlan` while a step of it is not done, its
 sequencing the
@@ -225,11 +230,13 @@ the one setup screen: its `SetupStep`s in order and a `SetupProgress` — the
 bar's policy. `setupPlanProvider` is where each platform submits its plan.
 Every plan starts with `ModelCatalogSetup`, models.dev's catalog, which the
 pickers, the limits and the prices all read; it is the one step that
-`repeats`, so a later launch whose `models.json` has gone opens the page for
-it alone and then carries on into the app, the tour being only for a launch
+`repeats` on every device, so a later launch whose `models.json` has gone
+opens the page for it alone and then carries on into the app, the tour being only for a launch
 before `licenceAccepted`. Then, where a
 Linux can run (proot on Android, the emulator on iOS) Alpine as the terminal,
-so a phone user never has to find the Terminal page, its bar the download
+so a phone user never has to find the Terminal page — run again later only
+where the pick is a Linux this device no longer runs (iOS's x86 Alpine) —
+its bar the download
 alone (`StepProgress`); where the agent's browser is one the app launches —
 the desktops — Helium as that browser, which makes the embedded browser the
 desktops' default where it used to be off, its bar the whole plan

@@ -8,7 +8,7 @@ import "package:entoli_shell/host_grep.dart";
 
 import "temp_dir.dart";
 
-/// What each search prints is busybox 1.37's own, recorded from the x86-64
+/// What each search prints is busybox 1.37's own, recorded from the
 /// Alpine guest over the same files.
 void main() {
   late String workspace;

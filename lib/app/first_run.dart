@@ -8,6 +8,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart" show embeddedBrowserId;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/download.dart";
+import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/rootfs.dart";
@@ -17,6 +18,24 @@ import "selection.dart";
 import "downloads/browser_downloads.dart";
 import "downloads/downloads.dart" show DownloadState;
 import "downloads/rootfs_downloads.dart";
+
+/// The models a chat can be answered by: a short-ask one, which an Apple
+/// device lists before anything is set up, does not open the tour's gate.
+int agentModels(List<ModelOption>? models) => (models ?? const [])
+    .where((m) => !isShortAskModel(m.providerId, m.modelId))
+    .length;
+
+/// Whether some model is reachable and new chats have one to answer them:
+/// what the model page waits on.
+final modelReadyProvider = Provider<bool>((ref) {
+  final reachable = ref.watch(
+    availableModelsProvider.select((m) => agentModels(m.value) > 0),
+  );
+  final chosen = ref.watch(
+    appSettingsProvider.select((s) => s.defaultProviderId != null),
+  );
+  return reachable && chosen;
+});
 
 /// What a platform's first launch sets up ahead of the welcome tour: its
 /// steps, in order, and how the bar counts them.
@@ -43,17 +62,23 @@ class SetupPlan {
 /// that runs it is connected, by the sign-in that connecting starts.
 ///
 /// Once the tour is finished only the steps that [SetupStep.repeats] are
-/// left, so a launch whose catalog has gone fetches it again.
+/// left, so a launch whose catalog has gone fetches it again, and one whose
+/// picked Linux this device no longer runs installs the one it does.
 final setupPlanProvider = Provider<SetupPlan>((ref) {
   final firstRun = !ref.watch(
     appSettingsProvider.select((s) => s.licenceAccepted),
   );
   final linux = ref.watch(linuxHostProvider);
+  final replaceLinux = ref.watch(
+    appSettingsProvider.select(
+      (s) => s.rootfsId != null && linux.offered(s.rootfsId) == null,
+    ),
+  );
   final browser = ref.watch(agentBrowserProvider);
   final steps = <SetupStep>[
     const ModelCatalogSetup(),
     if (linux.runsLinux)
-      AlpineSetup(linux.catalog.first)
+      AlpineSetup(linux, repeats: replaceLinux)
     else if (browser.available && !browser.inApp)
       const HeliumSetup(),
   ];
@@ -262,10 +287,16 @@ class _CatalogFetch extends Notifier<bool> {
 }
 
 class AlpineSetup extends DownloadSetupStep {
-  const AlpineSetup(this._default);
+  const AlpineSetup(this._linux, {required this.repeats});
+
+  final LinuxHost _linux;
+
+  /// On a later launch, to replace a pick that is none this device runs.
+  @override
+  final bool repeats;
 
   /// The rootfs first startup installs: the one this device is offered.
-  final Rootfs _default;
+  Rootfs get _default => _linux.catalog.first;
 
   @override
   String get name => _default.name;
@@ -284,7 +315,7 @@ class AlpineSetup extends DownloadSetupStep {
 
   @override
   ProviderListenable<bool> get done =>
-      appSettingsProvider.select((s) => s.rootfsId != null);
+      appSettingsProvider.select((s) => _linux.offered(s.rootfsId) != null);
 
   @override
   void start(Ref ref) {
@@ -431,7 +462,7 @@ Future<void> finishWelcomeTour(ProviderContainer app) async {
   } catch (e) {
     logFailure("welcome", "could not start the welcome chat", e);
   }
-  await app.read(appSettingsProvider.notifier).setLicenceAccepted(true);
+  await app.read(appSettingsProvider.notifier).finishTour();
 }
 
 const _greeting =
