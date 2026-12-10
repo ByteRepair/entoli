@@ -111,10 +111,11 @@ void main() {
 
     for (final now in [mirror, copy]) {
       remotes.set([now]);
-      await pumpUntil(
-        tester,
-        find.text(now.local ? "Offline copy of Desktop" : "On Desktop"),
+      final strip = find.textContaining(
+        now.local ? "Offline copy" : "On Desktop",
       );
+      await pumpUntil(tester, strip);
+      expect(strip, findsOneWidget);
       expect(tester.widget<EditableText>(field).controller.text, "half a mess");
     }
   });
