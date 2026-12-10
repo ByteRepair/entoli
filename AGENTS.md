@@ -464,10 +464,12 @@ rule's old `writes` key, reset rather than carried over, it drops. 8.9.0's
 marks every paired device's name the user's (`renamed`), since a record from
 before could not say, except a phone's bare "localhost". 8.10.0's drops the
 palette keys (`primaryColour`, `secondaryColour`, `cornerRadius`,
-`systemPalette`) from `settings.json`, the palette being fixed. 9.5.0's deletes every CLI provider, the roles they held
-and iOS's `cli-cache`, and turns `providerSet` off, so the next launch asks
-for a provider (see "How Settings is built" in `lib/ui/settings/AGENTS.md`):
-iOS's Linux became an arm64 one. Taking an old
+`systemPalette`) from `settings.json`, the palette being fixed. The last,
+`arm64-linux`, runs on iOS alone, whose Linux became an arm64 one: it deletes
+every CLI provider and `cli-cache`, moves the roles they held to a provider
+that is left, and turns `providerSet` off, so the next launch asks for a
+provider (see "How Settings is built" in `lib/ui/settings/AGENTS.md`). The
+x86 Alpine is in the cache, so `deleteX86Linux`, beside the chain, deletes it. Taking an old
 name out of a reader is safe against sync only because every build on the
 current `SyncIdentity.protocolVersion` already writes today's name: a peer sends
 `toJson`, never a file, so the day one does not, the protocol is bumped with the

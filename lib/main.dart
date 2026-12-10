@@ -7,6 +7,7 @@ import "package:flutter/scheduler.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/migrations.dart" show deleteX86Linux;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -201,6 +202,13 @@ class AppSession {
     final handoff = platformFileHandoff();
     final cache = await cacheDir;
     final rootfs = platform.createRootfsStore(cache);
+    unawaited(
+      deleteX86Linux(
+        const LocalFileSystem(),
+        cache,
+        deleteTree: platform.deleteTree,
+      ),
+    );
     // Started here and awaited below, the way the three above are: it is a
     // channel round trip and a `stat`, and laying the tools out is another —
     // neither needs the other's answer. The backend does need this one, since a

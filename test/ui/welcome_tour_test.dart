@@ -434,9 +434,7 @@ void main() {
       app = TestApp.create();
       await io(
         tester,
-        () => app.seedSettings(
-          AppSettings(licenceAccepted: true, providerSet: true),
-        ),
+        () => app.seedSettings(AppSettings(licenceAccepted: true)),
       );
       await app.pump(tester, const _Shell());
       expect(find.byType(WelcomePage), findsNothing);
@@ -449,7 +447,9 @@ void main() {
       app = TestApp.create();
       await io(
         tester,
-        () => app.seedSettings(AppSettings(licenceAccepted: true)),
+        () => app.seedSettings(
+          AppSettings(licenceAccepted: true, providerSet: false),
+        ),
       );
       await app.pump(tester, const _Shell());
       expect(find.byType(ConnectModelPage), findsOneWidget);
@@ -479,11 +479,7 @@ void main() {
       await io(
         tester,
         () => app.seedSettings(
-          AppSettings(
-            licenceAccepted: true,
-            providerSet: true,
-            rootfsId: "alpine",
-          ),
+          AppSettings(licenceAccepted: true, rootfsId: "alpine"),
         ),
       );
       await app.pump(tester, const _Shell(), settle: false);
@@ -643,9 +639,7 @@ void main() {
         );
         await io(
           tester,
-          () => app.seedSettings(
-            AppSettings(licenceAccepted: true, providerSet: true),
-          ),
+          () => app.seedSettings(AppSettings(licenceAccepted: true)),
         );
         await app.pump(tester, const _Shell(), settle: false);
         await pumpUntil(tester, find.textContaining("the model catalog"));
@@ -666,9 +660,7 @@ void main() {
       );
       await io(
         tester,
-        () => app.seedSettings(
-          AppSettings(licenceAccepted: true, providerSet: true),
-        ),
+        () => app.seedSettings(AppSettings(licenceAccepted: true)),
       );
       final plan = app.container.read(setupPlanProvider);
       expect(plan.steps.single, isA<ModelCatalogSetup>());

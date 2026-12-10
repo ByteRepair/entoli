@@ -217,7 +217,7 @@ screen too: `openFirstRun`, asked as the app starts, opens it
 over the app while `licenceAccepted` in `settings.json` is still false, and
 on a first launch it cannot be left but by its Done, which writes the flag.
 Done writes `providerSet` too: past the tour, a launch where that is false —
-9.5.0's migration, which deletes every CLI provider — opens
+iOS's migration to an arm64 Linux, which deletes every CLI provider — opens
 `ConnectModelPage`, the tour's `ModelSlide` (`connect_model.dart`) on its own
 with the same gate, whose Done sets it. It is set on leaving rather than on
 opening, so an app killed there asks again.

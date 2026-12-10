@@ -697,12 +697,12 @@ abstract final class SettingKeys {
   );
 
   /// Whether the user has been asked for a provider: past the tour, a launch
-  /// where this is off asks again. A migration that takes providers away
-  /// turns it off.
+  /// where this is off asks again. Only a migration that takes providers
+  /// away turns it off.
   static const providerSet = DefaultedSetting<bool>(
     "providerSet",
     BoolCodec(),
-    fallback: false,
+    fallback: true,
   );
 
   /// Whether the app checks the latest release at startup and puts the newer

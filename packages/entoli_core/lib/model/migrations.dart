@@ -1,6 +1,8 @@
 import "dart:convert";
 
 import "package:file/file.dart";
+import "package:flutter/foundation.dart"
+    show TargetPlatform, defaultTargetPlatform;
 import "package:path/path.dart" as p;
 
 import "documents.dart";
@@ -33,7 +35,7 @@ const List<Migration> migrations = [
   Migration("8.4.0", _todaysShapes),
   Migration("8.9.0", _ownNames),
   Migration("8.10.0", _onePalette),
-  Migration("9.5.0", _providersAgain),
+  Migration("arm64-linux", _arm64Linux),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -253,16 +255,18 @@ bool _triggerShapes(List<dynamic> triggers) {
   return changed;
 }
 
-/// 9.5.0: iOS's Linux became an arm64 one, which runs nothing installed for
-/// the x86 one. Every CLI provider goes, with whatever was answered by one,
-/// and the next launch asks for a provider again.
-Future<void> _providersAgain(FileSystem fs, String dataDir) async {
+/// iOS's Linux became an arm64 one, which runs nothing installed for the x86
+/// one. Every CLI provider there goes, what it answered moves to one that is
+/// left, and the next launch asks for a provider again. Nothing on the other
+/// platforms.
+Future<void> _arm64Linux(FileSystem fs, String dataDir) async {
+  if (defaultTargetPlatform != TargetPlatform.iOS) return;
   await _rewriteJson<Map<String, dynamic>>(
     fs,
     p.join(dataDir, "settings.json"),
     _withoutCliProviders,
   );
-  // Only iOS keeps the programs, and the accounts signed in to them, here.
+  // The programs, and the accounts signed in to them.
   final programs = fs.directory(p.join(dataDir, "cli-cache"));
   if (!programs.existsSync()) return;
   try {
@@ -275,27 +279,62 @@ Future<void> _providersAgain(FileSystem fs, String dataDir) async {
 bool _withoutCliProviders(Map<String, dynamic> json) {
   const clis = {"claudeCli", "codexCli", "copilotCli", "antigravityCli"};
   final gone = <String>{};
+  final left = <Map<String, dynamic>>[];
   if (json["llmProviders"] case final List<dynamic> entries) {
     entries.removeWhere((entry) {
-      if (entry is! Map || !clis.contains(entry["api"])) return false;
+      if (entry is! Map<String, dynamic>) return false;
+      if (!clis.contains(entry["api"])) {
+        left.add(entry);
+        return false;
+      }
       if (entry["id"] case final String id) gone.add(id);
       return true;
     });
   }
-  for (final role in const [
-    "default",
-    "title",
-    "classifier",
-    "image",
-    "memory",
-  ]) {
+  // Each role, and the model of a provider's that is its default. No
+  // provider's entry names one for images.
+  const roles = {
+    "default": "defaultModelId",
+    "title": "defaultLightModelId",
+    "classifier": "defaultLightModelId",
+    "memory": "defaultLightModelId",
+    "image": null,
+  };
+  for (final MapEntry(key: role, value: suggested) in roles.entries) {
     if (!gone.contains(json["${role}ProviderId"])) continue;
     json
       ..remove("${role}ProviderId")
       ..remove("${role}ModelId");
+    for (final entry in left) {
+      if (suggested == null || entry[suggested] == null) continue;
+      // With no model, it is the provider's default.
+      json["${role}ProviderId"] = entry["id"];
+      break;
+    }
   }
   json["providerSet"] = false;
   return true;
+}
+
+/// Deletes the x86 Alpines iOS ran before its Linux became an arm64 one.
+/// Beside the chain rather than in it: they are in [cacheDir], which is not
+/// the data directory's. [deleteTree] gets past what a guest made unwritable.
+Future<void> deleteX86Linux(
+  FileSystem fs,
+  String cacheDir, {
+  required Future<void> Function(String path) deleteTree,
+}) async {
+  // Android's Alpine is under one of these ids, and is the one it runs.
+  if (defaultTargetPlatform != TargetPlatform.iOS) return;
+  for (final id in const ["alpine", "alpine64"]) {
+    final dir = fs.directory(p.join(cacheDir, "rootfs", id));
+    if (!dir.existsSync()) continue;
+    try {
+      await deleteTree(dir.path);
+    } on Exception catch (e) {
+      logFailure("migrations", "deleting the old Linux failed", e);
+    }
+  }
 }
 
 /// Bring [dataDir] to the end of [chain]. Called at launch and
