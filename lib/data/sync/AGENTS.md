@@ -3,7 +3,7 @@
 Two Entoli devices pair over a QR or typed code, open a WebRTC data channel
 between them, and one mirrors the other's chats or drives them remotely.
 Commands always run on the chat's home device; a mirror only types, prompts
-and approves.
+and approves. The exception is a chat kept offline while that device is away.
 
 ## The threat model and how it is answered
 
@@ -17,7 +17,7 @@ and approves.
 | Message injection/replay/ordering | AEAD nonces are monotonic per-direction counters; a replayed or reordered frame fails its MAC. Role enforcement at dispatch disconnects on violation. |
 | The cloud account's provider | iCloud holds public keys, signed, and SDP; the pairing secret is worked out from them on each device and never put there. A provider that swapped a whole card for one of its own would be paired with: comparing the fingerprints is what shows it. |
 | Somebody else in the user's Apple Account | Not answered: with iCloud Sync on, a device signed in to the account is the user's. |
-| Compromised paired device | Devices are individually revocable. Mirrors are RAM-only on the viewing device — never written to the data dir, so never in backups. |
+| Compromised paired device | Devices are individually revocable. Mirrors are RAM-only on the viewing device, and a chat kept offline is under `sync/`, which no backup carries and unpairing deletes. |
 
 Key hygiene: secrets never enter logs, errors, or `conv.jsonl`. The first wire
 message is the handshake itself — no plaintext `hello` before it.
@@ -217,7 +217,8 @@ appear until a reconnect, so `_announced` holds the ids last sent and a
 `StateChanged` naming one that is not in it re-sends the list. Ids rather than
 a re-read per event: `saveState` runs several times a turn.
 
-The mirroring side keeps `MirrorChat`s **in RAM only** — never under
+The mirroring side keeps `MirrorChat`s **in RAM only** (a chat kept offline
+has a copy on disk beside its mirror, below) — never under
 `<dataDir>`, so never in a backup, and gone when the
 process is. That is what makes a mirror safe on a borrowed device, and it is
 also why a resume is a line count rather than a file: `chatOpen{fromLine}` asks
@@ -321,6 +322,63 @@ offline, the strip says so and `ViewOnlyBar` takes the composer's place over a
 snapshot that has stopped moving. No expiry check. The same strip heads every page whose data is a paired
 device's: a mirror's chat settings, a paired project's settings and its
 memories, as `MirrorStrip.remote` ("On <device>") or offline while it is away.
+
+### A chat kept offline
+
+**A chat has one home device, and only that device merges.** A kept chat's
+copy is an ordinary chat on disk, in an `OfflineProject`: one for each of the
+home device's projects, which `AppConfig.projectDir` places at
+`sync/offline/<device>/projects/<project>`, so the store, the room and the tools run it like any
+other, while no list names it and no backup carries it. `OfflineCopies`
+(`offline_copies.dart`) is the keeping device's half and `OfflineHome`
+(`offline_home.dart`) the home's; both reach the hub through `OfflineLink`.
+
+**Which one the chat is, the mirror or the copy, is `OfflineCopies.inUse`**:
+the copy while its device is away, and until what was done to it has been
+merged. The hub's `RemoteChats` then answers null for it, so the repository
+reads and writes the disk, and `RemoteChatEntry.local` has
+`isMirroredChatProvider` say the same to the UI. `isRemoteChatProvider` stays
+true, for what neither may do here (a move).
+
+One exchange does everything: `copyRequest` carries what changed here since
+the two last agreed, the home device fetches those files and merges them, and
+`copyIndex` is the chat as it now has it, from which the copy takes what
+differs. `copyStale` is the home saying to ask again. A lost answer is asked
+for again, so every step is safe to repeat. Neither message is awaited in
+`_dispatch`: both wait on the peer's chunks, behind them in the same queue. A
+turn on either end is let finish first, and one that starts while a request is
+out has it made again.
+
+- **The log** crosses as the records past the line the two agree to, as a
+  mirror's does; the hash of those before it goes along, and one that does not
+  match has all of it sent.
+- **The conversation** is `ChatMerge`; see "Merging two logs" in
+  `packages/entoli_core/lib/model/AGENTS.md`.
+- **The files** are `ChatFiles`: the chat's own, and its workspace less
+  version control's directories. One changed on both sides is kept both ways,
+  the copy's as `name (conflict <hash>)`. An execute bit does not cross.
+- **The settings**, the chat's and its project's, are each the later change's
+  (`SettingsDocument.takeNewer`), by the two devices' own clocks; with neither
+  changed, the home's stand. What commands may touch, and their environment,
+  stays each device's own, and a project's crosses without it. The project's
+  settings page writes the copy's while that device is away.
+- **What else a project has** does not cross: its instructions, its skills and
+  agents, and its memories, which a copy keeping its own starts empty.
+- **A file home cannot write** (`copyIndex.refused`) stays the copy's alone
+  until it changes, and holds nothing else up.
+- **A chat with the id of one of this device's own**, as after restoring the
+  other's backup, is not kept.
+- **A chat moved to another project** there is kept anew in that one's.
+- **A deletion** on either side is the chat's, whatever the other added; one
+  made here while the home was away is kept in the ledger until it has heard.
+
+A chat is kept where its `keepOffline` says so; unset, where the keeping
+device's `keepChatsOffline` does and it comes to 50 MB or less, which the home
+device, having the files, is the one to check.
+
+A copy runs under no built-in project's spec, so an anonymous chat is never
+kept. A data channel holding 16 MB unsent is closed by libwebrtc, which is why
+`ByteRtcChannel` waits for it to drain.
 
 ### Writing to a mirrored chat
 

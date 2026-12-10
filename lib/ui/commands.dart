@@ -72,7 +72,7 @@ class Commands {
       facts: (
         front: ModalRoute.isCurrentOf(context) ?? true,
         chatOpen: open != null,
-        mirrored: id != null && get(isMirroredChatProvider(id)),
+        mirrored: id != null && get(isRemoteChatProvider(id)),
         pinned: open?.pinned ?? false,
         running: open?.running ?? false,
         sidebarShown: get(sidebarShownProvider),

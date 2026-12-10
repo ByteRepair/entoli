@@ -2,6 +2,7 @@ import "package:flutter/material.dart" show FontStyle, IconData, TextStyle;
 import "package:path/path.dart" as p;
 
 import "builtin_project.dart";
+import "offline_project.dart";
 
 /// A project is a directory holding its own chats and a workspace they share.
 /// It is named by that directory, so the name is what the agent sees in a path
@@ -103,6 +104,7 @@ bool isProjectDirName(String name) =>
 bool isProjectName(String name) =>
     isProjectDirName(name) &&
     name.toLowerCase() != defaultProjectDir &&
+    !isOfflineProject(name) &&
     !isBuiltinProject(name);
 
 /// Whether [project] has a project settings page worth opening. The default

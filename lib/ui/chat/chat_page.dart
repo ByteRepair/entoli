@@ -598,6 +598,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         project: chat.state.project,
         controller: _controller,
       ),
+      banner: switch (ref.watch(copiedFromProvider(widget.chatId))) {
+        final device? => MirrorStrip.copy(deviceName: device),
+        null => null,
+      },
       bottom: _turnBar(view: view, driver: notifier),
     );
   }

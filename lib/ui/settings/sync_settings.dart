@@ -34,8 +34,8 @@ class SyncSettings extends ConsumerWidget {
           "Sync",
           description:
               "Pair with another device to mirror chats and take "
-              "remote control. Chats stay on their home device; a mirror is "
-              "RAM-only and never written to disk.",
+              "remote control. Chats stay on their home device; nothing of "
+              "one is written to disk here unless it is kept offline.",
         ),
         // The name the other device would file this one under with nothing
         // typed here, rather than a stand-in for it.
@@ -56,6 +56,16 @@ class SyncSettings extends ConsumerWidget {
         PairingControls(flow: ref.watch(pairingFlowProvider)),
         const Divider(),
         _PairedDevices(hub: hub),
+        const Divider(),
+        const ScopedSwitch(
+          setting: SettingKeys.keepChatsOffline,
+          at: AppAddress(),
+          title: "Keep Chats Offline",
+          subtitle:
+              "Keep paired devices' chats and their files here, to read and "
+              "carry on while the device is away. A chat over 50 MB is kept "
+              "only if its own settings say so.",
+        ),
         // The phones freeze the process with the screen, so only they have a
         // keep-alive to switch.
         if (isPhone) ...[

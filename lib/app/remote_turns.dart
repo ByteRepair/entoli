@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -241,6 +243,41 @@ class RemoteTurnDriver implements RemoteTurns {
     }
     await _repo.deleteChat(chatId);
     _ref.invalidate(chatListProvider);
+  }
+
+  @override
+  bool isBusy(String chatId) =>
+      _ref.read(agentBackendProvider).runningTurns.value.contains(chatId) ||
+      (_ref.exists(chatControllerProvider(chatId)) &&
+          _ref.read(chatControllerProvider(chatId)).isRunning);
+
+  @override
+  Future<void> idle(String chatId) async {
+    if (!isBusy(chatId)) return;
+    final idle = Completer<void>();
+    void check() {
+      if (!isBusy(chatId) && !idle.isCompleted) idle.complete();
+    }
+
+    final turns = _ref.read(agentBackendProvider).runningTurns
+      ..addListener(check);
+    // A room settles after its turn has left the backend's.
+    final room = _ref.exists(chatControllerProvider(chatId))
+        ? _ref.listen(chatControllerProvider(chatId), (_, _) => check())
+        : null;
+    await idle.future;
+    turns.removeListener(check);
+    room?.close();
+  }
+
+  @override
+  Future<void> reload(String chatId) async {
+    _ref.invalidate(chatListProvider);
+    // A room disposed of in the middle of a turn loses it.
+    await idle(chatId);
+    if (_ref.exists(chatControllerProvider(chatId))) {
+      _ref.invalidate(chatControllerProvider(chatId));
+    }
   }
 
   @override

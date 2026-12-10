@@ -369,6 +369,14 @@ void main() {
       expect(Directory(config.workspaceDir("p7")).existsSync(), isFalse);
     });
 
+    test("a chat being moved is listed all the while", () async {
+      await store.saveState(makeState("p8"));
+      final move = store.moveChat("p8", "work");
+      final listed = await store.list();
+      await move;
+      expect(listed.where((c) => c.id == "p8"), hasLength(1));
+    });
+
     // The UI can be holding a copy from before the move; saving it must not
     // write the chat back where it used to be.
     test("saving a stale copy does not put the chat back", () async {

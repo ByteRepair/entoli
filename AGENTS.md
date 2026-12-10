@@ -48,7 +48,7 @@ named in a cross-reference is findable from this list.
   providers)
 - `lib/data/sync/AGENTS.md` — The threat model, the handshake, the framing
   layer, three rendezvous transports, the peer connection, the SyncHub,
-  mirroring a chat, meeting through iCloud, driving a turn from the other end, what the Sync page can
+  mirroring a chat, keeping one offline, meeting through iCloud, driving a turn from the other end, what the Sync page can
   do about a peer, secrets at rest
 - `lib/data/local/AGENTS.md` — Byte Repair's environment, Running a model on
   the device
@@ -326,6 +326,9 @@ is the reminder's and stayed, a rename being a migration.
 linked by path and which projects switched each off — out of backups and sync,
 being this machine's paths; see "Workspace instructions" in
 `packages/entoli_core/lib/agent/AGENTS.md`.
+`<dataDir>/sync/offline/<device>/` is the chats kept of a paired device, laid
+out as `projects/` with a `copies/` ledger beside it; see "A chat kept
+offline" in `lib/data/sync/AGENTS.md`.
 `<dataDir>/integrations.json` is which of this device's integrations the user
 switched on, and what was filled in for those that sign in to an account, its
 passwords in the secret store — out of backups and sync, like the instruction

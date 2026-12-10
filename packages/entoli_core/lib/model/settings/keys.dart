@@ -149,6 +149,15 @@ abstract final class SettingKeys {
     provider,
     memoryOff,
     headless,
+    keepOffline,
+  ];
+
+  /// Of those, what [scope] says that the user's other devices take on.
+  static List<Setting> shared(SettingScope scope) => [
+    for (final setting in overrides)
+      if (setting.scopes.contains(scope) &&
+          setting.reach == SettingReach.everyDevice)
+        setting,
   ];
 
   static const defaultModelId = Setting<String>(
@@ -606,6 +615,14 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
+  /// Whether a paired device's chats are kept here for when it is away,
+  /// where the chat does not say: see [keepOffline].
+  static const keepChatsOffline = DefaultedSetting<bool>(
+    "keepChatsOffline",
+    BoolCodec(),
+    fallback: false,
+  );
+
   /// TURN server URL for NAT traversal. Bring-your-own; STUN defaults are
   /// public. Null means no TURN, so symmetric-NAT pairs fail honestly.
   static const turnUrl = Setting<String>(
@@ -931,6 +948,15 @@ abstract final class SettingKeys {
   /// cannot be given it back from here.
   static const memoryOff = Setting<bool>(
     "memoryOff",
+    BoolCodec(),
+    scopes: {SettingScope.chat},
+    reach: SettingReach.everyDevice,
+  );
+
+  /// Whether paired devices keep this chat for when its device is away.
+  /// Unset, each goes by its own [keepChatsOffline].
+  static const keepOffline = Setting<bool>(
+    "keepOffline",
     BoolCodec(),
     scopes: {SettingScope.chat},
     reach: SettingReach.everyDevice,

@@ -286,14 +286,15 @@ class _RemoteChatList extends ConsumerWidget {
                     return Consumer(
                       builder: (context, ref, _) => _ChatTile(
                         chat: entry.state,
-                        mutable: entry.online,
+                        mutable: entry.online || entry.local,
                         remote: true,
+                        kept: entry.kept,
                         selected: ref.watch(
                           selectedChatIdProvider.select(
                             (id) => id == entry.chatId,
                           ),
                         ),
-                        subtitle: entry.online
+                        subtitle: entry.online || entry.local
                             ? null
                             : Text(
                                 "offline",
@@ -358,6 +359,7 @@ class _ChatTile extends ConsumerWidget {
     required this.selected,
     this.mutable = true,
     this.remote = false,
+    this.kept = false,
     this.subtitle,
   });
 
@@ -371,6 +373,9 @@ class _ChatTile extends ConsumerWidget {
   /// A mirror: its writes go to the home device, and its projects are that
   /// device's, so there is nowhere here to move it to.
   final bool remote;
+
+  /// A mirror a copy is kept of, for when its device is away.
+  final bool kept;
 
   final Widget? subtitle;
 
@@ -403,17 +408,32 @@ class _ChatTile extends ConsumerWidget {
             title: Text(chat.title.orUntitled, overflow: TextOverflow.ellipsis),
             subtitle: subtitle,
             onTap: () => openChat(context, ref, chat.id),
-            trailing: !mutable || chat.tempTtlExpiresAt == null
-                ? null
-                : Icon(
-                    Icons.hourglass_empty,
-                    size: 14,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+            trailing: _badges(context),
           ),
         ),
       ),
     );
+  }
+
+  Widget? _badges(BuildContext context) {
+    Icon icon(IconData data, {String? label}) => Icon(
+      data,
+      size: 14,
+      semanticLabel: label,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final badges = [
+      if (kept)
+        Tooltip(
+          message: "Kept offline",
+          excludeFromSemantics: true,
+          child: icon(Icons.offline_pin_outlined, label: "Kept offline"),
+        ),
+      if (mutable && chat.tempTtlExpiresAt != null) icon(Icons.hourglass_empty),
+    ];
+    return badges.isEmpty
+        ? null
+        : Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: badges);
   }
 
   /// The row's menu: the chat commands, in the row's own shorter words, less

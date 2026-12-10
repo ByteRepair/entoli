@@ -1,3 +1,6 @@
+import "package:clock/clock.dart";
+import "package:collection/collection.dart";
+
 import "../model_capability.dart" show ModelRef;
 
 /// The levels a value can be set at, each overriding the one above it: the
@@ -224,15 +227,31 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
 /// is the source of truth, so a key this build does not know — a later
 /// build's — is kept through a save. What a key decodes to is cached, since
 /// some are read on every model call.
+///
+/// Below the app's level it also keeps when each setting was last set or
+/// cleared, so that of two devices' documents the later change is kept.
 class SettingsDocument {
   /// [root] is the app's level, where nothing above inherits: a value equal
   /// to its setting's fallback is not written there, so a file that predates
   /// a default says nothing and gets it.
   SettingsDocument({Map<String, Object?>? json, this.root = false})
-    : _json = {...?json};
+    : _json = {...?json},
+      _modified = {} {
+    if (root) return;
+    if (_json.remove(_modifiedKey) case final Map<dynamic, dynamic> times) {
+      for (final MapEntry(:key, :value) in times.entries) {
+        if (value is int) _modified["$key"] = value;
+      }
+    }
+  }
+
+  static const _modifiedKey = "modified";
 
   final bool root;
   final Map<String, Object?> _json;
+
+  /// When each key last changed, in milliseconds since the epoch.
+  final Map<String, int> _modified;
   final _cache = <Setting, Object?>{};
 
   /// What this level holds for [setting], or null where it holds nothing.
@@ -252,13 +271,54 @@ class SettingsDocument {
         value == null ||
         setting.codec.isEmpty(value) ||
         (root && setting is DefaultedSetting<T> && value == setting.fallback);
-    if (unset) {
+    final to = unset ? null : setting.codec.encode(value);
+    if (!root && !_deep.equals(to, _json[setting.key])) {
+      _modified[setting.key] = clock.now().millisecondsSinceEpoch;
+    }
+    _put(setting, to);
+  }
+
+  void _put(Setting setting, Object? json) {
+    if (json == null) {
       _json.remove(setting.key);
     } else {
-      _json[setting.key] = setting.codec.encode(value);
+      _json[setting.key] = json;
     }
     _cache.remove(setting);
   }
+
+  /// Takes [other]'s answer to each of [groups], settings that only mean
+  /// something together, where it was changed later than this one's; where
+  /// neither was, this one's stands unless [yielding]. Whether anything here
+  /// is other than it was.
+  bool takeNewer(
+    SettingsDocument other,
+    Iterable<List<Setting>> groups, {
+    bool yielding = false,
+  }) {
+    var changed = false;
+    for (final group in groups) {
+      final here = _lastChanged(group), there = other._lastChanged(group);
+      if (there < here || there == here && !yielding) continue;
+      for (final setting in group) {
+        final key = setting.key;
+        final json = other._json[key], time = other._modified[key];
+        if (_deep.equals(json, _json[key]) && time == _modified[key]) continue;
+        changed = true;
+        _put(setting, json);
+        time == null ? _modified.remove(key) : _modified[key] = time;
+      }
+    }
+    return changed;
+  }
+
+  /// This document's answers to [groups] alone.
+  SettingsDocument only(Iterable<List<Setting>> groups) =>
+      SettingsDocument()..takeNewer(this, groups, yielding: true);
+
+  /// Never is before every change.
+  int _lastChanged(List<Setting> group) =>
+      [for (final setting in group) _modified[setting.key] ?? 0].max;
 
   /// Sets each of [values], as [set] would one at a time.
   void setAll(Map<Setting, Object?> values) {
@@ -267,12 +327,17 @@ class SettingsDocument {
     }
   }
 
-  bool get isEmpty => _json.isEmpty;
+  bool get isEmpty => _json.isEmpty && _modified.isEmpty;
 
-  Map<String, Object?> toJson() => {..._json};
+  Map<String, Object?> toJson() => {
+    ..._json,
+    if (_modified.isNotEmpty) _modifiedKey: {..._modified},
+  };
 
   /// The same document, its decoded values kept: a change to the copy drops
   /// only what it sets.
   SettingsDocument copy() =>
-      SettingsDocument(json: _json, root: root).._cache.addAll(_cache);
+      SettingsDocument(json: toJson(), root: root).._cache.addAll(_cache);
 }
+
+const _deep = DeepCollectionEquality();
