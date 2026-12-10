@@ -211,6 +211,8 @@ class RemoteChatEntry {
   /// Whether the chat's project runs Omada on its home device.
   final bool omada;
 
+  ProjectRef get project => (device: deviceId, project: state.project);
+
   /// By value, so a rebuild that produced the same rows is not a change. The
   /// list is rebuilt from every message that touches a mirror, and without
   /// this each ping-sized nudge repainted the sidebar and the open page.

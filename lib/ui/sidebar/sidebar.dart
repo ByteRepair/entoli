@@ -4,6 +4,7 @@ import "package:entoli_core/model/chat_search.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 
+import "../../app/devices/project.dart";
 import "../../providers.dart";
 import "../app_command.dart";
 import "../chat_actions.dart";
@@ -17,7 +18,6 @@ import "../../app/chat_groups.dart";
 import "package:entoli_core/view/widgets/context_menu_region.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "project_palette.dart";
-import "../../app/remote_projects.dart";
 
 /// The sidebar's width where it is docked beside the chat pane.
 const sidebarWidth = 300.0;
@@ -61,31 +61,32 @@ class _SidebarState extends ConsumerState<Sidebar> {
   List<Widget> _projectButtons(
     BuildContext context,
     WidgetRef ref,
-    ProjectRef at,
+    Project project,
   ) => [
-    if (projectHasWorkspace(at))
+    if (project.hasWorkspace)
       IconButton(
         icon: const Icon(Icons.folder_outlined),
-        tooltip: "${projectLabel(at.project)} workspace",
-        onPressed: () => openProjectWorkspace(context, ref, at),
+        tooltip: "${projectLabel(project.name)} workspace",
+        onPressed: () => openProjectWorkspace(context, ref, project.at),
       ),
-    if (projectHasMemories(at))
+    if (project.hasMemories)
       IconButton(
         icon: const Icon(Icons.psychology_outlined),
         tooltip: "Memories",
-        onPressed: () => openProjectMemories(context, at),
+        onPressed: () => openProjectMemories(context, project.at),
       ),
-    if (projectHasSettings(at))
+    if (project.hasSettings)
       IconButton(
         icon: const Icon(Icons.settings),
         tooltip: "Project settings",
-        onPressed: () => openProjectSettings(context, at),
+        onPressed: () => openProjectSettings(context, project.at),
       ),
   ];
 
   @override
   Widget build(BuildContext context) {
     final selected = ref.watch(selectedProjectProvider);
+    final project = ref.watch(projectProvider(selected));
     // The list the query was written against has just been replaced, the same
     // reason switching clears the selected chat. Kept, it would answer a
     // project the user has left with "nothing matches".
@@ -117,7 +118,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               child: Row(
                 children: [
                   const Expanded(child: _ProjectMenu()),
-                  ..._projectButtons(context, ref, selected),
+                  ..._projectButtons(context, ref, project),
                 ],
               ),
             ),
@@ -258,11 +259,7 @@ class _RemoteChatList extends ConsumerWidget {
     final chats =
         ref
             .watch(remoteChatsProvider)
-            .where(
-              (entry) =>
-                  entry.deviceId == scope.device &&
-                  entry.state.project == scope.project,
-            )
+            .where((entry) => entry.project == scope)
             .toList()
           ..sort((a, b) => b.state.updatedAt.compareTo(a.state.updatedAt));
     return _Searchable(
@@ -445,33 +442,11 @@ class _ProjectMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final selected = ref.watch(selectedProjectProvider);
-    final remote = selected.device != null;
+    final project = ref.watch(projectProvider(selected));
     // The label alone, not the list behind it: watching the list redrew this
-    // button on every state diff from every mirrored chat. A `String` comes
-    // back, so `select` compares it.
-    final label = !remote
-        ? projectLabel(selected.project)
-        : remoteLabel(
-            ref.watch(
-                  syncPeersProvider.select(
-                    (peers) => peers[selected.device]?.name,
-                  ),
-                ) ??
-                selected.device!,
-            selected.project,
-          );
-    final omada = !remote
-        ? ref.watch(omadaOnProvider(selected.project))
-        : ref.watch(
-            remoteChatsProvider.select(
-              (chats) => chats.any(
-                (e) =>
-                    e.deviceId == selected.device &&
-                    e.state.project == selected.project &&
-                    e.omada,
-              ),
-            ),
-          );
+    // button on every state diff from every mirrored chat.
+    final label = ref.watch(project.label);
+    final omada = ref.watch(project.omada);
     return Tooltip(
       message: "Switch project",
       child: InkWell(
@@ -482,7 +457,9 @@ class _ProjectMenu extends ConsumerWidget {
           child: Row(
             children: [
               Icon(
-                !remote ? projectGlyph(selected.project) : remoteGlyph,
+                project.filesHere
+                    ? projectGlyph(selected.project)
+                    : remoteGlyph,
                 size: 22,
               ),
               const SizedBox(width: 10),

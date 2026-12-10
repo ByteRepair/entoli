@@ -8,7 +8,7 @@ import "../../app/completion.dart";
 export "../../app/completion.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
-import "../../providers.dart";
+import "../../app/devices/project.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/text_input.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
@@ -226,7 +226,9 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
     final ProjectRef project = (device: widget.device, project: widget.project);
     // Held while the field is up, so a paired device's menu is there by the
     // time a `/` is typed.
-    if (widget.device != null) ref.watch(promptLibraryOf(project));
+    if (widget.device != null) {
+      ref.watch(ref.watch(projectProvider(project)).library);
+    }
     final options = token == null
         ? const <CompletionOption>[]
         : ref.watch(completionsProvider((project: project, kind: token.kind)));
