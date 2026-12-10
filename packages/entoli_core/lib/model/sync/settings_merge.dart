@@ -12,7 +12,7 @@ typedef SyncedItems = Map<String, Map<String, Object?>>;
 
 /// A kind of settings kept in step. Its items merge as any do; what else has
 /// to hold of them is [settle]'s.
-abstract class SyncedKind {
+sealed class SyncedKind {
   const SyncedKind();
 
   static const all = <SyncedKind>[SyncedProfile(), SyncedProviders()];

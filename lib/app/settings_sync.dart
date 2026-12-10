@@ -121,7 +121,13 @@ class SettingsSyncDriver implements SyncedSettings {
   final Ref _ref;
   final SettingsSync _sync;
   late final ProviderSubscription<AppSettings> _watch;
-  late final _kept = [_KeptProfile(_ref), _KeptProviders(_ref)];
+  late final _kept = [
+    for (final kind in SyncedKind.all)
+      switch (kind) {
+        SyncedProfile() => _KeptProfile(_ref),
+        SyncedProviders() => _KeptProviders(_ref),
+      },
+  ];
 
   /// A merge landing, which the peer it came from already holds.
   var _writing = false;
