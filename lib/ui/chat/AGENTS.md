@@ -132,10 +132,11 @@ the approval banner — is the same widget at either end. One runs the turn; the
 other sends it to the device that will. See "Driving a turn from the other
 end" for what the home device takes and from whom.
 
-`ChatPage` branches on `isMirroredChatProvider` before anything else, and the
-two arms meet again at `_page`: same bar, same centred column, same
-conversation. What differs is stated as arguments rather than as a second copy
-— `editing` is the controller the message row acts through and is null for a
+What a chat is here is `DeviceChat` (`lib/app/devices/chat.dart`): a
+`LocalChat`, the `CopiedChat` kept of a paired device's, or a `MirroredChat`.
+`deviceChatProvider` is the one place that asks which, so a page is written
+once against `DeviceChat`. What differs in `ChatPage` is stated as arguments to
+`_page` — `editing` is the controller the message row acts through and is null for a
 mirror this device does not hold, which takes the whole edit/regenerate/thread
 row out with it; `banner` is a mirror's strip, a
 full-width row under the title bar that the conversation scrolls beneath

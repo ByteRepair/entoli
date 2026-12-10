@@ -641,7 +641,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   // ------------------------------------------------------------ dispatch
 
   /// Every arm of [SyncMessage] lands here, in arrival order per peer.
-  /// Serving arms read the repository; mirror arms update [_mirrors] and
+  /// Serving arms read the repository; mirror arms update [_chats] and
   /// notify whoever is watching.
   Future<void> _dispatch(LivePeer peer, SyncMessage message) async {
     switch (message) {
@@ -1033,7 +1033,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   Future<ChatState?> _ours(String chatId) async {
     final state = await _repo?.loadState(chatId);
     // A copy kept of another device's chat is that device's.
-    if (state == null || isOfflineProject(state.project ?? "")) {
+    if (state == null || isOfflineProject(state.project)) {
       logFailure("sync", "a peer wrote to $chatId, not on this device");
       return null;
     }

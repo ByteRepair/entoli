@@ -1,3 +1,4 @@
+import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/builtin_project.dart";
@@ -157,6 +158,13 @@ void main() {
       expect(projectLabel(anonDir), anon.label.english);
       expect(projectLabel(myTeamDir), myTeam.label.english);
       expect(projectLabel(byteRepairDir), byteRepair.label.english);
+      for (final (kept, label) in [
+        ("work", "work"),
+        (byteRepairDir, byteRepair.label.english),
+        (defaultProjectDir, projectLabel(null)),
+      ]) {
+        expect(projectLabel(OfflineProject("desk", kept).name), label);
+      }
       expect(projectOrDefault(anonDir, const []), anonDir);
       expect(projectOrDefault(myTeamDir, const []), myTeamDir);
       expect(projectOrDefault(byteRepairDir, const []), byteRepairDir);

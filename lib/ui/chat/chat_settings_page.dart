@@ -31,7 +31,9 @@ import "../widgets/tristate_choice.dart";
 import "../widgets/copyable_row.dart";
 import "../widgets/opener_row.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
-import "../../app/app_items.dart" show AppAction, onMirror;
+import "../../app/app_items.dart" show AppAction;
+import "../../app/devices/chat.dart";
+import "../../app/devices/device.dart" show SettingsAccess;
 import "../chat_actions.dart" show shareChat;
 import "context_page.dart";
 import "widgets/view_only_bar.dart" show DeviceNotice;
@@ -126,14 +128,17 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
   Widget build(BuildContext context) {
     final tr = context.tr;
     final chatId = widget.chatId;
-    final device = ref.watch(mirrorHomeProvider(chatId));
-    final frozen = device != null && !device.online;
-    ref.listen(mirrorHomeProvider(chatId).select((home) => home?.online), (
-      was,
-      now,
-    ) {
+    final chat = ref.watch(deviceChatProvider(chatId));
+    final access = ref.watch(chat.access);
+    final frozen = access == SettingsAccess.readOnly;
+    final device = chat.runsHere ? null : ref.watch(chat.homeName);
+    ref.listen(chat.access, (was, now) {
       // Unsaved edits are not thrown away for a fresh read.
-      if (was == false && now == true && !(_draft?.edited ?? false)) _load();
+      if (was == SettingsAccess.readOnly &&
+          now == SettingsAccess.full &&
+          !(_draft?.edited ?? false)) {
+        _load();
+      }
     });
     final draft = _draft;
     return DiscardGuard(
@@ -169,9 +174,9 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                 children: [
                   if (device != null)
                     DeviceNotice(
-                      lives: tr.chat.thisChatLivesOnDevice(device: device.name),
-                      deviceName: device.name,
-                      online: device.online,
+                      lives: tr.chat.thisChatLivesOnDevice(device: device),
+                      deviceName: device,
+                      access: access,
                     ),
                   CopyableRow(
                     title: tr.chat.chatId,
@@ -198,8 +203,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                       project: draft.project,
                     ),
                   ),
-                  if (device == null ||
-                      onMirror(AppAction.shareChat).isAvailable)
+                  if (chat.allows(AppAction.shareChat).isAvailable)
                     Builder(
                       builder: (tile) => OpenerRow(
                         icon: Icons.ios_share,
@@ -215,10 +219,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                       ),
                     ),
                   const Divider(),
-                  ChatSettingsFields(
-                    draft: draft,
-                    mirrored: ref.watch(isMirroredChatProvider(chatId)),
-                  ),
+                  ChatSettingsFields(draft: draft, mirrored: !chat.runsHere),
                   if (!frozen) ...[
                     const Divider(),
                     DestructiveButton(
@@ -417,27 +418,21 @@ class _KeepOfflineChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final value = switch (scope.own(SettingKeys.keepOffline)) {
-      null => Tristate.inherit,
-      true => Tristate.on,
-      false => Tristate.off,
-    };
+    final value = Tristate.of(scope.own(SettingKeys.keepOffline));
     return TristateChoice(
       label: context.tr.chat.keepChatOffline,
       value: value,
       unset: context.tr.common.defaultLabel,
       note: switch (value) {
         Tristate.off => context.tr.chat.keepOfflineOff,
-        Tristate.inherit => context.tr.chat.keepOfflineDefault,
+        Tristate.inherit => context.tr.chat.keepOfflineDefault(
+          megabytes: SettingKeys.keepOfflineMaxMegabytes,
+        ),
         Tristate.on => context.tr.chat.keepOfflineOn,
       },
       onChanged: (picked) => guarded(
         context,
-        () => scope.write(SettingKeys.keepOffline, switch (picked) {
-          Tristate.off => false,
-          Tristate.inherit => null,
-          Tristate.on => true,
-        }),
+        () => scope.write(SettingKeys.keepOffline, picked.answer),
       ),
     );
   }

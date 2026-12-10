@@ -11,7 +11,7 @@ import "package:entoli_core/transcript/translation.dart";
 import "../core/l10n/translation.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
-import "chat_controller.dart" show TurnDriver, chatControllerProvider;
+import "chat_controller.dart" show TurnDriver;
 
 /// The controller a mirrored chat is read through — the counterpart
 /// [ChatController] would have been if it read from the wire instead of the
@@ -174,14 +174,6 @@ final mirrorChatControllerProvider =
     NotifierProvider.family<MirrorChatController, ChatViewState, String>(
       MirrorChatController.new,
     );
-
-/// A chat's view from whichever controller reads it, for a page that draws a
-/// mirrored chat and a local one alike. Only the one it is gets built.
-final chatViewProvider = Provider.family<ChatViewState, String>(
-  (ref, chatId) => ref.watch(isMirroredChatProvider(chatId))
-      ? ref.watch(mirrorChatControllerProvider(chatId))
-      : ref.watch(chatControllerProvider(chatId)),
-);
 
 /// A message a paired device did not take. [message] is said to the user.
 class Undelivered implements Exception {

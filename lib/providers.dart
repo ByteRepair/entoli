@@ -1309,62 +1309,6 @@ final remoteProjectProvider = NotifierProvider.autoDispose
       RemoteProjectNotifier.new,
     );
 
-/// Where a mirrored chat lives: its home device, and whether that device is
-/// online now. A value, so a change elsewhere in the list is not one here.
-typedef MirrorHome = ({String? deviceId, String name, bool online});
-
-/// The device [chatId] lives on, where it is not this one.
-final homeDeviceProvider = Provider.family<RemoteChatEntry?, String>(
-  (ref, chatId) => ref.watch(
-    remoteChatsProvider.select(
-      (chats) => chats.where((c) => c.chatId == chatId).firstOrNull,
-    ),
-  ),
-);
-
-/// A mirror whose entry has not arrived yet.
-const MirrorHome unknownMirrorHome = (
-  deviceId: null,
-  name: "the home device",
-  online: false,
-);
-
-/// [chatId]'s home device where it is a mirror; null for this device's own,
-/// and for a copy in use while its own is away.
-final mirrorHomeProvider = Provider.family<MirrorHome?, String>(
-  (ref, chatId) => ref.watch(
-    homeDeviceProvider(chatId).select(
-      (home) => home == null || home.local
-          ? null
-          : (
-              deviceId: home.deviceId,
-              name: home.deviceName,
-              online: home.online,
-            ),
-    ),
-  ),
-);
-
-/// The device a copy in use here is of; null for any other chat.
-final copiedFromProvider = Provider.family<String?, String>(
-  (ref, chatId) => ref.watch(
-    homeDeviceProvider(
-      chatId,
-    ).select((home) => home?.local ?? false ? home!.deviceName : null),
-  ),
-);
-
-/// Whether [chatId] lives on another device, mirrored or copied.
-final isRemoteChatProvider = Provider.family<bool, String>(
-  (ref, chatId) =>
-      ref.watch(homeDeviceProvider(chatId).select((home) => home != null)),
-);
-
-final isMirroredChatProvider = Provider.family<bool, String>(
-  (ref, chatId) =>
-      ref.watch(mirrorHomeProvider(chatId).select((home) => home != null)),
-);
-
 /// The single owner of the platform's download slot — see [DownloadHold]. Every
 /// catalog's notifier reports through it rather than to [BackgroundWork].
 final downloadHoldProvider = Provider<DownloadHold>(
@@ -1843,27 +1787,11 @@ final sortedModelsProvider = FutureProvider<List<ModelOption>>((ref) async {
   return models..sort((a, b) => name(a).compareTo(name(b)));
 });
 
-/// An attachment's bytes: the sync cache for a mirrored image, `resources/`
-/// for a local one. Auto-disposed — held, a scrolled-past image would keep
-/// its megabytes for the whole session; the mirror cache outlives it either
-/// way, so re-showing one costs no second fetch.
-final attachmentBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List?, ({String chatId, String resource})>((ref, key) async {
-      if (ref.watch(isMirroredChatProvider(key.chatId))) {
-        return ref
-            .watch(syncHubProvider)
-            .resourceBytes(key.chatId, key.resource);
-      }
-      return ref
-          .watch(chatRepositoryProvider)
-          .readResource(key.chatId, key.resource);
-    });
-
 /// An agent's face — its photo or its Bot Avatar — or null where it has
 /// neither. Named like the `.md` — `<agents dir>/<name>.png` and
 /// `<name>.avatar.json` — and resolved over the same tier walk
 /// the library answers mentions with, so a project's own picture wins over
-/// an inherited one. Auto-disposed like [attachmentBytesProvider]: held, an
+/// an inherited one. Auto-disposed: held, an
 /// avatar on every row would keep every agent's file in memory. It watches
 /// the project's library, so every write that reloads the library — every
 /// one that touches an agent does — re-reads the face with it.

@@ -14,6 +14,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../app/chat_controller.dart";
 import "../../app/settings/integrations.dart";
 import "../../core/l10n/translation.dart";
+import "../../app/devices/chat.dart";
 import "../../providers.dart";
 import "integration_settings_dialog.dart";
 
@@ -46,14 +47,14 @@ Future<void> _answer(
 ) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final label = integrationLabel(request).said(context.tr);
-  if (container.read(isMirroredChatProvider(chatId))) {
+  final chat = container.read(deviceChatProvider(chatId)).controller;
+  if (chat == null) {
     return tell(
       context,
       title: context.tr.devices.answerOnTheChatsDevice,
       message: context.tr.devices.labelWouldBeSwitchedOn(label: label),
     );
   }
-  final chat = container.read(chatControllerProvider(chatId).notifier);
   final messages = container
       .read(chatControllerProvider(chatId))
       .chat

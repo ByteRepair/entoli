@@ -155,7 +155,7 @@ class PlatformLinkOpener implements LinkOpener {
     String? title,
   }) async {
     final remote = _remote;
-    if (remote == null || _hub?.mirror(chatId) == null) return false;
+    if (remote == null || _hub?.stateOf(chatId) == null) return false;
     final dir = await remote.fetch(chatId, artifactId, entryFile: entryFile);
     if (dir == null) {
       if (!context.mounted) return true;

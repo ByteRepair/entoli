@@ -133,8 +133,8 @@ class BuiltinProject {
   /// settings gear for it the way it does for a user's project.
   bool get hasSettingsPage => false;
 
-  /// Whether paired devices may keep its chats offline. A copy runs under no
-  /// spec, so not those of a project that withholds the user's memory.
+  /// Whether paired devices may keep its chats offline: not those of a
+  /// project that withholds the user's memory.
   bool get keepsOffline => memory != MemoryPolicy.off;
 
   /// The temporary-chat TTL a built-in ships as its own default, in place of

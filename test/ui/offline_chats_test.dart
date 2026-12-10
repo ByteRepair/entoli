@@ -5,12 +5,16 @@ import "package:agent_chat/ui/chat/chat_settings_page.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";
 import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
+import "package:agent_chat/providers.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/models.dart" show Chat;
+import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
+import "../fakes.dart" show FakeRemoteChats;
 import "../harness.dart";
 
 /// A paired device's chat kept here, as it is drawn.
@@ -82,6 +86,50 @@ void main() {
     await pumpUntil(tester, find.byType(MirrorStrip));
     expect(find.byType(MirrorStrip), findsOneWidget);
     expect(find.textContaining("Desktop"), findsOneWidget);
+  });
+
+  testWidgets("a message half typed outlives its chat's device coming back", (
+    tester,
+  ) async {
+    final copy = entry(online: false, local: true);
+    final mirror = entry(online: true);
+    app = TestApp.create(
+      remotes: [copy],
+      mirrors: {"c": ChatViewState(chat: Chat(state: copy.state))},
+    );
+    final remotes =
+        app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats;
+    await io(tester, () => app.store.saveState(copy.state));
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byType(Composer));
+    final field = find.descendant(
+      of: find.byType(Composer),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(field, "half a mess");
+
+    for (final now in [mirror, copy]) {
+      remotes.set([now]);
+      await pumpUntil(
+        tester,
+        find.text(now.local ? "Offline copy of Desktop" : "On Desktop"),
+      );
+      expect(tester.widget<EditableText>(field).controller.text, "half a mess");
+    }
+  });
+
+  testWidgets("a copy in use is not offered Share, which its device does", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 2000));
+    final chat = entry(online: false, local: true);
+    app = TestApp.create(remotes: [chat]);
+    await io(tester, () => app.store.saveState(chat.state));
+    await app.pump(tester, const ChatSettingsPage(chatId: "c"));
+    await settleIo(tester);
+    expect(find.text("Context"), findsOneWidget);
+    expect(find.text("Share"), findsNothing);
   });
 
   /// Saves the settings page, which has nothing unsaved once that has landed.

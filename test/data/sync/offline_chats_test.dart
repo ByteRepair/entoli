@@ -2,7 +2,6 @@ import "dart:async";
 import "dart:convert";
 import "dart:io";
 
-import "package:agent_chat/data/sync/offline_copies.dart";
 import "package:agent_chat/data/sync/offline_copy.dart";
 import "package:agent_chat/data/sync/offline_home.dart";
 import "package:agent_chat/data/sync/offline_link.dart";
@@ -219,6 +218,36 @@ void main() {
     await connect(again: true);
     await until(() => !home.log.existsSync());
     await until(() => away.hub.remotes.value.isEmpty);
+  });
+
+  test("a deletion waits for the chat's own device to hear of it", () async {
+    await keptAndApart();
+    await away.repo.deleteChat(_chat);
+    await until(() => away.hub.remotes.value.isEmpty);
+
+    final other = await _Device.create(p.join(root.path, "other"));
+    addTearDown(other.hub.dispose);
+    final (a, b) = loopbackPair();
+    final psk = generatePsk();
+    final ends = [
+      other.hub.establishForTest(link: a, weOffered: true, psk: psk),
+      away.hub.establishForTest(link: b, weOffered: false, psk: psk),
+    ];
+    for (final hub in [other.hub, away.hub]) {
+      await until(() => hub.pairing.value?.stage == PairingStage.confirming);
+      hub.confirmPairing(true);
+    }
+    await Future.wait(ends);
+    // Heard of after the deletion, the chat being sent on the same connection.
+    await other.repo.saveState(makeState("mark"));
+    await until(() => away.hub.remotes.value.any((e) => e.chatId == "mark"));
+    await other.start();
+    await other.repo.deleteChat(_chat);
+    await other.repo.saveState(makeState("after"));
+    await until(() => away.hub.remotes.value.any((e) => e.chatId == "after"));
+
+    await connect(again: true);
+    await until(() => !home.log.existsSync());
   });
 
   test("a chat deleted at home is deleted here, whatever was added", () async {

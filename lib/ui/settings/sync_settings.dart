@@ -59,7 +59,9 @@ class SyncSettings extends ConsumerWidget {
           setting: SettingKeys.keepChatsOffline,
           at: const AppAddress(),
           title: tr.devices.keepChatsOffline,
-          subtitle: tr.devices.keepChatsOfflineHelp,
+          subtitle: tr.devices.keepChatsOfflineHelp(
+            megabytes: SettingKeys.keepOfflineMaxMegabytes,
+          ),
         ),
         // The phones freeze the process with the screen, so only they have a
         // keep-alive to switch.

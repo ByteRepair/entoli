@@ -8,7 +8,8 @@ import "../../model/config.dart";
 import "../../model/log.dart";
 import "../../model/bundled_prompt_file.dart";
 import "../../model/cards/skill_card.dart";
-import "../../model/builtin_project.dart" show isBuiltinProject, omadaBaseProject;
+import "../../model/builtin_project.dart"
+    show isBuiltinProject, omadaBaseProject;
 import "../../model/models.dart";
 import "../../model/project.dart" show defaultProjectDir, homeProject, omadaFor;
 import "../../model/project_settings.dart";

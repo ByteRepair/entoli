@@ -7,6 +7,17 @@ import "../../core/l10n/translation.dart";
 import "../../data/sync/peers.dart" show PeerStatus;
 import "../../providers.dart";
 
+/// What can be changed of something a device holds.
+enum SettingsAccess {
+  full,
+
+  /// Only the settings kept here too, while the device is away.
+  sharedOnly,
+
+  /// Nothing, until the device is back.
+  readOnly,
+}
+
 /// A device that holds projects: this one, or one it is paired with.
 abstract class Device {
   Device(this._ref);

@@ -103,9 +103,7 @@ class ProjectSettings {
   bool? get sandbox => doc.read(SettingKeys.sandbox);
   set sandbox(bool? value) => doc.set(SettingKeys.sandbox, value);
 
-  static final _shared = [
-    for (final setting in SettingKeys.shared(SettingScope.project)) [setting],
-  ];
+  static final _shared = SettingKeys.shared(SettingScope.project);
 
   /// These less what is this device's own.
   ProjectSettings get shared => ProjectSettings.of(doc.only(_shared));

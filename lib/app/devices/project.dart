@@ -64,9 +64,8 @@ abstract class Project {
   /// Whether it is known to have been deleted.
   ProviderListenable<bool> get gone;
 
-  /// Whether any chat of it is kept here from another device, and with it
-  /// the settings the two share, which can be changed while that is away.
-  ProviderListenable<bool> get kept;
+  /// What of its settings can be changed now.
+  ProviderListenable<SettingsAccess> get access;
 
   NotifierProvider<ProjectSettingsNotifier, ProjectSettings> get settings;
 
@@ -142,7 +141,7 @@ class LocalProject extends Project {
   late final gone = _constant(false);
 
   @override
-  late final kept = _constant(false);
+  late final access = _constant(SettingsAccess.full);
 
   @override
   NotifierProvider<ProjectSettingsNotifier, ProjectSettings> get settings =>
@@ -263,9 +262,16 @@ class PeerProject extends Project {
   );
 
   @override
-  ProviderListenable<bool> get kept => remoteChatsProvider.select(
-    (chats) => chats.any((chat) => chat.kept && chat.project == at),
-  );
+  late final ProviderListenable<SettingsAccess> access = Provider((ref) {
+    if (ref.watch(device.online)) return SettingsAccess.full;
+    // With any chat of it kept here come the settings the two share.
+    final kept = ref.watch(
+      remoteChatsProvider.select(
+        (chats) => chats.any((chat) => chat.kept && chat.project == at),
+      ),
+    );
+    return kept ? SettingsAccess.sharedOnly : SettingsAccess.readOnly;
+  });
 
   @override
   NotifierProvider<ProjectSettingsNotifier, ProjectSettings> get settings =>

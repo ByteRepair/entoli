@@ -9,7 +9,7 @@ import "package:entoli_core/transcript/activity.dart" show LiveMessage;
 import "package:entoli_core/transcript/host.dart" show SubAgentCall;
 
 import "../providers.dart";
-import "mirror_controller.dart" show chatViewProvider;
+import "devices/chat.dart";
 
 /// A sub-agent's transcript as the `task` detail shows it: the one message a
 /// run is, and whether its log has closed.
@@ -29,7 +29,7 @@ class SubAgentTranscriptNotifier extends Notifier<SubAgentTranscript> {
   @override
   SubAgentTranscript build() {
     final (:chatId, :callId) = call;
-    if (ref.watch(isMirroredChatProvider(chatId))) {
+    if (!ref.watch(deviceChatProvider(chatId)).runsHere) {
       final hub = ref.watch(syncHubProvider);
       hub.followSubAgent(chatId, callId);
       final sub = hub.subAgentUpdates

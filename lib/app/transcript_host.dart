@@ -10,7 +10,7 @@ import "package:entoli_core/transcript/activity.dart" show LiveMessage;
 import "package:entoli_core/transcript/host.dart";
 
 import "../providers.dart";
-import "mirror_controller.dart" show chatViewProvider;
+import "devices/chat.dart";
 import "plan.dart" show planProvider;
 import "sub_agent_transcript.dart" show subAgentLiveProvider;
 
@@ -43,7 +43,7 @@ class AppTranscriptHost implements TranscriptHost {
   ProviderListenable<AsyncValue<Uint8List?>> resource(
     String chatId,
     String resource,
-  ) => attachmentBytesProvider((chatId: chatId, resource: resource));
+  ) => _resourceProvider((chatId: chatId, resource: resource));
 
   @override
   ProviderListenable<AsyncValue<String>> jobLog(String chatId, ShellJob job) =>
@@ -57,6 +57,15 @@ class AppTranscriptHost implements TranscriptHost {
   String workspaceDir(String chatId, {String? project}) =>
       _ref.read(appConfigProvider).workspaceDir(chatId, project: project);
 }
+
+/// An attachment's bytes. Auto-disposed — held, a scrolled-past image would
+/// keep its megabytes for the whole session; a mirror's cache outlives it
+/// either way, so re-showing one costs no second fetch.
+final _resourceProvider = FutureProvider.autoDispose
+    .family<Uint8List?, ({String chatId, String resource})>(
+      (ref, of) =>
+          ref.watch(deviceChatProvider(of.chatId)).readResource(of.resource),
+    );
 
 final _jobLogProvider = StreamProvider.autoDispose
     .family<String, ({String chatId, ShellJob job})>(

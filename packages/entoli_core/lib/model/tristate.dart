@@ -7,6 +7,19 @@ enum Tristate {
   inherit,
   on;
 
+  factory Tristate.of(bool? answer) => switch (answer) {
+    null => inherit,
+    true => on,
+    false => off,
+  };
+
+  /// Null is [inherit].
+  bool? get answer => switch (this) {
+    off => false,
+    inherit => null,
+    on => true,
+  };
+
   Phrase get label => Phrase(
     (tr) => switch (this) {
       off => tr.common.off,
