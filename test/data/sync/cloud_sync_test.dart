@@ -8,6 +8,7 @@ import "package:agent_chat/data/sync/cloud/device_card.dart";
 import "package:agent_chat/data/sync/file_devices.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
+import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../../fakes.dart";
@@ -144,6 +145,27 @@ void main() {
 
       mac.enabled = false;
       expect(await mac.cloud.canReach(phone.id, wake: true), isFalse);
+    });
+
+    test("a device silent just now rests until the app is reopened", () async {
+      final gone = await SyncIdentity.load(FakeSecretStore());
+      board.notes[DeviceCard.noteOf(gone.id)] = await DeviceCard.write(
+        gone,
+        name: "Other Mac",
+        sleeps: false,
+        day: DateTime.now(),
+      );
+      await mac.cloud.refresh();
+      expect(await mac.cloud.canReach(gone.id, wake: false), isTrue);
+
+      fakeAsync((time) {
+        mac.cloud.exchange(gone.id, "offer", check: () {}).ignore();
+        time.elapse(CloudSignal.life);
+      });
+      expect(await mac.cloud.canReach(gone.id, wake: false), isFalse);
+
+      await mac.cloud.reopened();
+      expect(await mac.cloud.canReach(gone.id, wake: false), isTrue);
     });
 
     test("a dial called off leaves nothing on the board", () async {
