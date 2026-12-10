@@ -73,15 +73,30 @@ static void become_init(void) {
 // stat is otherwise zero, a type that is no pipe, tty or file, and Node takes
 // such a stdin as already ended — Claude Code exited 0 before reading its
 // first message. The S_IF* bits are Linux's on Darwin too.
+//
+// Takes [real_fd] over, closing it where this fails.
 static fd_t guest_fd_from_host(int real_fd) {
     struct stat host;
     if (fstat(real_fd, &host) < 0) return (fd_t) -1;
     struct fd *fd = adhoc_fd_create(&realfs_fdops);
-    if (fd == NULL) return (fd_t) -1;
+    if (fd == NULL) {
+        close(real_fd);
+        return (fd_t) -1;
+    }
     fd->real_fd = real_fd;
     fd->dir = NULL;
     fd->stat.mode = host.st_mode & (S_IFMT | 0777);
     return f_install(fd, 0);
+}
+
+// Wire a fresh init child's fds 0, 1 and 2, its table empty, to these host
+// fds. Each is the guest's from here, and -1 to the caller.
+static bool guest_stdio(int *in, int *out, int *err) {
+    fd_t in_fd = guest_fd_from_host(*in);
+    fd_t out_fd = guest_fd_from_host(*out);
+    fd_t err_fd = guest_fd_from_host(*err);
+    *in = *out = *err = -1;
+    return in_fd == 0 && out_fd == 1 && err_fd == 2;
 }
 
 // The host end of a pipe the bridge reads, so a read with nothing there says
@@ -353,6 +368,13 @@ static bool guest_prepare(
     return true;
 }
 
+// End a start that failed: [task] goes where one was made, with the guest's
+// ends of the pipes, while it is still `current`, which its teardown reads.
+static void abandon_start(struct task *task) {
+    if (task != NULL) task_discard_unstarted(task);
+    become_init();
+}
+
 // Append [parts] to the NUL-joined strings in [buf] from [*pos] — do_execve's
 // shape (kernel/exec.c) — as many as fit with room left for the closing NUL,
 // which is written after them. How many were appended.
@@ -425,6 +447,7 @@ ish_session *ish_session_init(
     int stdin_pipe[2] = {-1, -1};
     int stdout_pipe[2] = {-1, -1};
     int wake_pipe[2] = {-1, -1};
+    struct task *task = NULL;
     if (pipe(stdin_pipe) < 0 || pipe(stdout_pipe) < 0 || pipe(wake_pipe) < 0) {
         *error = "failed to create the session pipes";
         goto fail;
@@ -439,15 +462,11 @@ ish_session *ish_session_init(
         *error = "failed to create the guest task";
         goto fail;
     }
-    struct task *task = current;
+    task = current;
 
-    // A fresh init child's table is empty, so the three installs land on
-    // fds 0, 1 and 2 in this order.
-    fd_t in = guest_fd_from_host(stdin_pipe[0]);
-    fd_t out = guest_fd_from_host(stdout_pipe[1]);
-    // its own host fd: the guest closes each it was given
-    fd_t errfd = guest_fd_from_host(dup(stdout_pipe[1]));
-    if (in != 0 || out != 1 || errfd != 2) {
+    // stderr's own host fd: the guest closes each it was given.
+    int stderr_end = dup(stdout_pipe[1]);
+    if (!guest_stdio(&stdin_pipe[0], &stdout_pipe[1], &stderr_end)) {
         *error = "failed to wire the guest stdio";
         goto fail;
     }
@@ -486,9 +505,6 @@ ish_session *ish_session_init(
     s->wake_write = wake_pipe[1];
     // task_start sets the task's pthread going; do_execve only dressed it.
     if (task_start(task) < 0) {
-        // takes the guest's ends of the pipes with it
-        task_discard_unstarted(task);
-        stdin_pipe[0] = stdout_pipe[1] = -1;
         *error = "failed to start the guest task";
         goto fail;
     }
@@ -498,7 +514,7 @@ ish_session *ish_session_init(
     return s;
 
 fail:
-    become_init();
+    abandon_start(task);
     for (int i = 0; i < 2; i++) {
         if (stdin_pipe[i] >= 0) close(stdin_pipe[i]);
         if (stdout_pipe[i] >= 0) close(stdout_pipe[i]);
@@ -928,6 +944,7 @@ ish_pipe_session *ish_pipe_init(
     int stdout_pipe[2] = {-1, -1};
     int stderr_pipe[2] = {-1, -1};
     int wake_pipe[2] = {-1, -1};
+    struct task *task = NULL;
     if (pipe(stdin_pipe) < 0 || pipe(stdout_pipe) < 0 ||
         pipe(stderr_pipe) < 0 || pipe(wake_pipe) < 0) {
         *error = "failed to create the session pipes";
@@ -950,7 +967,7 @@ ish_pipe_session *ish_pipe_init(
         *error = "failed to create the guest task";
         goto fail;
     }
-    struct task *task = current;
+    task = current;
 
     if (terminal) {
         // fds 0, 1 and 2 the terminal, which takes over the stdin pipe's read
@@ -965,11 +982,7 @@ ish_pipe_session *ish_pipe_init(
             goto fail;
         }
     } else {
-        // fds 0, 1 and 2, each to its own host pipe end.
-        fd_t in = guest_fd_from_host(stdin_pipe[0]);
-        fd_t out = guest_fd_from_host(stdout_pipe[1]);
-        fd_t errfd = guest_fd_from_host(stderr_pipe[1]);
-        if (in != 0 || out != 1 || errfd != 2) {
+        if (!guest_stdio(&stdin_pipe[0], &stdout_pipe[1], &stderr_pipe[1])) {
             *error = "failed to wire the guest stdio";
             goto fail;
         }
@@ -1016,8 +1029,6 @@ ish_pipe_session *ish_pipe_init(
 
     if (task_start(task) < 0) {
         pipe_session_unregister(s);
-        task_discard_unstarted(task);
-        stdin_pipe[0] = stdout_pipe[1] = stderr_pipe[1] = -1;
         *error = "failed to start the guest task";
         goto fail;
     }
@@ -1027,7 +1038,7 @@ ish_pipe_session *ish_pipe_init(
     return s;
 
 fail:
-    become_init();
+    abandon_start(task);
     for (int i = 0; i < 2; i++) {
         if (stdin_pipe[i] >= 0) close(stdin_pipe[i]);
         if (stdout_pipe[i] >= 0) close(stdout_pipe[i]);
