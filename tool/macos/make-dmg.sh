@@ -48,7 +48,8 @@ if [ "${3:-}" = "--sign" ]; then
   # passing those to the --deep pass would hand them to every framework too.
   # The force drops whatever the ad-hoc signature carried, so the file is
   # named here rather than inherited from the Xcode build.
-  if [ "${5:-}" = "--profile" ]; then
+  if [ -n "${5:-}" ]; then
+    [ "$5" = "--profile" ] || { echo "$usage" >&2; exit 1; }
     profile="${6:?"$usage"}"
     entitlements="$work/release.entitlements"
     "$script_dir/release-entitlements.sh" "$profile" "$entitlements"
@@ -62,6 +63,14 @@ if [ "${3:-}" = "--sign" ]; then
   codesign --force --options runtime --timestamp \
     --entitlements "$entitlements" --sign "$identity" "$app"
   codesign --verify --deep --strict "$app"
+  if [ -n "${profile:-}" ]; then
+    # macOS kills the app at launch otherwise, which nothing before that says.
+    codesign -d --extract-certificates="$work/cert" "$app" 2>/dev/null
+    security cms -D -i "$profile" | plutil -extract DeveloperCertificates xml1 -o - - \
+      | tr -d '[:space:]' >"$work/permitted"
+    grep -qF "$(base64 -i "$work/cert0" | tr -d '[:space:]')" "$work/permitted" \
+      || { echo "[dmg] the profile is not for the certificate that signed" >&2; exit 1; }
+  fi
 fi
 
 # stderr of an hdiutil call — nothing while the call succeeds, everything but

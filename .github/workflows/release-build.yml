@@ -443,6 +443,10 @@ jobs:
     env:
       DMG: ${{ needs.version.outputs.dmg }}
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+
       # Before the build, so a bad certificate or key fails in seconds. The
       # partition list lets codesign use the key without a prompt. The
       # keychain path is an output at once, so the removal step runs even when
@@ -482,16 +486,13 @@ jobs:
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
           profile="$RUNNER_TEMP/entoli.provisionprofile"
           printf '%s' "$PROFILE" | base64 -D -o "$profile"
+          tool/macos/release-entitlements.sh "$profile" "$RUNNER_TEMP/entitlements.plist"
           echo "profile=$profile" >> "$GITHUB_OUTPUT"
           key="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
           printf '%s' "$API_KEY_P8" | base64 -D -o "$key"
           xcrun notarytool history --key "$key" --key-id "$API_KEY_ID" \
             --issuer "$API_ISSUER" >/dev/null
           echo "key=$key" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ inputs.tag }}
 
       - uses: ./.github/actions/apple-setup
         with:

@@ -18,13 +18,15 @@ decoded="$(mktemp)"
 trap 'rm -f "$decoded"' EXIT
 security cms -D -i "$profile" -o "$decoded" || fail "$profile is not a provisioning profile"
 
+# Whether the profile holds <key> as a line matching <pattern>, whole.
 permits() {
-  plist "$decoded" "Print :Entitlements:$1" | grep -qF "$2" \
-    || fail "the profile does not permit $1 $2"
+  local value
+  value="$(plist "$decoded" "Print :Entitlements:$1")" || true
+  grep -qE "^ *$2\$" <<<"$value" || fail "the profile does not permit $1 $2"
 }
-permits com.apple.application-identifier .io.byterepair.entoli
+permits com.apple.application-identifier '[A-Z0-9]+\.io\.byterepair\.entoli'
 permits com.apple.developer.aps-environment production
-permits com.apple.developer.icloud-container-identifiers iCloud.io.byterepair.entoli
+permits com.apple.developer.icloud-container-identifiers 'iCloud\.io\.byterepair\.entoli'
 
 cp "$runner/Release.entitlements" "$output"
 plist "$output" "Merge $runner/iCloud.entitlements" >/dev/null
