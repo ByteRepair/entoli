@@ -106,7 +106,7 @@ void main() {
 
   test("a preset falls back to its own name and address", () {
     final e = edit(from: preset("Ollama Cloud"))..key = "sk-ollama";
-    expect(e.title(Translation.english), "Connect Ollama Cloud");
+    expect(e.title(AppLanguage.english.translations), "Connect Ollama Cloud");
     expect(e.canSave, isTrue);
     final made = e.draft;
     expect(made.config.displayName, "Ollama Cloud");
@@ -123,12 +123,12 @@ void main() {
     )..name = "Ollama Cloud";
     expect(e.canSave, isFalse);
     expect(
-      e.nameError(Translation.english),
+      e.nameError(AppLanguage.english.translations),
       "Another provider is called Ollama Cloud",
     );
     e.name = "Ollama work";
     expect(e.canSave, isTrue);
-    expect(e.nameError(Translation.english), isNull);
+    expect(e.nameError(AppLanguage.english.translations), isNull);
   });
 
   test("a program keeps its environment and no key", () {
@@ -142,7 +142,7 @@ void main() {
 
   test("an empty key keeps the stored one, and Remove removes it", () {
     final e = edit(provider: entry, stored: "sk-1");
-    expect(e.title(Translation.english), "Edit Mine");
+    expect(e.title(AppLanguage.english.translations), "Edit Mine");
     expect(e.draft.setKey, isNull);
     e.removeKey = true;
     expect(e.draft.setKey, "");
@@ -156,7 +156,7 @@ void main() {
 
   test("one typed in by hand needs a name and an address", () {
     final e = edit();
-    expect(e.title(Translation.english), "Add provider");
+    expect(e.title(AppLanguage.english.translations), "Add provider");
     expect(e.canSave, isFalse);
     e.name = "Box";
     expect(e.canSave, isFalse);

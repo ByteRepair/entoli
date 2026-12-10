@@ -6,7 +6,7 @@ import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:file/file.dart";
 import "package:uuid/uuid.dart";
 
-import "../model/l10n/phrases.dart";
+import "../model/l10n/translation.dart";
 import "../model/log.dart" show logFailure;
 import "../model/agent_backend.dart";
 import "../model/agent_definition.dart";
@@ -62,7 +62,7 @@ import "system_prompt.dart";
 String readingPrompt(LlmPromptProgress progress) {
   final fraction = progress.fraction;
   return fraction == null
-      ? TranscriptPhrase.readingThePrompt.english
+      ? AppLanguage.english.translations.transcript.readingThePrompt
       : "Reading the prompt · ${(fraction * 100).round()}%";
 }
 
@@ -1107,7 +1107,9 @@ class BuiltinAgent implements Turn {
           // The reply that stopped is in the session before the reviewer
           // reads it.
           _sayWhatWasSaid();
-          yield StatusEvent(TranscriptPhrase.checkingTheGoal.english);
+          yield StatusEvent(
+            AppLanguage.english.translations.transcript.checkingTheGoal,
+          );
           final review = await _reviewGoal(asked);
           yield const StatusEvent(null);
           if (review != null) yield review.event;
@@ -1518,7 +1520,7 @@ class BuiltinAgent implements Turn {
       // starts. On a hosted provider it is the whole of what can be known until
       // the first token; on a local one it is replaced by real progress within
       // a second.
-      yield StatusEvent(TranscriptPhrase.thinking.english);
+      yield StatusEvent(AppLanguage.english.translations.transcript.thinking);
 
       try {
         await for (final chunk in _untilStoppedStream(

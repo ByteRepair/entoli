@@ -184,15 +184,16 @@ enum Filter {
 /// The values a binding can reach: the card's data, and the items of the
 /// lists it is inside.
 class Scope {
-  Scope(this.data, {DateTime? now, this.tr = Translation.english})
+  Scope(this.data, {DateTime? now, Translations? tr})
     : now = now ?? DateTime.now(),
+      tr = tr ?? AppLanguage.english.translations,
       _items = const {};
 
   Scope._(this.data, this.now, this.tr, this._items);
 
   final Map<String, dynamic> data;
   final DateTime now;
-  final Translation tr;
+  final Translations tr;
   final Map<String, Object?> _items;
 
   /// Inside a list's item, named [name].

@@ -2,7 +2,7 @@ import "dart:async";
 import "dart:io";
 
 import "package:agent_chat/data/download.dart" show startDownload;
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_voice/file_voice_model_store.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:archive/archive.dart";

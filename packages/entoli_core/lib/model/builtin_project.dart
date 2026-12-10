@@ -2,7 +2,7 @@ import "package:flutter/material.dart" show Icons, IconData;
 
 import "bundled_prompt_file.dart" show bundledPromptFileOf;
 import "bundled_project_prompts.dart" show bundledSystemPrompts;
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 import "profile.dart";
 import "temp_chat_ttl.dart";
 
@@ -184,7 +184,7 @@ enum AgentCapability {
 /// the label and the tests that assert it name one string, the way
 /// `defaultProjectLabel` does for the default project. The incognito glyph is
 /// the project's [BuiltinProject.icon], not the emoji it once carried.
-const anonProjectLabel = ModelPhrase.anon;
+final anonProjectLabel = Phrase((tr) => tr.model.anon);
 
 /// What the menus and the title bar call the Byte Repair built-in. A const for
 /// the same reason `anonProjectLabel` is one; the shield is its
@@ -194,7 +194,7 @@ const byteRepairProjectLabel = Verbatim("Byte-Repair");
 /// What the menus and the title bar call the My Team built-in. A const for the
 /// same reason the other two labels are ones; the people glyph is its
 /// [BuiltinProject.icon].
-const myTeamProjectLabel = ModelPhrase.myTeam;
+final myTeamProjectLabel = Phrase((tr) => tr.model.myTeam);
 
 /// The directory the Omada prompt data derives from, the way every project's
 /// derives from the default one: an Omada-on project runs under My Team's
@@ -219,7 +219,7 @@ String? get myTeamNote => bundledPromptFileOf(
 /// the only AGENTS.md it has is one nobody could delete or edit away from
 /// under a turn.
 class AnonymousProject extends BuiltinProject {
-  const AnonymousProject()
+  AnonymousProject()
     : super(
         dir: "anonymous",
         label: anonProjectLabel,
@@ -237,7 +237,7 @@ class AnonymousProject extends BuiltinProject {
 
   @override
   Phrase? get emptyChatQuestion =>
-      ModelPhrase.whatWouldYouLikeToDiscussAnonymously;
+      Phrase((tr) => tr.model.whatWouldYouLikeToDiscussAnonymously);
 }
 
 /// A team room: Omada is on, and the project's agents answer the room as
@@ -248,7 +248,7 @@ class AnonymousProject extends BuiltinProject {
 /// too, the way a user project's prompt files derive from the default
 /// project's.
 class MyTeamProject extends BuiltinProject {
-  const MyTeamProject()
+  MyTeamProject()
     : super(
         dir: omadaBaseProject,
         label: myTeamProjectLabel,
@@ -270,7 +270,7 @@ class MyTeamProject extends BuiltinProject {
   /// What the new-chat screen asks over the badge: the room is the point,
   /// and the `@` is how a member is addressed.
   @override
-  Phrase? get emptyChatQuestion => ModelPhrase.speakToATeamOf;
+  Phrase? get emptyChatQuestion => Phrase((tr) => tr.model.speakToATeamOf);
 }
 
 /// A chat for secure coding: the agent writes the spec, the ESBMC contracts
@@ -301,11 +301,12 @@ class ByteRepairProject extends BuiltinProject {
   bool get hasSettingsPage => true;
 
   @override
-  Phrase? get emptyChatQuestion => ModelPhrase.whatWouldYouLikeToVerify;
+  Phrase? get emptyChatQuestion =>
+      Phrase((tr) => tr.model.whatWouldYouLikeToVerify);
 }
 
 /// The built-in projects, in the order the menus offer them.
-const builtinProjects = <BuiltinProject>[
+final builtinProjects = <BuiltinProject>[
   AnonymousProject(),
   MyTeamProject(),
   ByteRepairProject(),

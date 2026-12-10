@@ -5,7 +5,6 @@ import "package:re_editor/re_editor.dart";
 import "package:re_highlight/styles/github-dark.dart";
 import "package:re_highlight/styles/github.dart";
 
-import "../../model/l10n/phrases.dart";
 import "../code_grammars.dart" show grammarOfFile;
 import "../../transcript/handoff.dart";
 import "../chat/widgets/code_block.dart";
@@ -101,9 +100,7 @@ class DocumentEditor extends ConsumerWidget {
             final text = controller.text;
             if (text.isEmpty && !editing) {
               return Center(
-                child: Text(
-                  placeholder ?? context.tr(ViewPhrase.thisFileIsEmpty),
-                ),
+                child: Text(placeholder ?? context.tr.view.thisFileIsEmpty),
               );
             }
             if (!editing && markdown) return _markdown(context, ref, text);

@@ -1,13 +1,12 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 
 import "../../app/first_run.dart";
 import "../../app/settings/cli_account.dart" show connectCli;
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "advanced_row.dart" show AdvancedShown;
@@ -38,7 +37,7 @@ class ConnectModelPage extends ConsumerWidget {
                 onPressed: ref.watch(modelReadyProvider)
                     ? () => _done(context, ref)
                     : null,
-                child: Text(context.tr(CommonPhrase.done)),
+                child: Text(context.tr.common.done),
               ),
             ],
           ),
@@ -73,14 +72,10 @@ class ModelSlide extends ConsumerWidget {
       appSettingsProvider.select((s) => s.defaultProviderId == null),
     );
     return Slide(
-      title: context.tr(DevicesPhrase.connectAModel),
+      title: context.tr.devices.connectAModel,
       standfirst: count == 0
-          ? context.tr(DevicesPhrase.setOneUpToContinue)
-          : context.tr.count(
-              count,
-              DevicesPhrase.nModelReady,
-              DevicesPhrase.nModelsReady,
-            ),
+          ? context.tr.devices.setOneUpToContinue
+          : context.tr.devices.nModelsReady(n: count),
       // Green only once nothing is left to pick before Next.
       done: count > 0 && !unanswered,
       children: [
@@ -90,17 +85,17 @@ class ModelSlide extends ConsumerWidget {
               _SetupRow(
                 icon: Icons.cloud_outlined,
                 title: service.serviceName,
-                detail: context.tr(service.connectHint),
+                detail: service.connectHint.said(context.tr),
                 open: (context) => _connect(context, ref, service),
               ),
           _SetupRow.category(
-            title: context.tr(DevicesPhrase.localModel),
-            detail: context.tr(DevicesPhrase.downloadAModelNoKey),
+            title: context.tr.devices.localModel,
+            detail: context.tr.devices.downloadAModelNoKey,
             category: SettingsCategory.onDevice,
           ),
           _SetupRow.category(
-            title: context.tr(ModelsPhrase.advanced),
-            detail: context.tr(DevicesPhrase.otherProvidersAndEndpointsBy),
+            title: context.tr.models.advanced,
+            detail: context.tr.devices.otherProvidersAndEndpointsBy,
             category: SettingsCategory.providers,
           ),
         ]),

@@ -1,10 +1,9 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/view/translation.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 
 /// Any colour for a Bot Avatar's body: hue, saturation and brightness on
 /// sliders, or a hex code typed in. The palette's own swatches sit beside
@@ -82,7 +81,7 @@ class _ColourDialogState extends State<_ColourDialog> {
         HSVColor.fromAHSV(1, h.toDouble(), 1, 1).toColor(),
     ];
     return AlertDialog(
-      title: Text(context.tr(LibraryPhrase.customColourLabel)),
+      title: Text(context.tr.library.customColourLabel),
       content: SizedBox(
         width: 320,
         child: Column(
@@ -100,24 +99,24 @@ class _ColourDialogState extends State<_ColourDialog> {
               ),
             ),
             _slider(
-              context.tr(LibraryPhrase.hue),
+              context.tr.library.hue,
               _hsv.hue,
               360,
               hue,
               (v) => _set(_hsv.withHue(v)),
             ),
-            _slider(context.tr(LibraryPhrase.saturation), _hsv.saturation, 1, [
+            _slider(context.tr.library.saturation, _hsv.saturation, 1, [
               _hsv.withSaturation(0).toColor(),
               _hsv.withSaturation(1).toColor(),
             ], (v) => _set(_hsv.withSaturation(v))),
-            _slider(context.tr(LibraryPhrase.brightness), _hsv.value, 1, [
+            _slider(context.tr.library.brightness, _hsv.value, 1, [
               Colors.black,
               _hsv.withValue(1).toColor(),
             ], (v) => _set(_hsv.withValue(v))),
             TextField(
               controller: _hex,
               decoration: InputDecoration(
-                labelText: context.tr(LibraryPhrase.hex),
+                labelText: context.tr.library.hex,
                 hintText: "#rrggbb",
               ),
               inputFormatters: [
@@ -139,11 +138,11 @@ class _ColourDialogState extends State<_ColourDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.tr(CommonPhrase.cancel)),
+          child: Text(context.tr.common.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_rgb),
-          child: Text(context.tr(LibraryPhrase.use)),
+          child: Text(context.tr.library.use),
         ),
       ],
     );

@@ -3,7 +3,7 @@ import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ImageModel;
 import "package:entoli_core/model/l10n/translation.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 
 /// What a picker's model is for, which decides what it is offered.
 enum ModelRole {
@@ -44,27 +44,27 @@ enum ModelRole {
   bool get voice => this == transcription || this == speech;
 
   /// What the picker's page is called.
-  String title(Translation tr) => switch (this) {
-    image => tr(ModelsPhrase.chooseAnImageModel),
-    transcription => tr(ModelsPhrase.chooseATranscriptionModel),
-    speech => tr(ModelsPhrase.chooseASpeechModel),
-    _ => tr(ModelsPhrase.chooseAModel),
+  String title(Translations tr) => switch (this) {
+    image => tr.models.chooseAnImageModel,
+    transcription => tr.models.chooseATranscriptionModel,
+    speech => tr.models.chooseASpeechModel,
+    _ => tr.models.chooseAModel,
   };
 
   /// What a picker with no models at all says, for a role that is most often
   /// a provider without such models rather than a model missing from a list.
-  ({String title, String note})? empty(Translation tr) => switch (this) {
+  ({String title, String note})? empty(Translations tr) => switch (this) {
     image => (
-      title: tr(ModelsPhrase.noImageModels),
-      note: tr(ModelsPhrase.noneOfYourProvidersMakes),
+      title: tr.models.noImageModels,
+      note: tr.models.noneOfYourProvidersMakes,
     ),
     transcription => (
-      title: tr(ModelsPhrase.noTranscriptionModels),
-      note: tr(ModelsPhrase.nothingHereCanListenYet),
+      title: tr.models.noTranscriptionModels,
+      note: tr.models.nothingHereCanListenYet,
     ),
     speech => (
-      title: tr(ModelsPhrase.noSpeechModels),
-      note: tr(ModelsPhrase.nothingHereCanSpeakYet),
+      title: tr.models.noSpeechModels,
+      note: tr.models.nothingHereCanSpeakYet,
     ),
     _ => null,
   };

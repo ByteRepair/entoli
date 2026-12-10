@@ -1,5 +1,5 @@
 import "download.dart";
-import "l10n/phrase.dart";
+import "l10n/translation.dart";
 
 /// What a catalogue row says of a model, each where it is known.
 typedef ModelFacts = ({

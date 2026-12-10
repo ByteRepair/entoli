@@ -1,4 +1,4 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "dart:async";
 import "dart:convert";
 import "dart:io";
@@ -680,7 +680,7 @@ class FakeReminderAlarms implements ReminderAlarms {
 /// named constructors are those two.
 class FakeFileHandoff implements FileHandoff {
   FakeFileHandoff({bool canReveal = false, this.canShare = false})
-    : fileManager = canReveal ? ModelPhrase.fileManager : null;
+    : fileManager = canReveal ? Phrase((tr) => tr.model.fileManager) : null;
 
   /// A desktop: a file manager and a viewer, nothing else.
   factory FakeFileHandoff.desktop() => FakeFileHandoff(canReveal: true);

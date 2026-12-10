@@ -102,7 +102,9 @@ void main() {
     expect(find.text("Add trigger"), findsOneWidget);
     // And the row says when it next fires — the wording the row derives.
     expect(
-      find.textContaining(describeFire(fires, _now, Translation.english)),
+      find.textContaining(
+        describeFire(fires, _now, AppLanguage.english.translations),
+      ),
       findsOneWidget,
     );
   });

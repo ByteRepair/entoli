@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:path/path.dart" as p;
 
 import "package:entoli_core/model/agent_browser.dart"
@@ -9,7 +9,7 @@ import "package:entoli_core/view/chat/activity/page_hand_off.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart" show openTextFile;
 import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
 import "package:entoli_core/view/translation.dart";
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 import "../../integrations/integration_dialogs.dart";
 import "../../selection.dart" show selectedProjectProvider;
 import "../../skills/skill_view.dart"
@@ -49,12 +49,12 @@ class ContextHandOff extends PageHandOff {
     final at = container.read(selectedProjectProvider);
     return PromptEditor.open(
       context,
-      title: context.tr(ChatPhrase.editMessage),
+      title: context.tr.chat.editMessage,
       text: text,
-      hint: context.tr(ChatPhrase.message),
+      hint: context.tr.chat.message,
       project: at.project,
       device: at.device,
-      saveLabel: CommonPhrase.send,
+      saveLabel: Phrase((tr) => tr.common.send),
     );
   }
 }

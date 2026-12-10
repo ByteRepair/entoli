@@ -1,4 +1,4 @@
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/settings/setting.dart";
 
 export "../../model/settings/setting.dart"

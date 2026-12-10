@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -109,7 +108,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return PopScope(
         canPop: !held,
         child: Scaffold(
-          appBar: _Bar(title: context.tr(initial.label), actions: _actions),
+          appBar: _Bar(
+            title: initial.label.said(context.tr),
+            actions: _actions,
+          ),
           body: _host(_categoryBody(initial)),
         ),
       );
@@ -132,17 +134,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         // back to the list rather than out of settings.
         bar: (mode) => switch (mode) {
           SidePanelMode.contentPage => _Bar(
-            title: context.tr(category.label),
+            title: category.label.said(context.tr),
             onBack: held ? null : _showList,
             actions: _actions,
           ),
-          SidePanelMode.panelPage => PageBar(
-            title: context.tr(CommonPhrase.settings),
-          ),
-          _ => _Bar(
-            title: context.tr(CommonPhrase.settings),
-            actions: _actions,
-          ),
+          SidePanelMode.panelPage => PageBar(title: context.tr.common.settings),
+          _ => _Bar(title: context.tr.common.settings, actions: _actions),
         },
         panel: _Categories(
           selected: category,
@@ -216,7 +213,7 @@ class _Categories extends ConsumerWidget {
           child: ListTile(
             selected: category == selected,
             leading: Icon(category.icon),
-            title: Text(context.tr(category.label)),
+            title: Text(category.label.said(context.tr)),
             onTap: () => onSelect(category),
           ),
         ),

@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
@@ -12,7 +11,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 
 import "../../app/profile_draft.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../core/platform/form_factor.dart";
 import "../../providers.dart";
 import "../settings/category_host.dart";
@@ -109,15 +108,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     if (refusal != null) return say(context, refusal);
     if (_settings == null) return Navigator.of(context).pop();
     setState(() => _draft!.saved(written));
-    notify(context, context.tr(LibraryPhrase.profileSaved));
+    notify(context, context.tr.library.profileSaved);
   });
 
   Future<void> _clear() async {
     if (!await confirm(
           context,
-          title: context.tr(LibraryPhrase.resetTheProfile),
-          message: context.tr(LibraryPhrase.everyFieldIsEmptiedNothing),
-          confirmLabel: context.tr(CommonPhrase.reset),
+          title: context.tr.library.resetTheProfile,
+          message: context.tr.library.everyFieldIsEmptiedNothing,
+          confirmLabel: context.tr.common.reset,
           destructive: true,
         ) ||
         !mounted) {
@@ -154,7 +153,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   Future<void> _link() => whileBusy(context, _busy, () async {
     final picked = await ref
         .read(filePickerProvider)
-        .files(confirmLabel: context.tr(CommonPhrase.add));
+        .files(confirmLabel: context.tr.common.add);
     if (mounted) _edit((d) => d.link([for (final file in picked) file.path]));
   });
 
@@ -179,9 +178,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                context.tr(
-                                  LibraryPhrase.couldNotReadTheProfile,
-                                  {"error": _failed},
+                                context.tr.library.couldNotReadTheProfile(
+                                  error: _failed!,
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -190,7 +188,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                   setState(() => _failed = null);
                                   _load();
                                 },
-                                child: Text(context.tr(CommonPhrase.tryAgain)),
+                                child: Text(context.tr.common.tryAgain),
                               ),
                             ],
                           ),
@@ -213,12 +211,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final actions = [
       PageAction.icon(
         icon: Icons.restart_alt,
-        label: context.tr(CommonPhrase.reset),
+        label: context.tr.common.reset,
         onPressed: draft == null ? null : _clear,
       ),
       // Off until there is something to save, so an edit shows it is unsaved.
       PageAction.text(
-        label: context.tr(CommonPhrase.save),
+        label: context.tr.common.save,
         prominent: true,
         onPressed: edited ? _save : null,
       ),
@@ -239,9 +237,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       edited: _edited,
       child: Scaffold(
         appBar: PageBar(
-          title: context.tr(
-            global ? ChatPhrase.profile : LibraryPhrase.projectInstructions,
-          ),
+          title: global
+              ? context.tr.chat.profile
+              : context.tr.library.projectInstructions,
           actions: actions,
         ),
         body: body,
@@ -250,17 +248,17 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   Widget _field(
-    Phrase label,
+    String label,
     TextEditingController controller,
     void Function(String) set, {
-    Phrase? hint,
+    String? hint,
     Widget? suffix,
   }) => LabelledField(
-    label: context.tr(label),
+    label: label,
     child: TextField(
       controller: controller,
       decoration: InputDecoration(
-        hintText: context.tr(hint ?? ShellPhrase.notSet),
+        hintText: hint ?? context.tr.shell.notSet,
         suffixIcon: suffix,
       ),
       onChanged: (text) => _edit((_) => set(text)),
@@ -269,54 +267,56 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
   List<Widget> _about(ProfileDraft draft) => [
     SectionHeader(
-      context.tr(LibraryPhrase.aboutYou),
-      description: context.tr(LibraryPhrase.inEveryTurnInEvery),
+      context.tr.library.aboutYou,
+      description: context.tr.library.inEveryTurnInEvery,
     ),
-    _field(CommonPhrase.nameLabel, _name, (v) => draft.name = v),
+    _field(context.tr.common.nameLabel, _name, (v) => draft.name = v),
     _field(
-      LibraryPhrase.dateOfBirth,
+      context.tr.library.dateOfBirth,
       _dob,
       (v) => draft.dob = v,
-      hint: LibraryPhrase.yyyyMmDd,
+      hint: context.tr.library.yyyyMmDd,
       suffix: IconButton(
         icon: const Icon(Icons.calendar_today),
-        tooltip: context.tr(LibraryPhrase.pickDate),
+        tooltip: context.tr.library.pickDate,
         onPressed: _pickDate,
       ),
     ),
-    _field(LibraryPhrase.religion, _religion, (v) => draft.religion = v),
-    _field(LibraryPhrase.profession, _profession, (v) => draft.profession = v),
+    _field(context.tr.library.religion, _religion, (v) => draft.religion = v),
+    _field(
+      context.tr.library.profession,
+      _profession,
+      (v) => draft.profession = v,
+    ),
   ];
 
   List<Widget> _style(ProfileDraft draft) {
-    final references = context.tr(LibraryPhrase.numberedReferences);
-    final referencesDetail = context.tr(LibraryPhrase.numberTheWebPagesA);
+    final references = context.tr.library.numberedReferences;
+    final referencesDetail = context.tr.library.numberTheWebPagesA;
     // The app's level stores none as nothing.
     final tone = draft.tone ?? Tone.none;
     return [
       SectionHeader(
-        context.tr(LibraryPhrase.howRepliesAreWorded),
-        description: context.tr(
-          draft.global
-              ? LibraryPhrase.inEveryTurnAProject
-              : LibraryPhrase.inPlaceOfTheApps,
-        ),
+        context.tr.library.howRepliesAreWorded,
+        description: draft.global
+            ? context.tr.library.inEveryTurnAProject
+            : context.tr.library.inPlaceOfTheApps,
       ),
       if (draft.global) ...[
         ResettableDropdown<Tone>(
-          label: context.tr(LibraryPhrase.tone),
+          label: context.tr.library.tone,
           value: tone,
           offersUnset: false,
           standard: Tone.none,
           options: {
-            for (final tone in Tone.values) tone: context.tr(tone.label),
+            for (final tone in Tone.values) tone: tone.label.said(context.tr),
           },
           onChanged: (tone) => _edit((d) => d.tone = tone),
           reset: tone == Tone.none
               ? null
               : _reset(
-                  context.tr(LibraryPhrase.tone),
-                  TheDefault(context.tr(Tone.none.label)),
+                  context.tr.library.tone,
+                  TheDefault(Tone.none.label.said(context.tr)),
                   held: draft.tone,
                   back: Tone.none,
                   write: (d, tone) => d.tone = tone,
@@ -330,7 +330,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           reset: draft.citations == true
               ? _reset(
                   references,
-                  TheDefault(context.tr(ShellPhrase.off)),
+                  TheDefault(context.tr.shell.off),
                   held: true,
                   back: false,
                   write: (d, on) => d.citations = on,
@@ -339,19 +339,22 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
         ),
       ] else ...[
         ResettableDropdown<Tone>(
-          label: context.tr(LibraryPhrase.tone),
+          label: context.tr.library.tone,
           value: draft.tone,
-          inherited: context.tr(draft.appTone.label),
+          inherited: draft.appTone.label.said(context.tr),
           options: {
             for (final tone in Tone.values.skip(1))
-              tone: context.tr(tone.label),
+              tone: tone.label.said(context.tr),
           },
           onChanged: (tone) => _edit((d) => d.tone = tone),
           reset: draft.tone == null
               ? null
               : _reset(
-                  context.tr(LibraryPhrase.tone),
-                  TheLevelAbove(Owner.app, context.tr(draft.appTone.label)),
+                  context.tr.library.tone,
+                  TheLevelAbove(
+                    Owner.app,
+                    draft.appTone.label.said(context.tr),
+                  ),
                   held: draft.tone,
                   back: null,
                   write: (d, tone) => d.tone = tone,
@@ -368,9 +371,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   references,
                   TheLevelAbove(
                     Owner.app,
-                    context.tr(
-                      draft.appCitations ? ShellPhrase.on : ShellPhrase.off,
-                    ),
+                    draft.appCitations
+                        ? context.tr.shell.on
+                        : context.tr.shell.off,
                   ),
                   held: draft.citations,
                   back: null,
@@ -398,24 +401,20 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
   List<Widget> _instructions(ProfileDraft draft) => [
     SectionHeader(
-      context.tr(TranscriptPhrase.instructions),
-      description: context.tr(
-        draft.global
-            ? LibraryPhrase.readByEveryUserProjects
-            : LibraryPhrase.theAgentsMdAtThis,
-      ),
+      context.tr.transcript.instructions,
+      description: draft.global
+          ? context.tr.library.readByEveryUserProjects
+          : context.tr.library.theAgentsMdAtThis,
     ),
     // No completions: an `@` here is a file to pull in, not an agent.
     PromptField(
-      label: context.tr(SettingsPhrase.generalInstructions),
+      label: context.tr.settings.generalInstructions,
       value: draft.instructions,
       completions: false,
       // Only the project's file follows `@path`, so no example on the app's.
-      hint: context.tr(
-        draft.global
-            ? LibraryPhrase.standingRulesForTheAgent
-            : LibraryPhrase.standingRulesForThisProjects,
-      ),
+      hint: draft.global
+          ? context.tr.library.standingRulesForTheAgent
+          : context.tr.library.standingRulesForThisProjects,
       onChanged: (text) => _edit((d) => d.instructions = text),
     ),
   ];
@@ -424,10 +423,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     if (draft.global) {
       return [
         SectionHeader(
-          context.tr(LibraryPhrase.linkedFiles),
-          description: context.tr(
-            LibraryPhrase.instructionFilesElsewhereOnThis,
-          ),
+          context.tr.library.linkedFiles,
+          description: context.tr.library.instructionFilesElsewhereOnThis,
         ),
         LinkedFileList(
           files: draft.linked,
@@ -444,8 +441,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     if (rows.isEmpty) return const [];
     return [
       SectionHeader(
-        context.tr(LibraryPhrase.instructionFiles),
-        description: context.tr(LibraryPhrase.yourInstructionsAsThisProjects),
+        context.tr.library.instructionFiles,
+        description: context.tr.library.yourInstructionsAsThisProjects,
       ),
       for (final path in rows)
         InstructionFileTile(

@@ -1,8 +1,7 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show inK;
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_options.dart";
 import "package:entoli_core/model/permission.dart";
@@ -16,7 +15,7 @@ import "../../app/model_role.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show classifierRole;
 import "../../app/settings/scope.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
@@ -29,28 +28,28 @@ const _app = AppAddress();
 
 /// What answers a new chat. A live reference, not a snapshot: retargeting it
 /// retargets every chat that pinned nothing.
-ScopedModel newChatModelField(Translation tr) => ScopedModel(
+ScopedModel newChatModelField(Translations tr) => ScopedModel(
   keys: (
     provider: SettingKeys.defaultProviderId,
     model: SettingKeys.defaultModelId,
   ),
   at: _app,
-  title: tr(ChatPhrase.llm),
-  nullLabel: tr(noneOptionLabel),
+  title: tr.chat.llm,
+  nullLabel: noneOptionLabel.said(tr),
 );
 
 /// What names a new chat.
-ScopedModel titleModelField(Translation tr) => ScopedModel(
+ScopedModel titleModelField(Translations tr) => ScopedModel(
   keys: (
     provider: SettingKeys.titleProviderId,
     model: SettingKeys.titleModelId,
   ),
   at: _app,
-  title: tr(SettingsPhrase.titleLlm),
-  nullLabel: tr(CommonPhrase.off),
+  title: tr.settings.titleLlm,
+  nullLabel: tr.common.off,
   defaultOf: LlmProviderConfig.lightDefaultOf,
   role: ModelRole.shortAsk,
-  description: tr(SettingsPhrase.namesAChatFromIts),
+  description: tr.settings.namesAChatFromIts,
 );
 
 /// Settings > LLMs: what a new chat is answered by and what names it, how
@@ -61,15 +60,15 @@ class LlmSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     children: [
-      SectionHeader(context.tr(SettingsPhrase.newChats)),
+      SectionHeader(context.tr.settings.newChats),
       newChatModelField(context.tr),
       titleModelField(context.tr),
       ScopedLevels(
         setting: SettingKeys.reasoningEffort,
         at: _app,
-        title: context.tr(TranscriptPhrase.thinking),
-        stops: context.tr.labels(reasoningEffortLabels),
-        help: context.tr(SettingsPhrase.howLongAModelThat),
+        title: context.tr.transcript.thinking,
+        stops: reasoningEffortLabels.said(context.tr),
+        help: context.tr.settings.howLongAModelThat,
       ),
       const _AgentSection(),
       const _TurnsSection(),
@@ -88,27 +87,27 @@ class ImageSettings extends ConsumerWidget {
         scopeOf(ref, _app).resolve(SettingKeys.imageProviderId) != null;
     return ListView(
       children: [
-        SectionHeader(context.tr(SettingsPhrase.imageGeneration)),
+        SectionHeader(context.tr.settings.imageGeneration),
         ScopedModel(
           keys: (
             provider: SettingKeys.imageProviderId,
             model: SettingKeys.imageModelId,
           ),
           at: _app,
-          title: context.tr(SettingsPhrase.imageLlm),
-          nullLabel: context.tr(CommonPhrase.off),
+          title: context.tr.settings.imageLlm,
+          nullLabel: context.tr.common.off,
           defaultOf: (config) => providerOf(config).imageModel,
           role: ModelRole.image,
-          description: context.tr(SettingsPhrase.letsTheAgentMakeImages),
+          description: context.tr.settings.letsTheAgentMakeImages,
         ),
         EnabledRows(
           enabled: picked,
           child: ScopedLevels(
             setting: SettingKeys.imageQuality,
             at: _app,
-            title: context.tr(SettingsPhrase.quality),
-            stops: context.tr.labels(imageQualityLabels),
-            help: context.tr(SettingsPhrase.higherCostsMoreAndTakes),
+            title: context.tr.settings.quality,
+            stops: imageQualityLabels.said(context.tr),
+            help: context.tr.settings.higherCostsMoreAndTakes,
           ),
         ),
       ],
@@ -136,8 +135,8 @@ class _AgentSection extends ConsumerWidget {
           children: [
             const Divider(),
             SectionHeader(
-              context.tr(ChatPhrase.agent),
-              description: context.tr(SettingsPhrase.theBuiltInAgentRunning),
+              context.tr.chat.agent,
+              description: context.tr.settings.theBuiltInAgentRunning,
             ),
           ],
         ),
@@ -146,13 +145,11 @@ class _AgentSection extends ConsumerWidget {
       ScopedModel(
         keys: classifierRole,
         at: _app,
-        title: context.tr(SettingsPhrase.classifierLlm),
-        nullLabel: context.tr(CommonPhrase.off),
+        title: context.tr.settings.classifierLlm,
+        nullLabel: context.tr.common.off,
         defaultOf: LlmProviderConfig.lightDefaultOf,
         role: ModelRole.shortAsk,
-        description: context.tr(
-          SettingsPhrase.classifiesCommandsAsSafeDangerous,
-        ),
+        description: context.tr.settings.classifiesCommandsAsSafeDangerous,
       ),
     ],
   );
@@ -174,14 +171,14 @@ class ApproveModeChoice extends ConsumerWidget {
     return ScopedChoice(
       setting: SettingKeys.approveMode,
       at: at,
-      title: context.tr(SettingsPhrase.runningCommands),
-      options: context.tr.labels(approveModeLabels),
+      title: context.tr.settings.runningCommands,
+      options: approveModeLabels.said(context.tr),
       disabled: {if (noClassifier) ApproveMode.auto},
       description: !auto
           ? null
           : noClassifier
-          ? context.tr(SettingsPhrase.noClassifierModelSetAuto)
-          : context.tr(SettingsPhrase.theClassifierCanAlsoRefuse),
+          ? context.tr.settings.noClassifierModelSetAuto
+          : context.tr.settings.theClassifierCanAlsoRefuse,
     );
   }
 }
@@ -223,23 +220,23 @@ class _TurnsSection extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Divider(),
-              SectionHeader(context.tr(SettingsPhrase.turns)),
+              SectionHeader(context.tr.settings.turns),
             ],
           ),
         ),
         // Off is the switch; the slider is the count.
         AdvancedRow(
-          title: context.tr(SettingsPhrase.retryFailedTurns),
+          title: context.tr.settings.retryFailedTurns,
           values: const [AdvancedSetting(SettingKeys.turnRetries)],
           at: _app,
           child: LabelledField(
-            label: context.tr(SettingsPhrase.retryFailedTurns),
+            label: context.tr.settings.retryFailedTurns,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  title: Text(context.tr(SettingsPhrase.automaticRetry)),
+                  title: Text(context.tr.settings.automaticRetry),
                   value: retrying,
                   onChanged: (on) => write(
                     SettingKeys.turnRetries,
@@ -261,12 +258,10 @@ class _TurnsSection extends ConsumerWidget {
                 mutedParagraph(
                   context,
                   retrying
-                      ? context.tr.count(
-                          retries,
-                          SettingsPhrase.carriedOnAutomaticallyUpToNTime,
-                          SettingsPhrase.carriedOnAutomaticallyUpToNTimes,
+                      ? context.tr.settings.carriedOnAutomaticallyUpToNTimes(
+                          n: retries,
                         )
-                      : context.tr(SettingsPhrase.offAFailedTurnWaits),
+                      : context.tr.settings.offAFailedTurnWaits,
                 ),
               ],
             ),
@@ -277,26 +272,26 @@ class _TurnsSection extends ConsumerWidget {
         ScopedCount(
           setting: SettingKeys.turnMaxSteps,
           at: _app,
-          title: context.tr(ShellPhrase.maxStepsPerTurn),
+          title: context.tr.shell.maxStepsPerTurn,
           stops: SettingKeys.turnStepStops,
           unsetMeans: SettingKeys.defaultTurnMaxSteps,
         ),
         AdvancedRow(
-          title: context.tr(SettingsPhrase.totalContext),
+          title: context.tr.settings.totalContext,
           values: const [AdvancedSetting(SettingKeys.totalContext)],
           at: _app,
           ownReset: true,
           child: _TokenCountTile(
             setting: SettingKeys.totalContext,
-            title: context.tr(SettingsPhrase.totalContext),
-            hint: context.tr(SettingsPhrase.theMostContextAChat),
+            title: context.tr.settings.totalContext,
+            hint: context.tr.settings.theMostContextAChat,
             min: SettingKeys.minTotalContext,
             max: SettingKeys.maxTotalContext,
           ),
         ),
         // Off, a long chat grows until the provider refuses it.
         AdvancedRow(
-          title: context.tr(SettingsPhrase.autoCompact),
+          title: context.tr.settings.autoCompact,
           values: const [
             AdvancedSetting(SettingKeys.autoCompact),
             AdvancedSetting(SettingKeys.autoCompactPercent),
@@ -304,32 +299,32 @@ class _TurnsSection extends ConsumerWidget {
           at: _app,
           ownReset: true,
           child: LabelledField(
-            label: context.tr(SettingsPhrase.autoCompact),
+            label: context.tr.settings.autoCompact,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ScopedSwitch(
                   setting: SettingKeys.autoCompact,
                   at: _app,
-                  title: context.tr(SettingsPhrase.summarizeLongConversations),
+                  title: context.tr.settings.summarizeLongConversations,
                 ),
                 EnabledRows(
                   enabled: compacting,
                   child: ScopedCount(
                     setting: SettingKeys.autoCompactPercent,
                     at: _app,
-                    title: context.tr(SettingsPhrase.compactAt),
+                    title: context.tr.settings.compactAt,
                     stops: SettingKeys.autoCompactPercentStops,
                   ),
                 ),
                 mutedParagraph(
                   context,
                   compacting
-                      ? context.tr(SettingsPhrase.whenAChatsContextReaches, {
-                          "percent": percent,
-                          "total": inK(total),
-                        })
-                      : context.tr(SettingsPhrase.offALongChatGrows),
+                      ? context.tr.settings.whenAChatsContextReaches(
+                          percent: percent,
+                          total: inK(total),
+                        )
+                      : context.tr.settings.offALongChatGrows,
                 ),
               ],
             ),
@@ -340,7 +335,7 @@ class _TurnsSection extends ConsumerWidget {
         // Codex builds its own requests and offers no setting for their
         // length.
         AdvancedRow(
-          title: context.tr(SettingsPhrase.maximumResponseLength),
+          title: context.tr.settings.maximumResponseLength,
           values: const [
             AdvancedSetting(SettingKeys.capResponseLength),
             AdvancedSetting(SettingKeys.responseLength),
@@ -348,21 +343,21 @@ class _TurnsSection extends ConsumerWidget {
           at: _app,
           ownReset: true,
           child: LabelledField(
-            label: context.tr(SettingsPhrase.maximumResponseLength),
+            label: context.tr.settings.maximumResponseLength,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ScopedSwitch(
                   setting: SettingKeys.capResponseLength,
                   at: _app,
-                  title: context.tr(SettingsPhrase.applyAMaximumResponseLength),
+                  title: context.tr.settings.applyAMaximumResponseLength,
                 ),
                 _TokenCountTile(
                   setting: SettingKeys.responseLength,
-                  title: context.tr(SettingsPhrase.maximumResponseLength),
-                  hint: context.tr(SettingsPhrase.tokensAtLeastMin, {
-                    "min": SettingKeys.minResponseLength,
-                  }),
+                  title: context.tr.settings.maximumResponseLength,
+                  hint: context.tr.settings.tokensAtLeastMin(
+                    min: SettingKeys.minResponseLength,
+                  ),
                   min: SettingKeys.minResponseLength,
                   max: SettingKeys.maxResponseLength,
                   captioned: false,
@@ -370,12 +365,12 @@ class _TurnsSection extends ConsumerWidget {
                 mutedParagraph(
                   context,
                   capped
-                      ? context.tr(SettingsPhrase.everyReplyIsCutOff, {
-                          "length": inK(length),
-                        })
-                      : context.tr(SettingsPhrase.eachModelWritesUpTo, {
-                          "length": inK(length),
-                        }),
+                      ? context.tr.settings.everyReplyIsCutOff(
+                          length: inK(length),
+                        )
+                      : context.tr.settings.eachModelWritesUpTo(
+                          length: inK(length),
+                        ),
                 ),
               ],
             ),
@@ -413,8 +408,8 @@ class _TokenCountTile extends ConsumerWidget {
     return PromptedRow(
       label: title,
       captioned: captioned,
-      shown: context.tr(SettingsPhrase.countTokens, {"count": inK(value)}),
-      subtitle: context.tr(SettingsPhrase.tapToChange),
+      shown: context.tr.settings.countTokens(count: inK(value)),
+      subtitle: context.tr.settings.tapToChange,
       initial: "$value",
       hint: hint,
       reset: scope.resetOf(
@@ -426,10 +421,7 @@ class _TokenCountTile extends ConsumerWidget {
       onSaved: (text) async {
         final parsed = int.tryParse(text.replaceAll(",", "").trim());
         if (parsed == null) {
-          return say(
-            context,
-            context.tr(SettingsPhrase.textIsNotANumber, {"text": text}),
-          );
+          return say(context, context.tr.settings.textIsNotANumber(text: text));
         }
         await scope.write(setting, parsed.clamp(min, max));
       },

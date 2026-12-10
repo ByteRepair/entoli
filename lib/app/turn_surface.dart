@@ -1,5 +1,5 @@
 import "package:entoli_core/model/ask.dart" show AskRequest;
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show ToolApproval;
 import "package:entoli_core/model/room/room_state.dart";
 

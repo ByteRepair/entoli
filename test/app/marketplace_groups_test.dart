@@ -89,9 +89,12 @@ void main() {
   test("a byline names the first author and how many more", () {
     MarketplaceEntry by(String author) =>
         MarketplaceEntry(slug: "x", name: "x", description: "", author: author);
-    expect(by("").byline(Translation.english), isNull);
-    expect(by("Entoli").byline(Translation.english), "by Entoli");
-    expect(by("ana, bo , cy").byline(Translation.english), "by ana and 2 more");
+    expect(by("").byline(AppLanguage.english.translations), isNull);
+    expect(by("Entoli").byline(AppLanguage.english.translations), "by Entoli");
+    expect(
+      by("ana, bo , cy").byline(AppLanguage.english.translations),
+      "by ana and 2 more",
+    );
     expect(by("ana, bo , cy").authors, ["ana", "bo", "cy"]);
   });
 

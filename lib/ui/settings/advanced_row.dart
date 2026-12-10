@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/view/translation.dart";
@@ -8,7 +7,7 @@ import "package:entoli_core/view/widgets/notice.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show ModelRoleKeys;
 import "../../app/settings/scope.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart" show appSettingsProvider, showAdvancedProvider;
 import "../widgets/resettable_field.dart";
 import "scope_of.dart";
@@ -139,12 +138,10 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
     _undo = null;
     notify(
       context,
-      context.tr(SettingsPhrase.titleIsAnAdvancedSetting, {
-        "title": widget.title,
-      }),
+      context.tr.settings.titleIsAnAdvancedSetting(title: widget.title),
       action: undo == null
           ? null
-          : (label: context.tr(CommonPhrase.undo), onPressed: undo),
+          : (label: context.tr.common.undo, onPressed: undo),
     );
   });
 }

@@ -1,14 +1,14 @@
 import "dart:typed_data";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/project.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
-import "package:entoli_core/model/project.dart" show projectName;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/transcript/translation.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../prompts/agent_files.dart";
 import "../prompts/own_prompts.dart";
@@ -19,13 +19,22 @@ typedef ReplaceQuestion = ({String title, String message});
 
 /// How a thing from outside arrived, as the snack bar says it.
 enum InstallVerb {
-  install(LibraryPhrase.installedName, LibraryPhrase.installedNameToProject),
-  import(SettingsPhrase.importedName, LibraryPhrase.importedNameToProject);
+  install,
+  import;
 
-  const InstallVerb(this.landed, this.landedIn);
+  String landed(Translations tr, String name) => switch (this) {
+    install => tr.library.installedName(name: name),
+    import => tr.settings.importedName(name: name),
+  };
 
-  final Phrase landed;
-  final Phrase landedIn;
+  String landedIn(
+    Translations tr,
+    String name,
+    String project,
+  ) => switch (this) {
+    install => tr.library.installedNameToProject(name: name, project: project),
+    import => tr.library.importedNameToProject(name: name, project: project),
+  };
 }
 
 /// An install from outside the app's own pages (a marketplace entry, a
@@ -46,8 +55,8 @@ class PromptInstall {
     }
     final tr = read(translationProvider);
     return (
-      title: tr(LibraryPhrase.replaceName, {"name": package.name}),
-      message: tr(LibraryPhrase.aSkillWithThatName),
+      title: tr.library.replaceName(name: package.name),
+      message: tr.library.aSkillWithThatName,
     );
   }
 
@@ -64,7 +73,7 @@ class PromptInstall {
   /// Why an agent cannot be installed as [name], or null where it can.
   String? agentRefusal(String name) => isFolderName(name)
       ? null
-      : read(translationProvider)(LibraryPhrase.thisAgentCannotBeInstalledIts);
+      : read(translationProvider).library.thisAgentCannotBeInstalledIts;
 
   ReplaceQuestion? replacingAgent(String name) {
     if (!AgentFiles(read(appConfigProvider), project: target).has(name)) {
@@ -72,8 +81,8 @@ class PromptInstall {
     }
     final tr = read(translationProvider);
     return (
-      title: tr(LibraryPhrase.replaceName, {"name": name}),
-      message: tr(LibraryPhrase.anAgentWithThatName),
+      title: tr.library.replaceName(name: name),
+      message: tr.library.anAgentWithThatName,
     );
   }
 
@@ -93,9 +102,10 @@ class PromptInstall {
   /// it is the default project.
   String _landed(InstallVerb verb, String name) {
     final tr = read(translationProvider);
-    return target == null
-        ? tr(verb.landed, {"name": name})
-        : tr(verb.landedIn, {"name": name, "project": projectName(tr, target)});
+    return switch (target) {
+      null => verb.landed(tr, name),
+      final target => verb.landedIn(tr, name, projectName(tr, target)),
+    };
   }
 }
 

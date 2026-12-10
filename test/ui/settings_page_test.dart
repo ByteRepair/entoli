@@ -1,6 +1,6 @@
 import "dart:io";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/foundation.dart"
     show debugDefaultTargetPlatformOverride, TargetPlatform;
 import "package:flutter/material.dart";

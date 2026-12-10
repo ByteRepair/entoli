@@ -17,7 +17,7 @@ class PromptCompletions extends CompletionSource {
     this.device,
   });
 
-  final Translation tr;
+  final Translations tr;
 
   /// What each kind offers, from the library the text will be read with.
   final Map<CompletionKind, List<CompletionOption>> options;
@@ -52,7 +52,7 @@ class PromptCompletions extends CompletionSource {
   List<CompletionStarter> get starters => [
     for (final kind in CompletionKind.values)
       CompletionStarter(
-        label: tr(kind.label),
+        label: kind.label.said(tr),
         hint: kind.trigger,
         edit: (request) =>
             _edit(request, triggerOpened(request.text, request.caret, kind)),

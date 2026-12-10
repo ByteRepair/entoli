@@ -1,6 +1,5 @@
 import "dart:ui" show Locale, PlatformDispatcher;
 
-import "package:entoli_core/model/l10n/app_language.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -32,5 +31,5 @@ final languageProvider = Provider<AppLanguage>(
 
 /// The core's [translationProvider], in the app's language.
 final appTranslationOverride = translationProvider.overrideWith(
-  (ref) => Translation(ref.watch(languageProvider)),
+  (ref) => ref.watch(languageProvider).translations,
 );

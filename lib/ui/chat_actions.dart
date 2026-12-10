@@ -5,14 +5,13 @@
 /// home device's.
 library;
 
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "app_command.dart";
 import "../app/chat_edits.dart";
@@ -55,7 +54,7 @@ bool _mayRun(
 ) {
   if (!ref.read(isMirroredChatProvider(chat.id))) return true;
   if (onMirror(command) case Unavailable(:final reason)) {
-    say(context, context.tr(reason));
+    say(context, reason.said(context.tr));
     return false;
   }
   return true;
@@ -85,10 +84,10 @@ Future<void> renameChat(
 ) async {
   final title = await promptForText(
     context,
-    title: context.tr(ChatPhrase.renameChat),
+    title: context.tr.chat.renameChat,
     initial: chat.title,
-    hint: context.tr(ChatPhrase.chatTitle),
-    confirmLabel: context.tr(CommonPhrase.rename),
+    hint: context.tr.chat.chatTitle,
+    confirmLabel: context.tr.common.rename,
   );
   if (title == null) return;
   await ref.read(chatEditsProvider).retitle(chat, title);
@@ -123,11 +122,11 @@ Future<void> deleteChat(
 ) async {
   final confirmed = await confirm(
     context,
-    title: context.tr(ChatPhrase.deleteChatQuestion),
-    message: context.tr(ChatPhrase.deleteTitleThisCannotBe, {
-      "title": chat.title.titled(context.tr),
-    }),
-    confirmLabel: context.tr(CommonPhrase.delete),
+    title: context.tr.chat.deleteChatQuestion,
+    message: context.tr.chat.deleteTitleThisCannotBe(
+      title: chat.title.titled(context.tr),
+    ),
+    confirmLabel: context.tr.common.delete,
     destructive: true,
   );
   if (!confirmed) return;

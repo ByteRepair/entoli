@@ -2,12 +2,13 @@ import "dart:async";
 
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/sync/settings_merge.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/settings_sync.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
 
@@ -59,7 +60,7 @@ class _SettingsSyncChoiceState extends ConsumerState<SettingsSyncChoice> {
             ButtonSegment(value: _Side.here, label: Text(hub.deviceName)),
             ButtonSegment(
               value: _Side.none,
-              label: Text(context.tr(DevicesPhrase.noSync)),
+              label: Text(context.tr.devices.noSync),
             ),
             ButtonSegment(value: _Side.there, label: Text(widget.peerName)),
           ],
@@ -80,7 +81,9 @@ class _SettingsSyncChoiceState extends ConsumerState<SettingsSyncChoice> {
 }
 
 /// What the choice means, said under it wherever it is drawn.
-const settingsSyncExplained = DevicesPhrase.yourProfileAndProvidersKeys;
+final settingsSyncExplained = Phrase(
+  (tr) => tr.devices.yourProfileAndProvidersKeys,
+);
 
 /// Asks, over [child], which device wins for each paired device that has
 /// connected with nothing chosen: the first time two devices meet. Once per
@@ -118,7 +121,7 @@ class _SettingsSyncPromptState extends ConsumerState<SettingsSyncPrompt> {
       if (!_asked.add(peerId)) continue;
       final name =
           ref.read(syncPeersProvider)[peerId]?.name ??
-          context.tr(DevicesPhrase.theOtherDevice);
+          context.tr.devices.theOtherDevice;
       unawaited(
         showDialog<void>(
           context: context,
@@ -155,16 +158,14 @@ class _ChoiceDialog extends ConsumerWidget {
           });
         }
         return AlertDialog(
-          title: Text(
-            context.tr(DevicesPhrase.syncWithPeerName, {"peerName": peerName}),
-          ),
+          title: Text(context.tr.devices.syncWithPeerName(peerName: peerName)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(context.tr(DevicesPhrase.chooseWhoseProfileAndProviders)),
+              Text(context.tr.devices.chooseWhoseProfileAndProviders),
               const SizedBox(height: 4),
-              Text(context.tr(settingsSyncExplained)),
+              Text(settingsSyncExplained.said(context.tr)),
               const SizedBox(height: 16),
               SettingsSyncChoice(deviceId: peerId, peerName: peerName),
             ],
@@ -172,7 +173,7 @@ class _ChoiceDialog extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.tr(DevicesPhrase.later)),
+              child: Text(context.tr.devices.later),
             ),
           ],
         );

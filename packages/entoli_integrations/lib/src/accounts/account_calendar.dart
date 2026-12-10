@@ -1,5 +1,5 @@
 import "package:entoli_core/agent/integrations/integration.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:http/http.dart" as http;
 
 import "../ical/ical_calendar.dart";
@@ -20,20 +20,20 @@ class AccountCalendar extends IcalCalendar with NeedsSettings {
   final CalDav _dav;
 
   @override
-  Phrase get description => CatalogPhrase.calendarAccount;
+  Phrase get description => Phrase((tr) => tr.catalog.calendarAccount);
 
   @override
-  List<IntegrationField> get fields => const [
+  List<IntegrationField> get fields => [
     IntegrationField(
       CalDav.url,
-      label: CatalogPhrase.server,
-      hint: CatalogPhrase.caldavServerHint,
+      label: Phrase((tr) => tr.catalog.server),
+      hint: Phrase((tr) => tr.catalog.caldavServerHint),
     ),
-    IntegrationField(CalDav.user, label: CatalogPhrase.userName),
+    IntegrationField(CalDav.user, label: Phrase((tr) => tr.catalog.userName)),
     IntegrationField(
       CalDav.password,
-      label: CatalogPhrase.password,
-      hint: CatalogPhrase.caldavPasswordHint,
+      label: Phrase((tr) => tr.catalog.password),
+      hint: Phrase((tr) => tr.catalog.caldavPasswordHint),
       secret: true,
     ),
   ];

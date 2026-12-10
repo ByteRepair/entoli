@@ -9,7 +9,7 @@ import "package:entoli_core/view/widgets/text_file_page.dart";
 import "package:flutter/material.dart";
 import "package:path/path.dart" as p;
 
-import "phrases.dart";
+import "translation.dart";
 
 /// The viewer's hand-off. A detail, a file, an artifact and the plan open
 /// here, read only; what only a running app has — a skill to install, the
@@ -35,17 +35,17 @@ class SharedChatHandOff extends PageHandOff {
 
   @override
   Future<void> installSkill(String chatId, String installId) async =>
-      _inApp(context.tr(ViewerPhrase.aSkillOpensInEntoli));
+      _inApp(context.tr.viewer.aSkillOpensInEntoli);
 
   @override
   Future<void> enableIntegration(
     String chatId,
     IntegrationRequestPart request,
-  ) async => _inApp(context.tr(ViewerPhrase.anIntegrationOpensInEntoli));
+  ) async => _inApp(context.tr.viewer.anIntegrationOpensInEntoli);
 
   @override
   Future<void> openBrowser(AgentBrowser browser, BrowserTab tab) async =>
-      _inApp(context.tr(ViewerPhrase.theAgentsBrowserOpensIn));
+      _inApp(context.tr.viewer.theAgentsBrowserOpensIn);
 
   /// Never asked: a shared chat has no driver, so nothing in it is editable.
   @override

@@ -27,7 +27,7 @@ void main() {
   List<String> headingsOf(Iterable<ChatState> chats) => groupChatsByDate(
     chats,
     now: now,
-    tr: Translation.english,
+    tr: AppLanguage.english.translations,
   ).map((g) => g.heading).toList();
 
   group("grouping", () {
@@ -57,7 +57,7 @@ void main() {
           chat("yesterday's", DateTime(2026, 8, 16, 20)),
         ],
         now: now,
-        tr: Translation.english,
+        tr: AppLanguage.english.translations,
       );
 
       expect(groups, hasLength(2));
@@ -92,7 +92,11 @@ void main() {
 
     test("nothing groups to nothing", () {
       expect(
-        groupChatsByDate(const [], now: now, tr: Translation.english),
+        groupChatsByDate(
+          const [],
+          now: now,
+          tr: AppLanguage.english.translations,
+        ),
         isEmpty,
       );
     });
@@ -105,7 +109,7 @@ void main() {
         final groups = groupChatsByDate(
           [pinnedChat("kept")],
           now: now,
-          tr: Translation.english,
+          tr: AppLanguage.english.translations,
         );
         expect(groups, hasLength(1));
         expect(groups.first.heading, pinnedHeading.english);
@@ -128,7 +132,7 @@ void main() {
             pinnedChat("newer", updatedAt: DateTime(2026, 8, 17, 13)),
           ],
           now: now,
-          tr: Translation.english,
+          tr: AppLanguage.english.translations,
         );
         expect(groups, hasLength(1));
         expect(groups.first.heading, pinnedHeading.english);
@@ -139,7 +143,7 @@ void main() {
         final groups = groupChatsByDate(
           [pinnedChat("kept"), pinnedChat("released", pinned: false)],
           now: now,
-          tr: Translation.english,
+          tr: AppLanguage.english.translations,
         );
         expect(groups.map((g) => g.heading), [pinnedHeading.english, "Today"]);
         expect(groups.last.chats.single.title, "released");

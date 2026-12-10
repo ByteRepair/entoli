@@ -10,7 +10,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/tone.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "../core/platform/form_factor.dart";
 import "../providers.dart";
 
@@ -80,9 +80,8 @@ class ProfileDraft {
     ...linked,
   ];
 
-  String nameOf(Translation tr, String path) => path == generalFile
-      ? tr(SettingsPhrase.generalInstructions)
-      : p.basename(path);
+  String nameOf(Translations tr, String path) =>
+      path == generalFile ? tr.settings.generalInstructions : p.basename(path);
 
   void clear() {
     name = dob = religion = profession = instructions = "";
@@ -191,10 +190,10 @@ class ProfileEditor {
   }
 
   /// Null where it was saved, else what to say.
-  Future<String?> save(ProfileDraft draft, Translation tr) async {
+  Future<String?> save(ProfileDraft draft, Translations tr) async {
     final dob = draft.dob.trim();
     if (dob.isNotEmpty && DateTime.tryParse(dob) == null) {
-      return tr(SettingsPhrase.theDateOfBirthIs);
+      return tr.settings.theDateOfBirthIs;
     }
     await _writeInstructions(
       _instructionsPath(draft.project),

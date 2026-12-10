@@ -1,12 +1,12 @@
 import "dart:ffi" show Abi;
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 
-import "../../../../core/l10n/phrases.dart";
+import "../../../../core/l10n/translation.dart";
 import "../mcp_tool_bridge.dart";
 import "acp.dart";
 import "cli.dart";
@@ -52,7 +52,8 @@ class CopilotCliProvider extends AcpProvider with OfferedByName {
   String get serviceName => "GitHub Copilot";
 
   @override
-  Phrase get connectHint => DevicesPhrase.useYourCopilotPlanThrough;
+  Phrase get connectHint =>
+      Phrase((tr) => tr.devices.useYourCopilotPlanThrough);
 
   @override
   String get workFolder => "copilot-cli";

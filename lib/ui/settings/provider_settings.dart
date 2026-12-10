@@ -5,7 +5,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/provider_usage_words.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/add_button_row.dart";
@@ -31,18 +31,18 @@ class ProvidersSection extends ConsumerWidget {
       children: [
         if (providers.isEmpty) const _RecommendedProvider(),
         SectionHeader(
-          context.tr(SettingsPhrase.providers),
+          context.tr.settings.providers,
           description: providers.isEmpty
-              ? context.tr(ModelsPhrase.noneYetTheAgentCannot)
-              : context.tr(ModelsPhrase.whereTheModelsComeFrom),
+              ? context.tr.models.noneYetTheAgentCannot
+              : context.tr.models.whereTheModelsComeFrom,
         ),
         for (final provider in providers)
           EditableRow(
             title: provider.displayName,
             subtitle: providerStatusOf(ref, provider, context.tr),
-            removeLabel: context.tr(SettingsPhrase.removeName, {
-              "name": provider.displayName,
-            }),
+            removeLabel: context.tr.settings.removeName(
+              name: provider.displayName,
+            ),
             onTap: () =>
                 guarded(context, () => editProviders(context, provider)),
             onRemove: () =>
@@ -52,7 +52,7 @@ class ProvidersSection extends ConsumerWidget {
         AddButtonRow(
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add),
-            label: Text(context.tr(ModelsPhrase.addProvider)),
+            label: Text(context.tr.models.addProvider),
             onPressed: () => guarded(context, () => _add(context)),
           ),
         ),
@@ -105,21 +105,21 @@ class _RecommendedProviderState extends ConsumerState<_RecommendedProvider> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(context.tr(ModelsPhrase.entoliWorksWithBothPrivacy)),
+            Text(context.tr.models.entoliWorksWithBothPrivacy),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, _signUp),
-              child: Text(context.tr(ModelsPhrase.signUp)),
+              child: Text(context.tr.models.signUp),
             ),
             const SizedBox(height: 4),
             TextButton(
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, _privacy),
-              child: Text(context.tr(ModelsPhrase.ollamaCloudPrivacyPolicy)),
+              child: Text(context.tr.models.ollamaCloudPrivacyPolicy),
             ),
             const Divider(height: 32),
-            Text(context.tr(ModelsPhrase.alreadyHaveAKey)),
+            Text(context.tr.models.alreadyHaveAKey),
             const SizedBox(height: 8),
             TextField(
               controller: _apiKey,
@@ -127,13 +127,13 @@ class _RecommendedProviderState extends ConsumerState<_RecommendedProvider> {
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => guarded(context, _addWithKey),
               decoration: InputDecoration(
-                labelText: context.tr(ModelsPhrase.ollamaApiKey),
+                labelText: context.tr.models.ollamaApiKey,
               ),
             ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: hasKey ? () => guarded(context, _addWithKey) : null,
-              child: Text(context.tr(ModelsPhrase.addOllamaCloud)),
+              child: Text(context.tr.models.addOllamaCloud),
             ),
           ],
         ),
@@ -173,7 +173,7 @@ class ProviderUsageView extends ConsumerWidget {
                     const SizedBox(height: 2),
                     LinearProgressIndicator(
                       value: usage.fraction,
-                      semanticsLabel: context.tr(usage.label),
+                      semanticsLabel: usage.label.said(context.tr),
                     ),
                   ],
                 ],

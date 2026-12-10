@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../../model/cards/search_results.dart";
-import "../../../model/l10n/phrases.dart";
 import "../../../model/web_search.dart" show SearchHit;
 import "../../../transcript/handoff.dart" show linkOpenerProvider;
 import "../../translation.dart";
@@ -48,9 +47,7 @@ class _SearchCardState extends State<SearchCard> {
           if (hidden > 0)
             TextButton(
               onPressed: () => setState(() => _open = true),
-              child: Text(
-                context.tr(ViewPhrase.showHiddenMore, {"hidden": hidden}),
-              ),
+              child: Text(context.tr.view.showHiddenMore(hidden: hidden)),
             ),
         ],
       ),

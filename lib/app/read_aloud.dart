@@ -5,7 +5,7 @@ import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 
 /// Reading one thing out loud: a message, from the button under it, or the
@@ -45,7 +45,7 @@ class ReadAloud extends Notifier<String?> {
       ref.read(agentBackendProvider),
     ).speaking;
     if (speaking == null) {
-      return ref.read(translationProvider)(ChatPhrase.noSpeechModelIsPicked);
+      return ref.read(translationProvider).chat.noSpeechModelIsPicked;
     }
     final text = speakable(said);
     if (text.trim().isEmpty) return null;

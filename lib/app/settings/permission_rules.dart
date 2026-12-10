@@ -1,67 +1,66 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/shell.dart" show bashToolName;
 import "package:entoli_core/model/web_search.dart" show webfetchToolName;
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 
 /// Per tool: what it is called, with its own name beside it, and what the
 /// pattern field matches for it — a command, a path or a host.
 typedef RuleTool = ({Phrase name, Phrase field, Phrase hint});
 
-const Map<String, RuleTool> ruleTools = {
+final Map<String, RuleTool> ruleTools = {
   bashToolName: (
-    name: SettingsPhrase.shellCommandsBash,
-    field: SettingsPhrase.command,
-    hint: SettingsPhrase.podmanToolboxAnyArgumentsA,
+    name: Phrase((tr) => tr.settings.shellCommandsBash),
+    field: Phrase((tr) => tr.settings.command),
+    hint: Phrase((tr) => tr.settings.podmanToolboxAnyArgumentsA),
   ),
   "read": (
-    name: SettingsPhrase.readingFilesRead,
-    field: SettingsPhrase.fileOrFolder,
-    hint: SettingsPhrase.projectsX,
+    name: Phrase((tr) => tr.settings.readingFilesRead),
+    field: Phrase((tr) => tr.settings.fileOrFolder),
+    hint: Phrase((tr) => tr.settings.projectsX),
   ),
   "write": (
-    name: SettingsPhrase.writingFilesWrite,
-    field: SettingsPhrase.fileOrFolder,
-    hint: SettingsPhrase.projectsX,
+    name: Phrase((tr) => tr.settings.writingFilesWrite),
+    field: Phrase((tr) => tr.settings.fileOrFolder),
+    hint: Phrase((tr) => tr.settings.projectsX),
   ),
   "edit": (
-    name: SettingsPhrase.editingFilesEdit,
-    field: SettingsPhrase.fileOrFolder,
-    hint: SettingsPhrase.projectsX,
+    name: Phrase((tr) => tr.settings.editingFilesEdit),
+    field: Phrase((tr) => tr.settings.fileOrFolder),
+    hint: Phrase((tr) => tr.settings.projectsX),
   ),
   webfetchToolName: (
-    name: SettingsPhrase.webFetchesWebfetch,
-    field: SettingsPhrase.domain,
-    hint: SettingsPhrase.exampleComSubdomainsIncluded,
+    name: Phrase((tr) => tr.settings.webFetchesWebfetch),
+    field: Phrase((tr) => tr.settings.domain),
+    hint: Phrase((tr) => tr.settings.exampleComSubdomainsIncluded),
   ),
   "*": (
-    name: SettingsPhrase.everyTool,
-    field: SettingsPhrase.pattern,
-    hint: SettingsPhrase.aCommandAPathOr,
+    name: Phrase((tr) => tr.settings.everyTool),
+    field: Phrase((tr) => tr.settings.pattern),
+    hint: Phrase((tr) => tr.settings.aCommandAPathOr),
   ),
 };
 
 typedef RuleOption = ({Phrase label, Phrase help});
 
 /// Null is the rule saying nothing, so the approval mode decides.
-const Map<PermissionDecision?, RuleOption> ruleDecisions = {
+final Map<PermissionDecision?, RuleOption> ruleDecisions = {
   null: (
-    label: SettingsPhrase.defaultTheApprovalModeDecides,
-    help: SettingsPhrase.thisRuleDoesntChangeItTheApproval,
+    label: Phrase((tr) => tr.settings.defaultTheApprovalModeDecides),
+    help: Phrase((tr) => tr.settings.thisRuleDoesntChangeItTheApproval),
   ),
   PermissionDecision.allow: (
-    label: SettingsPhrase.runWithoutAsking,
-    help: SettingsPhrase.runsStraightAwayWithoutThe,
+    label: Phrase((tr) => tr.settings.runWithoutAsking),
+    help: Phrase((tr) => tr.settings.runsStraightAwayWithoutThe),
   ),
   PermissionDecision.ask: (
-    label: SettingsPhrase.askMeFirst,
-    help: SettingsPhrase.alwaysShowsTheApprovalBanner,
+    label: Phrase((tr) => tr.settings.askMeFirst),
+    help: Phrase((tr) => tr.settings.alwaysShowsTheApprovalBanner),
   ),
   PermissionDecision.deny: (
-    label: SettingsPhrase.blockIt,
-    help: SettingsPhrase.neverRunsTheAgentIs,
+    label: Phrase((tr) => tr.settings.blockIt),
+    help: Phrase((tr) => tr.settings.neverRunsTheAgentIs),
   ),
 };
 
@@ -75,41 +74,42 @@ RuleScope ruleScopeOf(PermissionRule rule) => rule.unconfined
     ? RuleScope.workspaces
     : RuleScope.folders;
 
-const Map<RuleScope, RuleOption> ruleScopes = {
+final Map<RuleScope, RuleOption> ruleScopes = {
   RuleScope.workspaces: (
-    label: SettingsPhrase.defaultWorkspacesOnly,
-    help: SettingsPhrase.thisRuleDoesntChangeItTheCommand,
+    label: Phrase((tr) => tr.settings.defaultWorkspacesOnly),
+    help: Phrase((tr) => tr.settings.thisRuleDoesntChangeItTheCommand),
   ),
   RuleScope.folders: (
-    label: SettingsPhrase.workspacesAndTheseFolders,
-    help: SettingsPhrase.theDefaultPlusTheFolders,
+    label: Phrase((tr) => tr.settings.workspacesAndTheseFolders),
+    help: Phrase((tr) => tr.settings.theDefaultPlusTheFolders),
   ),
   RuleScope.anywhere: (
-    label: SettingsPhrase.anywhereNoSandbox,
-    help: SettingsPhrase.runsWithYourFullUser,
+    label: Phrase((tr) => tr.settings.anywhereNoSandbox),
+    help: Phrase((tr) => tr.settings.runsWithYourFullUser),
   ),
 };
 
 /// A rule's row: tool and pattern.
-String ruleTitle(Translation tr, PermissionRule rule) {
+String ruleTitle(Translations tr, PermissionRule rule) {
   final tool = ruleTools[rule.tool]?.name;
-  return "${tool == null ? rule.tool : tr(tool)}: ${rule.pattern}";
+  return "${tool == null ? rule.tool : tool.said(tr)}: ${rule.pattern}";
 }
 
 /// Its decision and, where [sandboxed], what it lets a command write.
 String ruleSubtitle(
-  Translation tr,
+  Translations tr,
   PermissionRule rule, {
   required bool sandboxed,
 }) => [
-  if (rule.decision case final decision?) tr(ruleDecisions[decision]!.label),
+  if (rule.decision case final decision?)
+    ruleDecisions[decision]!.label.said(tr),
   if (sandboxed && rule.setsSandbox)
     switch (ruleScopeOf(rule)) {
       RuleScope.workspaces => null,
-      RuleScope.folders => tr(SettingsPhrase.alsoWritesToFolders, {
-        "folders": rule.writes.join(", "),
-      }),
-      RuleScope.anywhere => tr(SettingsPhrase.noSandbox),
+      RuleScope.folders => tr.settings.alsoWritesToFolders(
+        folders: rule.writes.join(", "),
+      ),
+      RuleScope.anywhere => tr.settings.noSandbox,
     },
 ].nonNulls.join(" · ");
 
@@ -174,8 +174,8 @@ class PermissionRuleDraft {
     // Folders kept for a sandboxed device do nothing on this one.
     if (made.saysNothing || (!sandboxed && made.decision == null)) {
       return asksScope
-          ? SettingsPhrase.withBothOnDefaultThis
-          : SettingsPhrase.onDefaultThisRuleWould;
+          ? Phrase((tr) => tr.settings.withBothOnDefaultThis)
+          : Phrase((tr) => tr.settings.onDefaultThisRuleWould);
     }
     return null;
   }

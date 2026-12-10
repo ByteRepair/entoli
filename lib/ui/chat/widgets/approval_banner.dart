@@ -1,6 +1,5 @@
-import "package:entoli_core/model/l10n/phrases.dart";
-import "package:flutter/material.dart";
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:flutter/material.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/transcript/activities/catalog.dart"
@@ -10,7 +9,7 @@ import "package:entoli_core/view/chat/activity/glyphs.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../../app/approvals.dart" show approvalPurpose;
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 
 /// What the turn stops on: the agent wants to run something, and nothing moves
 /// until this is answered. It sits above the composer rather than in the
@@ -59,9 +58,9 @@ class ApprovalBanner extends StatelessWidget {
   static const mostHeight = 132.0;
 
   /// What [approval] asks, and the icon it is asked under.
-  static (IconData, String) headingOf(ToolApproval approval, Translation tr) =>
+  static (IconData, String) headingOf(ToolApproval approval, Translations tr) =>
       approval.unsandboxed
-      ? (Icons.shield_outlined, tr(ChatPhrase.runWithoutTheSandbox))
+      ? (Icons.shield_outlined, tr.chat.runWithoutTheSandbox)
       : _asked(toolActivityFor(approval.toolName).approval(tr));
 
   static (IconData, String) _asked((TranscriptGlyph, String) asked) =>
@@ -163,22 +162,22 @@ class ApprovalBanner extends StatelessWidget {
               TextButton(
                 onPressed: onDeny,
                 style: TextButton.styleFrom(foregroundColor: scheme.error),
-                child: Text(context.tr(CommonPhrase.deny)),
+                child: Text(context.tr.common.deny),
               ),
               if (onAlwaysAllowChat != null)
                 OutlinedButton(
                   onPressed: onAlwaysAllowChat,
-                  child: Text(context.tr(ChatPhrase.alwaysInChat)),
+                  child: Text(context.tr.chat.alwaysInChat),
                 ),
               if (onAlwaysAllowProject != null)
                 OutlinedButton(
                   onPressed: onAlwaysAllowProject,
-                  child: Text(context.tr(ChatPhrase.alwaysInProject)),
+                  child: Text(context.tr.chat.alwaysInProject),
                 ),
               if (onAllow != null)
                 FilledButton(
                   onPressed: onAllow,
-                  child: Text(context.tr(CommonPhrase.allow)),
+                  child: Text(context.tr.common.allow),
                 ),
             ],
           ),

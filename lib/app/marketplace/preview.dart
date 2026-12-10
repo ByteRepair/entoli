@@ -2,7 +2,6 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "dart:convert";
 import "dart:typed_data";
 
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/log.dart";
@@ -11,7 +10,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "marketplace.dart";
 
@@ -99,7 +98,7 @@ Future<EntryPreview> loadEntryPreview(
     String? source;
     if (kind == CompletionKind.skill) {
       if (body == null) {
-        problem = LibraryPhrase.noInstallablePackageIsServed;
+        problem = Phrase((tr) => tr.library.noInstallablePackageIsServed);
       } else {
         try {
           package = parseSkillPackage(body);
@@ -133,7 +132,7 @@ Future<EntryPreview> loadEntryPreview(
 /// nothing fetched. A link cut short on its way is said, with no Install.
 (MarketplaceEntry, EntryPreview) sharedEntry(
   SharedEntryLink link,
-  Translation tr,
+  Translations tr,
 ) {
   final kind = link.kind;
   MarketplaceEntry entry(String name, String? description) => MarketplaceEntry(
@@ -144,9 +143,9 @@ Future<EntryPreview> loadEntryPreview(
   );
   final shared = entry(
     link.name ??
-        tr(switch (kind) {
-          CompletionKind.skill => LibraryPhrase.sharedSkill,
-          CompletionKind.agent => LibraryPhrase.sharedAgent,
+        (switch (kind) {
+          CompletionKind.skill => tr.library.sharedSkill,
+          CompletionKind.agent => tr.library.sharedAgent,
         }),
     null,
   );
@@ -154,7 +153,9 @@ Future<EntryPreview> loadEntryPreview(
   if (bytes == null) {
     return (
       shared,
-      const EntryPreview(packageProblem: LibraryPhrase.thisLinkIsIncompleteIt),
+      EntryPreview(
+        packageProblem: Phrase((tr) => tr.library.thisLinkIsIncompleteIt),
+      ),
     );
   }
   switch (kind) {
@@ -175,7 +176,9 @@ Future<EntryPreview> loadEntryPreview(
       if (name == null) {
         return (
           shared,
-          const EntryPreview(packageProblem: LibraryPhrase.theLinkNamesNoAgent),
+          EntryPreview(
+            packageProblem: Phrase((tr) => tr.library.theLinkNamesNoAgent),
+          ),
         );
       }
       return (

@@ -124,7 +124,7 @@ class _NoReader implements SettingReader {
   @override
   T watch<T>(ProviderListenable<T> provider) =>
       identical(provider, translationProvider)
-      ? Translation.english as T
+      ? AppLanguage.english.translations as T
       : throw UnimplementedError();
 
   @override

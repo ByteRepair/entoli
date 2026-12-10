@@ -1,4 +1,4 @@
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 
 /// What an integration is, whether or not this device runs one: the id an
 /// agent's `tools:` list grants it by, and how it is named to the user. Held

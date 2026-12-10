@@ -1,10 +1,9 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../app/first_run.dart";
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "widgets/app_mark.dart";
 
 /// Whether this device's first-launch setup has a step left to run.
@@ -69,21 +68,21 @@ class _Step extends ConsumerWidget {
               const SizedBox(height: 28),
               Text(
                 plan.firstRun
-                    ? context.tr(DevicesPhrase.initialSetup)
-                    : context.tr(DevicesPhrase.setup),
+                    ? context.tr.devices.initialSetup
+                    : context.tr.devices.setup,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineMedium,
               ),
               const SizedBox(height: 12),
               Text(
                 failure == null
-                    ? context.tr(DevicesPhrase.installingNameSoPurpose, {
-                        "name": context.tr(step.name),
-                        "purpose": context.tr(step.purpose),
-                      })
-                    : context.tr(DevicesPhrase.couldNotInstallName, {
-                        "name": context.tr(step.name),
-                      }),
+                    ? context.tr.devices.installingNameSoPurpose(
+                        name: step.name.said(context.tr),
+                        purpose: step.purpose.said(context.tr),
+                      )
+                    : context.tr.devices.couldNotInstallName(
+                        name: step.name.said(context.tr),
+                      ),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -106,18 +105,18 @@ class _Step extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   count > 1
-                      ? context.tr(DevicesPhrase.stepStepOfCountStatus, {
-                          "step": setup.index + 1,
-                          "count": count,
-                          "status": status,
-                        })
+                      ? context.tr.devices.stepStepOfCountStatus(
+                          count: count,
+                          status: status,
+                          step: setup.index + 1,
+                        )
                       : status,
                   textAlign: TextAlign.center,
                   style: muted,
                 ),
               ] else ...[
                 Text(
-                  context.tr(failure),
+                  failure.said(context.tr),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.error,
@@ -129,20 +128,20 @@ class _Step extends ConsumerWidget {
                   children: [
                     TextButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).skip,
-                      child: Text(context.tr(DevicesPhrase.skip)),
+                      child: Text(context.tr.devices.skip),
                     ),
                     const SizedBox(width: 12),
                     FilledButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).retry,
-                      child: Text(context.tr(CommonPhrase.retry)),
+                      child: Text(context.tr.common.retry),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  context.tr(DevicesPhrase.skippedWhenSkipped, {
-                    "whenSkipped": context.tr(step.whenSkipped),
-                  }),
+                  context.tr.devices.skippedWhenSkipped(
+                    whenSkipped: step.whenSkipped.said(context.tr),
+                  ),
                   textAlign: TextAlign.center,
                   style: muted,
                 ),

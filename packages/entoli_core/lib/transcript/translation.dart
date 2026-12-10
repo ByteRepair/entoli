@@ -5,8 +5,10 @@ import "reader.dart" show SettingReader;
 
 /// The interface's language for what has no `BuildContext`; a widget reads
 /// `context.tr`. English until a front end binds it.
-final translationProvider = Provider<Translation>((ref) => Translation.english);
+final translationProvider = Provider<Translations>(
+  (ref) => AppLanguage.english.translations,
+);
 
 extension TranslatingReader on SettingReader {
-  Translation get tr => watch(translationProvider);
+  Translations get tr => watch(translationProvider);
 }

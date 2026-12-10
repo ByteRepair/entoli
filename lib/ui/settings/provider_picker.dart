@@ -1,6 +1,6 @@
 import "dart:math";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -8,7 +8,7 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/provider_filter.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart" show InfoTag, InfoTone;
@@ -92,14 +92,14 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
 
   Widget _page(BuildContext context, List<LlmProvider> shown) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr(ModelsPhrase.addProvider))),
+      appBar: AppBar(title: Text(context.tr.models.addProvider)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           _FilterRow(
             items: ProviderTag.values,
             leading: (tag) => Icon(tag.icon, size: 18),
-            label: (tag) => context.tr(tag.label),
+            label: (tag) => tag.label.said(context.tr),
             selected: _filter.tags.contains,
             onToggle: (tag) => setState(() => _filter = _filter.toggleTag(tag)),
           ),
@@ -116,8 +116,8 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
           if (shown.isEmpty)
             EmptyPane(
               icon: Icons.filter_alt_off_outlined,
-              title: context.tr(ModelsPhrase.noProviderIsAllOf),
-              detail: context.tr(ModelsPhrase.untickAFilterToSee),
+              title: context.tr.models.noProviderIsAllOf,
+              detail: context.tr.models.untickAFilterToSee,
             ),
           _CardGrid(
             children: [
@@ -127,7 +127,7 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
               if (_filter.isEmpty)
                 _OfferCard(
                   leading: const CircleAvatar(child: Icon(Icons.link)),
-                  title: context.tr(ModelsPhrase.customEndpoint),
+                  title: context.tr.models.customEndpoint,
                   onTap: () => _choose(null),
                 ),
             ],
@@ -242,12 +242,12 @@ class ProviderCard extends StatelessWidget {
     tags: [
       for (final tag in ProviderTag.values)
         if (offer.tags.contains(tag))
-          InfoTag(tag.icon, context.tr(tag.label), tone: tag.tone),
+          InfoTag(tag.icon, tag.label.said(context.tr), tone: tag.tone),
       ?_caveat(context, offer.terms?.prompts),
       if (offer case final CliProvider cli)
         InfoTag(Icons.account_circle_outlined, cli.account(context.tr)),
       if (offer.imageModel != null)
-        InfoTag(Icons.image_outlined, context.tr(CatalogPhrase.images)),
+        InfoTag(Icons.image_outlined, context.tr.catalog.images),
     ],
     onTap: onTap,
   );
@@ -257,17 +257,17 @@ class ProviderCard extends StatelessWidget {
       switch (use) {
         PromptUse.trainedWhenFree => InfoTag(
           Icons.visibility_outlined,
-          context.tr(ModelsPhrase.freeTierTrainsOnPrompts),
+          context.tr.models.freeTierTrainsOnPrompts,
           tone: InfoTone.warn,
         ),
         PromptUse.unstated => InfoTag(
           Icons.help_outline,
-          context.tr(ModelsPhrase.freeTierTermsUnclear),
+          context.tr.models.freeTierTermsUnclear,
           tone: InfoTone.warn,
         ),
         PromptUse.dependsOnRoute => InfoTag(
           Icons.alt_route,
-          context.tr(ModelsPhrase.trainingDependsOnTheModel),
+          context.tr.models.trainingDependsOnTheModel,
         ),
         PromptUse.local ||
         PromptUse.notTrained ||
@@ -362,20 +362,18 @@ Future<bool> _acceptFreeTier(
     builder: (context) => AlertDialog(
       icon: Icon(Icons.privacy_tip_outlined, color: colors.error),
       title: Text(
-        context.tr(ModelsPhrase.providerSFreeTierIs, {
-          "provider": preset.displayName,
-        }),
+        context.tr.models.providerSFreeTierIs(provider: preset.displayName),
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(context.tr(warning)),
+          Text(warning.said(context.tr)),
           if (policy != null) ...[
             const SizedBox(height: 8),
             TextButton.icon(
               icon: const Icon(Icons.open_in_new, size: 18),
-              label: Text(context.tr(ModelsPhrase.readTheirTerms)),
+              label: Text(context.tr.models.readTheirTerms),
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, Uri.parse(policy)),
             ),
@@ -385,12 +383,12 @@ Future<bool> _acceptFreeTier(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: Text(context.tr(CommonPhrase.cancel)),
+          child: Text(context.tr.common.cancel),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
           style: TextButton.styleFrom(foregroundColor: colors.error),
-          child: Text(context.tr(ModelsPhrase.iUnderstandAddIt)),
+          child: Text(context.tr.models.iUnderstandAddIt),
         ),
       ],
     ),

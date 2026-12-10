@@ -1,7 +1,6 @@
 import "../../model/agent_backend.dart";
 import "../../model/date_words.dart" show describeFire;
 import "../../model/file_tools.dart" show outsideWorkspaces;
-import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../../model/trigger.dart";
@@ -121,7 +120,7 @@ class TriggerSetTool extends _TriggerTool {
   String get name => triggerSetName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.settingATrigger;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.settingATrigger);
 
   @override
   String? get fragment => _triggerFragment(this);
@@ -306,7 +305,7 @@ class TriggerListTool extends _TriggerTool {
     final source = trigger.source;
     return switch (source) {
       ScheduleSource(:final repeat) =>
-        "${describeFire(at, DateTime.now(), Translation.english)}"
+        "${describeFire(at, DateTime.now(), AppLanguage.english.translations)}"
             "${repeat == ScheduleRepeat.off ? "" : ", ${repeat.label.english.toLowerCase()}"}",
       _ => source.describe(),
     };

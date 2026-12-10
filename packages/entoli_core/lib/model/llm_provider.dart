@@ -1,4 +1,3 @@
-import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "model_info.dart";
 
@@ -264,26 +263,34 @@ enum PromptUse {
 enum ProviderTag {
   /// Not trained on, or never leaving the machine, with no setting that
   /// could change it.
-  private(ModelPhrase.private, TagGroup.privacy),
+  private(TagGroup.privacy),
 
   /// Not trained on unless the account turns it on: off by default, but a
   /// setting away.
-  optInCollection(ModelPhrase.optInDataCollection, TagGroup.privacy),
+  optInCollection(TagGroup.privacy),
 
   /// Trained on unless the account turns it off, or pays for a plan that
   /// is not: on by default.
-  optOutCollection(ModelPhrase.optOutDataCollection, TagGroup.privacy),
+  optOutCollection(TagGroup.privacy),
 
   /// A hosted service someone pays for. A model run here is neither this
   /// nor [free]: there is no service to pay or not.
-  paid(ModelPhrase.paid, TagGroup.cost),
+  paid(TagGroup.cost),
 
   /// A hosted service with a free tier.
-  free(ModelPhrase.free, TagGroup.cost);
+  free(TagGroup.cost);
 
-  const ProviderTag(this.label, this.group);
+  const ProviderTag(this.group);
 
-  final Phrase label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      ProviderTag.private => tr.model.private,
+      ProviderTag.optInCollection => tr.model.optInDataCollection,
+      ProviderTag.optOutCollection => tr.model.optOutDataCollection,
+      ProviderTag.paid => tr.model.paid,
+      ProviderTag.free => tr.model.free,
+    },
+  );
 
   /// The filters it is one of: what is done with the prompts, or what it
   /// costs. A filter picks at most one of a group.
@@ -324,10 +331,10 @@ class PresetTerms {
 /// turn's error and under the picker alike: the model, and the provider's
 /// id, which is all that is left of it.
 String missingProviderMessage(
-  Translation tr,
+  Translations tr,
   String? model,
   String providerId,
-) => tr(ModelPhrase.theModelProviderIdId, {
-  "model": model ?? tr(CommonPhrase.defaultLabel),
-  "id": providerId,
-});
+) => tr.model.theModelProviderIdId(
+  id: providerId,
+  model: model ?? tr.common.defaultLabel,
+);

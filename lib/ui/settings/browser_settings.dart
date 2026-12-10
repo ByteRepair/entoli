@@ -1,6 +1,5 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
@@ -13,7 +12,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "../../app/browser_settings.dart";
 import "../../app/downloads/browser_downloads.dart";
 import "../../app/settings/scope.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
@@ -41,16 +40,16 @@ class BrowserSettings extends ConsumerWidget {
     return ListView(
       children: [
         SectionHeader(
-          context.tr(SettingsPhrase.agentBrowser),
-          description: context.tr(SettingsPhrase.aBrowserWindowTheAgent),
+          context.tr.settings.agentBrowser,
+          description: context.tr.settings.aBrowserWindowTheAgent,
         ),
         // The phones' is the app's own WebView: on or off, nothing to pick.
         if (browser.inApp)
           // A pick between two browsers, not a setting with a default to
           // go back to: no reset, its slot kept so it lines up with the rest.
           ResettableSwitch(
-            title: context.tr(SettingsPhrase.letTheAgentUseA),
-            subtitle: context.tr(SettingsPhrase.aWebViewKeptOffScreen),
+            title: context.tr.settings.letTheAgentUseA,
+            subtitle: context.tr.settings.aWebViewKeptOffScreen,
             value: browser.configured,
             reset: null,
             onChanged: (on) => guarded(
@@ -72,45 +71,36 @@ class BrowserSettings extends ConsumerWidget {
                 ScopedSwitch(
                   setting: SettingKeys.agentBrowserVisible,
                   at: _app,
-                  title: context.tr(SettingsPhrase.showTheBrowserWindow),
-                  subtitle: context.tr(SettingsPhrase.offItRunsHiddenThe),
+                  title: context.tr.settings.showTheBrowserWindow,
+                  subtitle: context.tr.settings.offItRunsHiddenThe,
                   // Restarts the browser, which a plain write would not.
                   write: ref.read(browserPickProvider.notifier).setVisible,
                 ),
               ScopedChoice(
                 setting: SettingKeys.agentBrowserApproval,
                 at: _app,
-                title: context.tr(SettingsPhrase.beforeTheAgentActs),
+                title: context.tr.settings.beforeTheAgentActs,
                 options: {
-                  BrowserApproval.never: context.tr(SettingsPhrase.dontAsk),
-                  BrowserApproval.classifier: context.tr(
-                    SettingsPhrase.letTheClassifierDecide,
-                  ),
-                  BrowserApproval.always: context.tr(
-                    SettingsPhrase.askEveryTime,
-                  ),
+                  BrowserApproval.never: context.tr.settings.dontAsk,
+                  BrowserApproval.classifier:
+                      context.tr.settings.letTheClassifierDecide,
+                  BrowserApproval.always: context.tr.settings.askEveryTime,
                 },
-                description: context.tr(
-                  SettingsPhrase.openingAPageClickingTyping,
-                ),
+                description: context.tr.settings.openingAPageClickingTyping,
               ),
               if (browser.trustedInput)
                 ScopedChoice(
                   setting: SettingKeys.agentBrowserUploads,
                   at: _app,
-                  title: context.tr(SettingsPhrase.fileUploads),
+                  title: context.tr.settings.fileUploads,
                   options: {
-                    BrowserUploadPolicy.classifier: context.tr(
-                      SettingsPhrase.letTheClassifierDecide,
-                    ),
-                    BrowserUploadPolicy.allow: context.tr(
-                      SettingsPhrase.dontAsk,
-                    ),
-                    BrowserUploadPolicy.user: context.tr(
-                      SettingsPhrase.iChooseTheFile,
-                    ),
+                    BrowserUploadPolicy.classifier:
+                        context.tr.settings.letTheClassifierDecide,
+                    BrowserUploadPolicy.allow: context.tr.settings.dontAsk,
+                    BrowserUploadPolicy.user:
+                        context.tr.settings.iChooseTheFile,
                   },
-                  description: context.tr(SettingsPhrase.whoPicksAFileThe),
+                  description: context.tr.settings.whoPicksAFileThe,
                 ),
             ],
           ),
@@ -118,18 +108,18 @@ class BrowserSettings extends ConsumerWidget {
         // Not disabled with the rest: a process left running can still quit.
         const _BrowserProcess(),
         ListTile(
-          title: Text(context.tr(SettingsPhrase.browserData)),
-          subtitle: Text(context.tr(SettingsPhrase.theCookiesLoginsAndHistory)),
+          title: Text(context.tr.settings.browserData),
+          subtitle: Text(context.tr.settings.theCookiesLoginsAndHistory),
           trailing: OutlinedButton(
             onPressed: () => _clearData(context, browser),
-            child: Text(context.tr(CommonPhrase.delete)),
+            child: Text(context.tr.common.delete),
           ),
         ),
         if (!browser.inApp) ...[
           const Divider(),
           SectionHeader(
-            context.tr(SettingsPhrase.embeddedBrowser),
-            description: context.tr(SettingsPhrase.heliumAChromiumBrowserThat),
+            context.tr.settings.embeddedBrowser,
+            description: context.tr.settings.heliumAChromiumBrowserThat,
           ),
           const _Helium(),
         ],
@@ -140,24 +130,21 @@ class BrowserSettings extends ConsumerWidget {
   Future<void> _clearData(BuildContext context, AgentBrowser browser) async {
     final sure = await confirm(
       context,
-      title: context.tr(SettingsPhrase.deleteBrowserData),
-      message: context.tr(SettingsPhrase.theBrowserQuitsAndIts),
-      confirmLabel: context.tr(CommonPhrase.delete),
+      title: context.tr.settings.deleteBrowserData,
+      message: context.tr.settings.theBrowserQuitsAndIts,
+      confirmLabel: context.tr.common.delete,
       destructive: true,
     );
     if (!sure || !context.mounted) return;
     try {
       await browser.clearData();
       if (context.mounted) {
-        notify(context, context.tr(SettingsPhrase.browserDataDeleted));
+        notify(context, context.tr.settings.browserDataDeleted);
       }
     } catch (e) {
       logFailure("browser", "deleting the profile", e);
       if (context.mounted) {
-        say(
-          context,
-          context.tr(SettingsPhrase.couldNotDeleteBrowserData, {"error": e}),
-        );
+        say(context, context.tr.settings.couldNotDeleteBrowserData(error: e));
       }
     }
   }
@@ -179,7 +166,7 @@ class _BrowserPicker extends ConsumerWidget {
         picked != embeddedBrowserId &&
         !found.any((b) => b.path == picked);
     return LabelledField(
-      label: context.tr(CatalogPhrase.browser),
+      label: context.tr.catalog.browser,
       child: DropdownButtonFormField<String?>(
         key: ValueKey(picked),
         initialValue: picked == embeddedBrowserId && installed == null
@@ -188,25 +175,22 @@ class _BrowserPicker extends ConsumerWidget {
         isExpanded: true,
         decoration: InputDecoration(
           helperText: pick.verifying
-              ? context.tr(SettingsPhrase.startingItToCheckIt)
+              ? context.tr.settings.startingItToCheckIt
               : picked == null
-              ? context.tr(SettingsPhrase.offTheAgentHasNo)
-              : context.tr(SettingsPhrase.onlyChromiumFamilyBrowsersCan),
+              ? context.tr.settings.offTheAgentHasNo
+              : context.tr.settings.onlyChromiumFamilyBrowsersCan,
           errorText: pick.problem,
           errorMaxLines: 4,
         ),
         items: [
-          DropdownMenuItem(
-            value: null,
-            child: Text(context.tr(CommonPhrase.off)),
-          ),
+          DropdownMenuItem(value: null, child: Text(context.tr.common.off)),
           if (installed != null)
             DropdownMenuItem(
               value: embeddedBrowserId,
               child: Text(
-                context.tr(SettingsPhrase.embeddedHeliumInstalled, {
-                  "installed": installed,
-                }),
+                context.tr.settings.embeddedHeliumInstalled(
+                  installed: installed,
+                ),
               ),
             ),
           for (final found in found)
@@ -218,7 +202,7 @@ class _BrowserPicker extends ConsumerWidget {
             ),
           DropdownMenuItem(
             value: _chooseBrowser,
-            child: Text(context.tr(SettingsPhrase.chooseABrowser)),
+            child: Text(context.tr.settings.chooseABrowser),
           ),
         ],
         onChanged: pick.verifying
@@ -228,9 +212,7 @@ class _BrowserPicker extends ConsumerWidget {
                 if (value != _chooseBrowser) return picker.pick(value);
                 final file = await ref
                     .read(filePickerProvider)
-                    .file(
-                      confirmLabel: context.tr(SettingsPhrase.useThisBrowser),
-                    );
+                    .file(confirmLabel: context.tr.settings.useThisBrowser);
                 if (file != null) await picker.pickFile(file.path);
               }),
       ),
@@ -246,19 +228,19 @@ class _BrowserProcess extends ConsumerWidget {
     final running = ref.watch(browserRunningProvider);
     final configured = ref.watch(agentBrowserProvider).configured;
     return ListTile(
-      title: Text(context.tr(SettingsPhrase.browserProcess)),
+      title: Text(context.tr.settings.browserProcess),
       subtitle: Text(
         running
-            ? context.tr(SettingsPhrase.runningItQuitsByItself)
+            ? context.tr.settings.runningItQuitsByItself
             : configured
-            ? context.tr(SettingsPhrase.notRunningItStartsWhen)
-            : context.tr(SettingsPhrase.notRunning),
+            ? context.tr.settings.notRunningItStartsWhen
+            : context.tr.settings.notRunning,
       ),
       trailing: OutlinedButton(
         onPressed: running
             ? () => guarded(context, ref.read(agentBrowserProvider).close)
             : null,
-        child: Text(context.tr(SettingsPhrase.quit)),
+        child: Text(context.tr.settings.quit),
       ),
     );
   }
@@ -278,10 +260,10 @@ class _Helium extends ConsumerWidget {
     final progress = downloads.active[id];
     final failure = downloads.failures[id];
     return CatalogTile(
-      title: Text(context.tr(SettingsPhrase.helium)),
+      title: Text(context.tr.settings.helium),
       summary: installed == null
-          ? context.tr(SettingsPhrase.notDownloaded)
-          : context.tr(SettingsPhrase.versionVersion, {"version": installed}),
+          ? context.tr.settings.notDownloaded
+          : context.tr.settings.versionVersion(version: installed),
       failure: failure,
       progress: progress,
       trailing: CatalogAction(
@@ -289,8 +271,8 @@ class _Helium extends ConsumerWidget {
         installed: installed != null,
         onCancel: () => notifier.cancel(id),
         onDelete: () => guarded(context, () => notifier.delete(id)),
-        deleteTitle: context.tr(SettingsPhrase.deleteHelium),
-        deleteMessage: context.tr(SettingsPhrase.theAgentHasNoEmbedded),
+        deleteTitle: context.tr.settings.deleteHelium,
+        deleteMessage: context.tr.settings.theAgentHasNoEmbedded,
         onDownload: () => notifier.install(id),
         onUpdate: () => notifier.install(id),
       ),

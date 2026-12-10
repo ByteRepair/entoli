@@ -601,7 +601,7 @@ void main() {
             MessagePart.text(text: "Two files."),
           ],
         ),
-      ], Translation.english);
+      ], AppLanguage.english.translations);
       expect(lines.map((l) => (l.kind, l.text)), [
         (VoiceLineKind.said, "what is here"),
         (VoiceLineKind.activity, "Ran a command"),

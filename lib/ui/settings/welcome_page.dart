@@ -1,4 +1,4 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/foundation.dart" show LicenseParagraph;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -12,7 +12,7 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
 
 import "../../app/first_run.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../app_licence.dart";
 import "../initial_setup_gate.dart";
@@ -120,7 +120,7 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     final gate = _pages[_page] is ModelSlide && !ref.watch(modelReadyProvider);
     return DeskScaffold(
       appBar: widget.replay
-          ? PageBar(title: context.tr(SettingsPhrase.welcome))
+          ? PageBar(title: context.tr.settings.welcome)
           : null,
       body: PageView.builder(
         controller: _controller,
@@ -239,17 +239,17 @@ class _TourBar extends StatelessWidget {
               if (page > 0)
                 TextButton(
                   onPressed: onPrevious,
-                  child: Text(context.tr(CommonPhrase.back)),
+                  child: Text(context.tr.common.back),
                 ),
               const Spacer(),
               last
                   ? FilledButton(
                       onPressed: doneEnabled ? onDone : null,
-                      child: Text(context.tr(CommonPhrase.done)),
+                      child: Text(context.tr.common.done),
                     )
                   : FilledButton(
                       onPressed: nextEnabled ? onNext : null,
-                      child: Text(context.tr(CommonPhrase.next)),
+                      child: Text(context.tr.common.next),
                     ),
             ],
           ),
@@ -293,27 +293,27 @@ class _IntroPage extends StatelessWidget {
   const _IntroPage();
 
   /// Each a name and, where it needs one, a line saying what it means.
-  static const _features = <(IconData, Phrase, Phrase?)>[
+  static final _features = <(IconData, Phrase, Phrase?)>[
     (
       Icons.hub_outlined,
-      DevicesPhrase.connectAndUseAllYour,
-      DevicesPhrase.ollamaCloudMistralOpenAIAnthropic,
+      Phrase((tr) => tr.devices.connectAndUseAllYour),
+      Phrase((tr) => tr.devices.ollamaCloudMistralOpenAIAnthropic),
     ),
-    (Icons.memory, DevicesPhrase.dataAndProcessingOnYour, null),
+    (Icons.memory, Phrase((tr) => tr.devices.dataAndProcessingOnYour), null),
     (
       Icons.bolt_outlined,
-      DevicesPhrase.automateTheBoringPartsOf,
-      DevicesPhrase.automateTasksAcrossYourDevice,
+      Phrase((tr) => tr.devices.automateTheBoringPartsOf),
+      Phrase((tr) => tr.devices.automateTasksAcrossYourDevice),
     ),
     (
       Icons.sync,
-      DevicesPhrase.syncAcrossDevices,
-      DevicesPhrase.entoliCanSyncYourChats,
+      Phrase((tr) => tr.devices.syncAcrossDevices),
+      Phrase((tr) => tr.devices.entoliCanSyncYourChats),
     ),
     (
       Icons.lock_outline,
-      DevicesPhrase.trulyPrivate,
-      DevicesPhrase.youControlWhoSeesYour,
+      Phrase((tr) => tr.devices.trulyPrivate),
+      Phrase((tr) => tr.devices.youControlWhoSeesYour),
     ),
   ];
 
@@ -328,13 +328,13 @@ class _IntroPage extends StatelessWidget {
         const Center(child: AppMark(size: 76)),
         const SizedBox(height: 20),
         Text(
-          context.tr(DevicesPhrase.welcomeToEntoli),
+          context.tr.devices.welcomeToEntoli,
           textAlign: TextAlign.center,
           style: theme.textTheme.displaySmall,
         ),
         const SizedBox(height: 12),
         Text(
-          context.tr(DevicesPhrase.anAssistantThatRunsOn),
+          context.tr.devices.anAssistantThatRunsOn,
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: scheme.onSurfaceVariant,
@@ -348,8 +348,8 @@ class _IntroPage extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(icon, color: scheme.onSurfaceVariant),
-              title: Text(context.tr(title)),
-              subtitle: detail == null ? null : Text(context.tr(detail)),
+              title: Text(title.said(context.tr)),
+              subtitle: detail == null ? null : Text(detail.said(context.tr)),
             ),
         ]),
       ],
@@ -392,9 +392,9 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
     final restart = ref.read(appRestartProvider);
     final ok = await confirm(
       context,
-      title: context.tr(DevicesPhrase.untickTheLicence),
-      message: context.tr(DevicesPhrase.byUntickingTheAppWill),
-      confirmLabel: context.tr(DevicesPhrase.restart),
+      title: context.tr.devices.untickTheLicence,
+      message: context.tr.devices.byUntickingTheAppWill,
+      confirmLabel: context.tr.devices.restart,
       destructive: true,
     );
     if (!ok) return;
@@ -410,7 +410,7 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
       valueListenable: widget.accepted,
       builder: (context, accepted, _) {
         final checkbox = CheckboxListTile(
-          title: Text(context.tr(DevicesPhrase.iHaveReadTheLicence)),
+          title: Text(context.tr.devices.iHaveReadTheLicence),
           value: accepted,
           onChanged: (v) => _set(v ?? false),
         );
@@ -423,8 +423,8 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SlideHead(
-                    title: context.tr(DevicesPhrase.checkItsWork),
-                    standfirst: context.tr(DevicesPhrase.scrollToTheBottomTo),
+                    title: context.tr.devices.checkItsWork,
+                    standfirst: context.tr.devices.scrollToTheBottomTo,
                   ),
                   const SizedBox(height: 16),
                   // Only the head and the box are outside the scroll, so a
@@ -449,9 +449,7 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                context.tr(
-                                  DevicesPhrase.aiCanMakeMistakesReview,
-                                ),
+                                context.tr.devices.aiCanMakeMistakesReview,
                                 style: theme.textTheme.bodyLarge?.copyWith(
                                   color: muted,
                                 ),
@@ -524,7 +522,7 @@ class _ScrollHint extends StatelessWidget {
                 Icon(Icons.keyboard_double_arrow_down, size: 18, color: muted),
                 const SizedBox(width: 6),
                 Text(
-                  context.tr(DevicesPhrase.scrollToTheEndTo),
+                  context.tr.devices.scrollToTheEndTo,
                   style: TextStyle(color: muted),
                 ),
               ],

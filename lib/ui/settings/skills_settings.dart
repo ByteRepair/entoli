@@ -1,8 +1,7 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/file_picker.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show promptsDirUserWritable;
 import "package:entoli_core/view/widgets/busy.dart";
@@ -13,7 +12,7 @@ import "package:entoli_core/view/translation.dart";
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
 import "../../app/settings/scope.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../skills/new_skill_page.dart";
 import "../skills/skill_view.dart";
@@ -22,8 +21,8 @@ import "../widgets/install_destination.dart";
 import "../widgets/section_header.dart";
 import "copy_install_link.dart";
 
-FileTypes _skillFiles(Translation tr) => FileTypes(
-  label: tr(TranscriptPhrase.skill),
+FileTypes _skillFiles(Translations tr) => FileTypes(
+  label: tr.transcript.skill,
   extensions: ["skill", "zip"],
   mimeTypes: ["application/zip"],
   uniformTypeIdentifiers: ["public.zip-archive"],
@@ -85,10 +84,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
         package = parseSkillPackage(bytes);
       } on SkillImportException catch (e) {
         if (mounted) {
-          say(
-            context,
-            context.tr(SettingsPhrase.thatFileCannotBeImportedWhy, {"why": e}),
-          );
+          say(context, context.tr.settings.thatFileCannotBeImportedWhy(why: e));
         }
       }
     });
@@ -109,9 +105,9 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
   Future<void> _delete(String name) async {
     final confirmed = await confirm(
       context,
-      title: context.tr(SettingsPhrase.removeNameQuestion, {"name": name}),
-      message: context.tr(SettingsPhrase.theSkillAndItsFiles),
-      confirmLabel: context.tr(CommonPhrase.remove),
+      title: context.tr.settings.removeNameQuestion(name: name),
+      message: context.tr.settings.theSkillAndItsFiles,
+      confirmLabel: context.tr.common.remove,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -119,7 +115,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
       await _files.delete(name);
       await ref.read(promptChangesProvider).reload(_project);
       if (mounted) {
-        notify(context, context.tr(SettingsPhrase.removedName, {"name": name}));
+        notify(context, context.tr.settings.removedName(name: name));
       }
     });
   }
@@ -152,10 +148,10 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
         if (!loaded.contains(name)) name,
     ]..sort();
     final description = !_writable
-        ? context.tr(SettingsPhrase.namedProceduresTheAgentCanLoadIn)
+        ? context.tr.settings.namedProceduresTheAgentCanLoadIn
         : skills.isEmpty
-        ? context.tr(SettingsPhrase.skillsNoneInstalled)
-        : context.tr(SettingsPhrase.skillsDescription);
+        ? context.tr.settings.skillsNoneInstalled
+        : context.tr.settings.skillsDescription;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -164,10 +160,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 8),
             children: [
-              SectionHeader(
-                context.tr(ModelPhrase.skills),
-                description: description,
-              ),
+              SectionHeader(context.tr.model.skills, description: description),
               for (final skill in skills) _row(skill.name, own),
               for (final name in skipped) _row(name, own, loaded: false),
             ],
@@ -191,12 +184,12 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
                 children: [
                   FilledButton.icon(
                     icon: const Icon(Icons.add),
-                    label: Text(context.tr(SettingsPhrase.newSkill)),
+                    label: Text(context.tr.settings.newSkill),
                     onPressed: busy ? null : _new,
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.upload_file),
-                    label: Text(context.tr(SettingsPhrase.importSkill)),
+                    label: Text(context.tr.settings.importSkill),
                     onPressed: busy ? null : _import,
                   ),
                 ],
@@ -219,7 +212,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     final inDir = own?.containsKey(name);
     final problems = own?[name] ?? const [];
     final origin = !loaded
-        ? SettingsPhrase.notLoaded
+        ? Phrase((tr) => tr.settings.notLoaded)
         : inDir == true
         ? null
         : promptOrigin(CompletionKind.skill, name, _project);
@@ -228,10 +221,10 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
       name: name,
       project: _project,
       guard: _guard,
-      subtitle: loaded ? null : context.tr(SettingsPhrase.notLoaded),
+      subtitle: loaded ? null : context.tr.settings.notLoaded,
       onTap: _local ? () => _open(name, origin, own: inDir == true) : null,
       onRemove: inDir == true && _writable ? () => _delete(name) : null,
-      origin: inDir == false && origin != null ? context.tr(origin) : null,
+      origin: inDir == false && origin != null ? origin.said(context.tr) : null,
       warning: problems.isNotEmpty || !loaded,
       actions: _local,
       linkable: loaded,

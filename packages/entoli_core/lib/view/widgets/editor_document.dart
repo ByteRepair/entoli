@@ -1,6 +1,6 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/workspace.dart";
 import "../../transcript/storage.dart";
 
@@ -54,7 +54,7 @@ final class FileDocument extends EditorDocument {
   bool get opensEditing => false;
 
   @override
-  Phrase get saveLabel => CommonPhrase.save;
+  Phrase get saveLabel => Phrase((tr) => tr.common.save);
 
   @override
   bool get savableUnchanged => false;
@@ -75,11 +75,8 @@ final class FileDocument extends EditorDocument {
 /// Markdown a page is editing, such as a prompt: opened for editing, and on
 /// [saveLabel] popped back to whoever opened it rather than written.
 final class DraftDocument extends EditorDocument {
-  const DraftDocument({
-    required this.text,
-    this.hint,
-    this.saveLabel = CommonPhrase.save,
-  });
+  DraftDocument({required this.text, this.hint, Phrase? saveLabel})
+    : saveLabel = saveLabel ?? Phrase((tr) => tr.common.save);
 
   final String text;
 

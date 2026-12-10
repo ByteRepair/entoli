@@ -1,22 +1,27 @@
 import "chat_meta.dart";
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 import "permission.dart";
 import "temp_chat_ttl.dart";
 import "date_words.dart" show describeFire;
-import "l10n/translation.dart";
 
 /// How often a schedule repeats. Declaration order is the order the editor
 /// offers them in.
 enum ScheduleRepeat {
-  off(ModelPhrase.doesNotRepeat),
-  hourly(ModelPhrase.hourly),
-  daily(ModelPhrase.daily),
-  weekly(ModelPhrase.weekly),
-  monthly(ModelPhrase.monthly);
+  off,
+  hourly,
+  daily,
+  weekly,
+  monthly;
 
-  const ScheduleRepeat(this.label);
-
-  final Phrase label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      ScheduleRepeat.off => tr.model.doesNotRepeat,
+      ScheduleRepeat.hourly => tr.model.hourly,
+      ScheduleRepeat.daily => tr.model.daily,
+      ScheduleRepeat.weekly => tr.model.weekly,
+      ScheduleRepeat.monthly => tr.model.monthly,
+    },
+  );
 }
 
 /// When a file trigger fires, and over which kinds of change. Declaration
@@ -26,14 +31,19 @@ enum ScheduleRepeat {
 /// translated at [IoFileWatches], the edge, and nothing inside matches by
 /// string names.
 enum FileEvent {
-  create(ModelPhrase.created),
-  change(ModelPhrase.changed),
-  delete(ModelPhrase.deleted),
-  move(ModelPhrase.moved);
+  create,
+  change,
+  delete,
+  move;
 
-  const FileEvent(this.label);
-
-  final Phrase label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      FileEvent.create => tr.model.created,
+      FileEvent.change => tr.model.changed,
+      FileEvent.delete => tr.model.deleted,
+      FileEvent.move => tr.model.moved,
+    },
+  );
 
   /// Throws on a name this build does not know: the tool's parse wants the
   /// refusal. A stored list reads tolerantly instead, in [Trigger.fromJson].
@@ -77,7 +87,11 @@ class ScheduleSource extends TriggerSource {
 
   @override
   String describe({DateTime? now}) {
-    final when = describeFire(at, now ?? DateTime.now(), Translation.english);
+    final when = describeFire(
+      at,
+      now ?? DateTime.now(),
+      AppLanguage.english.translations,
+    );
     return switch (repeat) {
       ScheduleRepeat.off => when,
       _ => "$when, ${repeat.label.english.toLowerCase()}",
@@ -179,27 +193,28 @@ class TimerSource extends TriggerSource {
   }
 
   @override
-  String describe({DateTime? now}) => countdown(Translation.english);
+  String describe({DateTime? now}) =>
+      countdown(AppLanguage.english.translations);
 
   /// How long it waits, as the editor shows it.
-  String countdown(Translation tr) {
+  String countdown(Translations tr) {
     // Sub-minute first: the tool takes seconds, and a truncated "In 0
     // minutes" tells the model nothing about what it armed.
     if (duration < const Duration(minutes: 1)) {
-      return tr(ModelPhrase.inNSeconds, {"n": duration.inSeconds});
+      return tr.model.inNSeconds(n: duration.inSeconds);
     }
     final minutes = duration.inMinutes;
     if (minutes < 60) {
       final leftover = duration.inSeconds % 60;
       return leftover == 0
-          ? tr(ModelPhrase.inNMinutes, {"n": minutes})
-          : tr(ModelPhrase.inNMinSSec, {"n": minutes, "s": leftover});
+          ? tr.model.inNMinutes(n: minutes)
+          : tr.model.inNMinSSec(n: minutes, s: leftover);
     }
     final hours = duration.inHours;
     final leftover = minutes % 60;
     return leftover == 0
-        ? tr(ModelPhrase.inNHours, {"n": hours})
-        : tr(ModelPhrase.inNHMMin, {"n": hours, "m": leftover});
+        ? tr.model.inNHours(n: hours)
+        : tr.model.inNHMMin(m: leftover, n: hours);
   }
 
   @override
@@ -352,8 +367,7 @@ class Trigger {
   /// What a completion notification titles where the trigger carries no
   /// name. One copy of the fallback, so the wording of a nameless trigger
   /// agrees wherever it is said.
-  String title(Translation tr) =>
-      name.isEmpty ? tr(ModelPhrase.reminder) : name;
+  String title(Translations tr) => name.isEmpty ? tr.model.reminder : name;
 
   /// What a fire names itself where one line of it is shown — the arms'
   /// notification, the settings tile. One copy of the rule, so what a

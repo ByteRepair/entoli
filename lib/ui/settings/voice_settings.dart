@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
@@ -9,7 +8,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/settings/scope.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/catalog.dart";
@@ -46,23 +45,23 @@ class _VoiceSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          context.tr(ChatPhrase.voiceMode),
-          description: context.tr(SettingsPhrase.whatListensAndWhatSpeaks),
+          context.tr.chat.voiceMode,
+          description: context.tr.settings.whatListensAndWhatSpeaks,
         ),
         // Where neither a download nor a provider can listen, the system's
         // engine is the only answer, and a picker of one says nothing.
         if (voice.hasModelCatalog)
           _VoicePicker(
-            label: context.tr(SettingsPhrase.recognitionModel),
+            label: context.tr.settings.recognitionModel,
             role: ModelRole.transcription,
-            off: context.tr(SettingsPhrase.nothingToListenWithVoice),
+            off: context.tr.settings.nothingToListenWithVoice,
             choice: voiceRecognitionChoice(settings),
             onChanged: notifier.setVoiceRecognition,
           ),
         _VoicePicker(
-          label: context.tr(SettingsPhrase.speechModel),
+          label: context.tr.settings.speechModel,
           role: ModelRole.speech,
-          off: context.tr(SettingsPhrase.nothingToSpeakWithReplies),
+          off: context.tr.settings.nothingToSpeakWithReplies,
           choice: voiceSpeechChoice(settings),
           onChanged: notifier.setVoiceSpeech,
         ),
@@ -80,8 +79,8 @@ class _VoiceSection extends ConsumerWidget {
           child: ScopedSwitch(
             setting: SettingKeys.voicePushToTalk,
             at: _app,
-            title: context.tr(SettingsPhrase.touchToSpeak),
-            subtitle: context.tr(SettingsPhrase.openTheMicrophoneOnlyWhile),
+            title: context.tr.settings.touchToSpeak,
+            subtitle: context.tr.settings.openTheMicrophoneOnlyWhile,
           ),
         ),
         if (voice.hasEngineInstalls) const _MissingEngines(),
@@ -112,7 +111,7 @@ class _VoicePicker extends StatelessWidget {
     label: label,
     child: ModelPicker(
       role: role,
-      nullLabel: context.tr(CommonPhrase.none),
+      nullLabel: context.tr.common.none,
       defaultOf: (_) => null,
       helperOffText: off,
       choice: choice,
@@ -138,8 +137,8 @@ class _PreviewButton extends ConsumerWidget {
         playing ? Icons.stop_circle_outlined : Icons.play_circle_outline,
       ),
       tooltip: playing
-          ? context.tr(CommonPhrase.stop)
-          : context.tr(SettingsPhrase.hearThisVoice),
+          ? context.tr.common.stop
+          : context.tr.settings.hearThisVoice,
     );
   }
 }
@@ -157,15 +156,15 @@ class _VoiceNameField extends ConsumerWidget {
     final scope = scopeOf(ref, _app);
     final name = scope.resolve(SettingKeys.voiceSpeechVoice);
     return PromptedRow(
-      label: context.tr(ChatPhrase.voice),
-      shown: name ?? context.tr(SettingsPhrase.noneSent),
-      subtitle: context.tr(SettingsPhrase.theProvidersOwnNameFor),
+      label: context.tr.chat.voice,
+      shown: name ?? context.tr.settings.noneSent,
+      subtitle: context.tr.settings.theProvidersOwnNameFor,
       initial: name ?? "",
-      hint: context.tr(SettingsPhrase.asTheProviderNamesIt),
+      hint: context.tr.settings.asTheProviderNamesIt,
       allowBlank: true,
       reset: scope.resetOf(
         SettingKeys.voiceSpeechVoice,
-        title: context.tr(ChatPhrase.voice),
+        title: context.tr.chat.voice,
         write: (voice) => guarded(
           context,
           () => scope.write(SettingKeys.voiceSpeechVoice, voice),
@@ -213,22 +212,22 @@ class _MissingEngines extends ConsumerWidget {
           if (!hears)
             mutedParagraph(
               context,
-              context.tr(SettingsPhrase.thisDeviceHasNothingToHear),
+              context.tr.settings.thisDeviceHasNothingToHear,
             ),
           if (!speaks)
             mutedParagraph(
               context,
-              context.tr(SettingsPhrase.thisDeviceHasNothingToSpeak),
+              context.tr.settings.thisDeviceHasNothingToSpeak,
             ),
           const SizedBox(height: 8),
           if (!speaks)
             _EngineLink(
-              label: context.tr(SettingsPhrase.rHVoiceSpeechSynthesis),
+              label: context.tr.settings.rHVoiceSpeechSynthesis,
               url: _rhVoice,
             ),
           if (!hears)
             _EngineLink(
-              label: context.tr(SettingsPhrase.futoVoiceInputSpeechRecognition),
+              label: context.tr.settings.futoVoiceInputSpeechRecognition,
               url: _futo,
             ),
         ],
@@ -273,7 +272,7 @@ class _SpeakerField extends ConsumerWidget {
         .resolve(SettingKeys.voiceSpeaker)!
         .clamp(0, speakers - 1);
     return LabelledField(
-      label: context.tr(ChatPhrase.voice),
+      label: context.tr.chat.voice,
       child: Row(
         children: [
           Expanded(
@@ -285,9 +284,7 @@ class _SpeakerField extends ConsumerWidget {
                 for (var i = 0; i < speakers; i++)
                   DropdownMenuItem(
                     value: i,
-                    child: Text(
-                      context.tr(SettingsPhrase.voiceN, {"n": i + 1}),
-                    ),
+                    child: Text(context.tr.settings.voiceN(n: i + 1)),
                   ),
               ],
               onChanged: (picked) => guarded(
@@ -320,8 +317,8 @@ class _LanguageField extends ConsumerWidget {
     final scope = scopeOf(ref, _app);
     final picked = scope.resolve(SettingKeys.voiceLanguage);
     return InstalledPicker(
-      label: context.tr(SettingsPhrase.language),
-      none: context.tr(SettingsPhrase.deviceLanguage),
+      label: context.tr.settings.language,
+      none: context.tr.settings.deviceLanguage,
       value: picked,
       options: {
         for (final language in offered) language.tag: language.name,
@@ -359,27 +356,25 @@ class _AssistantSection extends ConsumerWidget {
       children: [
         const Divider(),
         SectionHeader(
-          context.tr(SettingsPhrase.assistant),
-          description: context.tr(
-            SettingsPhrase.androidsAssistantGestureOpensEntoli,
-          ),
+          context.tr.settings.assistant,
+          description: context.tr.settings.androidsAssistantGestureOpensEntoli,
         ),
         ProjectDropdown(
           value: scope.resolve(SettingKeys.assistantProject),
           onChanged: setProject,
           reset: scope.resetOf(
             SettingKeys.assistantProject,
-            title: context.tr(ShellPhrase.project),
+            title: context.tr.shell.project,
             write: setProject,
           ),
         ),
         ScopedChoice(
           setting: SettingKeys.assistantView,
           at: _app,
-          title: context.tr(SettingsPhrase.opens),
+          title: context.tr.settings.opens,
           options: {
             for (final view in AssistantView.values)
-              view: context.tr(view.label),
+              view: view.label.said(context.tr),
           },
         ),
       ],

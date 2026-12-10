@@ -6,7 +6,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show say;
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 import "../../../providers.dart" show isMirroredChatProvider;
 import "stand_in_bar.dart";
 
@@ -32,10 +32,7 @@ class _ImportedBarState extends ConsumerState<ImportedBar> {
     } catch (e) {
       logFailure("chat", "enabling imported chat ${widget.chat.id} failed", e);
       if (mounted) {
-        say(
-          context,
-          context.tr(ChatPhrase.couldNotEnableThisChat, {"error": e}),
-        );
+        say(context, context.tr.chat.couldNotEnableThisChat(error: e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -48,7 +45,7 @@ class _ImportedBarState extends ConsumerState<ImportedBar> {
     if (ref.watch(isMirroredChatProvider(widget.chat.id))) {
       return StandInBar(
         icon: Icons.shield_outlined,
-        text: context.tr(ChatPhrase.thisConversationIsImportedAnd),
+        text: context.tr.chat.thisConversationIsImportedAnd,
       );
     }
     return _bar();
@@ -56,15 +53,15 @@ class _ImportedBarState extends ConsumerState<ImportedBar> {
 
   Widget _bar() => StandInBar(
     icon: Icons.shield_outlined,
-    text: context.tr(ChatPhrase.thisConversationIsImportedMake),
+    text: context.tr.chat.thisConversationIsImportedMake,
     actions: [
       TextButton(
         onPressed: _busy ? null : () => _enable(keepWorkspace: false),
-        child: Text(context.tr(ChatPhrase.enableChat)),
+        child: Text(context.tr.chat.enableChat),
       ),
       FilledButton.tonal(
         onPressed: _busy ? null : () => _enable(keepWorkspace: true),
-        child: Text(context.tr(ChatPhrase.enableAndImport)),
+        child: Text(context.tr.chat.enableAndImport),
       ),
     ],
   );

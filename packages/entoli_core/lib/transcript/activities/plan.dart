@@ -1,6 +1,5 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/plan.dart";
 import "../../model/tool_arg.dart";
@@ -19,7 +18,7 @@ final class QuietPlanActivity extends ToolActivity {
   final String tool;
 
   @override
-  String? spoken(Translation tr) => null;
+  String? spoken(Translations tr) => null;
 }
 
 /// The plan put to the user is what the turn stopped to show, not activity on
@@ -32,7 +31,7 @@ final class PresentPlanActivity extends ToolActivity {
   String get tool => presentPlanToolName;
 
   @override
-  String spoken(Translation tr) => tr(TranscriptPhrase.presentedThePlan);
+  String spoken(Translations tr) => tr.transcript.presentedThePlan;
 
   @override
   bool important(Run run) => !run.failed;
@@ -50,8 +49,7 @@ final class PresentPlanActivity extends ToolActivity {
       this,
       run,
       title:
-          stringArg(call.argumentsJson, "title") ??
-          reader.tr(TranscriptPhrase.plan),
+          stringArg(call.argumentsJson, "title") ?? reader.tr.transcript.plan,
       sections: plan.value,
       progress: planProgressLine(
         reader.tr,
@@ -64,19 +62,16 @@ final class PresentPlanActivity extends ToolActivity {
 
 /// The line under a plan's title.
 String planProgressLine(
-  Translation tr,
+  Translations tr,
   List<PlanSection>? sections, {
   required bool loading,
 }) {
   if (sections != null) {
     final (done, total) = sectionsProgress(sections);
-    return tr(TranscriptPhrase.doneOfTotalTasksDone, {
-      "done": done,
-      "total": total,
-    });
+    return tr.transcript.doneOfTotalTasksDone(done: done, total: total);
   }
   // A mirror's first read is a round trip to the home device.
   return loading
-      ? tr(TranscriptPhrase.readingThePlan)
-      : tr(TranscriptPhrase.thePlanCouldNotBe);
+      ? tr.transcript.readingThePlan
+      : tr.transcript.thePlanCouldNotBe;
 }

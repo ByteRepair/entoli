@@ -2,7 +2,7 @@ import "dart:convert";
 
 import "../../model/agent_backend.dart";
 import "../../model/cards/forecast.dart";
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
@@ -28,7 +28,7 @@ class WeatherTool extends AgentTool {
   bool get offered => offer.caps.webSearch;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.checkingTheWeather;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.checkingTheWeather);
 
   @override
   String get fragment => "`weather` for the forecast at a place";

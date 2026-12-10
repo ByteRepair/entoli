@@ -1,7 +1,7 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/profile.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 
 /// One line of the profile card: what it says, and whether the field it
 /// reads is set, which is drawn quieter where it is not.
@@ -13,17 +13,14 @@ class ProfileSummary {
   ProfileSummary(
     Profile? profile, {
     required DateTime today,
-    required Translation tr,
-  }) : name = _line(profile?.name, tr(SettingsPhrase.yourName)),
+    required Translations tr,
+  }) : name = _line(profile?.name, tr.settings.yourName),
        age = _line(
          _age(profile?.dateOfBirth, today, tr),
-         tr(SettingsPhrase.ageNotSet),
+         tr.settings.ageNotSet,
        ),
-       religion = _line(profile?.religion, tr(SettingsPhrase.religionNotSet)),
-       profession = _line(
-         profile?.profession,
-         tr(SettingsPhrase.professionNotSet),
-       );
+       religion = _line(profile?.religion, tr.settings.religionNotSet),
+       profession = _line(profile?.profession, tr.settings.professionNotSet);
 
   final ProfileLine name;
   final ProfileLine age;
@@ -37,13 +34,13 @@ class ProfileSummary {
 
   /// [dob], an ISO date, as an age on [today]; null where it is not a date
   /// in the past.
-  static String? _age(String? dob, DateTime today, Translation tr) {
+  static String? _age(String? dob, DateTime today, Translations tr) {
     final born = dob == null ? null : DateTime.tryParse(dob.trim());
     if (born == null || born.isAfter(today)) return null;
     final hadBirthday =
         today.month > born.month ||
         (today.month == born.month && today.day >= born.day);
     final years = today.year - born.year - (hadBirthday ? 0 : 1);
-    return tr.count(years, SettingsPhrase.nYearOld, SettingsPhrase.nYearsOld);
+    return tr.settings.nYearsOld(n: years);
   }
 }

@@ -13,7 +13,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 export "../app/projects.dart";
 import "memory/memory_page.dart";
@@ -25,9 +25,9 @@ void openProjectWorkspace(BuildContext context, WidgetRef ref, ProjectRef at) =>
       root: ref
           .read(appConfigProvider)
           .projectWorkspaceDir(project: at.project),
-      title: context.tr(ShellPhrase.projectWorkspace, {
-        "project": projectName(context.tr, at.project),
-      }),
+      title: context.tr.shell.projectWorkspace(
+        project: projectName(context.tr, at.project),
+      ),
     );
 
 /// The app's own store: what the default project shows beside its workspace
@@ -36,7 +36,7 @@ void openProjectWorkspace(BuildContext context, WidgetRef ref, ProjectRef at) =>
 void openProjectMemories(BuildContext context, ProjectRef at) => openMemories(
   context,
   project: (device: at.device, project: null),
-  title: context.tr(ShellPhrase.memories),
+  title: context.tr.shell.memories,
 );
 
 void openProjectSettings(BuildContext context, ProjectRef at) => openDrawer(

@@ -1,18 +1,17 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/installable.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/local_llm.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/local_model_store.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/local/local_engine.dart" show DeviceMemory, LocalEngine;
 import "../../data/local/local_instance.dart" show LocalUsage;
 import "../../providers.dart";
@@ -114,27 +113,27 @@ const _usageRefresh = Duration(seconds: 3);
 /// Where a model actually ended up, which is the one thing the picker cannot
 /// say: Auto is resolved when the model loads, and a phone whose accelerator
 /// this build cannot reach answers on the CPU whatever was picked.
-String answeringOn(String? device, Translation tr) => switch (device) {
-  null => tr(ModelsPhrase.answering),
-  LocalDevice.cpu => tr(ModelsPhrase.answeringOnTheCpu),
-  final name => tr(ModelsPhrase.answeringOnTheDeviceName, {
-    "device": LocalDevice.computeOf(name).label,
-    "name": name,
-  }),
+String answeringOn(String? device, Translations tr) => switch (device) {
+  null => tr.models.answering,
+  LocalDevice.cpu => tr.models.answeringOnTheCpu,
+  final name => tr.models.answeringOnTheDeviceName(
+    device: LocalDevice.computeOf(name).label,
+    name: name,
+  ),
 };
 
 /// What deleting a text model costs: where it is loaded, it stops answering.
 String textModelDeleteMessage(
   Installable model,
   List<LocalLlmState> loaded,
-  Translation tr, {
+  Translations tr, {
   required bool again,
 }) => [
   if (loaded.any((each) => each.modelId == model.id))
-    tr(ModelsPhrase.itIsLoadedRightNow)
+    tr.models.itIsLoadedRightNow
   else
-    tr(ModelsPhrase.chatsPinnedToItHave),
-  if (again) tr(ModelsPhrase.itCanBeDownloadedAgain),
+    tr.models.chatsPinnedToItHave,
+  if (again) tr.models.itCanBeDownloadedAgain,
 ].join(" ");
 
 /// Why [url] is not a link a model can be fetched from, or null where it is
@@ -146,7 +145,7 @@ Phrase? modelLinkProblem(String url) {
   return uri == null ||
           !uri.isScheme("https") && !uri.isScheme("http") ||
           uri.host.isEmpty
-      ? ModelsPhrase.aLinkStartingWithHttps
+      ? Phrase((tr) => tr.models.aLinkStartingWithHttps)
       : null;
 }
 
@@ -155,7 +154,7 @@ Phrase? modelHashProblem(String sha256) {
   final text = sha256.trim();
   return text.isEmpty || RegExp(r"^[0-9a-fA-F]{64}$").hasMatch(text)
       ? null
-      : ModelsPhrase.sha256Hint;
+      : Phrase((tr) => tr.models.sha256Hint);
 }
 
 /// A model from any link to a GGUF, added to the list and its download

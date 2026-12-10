@@ -15,7 +15,7 @@ void main() {
         profession: "Mathematician",
       ),
       today: today,
-      tr: Translation.english,
+      tr: AppLanguage.english.translations,
     );
     expect(s.name, (text: "Ada Lovelace", set: true));
     expect(s.age, (text: "36 years old", set: true));
@@ -27,7 +27,7 @@ void main() {
     String age(String dob) => ProfileSummary(
       Profile(dateOfBirth: dob),
       today: today,
-      tr: Translation.english,
+      tr: AppLanguage.english.translations,
     ).age.text;
     expect(age("1990-12-04"), "35 years old");
     expect(age("2025-12-03"), "1 year old");
@@ -37,7 +37,7 @@ void main() {
     final s = ProfileSummary(
       const Profile(dateOfBirth: "2030-01-01", religion: "  "),
       today: today,
-      tr: Translation.english,
+      tr: AppLanguage.english.translations,
     );
     expect(s.name, (text: "Your name", set: false));
     expect(s.age, (text: "Age not set", set: false));
@@ -46,7 +46,7 @@ void main() {
       ProfileSummary(
         null,
         today: today,
-        tr: Translation.english,
+        tr: AppLanguage.english.translations,
       ).profession.set,
       isFalse,
     );

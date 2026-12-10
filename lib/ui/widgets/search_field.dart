@@ -2,7 +2,7 @@ import "package:flutter/material.dart";
 import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/translation.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 
 /// The rounded search box over a list: the sidebar's chats, the marketplace's
 /// entries and the project palette's choices. The clear button comes and goes
@@ -106,7 +106,7 @@ class _SearchFieldState extends State<SearchField> {
             ? null
             : IconButton(
                 icon: const Icon(Icons.close, size: 18),
-                tooltip: context.tr(ShellPhrase.clearSearch),
+                tooltip: context.tr.shell.clearSearch,
                 onPressed: widget.controller.clear,
               ),
         suffixIconConstraints: const BoxConstraints(

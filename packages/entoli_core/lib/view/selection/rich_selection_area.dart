@@ -4,7 +4,6 @@ import "package:flutter/foundation.dart" show defaultTargetPlatform;
 import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 
-import "../../model/l10n/phrases.dart";
 import "../rich_clipboard.dart";
 import "../translation.dart";
 import "copied_document.dart";
@@ -92,7 +91,7 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
               ),
               if (widget.onReply case final reply?)
                 ContextMenuButtonItem(
-                  label: context.tr(ViewPhrase.reply),
+                  label: context.tr.view.reply,
                   onPressed: () {
                     // Read before the selection is cleared, which it is: the
                     // passage has gone to the composer, and a highlight left

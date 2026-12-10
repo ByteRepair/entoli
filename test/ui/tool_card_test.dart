@@ -114,9 +114,14 @@ void main() {
     );
     await draw(tester, agenda.card);
 
-    expect(find.text(shortDate(first, Translation.english)), findsOneWidget);
     expect(
-      find.text(shortDate(DateTime(2030, 3, 2), Translation.english)),
+      find.text(shortDate(first, AppLanguage.english.translations)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        shortDate(DateTime(2030, 3, 2), AppLanguage.english.translations),
+      ),
       findsNothing,
     );
     expect(find.text("Conference"), findsOneWidget);

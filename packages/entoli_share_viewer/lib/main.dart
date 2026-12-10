@@ -1,6 +1,6 @@
 import "dart:typed_data";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/handoff.dart";
 import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/transcript/host.dart";
@@ -16,7 +16,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:flutter_web_plugins/url_strategy.dart";
 
-import "phrases.dart";
+import "translation.dart";
 import "home_page.dart";
 import "opened_chat.dart";
 import "shared_chat_hand_off.dart";
@@ -39,7 +39,7 @@ Future<void> main() async {
       : await OpenedChat.open(zip, payload: payload);
   runApp(
     opened == null
-        ? const ViewerApp(problem: ViewerPhrase.thisLinkIsIncompleteOr)
+        ? ViewerApp(problem: Phrase((tr) => tr.viewer.thisLinkIsIncompleteOr))
         : ViewerApp(opened: opened),
   );
 }
@@ -82,7 +82,9 @@ class _ViewerAppState extends State<ViewerApp> {
     if (!mounted) return;
     setState(() {
       _opened = opened;
-      _problem = opened == null ? ViewerPhrase.thatFileIsIncompleteOr : null;
+      _problem = opened == null
+          ? Phrase((tr) => tr.viewer.thatFileIsIncompleteOr)
+          : null;
     });
   }
 

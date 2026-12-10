@@ -8,7 +8,7 @@
 /// settings page can say what a row will cost before anything is fetched.
 library;
 
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 
 /// One thing to fetch on the way to an installed model.
 sealed class VoiceDownload {
@@ -221,14 +221,14 @@ const _senseVoice =
 
 /// What listens, roughly smallest first. Whisper tiny is the default because
 /// it is the smallest thing that understands 99 languages.
-const recognitionModels = <RecognitionModel>[
+final recognitionModels = <RecognitionModel>[
   RecognitionModel(
     id: "whisper-tiny",
     name: "Whisper tiny",
     engine: VoiceEngine.whisper,
-    languages: CatalogPhrase.languages99,
+    languages: Phrase((tr) => tr.catalog.languages99),
     multilingual: true,
-    note: CatalogPhrase.theSmallestAndFastestMultilingual,
+    note: Phrase((tr) => tr.catalog.theSmallestAndFastestMultilingual),
     parameters: "39M",
     licence: "MIT",
     encoder: "tiny-encoder.int8.onnx",
@@ -244,9 +244,9 @@ const recognitionModels = <RecognitionModel>[
     id: "moonshine-tiny-en",
     name: "Moonshine tiny",
     engine: VoiceEngine.moonshine,
-    languages: CatalogPhrase.englishLanguage,
+    languages: Phrase((tr) => tr.catalog.englishLanguage),
     multilingual: false,
-    note: CatalogPhrase.lowestLatencyTranscribesOnlyThe,
+    note: Phrase((tr) => tr.catalog.lowestLatencyTranscribesOnlyThe),
     parameters: "27M",
     licence: "MIT",
     preprocessor: "preprocess.onnx",
@@ -272,9 +272,9 @@ const recognitionModels = <RecognitionModel>[
     id: "whisper-base",
     name: "Whisper base",
     engine: VoiceEngine.whisper,
-    languages: CatalogPhrase.languages99,
+    languages: Phrase((tr) => tr.catalog.languages99),
     multilingual: true,
-    note: CatalogPhrase.moreAccurateThanWhisperTiny,
+    note: Phrase((tr) => tr.catalog.moreAccurateThanWhisperTiny),
     parameters: "74M",
     licence: "MIT",
     encoder: "base-encoder.int8.onnx",
@@ -290,9 +290,9 @@ const recognitionModels = <RecognitionModel>[
     id: "sense-voice",
     name: "SenseVoice small",
     engine: VoiceEngine.senseVoice,
-    languages: CatalogPhrase.chineseEnglishJapaneseKoreanCantonese,
+    languages: Phrase((tr) => tr.catalog.chineseEnglishJapaneseKoreanCantonese),
     multilingual: true,
-    note: CatalogPhrase.severalTimesFasterThanWhisper,
+    note: Phrase((tr) => tr.catalog.severalTimesFasterThanWhisper),
     model: "model.int8.onnx",
     tokens: "tokens.txt",
     downloads: [
@@ -304,9 +304,9 @@ const recognitionModels = <RecognitionModel>[
     id: "whisper-small",
     name: "Whisper small",
     engine: VoiceEngine.whisper,
-    languages: CatalogPhrase.languages99,
+    languages: Phrase((tr) => tr.catalog.languages99),
     multilingual: true,
-    note: CatalogPhrase.theMostAccurateBestSuited,
+    note: Phrase((tr) => tr.catalog.theMostAccurateBestSuited),
     parameters: "244M",
     licence: "MIT",
     encoder: "small-encoder.int8.onnx",
@@ -329,14 +329,14 @@ const recognitionModels = <RecognitionModel>[
 /// What speaks. Kokoro is the only multilingual one here — Piper covers over
 /// fifty languages one model at a time, which is a language picker rather
 /// than a multilingual model.
-const speechModels = <SpeechModel>[
+final speechModels = <SpeechModel>[
   SpeechModel(
     id: "piper-en_US-amy",
     name: "Piper (Amy)",
     engine: VoiceEngine.vits,
-    languages: CatalogPhrase.englishLanguage,
+    languages: Phrase((tr) => tr.catalog.englishLanguage),
     multilingual: false,
-    note: CatalogPhrase.aSingleLightweightVoice,
+    note: Phrase((tr) => tr.catalog.aSingleLightweightVoice),
     model: "en_US-amy-low.onnx",
     tokens: "tokens.txt",
     dataDir: "espeak-ng-data",
@@ -351,9 +351,9 @@ const speechModels = <SpeechModel>[
     id: "kitten-nano-en",
     name: "Kitten nano",
     engine: VoiceEngine.kitten,
-    languages: CatalogPhrase.englishLanguage,
+    languages: Phrase((tr) => tr.catalog.englishLanguage),
     multilingual: false,
-    note: CatalogPhrase.eightVoicesInASmall,
+    note: Phrase((tr) => tr.catalog.eightVoicesInASmall),
     parameters: "15M",
     licence: "Apache-2.0",
     model: "model.int8.onnx",
@@ -372,9 +372,9 @@ const speechModels = <SpeechModel>[
     id: "kokoro-multi-lang",
     name: "Kokoro",
     engine: VoiceEngine.kokoro,
-    languages: CatalogPhrase.englishChinese,
+    languages: Phrase((tr) => tr.catalog.englishChinese),
     multilingual: true,
-    note: CatalogPhrase.theHighestQualityAndThe,
+    note: Phrase((tr) => tr.catalog.theHighestQualityAndThe),
     parameters: "82M",
     licence: "Apache-2.0",
     model: "model.int8.onnx",
@@ -399,21 +399,21 @@ const speechModels = <SpeechModel>[
 /// row offering to fetch something that has nothing to fetch. The file fields
 /// are empty because the engine behind these is the platform's; nothing reads
 /// them, since `isNative` routes away before the sherpa config is built.
-const nativeRecognition = RecognitionModel(
+final nativeRecognition = RecognitionModel(
   id: "android-recognition",
   name: "Android system",
   engine: VoiceEngine.androidRecognition,
-  languages: CatalogPhrase.systemLanguages,
+  languages: Phrase((tr) => tr.catalog.systemLanguages),
   multilingual: false,
   tokens: "",
   downloads: [],
 );
 
-const nativeSpeech = SpeechModel(
+final nativeSpeech = SpeechModel(
   id: "android-speech",
   name: "Android system",
   engine: VoiceEngine.androidSpeech,
-  languages: CatalogPhrase.systemLanguages,
+  languages: Phrase((tr) => tr.catalog.systemLanguages),
   multilingual: false,
   model: "",
   tokens: "",
@@ -424,21 +424,21 @@ const nativeSpeech = SpeechModel(
 /// framework asked on-device and synthesis is the system's own voice, both
 /// probed at startup and defaulted the same way. Nothing here is downloaded,
 /// which is why iOS draws neither list.
-const iosRecognition = RecognitionModel(
+final iosRecognition = RecognitionModel(
   id: "ios-recognition",
   name: "iOS system",
   engine: VoiceEngine.iosRecognition,
-  languages: CatalogPhrase.systemLanguages,
+  languages: Phrase((tr) => tr.catalog.systemLanguages),
   multilingual: false,
   tokens: "",
   downloads: [],
 );
 
-const iosSpeech = SpeechModel(
+final iosSpeech = SpeechModel(
   id: "ios-speech",
   name: "iOS system",
   engine: VoiceEngine.iosSpeech,
-  languages: CatalogPhrase.systemLanguages,
+  languages: Phrase((tr) => tr.catalog.systemLanguages),
   multilingual: false,
   model: "",
   tokens: "",
@@ -448,21 +448,21 @@ const iosSpeech = SpeechModel(
 /// macOS's: the same two Apple engines, over the same channel contract. Unlike
 /// iOS they sit beside the downloaded catalog rather than replacing it, the way
 /// Android's do.
-const macosRecognition = RecognitionModel(
+final macosRecognition = RecognitionModel(
   id: "macos-recognition",
   name: "macOS system",
   engine: VoiceEngine.macosRecognition,
-  languages: CatalogPhrase.systemLanguages,
+  languages: Phrase((tr) => tr.catalog.systemLanguages),
   multilingual: false,
   tokens: "",
   downloads: [],
 );
 
-const macosSpeech = SpeechModel(
+final macosSpeech = SpeechModel(
   id: "macos-speech",
   name: "macOS system",
   engine: VoiceEngine.macosSpeech,
-  languages: CatalogPhrase.systemLanguages,
+  languages: Phrase((tr) => tr.catalog.systemLanguages),
   multilingual: false,
   model: "",
   tokens: "",
@@ -482,7 +482,7 @@ const _systemEngines = {
 /// Every model, either kind. The settings page draws each kind's own list; this
 /// is for looking one up by the id a setting holds, which is why the sentinels
 /// are in here.
-const voiceCatalog = <VoiceModel>[
+final voiceCatalog = <VoiceModel>[
   ...recognitionModels,
   ...speechModels,
   nativeRecognition,

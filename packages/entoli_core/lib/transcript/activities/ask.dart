@@ -1,5 +1,4 @@
 import "../../model/ask.dart";
-import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
@@ -18,7 +17,7 @@ final class AskActivity extends ToolActivity {
   String get tool => askToolName;
 
   @override
-  String? spoken(Translation tr) => null;
+  String? spoken(Translations tr) => null;
 
   @override
   bool important(Run run) => true;
@@ -34,7 +33,7 @@ final class AskActivity extends ToolActivity {
       glyph: TranscriptGlyph.question,
       text: questions.length == 1
           ? questions.single.question
-          : tr(TranscriptPhrase.askedNQuestions, {"n": questions.length}),
+          : tr.transcript.askedNQuestions(n: questions.length),
     );
   }
 
@@ -45,14 +44,13 @@ final class AskActivity extends ToolActivity {
     final tr = reader.tr;
     final answers = askAnswersFrom(run.result?.output);
     return ActivityDetail(
-      title: tr(TranscriptPhrase.askedTheUser),
+      title: tr.transcript.askedTheUser,
       glyph: TranscriptGlyph.question,
       sections: [
         for (var i = 0; i < questions.length; i++)
           DetailSection(
             label: questions[i].question,
-            body:
-                answers.elementAtOrNull(i) ?? tr(TranscriptPhrase.notAnswered),
+            body: answers.elementAtOrNull(i) ?? tr.transcript.notAnswered,
           ),
       ],
     );

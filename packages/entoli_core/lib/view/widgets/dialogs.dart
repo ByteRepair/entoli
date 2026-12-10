@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:flutter/material.dart";
 
-import "../../model/l10n/phrases.dart";
 import "../rich_clipboard.dart";
 import "../../model/project.dart";
 import "../translation.dart";
@@ -46,7 +45,7 @@ Future<({String? project})?> pickProject(
   return showDialog<({String? project})>(
     context: context,
     builder: (context) => SimpleDialog(
-      title: Text(context.tr(ViewPhrase.moveToProject)),
+      title: Text(context.tr.view.moveToProject),
       children: [
         for (final project in projects)
           SimpleDialogOption(
@@ -117,7 +116,7 @@ Future<String?> promptForText(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(context.tr(CommonPhrase.cancel)),
+          child: Text(context.tr.common.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, submit()),
@@ -169,11 +168,11 @@ Future<({String name, String value})?> promptForPair(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(context.tr(CommonPhrase.cancel)),
+          child: Text(context.tr.common.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, submit()),
-          child: Text(context.tr(CommonPhrase.save)),
+          child: Text(context.tr.common.save),
         ),
       ],
     ),
@@ -194,7 +193,7 @@ Future<void> tell(
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.tr(CommonPhrase.ok)),
+        child: Text(context.tr.common.ok),
       ),
     ],
   ),
@@ -220,7 +219,7 @@ Future<bool> confirm(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: Text(cancelLabel ?? context.tr(CommonPhrase.cancel)),
+          child: Text(cancelLabel ?? context.tr.common.cancel),
         ),
         if (confirmLabel != null)
           TextButton(

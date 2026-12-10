@@ -1,6 +1,6 @@
 import "download.dart";
 import "installable.dart";
-import "l10n/phrase.dart";
+import "l10n/translation.dart";
 import "voice_model.dart";
 
 /// A voice model as a catalogue row, kept in [store].

@@ -1,9 +1,8 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "enabled_rows.dart";
 import "reset.dart";
 
@@ -12,11 +11,11 @@ export "reset.dart";
 /// Label of the option that stores `null`, meaning "inherit whatever the next
 /// level up decides" — the app default for a chat, the backend default for the
 /// app. Always the first entry in a list of options.
-const defaultOptionLabel = CommonPhrase.defaultLabel;
+final defaultOptionLabel = Phrase((tr) => tr.common.defaultLabel);
 
 /// Label of the option that stores nothing at all: no provider, no model.
 /// Distinct from [defaultOptionLabel], which resolves to something.
-const noneOptionLabel = CommonPhrase.none;
+final noneOptionLabel = Phrase((tr) => tr.common.none);
 
 /// A field with its reset beside it, the slot kept while there is none.
 class ResettableField extends StatelessWidget {
@@ -165,9 +164,10 @@ class ResettableDropdown<T> extends StatelessWidget {
   /// out, so the user knows it exists and what they need to enable it.
   final Set<T> disabled;
 
-  String _unsetLabel(Translation tr) => inherited == null
-      ? tr(defaultOptionLabel)
-      : tr(SettingsPhrase.defaultInherited, {"inherited": inherited});
+  String _unsetLabel(Translations tr) => switch (inherited) {
+    null => defaultOptionLabel.said(tr),
+    final inherited => tr.settings.defaultInherited(inherited: inherited),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -201,9 +201,7 @@ class ResettableDropdown<T> extends StatelessWidget {
                 enabled: !disabled.contains(option),
                 child: Text(
                   !offersUnset && option == standard
-                      ? context.tr(SettingsPhrase.optionDefault, {
-                          "option": text,
-                        })
+                      ? context.tr.settings.optionDefault(option: text)
                       : text,
                 ),
               ),

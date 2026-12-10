@@ -1,4 +1,4 @@
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/provider_usage.dart";
 import "rate_limit_client.dart";
 
@@ -18,22 +18,22 @@ class OpenAiPlatformClient extends RateLimitClient {
   String get maxTokensField => "max_completion_tokens";
 
   @override
-  List<RateLimitHeader> get rateLimits => const [
+  List<RateLimitHeader> get rateLimits => [
     RateLimitHeader(
       "requests",
-      CatalogPhrase.requestsPerMinute,
+      Phrase((tr) => tr.catalog.requestsPerMinute),
       UsageUnit.requests,
       pace: true,
     ),
     RateLimitHeader(
       "tokens",
-      CatalogPhrase.tokensPerMinute,
+      Phrase((tr) => tr.catalog.tokensPerMinute),
       UsageUnit.tokens,
       pace: true,
     ),
     RateLimitHeader(
       "project-tokens",
-      CatalogPhrase.projectTokensPerMinute,
+      Phrase((tr) => tr.catalog.projectTokensPerMinute),
       UsageUnit.tokens,
       pace: true,
     ),

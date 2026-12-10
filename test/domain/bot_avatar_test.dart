@@ -8,7 +8,7 @@ import "package:entoli_core/model/bot_avatar/path.dart";
 import "package:entoli_core/model/bot_avatar/pose.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/model/bot_avatar/volume.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
 
 Map<String, Object?> _box({String path = "M20 20 H80 V80 H20 Z"}) => {
@@ -134,13 +134,16 @@ void main() {
       );
       expect(result, isA<BotAvatarImported>());
       expect((result as BotAvatarImported).definitions.single.id, "box");
-      expect(result.notes, [ModelPhrase.usedTheJsonInsideThe]);
+      expect(result.notes, [Phrase((tr) => tr.model.usedTheJsonInsideThe)]);
     });
 
     test("broken JSON gets hints, a broken definition its errors", () {
       final syntax =
           BotAvatarImport.parse('{"id": "x",}') as BotAvatarImportFailed;
-      expect(syntax.hints, contains(ModelPhrase.removeTrailingCommasBeforeOr));
+      expect(
+        syntax.hints,
+        contains(Phrase((tr) => tr.model.removeTrailingCommasBeforeOr)),
+      );
       final contract =
           BotAvatarImport.parse(jsonEncode({..._box(), "version": 2}))
               as BotAvatarImportFailed;

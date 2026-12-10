@@ -1,6 +1,6 @@
 import "package:http/http.dart" as http;
 
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/provider_usage.dart";
 import "../groq_client.dart";
@@ -40,8 +40,7 @@ class GroqProvider extends OpenAiCompatibleProvider {
 // shortcut: not known to keep a model list behind the key; its light default
 // is free, so the completion costs nothing.
 class ZaiProvider extends OpenAiCompatibleProvider with ChecksKeyByCompletion {
-  const ZaiProvider([LlmProviderConfig config = preset])
-    : super(config, _terms);
+  ZaiProvider([LlmProviderConfig config = preset]) : super(config, _terms);
 
   static const preset = LlmProviderConfig(
     catalogId: "zai",
@@ -54,10 +53,10 @@ class ZaiProvider extends OpenAiCompatibleProvider with ChecksKeyByCompletion {
     defaultLightModelId: "glm-4.5-flash",
   );
 
-  static const _terms = PresetTerms(
+  static final _terms = PresetTerms(
     maker: "Z.ai",
     prompts: PromptUse.unstated,
-    freeTier: CatalogPhrase.theGlmFlashModelsAre,
+    freeTier: Phrase((tr) => tr.catalog.theGlmFlashModelsAre),
     policy: "https://docs.z.ai/legal-agreement/privacy-policy",
     keyUrl: "https://z.ai/manage-apikey/apikey-list",
   );
@@ -91,7 +90,8 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
   String get serviceName => "Ollama Cloud";
 
   @override
-  Phrase get connectHint => CatalogPhrase.hostedOpenModelsConnectedWith;
+  Phrase get connectHint =>
+      Phrase((tr) => tr.catalog.hostedOpenModelsConnectedWith);
 
   /// `/api/balance`, documented: the plan's monthly credits and what was
   /// bought on top of them, both in dollars. A plan from before credits
@@ -120,16 +120,16 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
         "allowance_usd": final num allowance,
       })
         UsageWindow(
-          label: CatalogPhrase.monthlyCredits,
+          label: Phrase((tr) => tr.catalog.monthlyCredits),
           used: (allowance - left).toDouble(),
           max: allowance.toDouble(),
           unit: UsageUnit.usd,
           resetsAt: isoTimeOf((included["period"] as Map?)?["until"]),
         )
       else if (included is Map<String, dynamic>)
-        for (final (key, label) in const <(String, Phrase)>[
-          ("session", CatalogPhrase.session),
-          ("weekly", ModelPhrase.weekly),
+        for (final (key, label) in <(String, Phrase)>[
+          ("session", Phrase((tr) => tr.catalog.session)),
+          ("weekly", Phrase((tr) => tr.model.weekly)),
         ])
           if (included[key]
               case {"remaining_percent": final num remaining} && final limit)
@@ -142,7 +142,7 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
             ),
       if (purchased case {"balance_usd": final num left} when left > 0)
         CreditBalance(
-          label: CatalogPhrase.purchasedCredits,
+          label: Phrase((tr) => tr.catalog.purchasedCredits),
           usd: left.toDouble(),
         ),
     ];

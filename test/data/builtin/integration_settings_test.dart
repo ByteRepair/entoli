@@ -4,7 +4,7 @@ import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/model/app_secrets.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/settings/setting.dart" show StringCodec;
 import "package:flutter_test/flutter_test.dart";
 

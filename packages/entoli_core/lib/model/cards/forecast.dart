@@ -1,4 +1,4 @@
-import "../l10n/phrases.dart";
+import "../l10n/translation.dart";
 import "../models.dart" show ToolCard;
 import "../date_words.dart" show wireDate;
 import "card_data.dart";
@@ -9,19 +9,29 @@ const weatherToolName = "weather";
 /// The sky in words the app owns, so a card reads the same whichever
 /// weather service wrote it.
 enum Sky {
-  clear(ModelPhrase.clearSky),
-  partlyCloudy(ModelPhrase.partlyCloudy),
-  cloudy(ModelPhrase.cloudy),
-  fog(ModelPhrase.fog),
-  drizzle(ModelPhrase.drizzle),
-  rain(ModelPhrase.rain),
-  snow(ModelPhrase.snow),
-  showers(ModelPhrase.showers),
-  thunder(ModelPhrase.thunderstorm);
+  clear,
+  partlyCloudy,
+  cloudy,
+  fog,
+  drizzle,
+  rain,
+  snow,
+  showers,
+  thunder;
 
-  const Sky(this.label);
-
-  final Phrase label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      Sky.clear => tr.model.clearSky,
+      Sky.partlyCloudy => tr.model.partlyCloudy,
+      Sky.cloudy => tr.model.cloudy,
+      Sky.fog => tr.model.fog,
+      Sky.drizzle => tr.model.drizzle,
+      Sky.rain => tr.model.rain,
+      Sky.snow => tr.model.snow,
+      Sky.showers => tr.model.showers,
+      Sky.thunder => tr.model.thunderstorm,
+    },
+  );
 }
 
 enum TemperatureUnit {

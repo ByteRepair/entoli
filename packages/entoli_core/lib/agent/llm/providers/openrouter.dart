@@ -1,7 +1,7 @@
 import "package:clock/clock.dart";
 import "package:http/http.dart" as http;
 
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/provider_usage.dart";
 import "../http_stream.dart";
@@ -64,7 +64,7 @@ class OpenRouterProvider extends OpenAiCompatibleProvider {
     final period = OpenRouterPeriod.values.asNameMap()[data["limit_reset"]];
     return [
       UsageWindow(
-        label: period?.label ?? CatalogPhrase.creditLimit,
+        label: period?.label ?? Phrase((tr) => tr.catalog.creditLimit),
         used: limit - remaining,
         max: limit,
         unit: UsageUnit.usd,
@@ -78,13 +78,17 @@ class OpenRouterProvider extends OpenAiCompatibleProvider {
 /// gives it. Its periods are UTC's: a day from midnight, a week from Monday,
 /// a month from the first.
 enum OpenRouterPeriod {
-  daily(ModelPhrase.daily),
-  weekly(ModelPhrase.weekly),
-  monthly(ModelPhrase.monthly);
+  daily,
+  weekly,
+  monthly;
 
-  const OpenRouterPeriod(this.label);
-
-  final Phrase label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      OpenRouterPeriod.daily => tr.model.daily,
+      OpenRouterPeriod.weekly => tr.model.weekly,
+      OpenRouterPeriod.monthly => tr.model.monthly,
+    },
+  );
 
   /// When a cap over this period starts again after [now].
   DateTime nextAfter(DateTime now) {

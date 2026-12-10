@@ -1,7 +1,7 @@
 import "dart:typed_data";
 
 import "file_picker.dart" show FileTypes;
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 import "link_bytes.dart";
 import "permission.dart" show globMatch;
 import "workspace.dart" show safeFileName;
@@ -29,16 +29,21 @@ String chatFileName(String title) =>
 /// What a share can carry besides the conversation, in the order the share
 /// dialog lists them.
 enum ShareSection {
-  attachments(ModelPhrase.attachments),
-  artifacts(ModelPhrase.artifacts),
-  workspace(ModelPhrase.workspace),
+  attachments,
+  artifacts,
+  workspace,
 
   /// Where the chat's dynamic cards were moved to: its `sm.json`, one row.
-  cards(ModelPhrase.cards);
+  cards;
 
-  const ShareSection(this.heading);
-
-  final Phrase heading;
+  Phrase get heading => Phrase(
+    (tr) => switch (this) {
+      ShareSection.attachments => tr.model.attachments,
+      ShareSection.artifacts => tr.model.artifacts,
+      ShareSection.workspace => tr.model.workspace,
+      ShareSection.cards => tr.model.cards,
+    },
+  );
 
   /// The order sections are left out in when the link is too long: the
   /// workspace first, the attachments — what the conversation shows — last,

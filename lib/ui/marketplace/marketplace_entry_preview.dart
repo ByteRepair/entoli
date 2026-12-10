@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
@@ -11,7 +12,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../app/marketplace/install.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "../widgets/install_bar.dart";
@@ -111,9 +112,9 @@ class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
     return DeskScaffold(
       appBar: PageBar(
         title: widget.entry.name,
-        subtitle: context.tr(LibraryPhrase.marketplaceKind, {
-          "kind": context.tr(CompletionKind.agent.label),
-        }),
+        subtitle: context.tr.library.marketplaceKind(
+          kind: CompletionKind.agent.label.said(context.tr),
+        ),
       ),
       body: switch ((_failure, preview)) {
         (final failure?, _) => Unreachable(onRetry: _load, detail: failure),
@@ -126,7 +127,7 @@ class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
               // agent is: on the paper with the entry.
               ? InstallRow(
                   installing: _installing,
-                  label: context.tr(LibraryPhrase.installAgent),
+                  label: context.tr.library.installAgent,
                   onInstall: () => _install(preview),
                   destination: _destination,
                   onDestination: (value) =>
@@ -159,7 +160,7 @@ class _Body extends ConsumerWidget {
         preview.packageProblem ??
         (preview.installable(CompletionKind.agent)
             ? null
-            : LibraryPhrase.thisAgentCannotBeInstalledThere);
+            : Phrase((tr) => tr.library.thisAgentCannotBeInstalledThere));
     final readme = preview.readme;
     final facts = entryFacts(entry, ref.read);
     return ReadingColumn(
@@ -179,13 +180,15 @@ class _Body extends ConsumerWidget {
             },
             title: entry.name,
             byline: entry.byline(context.tr),
-            badge: entry.external ? LabelPill(context.tr(externalBadge)) : null,
+            badge: entry.external
+                ? LabelPill(externalBadge.said(context.tr))
+                : null,
             standfirst: entry.description,
             action:
                 install ??
                 switch (problem) {
                   final problem? => Text(
-                    context.tr(problem),
+                    problem.said(context.tr),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.error,
                     ),
@@ -195,9 +198,7 @@ class _Body extends ConsumerWidget {
           ),
         ),
         if (facts.isNotEmpty) ...[
-          SliverToBoxAdapter(
-            child: ReadingHeading(context.tr(LibraryPhrase.details)),
-          ),
+          SliverToBoxAdapter(child: ReadingHeading(context.tr.library.details)),
           SliverToBoxAdapter(child: FactTable(facts: facts)),
         ],
         const SliverToBoxAdapter(child: ReadingHeading("README")),
@@ -206,9 +207,7 @@ class _Body extends ConsumerWidget {
               ? MarkdownText(readme)
               : Align(
                   alignment: Alignment.centerLeft,
-                  child: Nothing(
-                    context.tr(LibraryPhrase.thisEntryShipsNoReadme),
-                  ),
+                  child: Nothing(context.tr.library.thisEntryShipsNoReadme),
                 ),
         ),
       ],

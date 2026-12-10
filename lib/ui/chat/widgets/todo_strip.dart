@@ -4,7 +4,7 @@ import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/view/chat/widgets/plan_view.dart" show taskLook;
 import "package:entoli_core/view/translation.dart";
 
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 
 /// The latest turn's task list, one row above the composer while it has one:
 /// how far it is and the task under way, opening to every task. See "The
@@ -70,9 +70,9 @@ class _TodoStripState extends State<TodoStrip> {
                   Icon(
                     _open ? Icons.expand_more : Icons.expand_less,
                     size: 18,
-                    semanticLabel: context.tr(
-                      _open ? ChatPhrase.hideTheTasks : ChatPhrase.showTheTasks,
-                    ),
+                    semanticLabel: _open
+                        ? context.tr.chat.hideTheTasks
+                        : context.tr.chat.showTheTasks,
                   ),
                 ],
               ),
@@ -117,7 +117,7 @@ class _TodoChecklist extends StatelessWidget {
             icon,
             size: 16,
             color: colour,
-            semanticLabel: context.tr(status),
+            semanticLabel: status.said(context.tr),
           ),
           const SizedBox(width: 8),
           Expanded(

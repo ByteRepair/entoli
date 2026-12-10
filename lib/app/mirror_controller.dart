@@ -8,7 +8,7 @@ import "package:entoli_core/model/room/roster.dart" show isCommand;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/transcript/translation.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
 import "chat_controller.dart" show TurnDriver, chatControllerProvider;
@@ -78,9 +78,7 @@ class MirrorChatController extends Notifier<ChatViewState>
       // and an approval nothing can carry the answer to is worse than none.
       status: online
           ? mirror.status
-          : ref.read(translationProvider)(
-              ChatPhrase.offlineShowingWhatThisDevice,
-            ),
+          : ref.read(translationProvider).chat.offlineShowingWhatThisDevice,
     );
   }
 
@@ -103,7 +101,7 @@ class MirrorChatController extends Notifier<ChatViewState>
     );
     if (reply == null || !reply.ok) {
       throw Undelivered(
-        ref.read(translationProvider)(ChatPhrase.theMessageDidNotReach),
+        ref.read(translationProvider).chat.theMessageDidNotReach,
       );
     }
   }

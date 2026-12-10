@@ -1,7 +1,7 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 import "shell.dart" show isTildePath, pathInside, pathsOverlap;
 
 /// Why a folder cannot be granted for writing outside the workspaces —
@@ -33,20 +33,20 @@ enum FolderRefusal {
 
   /// What the settings page says when this folder is refused.
   Phrase get message => switch (this) {
-    missing || notADirectory => ModelPhrase.thatIsNotAFolder,
-    root => ModelPhrase.theWholeDiskCannotBe,
-    home => ModelPhrase.yourHomeFolderOrOne,
-    appData => ModelPhrase.thatFolderHoldsTheApps,
-    workspaces => ModelPhrase.thatFolderHoldsTheProjects,
+    missing || notADirectory => Phrase((tr) => tr.model.thatIsNotAFolder),
+    root => Phrase((tr) => tr.model.theWholeDiskCannotBe),
+    home => Phrase((tr) => tr.model.yourHomeFolderOrOne),
+    appData => Phrase((tr) => tr.model.thatFolderHoldsTheApps),
+    workspaces => Phrase((tr) => tr.model.thatFolderHoldsTheProjects),
   };
 
   /// What a work folder's row says under its path while this holds.
   Phrase get row => switch (this) {
-    missing || notADirectory => ModelPhrase.missingOnThisDevice,
-    root => ModelPhrase.theWholeDiskSoIt,
-    home => ModelPhrase.yourHomeFolderOrAbove,
-    appData => ModelPhrase.holdsTheAppsOwnData,
-    workspaces => ModelPhrase.holdsTheProjectsWorkspaceSo,
+    missing || notADirectory => Phrase((tr) => tr.model.missingOnThisDevice),
+    root => Phrase((tr) => tr.model.theWholeDiskSoIt),
+    home => Phrase((tr) => tr.model.yourHomeFolderOrAbove),
+    appData => Phrase((tr) => tr.model.holdsTheAppsOwnData),
+    workspaces => Phrase((tr) => tr.model.holdsTheProjectsWorkspaceSo),
   };
 }
 

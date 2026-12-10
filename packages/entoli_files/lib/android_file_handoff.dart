@@ -1,4 +1,4 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "dart:async";
 import "dart:io";
 import "dart:isolate";

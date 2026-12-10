@@ -1,12 +1,12 @@
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../compose.dart";
 import "../integration.dart";
 
-const messagesKind = IntegrationKind(
+final messagesKind = IntegrationKind(
   id: "messages",
-  label: CatalogPhrase.messages,
-  description: CatalogPhrase.letsTheAgentWriteText,
+  label: Phrase((tr) => tr.catalog.messages),
+  description: Phrase((tr) => tr.catalog.letsTheAgentWriteText),
 );
 
 /// A conversation in the messages app.
@@ -206,7 +206,7 @@ class MessagesSendTool extends IntegrationCallTool<MessageSend> {
     final chatId = args.string("chat");
     final recipient = args.string("to");
     if ((chatId == null) == (recipient == null)) {
-      throw const ToolArgError("Say `chat` or `to`, one of them.");
+      throw ToolArgError("Say `chat` or `to`, one of them.");
     }
     return (
       text: args.requireString("text"),

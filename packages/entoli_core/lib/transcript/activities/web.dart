@@ -1,4 +1,3 @@
-import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
@@ -35,7 +34,8 @@ abstract class WebActivity extends ToolActivity {
       this,
       run,
       glyph: glyph,
-      text: "${tr(result == null ? verbs.$1 : verbs.$2)}: ${_target(run)}",
+      text:
+          "${(result == null ? verbs.$1 : verbs.$2).said(tr)}: ${_target(run)}",
       isError: run.failed,
       busy: run.going && result == null,
     );
@@ -43,17 +43,20 @@ abstract class WebActivity extends ToolActivity {
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: reader.tr(detailTitle),
+    title: detailTitle.said(reader.tr),
     glyph: glyph,
     mono: true,
     sections: [
-      DetailSection(label: reader.tr(sectionLabels.$1), body: _target(run)),
       DetailSection(
-        label: reader.tr(sectionLabels.$2),
+        label: (sectionLabels.$1).said(reader.tr),
+        body: _target(run),
+      ),
+      DetailSection(
+        label: (sectionLabels.$2).said(reader.tr),
         body: run.result?.output,
       ),
       DetailSection(
-        label: reader.tr(TranscriptPhrase.error),
+        label: reader.tr.transcript.error,
         body: run.result?.exceptionInfo,
         isError: true,
       ),
@@ -68,24 +71,28 @@ final class WebSearchActivity extends WebActivity {
   String get tool => websearchToolName;
 
   @override
-  String spoken(Translation tr) => tr(TranscriptPhrase.searchedTheWeb);
+  String spoken(Translations tr) => tr.transcript.searchedTheWeb;
 
   @override
   String get targetArg => "query";
 
   @override
-  (Phrase, Phrase) get verbs =>
-      (TranscriptPhrase.searching, TranscriptPhrase.searched);
+  (Phrase, Phrase) get verbs => (
+    Phrase((tr) => tr.transcript.searching),
+    Phrase((tr) => tr.transcript.searched),
+  );
 
   @override
   TranscriptGlyph get glyph => TranscriptGlyph.search;
 
   @override
-  Phrase get detailTitle => TranscriptPhrase.webSearch;
+  Phrase get detailTitle => Phrase((tr) => tr.transcript.webSearch);
 
   @override
-  (Phrase, Phrase) get sectionLabels =>
-      (TranscriptPhrase.query, TranscriptPhrase.results);
+  (Phrase, Phrase) get sectionLabels => (
+    Phrase((tr) => tr.transcript.query),
+    Phrase((tr) => tr.transcript.results),
+  );
 }
 
 final class WebFetchActivity extends WebActivity {
@@ -95,26 +102,30 @@ final class WebFetchActivity extends WebActivity {
   String get tool => webfetchToolName;
 
   @override
-  String spoken(Translation tr) => tr(TranscriptPhrase.readAPage);
+  String spoken(Translations tr) => tr.transcript.readAPage;
 
   @override
-  (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.globe, tr(TranscriptPhrase.fetchThisPage));
+  (TranscriptGlyph, String) approval(Translations tr) =>
+      (TranscriptGlyph.globe, tr.transcript.fetchThisPage);
 
   @override
   String get targetArg => "url";
 
   @override
-  (Phrase, Phrase) get verbs =>
-      (TranscriptPhrase.fetching, TranscriptPhrase.fetched);
+  (Phrase, Phrase) get verbs => (
+    Phrase((tr) => tr.transcript.fetching),
+    Phrase((tr) => tr.transcript.fetched),
+  );
 
   @override
   TranscriptGlyph get glyph => TranscriptGlyph.web;
 
   @override
-  Phrase get detailTitle => TranscriptPhrase.webFetch;
+  Phrase get detailTitle => Phrase((tr) => tr.transcript.webFetch);
 
   @override
-  (Phrase, Phrase) get sectionLabels =>
-      (TranscriptPhrase.url, TranscriptPhrase.content);
+  (Phrase, Phrase) get sectionLabels => (
+    Phrase((tr) => tr.transcript.url),
+    Phrase((tr) => tr.transcript.content),
+  );
 }

@@ -2,7 +2,6 @@ import "dart:math" as math;
 
 import "package:flutter/cupertino.dart" show CupertinoPageTransitionsBuilder;
 import "package:flutter/material.dart";
-import "../../model/l10n/phrases.dart";
 import "../edition.dart";
 import "../translation.dart";
 
@@ -499,7 +498,7 @@ class SidePanelButton extends StatelessWidget {
     icon: const Icon(Icons.menu),
     tooltip: panel.mode == SidePanelMode.drawer
         ? MaterialLocalizations.of(context).openAppDrawerTooltip
-        : context.tr(ViewPhrase.showSidebar),
+        : context.tr.view.showSidebar,
     onPressed: panel.reveal,
   );
 }

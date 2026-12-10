@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/transcript/host.dart";
 import "package:entoli_core/model/app_link.dart" show appLinkScheme;
@@ -12,7 +11,7 @@ import "package:entoli_core/view/workspace/workspace_page.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "phrases.dart";
+import "translation.dart";
 
 /// A shared chat, read-only: the conversation as the app draws it, its
 /// workspace and plan as the app opens them, and the two ways to carry on
@@ -50,7 +49,7 @@ class SharedChatPage extends ConsumerWidget {
         leading: onClose == null
             ? null
             : IconButton(
-                tooltip: context.tr(CommonPhrase.close),
+                tooltip: context.tr.common.close,
                 icon: const Icon(Icons.close),
                 onPressed: onClose,
               ),
@@ -58,16 +57,16 @@ class SharedChatPage extends ConsumerWidget {
         actions: [
           PlanButton(chatId: chatId),
           IconButton(
-            tooltip: context.tr(ViewPhrase.files),
+            tooltip: context.tr.view.files,
             icon: const Icon(Icons.folder_outlined),
             onPressed: () => openWorkspace(
               context,
               root: host.workspaceDir(chatId),
-              title: context.tr(ViewPhrase.files),
+              title: context.tr.view.files,
               readOnly: true,
               whenEmpty: (
-                title: context.tr(ViewPhrase.noFilesWereShared),
-                detail: context.tr(ViewPhrase.theChatWasSharedWithout),
+                title: context.tr.view.noFilesWereShared,
+                detail: context.tr.view.theChatWasSharedWithout,
               ),
             ),
           ),
@@ -76,13 +75,13 @@ class SharedChatPage extends ConsumerWidget {
               onPressed: () => launcher.openExternal(
                 Uri.parse("$appLinkScheme://share?def=$payload"),
               ),
-              child: Text(context.tr(ViewerPhrase.openInEntoli)),
+              child: Text(context.tr.viewer.openInEntoli),
             ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: FilledButton(
               onPressed: () => launcher.openExternal(_download),
-              child: Text(context.tr(ViewerPhrase.getEntoli)),
+              child: Text(context.tr.viewer.getEntoli),
             ),
           ),
         ],

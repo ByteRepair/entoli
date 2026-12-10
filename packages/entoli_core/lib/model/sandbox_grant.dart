@@ -1,4 +1,4 @@
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 import "settings/keys.dart";
 import "settings/setting.dart";
 
@@ -9,32 +9,31 @@ import "settings/setting.dart";
 /// and is drawn as its own toggle rather than as a work folder. See
 /// "Approvals" in `packages/entoli_core/lib/agent/AGENTS.md`.
 enum SandboxGrant {
-  systemTemps(
-    SettingKeys.sandboxTemps,
-    ModelPhrase.systemTempFolders,
-    ModelPhrase.tmpAndYourUsersTemp,
-  ),
-  caches(
-    SettingKeys.sandboxCaches,
-    ModelPhrase.packageAndBuildCaches,
-    ModelPhrase.cacheNpmPubCacheCargo,
-  ),
-  toolchains(
-    SettingKeys.sandboxToolchains,
-    ModelPhrase.languageToolchains,
-    ModelPhrase.whereUvKeepsThePythons,
-  ),
-  git(
-    SettingKeys.sandboxGit,
-    ModelPhrase.gitRepositories,
-    ModelPhrase.theGitFolderOfA,
-  );
+  systemTemps(SettingKeys.sandboxTemps),
+  caches(SettingKeys.sandboxCaches),
+  toolchains(SettingKeys.sandboxToolchains),
+  git(SettingKeys.sandboxGit);
 
-  const SandboxGrant(this.setting, this.title, this.description);
+  const SandboxGrant(this.setting);
 
   final Setting<bool> setting;
-  final Phrase title;
-  final Phrase description;
+
+  Phrase get title => Phrase(
+    (tr) => switch (this) {
+      systemTemps => tr.model.systemTempFolders,
+      caches => tr.model.packageAndBuildCaches,
+      toolchains => tr.model.languageToolchains,
+      git => tr.model.gitRepositories,
+    },
+  );
+  Phrase get description => Phrase(
+    (tr) => switch (this) {
+      systemTemps => tr.model.tmpAndYourUsersTemp,
+      caches => tr.model.cacheNpmPubCacheCargo,
+      toolchains => tr.model.whereUvKeepsThePythons,
+      git => tr.model.theGitFolderOfA,
+    },
+  );
 
   /// The settings page's id for this grant's toggle.
   String get settingId => "sandbox.$name";

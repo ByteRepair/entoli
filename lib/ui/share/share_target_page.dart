@@ -9,7 +9,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/section_header.dart";
 
@@ -36,22 +36,16 @@ class ShareTargetPage extends ConsumerWidget {
     );
     final chats = ref.watch(chatListProvider).value ?? const [];
     return Scaffold(
-      appBar: PageBar(
-        title: context.tr.count(
-          files.length,
-          ChatPhrase.shareNFileTo,
-          ChatPhrase.shareNFilesTo,
-        ),
-      ),
+      appBar: PageBar(title: context.tr.chat.shareNFilesTo(n: files.length)),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          SectionHeader(context.tr(ShellPhrase.projects)),
+          SectionHeader(context.tr.shell.projects),
           for (final project in projects)
             _Target(
               icon: Icons.folder_outlined,
               title: projectName(context.tr, project),
-              subtitle: context.tr(ChatPhrase.sharedWorkspace),
+              subtitle: context.tr.chat.sharedWorkspace,
               onTap: () => _save(
                 ref,
                 context,
@@ -61,7 +55,7 @@ class ShareTargetPage extends ConsumerWidget {
             ),
           if (chats.isNotEmpty) ...[
             const Divider(),
-            SectionHeader(context.tr(ShellPhrase.chats)),
+            SectionHeader(context.tr.shell.chats),
             for (final chat in chats)
               _Target(
                 icon: Icons.chat_bubble_outline,
@@ -94,7 +88,7 @@ class ShareTargetPage extends ConsumerWidget {
       // rest.
       logFailure("share", "could not save the share to $title", e);
       if (context.mounted) {
-        say(context, context.tr(ChatPhrase.couldNotSaveError, {"error": e}));
+        say(context, context.tr.chat.couldNotSaveError(error: e));
       }
       return;
     }
@@ -103,14 +97,11 @@ class ShareTargetPage extends ConsumerWidget {
     notify(
       context,
       files.length == 1
-          ? context.tr(ChatPhrase.savedNameToTitle, {
-              "name": files.single.path,
-              "title": title,
-            })
-          : context.tr(ChatPhrase.savedNFilesToTitle, {
-              "n": files.length,
-              "title": title,
-            }),
+          ? context.tr.chat.savedNameToTitle(
+              name: files.single.path,
+              title: title,
+            )
+          : context.tr.chat.savedNFilesToTitle(n: files.length, title: title),
     );
   }
 }

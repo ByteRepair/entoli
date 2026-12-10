@@ -3,7 +3,6 @@ import "dart:async";
 import "package:clock/clock.dart";
 import "package:flutter/foundation.dart" show debugPrintStack, kDebugMode;
 
-import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "log.dart" show logFailure;
 import "reminder_alarms.dart";
@@ -94,7 +93,7 @@ class TriggerManager {
   final TriggerList list;
 
   /// The interface's language as a fire ends.
-  final Translation Function() tr;
+  final Translations Function() tr;
 
   /// The projects that exist, asked only when a fire has to name a new
   /// chat's project — a chat-targeted fire resolves nothing in it.
@@ -312,15 +311,13 @@ class TriggerManager {
         body: switch (result.outcome) {
           TurnOutcome.done when result.snippet.isNotEmpty =>
             late
-                ? tr(ModelPhrase.ranLateSnippet, {"snippet": result.snippet})
+                ? tr.model.ranLateSnippet(snippet: result.snippet)
                 : result.snippet,
           TurnOutcome.done =>
-            late ? tr(ModelPhrase.ranLateFinished) : tr(ModelPhrase.finished),
+            late ? tr.model.ranLateFinished : tr.model.finished,
           TurnOutcome.error =>
-            late
-                ? tr(ModelPhrase.ranLateTheTaskFailed)
-                : tr(ModelPhrase.theTaskFailed),
-          TurnOutcome.aborted => tr(ModelPhrase.theTaskWasStopped),
+            late ? tr.model.ranLateTheTaskFailed : tr.model.theTaskFailed,
+          TurnOutcome.aborted => tr.model.theTaskWasStopped,
         },
         chatId: result.chatId,
       );

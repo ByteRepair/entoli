@@ -10,7 +10,7 @@ import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "chat_controller.dart";
 import "selection.dart";
@@ -243,9 +243,7 @@ class VoiceController extends Notifier<VoiceViewState> {
       voiceFailed("no models picked");
       return _show(
         VoiceStatus.failed,
-        error: ref.read(translationProvider)(
-          ChatPhrase.pickARecognitionModelAnd,
-        ),
+        error: ref.read(translationProvider).chat.pickARecognitionModelAnd,
       );
     }
 
@@ -438,7 +436,7 @@ class VoiceController extends Notifier<VoiceViewState> {
     if (id == null) {
       _show(
         VoiceStatus.failed,
-        error: ref.read(translationProvider)(ShellPhrase.couldNotStartAChat),
+        error: ref.read(translationProvider).shell.couldNotStartAChat,
       );
       return false;
     }

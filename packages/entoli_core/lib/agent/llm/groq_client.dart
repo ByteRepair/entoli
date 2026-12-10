@@ -1,4 +1,4 @@
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/provider_usage.dart";
 import "rate_limit_client.dart";
 
@@ -9,15 +9,15 @@ class GroqClient extends RateLimitClient {
   GroqClient({required super.baseUrl, super.apiKey, super.httpClient});
 
   @override
-  List<RateLimitHeader> get rateLimits => const [
+  List<RateLimitHeader> get rateLimits => [
     RateLimitHeader(
       "requests",
-      CatalogPhrase.dailyRequests,
+      Phrase((tr) => tr.catalog.dailyRequests),
       UsageUnit.requests,
     ),
     RateLimitHeader(
       "tokens",
-      CatalogPhrase.tokensPerMinute,
+      Phrase((tr) => tr.catalog.tokensPerMinute),
       UsageUnit.tokens,
       pace: true,
     ),

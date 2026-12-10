@@ -34,7 +34,7 @@ bool isUserProject(String? project) =>
   List<ChatState> chats,
 })
 paletteListing({
-  required Translation tr,
+  required Translations tr,
   required List<String> named,
   required List<ChatState> chats,
   required List<RemoteEntry> remotes,

@@ -1,8 +1,7 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 import "stand_in_bar.dart";
 
 /// What sits where the composer does while a paired device is away: why
@@ -13,7 +12,7 @@ class ViewOnlyBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => StandInBar(
     icon: Icons.cloud_off_outlined,
-    text: context.tr(ChatPhrase.offlineShowingWhatThisDevice),
+    text: context.tr.chat.offlineShowingWhatThisDevice,
     alarming: true,
   );
 }
@@ -55,10 +54,8 @@ class MirrorStrip extends StatelessWidget {
               Expanded(
                 child: Text(
                   offline
-                      ? context.tr(ChatPhrase.deviceIsOffline, {
-                          "device": deviceName,
-                        })
-                      : context.tr(ChatPhrase.onDevice, {"device": deviceName}),
+                      ? context.tr.chat.deviceIsOffline(device: deviceName)
+                      : context.tr.chat.onDevice(device: deviceName),
                   style: TextStyle(color: on, fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -81,21 +78,20 @@ class DeviceNotice extends StatelessWidget {
     required this.online,
   });
 
-  /// What says it lives there, with a {device}: "This chat lives on {device}."
-  final Phrase lives;
+  /// What says it lives there: "This chat lives on Laptop."
+  final String lives;
   final String deviceName;
   final bool online;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final values = {"device": deviceName};
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       child: Text(
         !online
-            ? context.tr(ChatPhrase.deviceIsOfflineTheseSettings, values)
-            : context.tr(lives, values),
+            ? context.tr.chat.deviceIsOfflineTheseSettings(device: deviceName)
+            : lives,
         style: theme.textTheme.bodySmall?.copyWith(
           color: online
               ? theme.colorScheme.onSurfaceVariant

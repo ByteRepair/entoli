@@ -1,11 +1,10 @@
 import "package:clock/clock.dart";
 
 import "chat_repository.dart";
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 import "models.dart" show Chat, CompletionKind;
 import "project.dart";
 import "reminder_alarms.dart";
-import "l10n/translation.dart";
 import "log.dart";
 import "trigger.dart";
 import "turn_sender.dart";
@@ -73,7 +72,7 @@ class TriggerRunner implements TriggerRuns {
   final Future<void> Function(Trigger trigger) onTriggerFired;
 
   /// The interface's language as a fire runs.
-  final Translation Function() tr;
+  final Translations Function() tr;
 
   @override
   Future<
@@ -152,7 +151,7 @@ class TriggerRunner implements TriggerRuns {
       logFailure("triggers", "target chat is gone; disarming", chatId);
       await alarms.notify(
         title: trigger.title(tr()),
-        body: tr()(ModelPhrase.theChatThisTriggerRuns),
+        body: tr().model.theChatThisTriggerRuns,
       );
       return (
         chatId: chatId,

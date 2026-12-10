@@ -1,7 +1,6 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/builtin_project.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/project.dart";
 
 void main() {
@@ -53,16 +52,24 @@ void main() {
       "the description set, the app default where nothing set, nothing where empty",
       () {
         expect(
-          emptyChatQuestionFor(Translation.english, null, description: null),
-          defaultEmptyChatQuestion.english,
-        );
-        expect(
-          emptyChatQuestionFor(Translation.english, "work", description: null),
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            null,
+            description: null,
+          ),
           defaultEmptyChatQuestion.english,
         );
         expect(
           emptyChatQuestionFor(
-            Translation.english,
+            AppLanguage.english.translations,
+            "work",
+            description: null,
+          ),
+          defaultEmptyChatQuestion.english,
+        );
+        expect(
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
             "work",
             description: "What are we building?",
           ),
@@ -70,18 +77,26 @@ void main() {
         );
         expect(
           emptyChatQuestionFor(
-            Translation.english,
+            AppLanguage.english.translations,
             null,
             description: "What are we building?",
           ),
           "What are we building?",
         );
         expect(
-          emptyChatQuestionFor(Translation.english, "work", description: ""),
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            "work",
+            description: "",
+          ),
           isNull,
         );
         expect(
-          emptyChatQuestionFor(Translation.english, "work", description: "  "),
+          emptyChatQuestionFor(
+            AppLanguage.english.translations,
+            "work",
+            description: "  ",
+          ),
           isNull,
         );
       },

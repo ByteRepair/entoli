@@ -1,7 +1,6 @@
 import "dart:convert";
 
 import "ask.dart";
-import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "models.dart";
 import "tool_arg.dart";
@@ -360,20 +359,23 @@ String planDoneResult(PlanTask task, (int done, int total) progress) =>
 /// "request changes" button used to be the other option, and it ended the
 /// question with nothing said about what to change.
 class PlanApproval extends AskQuestion {
-  PlanApproval(this.title, [Translation tr = Translation.english])
+  PlanApproval(String? title, [Translations? tr])
+    : this._(title, tr ?? AppLanguage.english.translations);
+
+  PlanApproval._(this.title, Translations tr)
     : super(
         question: title == null || title.isEmpty
-            ? tr(TranscriptPhrase.approveThisPlan)
-            : tr(TranscriptPhrase.approveThePlanTitle, {"title": title}),
-        summary: tr(TranscriptPhrase.thePlanIsInThe),
-        options: [AskOption(label: tr(TranscriptPhrase.go), value: "go")],
+            ? tr.transcript.approveThisPlan
+            : tr.transcript.approveThePlanTitle(title: title),
+        summary: tr.transcript.thePlanIsInThe,
+        options: [AskOption(label: tr.transcript.go, value: "go")],
       );
 
   final String? title;
 
   /// The app's own words, unlike a question of the model's.
   @override
-  PlanApproval shown(Translation tr) => PlanApproval(title, tr);
+  PlanApproval shown(Translations tr) => PlanApproval(title, tr);
 }
 
 /// The question as another device reads it off a `present_plan` call's

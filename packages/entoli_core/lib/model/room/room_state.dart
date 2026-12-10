@@ -1,6 +1,6 @@
 import "../agent_backend.dart";
 import "../ask.dart";
-import "../l10n/phrase.dart";
+import "../l10n/translation.dart";
 import "../models.dart";
 import "../shell_job.dart";
 

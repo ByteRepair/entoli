@@ -3,7 +3,6 @@ import "dart:async";
 import "package:flutter/material.dart";
 
 import "../../../model/cards/countdown.dart";
-import "../../../model/l10n/phrases.dart";
 import "../../translation.dart";
 import "card_frame.dart";
 import "card_renderer.dart";
@@ -70,12 +69,12 @@ class _CountdownCardState extends State<CountdownCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            widget.countdown.label ?? context.tr(ViewPhrase.timer),
+            widget.countdown.label ?? context.tr.view.timer,
             style: theme.textTheme.titleSmall,
           ),
           const SizedBox(height: 4),
           Text(
-            done ? context.tr(CommonPhrase.done) : _clock(left),
+            done ? context.tr.common.done : _clock(left),
             style: theme.textTheme.headlineLarge?.copyWith(
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

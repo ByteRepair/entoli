@@ -1,9 +1,8 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/frontmatter.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
@@ -16,7 +15,7 @@ import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../marketplace/marketplace_rows.dart" show entryFacts, externalBadge;
 import "../marketplace/unreachable.dart";
@@ -84,20 +83,20 @@ sealed class SkillSource {
   const SkillSource();
 
   /// The bar's title until the skill's own name is read.
-  String title(Translation tr);
+  String title(Translations tr);
 
   /// Under [title]: where the page is.
-  String? subtitle(Translation tr) => null;
+  String? subtitle(Translations tr) => null;
 
   /// The skill, or null where nothing could be read. May throw where it
   /// comes over a network.
   Future<SkillContent?> load(WidgetRef ref);
 
   /// What the page says where nothing could be read.
-  String unreadable(Translation tr) => tr(skillUnreadable);
+  String unreadable(Translations tr) => skillUnreadable.said(tr);
 
   /// What the page says where [load] threw.
-  Widget failure(Translation tr, Object error, VoidCallback retry) =>
+  Widget failure(Translations tr, Object error, VoidCallback retry) =>
       Nothing(unreadable(tr));
 }
 
@@ -117,7 +116,7 @@ final class LibrarySkill extends SkillSource {
   final Phrase? origin;
 
   @override
-  String title(Translation tr) => name;
+  String title(Translations tr) => name;
 
   @override
   Future<SkillContent?> load(WidgetRef ref) async {
@@ -137,7 +136,7 @@ sealed class InstallableSkill extends SkillSource {
   const InstallableSkill();
 
   @override
-  String title(Translation tr) => tr(TranscriptPhrase.installSkill);
+  String title(Translations tr) => tr.transcript.installSkill;
 }
 
 /// A `.skill` file the user picked to import.
@@ -147,7 +146,7 @@ final class PickedSkill extends InstallableSkill {
   final SkillPackage package;
 
   @override
-  String title(Translation tr) => tr(SettingsPhrase.importSkill);
+  String title(Translations tr) => tr.settings.importSkill;
 
   @override
   Future<SkillContent?> load(WidgetRef ref) async =>
@@ -169,8 +168,7 @@ final class DraftedSkill extends InstallableSkill {
       };
 
   @override
-  String unreadable(Translation tr) =>
-      tr(LibraryPhrase.theSkillPackageCouldNot);
+  String unreadable(Translations tr) => tr.library.theSkillPackageCouldNot;
 }
 
 /// A marketplace entry, fetched when the page opens, or carried whole by a
@@ -182,12 +180,11 @@ final class MarketplaceSkill extends InstallableSkill {
   final EntryPreview? preview;
 
   @override
-  String title(Translation tr) => entry.name;
+  String title(Translations tr) => entry.name;
 
   @override
-  String subtitle(Translation tr) => tr(LibraryPhrase.marketplaceKind, {
-    "kind": tr(CompletionKind.skill.label),
-  });
+  String subtitle(Translations tr) =>
+      tr.library.marketplaceKind(kind: CompletionKind.skill.label.said(tr));
 
   @override
   Future<SkillContent?> load(WidgetRef ref) async {
@@ -209,7 +206,7 @@ final class MarketplaceSkill extends InstallableSkill {
   }
 
   @override
-  Widget failure(Translation tr, Object error, VoidCallback retry) =>
+  Widget failure(Translations tr, Object error, VoidCallback retry) =>
       Unreachable(onRetry: retry, detail: "$error");
 }
 
@@ -268,8 +265,8 @@ class SkillViewPage extends ConsumerStatefulWidget {
     : source = skill,
       action = editable ? EditSkill(skill) : null,
       fix = editable
-          ? LibraryPhrase.fixItWithEditSkill
-          : LibraryPhrase.fixTheSkillMdAnd;
+          ? Phrase((tr) => tr.library.fixItWithEditSkill)
+          : Phrase((tr) => tr.library.fixTheSkillMdAnd);
 
   /// A skill not yet installed, with Install.
   SkillViewPage.install(
@@ -373,7 +370,7 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
           padding: const EdgeInsets.only(top: 16),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: LabelPill(context.tr(badge)),
+            child: LabelPill(badge.said(context.tr)),
           ),
         ),
       if (description case final words? when words.isNotEmpty)
@@ -395,9 +392,9 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
           ),
         ),
       if (problems.isNotEmpty) ...[
-        ReadingHeading(context.tr(LibraryPhrase.doesNotConform)),
+        ReadingHeading(context.tr.library.doesNotConform),
         Text(
-          context.tr(LibraryPhrase.theLoaderSkipsItUntil),
+          context.tr.library.theLoaderSkipsItUntil,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.error,
           ),
@@ -411,7 +408,7 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              context.tr(fix),
+              fix.said(context.tr),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -419,11 +416,11 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
           ),
       ],
       if (facts.isNotEmpty) ...[
-        ReadingHeading(context.tr(LibraryPhrase.details)),
+        ReadingHeading(context.tr.library.details),
         FactTable(facts: facts),
       ],
       if (previews.isNotEmpty) ...[
-        ReadingHeading(context.tr(ModelPhrase.cards), count: previews.length),
+        ReadingHeading(context.tr.model.cards, count: previews.length),
         CardPreviews(previews),
       ],
       if (readme != null && readme.trim().isNotEmpty) ...[
@@ -444,16 +441,16 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
 
   /// The spec's optional fields the frontmatter carries, then its
   /// `metadata:` map, one fact a key.
-  static List<Fact> _factsOf(Frontmatter? parsed, Translation tr) {
+  static List<Fact> _factsOf(Frontmatter? parsed, Translations tr) {
     if (parsed == null) return const [];
     final scalars = parsed.scalars;
     return [
       if (scalars["license"] case final license?)
-        Fact(tr(LibraryPhrase.license), license),
+        Fact(tr.library.license, license),
       if (scalars["compatibility"] case final compatibility?)
-        Fact(tr(LibraryPhrase.compatibility), compatibility),
+        Fact(tr.library.compatibility, compatibility),
       if (scalars["allowed-tools"] case final tools?)
-        Fact(tr(LibraryPhrase.allowedTools), tools),
+        Fact(tr.library.allowedTools, tools),
       for (final MapEntry(:key, :value) in parsed.metadata.entries)
         Fact(key, value),
     ];
@@ -471,7 +468,7 @@ class _EditButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => FilledButton.icon(
     icon: const Icon(Icons.edit_outlined),
-    label: Text(context.tr(LibraryPhrase.editSkill)),
+    label: Text(context.tr.library.editSkill),
     onPressed: () async {
       final changes = ref.read(promptChangesProvider);
       await Navigator.of(
@@ -522,11 +519,9 @@ class _InstallRowState extends ConsumerState<_InstallRow> {
   @override
   Widget build(BuildContext context) => InstallRow(
     installing: _installing,
-    label: context.tr(
-      widget.action.importing
-          ? SettingsPhrase.importSkill
-          : TranscriptPhrase.installSkill,
-    ),
+    label: widget.action.importing
+        ? context.tr.settings.importSkill
+        : context.tr.transcript.installSkill,
     onInstall: _install,
     destination: _destination,
     onDestination: widget.action.choosable
@@ -545,7 +540,7 @@ class _Refusal extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Text(
-      context.tr(said),
+      said.said(context.tr),
       style: theme.textTheme.bodyMedium?.copyWith(
         color: theme.colorScheme.error,
       ),

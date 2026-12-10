@@ -1,18 +1,17 @@
 import "dart:io";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/shell.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../core/platform/form_factor.dart";
 import "package:entoli_shell/entoli_shell.dart" show removeTree;
 
@@ -196,18 +195,18 @@ class ByteRepairStore {
   }
 
   /// The delete confirm's message.
-  String deleteConfirmMessage(Translation tr) {
+  String deleteConfirmMessage(Translations tr) {
     final environment = environmentDeletion;
     return [
       environment == null
-          ? tr(SettingsPhrase.thisDeletesTheByteRepair)
-          : tr(SettingsPhrase.thisDeletesEnvironmentTheByte, {
-              "environment": tr(environment),
-            }),
+          ? tr.settings.thisDeletesTheByteRepair
+          : tr.settings.thisDeletesEnvironmentTheByte(
+              environment: environment.said(tr),
+            ),
       // Why the tool rows stand after a delete on a phone.
       if (installDir == guestEsbmcInstallDir)
-        tr(SettingsPhrase.theToolsStayInstalledIn),
-      if (capabilityBanner == null) tr(SettingsPhrase.runSetupToUseByte),
+        tr.settings.theToolsStayInstalledIn,
+      if (capabilityBanner == null) tr.settings.runSetupToUseByte,
     ].join(" ");
   }
 
@@ -256,7 +255,7 @@ class ByteRepairStore {
   /// What a setup does to the machine beyond the app's own directories, for
   /// the line above Run Setup: null where it installs nowhere else.
   Phrase? get setupNotice =>
-      _usesHomebrew ? SettingsPhrase.onThisMacRunSetup : null;
+      _usesHomebrew ? Phrase((tr) => tr.settings.onThisMacRunSetup) : null;
 
   /// What the user has to install before a setup can work — a line saying
   /// so and the command to paste into a terminal, shown under the notice with
@@ -265,7 +264,7 @@ class ByteRepairStore {
   ({Phrase why, String command})? get prerequisite =>
       _usesHomebrew && _brew == null
       ? (
-          why: SettingsPhrase.homebrewIsNotInstalledPaste,
+          why: Phrase((tr) => tr.settings.homebrewIsNotInstalledPaste),
           command: homebrewInstallCommand,
         )
       : null;
@@ -277,7 +276,7 @@ class ByteRepairStore {
     // `Platform`, so the section's fixtures can name their platform.
     if (isPhone) {
       if (AppSettings.load(config).rootfsId != null) return null;
-      return SettingsPhrase.byteRepairNeedsALinux;
+      return Phrase((tr) => tr.settings.byteRepairNeedsALinux);
     }
     return installDir == null ? noInstallDestination : null;
   }
@@ -287,8 +286,8 @@ class ByteRepairStore {
   Phrase? get environmentDeletion {
     if (_hostInstallDir != null && Directory(_hostInstallDir!).existsSync()) {
       return _usesHomebrew
-          ? SettingsPhrase.theLinksTheSetupMade
-          : SettingsPhrase.theToolsTheSetupFetched;
+          ? Phrase((tr) => tr.settings.theLinksTheSetupMade)
+          : Phrase((tr) => tr.settings.theToolsTheSetupFetched);
     }
     return null;
   }
@@ -325,7 +324,7 @@ const hostInstallTimeout = Duration(minutes: 30);
 const guestEsbmcInstallDir = "/usr/local/bin";
 
 /// The banner where there is nowhere to install the tools.
-const noInstallDestination = SettingsPhrase.byteRepairDoesNotWork;
+final noInstallDestination = Phrase((tr) => tr.settings.byteRepairDoesNotWork);
 
 /// The name ESBMC lands under in a bin directory. The setup script installs
 /// under it and the setup gate checks for it, so both agree by asking here.

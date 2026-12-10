@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
 
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../../model/plan.dart";
 import "../../translation.dart";
 import "message_text.dart" show MessageText;
@@ -48,7 +48,7 @@ class _PlanTaskTile extends StatelessWidget {
     final (icon, colour, status) = taskLook(task.status, scheme);
     final title = Text("${task.index}. ${task.text}");
     final leading = Tooltip(
-      message: context.tr(status),
+      message: status.said(context.tr),
       child: Icon(icon, color: colour),
     );
     if (task.details.isEmpty) {
@@ -82,16 +82,16 @@ class _PlanTaskTile extends StatelessWidget {
       PlanTaskStatus.done => (
         Icons.check_circle,
         scheme.primary,
-        CommonPhrase.done,
+        Phrase((tr) => tr.common.done),
       ),
       PlanTaskStatus.inProgress => (
         Icons.timelapse,
         scheme.tertiary,
-        TranscriptPhrase.inProgress,
+        Phrase((tr) => tr.transcript.inProgress),
       ),
       PlanTaskStatus.pending => (
         Icons.radio_button_unchecked,
         scheme.outline,
-        TranscriptPhrase.toDo,
+        Phrase((tr) => tr.transcript.toDo),
       ),
     };

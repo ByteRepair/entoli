@@ -1,5 +1,5 @@
 import "../../model/agent_backend.dart";
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart" show ToolResult;
 import "../../model/permission.dart"
     show PermissionDecision, PermissionSource, addDirectoryName;
@@ -20,7 +20,7 @@ import "grant_nudge.dart";
 import "turn.dart";
 
 /// What the spinner says while a command runs, the user's `!` one included.
-const runningCommand = TranscriptPhrase.runningACommand;
+final runningCommand = Phrase((tr) => tr.transcript.runningACommand);
 
 /// The only tool for doing anything to the machine. Everything else — reading
 /// a file, editing it, running the tests — is a command.

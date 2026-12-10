@@ -3,7 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/translation.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "enabled_rows.dart";
 import "resettable_field.dart";
@@ -32,7 +32,7 @@ class ProjectDropdown extends ConsumerWidget {
     final named = ref.watch(projectListProvider).value ?? const <String>[];
     final value = projectOrDefault(this.value, named);
     return LabelledField(
-      label: label ?? context.tr(ShellPhrase.project),
+      label: label ?? context.tr.shell.project,
       child: ResettableField(
         reset: reset,
         child: DropdownButtonFormField<String?>(

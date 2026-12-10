@@ -13,25 +13,17 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "../../app/marketplace/face.dart";
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/reading_page.dart";
 
 /// What an entry or a collection of another repository's says it is.
-const externalBadge = LibraryPhrase.external;
+final externalBadge = Phrase((tr) => tr.library.external);
 
 /// How many [kind] there are, as a heading or a card says it.
-String countOf(Translation tr, CompletionKind kind, int n) => switch (kind) {
-  CompletionKind.skill => tr.count(
-    n,
-    LibraryPhrase.nSkill,
-    LibraryPhrase.nSkills,
-  ),
-  CompletionKind.agent => tr.count(
-    n,
-    LibraryPhrase.nAgent,
-    LibraryPhrase.nAgents,
-  ),
+String countOf(Translations tr, CompletionKind kind, int n) => switch (kind) {
+  CompletionKind.skill => tr.library.nSkills(n: n),
+  CompletionKind.agent => tr.library.nAgents(n: n),
 };
 
 /// [text] cut at a word to about two lines of a row.
@@ -52,16 +44,14 @@ List<Fact> entryFacts(
   return [
     if (authors.isNotEmpty)
       Fact(
-        tr(authors.length == 1 ? LibraryPhrase.author : LibraryPhrase.authors),
+        authors.length == 1 ? tr.library.author : tr.library.authors,
         authors.join(", "),
       ),
-    if (entry.version case final version?)
-      Fact(tr(LibraryPhrase.version), version),
-    if (entry.tags.isNotEmpty)
-      Fact(tr(LibraryPhrase.tags), entry.tags.join(", ")),
+    if (entry.version case final version?) Fact(tr.library.version, version),
+    if (entry.tags.isNotEmpty) Fact(tr.library.tags, entry.tags.join(", ")),
     if (entry.location case final location?)
       Fact.link(
-        tr(LibraryPhrase.source),
+        tr.library.source,
         "${location.repo}/${location.dir}",
         (context) => read(linkOpenerProvider).open(context, location.page),
       ),
@@ -175,7 +165,7 @@ class EntryRow extends StatelessWidget {
                       if (entry.external)
                         Padding(
                           padding: const EdgeInsets.only(left: 8),
-                          child: LabelPill(context.tr(externalBadge)),
+                          child: LabelPill(externalBadge.said(context.tr)),
                         ),
                     ],
                   ),
@@ -286,7 +276,8 @@ class CollectionCard extends StatelessWidget {
                     icon: Icons.folder_outlined,
                   ),
                   const Spacer(),
-                  if (collection.external) LabelPill(context.tr(externalBadge)),
+                  if (collection.external)
+                    LabelPill(externalBadge.said(context.tr)),
                 ],
               ),
               const SizedBox(height: 12),

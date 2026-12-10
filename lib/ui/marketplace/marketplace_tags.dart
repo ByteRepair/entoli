@@ -1,11 +1,10 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/chat_search.dart" show searchNeedle;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "../widgets/reading_page.dart";
@@ -51,7 +50,7 @@ class MarketplaceFilterBar extends StatelessWidget {
             Expanded(
               child: SearchField(
                 controller: search,
-                hint: context.tr(CommonPhrase.search),
+                hint: context.tr.common.search,
                 padding: EdgeInsets.zero,
               ),
             ),
@@ -64,7 +63,7 @@ class MarketplaceFilterBar extends StatelessWidget {
                     label: Text("${ticks.length}"),
                     child: const Icon(Icons.filter_list),
                   ),
-                  tooltip: context.tr(LibraryPhrase.filterByTag),
+                  tooltip: context.tr.library.filterByTag,
                   onPressed: () => openTagPicker(context, tags, ticked),
                 ),
               ),
@@ -81,9 +80,8 @@ class MarketplaceFilterBar extends StatelessWidget {
                   InputChip(
                     label: Text(tag),
                     visualDensity: VisualDensity.compact,
-                    deleteButtonTooltipMessage: context.tr(
-                      LibraryPhrase.removeTag,
-                      {"tag": tag},
+                    deleteButtonTooltipMessage: context.tr.library.removeTag(
+                      tag: tag,
                     ),
                     onDeleted: () => ticked.value = ticks.difference({tag}),
                   ),
@@ -130,11 +128,11 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
     valueListenable: widget.ticked,
     builder: (context, ticks, _) => DeskScaffold(
       appBar: PageBar(
-        title: context.tr(LibraryPhrase.tags),
+        title: context.tr.library.tags,
         actions: [
           if (ticks.isNotEmpty)
             PageAction.text(
-              label: context.tr(LibraryPhrase.clear),
+              label: context.tr.library.clear,
               onPressed: () => widget.ticked.value = {},
             ),
         ],
@@ -143,11 +141,11 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
           ? null
           : SearchField(
               controller: _search,
-              hint: context.tr(LibraryPhrase.searchTags),
+              hint: context.tr.library.searchTags,
               padding: EdgeInsets.zero,
             ),
       body: widget.tags.isEmpty
-          ? Nothing(context.tr(LibraryPhrase.noTagNarrowsThisList))
+          ? Nothing(context.tr.library.noTagNarrowsThisList)
           : ListenableBuilder(
               listenable: _search,
               builder: (context, _) => _chips(ticks),
@@ -163,9 +161,7 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
     ];
     if (shown.isEmpty) {
       return Nothing(
-        context.tr(LibraryPhrase.noTagMatchesSearch, {
-          "search": _search.text.trim(),
-        }),
+        context.tr.library.noTagMatchesSearch(search: _search.text.trim()),
       );
     }
     return ReadingColumn(

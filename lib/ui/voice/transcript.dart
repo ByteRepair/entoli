@@ -39,7 +39,7 @@ class Transcript {
   /// object on every flush, so it is the whole reply stripped again each time.
   final _growing = SpeakableText();
 
-  List<VoiceLine> of(List<Message> messages, Translation tr) {
+  List<VoiceLine> of(List<Message> messages, Translations tr) {
     // The whole list, not only its pieces: the page rebuilds on every coalesced
     // delta, and flattening a conversation to draw five lines of it is the cost
     // this class exists to avoid.
@@ -76,7 +76,7 @@ class Transcript {
 List<VoiceLine> linesOf(
   MessageRole role,
   MessagePart part,
-  Translation tr, [
+  Translations tr, [
   SpeakableText? growing,
 ]) {
   if (role == MessageRole.user) {
@@ -102,7 +102,7 @@ List<VoiceLine> linesOf(
     // Typed rather than said — a `!` message from before voice mode was
     // opened. It reads as what the agent's own command reads as.
     case ShellRunPart():
-      return [VoiceLine(VoiceLineKind.activity, tr(ranACommand))];
+      return [VoiceLine(VoiceLineKind.activity, ranACommand.said(tr))];
     // The user's own words, where they landed in the reply.
     case SteerPart(:final message):
       return [

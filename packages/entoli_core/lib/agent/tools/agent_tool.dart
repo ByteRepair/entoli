@@ -2,7 +2,7 @@ import "../../model/agent_backend.dart";
 import "../../model/agent_definition.dart";
 import "../../model/agent_browser.dart" show BrowserUploadPolicy;
 import "../../model/builtin_project.dart";
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/prompt_library.dart";
 import "../integrations/integration_kind.dart";
@@ -186,26 +186,40 @@ abstract interface class ToolSource {
 /// The headings the agent editor groups the grantable tools under, in its
 /// order.
 enum ToolGroup {
-  files(ViewPhrase.files),
-  shell(CatalogPhrase.shell),
-  web(CatalogPhrase.web),
-  browser(CatalogPhrase.browser),
-  skills(ModelPhrase.skills),
-  plan(TranscriptPhrase.plan),
-  memory(CatalogPhrase.memory),
-  triggers(CatalogPhrase.triggers),
-  artifacts(ModelPhrase.artifacts),
-  images(CatalogPhrase.images),
-  directories(CatalogPhrase.directories),
-  settings(CommonPhrase.settings),
+  files,
+  shell,
+  web,
+  browser,
+  skills,
+  plan,
+  memory,
+  triggers,
+  artifacts,
+  images,
+  directories,
+  settings,
 
   /// Gates the integrations' tools; the editor draws them by integration,
   /// under a heading of its own, rather than under this.
-  integrations(CatalogPhrase.integrations);
+  integrations;
 
-  const ToolGroup(this.label);
-
-  final Phrase label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      ToolGroup.files => tr.view.files,
+      ToolGroup.shell => tr.catalog.shell,
+      ToolGroup.web => tr.catalog.web,
+      ToolGroup.browser => tr.catalog.browser,
+      ToolGroup.skills => tr.model.skills,
+      ToolGroup.plan => tr.transcript.plan,
+      ToolGroup.memory => tr.catalog.memory,
+      ToolGroup.triggers => tr.catalog.triggers,
+      ToolGroup.artifacts => tr.model.artifacts,
+      ToolGroup.images => tr.catalog.images,
+      ToolGroup.directories => tr.catalog.directories,
+      ToolGroup.settings => tr.common.settings,
+      ToolGroup.integrations => tr.catalog.integrations,
+    },
+  );
 }
 
 /// One tool the model can call: everything about it in one place — what the

@@ -3,7 +3,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
 
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 
 /// What the user has said to the running turn that it has not read yet, one
 /// row each, above the composer. A row goes when the turn reads it, landing
@@ -57,7 +57,7 @@ class SteerStrip extends StatelessWidget {
                           style: theme.textTheme.bodyMedium,
                         ),
                         TextSpan(
-                          text: "  ${context.tr(ChatPhrase.atTheNextStep)}",
+                          text: "  ${context.tr.chat.atTheNextStep}",
                           style: quiet,
                         ),
                       ],
@@ -68,13 +68,13 @@ class SteerStrip extends StatelessWidget {
                 ),
                 ActionIcon(
                   icon: Icons.schedule_send,
-                  tooltip: context.tr(ChatPhrase.sendAfterThisTurnInstead),
+                  tooltip: context.tr.chat.sendAfterThisTurnInstead,
                   onPressed: () => onQueue(say.id),
                 ),
                 if (onWithdraw case final withdraw?)
                   ActionIcon(
                     icon: Icons.close,
-                    tooltip: context.tr(ChatPhrase.takeBack),
+                    tooltip: context.tr.chat.takeBack,
                     onPressed: () => withdraw(say.id),
                   ),
               ],

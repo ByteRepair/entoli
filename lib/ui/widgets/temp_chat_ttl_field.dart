@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 
@@ -9,7 +10,7 @@ import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/scope.dart" show ScopeAddress, scopeAt;
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "resettable_field.dart";
 
@@ -51,12 +52,12 @@ class TempChatTtlField extends ConsumerWidget {
             ).inherited(SettingKeys.tempChatTtl)!,
           );
     final held = value;
-    final label = this.label ?? context.tr(ChatPhrase.temporaryChat);
+    final label = this.label ?? context.tr.chat.temporaryChat;
     return ResettableDropdown<TempChatTtl>(
       label: label,
       value: held,
-      inherited: context.tr(inherited.label),
-      options: context.tr.labels(tempChatTtlLabels),
+      inherited: inherited.label.said(context.tr),
+      options: tempChatTtlLabels.said(context.tr),
       onChanged: onChanged,
       reset: held == null
           ? null
@@ -65,7 +66,7 @@ class TempChatTtlField extends ConsumerWidget {
               // A project's page follows the app; a chat follows its project.
               to: TheLevelAbove(
                 projectAt == null ? Owner.project : Owner.app,
-                context.tr(inherited.label),
+                inherited.label.said(context.tr),
               ),
               restore: () => onChanged(null),
               undo: () => onChanged(held),

@@ -5,7 +5,7 @@ import "package:entoli_core/view/widgets/action_icon.dart";
 import "package:entoli_core/view/chat/activity/glyphs.dart";
 import "package:entoli_core/view/translation.dart";
 
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 
 /// The chat's goal, one row above the composer while there is one: what it
 /// is, where it stands, and the buttons `/goal pause`, `resume` and `clear`
@@ -52,7 +52,8 @@ class GoalStrip extends StatelessWidget {
                 TextSpan(
                   children: [
                     TextSpan(
-                      text: "${context.tr(goalStatusLabel(goal.status))}  ",
+                      text:
+                          "${goalStatusLabel(goal.status).said(context.tr)}  ",
                       style: quiet,
                     ),
                     TextSpan(
@@ -68,18 +69,18 @@ class GoalStrip extends StatelessWidget {
             if (goal.isActive)
               ActionIcon(
                 icon: Icons.pause,
-                tooltip: context.tr(ChatPhrase.pauseTheGoal),
+                tooltip: context.tr.chat.pauseTheGoal,
                 onPressed: () => onCommand(const GoalPause().text),
               )
             else if (goal.status != GoalStatus.met)
               ActionIcon(
                 icon: Icons.play_arrow,
-                tooltip: context.tr(ChatPhrase.resumeTheGoal),
+                tooltip: context.tr.chat.resumeTheGoal,
                 onPressed: () => onCommand(const GoalResume().text),
               ),
             ActionIcon(
               icon: Icons.close,
-              tooltip: context.tr(ChatPhrase.clearTheGoal),
+              tooltip: context.tr.chat.clearTheGoal,
               onPressed: () => onCommand(const GoalClear().text),
             ),
           ],

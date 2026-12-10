@@ -59,7 +59,7 @@ TriggerManager manager(
   alarmPort: alarms,
   runner: runner,
   list: list,
-  tr: () => Translation.english,
+  tr: () => AppLanguage.english.translations,
   projects: () async => const [],
   clock: clock,
 );
@@ -463,7 +463,7 @@ void main() {
           alarmPort: alarms,
           runner: runner,
           list: list,
-          tr: () => Translation.english,
+          tr: () => AppLanguage.english.translations,
           projects: () async => const [],
           clock: _now,
         );
@@ -509,7 +509,7 @@ void main() {
           alarmPort: alarms,
           runner: runs,
           list: list,
-          tr: () => Translation.english,
+          tr: () => AppLanguage.english.translations,
           projects: () async => const [],
           clock: _now,
         );
@@ -548,7 +548,7 @@ class _GoneTargetRuns implements TriggerRuns {
   ) async {
     firedIds.add(trigger.id);
     posts.add((
-      title: trigger.title(Translation.english),
+      title: trigger.title(AppLanguage.english.translations),
       body:
           "The chat this trigger runs in no "
           "longer exists, so it was switched off.",

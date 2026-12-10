@@ -5,7 +5,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
 
 import "../../../app/embed_text.dart";
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 
 /// Something in the composer that is not typed text: drawn in the field as a
 /// widget, sent as the markdown it stands for. The field holds one character
@@ -102,7 +102,7 @@ class QuoteCard extends StatelessWidget {
           ),
           ActionIcon(
             icon: Icons.close,
-            tooltip: context.tr(ChatPhrase.removeQuote),
+            tooltip: context.tr.chat.removeQuote,
             onPressed: onRemove,
           ),
         ],

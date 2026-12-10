@@ -2,7 +2,7 @@ import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
 import "../../model/ask.dart";
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/plan.dart";
 import "../../model/shell.dart";
 import "../../model/system_notification.dart";
@@ -310,7 +310,7 @@ class PresentPlanTool extends AgentTool {
   bool get offered => offer.caps.ask;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.presentingThePlan;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.presentingThePlan);
 
   @override
   String get fragment =>

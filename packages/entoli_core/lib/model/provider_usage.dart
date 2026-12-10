@@ -1,4 +1,4 @@
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 
 /// What one of a provider's allowances is counted in. A share is a fraction
 /// of the allowance with nothing behind it to count: a provider that only says

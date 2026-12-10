@@ -7,7 +7,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:super_sliver_list/super_sliver_list.dart";
 
-import "../../../model/l10n/phrases.dart";
 import "../../../transcript/host.dart";
 import "../../../transcript/transcript.dart";
 import "../../../model/models.dart";
@@ -527,7 +526,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
               atBottom ? const SizedBox.shrink() : child!,
           child: FloatingActionButton.small(
             heroTag: null,
-            tooltip: context.tr(ViewPhrase.jumpToLatest),
+            tooltip: context.tr.view.jumpToLatest,
             onPressed: () => _glideTo(
               () => _scroll.position.maxScrollExtent,
               landed: _settleAtBottom,

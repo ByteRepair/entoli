@@ -1,6 +1,6 @@
 import "package:clock/clock.dart";
 
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/provider_usage.dart";
 import "llm_client.dart";
 import "openai_client.dart";

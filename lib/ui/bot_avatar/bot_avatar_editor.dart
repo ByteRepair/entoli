@@ -1,5 +1,4 @@
 import "package:collection/collection.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
@@ -16,7 +15,7 @@ import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/bot_avatar/library.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/choice.dart";
 import "colour_dialog.dart";
@@ -115,10 +114,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
       if (_selected == entry.definition) _selected = null;
       _colours.remove(entry.definition);
     });
-    say(
-      context,
-      context.tr(LibraryPhrase.deletedName, {"name": entry.definition.name}),
-    );
+    say(context, context.tr.library.deletedName(name: entry.definition.name));
   }
 
   Future<void> _runImport() async {
@@ -137,10 +133,8 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     say(
       context,
       result.definitions.length == 1
-          ? context.tr(SettingsPhrase.importedName, {"name": last.name})
-          : context.tr(LibraryPhrase.importedNAvatars, {
-              "n": result.definitions.length,
-            }),
+          ? context.tr.settings.importedName(name: last.name)
+          : context.tr.library.importedNAvatars(n: result.definitions.length),
     );
   }
 
@@ -150,14 +144,14 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final current = _current(entries);
     return Scaffold(
       appBar: PageBar(
-        title: context.tr(
-          widget.choosing ? LibraryPhrase.botAvatar : LibraryPhrase.botAvatars,
-        ),
+        title: widget.choosing
+            ? context.tr.library.botAvatar
+            : context.tr.library.botAvatars,
         leading: widget.choosing ? PageLeading.close : PageLeading.back,
         actions: [
           if (widget.choosing)
             PageAction.text(
-              label: context.tr(LibraryPhrase.use),
+              label: context.tr.library.use,
               prominent: true,
               onPressed: current == null
                   ? null
@@ -219,7 +213,10 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
             showSelectedIcon: false,
             segments: [
               for (final mood in BotMood.values)
-                ButtonSegment(value: mood, label: Text(context.tr(mood.label))),
+                ButtonSegment(
+                  value: mood,
+                  label: Text(mood.label.said(context.tr)),
+                ),
             ],
             selected: {_mood},
             onSelectionChanged: (picked) =>
@@ -237,8 +234,8 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
         TabBar(
           controller: _tabs,
           tabs: [
-            Tab(text: context.tr(LibraryPhrase.bots)),
-            Tab(text: context.tr(CommonPhrase.import)),
+            Tab(text: context.tr.library.bots),
+            Tab(text: context.tr.common.import),
           ],
         ),
         Expanded(
@@ -277,7 +274,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final removable = entry.source == BotAvatarSource.imported;
     return Tooltip(
       message: removable
-          ? context.tr(LibraryPhrase.nameYours, {"name": entry.definition.name})
+          ? context.tr.library.nameYours(name: entry.definition.name)
           : entry.definition.name,
       waitDuration: const Duration(milliseconds: 500),
       child: ContextMenuRegion<String>(
@@ -288,9 +285,9 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
                   child: ListTile(
                     leading: const Icon(Icons.delete_outline),
                     title: Text(
-                      context.tr(LibraryPhrase.deleteName, {
-                        "name": entry.definition.name,
-                      }),
+                      context.tr.library.deleteName(
+                        name: entry.definition.name,
+                      ),
                     ),
                   ),
                 ),
@@ -329,7 +326,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final colour = _colourOf(current);
     final own = current.ownColour;
     final ownName = switch (BotPalette.nameOf(own)) {
-      final name? => context.tr(name),
+      final name? => name.said(context.tr),
       null => hexColour(own),
     };
     final custom = BotPalette.nameOf(colour) == null;
@@ -343,22 +340,20 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           for (final s in BotPalette.all)
             Choice(
               tooltip: s.rgb == own
-                  ? context.tr(LibraryPhrase.nameDefault, {
-                      "name": context.tr(s.name),
-                    })
-                  : context.tr(s.name),
-              label: context.tr(s.name),
+                  ? context.tr.library.nameDefault(
+                      name: s.name.said(context.tr),
+                    )
+                  : s.name.said(context.tr),
+              label: s.name.said(context.tr),
               selected: colour == s.rgb,
               fill: Color(0xff000000 | s.rgb),
               onTap: () => setState(() => _colours[current.definition] = s.rgb),
             ),
           Choice(
             tooltip: custom
-                ? context.tr(LibraryPhrase.customColour, {
-                    "colour": hexColour(colour),
-                  })
-                : context.tr(LibraryPhrase.customColourLabel),
-            label: context.tr(LibraryPhrase.customColourLabel),
+                ? context.tr.library.customColour(colour: hexColour(colour))
+                : context.tr.library.customColourLabel,
+            label: context.tr.library.customColourLabel,
             selected: custom,
             fill: custom ? Color(0xff000000 | colour) : null,
             gradient: custom
@@ -378,9 +373,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           ),
           IconButton(
             icon: const Icon(Icons.replay),
-            tooltip: context.tr(LibraryPhrase.resetToItsOwnColour, {
-              "ownName": ownName,
-            }),
+            tooltip: context.tr.library.resetToItsOwnColour(ownName: ownName),
             onPressed: colour == own
                 ? null
                 : () => setState(() => _colours.remove(current.definition)),
@@ -394,8 +387,8 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final theme = Theme.of(context);
     final result = _import;
     // The link stands where the phrase says {spec}.
-    final around = context
-        .tr(LibraryPhrase.importNewLooksUsingThe)
+    final around = context.tr.library
+        .importNewLooksUsingThe(spec: "{spec}")
         .split("{spec}");
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -443,12 +436,12 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           children: [
             FilledButton.icon(
               icon: const Icon(Icons.download_done),
-              label: Text(context.tr(CommonPhrase.import)),
+              label: Text(context.tr.common.import),
               onPressed: _runImport,
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.content_paste),
-              label: Text(context.tr(CommonPhrase.paste)),
+              label: Text(context.tr.common.paste),
               onPressed: () async {
                 final data = await Clipboard.getData(Clipboard.kTextPlain);
                 final text = data?.text;
@@ -492,18 +485,18 @@ class BotAvatarImportNotes extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
-                context.tr(e),
+                e.said(context.tr),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.error,
                 ),
               ),
             ),
           const SizedBox(height: 8),
-          for (final h in hints) Text("• ${context.tr(h)}", style: muted),
+          for (final h in hints) Text("• ${h.said(context.tr)}", style: muted),
         ],
         if (result.notes.isNotEmpty) ...[
           const SizedBox(height: 8),
-          for (final n in result.notes) Text(context.tr(n), style: muted),
+          for (final n in result.notes) Text(n.said(context.tr), style: muted),
         ],
       ],
     );

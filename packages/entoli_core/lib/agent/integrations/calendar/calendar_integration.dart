@@ -1,14 +1,13 @@
 import "../../../model/cards/agenda.dart";
 import "../../../model/date_words.dart" show describeFire, shortDate;
-import "../../../model/l10n/phrases.dart";
 import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
-const calendarKind = IntegrationKind(
+final calendarKind = IntegrationKind(
   id: "calendar",
-  label: CatalogPhrase.calendar,
-  description: CatalogPhrase.letsTheAgentReadTheEvents,
+  label: Phrase((tr) => tr.catalog.calendar),
+  description: Phrase((tr) => tr.catalog.letsTheAgentReadTheEvents),
 );
 
 /// One of the device's calendars.
@@ -226,7 +225,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
   String get name => "calendar_events";
 
   @override
-  Phrase? get runningLabel => TranscriptPhrase.readingTheCalendar;
+  Phrase? get runningLabel => Phrase((tr) => tr.transcript.readingTheCalendar);
 
   @override
   String get failure => "The calendar could not be read";
@@ -272,7 +271,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
 
   @override
   Future<String> describe(EventQuery request) async =>
-      "${shortDate(request.from, Translation.english)} to ${shortDate(request.to, Translation.english)}";
+      "${shortDate(request.from, AppLanguage.english.translations)} to ${shortDate(request.to, AppLanguage.english.translations)}";
 
   @override
   Future<Object?> perform(EventQuery request) async {
@@ -383,7 +382,7 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
       }
     }
     if (start != null && end != null && end.isBefore(start)) {
-      throw const ToolArgError("`end` is not before `start`.");
+      throw ToolArgError("`end` is not before `start`.");
     }
     final fields = EventFields(
       calendarId: args.string("calendar"),
@@ -494,5 +493,5 @@ String _named(CalendarEvent event, EventSpan span) {
 }
 
 String _when(DateTime start, bool? allDay) => allDay == true
-    ? "on ${shortDate(start, Translation.english)}"
-    : describeFire(start, DateTime.now(), Translation.english);
+    ? "on ${shortDate(start, AppLanguage.english.translations)}"
+    : describeFire(start, DateTime.now(), AppLanguage.english.translations);

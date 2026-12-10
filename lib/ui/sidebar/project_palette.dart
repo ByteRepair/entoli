@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -11,7 +11,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify;
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/nav_drawer.dart";
 import "../widgets/palette_drawer.dart";
@@ -245,7 +245,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             add(local(p), isCurrent: selected == localProject(p));
           }
           if (listing.devices.isNotEmpty) {
-            items.add(const _Heading(ShellPhrase.otherDevices));
+            items.add(_Heading(Phrase((tr) => tr.shell.otherDevices)));
             for (final e in listing.devices) {
               add(mirrored(e), isCurrent: e.scope == selected);
             }
@@ -257,7 +257,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
           ];
           if (projects.isNotEmpty) {
             items
-              ..add(const _Heading(ShellPhrase.projects))
+              ..add(_Heading(Phrase((tr) => tr.shell.projects)))
               ..addAll(projects);
           }
         }
@@ -295,7 +295,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             const Divider(height: 1),
             Expanded(
               child: choices.isEmpty
-                  ? Nothing(context.tr(ShellPhrase.nothingMatchesThat))
+                  ? Nothing(context.tr.shell.nothingMatchesThat)
                   : SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Column(
@@ -317,7 +317,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
     return [
       for (final item in items)
         switch (item) {
-          _Heading(:final text) => ListHeading(context.tr(text), top: 12),
+          _Heading(:final text) => ListHeading(text.said(context.tr), top: 12),
           _Rule() => const Divider(indent: 16, endIndent: 16),
           _Choice() => () {
             final i = index++;
@@ -347,7 +347,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
               },
               child: SearchField(
                 controller: _search,
-                hint: context.tr(ShellPhrase.searchProjectsAndChats),
+                hint: context.tr.shell.searchProjectsAndChats,
                 padding: EdgeInsets.zero,
                 autofocus: true,
                 textInputAction: TextInputAction.go,
@@ -360,7 +360,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
           const SizedBox(width: 12),
           FilledButton.icon(
             icon: const Icon(Icons.add),
-            label: Text(context.tr(ShellPhrase.newProject)),
+            label: Text(context.tr.shell.newProject),
             onPressed: _newProject,
           ),
         ],
@@ -530,7 +530,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
       logFailure("palette", "could not create $dir", e);
       if (!mounted) return;
       setState(() => _making = false);
-      notify(context, context.tr(ShellPhrase.theProjectCouldNotBe));
+      notify(context, context.tr.shell.theProjectCouldNotBe);
     }
   }
 
@@ -551,7 +551,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  context.tr(ShellPhrase.newProjectLabel),
+                  context.tr.shell.newProjectLabel,
                   style: theme.textTheme.titleLarge,
                 ),
               ),
@@ -568,13 +568,13 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 autofocus: true,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  labelText: context.tr(CommonPhrase.nameLabel),
+                  labelText: context.tr.common.nameLabel,
                   border: const OutlineInputBorder(),
                   helperText: renamed
-                      ? context.tr(ShellPhrase.savedAsDir, {"dir": dir})
+                      ? context.tr.shell.savedAsDir(dir: dir)
                       : null,
                   errorText: _name.text.trim().isNotEmpty && dir == null
-                      ? context.tr(ShellPhrase.notANameAProject)
+                      ? context.tr.shell.notANameAProject
                       : null,
                 ),
               ),
@@ -584,9 +584,9 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 minLines: 2,
                 maxLines: 5,
                 decoration: InputDecoration(
-                  labelText: context.tr(CommonPhrase.description),
-                  hintText: context.tr(defaultEmptyChatQuestion),
-                  helperText: context.tr(projectDescriptionHelp),
+                  labelText: context.tr.common.description,
+                  hintText: defaultEmptyChatQuestion.said(context.tr),
+                  helperText: projectDescriptionHelp.said(context.tr),
                   border: const OutlineInputBorder(),
                   alignLabelWithHint: true,
                 ),
@@ -594,9 +594,9 @@ class _NewProjectState extends ConsumerState<_NewProject> {
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(context.tr(ShellPhrase.teamChatsOmada)),
+                title: Text(context.tr.shell.teamChatsOmada),
                 subtitle: Text(
-                  context.tr(ShellPhrase.severalNamedAgentsTakePartInThis),
+                  context.tr.shell.severalNamedAgentsTakePartInThis,
                 ),
                 value: _omada,
                 onChanged: (value) => setState(() => _omada = value),
@@ -615,7 +615,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(context.tr(ViewPhrase.create)),
+                  : Text(context.tr.view.create),
             ),
           ),
         ),

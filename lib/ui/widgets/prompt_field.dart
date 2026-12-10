@@ -1,4 +1,4 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
@@ -7,7 +7,7 @@ import "package:entoli_core/view/chat/widgets/markdown_text.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart" show completionsProvider;
 import "prompt_completions.dart";
 import "resettable_field.dart";
@@ -82,9 +82,7 @@ class PromptField extends StatelessWidget {
       child: Semantics(
         button: editable,
         label: editable
-            ? context.tr(SettingsPhrase.editLabel, {
-                "label": label.toLowerCase(),
-              })
+            ? context.tr.settings.editLabel(label: label.toLowerCase())
             : null,
         child: InkWell(
           onTap: editable ? () => _edit(context) : null,
@@ -187,11 +185,7 @@ class PromptEditor extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ProjectRef library = (device: device, project: project);
     return TextFilePage(
-      document: DraftDocument(
-        text: text,
-        hint: hint,
-        saveLabel: saveLabel ?? CommonPhrase.save,
-      ),
+      document: DraftDocument(text: text, hint: hint, saveLabel: saveLabel),
       name: title,
       completions: completions
           ? PromptCompletions(

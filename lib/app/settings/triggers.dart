@@ -8,7 +8,7 @@ import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/trigger.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 
 /// What the system says of the two permissions a trigger leans on. The rows
@@ -31,24 +31,22 @@ final triggerPermissionsProvider =
 String? _triggerRefusal(
   TriggerSource source,
   String prompt,
-  Translation tr, {
+  Translations tr, {
   required bool isNew,
   required DateTime now,
 }) => prompt.trim().isEmpty
-    ? tr(ModelsPhrase.writeThePromptFirst)
+    ? tr.models.writeThePromptFirst
     : switch (source) {
         ScheduleSource(:final at, repeat: ScheduleRepeat.off)
             when isNew && !at.isAfter(now) =>
-          tr(ModelsPhrase.pickATimeInThe),
+          tr.models.pickATimeInThe,
         TimerSource(:final duration)
             when duration < const Duration(minutes: 1) =>
-          tr(ModelsPhrase.setACountdownOfAt),
-        FileSource(:final paths) when paths.isEmpty => tr(
-          ModelsPhrase.nameAtLeastOnePath,
-        ),
-        FileSource(:final events) when events.isEmpty => tr(
-          ModelsPhrase.pickWhatAChangeIs,
-        ),
+          tr.models.setACountdownOfAt,
+        FileSource(:final paths) when paths.isEmpty =>
+          tr.models.nameAtLeastOnePath,
+        FileSource(:final events) when events.isEmpty =>
+          tr.models.pickWhatAChangeIs,
         _ => null,
       };
 
@@ -100,31 +98,30 @@ String triggerSummary(
   required List<String> projects,
   required DateTime now,
   required bool exact,
-  required Translation tr,
+  required Translations tr,
 }) {
   final project = projectOrDefault(trigger.project, projects);
   final said = [
     if (trigger.enabled && trigger.nextFireAt != null)
       exact
           ? describeFire(trigger.nextFireAt!, now, tr)
-          : tr(ModelsPhrase.approxWhen, {
-              "when": describeFire(trigger.nextFireAt!, now, tr),
-            }),
+          : tr.models.approxWhen(
+              when: describeFire(trigger.nextFireAt!, now, tr),
+            ),
     if (trigger.enabled && trigger.nextFireAt == null)
       if (trigger.source case FileSource(:final paths))
-        tr(ModelsPhrase.filePaths, {"paths": paths.join(", ")}),
-    if (trigger.source case ScheduleSource(:final repeat)) tr(repeat.label),
+        tr.models.filePaths(paths: paths.join(", ")),
+    if (trigger.source case ScheduleSource(:final repeat))
+      repeat.label.said(tr),
     if (trigger.member != null) "@${trigger.member}",
     if (project != null) projectName(tr, project),
-    if (trigger.byAgent) tr(ModelsPhrase.setByTheAgent),
+    if (trigger.byAgent) tr.models.setByTheAgent,
   ].join(" · ");
   return said.isNotEmpty
       ? said
       : trigger.lastFiredAt == null
-      ? tr(ModelsPhrase.neverFired)
-      : tr(ModelsPhrase.lastFiredDate, {
-          "date": shortDate(trigger.lastFiredAt!, tr),
-        });
+      ? tr.models.neverFired
+      : tr.models.lastFiredDate(date: shortDate(trigger.lastFiredAt!, tr));
 }
 
 enum TriggerKind { schedule, timer, file }
@@ -213,7 +210,7 @@ class TriggerDraft {
       tempChatTtl != trigger?.tempChatTtl;
 
   /// Why it cannot be saved, or null where it can.
-  String? refusal(Translation tr) => registered
+  String? refusal(Translations tr) => registered
       ? null
       : _triggerRefusal(source, prompt, tr, isNew: isNew, now: now);
 

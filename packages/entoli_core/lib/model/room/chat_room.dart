@@ -3,7 +3,7 @@ import "dart:async";
 import "package:collection/collection.dart";
 import "package:uuid/uuid.dart";
 
-import "../l10n/phrases.dart";
+import "../l10n/translation.dart";
 import "../log.dart";
 import "../agent_backend.dart";
 import "../chat_log.dart";
@@ -356,7 +356,11 @@ class ChatRoom {
         case WiredSkill.compact:
           if (state.isRunning) {
             _view = state.copyWith(
-              status: TranscriptPhrase.waitBeforeCompacting.english,
+              status: AppLanguage
+                  .english
+                  .translations
+                  .transcript
+                  .waitBeforeCompacting,
             );
             return;
           }
@@ -723,7 +727,11 @@ class ChatRoom {
           // Said on the running turn's next step, which is the only place it
           // can be read: a resume is a turn, and one turn per participant.
           _view = state.copyWith(
-            status: TranscriptPhrase.waitBeforeResumingGoal.english,
+            status: AppLanguage
+                .english
+                .translations
+                .transcript
+                .waitBeforeResumingGoal,
           );
           return;
         }
@@ -731,7 +739,11 @@ class ChatRoom {
       case GoalSet():
         if (state.isRunning) {
           _view = state.copyWith(
-            status: TranscriptPhrase.waitBeforeSettingGoal.english,
+            status: AppLanguage
+                .english
+                .translations
+                .transcript
+                .waitBeforeSettingGoal,
           );
           return;
         }
@@ -791,7 +803,8 @@ class ChatRoom {
     // read of minutes, and a spinner that cannot be told apart from a hang is
     // the row that says nothing.
     _view = state.copyWith(
-      status: TranscriptPhrase.compactingTheConversation.english,
+      status:
+          AppLanguage.english.translations.transcript.compactingTheConversation,
     );
     try {
       final failure = await compact(
@@ -1432,7 +1445,7 @@ class ChatRoom {
       clearStatus: _turns.isEmpty,
       shellOutput: _withoutTurn(state.shellOutput, turn.replyId),
       unfinishedNotice: reason == TurnEnd.stepLimit
-          ? TranscriptPhrase.stepLimitReached
+          ? Phrase((tr) => tr.transcript.stepLimitReached)
           : null,
     );
     done.complete(reason);

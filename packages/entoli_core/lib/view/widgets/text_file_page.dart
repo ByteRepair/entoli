@@ -3,10 +3,9 @@ import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:re_editor/re_editor.dart";
 
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../code_grammars.dart" show grammarOfFile;
 import "../../model/formatting.dart";
-import "../../model/l10n/translation.dart";
 import "../../model/workspace.dart";
 import "../../transcript/handoff.dart";
 import "../translation.dart";
@@ -72,7 +71,7 @@ class _TextFilePageState extends State<TextFilePage> {
   @override
   Widget build(BuildContext context) => DiscardGuard(
     edited: () => _edited.value,
-    title: context.tr(TextFileView.discardTitle),
+    title: TextFileView.discardTitle.said(context.tr),
     message: TextFileView.discardMessage(context.tr, widget.name),
     child: TextFileView(
       document: widget.document,
@@ -135,9 +134,9 @@ class TextFileView extends ConsumerStatefulWidget {
   final CompletionSource? completions;
 
   /// What leaving a file with unsaved edits asks, wherever it is left from.
-  static const discardTitle = ViewPhrase.discardYourChanges;
-  static String discardMessage(Translation tr, String name) =>
-      tr(ViewPhrase.nameHasEditsThatHave, {"name": name});
+  static final discardTitle = Phrase((tr) => tr.view.discardYourChanges);
+  static String discardMessage(Translations tr, String name) =>
+      tr.view.nameHasEditsThatHave(name: name);
 
   @override
   ConsumerState<TextFileView> createState() => _TextFileViewState();
@@ -202,7 +201,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       // and stays on screen to say so if that fails.
       if (content == null) {
         if (widget.onNotText case final notText?) return notText();
-        return setState(() => _error = context.tr(ViewPhrase.itIsNotAText));
+        return setState(() => _error = context.tr.view.itIsNotAText);
       }
       if (content.truncated) return setState(() => _content = content);
       final controller = documentController(content.text)
@@ -258,10 +257,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
             _saved = text;
             _markDirty(_controller!.text != text);
           });
-          notify(
-            context,
-            context.tr(ViewPhrase.savedName, {"name": widget.name}),
-          );
+          notify(context, context.tr.view.savedName(name: widget.name));
         });
       case DraftDocument():
         // Not edited any more, so leaving does not ask.
@@ -285,7 +281,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       await copyToClipboard(
         context,
         text,
-        said: context.tr(ViewPhrase.copiedName, {"name": widget.name}),
+        said: context.tr.view.copiedName(name: widget.name),
       );
     }
   });
@@ -307,7 +303,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
           if (_editing && starters.isNotEmpty)
             PageAction.menu(
               icon: Icons.add,
-              label: context.tr(ViewPhrase.insert),
+              label: context.tr.view.insert,
               items: [
                 for (final starter in starters)
                   PageMenuItem(
@@ -322,19 +318,19 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
               pinned: [
                 if (_editing) ...[
                   PageMenuItem(
-                    label: context.tr(widget.document.saveLabel),
+                    label: widget.document.saveLabel.said(context.tr),
                     icon: Icons.save_outlined,
                     enabled: _dirty || widget.document.savableUnchanged,
                     onSelected: _save,
                   ),
                   PageMenuItem(
-                    label: context.tr(ViewPhrase.preview),
+                    label: context.tr.view.preview,
                     icon: Icons.visibility_outlined,
                     onSelected: () => setState(() => _editing = false),
                   ),
                 ] else if (!widget.readOnly)
                   PageMenuItem(
-                    label: context.tr(CommonPhrase.edit),
+                    label: context.tr.common.edit,
                     icon: Icons.edit_outlined,
                     onSelected: () => setState(() => _editing = true),
                   ),
@@ -357,25 +353,25 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   List<PageMenuItem> _moreItems() => [
     if (_showsEditor)
       PageMenuItem(
-        label: context.tr(ViewPhrase.wrapLines),
+        label: context.tr.view.wrapLines,
         icon: Icons.wrap_text,
         checked: DocumentReading.wrap.value,
         onSelected: () =>
             DocumentReading.wrap.value = !DocumentReading.wrap.value,
       ),
     PageMenuItem(
-      label: context.tr(ViewPhrase.textSize),
+      label: context.tr.view.textSize,
       icon: Icons.format_size,
       onSelected: _pickTextSize,
     ),
     PageMenuItem(
-      label: context.tr(CommonPhrase.copy),
+      label: context.tr.common.copy,
       icon: Icons.copy_all_outlined,
       onSelected: _copy,
     ),
     if (widget.document is FileDocument)
       PageMenuItem(
-        label: context.tr(ViewPhrase.openInAnotherApp),
+        label: context.tr.view.openInAnotherApp,
         icon: Icons.open_in_new,
         onSelected: _handOff,
       ),
@@ -405,7 +401,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
               const Icon(Icons.text_increase),
               TextButton(
                 onPressed: () => DocumentReading.scaleTo(1),
-                child: Text(context.tr(CommonPhrase.reset)),
+                child: Text(context.tr.common.reset),
               ),
             ],
           ),
@@ -418,11 +414,11 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     if (_error != null) {
       return EmptyPane(
         icon: Icons.error_outline,
-        title: context.tr(ViewPhrase.thatFileCouldNotBe),
+        title: context.tr.view.thatFileCouldNotBe,
         detail: "$_error",
         action: TextButton(
           onPressed: _retry,
-          child: Text(context.tr(CommonPhrase.tryAgain)),
+          child: Text(context.tr.common.tryAgain),
         ),
       );
     }
@@ -433,10 +429,10 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     if (content.truncated) {
       return EmptyPane(
         icon: Icons.description_outlined,
-        title: context.tr(ViewPhrase.tooLargeToShowHere),
-        detail: context.tr(ViewPhrase.filesOverSizeOpenIn, {
-          "size": formatSize(textViewLimit),
-        }),
+        title: context.tr.view.tooLargeToShowHere,
+        detail: context.tr.view.filesOverSizeOpenIn(
+          size: formatSize(textViewLimit),
+        ),
         action: Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -445,12 +441,12 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
             FilledButton.icon(
               onPressed: _handOff,
               icon: const Icon(Icons.open_in_new),
-              label: Text(context.tr(ViewPhrase.openInAnotherApp)),
+              label: Text(context.tr.view.openInAnotherApp),
             ),
             OutlinedButton.icon(
               onPressed: _copy,
               icon: const Icon(Icons.copy_all_outlined),
-              label: Text(context.tr(ViewPhrase.copyText)),
+              label: Text(context.tr.view.copyText),
             ),
           ],
         ),

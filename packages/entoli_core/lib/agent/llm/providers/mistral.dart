@@ -1,6 +1,6 @@
 import "package:http/http.dart" as http;
 
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/provider_usage.dart";
 import "../http_stream.dart";
@@ -11,8 +11,7 @@ import "provider.dart";
 /// on Mistral Vibe's page draws on the plan's allowance, and past it on the
 /// account's pay-as-you-go, the same key an API account makes.
 class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
-  const MistralProvider([LlmProviderConfig config = preset])
-    : super(config, _terms);
+  MistralProvider([LlmProviderConfig config = preset]) : super(config, _terms);
 
   static const preset = LlmProviderConfig(
     catalogId: "mistral",
@@ -24,10 +23,10 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
     defaultLightModelId: "mistral-small-latest",
   );
 
-  static const _terms = PresetTerms(
+  static final _terms = PresetTerms(
     maker: "Mistral",
     prompts: PromptUse.trainedWhenFree,
-    freeTier: CatalogPhrase.onMistralsFreeExperimentPlan,
+    freeTier: Phrase((tr) => tr.catalog.onMistralsFreeExperimentPlan),
     policy: "https://legal.mistral.ai/terms/privacy-policy",
     keyUrl: "https://chat.mistral.ai/code/extensions",
   );
@@ -36,7 +35,7 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   String get serviceName => "Mistral Le Chat";
 
   @override
-  Phrase get connectHint => CatalogPhrase.useYourLeChatPlan;
+  Phrase get connectHint => Phrase((tr) => tr.catalog.useYourLeChatPlan);
 
   @override
   MistralClient client(String? apiKey) =>
@@ -61,8 +60,8 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   /// without that budget, not one all spent. The documented examples write
   /// the numbers as strings, so both are read.
   static List<ProviderUsage> usageOfBudget(Map<String, dynamic> json) => [
-    ?_budgetOf(CatalogPhrase.apiBudget, json["api_budget"]),
-    ?_budgetOf(CatalogPhrase.vibeBudget, json["vibe_budget"]),
+    ?_budgetOf(Phrase((tr) => tr.catalog.apiBudget), json["api_budget"]),
+    ?_budgetOf(Phrase((tr) => tr.catalog.vibeBudget), json["vibe_budget"]),
   ];
 
   static UsageWindow? _budgetOf(Phrase label, Object? budget) {

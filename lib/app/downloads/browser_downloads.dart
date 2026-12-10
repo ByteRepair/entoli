@@ -1,5 +1,5 @@
-import "package:entoli_core/model/l10n/phrases.dart";
-import "../../core/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
+import "../../core/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/download.dart";
@@ -34,7 +34,7 @@ class EmbeddedBrowserDownloads extends Downloads<String> {
   String get plural => "browsers";
 
   @override
-  Phrase get several => ModelsPhrase.nBrowsers;
+  String several(Translations tr, int n) => tr.models.nBrowsers(n: n);
 
   /// A first download with nothing picked yet is the pick: it is what the
   /// button was pressed for.

@@ -2,7 +2,6 @@ import "dart:typed_data";
 
 import "package:freezed_annotation/freezed_annotation.dart";
 
-import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "cards/card_states.dart";
 
@@ -98,12 +97,19 @@ enum InstructionKind {
 /// What [InstructionKind] reads as, on a label's drawer and in the model's
 /// prompt. One table so the two cannot disagree — the `outcomeText` pattern.
 Phrase instructionKindPhrase(InstructionKind kind) => switch (kind) {
-  InstructionKind.global => TranscriptPhrase.theUsersGlobalInstructionsFor,
-  InstructionKind.project => TranscriptPhrase.projectWorkspaceInstructions,
-  InstructionKind.imported =>
-    TranscriptPhrase.instructionsImportedByAnotherFile,
-  InstructionKind.directory => TranscriptPhrase.instructionsForThisDirectory,
-  InstructionKind.bundled => TranscriptPhrase.theAppsOwnNoteOn,
+  InstructionKind.global => Phrase(
+    (tr) => tr.transcript.theUsersGlobalInstructionsFor,
+  ),
+  InstructionKind.project => Phrase(
+    (tr) => tr.transcript.projectWorkspaceInstructions,
+  ),
+  InstructionKind.imported => Phrase(
+    (tr) => tr.transcript.instructionsImportedByAnotherFile,
+  ),
+  InstructionKind.directory => Phrase(
+    (tr) => tr.transcript.instructionsForThisDirectory,
+  ),
+  InstructionKind.bundled => Phrase((tr) => tr.transcript.theAppsOwnNoteOn),
 };
 
 @freezed
@@ -908,12 +914,18 @@ typedef ModelChoice = ({String? providerId, String? modelId});
 /// `$ENTOLI_CONFIG/`. A skill's directory holds a `SKILL.md` (and whatever
 /// else the skill needs); an agent's holds flat `.md` files.
 enum CompletionKind {
-  skill("/", ModelPhrase.skills, "skills"),
-  agent("@", ModelPhrase.agents, "agents");
+  skill("/", "skills"),
+  agent("@", "agents");
 
-  const CompletionKind(this.trigger, this.label, this.folder);
+  const CompletionKind(this.trigger, this.folder);
   final String trigger;
-  final Phrase label;
+
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      CompletionKind.skill => tr.model.skills,
+      CompletionKind.agent => tr.model.agents,
+    },
+  );
 
   /// The directory the files defining them live in — and, being one string
   /// for both, the marketplace site's section path too
@@ -991,8 +1003,9 @@ extension MessageParts on Message {
 }
 
 extension ChatTitle on String {
-  String get orUntitled => isEmpty ? ModelPhrase.untitled.english : this;
+  String get orUntitled =>
+      isEmpty ? AppLanguage.english.translations.model.untitled : this;
 
   /// [orUntitled] as it is drawn.
-  String titled(Translation tr) => isEmpty ? tr(ModelPhrase.untitled) : this;
+  String titled(Translations tr) => isEmpty ? tr.model.untitled : this;
 }

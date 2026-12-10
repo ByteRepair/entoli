@@ -1,5 +1,4 @@
 import "../../model/agent_backend.dart" show taskToolName;
-import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../reader.dart" show SettingReader;
@@ -16,7 +15,7 @@ final class TaskActivity extends ToolActivity {
   String get tool => taskToolName;
 
   @override
-  String spoken(Translation tr) => tr(TranscriptPhrase.ranASubAgent);
+  String spoken(Translations tr) => tr.transcript.ranASubAgent;
 
   SubAgentActivity _agentOf(Run run) => SubAgentActivity(
     agent: stringArg(run.call?.argumentsJson, "agent") ?? "task",
@@ -51,11 +50,9 @@ final class SubAgentActivity extends Activity {
       run,
       glyph: TranscriptGlyph.subAgent,
       text: switch ((result, run.failed)) {
-        (null, _) => tr(TranscriptPhrase.runningSubAgentAgent, {
-          "agent": agent,
-        }),
-        (_, true) => tr(TranscriptPhrase.subAgentAgentFailed, {"agent": agent}),
-        _ => tr(TranscriptPhrase.subAgentAgentFinished, {"agent": agent}),
+        (null, _) => tr.transcript.runningSubAgentAgent(agent: agent),
+        (_, true) => tr.transcript.subAgentAgentFailed(agent: agent),
+        _ => tr.transcript.subAgentAgentFinished(agent: agent),
       },
       isError: run.failed,
       busy: run.going && result == null,
@@ -72,21 +69,18 @@ final class SubAgentActivity extends Activity {
     final transcript = live.message;
     final drawn = transcript != null && transcript.parts.isNotEmpty;
     return ActivityDetail(
-      title: tr(TranscriptPhrase.subAgentAgent, {"agent": agent}),
+      title: tr.transcript.subAgentAgent(agent: agent),
       glyph: TranscriptGlyph.subAgent,
       sections: [
         DetailSection(
-          label: tr(TranscriptPhrase.prompt),
+          label: tr.transcript.prompt,
           body: stringArg(run.call?.argumentsJson, "prompt") ?? prompt,
         ),
         // The transcript's text joined, so left out where it is drawn.
         if (!drawn)
-          DetailSection(
-            label: tr(TranscriptPhrase.output),
-            body: result?.output,
-          ),
+          DetailSection(label: tr.transcript.output, body: result?.output),
         DetailSection(
-          label: tr(TranscriptPhrase.error),
+          label: tr.transcript.error,
           body: result?.exceptionInfo,
           isError: true,
         ),

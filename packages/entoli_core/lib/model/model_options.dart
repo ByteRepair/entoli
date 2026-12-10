@@ -1,15 +1,15 @@
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 
 /// How hard the image model works on one image. Named as OpenAI's `quality`
 /// is; [auto] sends nothing and leaves the provider's own default.
 enum ImageQuality { auto, low, medium, high }
 
 /// What each [ImageQuality] is called on a slider.
-const imageQualityLabels = <ImageQuality, Phrase>{
-  ImageQuality.auto: CommonPhrase.defaultLabel,
-  ImageQuality.low: ModelPhrase.low,
-  ImageQuality.medium: ModelPhrase.medium,
-  ImageQuality.high: ModelPhrase.high,
+final imageQualityLabels = <ImageQuality, Phrase>{
+  ImageQuality.auto: Phrase((tr) => tr.common.defaultLabel),
+  ImageQuality.low: Phrase((tr) => tr.model.low),
+  ImageQuality.medium: Phrase((tr) => tr.model.medium),
+  ImageQuality.high: Phrase((tr) => tr.model.high),
 };
 
 /// How long a reasoning model thinks before it answers, sent as the OpenAI
@@ -26,9 +26,9 @@ enum ReasoningEffort {
 }
 
 /// What each [ReasoningEffort] is called on a slider.
-const reasoningEffortLabels = <ReasoningEffort, Phrase>{
-  ReasoningEffort.auto: CommonPhrase.defaultLabel,
-  ReasoningEffort.low: ModelPhrase.low,
-  ReasoningEffort.medium: ModelPhrase.medium,
-  ReasoningEffort.high: ModelPhrase.high,
+final reasoningEffortLabels = <ReasoningEffort, Phrase>{
+  ReasoningEffort.auto: Phrase((tr) => tr.common.defaultLabel),
+  ReasoningEffort.low: Phrase((tr) => tr.model.low),
+  ReasoningEffort.medium: Phrase((tr) => tr.model.medium),
+  ReasoningEffort.high: Phrase((tr) => tr.model.high),
 };

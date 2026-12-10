@@ -176,7 +176,7 @@ void main() {
       oneShot: true,
     ),
     "the anonymous project": _rich(
-      caps: _with(disabled: const AnonymousProject().disabled),
+      caps: _with(disabled: AnonymousProject().disabled),
     ),
     for (final cap in AgentCapability.values) ...{
       "without ${cap.name}": _rich(caps: _with(disabled: {cap})),

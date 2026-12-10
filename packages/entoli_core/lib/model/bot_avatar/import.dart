@@ -2,7 +2,7 @@
 // port of the Open Bot Avatar editor's `parseImport.ts` (MIT).
 import "dart:convert";
 
-import "../l10n/phrases.dart";
+import "../l10n/translation.dart";
 import "definition.dart";
 
 sealed class BotAvatarImport {
@@ -15,9 +15,9 @@ sealed class BotAvatarImport {
   /// bracket and the last, or the whole of it — one definition or a list.
   factory BotAvatarImport.parse(String text) {
     if (text.trim().isEmpty) {
-      return const BotAvatarImportFailed(
-        [ModelPhrase.nothingToImportYet],
-        [ModelPhrase.pasteTheJsonAModel],
+      return BotAvatarImportFailed(
+        [Phrase((tr) => tr.model.nothingToImportYet)],
+        [Phrase((tr) => tr.model.pasteTheJsonAModel)],
         [],
       );
     }
@@ -35,8 +35,8 @@ sealed class BotAvatarImport {
     final items = data is List ? data : [data];
     if (items.isEmpty) {
       return BotAvatarImportFailed(
-        const [ModelPhrase.theListIsEmpty],
-        const [ModelPhrase.pasteOneDefinitionObjectOr],
+        [Phrase((tr) => tr.model.theListIsEmpty)],
+        [Phrase((tr) => tr.model.pasteOneDefinitionObjectOr)],
         notes,
       );
     }
@@ -57,9 +57,9 @@ sealed class BotAvatarImport {
       }
     }
     if (errors.isNotEmpty) {
-      return BotAvatarImportFailed(errors, const [
-        ModelPhrase.sendTheseErrorsBackTo,
-        ModelPhrase.keepGeometryOnlyOneBody,
+      return BotAvatarImportFailed(errors, [
+        Phrase((tr) => tr.model.sendTheseErrorsBackTo),
+        Phrase((tr) => tr.model.keepGeometryOnlyOneBody),
       ], notes);
     }
     return BotAvatarImported(values, [
@@ -87,7 +87,10 @@ final _fence = RegExp(r"```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)```");
   final fence = _fence.firstMatch(trimmed);
   if (fence != null) {
     final inner = fence[1]!.trim();
-    return (inner, [if (inner != trimmed) ModelPhrase.usedTheJsonInsideThe]);
+    return (
+      inner,
+      [if (inner != trimmed) Phrase((tr) => tr.model.usedTheJsonInsideThe)],
+    );
   }
   final first = trimmed.indexOf(RegExp(r"[\[{]"));
   if (first > 0) {
@@ -96,7 +99,7 @@ final _fence = RegExp(r"```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)```");
     if (last > first) {
       return (
         trimmed.substring(first, last + 1),
-        [ModelPhrase.ignoredTextOutsideTheJson],
+        [Phrase((tr) => tr.model.ignoredTextOutsideTheJson)],
       );
     }
   }
@@ -107,13 +110,14 @@ List<Phrase> _syntaxHints(String source) {
   final s = source.trim();
   return <Phrase>[
     if (RegExp(r",\s*[}\]]").hasMatch(source))
-      ModelPhrase.removeTrailingCommasBeforeOr,
+      Phrase((tr) => tr.model.removeTrailingCommasBeforeOr),
     if (RegExp(r"'[^']*'\s*:").hasMatch(source))
-      ModelPhrase.useDoubleQuotesForKeys,
+      Phrase((tr) => tr.model.useDoubleQuotesForKeys),
     if (source.contains("//") || source.contains("/*"))
-      ModelPhrase.removeCommentsJsonDoesNot,
-    if (!s.endsWith("}") && !s.endsWith("]")) ModelPhrase.theReplyLooksCutOff,
-  ].ifEmpty(const [ModelPhrase.pasteTheModelsReplyExactly]);
+      Phrase((tr) => tr.model.removeCommentsJsonDoesNot),
+    if (!s.endsWith("}") && !s.endsWith("]"))
+      Phrase((tr) => tr.model.theReplyLooksCutOff),
+  ].ifEmpty([Phrase((tr) => tr.model.pasteTheModelsReplyExactly)]);
 }
 
 extension<T> on List<T> {

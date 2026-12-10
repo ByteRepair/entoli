@@ -1,6 +1,5 @@
 import "package:flutter/material.dart";
 
-import "../../../model/l10n/phrases.dart";
 import "../../translation.dart";
 import "../../widgets/unfold.dart";
 
@@ -130,8 +129,8 @@ class _ActivityGroupState extends State<ActivityGroup> {
               ),
               label: Text(
                 _collapsed
-                    ? context.tr(ViewPhrase.expandActivities)
-                    : context.tr(ViewPhrase.collapseActivities),
+                    ? context.tr.view.expandActivities
+                    : context.tr.view.collapseActivities,
               ),
               style: labelStyle(
                 theme.colorScheme.onSurfaceVariant,

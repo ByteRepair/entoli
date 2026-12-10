@@ -1,12 +1,12 @@
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../compose.dart";
 import "../integration.dart";
 
-const emailKind = IntegrationKind(
+final emailKind = IntegrationKind(
   id: "email",
-  label: CatalogPhrase.email,
-  description: CatalogPhrase.letsTheAgentWriteDrafts,
+  label: Phrase((tr) => tr.catalog.email),
+  description: Phrase((tr) => tr.catalog.letsTheAgentWriteDrafts),
 );
 
 class Mailbox {
@@ -232,7 +232,7 @@ class EmailSearchTool extends IntegrationCallTool<EmailQuery> {
   String get name => "email_search";
 
   @override
-  Phrase? get runningLabel => TranscriptPhrase.searchingTheMail;
+  Phrase? get runningLabel => Phrase((tr) => tr.transcript.searchingTheMail);
 
   @override
   String get failure => "The mail could not be searched";
@@ -389,7 +389,7 @@ class EmailSendTool extends IntegrationCallTool<EmailDraft> {
   @override
   EmailDraft parse(ToolArgs args) {
     final draft = _draftOf(args);
-    if (draft.to.isEmpty) throw const ToolArgError("Say who it is `to`.");
+    if (draft.to.isEmpty) throw ToolArgError("Say who it is `to`.");
     return draft;
   }
 

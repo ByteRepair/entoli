@@ -2,7 +2,7 @@ import "dart:convert";
 
 import "package:http/http.dart" as http;
 
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../integration.dart";
 import "location_integration.dart";
 
@@ -24,7 +24,7 @@ class IpLocation extends LocationIntegration with NeedsNoPermission {
   Duration get freshFor => const Duration(minutes: 10);
 
   @override
-  Phrase get description => CatalogPhrase.approximateLocation;
+  Phrase get description => Phrase((tr) => tr.catalog.approximateLocation);
 
   @override
   Future<DeviceLocation> read() async {

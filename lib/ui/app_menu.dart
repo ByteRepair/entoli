@@ -53,7 +53,7 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
       final commands = Commands.watch(context, ref);
       menus.show(
         appMenus,
-        menuTitle: (menu) => context.tr(menu.title),
+        menuTitle: (menu) => menu.title.said(context.tr),
         title: commands.label,
         enabled: (item) => commands.availability(item).isAvailable,
       );

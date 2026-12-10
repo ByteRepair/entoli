@@ -1,4 +1,4 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -11,7 +11,7 @@ import "package:entoli_core/model/model_options.dart"
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/view/translation.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../settings/llm_settings.dart" show ApproveModeChoice;
 import "../settings/scoped.dart";
@@ -105,7 +105,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
     try {
       await guarded(context, () async {
         await ref.read(chatSettingsEditorProvider).save(draft);
-        if (mounted) notify(context, context.tr(ChatPhrase.chatSettingsSaved));
+        if (mounted) notify(context, context.tr.chat.chatSettingsSaved);
       });
     } finally {
       // A failed write leaves the page up to try again.
@@ -137,12 +137,12 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
       edited: () => _draft?.edited ?? false,
       child: Scaffold(
         appBar: PageBar(
-          title: context.tr(ChatPhrase.chatSettingsTitle),
+          title: context.tr.chat.chatSettingsTitle,
           actions: [
             // The profile page's Save: off until there is something to
             // save, so an edit shows it is unsaved, and the page stays.
             PageAction.text(
-              label: context.tr(CommonPhrase.save),
+              label: context.tr.common.save,
               prominent: true,
               onPressed: draft == null || !draft.edited || _saving || frozen
                   ? null
@@ -157,9 +157,9 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                     : Padding(
                         padding: const EdgeInsets.all(32),
                         child: Text(
-                          context.tr(ChatPhrase.couldNotReadTheSettings, {
-                            "error": _failed,
-                          }),
+                          context.tr.chat.couldNotReadTheSettings(
+                            error: _failed!,
+                          ),
                         ),
                       ),
               )
@@ -168,29 +168,31 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                 children: [
                   if (device != null)
                     DeviceNotice(
-                      lives: ChatPhrase.thisChatLivesOnDevice,
+                      lives: context.tr.chat.thisChatLivesOnDevice(
+                        device: device.name,
+                      ),
                       deviceName: device.name,
                       online: device.online,
                     ),
                   CopyableRow(
-                    title: context.tr(ChatPhrase.chatId),
+                    title: context.tr.chat.chatId,
                     value: chatId,
-                    said: context.tr(ChatPhrase.copiedChatId),
+                    said: context.tr.chat.copiedChatId,
                   ),
                   if (draft.workspace case final workspace?)
                     OpenerRow(
                       icon: Icons.folder_outlined,
-                      title: context.tr(ChatPhrase.chatWorkspace),
+                      title: context.tr.chat.chatWorkspace,
                       onTap: () => openWorkspace(
                         context,
                         root: workspace,
-                        title: context.tr(ChatPhrase.chatWorkspace),
+                        title: context.tr.chat.chatWorkspace,
                       ),
                     ),
                   OpenerRow(
                     icon: Icons.info_outline,
-                    title: context.tr(ModelsPhrase.context),
-                    subtitle: context.tr(ChatPhrase.whatFillsTheModelsWindow),
+                    title: context.tr.models.context,
+                    subtitle: context.tr.chat.whatFillsTheModelsWindow,
                     onTap: () => openContext(
                       context,
                       chatId: chatId,
@@ -202,8 +204,8 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                     Builder(
                       builder: (tile) => OpenerRow(
                         icon: Icons.ios_share,
-                        title: context.tr(CommonPhrase.share),
-                        subtitle: context.tr(ChatPhrase.aLinkAnyoneCanRead),
+                        title: context.tr.common.share,
+                        subtitle: context.tr.chat.aLinkAnyoneCanRead,
                         onTap: () => catchAndSay(context, () async {
                           final state = await ref
                               .read(chatRepositoryProvider)
@@ -222,11 +224,9 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                     const Divider(),
                     DestructiveButton(
                       icon: Icons.delete,
-                      label: context.tr(ChatPhrase.deleteChat),
-                      confirmTitle: context.tr(ChatPhrase.deleteChatQuestion),
-                      confirmMessage: context.tr(
-                        ChatPhrase.deleteThisChatAndAll,
-                      ),
+                      label: context.tr.chat.deleteChat,
+                      confirmTitle: context.tr.chat.deleteChatQuestion,
+                      confirmMessage: context.tr.chat.deleteThisChatAndAll,
                       onConfirmed: _delete,
                     ),
                   ],
@@ -272,11 +272,11 @@ class _NewChatSettingsPageState extends State<NewChatSettingsPage> {
     edited: () => _draft.edited,
     child: Scaffold(
       appBar: PageBar(
-        title: context.tr(ChatPhrase.chatSettingsTitle),
+        title: context.tr.chat.chatSettingsTitle,
         actions: [
           // Nothing is written: Save hands the draft back and goes.
           PageAction.text(
-            label: context.tr(CommonPhrase.save),
+            label: context.tr.common.save,
             prominent: true,
             onPressed: _draft.edited
                 ? () {
@@ -320,27 +320,27 @@ class ChatSettingsFields extends ConsumerWidget {
     // Why the chat cannot keep memories whatever it says, if it cannot. A
     // mirror's answer is its home device's, which this one cannot read.
     final takenBy = keepsNone
-        ? context.tr(ShellPhrase.thisProjectKeepsNoMemories)
+        ? context.tr.shell.thisProjectKeepsNoMemories
         : mirrored
         ? null
         : !ref.watch(appSettingsProvider.select((s) => s.autoMemory))
-        ? context.tr(ShellPhrase.keepMemoriesIsOffIn)
+        ? context.tr.shell.keepMemoriesIsOffIn
         : ref.watch(
                 projectSettingsProvider(draft.project).select((s) => s.memory),
               ) ==
               Tristate.off
-        ? context.tr(ChatPhrase.projectMemoryIsOffIn)
+        ? context.tr.chat.projectMemoryIsOffIn
         : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!mirrored) ...[
-          SectionHeader(context.tr(ChatPhrase.model)),
+          SectionHeader(context.tr.chat.model),
           ScopedModel(
             keys: (provider: SettingKeys.provider, model: SettingKeys.model),
             at: at,
-            title: context.tr(ChatPhrase.llm),
-            nullLabel: context.tr(defaultOptionLabel),
+            title: context.tr.chat.llm,
+            nullLabel: defaultOptionLabel.said(context.tr),
             inherited: (
               providerId: scope.root.resolve(SettingKeys.defaultProviderId),
               modelId: scope.root.resolve(SettingKeys.defaultModelId),
@@ -349,33 +349,33 @@ class ChatSettingsFields extends ConsumerWidget {
           ScopedLevels(
             setting: SettingKeys.reasoningEffort,
             at: at,
-            title: context.tr(TranscriptPhrase.thinking),
-            stops: context.tr.labels(reasoningEffortLabels),
+            title: context.tr.transcript.thinking,
+            stops: reasoningEffortLabels.said(context.tr),
           ),
           const Divider(),
         ],
-        SectionHeader(context.tr(ChatPhrase.agent)),
+        SectionHeader(context.tr.chat.agent),
         ApproveModeChoice(at: at),
         if (!mirrored) SandboxSettings(at: at),
         const Divider(),
-        SectionHeader(context.tr(CatalogPhrase.memory)),
+        SectionHeader(context.tr.catalog.memory),
         // On stores nothing, the chat following the project, and off stores
         // the off.
         EnabledRows(
           enabled: takenBy == null,
           child: ResettableSwitch(
-            title: context.tr(ShellPhrase.projectMemory),
-            subtitle: takenBy ?? context.tr(ChatPhrase.offTheAgentReadsRecalls),
+            title: context.tr.shell.projectMemory,
+            subtitle: takenBy ?? context.tr.chat.offTheAgentReadsRecalls,
             value: !memoryOff,
             onChanged: (on) =>
                 scope.write(SettingKeys.memoryOff, on ? null : true),
             reset: memoryOff
                 ? Reset(
-                    title: context.tr(ShellPhrase.projectMemory),
+                    title: context.tr.shell.projectMemory,
                     // A project that keeps none has no "on" to go back to.
                     to: TheLevelAbove(
                       whoseSetting(scope.above(SettingKeys.memoryOff)!),
-                      keepsNone ? null : context.tr(ShellPhrase.on),
+                      keepsNone ? null : context.tr.shell.on,
                     ),
                     restore: () => scope.write(SettingKeys.memoryOff, null),
                     undo: () => scope.write(SettingKeys.memoryOff, true),
@@ -384,19 +384,16 @@ class ChatSettingsFields extends ConsumerWidget {
           ),
         ),
         const Divider(),
-        SectionHeader(context.tr(ChatPhrase.temporaryChat)),
+        SectionHeader(context.tr.chat.temporaryChat),
         if (draft.pinned)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: mutedParagraph(
-              context,
-              context.tr(ChatPhrase.thisChatIsPinnedAnd),
-            ),
+            child: mutedParagraph(context, context.tr.chat.thisChatIsPinnedAnd),
           ),
         EnabledRows(
           enabled: !draft.pinned,
           child: TempChatTtlField(
-            label: context.tr(ChatPhrase.deleteAfter),
+            label: context.tr.chat.deleteAfter,
             value: scope.own(SettingKeys.tempChatTtl),
             project: draft.project,
             onChanged: (ttl) => scope.write(SettingKeys.tempChatTtl, ttl),

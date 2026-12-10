@@ -1,11 +1,10 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 
 /// The heading pinned chats sit under, ahead of every date group.
-const pinnedHeading = ShellPhrase.pinned;
+final pinnedHeading = Phrase((tr) => tr.shell.pinned);
 
 /// The chats under one of the sidebar's headings.
 class ChatGroup {
@@ -29,7 +28,7 @@ class ChatGroup {
 List<ChatGroup> groupChatsByDate(
   Iterable<ChatState> chats, {
   required DateTime now,
-  required Translation tr,
+  required Translations tr,
 }) {
   final sorted = chats.toList()
     ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -41,7 +40,7 @@ List<ChatGroup> groupChatsByDate(
     groups.putIfAbsent(heading, () => []).add(chat);
   }
   return [
-    if (pinned.isNotEmpty) ChatGroup(tr(pinnedHeading), pinned),
+    if (pinned.isNotEmpty) ChatGroup(pinnedHeading.said(tr), pinned),
     for (final MapEntry(key: heading, value: chats) in groups.entries)
       ChatGroup(heading, chats),
   ];
@@ -49,31 +48,31 @@ List<ChatGroup> groupChatsByDate(
 
 /// A month of an earlier year says the year, or August 2025 and August 2026
 /// would read as one.
-String _heading(DateTime at, DateTime now, Translation tr) {
+String _heading(DateTime at, DateTime now, Translations tr) {
   final days = _daysBetween(at, now);
   // A chat dated in the future is a clock that has gone back, and today is the
   // least surprising place for it.
-  if (days <= 0) return tr(ModelPhrase.today);
-  if (days == 1) return tr(ShellPhrase.yesterday);
-  if (days < 7) return tr(ShellPhrase.previous7Days);
-  if (days < 30) return tr(ShellPhrase.previous30Days);
-  final month = tr(_months[at.month - 1]);
+  if (days <= 0) return tr.model.today;
+  if (days == 1) return tr.shell.yesterday;
+  if (days < 7) return tr.shell.previous7Days;
+  if (days < 30) return tr.shell.previous30Days;
+  final month = (_months[at.month - 1]).said(tr);
   return at.year == now.year ? month : "$month ${at.year}";
 }
 
-const _months = <Phrase>[
-  ShellPhrase.january,
-  ShellPhrase.february,
-  ShellPhrase.march,
-  ShellPhrase.april,
-  ModelPhrase.may,
-  ShellPhrase.june,
-  ShellPhrase.july,
-  ShellPhrase.august,
-  ShellPhrase.september,
-  ShellPhrase.october,
-  ShellPhrase.november,
-  ShellPhrase.december,
+final _months = <Phrase>[
+  Phrase((tr) => tr.shell.january),
+  Phrase((tr) => tr.shell.february),
+  Phrase((tr) => tr.shell.march),
+  Phrase((tr) => tr.shell.april),
+  Phrase((tr) => tr.model.may),
+  Phrase((tr) => tr.shell.june),
+  Phrase((tr) => tr.shell.july),
+  Phrase((tr) => tr.shell.august),
+  Phrase((tr) => tr.shell.september),
+  Phrase((tr) => tr.shell.october),
+  Phrase((tr) => tr.shell.november),
+  Phrase((tr) => tr.shell.december),
 ];
 
 /// Whole days from one local date to another, counted on a UTC calendar: a

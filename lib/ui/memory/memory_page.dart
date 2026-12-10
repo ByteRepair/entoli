@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show safeCut;
@@ -11,7 +10,7 @@ import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/memories.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../chat/widgets/view_only_bar.dart" show MirrorStrip;
 import "../widgets/search_field.dart";
@@ -60,10 +59,10 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
   Future<void> _add() async {
     final text = await promptForText(
       context,
-      title: context.tr(LibraryPhrase.newMemory),
+      title: context.tr.library.newMemory,
       initial: "",
-      confirmLabel: context.tr(CommonPhrase.save),
-      hint: context.tr(LibraryPhrase.aFactWorthKeepingA),
+      confirmLabel: context.tr.common.save,
+      hint: context.tr.library.aFactWorthKeepingA,
       maxLines: 4,
     );
     if (text == null || !mounted) return;
@@ -76,9 +75,9 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
         : entry.text;
     if (!await confirm(
       context,
-      title: context.tr(LibraryPhrase.deleteMemoryQuestion),
-      message: context.tr(LibraryPhrase.deleteShown, {"shown": shown}),
-      confirmLabel: context.tr(CommonPhrase.delete),
+      title: context.tr.library.deleteMemoryQuestion,
+      message: context.tr.library.deleteShown(shown: shown),
+      confirmLabel: context.tr.common.delete,
       destructive: true,
     )) {
       return;
@@ -89,7 +88,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
   void _view(MemoryEntry entry) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(context.tr(CatalogPhrase.memory)),
+      title: Text(context.tr.catalog.memory),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -107,7 +106,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.tr(CommonPhrase.close)),
+          child: Text(context.tr.common.close),
         ),
       ],
     ),
@@ -125,7 +124,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
         actions: [
           PageAction.icon(
             icon: Icons.add,
-            label: context.tr(LibraryPhrase.addAMemory),
+            label: context.tr.library.addAMemory,
             onPressed: frozen ? null : _add,
           ),
         ],
@@ -136,14 +135,14 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
         children: [
           if (widget.project.device case final device?)
             if (ref.watch(syncPeersProvider.select((p) => p[device]?.name)) ??
-                    context.tr(ShellPhrase.theDevice)
+                    context.tr.shell.theDevice
                 case final name)
               frozen
                   ? MirrorStrip.offline(deviceName: name)
                   : MirrorStrip.remote(deviceName: name),
           SearchField(
             controller: _search,
-            hint: context.tr(LibraryPhrase.searchMemories),
+            hint: context.tr.library.searchMemories,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             onChanged: _list.search,
           ),
@@ -154,17 +153,17 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
                 ? EmptyPane(
                     icon: Icons.psychology_outlined,
                     title: query.isEmpty
-                        ? context.tr(LibraryPhrase.noMemoriesYet)
-                        : context.tr(LibraryPhrase.noMemoriesMatch),
+                        ? context.tr.library.noMemoriesYet
+                        : context.tr.library.noMemoriesMatch,
                     detail: query.isEmpty
-                        ? context.tr(LibraryPhrase.factsTheAgentKeepsAnd)
-                        : context.tr(LibraryPhrase.nothingTheStoreHoldsIs, {
-                            "query": query,
-                          }),
+                        ? context.tr.library.factsTheAgentKeepsAnd
+                        : context.tr.library.nothingTheStoreHoldsIs(
+                            query: query,
+                          ),
                     action: query.isEmpty
                         ? FilledButton(
                             onPressed: frozen ? null : _add,
-                            child: Text(context.tr(LibraryPhrase.addAMemory)),
+                            child: Text(context.tr.library.addAMemory),
                           )
                         : null,
                   )
@@ -185,9 +184,9 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
     title: Text(entry.text, maxLines: 2, overflow: TextOverflow.ellipsis),
     subtitle: Text(
       entry.pinned
-          ? context.tr(LibraryPhrase.bylinePinned, {
-              "byline": memoryByline(entry, context.tr),
-            })
+          ? context.tr.library.bylinePinned(
+              byline: memoryByline(entry, context.tr),
+            )
           : memoryByline(entry, context.tr),
     ),
     trailing: Row(
@@ -195,16 +194,16 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
       children: [
         IconButton(
           icon: Icon(entry.pinned ? Icons.push_pin : Icons.push_pin_outlined),
-          tooltip: context.tr(
-            entry.pinned ? ShellPhrase.unpin : LibraryPhrase.pinInEveryTurn,
-          ),
+          tooltip: entry.pinned
+              ? context.tr.shell.unpin
+              : context.tr.library.pinInEveryTurn,
           onPressed: frozen
               ? null
               : () async => _said(await _list.togglePin(entry)),
         ),
         IconButton(
           icon: const Icon(Icons.delete_outline),
-          tooltip: context.tr(LibraryPhrase.deleteMemory),
+          tooltip: context.tr.library.deleteMemory,
           onPressed: frozen ? null : () => _delete(entry),
         ),
       ],

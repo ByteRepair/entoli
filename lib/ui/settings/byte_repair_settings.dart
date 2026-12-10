@@ -6,7 +6,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/byte_repair.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/local/byte_repair_store.dart";
 import "../../providers.dart";
 import "../widgets/destructive_button.dart";
@@ -27,7 +27,7 @@ class ByteRepairSettings extends ConsumerWidget {
   Future<void> _import(BuildContext context, WidgetRef ref) async {
     final file = await ref
         .read(filePickerProvider)
-        .file(types: FileTypes(label: context.tr(SettingsPhrase.esbmcBinary)));
+        .file(types: FileTypes(label: context.tr.settings.esbmcBinary));
     if (file == null) return;
     await ref.read(byteRepairRunProvider.notifier).importEsbmc(file);
   }
@@ -43,30 +43,31 @@ class ByteRepairSettings extends ConsumerWidget {
     return ListView(
       children: [
         SectionHeader(
-          context.tr(SettingsPhrase.byteRepair),
-          description: context.tr(
-            SettingsPhrase.installsEsbmcAndSupportingTooling,
-          ),
+          context.tr.settings.byteRepair,
+          description: context.tr.settings.installsEsbmcAndSupportingTooling,
         ),
         if (blocked != null)
           SettingsWarningBanner(
             icon: Icons.warning_amber_rounded,
             color: theme.colorScheme.error,
-            text: context.tr(blocked),
+            text: blocked.said(context.tr),
           )
         else ...[
           if (store.setupNotice case final notice?)
             SettingsWarningBanner(
               icon: Icons.info_outline,
               color: theme.colorScheme.onSurfaceVariant,
-              text: context.tr(notice),
+              text: notice.said(context.tr),
             ),
           // What only the user can install, as a reply's code block so it
           // carries the same copy button.
           if (store.prerequisite case (:final why, :final command)) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(context.tr(why), style: theme.textTheme.bodySmall),
+              child: Text(
+                why.said(context.tr),
+                style: theme.textTheme.bodySmall,
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -95,14 +96,14 @@ class ByteRepairSettings extends ConsumerWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.download_outlined),
-                  label: Text(context.tr(SettingsPhrase.runSetup)),
+                  label: Text(context.tr.settings.runSetup),
                 ),
                 OutlinedButton.icon(
                   onPressed: run.running
                       ? null
                       : () => guarded(context, () => _import(context, ref)),
                   icon: const Icon(Icons.file_upload_outlined),
-                  label: Text(context.tr(SettingsPhrase.importEsbmc)),
+                  label: Text(context.tr.settings.importEsbmc),
                 ),
               ],
             ),
@@ -132,8 +133,8 @@ class ByteRepairSettings extends ConsumerWidget {
         const SizedBox(height: 8),
         DestructiveButton(
           icon: Icons.delete_outline,
-          label: context.tr(SettingsPhrase.deleteByteRepairData),
-          confirmTitle: context.tr(SettingsPhrase.deleteByteRepairEnvironment),
+          label: context.tr.settings.deleteByteRepairData,
+          confirmTitle: context.tr.settings.deleteByteRepairEnvironment,
           confirmMessage: store.deleteConfirmMessage(context.tr),
           onConfirmed: runner.delete,
           enabled: !run.running,
@@ -175,9 +176,8 @@ class _ToolStatusList extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       checking
-                          ? context.tr(SettingsPhrase.checking)
-                          : found[tool] ??
-                                context.tr(SettingsPhrase.notInstalled),
+                          ? context.tr.settings.checking
+                          : found[tool] ?? context.tr.settings.notInstalled,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: checking || found[tool] != null
                             ? theme.colorScheme.onSurfaceVariant

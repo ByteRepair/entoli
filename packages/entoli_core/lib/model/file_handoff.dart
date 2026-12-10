@@ -1,4 +1,4 @@
-import "l10n/phrase.dart";
+import "l10n/translation.dart";
 import "dart:typed_data";
 
 import "package:file/file.dart";

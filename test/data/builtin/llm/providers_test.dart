@@ -222,7 +222,7 @@ void main() {
           ModelInfo.fromJson(id, {
             "modalities": {"input": input, "output": output},
           });
-      const google = GoogleProvider();
+      final google = GoogleProvider();
       expect(
         kinds(
           google.serve(
@@ -347,7 +347,7 @@ void main() {
 
     test("Google's 400 is a refused key", () async {
       expect(
-        await const GoogleProvider().checkKey("k", httpClient: answering(400)),
+        await GoogleProvider().checkKey("k", httpClient: answering(400)),
         isFalse,
       );
     });
@@ -364,7 +364,7 @@ void main() {
     );
 
     test("Z.ai asks for one token from its light model", () async {
-      await const ZaiProvider().checkKey("k", httpClient: answering(200));
+      await ZaiProvider().checkKey("k", httpClient: answering(200));
       expect(requests.single.url.path, endsWith("/chat/completions"));
       expect(
         requests.single.body,

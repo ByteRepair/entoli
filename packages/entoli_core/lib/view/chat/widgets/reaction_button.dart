@@ -1,6 +1,5 @@
 import "package:flutter/material.dart";
 
-import "../../../model/l10n/phrases.dart";
 import "../../../model/reaction.dart";
 import "../../translation.dart";
 import "../../widgets/action_icon.dart";
@@ -33,7 +32,7 @@ class ReactionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ActionIcon(
     icon: Icons.add_reaction_outlined,
-    tooltip: context.tr(ViewPhrase.react),
+    tooltip: context.tr.view.react,
     onPressed: () => _pick(context),
   );
 }
@@ -58,7 +57,7 @@ class _Strip extends StatelessWidget {
           children: [
             for (final reaction in Reaction.values)
               IconButton(
-                tooltip: context.tr(reaction.label),
+                tooltip: reaction.label.said(context.tr),
                 isSelected: chosen.contains(reaction.emoji),
                 onPressed: () => Navigator.pop(context, reaction),
                 style:

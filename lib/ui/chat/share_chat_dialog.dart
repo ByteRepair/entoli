@@ -1,4 +1,4 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -15,7 +15,7 @@ import "package:entoli_core/view/widgets/dialogs.dart"
 import "../../app/chat_shares.dart";
 import "../../app/share_choices.dart";
 import "../../app/share_targets.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart" show backupHandoffProvider, shareSheetProvider;
 import "../widgets/palette_drawer.dart";
 import "../widgets/search_field.dart";
@@ -59,11 +59,7 @@ Future<void> _shareLink(
     logFailure("share", "the share sheet did not open", e);
   }
   if (context.mounted) {
-    await copyToClipboard(
-      context,
-      link,
-      said: context.tr(ChatPhrase.shareLinkCopied),
-    );
+    await copyToClipboard(context, link, said: context.tr.chat.shareLinkCopied);
   }
 }
 
@@ -79,15 +75,15 @@ Future<void> _saveFile(BuildContext context, SharedFile file) async {
         .save(
           file.name,
           (path) => fs.file(path).writeAsBytes(file.bytes),
-          types: chatFileTypes.named(tr(ModelPhrase.entoliChat)),
+          types: chatFileTypes.named(tr.model.entoliChat),
         );
     if (saved && context.mounted) {
-      say(context, context.tr(ChatPhrase.exportedName, {"name": file.name}));
+      say(context, context.tr.chat.exportedName(name: file.name));
     }
   } catch (e) {
     logFailure("share", "exporting a chat failed", e);
     if (context.mounted) {
-      say(context, context.tr(ChatPhrase.couldNotExportThisChat, {"error": e}));
+      say(context, context.tr.chat.couldNotExportThisChat(error: e));
     }
   }
 }
@@ -231,10 +227,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
       logFailure("share", "packing a chat failed", e);
       if (mounted) {
         setState(() => _packing = false);
-        say(
-          context,
-          context.tr(ChatPhrase.couldNotShareThisChat, {"error": e}),
-        );
+        say(context, context.tr.chat.couldNotShareThisChat(error: e));
       }
       return;
     }
@@ -243,7 +236,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
       // The measure said it fits; a file that grew since says otherwise.
       setState(() {
         _packing = false;
-        _error = context.tr(ChatPhrase.theFilesChangedWhilePicking);
+        _error = context.tr.chat.theFilesChangedWhilePicking;
       });
       return;
     }
@@ -293,8 +286,8 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
           r.file.suggested
               ? formatSize(r.file.size)
               : r.file.folder
-              ? context.tr(ChatPhrase.secretOrBuildFolder)
-              : context.tr(ChatPhrase.secretOrBuildFile),
+              ? context.tr.chat.secretOrBuildFolder
+              : context.tr.chat.secretOrBuildFile,
           style: redIfOut(r.section, ticked, theme.textTheme.bodySmall),
         ),
       );
@@ -312,7 +305,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
         selected: selected,
         controlAffinity: ListTileControlAffinity.leading,
         title: Text(
-          context.tr(ChatPhrase.chatAttachments),
+          context.tr.chat.chatAttachments,
           style: redIfOut(
             ShareSection.attachments,
             ticked ?? true,
@@ -320,12 +313,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
           ),
         ),
         subtitle: Text(
-          context.tr.count(
-            all.length,
-            ChatPhrase.nFileSize,
-            ChatPhrase.nFilesSize,
-            {"size": formatSize(size)},
-          ),
+          context.tr.chat.nFilesSize(n: all.length, size: formatSize(size)),
           style: redIfOut(
             ShareSection.attachments,
             ticked ?? true,
@@ -333,11 +321,9 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
           ),
         ),
         secondary: IconButton(
-          tooltip: context.tr(
-            _attachmentsOpen
-                ? ChatPhrase.hideAttachments
-                : ChatPhrase.showAttachments,
-          ),
+          tooltip: _attachmentsOpen
+              ? context.tr.chat.hideAttachments
+              : context.tr.chat.showAttachments,
           icon: Icon(_attachmentsOpen ? Icons.expand_less : Icons.expand_more),
           onPressed: () => setState(() => _attachmentsOpen = !_attachmentsOpen),
         ),
@@ -346,7 +332,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
 
     Widget heading(Phrase text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(context.tr(text), style: theme.textTheme.labelLarge),
+      child: Text(text.said(context.tr), style: theme.textTheme.labelLarge),
     );
 
     Widget item(_Item item) => switch (item) {
@@ -385,7 +371,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
                   controller: _tabs,
                   tabs: [
                     for (final t in ShareTarget.values)
-                      Tab(text: context.tr(t.tab)),
+                      Tab(text: t.tab.said(context.tr)),
                   ],
                 ),
               ),
@@ -395,7 +381,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
             padding: const EdgeInsets.all(12),
             child: SearchField(
               controller: _search,
-              hint: context.tr(ChatPhrase.searchFilesToShare),
+              hint: context.tr.chat.searchFilesToShare,
               padding: EdgeInsets.zero,
               autofocus: true,
               textInputAction: TextInputAction.go,
@@ -422,9 +408,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
                         ? item(items[i - 1])
                         : Padding(
                             padding: const EdgeInsets.symmetric(vertical: 24),
-                            child: Nothing(
-                              context.tr(ChatPhrase.noFileMatches),
-                            ),
+                            child: Nothing(context.tr.chat.noFileMatches),
                           ),
                   ),
           ),
@@ -450,7 +434,7 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.ios_share),
-                  label: Text(context.tr(CommonPhrase.share)),
+                  label: Text(context.tr.common.share),
                 ),
               ],
             ),

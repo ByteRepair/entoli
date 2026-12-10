@@ -1,10 +1,9 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:uuid/uuid.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
@@ -17,7 +16,7 @@ import "package:entoli_core/view/widgets/side_panel_frame.dart";
 
 import "../../app/settings/cli_account.dart" show forgetCliEntry;
 import "../../app/settings/provider_edit.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/provider_mark.dart";
@@ -98,15 +97,13 @@ Future<bool> removeProvider(
   final tr = context.tr;
   final sure = await confirm(
     context,
-    title: tr(SettingsPhrase.removeNameQuestion, {
-      "name": provider.displayName,
-    }),
+    title: tr.settings.removeNameQuestion(name: provider.displayName),
     message: provider.api.isCli
-        ? tr(ModelsPhrase.itsSignInOnThis)
+        ? tr.models.itsSignInOnThis
         : providerOf(provider).needsKey
-        ? tr(ModelsPhrase.itsSavedKeyGoesWith)
-        : tr(ModelsPhrase.anythingSetToItsModels),
-    confirmLabel: context.tr(CommonPhrase.remove),
+        ? tr.models.itsSavedKeyGoesWith
+        : tr.models.anythingSetToItsModels,
+    confirmLabel: context.tr.common.remove,
     destructive: true,
   );
   if (!sure) return false;
@@ -123,7 +120,7 @@ Future<bool> removeProvider(
 String providerStatusOf(
   WidgetRef ref,
   LlmProviderConfig config,
-  Translation tr,
+  Translations tr,
 ) {
   final environment = ref.read(appSettingsProvider).environment;
   final processEnv = ref.read(processEnvProvider);
@@ -161,9 +158,9 @@ ProviderEdit _editOf(
       : container.read(appSecretsProvider).providerKey(provider.id),
 );
 
-String _discardMessage(ProviderEdit edit, Translation tr) => edit.adding
-    ? tr(ModelsPhrase.thisProviderIsNotSaved)
-    : tr(ViewPhrase.throwAwayTheseEdits);
+String _discardMessage(ProviderEdit edit, Translations tr) => edit.adding
+    ? tr.models.thisProviderIsNotSaved
+    : tr.view.throwAwayTheseEdits;
 
 /// Every provider in the sidebar, and the one picked open beside it, the
 /// way the workspace explorer has its files. A new entry is a row of its
@@ -305,8 +302,8 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
         child: edit == null
             ? EmptyPane(
                 icon: Icons.cloud_outlined,
-                title: context.tr(ModelsPhrase.noProviderOpen),
-                detail: context.tr(ModelsPhrase.pickAProviderInThe),
+                title: context.tr.models.noProviderOpen,
+                detail: context.tr.models.pickAProviderInThe,
               )
             : Builder(
                 builder: (context) => ProviderPage.of(
@@ -354,12 +351,12 @@ class _ProvidersPanel extends ConsumerWidget {
       child: SafeArea(
         child: Column(
           children: [
-            SidePanelHeader(title: context.tr(SettingsPhrase.providers)),
+            SidePanelHeader(title: context.tr.settings.providers),
             SidePanelBar(
               iconButtons: false,
               actions: [
                 PageMenuItem(
-                  label: context.tr(ModelsPhrase.addProvider),
+                  label: context.tr.models.addProvider,
                   icon: Icons.add,
                   onSelected: onAdd,
                 ),
@@ -377,7 +374,7 @@ class _ProvidersPanel extends ConsumerWidget {
                       open: provider.id == open?.id,
                       onTap: () => onSelect(provider),
                       remove: PageMenuItem(
-                        label: context.tr(CommonPhrase.remove),
+                        label: context.tr.common.remove,
                         icon: Icons.delete_outline,
                         onSelected: () => onRemove(provider),
                       ),
@@ -387,13 +384,13 @@ class _ProvidersPanel extends ConsumerWidget {
                       listenable: open,
                       builder: (context, _) => _ProviderRow(
                         title: open.resolvedName.isEmpty
-                            ? context.tr(ModelsPhrase.newProvider)
+                            ? context.tr.models.newProvider
                             : open.resolvedName,
-                        subtitle: context.tr(ModelsPhrase.notSaved),
+                        subtitle: context.tr.models.notSaved,
                         mark: open.preset?.maker ?? open.resolvedName,
                         open: true,
                         remove: PageMenuItem(
-                          label: context.tr(ViewPhrase.discard),
+                          label: context.tr.view.discard,
                           icon: Icons.delete_outline,
                           onSelected: onDiscard,
                         ),
@@ -439,7 +436,7 @@ class _ProviderRow extends StatelessWidget {
       title: Text(title, overflow: TextOverflow.ellipsis),
       subtitle: Text(subtitle, overflow: TextOverflow.ellipsis),
       trailing: PageMenuButton(
-        label: context.tr(ViewPhrase.more),
+        label: context.tr.view.more,
         items: [remove],
         iconSize: 18,
       ),

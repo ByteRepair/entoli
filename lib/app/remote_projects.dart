@@ -8,7 +8,7 @@ import "../data/sync/sync_hub.dart" show RemoteChatEntry;
 /// How a project on a paired device is read out. Its default project is the
 /// device's name alone — the local default has no name either, and inventing
 /// one here would be the only place in the app that gives it one.
-String remoteLabel(Translation tr, String deviceName, String? project) =>
+String remoteLabel(Translations tr, String deviceName, String? project) =>
     project == null ? deviceName : "$deviceName · ${projectName(tr, project)}";
 
 /// A project on a paired device, as the switcher lists it.
@@ -17,7 +17,7 @@ typedef RemoteEntry = ({ProjectRef scope, String label, bool omada, int count});
 /// Every project of every paired device, one entry each, device first: what
 /// the device last listed, whether or not anything of it is mirrored here.
 List<RemoteEntry> remoteEntries(
-  Translation tr,
+  Translations tr,
   List<RemoteChatEntry> remotes,
   Map<String, List<String>> projects,
   Map<String, PeerState> peers,

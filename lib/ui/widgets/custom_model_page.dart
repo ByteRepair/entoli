@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/transcript/reader.dart";
@@ -10,7 +10,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/custom_model.dart";
 import "../../app/model_role.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 
 /// [draft] as a page: the model's facts, what it is, and what it can do.
 /// Pops true once saved.
@@ -28,18 +28,21 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
   var _saving = false;
   String? _failed;
 
-  static const _caps = {
+  static final _caps = {
     ModelCap.toolCall: (
-      ModelsPhrase.toolCalling,
-      ModelsPhrase.requiredForAgenticUseWithout,
+      Phrase((tr) => tr.models.toolCalling),
+      Phrase((tr) => tr.models.requiredForAgenticUseWithout),
     ),
-    ModelCap.reasoning: (ModelsPhrase.reasoning, null),
+    ModelCap.reasoning: (Phrase((tr) => tr.models.reasoning), null),
     ModelCap.readsImages: (
-      ModelsPhrase.seesImages,
-      ModelsPhrase.imagesAreSentToIt,
+      Phrase((tr) => tr.models.seesImages),
+      Phrase((tr) => tr.models.imagesAreSentToIt),
     ),
-    ModelCap.readsPdfs: (ModelsPhrase.readsPDFs, ModelsPhrase.pDFsAreSentToIt),
-    ModelCap.makesImages: (ModelsPhrase.makesImages, null),
+    ModelCap.readsPdfs: (
+      Phrase((tr) => tr.models.readsPDFs),
+      Phrase((tr) => tr.models.pDFsAreSentToIt),
+    ),
+    ModelCap.makesImages: (Phrase((tr) => tr.models.makesImages), null),
   };
 
   void _edit(void Function() change) => setState(() {
@@ -90,11 +93,11 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
       child: Scaffold(
         appBar: PageBar(
           title: d.isNew
-              ? context.tr(ModelsPhrase.addModel)
-              : context.tr(ModelsPhrase.editModel),
+              ? context.tr.models.addModel
+              : context.tr.models.editModel,
           actions: [
             PageAction.text(
-              label: context.tr(CommonPhrase.save),
+              label: context.tr.common.save,
               onPressed: d.ready && !_saving ? () => unawaited(_save()) : null,
             ),
           ],
@@ -103,7 +106,7 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              context.tr(ModelsPhrase.forAModelModelsDev),
+              context.tr.models.forAModelModelsDev,
               style: theme.textTheme.bodyMedium,
             ),
             gap,
@@ -111,7 +114,7 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
               initialValue: d.provider.isEmpty ? null : d.provider,
               isExpanded: true,
               decoration: InputDecoration(
-                labelText: context.tr(ModelsPhrase.provider),
+                labelText: context.tr.models.provider,
               ),
               items: [
                 for (final (id, name) in d.providers)
@@ -123,73 +126,72 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             ),
             gap,
             _text(
-              context.tr(ModelsPhrase.modelId),
+              context.tr.models.modelId,
               d.id,
               (t) => d.id = t,
-              helper: context.tr(ModelsPhrase.exactlyAsTheProvidersApi),
+              helper: context.tr.models.exactlyAsTheProvidersApi,
               focused: d.isNew,
             ),
             gap,
             _text(
-              context.tr(ModelsPhrase.displayNameOptional),
+              context.tr.models.displayNameOptional,
               d.name,
               (t) => d.name = t,
             ),
             gap,
             _text(
-              context.tr(ModelsPhrase.contextWindow),
+              context.tr.models.contextWindow,
               d.context,
               (t) => d.context = t,
-              helper: context.tr(ModelsPhrase.tokens),
-              error: context.tr.maybe(CustomModelDraft.notNumber(d.context)),
+              helper: context.tr.models.tokens,
+              error: CustomModelDraft.notNumber(d.context)?.said(context.tr),
             ),
             gap,
             _text(
-              context.tr(ModelsPhrase.maxOutput),
+              context.tr.models.maxOutput,
               d.output,
               (t) => d.output = t,
-              helper: context.tr(ModelsPhrase.tokens),
-              error: context.tr.maybe(CustomModelDraft.notNumber(d.output)),
+              helper: context.tr.models.tokens,
+              error: CustomModelDraft.notNumber(d.output)?.said(context.tr),
             ),
             gap,
             _text(
-              context.tr(ModelsPhrase.inputPrice),
+              context.tr.models.inputPrice,
               d.inputCost,
               (t) => d.inputCost = t,
-              helper: context.tr(ModelsPhrase.perMillionTokens),
-              error: context.tr.maybe(
-                CustomModelDraft.notNumber(d.inputCost, decimal: true),
-              ),
+              helper: context.tr.models.perMillionTokens,
+              error: CustomModelDraft.notNumber(
+                d.inputCost,
+                decimal: true,
+              )?.said(context.tr),
             ),
             gap,
             _text(
-              context.tr(ModelsPhrase.outputPrice),
+              context.tr.models.outputPrice,
               d.outputCost,
               (t) => d.outputCost = t,
-              helper: context.tr(ModelsPhrase.perMillionTokens),
-              error: context.tr.maybe(
-                CustomModelDraft.notNumber(d.outputCost, decimal: true),
-              ),
+              helper: context.tr.models.perMillionTokens,
+              error: CustomModelDraft.notNumber(
+                d.outputCost,
+                decimal: true,
+              )?.said(context.tr),
             ),
             gap,
-            Text(
-              context.tr(ModelsPhrase.itIs),
-              style: theme.textTheme.titleSmall,
-            ),
+            Text(context.tr.models.itIs, style: theme.textTheme.titleSmall),
             const SizedBox(height: 4),
             SegmentedButton<ModelRole>(
               segments: [
                 ButtonSegment(
                   value: ModelRole.text,
-                  label: Text(context.tr(ShellPhrase.chat)),
+                  label: Text(context.tr.shell.chat),
                 ),
                 ButtonSegment(
                   value: ModelRole.transcription,
-                  label: Text(context.tr(ModelsPhrase.transcribes)),
+                  label: Text(context.tr.models.transcribes),
                 ),
                 ButtonSegment(
                   value: ModelRole.speech,
-                  label: Text(context.tr(ModelsPhrase.speaks)),
+                  label: Text(context.tr.models.speaks),
                 ),
               ],
               selected: {d.kind},
@@ -200,21 +202,21 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             if (!d.chat)
               Text(
                 d.kind == ModelRole.transcription
-                    ? context.tr(ModelsPhrase.calledAtAudioTranscriptionsFor)
-                    : context.tr(ModelsPhrase.calledAtAudioSpeechFor),
+                    ? context.tr.models.calledAtAudioTranscriptionsFor
+                    : context.tr.models.calledAtAudioSpeechFor,
                 style: theme.textTheme.bodyMedium,
               )
             else ...[
               Text(
-                context.tr(ModelsPhrase.whatItCanDo),
+                context.tr.models.whatItCanDo,
                 style: theme.textTheme.titleSmall,
               ),
               for (final MapEntry(key: cap, value: (label, help))
                   in _caps.entries)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(context.tr(label)),
-                  subtitle: help == null ? null : Text(context.tr(help)),
+                  title: Text(label.said(context.tr)),
+                  subtitle: help == null ? null : Text(help.said(context.tr)),
                   value: d.caps.contains(cap),
                   onChanged: (on) => _edit(
                     () => d.caps = {
@@ -225,14 +227,11 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
                   ),
                 ),
               if (!d.caps.contains(ModelCap.toolCall))
-                Text(
-                  context.tr(ModelsPhrase.withoutToolCallingItIs),
-                  style: error,
-                ),
+                Text(context.tr.models.withoutToolCallingItIs, style: error),
               if (d.role == ModelRole.image &&
                   !d.caps.contains(ModelCap.makesImages)) ...[
                 gap,
-                Text(context.tr(ModelsPhrase.itWillNotBeOffered)),
+                Text(context.tr.models.itWillNotBeOffered),
               ],
             ],
             if (_failed case final failed?) ...[

@@ -3,11 +3,10 @@ import "package:collection/collection.dart";
 import "../model/agent_face.dart";
 import "../model/goal.dart";
 import "../model/end_turn.dart" show drawnAsRow;
-import "../model/l10n/phrases.dart";
+import "../model/l10n/translation.dart";
 import "../model/models.dart";
 import "../model/prompt_library.dart" show nameOf;
 import "../model/integration_request.dart" show integrationAnswers;
-import "../model/l10n/translation.dart";
 import "../model/reaction.dart";
 import "../model/room/room_state.dart" show ChatViewState;
 import "reader.dart" show SettingReader;
@@ -146,9 +145,8 @@ final class ModeRow extends TranscriptRow {
   final bool omada;
   final String at;
 
-  String text(Translation tr) => omada
-      ? tr(TranscriptPhrase.omadaIsTurnedOn)
-      : tr(TranscriptPhrase.omadaIsTurnedOff);
+  String text(Translations tr) =>
+      omada ? tr.transcript.omadaIsTurnedOn : tr.transcript.omadaIsTurnedOff;
 
   @override
   String get key => "mode:$at";
@@ -162,7 +160,7 @@ final class CompactionRow extends TranscriptRow {
   final String summary;
   final String after;
 
-  static const text = TranscriptPhrase.compactConversation;
+  static final text = Phrase((tr) => tr.transcript.compactConversation);
 
   @override
   String get key => "compaction:$after";
@@ -175,7 +173,9 @@ final class CompactionFailedRow extends TranscriptRow {
 
   final String reason;
 
-  static const text = TranscriptPhrase.couldNotCompactTheConversation;
+  static final text = Phrase(
+    (tr) => tr.transcript.couldNotCompactTheConversation,
+  );
 
   @override
   String get key => "compaction-failed";
@@ -193,17 +193,17 @@ final class GoalRow extends TranscriptRow {
   final String key;
 
   static Phrase _statusWord(GoalStatus? status) => switch (status) {
-    GoalStatus.active => TranscriptPhrase.active,
-    GoalStatus.paused => TranscriptPhrase.paused,
-    GoalStatus.met => TranscriptPhrase.met,
-    GoalStatus.blocked => TranscriptPhrase.blocked,
-    null => TranscriptPhrase.noGoal,
+    GoalStatus.active => Phrase((tr) => tr.transcript.active),
+    GoalStatus.paused => Phrase((tr) => tr.transcript.paused),
+    GoalStatus.met => Phrase((tr) => tr.transcript.met),
+    GoalStatus.blocked => Phrase((tr) => tr.transcript.blocked),
+    null => Phrase((tr) => tr.transcript.noGoal),
   };
 
-  String label(Translation tr) => tr(TranscriptPhrase.changeObjective, {
-    "change": tr(goalChangeLabel(mark.change)),
-    "objective": mark.objective,
-  });
+  String label(Translations tr) => tr.transcript.changeObjective(
+    change: goalChangeLabel(mark.change).said(tr),
+    objective: mark.objective,
+  );
 
   bool get isError => mark.change == GoalChange.blocked;
 
@@ -216,35 +216,32 @@ final class GoalRow extends TranscriptRow {
     final change => goalGlyph(goalStatusAfter(change)!),
   };
 
-  ActivityDetail detail(Translation tr) => ActivityDetail(
-    title: tr(goalChangeLabel(mark.change)),
+  ActivityDetail detail(Translations tr) => ActivityDetail(
+    title: goalChangeLabel(mark.change).said(tr),
     glyph: glyph,
     status: DetailStatus(
       // An answer changed nothing, so there is no "now" to name: "no goal"
       // over a goal that still stands would be the one lie this could tell.
       !mark.change.changesGoal
-          ? tr(TranscriptPhrase.noChange)
-          : tr(TranscriptPhrase.nowStatus, {
-              "status": tr(_statusWord(goalStatusAfter(mark.change))),
-            }),
+          ? tr.transcript.noChange
+          : tr.transcript.nowStatus(
+              status: _statusWord(goalStatusAfter(mark.change)).said(tr),
+            ),
       isError: isError,
     ),
     sections: [
-      DetailSection(
-        label: tr(TranscriptPhrase.objective),
-        body: mark.objective,
-      ),
+      DetailSection(label: tr.transcript.objective, body: mark.objective),
       DetailSection(
         label: switch (mark.change) {
-          GoalChange.met || GoalChange.blocked => tr(TranscriptPhrase.reviewer),
-          _ => tr(TranscriptPhrase.why),
+          GoalChange.met || GoalChange.blocked => tr.transcript.reviewer,
+          _ => tr.transcript.why,
         },
         body: mark.reason,
       ),
       // A command that changed nothing sent the model no kickoff.
       if (mark.change.changesGoal)
         DetailSection(
-          label: tr(TranscriptPhrase.goalPrompt),
+          label: tr.transcript.goalPrompt,
           body: goalKickoff(mark.objective),
         ),
     ],
@@ -266,8 +263,8 @@ class DeleteQuestion {
 
   final String message;
 
-  static const title = TranscriptPhrase.deleteThread;
-  static const confirmLabel = CommonPhrase.delete;
+  static final title = Phrase((tr) => tr.transcript.deleteThread);
+  static final confirmLabel = Phrase((tr) => tr.common.delete);
 }
 
 /// What can be done to one message, and doing it: the threads written where
@@ -326,16 +323,12 @@ class MessageActions {
 
   bool get canDelete => _mutable;
 
-  DeleteQuestion deleteQuestion(Translation tr) {
+  DeleteQuestion deleteQuestion(Translations tr) {
     final others = threadCount - 1;
     return DeleteQuestion(
       others > 0
-          ? tr.count(
-              others,
-              TranscriptPhrase.deleteThreadLeavesOne,
-              TranscriptPhrase.deleteThreadLeavesMany,
-            )
-          : tr(TranscriptPhrase.thisMessageAndEverythingBelow),
+          ? tr.transcript.deleteThreadLeavesMany(n: others)
+          : tr.transcript.thisMessageAndEverythingBelow,
     );
   }
 

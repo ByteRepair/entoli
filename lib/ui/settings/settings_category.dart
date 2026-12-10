@@ -1,4 +1,4 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -7,7 +7,7 @@ import "package:entoli_core/model/settings/setting.dart";
 
 import "../../app/byte_repair.dart" show byteRepairRunProvider;
 import "../../app/settings/scope.dart" show ProjectAddress;
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "scoped.dart" show scopeOf;
 
@@ -25,30 +25,53 @@ import "scoped.dart" show scopeOf;
 /// Welcome, Shortcuts and About are the app rather than anything it does,
 /// which is why they are last.
 enum SettingsCategory {
-  profile(ChatPhrase.profile, Icons.person_outline),
-  general(SettingsPhrase.general, Icons.tune),
-  providers(SettingsPhrase.providers, Icons.cloud_outlined),
-  onDevice(CatalogPhrase.onDevice, Icons.memory),
-  llms(SettingsPhrase.llms, Icons.auto_awesome_outlined),
-  images(SettingsPhrase.imageGenerationTitle, Icons.image_outlined),
-  memory(CatalogPhrase.memory, Icons.psychology, dividerAbove: true),
-  voice(ChatPhrase.voice, Icons.graphic_eq),
-  triggers(CatalogPhrase.triggers, Icons.alarm),
-  agents(ModelPhrase.agents, Icons.person_outline, dividerAbove: true),
-  skills(ModelPhrase.skills, Icons.extension),
-  integrations(CatalogPhrase.integrations, Icons.hub_outlined),
-  terminal(SettingsPhrase.terminal, Icons.terminal, dividerAbove: true),
-  agentBrowser(SettingsPhrase.agentBrowserTitle, Icons.travel_explore),
-  byteRepair(SettingsPhrase.byteRepair, Icons.verified_user),
-  sync(SettingsPhrase.sync, Icons.sync, dividerAbove: true),
-  data(SettingsPhrase.data, Icons.inventory_2_outlined),
-  welcome(SettingsPhrase.welcome, Icons.waving_hand, dividerAbove: true),
-  shortcuts(SettingsPhrase.shortcuts, Icons.keyboard_outlined),
-  about(SettingsPhrase.about, Icons.info_outline);
+  profile(Icons.person_outline),
+  general(Icons.tune),
+  providers(Icons.cloud_outlined),
+  onDevice(Icons.memory),
+  llms(Icons.auto_awesome_outlined),
+  images(Icons.image_outlined),
+  memory(Icons.psychology, dividerAbove: true),
+  voice(Icons.graphic_eq),
+  triggers(Icons.alarm),
+  agents(Icons.person_outline, dividerAbove: true),
+  skills(Icons.extension),
+  integrations(Icons.hub_outlined),
+  terminal(Icons.terminal, dividerAbove: true),
+  agentBrowser(Icons.travel_explore),
+  byteRepair(Icons.verified_user),
+  sync(Icons.sync, dividerAbove: true),
+  data(Icons.inventory_2_outlined),
+  welcome(Icons.waving_hand, dividerAbove: true),
+  shortcuts(Icons.keyboard_outlined),
+  about(Icons.info_outline);
 
-  const SettingsCategory(this.label, this.icon, {this.dividerAbove = false});
+  const SettingsCategory(this.icon, {this.dividerAbove = false});
 
-  final Phrase label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      SettingsCategory.profile => tr.chat.profile,
+      SettingsCategory.general => tr.settings.general,
+      SettingsCategory.providers => tr.settings.providers,
+      SettingsCategory.onDevice => tr.catalog.onDevice,
+      SettingsCategory.llms => tr.settings.llms,
+      SettingsCategory.images => tr.settings.imageGenerationTitle,
+      SettingsCategory.memory => tr.catalog.memory,
+      SettingsCategory.voice => tr.chat.voice,
+      SettingsCategory.triggers => tr.catalog.triggers,
+      SettingsCategory.agents => tr.model.agents,
+      SettingsCategory.skills => tr.model.skills,
+      SettingsCategory.integrations => tr.catalog.integrations,
+      SettingsCategory.terminal => tr.settings.terminal,
+      SettingsCategory.agentBrowser => tr.settings.agentBrowserTitle,
+      SettingsCategory.byteRepair => tr.settings.byteRepair,
+      SettingsCategory.sync => tr.settings.sync,
+      SettingsCategory.data => tr.settings.data,
+      SettingsCategory.welcome => tr.settings.welcome,
+      SettingsCategory.shortcuts => tr.settings.shortcuts,
+      SettingsCategory.about => tr.settings.about,
+    },
+  );
   final IconData icon;
 
   /// A divider drawn above the category's tile, where one group of categories

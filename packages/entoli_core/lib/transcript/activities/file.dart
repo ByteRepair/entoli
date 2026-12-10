@@ -1,5 +1,4 @@
 import "../../model/file_tools.dart";
-import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../reader.dart" show SettingReader;
@@ -14,11 +13,11 @@ final class ReadActivity extends ToolActivity {
   String get tool => readToolName;
 
   @override
-  String spoken(Translation tr) => tr(TranscriptPhrase.readAFile);
+  String spoken(Translations tr) => tr.transcript.readAFile;
 
   @override
-  (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.file, tr(TranscriptPhrase.readThisFile));
+  (TranscriptGlyph, String) approval(Translations tr) =>
+      (TranscriptGlyph.file, tr.transcript.readThisFile);
 }
 
 /// `write` and `edit` show what they changed as red/green lines rather than
@@ -33,12 +32,12 @@ abstract class ChangeActivity extends ToolActivity {
   static const maxArgsLength = 20000;
 
   @override
-  (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.edit, tr(TranscriptPhrase.changeThisFile));
+  (TranscriptGlyph, String) approval(Translations tr) =>
+      (TranscriptGlyph.edit, tr.transcript.changeThisFile);
 
   /// What the label and the detail say the call did.
   @override
-  String title(Run run, Translation tr);
+  String title(Run run, Translations tr);
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
@@ -79,12 +78,11 @@ final class WriteActivity extends ChangeActivity {
   String get tool => writeToolName;
 
   @override
-  String spoken(Translation tr) => tr(TranscriptPhrase.wroteAFile);
+  String spoken(Translations tr) => tr.transcript.wroteAFile;
 
   @override
-  String title(Run run, Translation tr) => tr(TranscriptPhrase.wrotePath, {
-    "path": run.call?.argumentsText ?? "",
-  }).trim();
+  String title(Run run, Translations tr) =>
+      tr.transcript.wrotePath(path: run.call?.argumentsText ?? "").trim();
 
   @override
   (String, String)? beforeAfterOf(ToolCall call) {
@@ -100,12 +98,11 @@ final class EditActivity extends ChangeActivity {
   String get tool => editToolName;
 
   @override
-  String spoken(Translation tr) => tr(TranscriptPhrase.editedAFile);
+  String spoken(Translations tr) => tr.transcript.editedAFile;
 
   @override
-  String title(Run run, Translation tr) => tr(TranscriptPhrase.editedPath, {
-    "path": run.call?.argumentsText ?? "",
-  }).trim();
+  String title(Run run, Translations tr) =>
+      tr.transcript.editedPath(path: run.call?.argumentsText ?? "").trim();
 
   @override
   (String, String)? beforeAfterOf(ToolCall call) {

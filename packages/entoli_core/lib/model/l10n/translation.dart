@@ -1,47 +1,67 @@
 import "app_language.dart";
-import "phrase.dart";
+import "translations.g.dart";
 
-/// The interface's words in one language.
-class Translation {
-  const Translation(this.language);
+export "app_language.dart";
+export "translations.g.dart" show Translations;
 
-  static const english = Translation(AppLanguage.english);
+/// The core's words in each language, read from `l10n/<code>.csv`.
+final _translations = {
+  for (final locale in TranslationLocale.values)
+    locale.languageCode: locale.buildSync(),
+};
 
-  final AppLanguage language;
+extension TranslatedLanguage on AppLanguage {
+  /// What the core says in this language.
+  Translations get translations => _translations[resolve(const []).code]!;
+}
 
-  /// [phrase] in this language, each `{name}` in it filled from [values],
-  /// where a value may be a phrase itself.
-  ///
-  ///     tr(CommonPhrase.deleteName, {"name": chat.title})
-  String call(Phrase phrase, [Map<String, Object?> values = const {}]) {
-    final said = phrase.said(language);
-    if (values.isEmpty) return said;
-    // One pass, so a value that itself holds a `{name}` is left alone.
-    return said.replaceAllMapped(
-      _placeholder,
-      (match) => switch (values[match[1]]) {
-        null => match[0]!,
-        final Phrase value => value.said(language),
-        final value => "$value",
-      },
-    );
-  }
+/// Words kept to be drawn later, in whichever language that is: an enum's
+/// label, a menu item's title.
+///
+///     Phrase((tr) => tr.common.settings)
+abstract class Phrase {
+  const Phrase.fixed();
 
-  /// [one] or [other] by [n], which fills `{n}`.
-  String count(
-    int n,
-    Phrase one,
-    Phrase other, [
-    Map<String, Object?> values = const {},
-  ]) => call(n == 1 ? one : other, {"n": n, ...values});
+  factory Phrase(String Function(Translations tr) words) = _Translated;
 
-  /// [phrase] where there is one.
-  String? maybe(Phrase? phrase) => phrase == null ? null : call(phrase);
+  String said(Translations tr);
 
-  /// The labels of a map of options, each in this language.
-  Map<T, String> labels<T>(Map<T, Phrase> phrases) => {
-    for (final MapEntry(:key, :value) in phrases.entries) key: call(value),
+  String get english => said(AppLanguage.english.translations);
+
+  /// By its English: what makes one is a closure, equal only to itself.
+  @override
+  bool operator ==(Object other) => other is Phrase && other.english == english;
+
+  @override
+  int get hashCode => english.hashCode;
+
+  @override
+  String toString() => english;
+}
+
+class _Translated extends Phrase {
+  _Translated(this._words) : super.fixed();
+
+  final String Function(Translations tr) _words;
+
+  @override
+  String said(Translations tr) => _words(tr);
+}
+
+/// Words that are the same in every language where a [Phrase] is wanted: a
+/// name, an error's own text.
+class Verbatim extends Phrase {
+  const Verbatim(this.words) : super.fixed();
+
+  final String words;
+
+  @override
+  String said(Translations tr) => words;
+}
+
+extension SaidLabels<T> on Map<T, Phrase> {
+  /// The labels of a map of options, each in [tr]'s language.
+  Map<T, String> said(Translations tr) => {
+    for (final MapEntry(:key, :value) in entries) key: value.said(tr),
   };
-
-  static final _placeholder = RegExp(r"\{(\w+)\}");
 }

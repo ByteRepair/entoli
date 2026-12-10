@@ -1,6 +1,5 @@
 import "package:flutter/material.dart";
 
-import "../../model/l10n/phrases.dart";
 import "../translation.dart";
 import "discard_guard.dart";
 import "drawer_route.dart" show InDrawer;
@@ -256,7 +255,7 @@ class PageOverflowAction extends PageAction {
         for (final item in items) _ItemButton(item)
       else if (items.isNotEmpty)
         PageMenuAction(
-          label: label ?? context.tr(ViewPhrase.more),
+          label: label ?? context.tr.view.more,
           items: items,
         )._button(context),
     ],

@@ -9,7 +9,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../widgets/nothing.dart";
 import "marketplace_entry_preview.dart";
 import "marketplace_layout.dart";
@@ -78,14 +78,16 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage>
         : tagsOf(grouped(listing).$1);
     return DeskScaffold(
       appBar: PageBar(
-        title: context.tr(ShellPhrase.marketplace),
+        title: context.tr.shell.marketplace,
         // Sections of the paper, as a newspaper's are: set to the left.
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           dividerHeight: 0,
-          tabs: [for (final kind in _tabs) Tab(text: context.tr(kind.label))],
+          tabs: [
+            for (final kind in _tabs) Tab(text: kind.label.said(context.tr)),
+          ],
         ),
       ),
       header: MarketplaceFilterBar(
@@ -164,12 +166,10 @@ class _FrontPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (listing.entries.isEmpty) {
-      return Nothing(
-        context.tr(switch (kind) {
-          CompletionKind.skill => LibraryPhrase.theMarketplaceListsNoSkills,
-          CompletionKind.agent => LibraryPhrase.theMarketplaceListsNoAgents,
-        }),
-      );
+      return Nothing(switch (kind) {
+        CompletionKind.skill => context.tr.library.theMarketplaceListsNoSkills,
+        CompletionKind.agent => context.tr.library.theMarketplaceListsNoAgents,
+      });
     }
     final (front, collections) = grouped(listing);
     final shownFront = entriesMatching(front, query, tagged);
@@ -180,7 +180,7 @@ class _FrontPage extends StatelessWidget {
           if (front.isNotEmpty) ...[
             // A heading that separates nothing is no heading at all.
             if (collections.isNotEmpty)
-              _heading(context.tr(kind.label), shownFront.length),
+              _heading(kind.label.said(context.tr), shownFront.length),
             EntryRows(kind: kind, entries: shownFront),
           ],
         ],
@@ -195,7 +195,7 @@ class _FrontPage extends StatelessWidget {
     ];
     if (shownFront.isEmpty && matched.isEmpty && members.isEmpty) {
       return Nothing(
-        context.tr(LibraryPhrase.nothingMatchesQuery, {"query": query.trim()}),
+        context.tr.library.nothingMatchesQuery(query: query.trim()),
       );
     }
     return ReadingColumn(
@@ -203,7 +203,7 @@ class _FrontPage extends StatelessWidget {
         if (matched.isNotEmpty) ..._collections(context, matched),
         // Kept while a tag is ticked, so the ticks can be undone.
         if (shownFront.isNotEmpty || tagged.isNotEmpty) ...[
-          _heading(context.tr(kind.label), shownFront.length),
+          _heading(kind.label.said(context.tr), shownFront.length),
           EntryRows(kind: kind, entries: shownFront),
         ],
         for (final (collection, hits) in members) ...[
@@ -218,7 +218,7 @@ class _FrontPage extends StatelessWidget {
     BuildContext context,
     List<MarketplaceCollection> shown,
   ) => [
-    _heading(context.tr(LibraryPhrase.collections), shown.length),
+    _heading(context.tr.library.collections, shown.length),
     SliverToBoxAdapter(
       child: CollectionCards(
         kind: kind,
@@ -248,7 +248,7 @@ class EntryRows extends StatelessWidget {
       return SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Nothing(context.tr(LibraryPhrase.nothingMatchesHere)),
+          child: Nothing(context.tr.library.nothingMatchesHere),
         ),
       );
     }
@@ -305,9 +305,9 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
     return DeskScaffold(
       appBar: PageBar(
         title: collection.name,
-        subtitle: context.tr(LibraryPhrase.marketplaceKind, {
-          "kind": context.tr(kind.label),
-        }),
+        subtitle: context.tr.library.marketplaceKind(
+          kind: kind.label.said(context.tr),
+        ),
       ),
       header: MarketplaceFilterBar(
         search: _search,
@@ -334,12 +334,12 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
                   title: collection.name,
                   byline: countOf(context.tr, kind, collection.members.length),
                   badge: collection.external
-                      ? LabelPill(context.tr(externalBadge))
+                      ? LabelPill(externalBadge.said(context.tr))
                       : null,
                   standfirst: collection.summary,
                 ),
               ),
-              _heading(context.tr(kind.label), shown.length),
+              _heading(kind.label.said(context.tr), shown.length),
               EntryRows(kind: kind, entries: shown),
             ],
           );

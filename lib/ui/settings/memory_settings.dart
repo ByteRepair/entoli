@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -11,7 +10,7 @@ import "../../app/model_role.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show memoryRole;
 import "../../app/settings/scope.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../widgets/editable_row.dart";
 import "../widgets/enabled_rows.dart";
 import "../widgets/section_header.dart";
@@ -58,40 +57,40 @@ class _InstructionsSection extends ConsumerWidget {
           values: _instructionValues,
           at: _app,
           child: SectionHeader(
-            context.tr(TranscriptPhrase.instructions),
-            description: context.tr(SettingsPhrase.theAgentsMdFilesAre),
+            context.tr.transcript.instructions,
+            description: context.tr.settings.theAgentsMdFilesAre,
           ),
         ),
         ScopedSwitch(
           setting: SettingKeys.instructionImports,
           at: _app,
-          title: context.tr(SettingsPhrase.followFileImports),
-          subtitle: context.tr(SettingsPhrase.anPathInsideAnAgents),
+          title: context.tr.settings.followFileImports,
+          subtitle: context.tr.settings.anPathInsideAnAgents,
         ),
         ScopedSwitch(
           setting: SettingKeys.nestedInstructions,
           at: _app,
-          title: context.tr(SettingsPhrase.nestedAgentsMd),
-          subtitle: context.tr(SettingsPhrase.readingAFilePullsIn),
+          title: context.tr.settings.nestedAgentsMd,
+          subtitle: context.tr.settings.readingAFilePullsIn,
         ),
         AdvancedRow(
-          title: context.tr(SettingsPhrase.excludedFiles),
+          title: context.tr.settings.excludedFiles,
           values: const [AdvancedSetting(SettingKeys.instructionExcludes)],
           at: _app,
           ownReset: true,
           child: EditableRow(
-            title: context.tr(SettingsPhrase.excludedFiles),
+            title: context.tr.settings.excludedFiles,
             subtitle: excludes.isEmpty
-                ? context.tr(CommonPhrase.none)
+                ? context.tr.common.none
                 : excludes.join("\n"),
-            removeLabel: context.tr(SettingsPhrase.clearExclusions),
+            removeLabel: context.tr.settings.clearExclusions,
             onTap: () async {
               final text = await promptForText(
                 context,
-                title: context.tr(SettingsPhrase.excludedFiles),
+                title: context.tr.settings.excludedFiles,
                 initial: excludes.join("\n"),
-                confirmLabel: context.tr(CommonPhrase.save),
-                hint: context.tr(SettingsPhrase.oneGlobPerLineSpans),
+                confirmLabel: context.tr.common.save,
+                hint: context.tr.settings.oneGlobPerLineSpans,
                 maxLines: 5,
                 allowBlank: true,
               );
@@ -126,14 +125,14 @@ class _AutoMemorySection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          context.tr(SettingsPhrase.autoMemory),
-          description: context.tr(SettingsPhrase.aPerProjectStoreOf),
+          context.tr.settings.autoMemory,
+          description: context.tr.settings.aPerProjectStoreOf,
         ),
         ScopedSwitch(
           setting: SettingKeys.autoMemory,
           at: _app,
-          title: context.tr(SettingsPhrase.keepMemories),
-          subtitle: context.tr(SettingsPhrase.offTheAgentKeepsNo),
+          title: context.tr.settings.keepMemories,
+          subtitle: context.tr.settings.offTheAgentKeepsNo,
         ),
         EnabledRows(
           enabled: on,
@@ -143,29 +142,29 @@ class _AutoMemorySection extends ConsumerWidget {
               ScopedSwitch(
                 setting: SettingKeys.memoryRecall,
                 at: _app,
-                title: context.tr(SettingsPhrase.recallRelevantMemories),
-                subtitle: context.tr(SettingsPhrase.eachTurnIsOfferedThe),
+                title: context.tr.settings.recallRelevantMemories,
+                subtitle: context.tr.settings.eachTurnIsOfferedThe,
               ),
               ScopedSwitch(
                 setting: SettingKeys.memoryExtraction,
                 at: _app,
-                title: context.tr(SettingsPhrase.writeMemoriesAfterATurn),
-                subtitle: context.tr(SettingsPhrase.aBackgroundModelKeepsThe),
+                title: context.tr.settings.writeMemoriesAfterATurn,
+                subtitle: context.tr.settings.aBackgroundModelKeepsThe,
               ),
               ScopedSwitch(
                 setting: SettingKeys.memoryAgentTool,
                 at: _app,
-                title: context.tr(SettingsPhrase.memoryTools),
-                subtitle: context.tr(SettingsPhrase.theAgentCanSaveA),
+                title: context.tr.settings.memoryTools,
+                subtitle: context.tr.settings.theAgentCanSaveA,
               ),
               ScopedModel(
                 keys: memoryRole,
                 at: _app,
-                title: context.tr(SettingsPhrase.memoryLlm),
-                nullLabel: context.tr(CommonPhrase.off),
+                title: context.tr.settings.memoryLlm,
+                nullLabel: context.tr.common.off,
                 defaultOf: LlmProviderConfig.lightDefaultOf,
                 role: ModelRole.text,
-                description: context.tr(SettingsPhrase.whatWritesMemoriesInThe),
+                description: context.tr.settings.whatWritesMemoriesInThe,
               ),
             ],
           ),

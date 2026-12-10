@@ -9,14 +9,13 @@ import "package:entoli_core/agent/integrations/location/location_integration.dar
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/integrations/music/music_integration.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../integrations/integration_dialogs.dart";
 import "../integrations/integration_settings_dialog.dart";
 import "../widgets/section_header.dart";
@@ -57,8 +56,8 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
     return ListView(
       children: [
         SectionHeader(
-          context.tr(CatalogPhrase.integrations),
-          description: context.tr(DevicesPhrase.whatOfThisDeviceThe),
+          context.tr.catalog.integrations,
+          description: context.tr.devices.whatOfThisDeviceThe,
         ),
         for (final state in rows) _IntegrationTile(state),
       ],
@@ -86,20 +85,20 @@ class _IntegrationTile extends ConsumerWidget {
         end: 24,
       ),
       leading: Icon(_iconOf(_integration.kind)),
-      title: Text(context.tr(_integration.kind.label)),
+      title: Text(_integration.kind.label.said(context.tr)),
       subtitle: Text(
         idle
-            ? context.tr(DevicesPhrase.descriptionWorksOnceParentIs, {
-                "description": context.tr(_integration.description),
-                "parent": context.tr(parent.integration.kind.label),
-              })
+            ? context.tr.devices.descriptionWorksOnceParentIs(
+                description: _integration.description.said(context.tr),
+                parent: parent.integration.kind.label.said(context.tr),
+              )
             : row.access == IntegrationAccess.unset
-            ? context.tr(DevicesPhrase.descriptionFillInItsSettings, {
-                "description": context.tr(_integration.description),
-              })
+            ? context.tr.devices.descriptionFillInItsSettings(
+                description: _integration.description.said(context.tr),
+              )
             : row.revoked
-            ? context.tr(DevicesPhrase.entoliNoLongerHasAccess)
-            : context.tr(_integration.description),
+            ? context.tr.devices.entoliNoLongerHasAccess
+            : _integration.description.said(context.tr),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -107,9 +106,9 @@ class _IntegrationTile extends ConsumerWidget {
           if (_integration.fields.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
-              tooltip: context.tr(DevicesPhrase.integrationSettings, {
-                "integration": context.tr(_integration.kind.label),
-              }),
+              tooltip: context.tr.devices.integrationSettings(
+                integration: _integration.kind.label.said(context.tr),
+              ),
               onPressed: () => guarded(
                 context,
                 () => editIntegrationSettings(context, _integration),
@@ -135,16 +134,18 @@ class _IntegrationTile extends ConsumerWidget {
     );
   }
 
-  static IconData _iconOf(IntegrationKind kind) => switch (kind) {
-    locationKind => Icons.place_outlined,
-    calendarKind => Icons.calendar_month_outlined,
-    tasksKind => Icons.checklist_outlined,
-    clockKind => Icons.alarm_outlined,
-    musicKind => Icons.music_note_outlined,
-    emailKind => Icons.mail_outline,
-    messagesKind => Icons.chat_bubble_outline,
-    messageHistoryKind => Icons.history,
-    externalFilesKind => Icons.folder_shared_outlined,
-    _ => Icons.hub_outlined,
+  static final _icons = {
+    locationKind: Icons.place_outlined,
+    calendarKind: Icons.calendar_month_outlined,
+    tasksKind: Icons.checklist_outlined,
+    clockKind: Icons.alarm_outlined,
+    musicKind: Icons.music_note_outlined,
+    emailKind: Icons.mail_outline,
+    messagesKind: Icons.chat_bubble_outline,
+    messageHistoryKind: Icons.history,
+    externalFilesKind: Icons.folder_shared_outlined,
   };
+
+  static IconData _iconOf(IntegrationKind kind) =>
+      _icons[kind] ?? Icons.hub_outlined;
 }

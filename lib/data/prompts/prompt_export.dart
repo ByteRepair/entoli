@@ -5,7 +5,6 @@
 import "dart:io";
 import "dart:typed_data";
 
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/zip.dart" show archiveOf;
@@ -22,7 +21,7 @@ import "package:entoli_core/store/prompts/skill_import.dart"
     show SkillImportException, SkillPackage, skillDirectory, agentFilePath;
 import "package:entoli_core/store/prompts/skill_package.dart"
     show packageSkillBytes;
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 
 /// What the exported file is called: a `.skill` zip for a skill — the format
 /// `parseSkillPackage` reads — and the agent's own `.md` otherwise.
@@ -33,14 +32,14 @@ String promptExportName(CompletionKind kind, String name) => switch (kind) {
 
 /// What the save dialog offers an export as. By extension alone: a type
 /// like a zip's would have a dialog name a `.skill` for it.
-FileTypes promptExportTypes(CompletionKind kind, Translation tr) =>
+FileTypes promptExportTypes(CompletionKind kind, Translations tr) =>
     switch (kind) {
       CompletionKind.skill => FileTypes(
-        label: tr(TranscriptPhrase.skill),
+        label: tr.transcript.skill,
         extensions: const ["skill"],
       ),
       CompletionKind.agent => FileTypes(
-        label: tr(ChatPhrase.agent),
+        label: tr.chat.agent,
         extensions: const ["md"],
       ),
     };
@@ -95,7 +94,7 @@ Future<void> exportAndSave(
   BackupHandoff handoff,
   CompletionKind kind,
   String name, {
-  required Translation tr,
+  required Translations tr,
   String? project,
 }) async {
   final bytes = await exportPromptBytes(config, kind, name, project: project);

@@ -201,7 +201,7 @@ void main() {
 
   test("every project a device names is listed, mirrored or not", () {
     final entries = remoteEntries(
-      Translation.english,
+      AppLanguage.english.translations,
       const [],
       {
         "device-1": ["work"],

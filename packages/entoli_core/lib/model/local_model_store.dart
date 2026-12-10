@@ -1,6 +1,6 @@
 import "download.dart";
 import "installable.dart";
-import "l10n/phrase.dart";
+import "l10n/translation.dart";
 import "local_model.dart";
 
 /// Where a downloaded model is kept, and what fetching one costs.

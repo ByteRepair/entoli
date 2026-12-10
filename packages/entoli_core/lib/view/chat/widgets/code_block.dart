@@ -5,7 +5,6 @@ import "package:re_highlight/re_highlight.dart";
 import "package:re_highlight/styles/github-dark.dart";
 import "package:re_highlight/styles/github.dart";
 
-import "../../../model/l10n/phrases.dart";
 import "../../code_grammars.dart";
 import "../../edition.dart";
 import "../../fonts.dart";
@@ -247,11 +246,11 @@ class CodeBlock extends StatelessWidget {
           // for this to own.
           ActionIcon(
             icon: Icons.copy_outlined,
-            tooltip: context.tr(ViewPhrase.copyCode),
+            tooltip: context.tr.view.copyCode,
             onPressed: () => copyToClipboard(
               context,
               code,
-              said: context.tr(ViewPhrase.codeCopied),
+              said: context.tr.view.codeCopied,
             ),
           ),
         ],

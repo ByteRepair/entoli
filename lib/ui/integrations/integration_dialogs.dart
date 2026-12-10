@@ -3,7 +3,6 @@ import "package:entoli_core/agent/integrations/catalog.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/integration_request.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/models.dart"
     show IntegrationAnswer, IntegrationRequestPart;
 import "package:entoli_core/view/translation.dart";
@@ -14,7 +13,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/chat_controller.dart";
 import "../../app/settings/integrations.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "integration_settings_dialog.dart";
 
@@ -46,14 +45,12 @@ Future<void> _answer(
   IntegrationRequestPart request,
 ) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final label = context.tr(integrationLabel(request));
+  final label = integrationLabel(request).said(context.tr);
   if (container.read(isMirroredChatProvider(chatId))) {
     return tell(
       context,
-      title: context.tr(DevicesPhrase.answerOnTheChatsDevice),
-      message: context.tr(DevicesPhrase.labelWouldBeSwitchedOn, {
-        "label": label,
-      }),
+      title: context.tr.devices.answerOnTheChatsDevice,
+      message: context.tr.devices.labelWouldBeSwitchedOn(label: label),
     );
   }
   final chat = container.read(chatControllerProvider(chatId).notifier);
@@ -64,10 +61,8 @@ Future<void> _answer(
   if (integrationAnswered(messages ?? const [], request.requestId)) {
     return tell(
       context,
-      title: context.tr(DevicesPhrase.alreadyAnswered),
-      message: context.tr(DevicesPhrase.thisRequestForLabelHas, {
-        "label": label,
-      }),
+      title: context.tr.devices.alreadyAnswered,
+      message: context.tr.devices.thisRequestForLabelHas(label: label),
     );
   }
   final state = (await container.read(deviceIntegrationsProvider).states())
@@ -76,8 +71,8 @@ Future<void> _answer(
   if (state == null) {
     return tell(
       context,
-      title: context.tr(DevicesPhrase.noLabelHere, {"label": label}),
-      message: context.tr(DevicesPhrase.thisDeviceHasNoLabel, {"label": label}),
+      title: context.tr.devices.noLabelHere(label: label),
+      message: context.tr.devices.thisDeviceHasNoLabel(label: label),
     );
   }
   final integration = state.integration;
@@ -85,10 +80,8 @@ Future<void> _answer(
     if (state.live) {
       return tell(
         context,
-        title: context.tr(DevicesPhrase.labelIsOn, {"label": label}),
-        message: context.tr(DevicesPhrase.labelIsAlreadySwitchedOn, {
-          "label": label,
-        }),
+        title: context.tr.devices.labelIsOn(label: label),
+        message: context.tr.devices.labelIsAlreadySwitchedOn(label: label),
       );
     }
     return explainRefusal(context, SwitchAnswer(integration, state.access));
@@ -96,22 +89,22 @@ Future<void> _answer(
   final allowed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(context.tr(DevicesPhrase.switchOnLabel, {"label": label})),
+      title: Text(context.tr.devices.switchOnLabel(label: label)),
       content: Text(
-        context.tr(DevicesPhrase.theAgentIsAskingTo, {
-          "label": label,
-          "description": context.tr(integration.description),
-          "reason": request.reason,
-        }),
+        context.tr.devices.theAgentIsAskingTo(
+          description: integration.description.said(context.tr),
+          label: label,
+          reason: request.reason,
+        ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: Text(context.tr(CommonPhrase.cancel)),
+          child: Text(context.tr.common.cancel),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
-          child: Text(context.tr(CommonPhrase.allow)),
+          child: Text(context.tr.common.allow),
         ),
       ],
     ),
@@ -161,7 +154,7 @@ Future<SwitchAnswer> switchOnWithSetup(
 /// had to be switched on first.
 Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
   final integration = answer.integration;
-  final label = context.tr(integration.kind.label);
+  final label = integration.kind.label.said(context.tr);
   switch (answer.access) {
     case IntegrationAccess.granted:
     case IntegrationAccess.notAsked:
@@ -170,30 +163,24 @@ Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
     case IntegrationAccess.inSettings:
       final open = await confirm(
         context,
-        title: context.tr(DevicesPhrase.allowLabelInSettings, {"label": label}),
-        message: context.tr(DevicesPhrase.labelIsGivenToEntoli, {
-          "label": label,
-        }),
-        confirmLabel: context.tr(DevicesPhrase.openSettings),
+        title: context.tr.devices.allowLabelInSettings(label: label),
+        message: context.tr.devices.labelIsGivenToEntoli(label: label),
+        confirmLabel: context.tr.devices.openSettings,
       );
       if (open) await integration.openSystemSettings();
     case IntegrationAccess.denied:
       final open = await confirm(
         context,
-        title: context.tr(DevicesPhrase.labelIsOffForEntoli, {"label": label}),
-        message: context.tr(DevicesPhrase.theSystemWillNotAsk, {
-          "label": label,
-        }),
-        confirmLabel: context.tr(DevicesPhrase.openSettings),
+        title: context.tr.devices.labelIsOffForEntoli(label: label),
+        message: context.tr.devices.theSystemWillNotAsk(label: label),
+        confirmLabel: context.tr.devices.openSettings,
       );
       if (open) await integration.openSystemSettings();
     case IntegrationAccess.restricted:
       await tell(
         context,
-        title: context.tr(DevicesPhrase.labelIsRestricted, {"label": label}),
-        message: context.tr(DevicesPhrase.thisDeviceDoesNotLet, {
-          "label": label,
-        }),
+        title: context.tr.devices.labelIsRestricted(label: label),
+        message: context.tr.devices.thisDeviceDoesNotLet(label: label),
       );
   }
 }

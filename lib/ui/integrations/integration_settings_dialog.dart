@@ -1,5 +1,4 @@
 import "package:entoli_core/agent/integrations/integration.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/settings/setting.dart"
     show BoolCodec, EnumCodec, IntCodec;
 import "package:entoli_core/view/translation.dart";
@@ -7,7 +6,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "folder_list_control.dart";
 
 /// Opens [integration]'s settings form, answering whether it saved.
@@ -88,7 +87,7 @@ class _IntegrationSettingsDialogState
   Widget build(BuildContext context) {
     final refused = _refused;
     return AlertDialog(
-      title: Text(context.tr(widget.integration.kind.label)),
+      title: Text(widget.integration.kind.label.said(context.tr)),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -112,14 +111,12 @@ class _IntegrationSettingsDialogState
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context, false),
-          child: Text(context.tr(CommonPhrase.cancel)),
+          child: Text(context.tr.common.cancel),
         ),
         FilledButton(
           onPressed: _saving || !_draft.ready ? null : _save,
           child: Text(
-            _saving
-                ? context.tr(DevicesPhrase.saving)
-                : context.tr(CommonPhrase.save),
+            _saving ? context.tr.devices.saving : context.tr.common.save,
           ),
         ),
       ],
@@ -135,8 +132,8 @@ class _IntegrationSettingsDialogState
       );
     }
     final decoration = InputDecoration(
-      labelText: context.tr(field.label),
-      helperText: context.tr.maybe(field.hint),
+      labelText: field.label.said(context.tr),
+      helperText: field.hint?.said(context.tr),
       helperMaxLines: 3,
     );
     switch (field.setting.codec) {
@@ -150,7 +147,7 @@ class _IntegrationSettingsDialogState
               DropdownMenuItem(
                 value: value,
                 child: Text(switch (value) {
-                  final FieldChoice choice => context.tr(choice.label),
+                  final FieldChoice choice => choice.label.said(context.tr),
                   _ => value.name,
                 }),
               ),
@@ -160,8 +157,10 @@ class _IntegrationSettingsDialogState
       case BoolCodec():
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(context.tr(field.label)),
-          subtitle: field.hint == null ? null : Text(context.tr(field.hint!)),
+          title: Text(field.label.said(context.tr)),
+          subtitle: field.hint == null
+              ? null
+              : Text(field.hint!.said(context.tr)),
           value: _draft.valueOf(field) as bool? ?? false,
           onChanged: (on) => setState(() => _draft.set(field, on)),
         );

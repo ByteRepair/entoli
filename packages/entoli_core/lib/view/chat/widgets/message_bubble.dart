@@ -5,7 +5,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../../model/agent_face.dart";
-import "../../../model/l10n/phrases.dart";
 import "../../../model/models.dart";
 import "../../../model/quote.dart";
 import "../../../transcript/reader.dart" show WidgetReader;
@@ -147,9 +146,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     final actions = _can;
     final ok = await confirm(
       context,
-      title: context.tr(DeleteQuestion.title),
+      title: DeleteQuestion.title.said(context.tr),
       message: actions.deleteQuestion(context.tr).message,
-      confirmLabel: context.tr(DeleteQuestion.confirmLabel),
+      confirmLabel: DeleteQuestion.confirmLabel.said(context.tr),
       destructive: true,
     );
     if (ok) await actions.delete();
@@ -170,7 +169,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
       context,
       content.plain,
       html: content.html,
-      said: context.tr(ViewPhrase.messageCopied),
+      said: context.tr.view.messageCopied,
     );
   }
 
@@ -178,11 +177,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   void _reply([String? passage]) =>
       widget.onReply?.call(Quote.of(widget.message, passage: passage));
 
-  Future<void> _copyRaw() => copyToClipboard(
-    context,
-    _source,
-    said: context.tr(ViewPhrase.markdownCopied),
-  );
+  Future<void> _copyRaw() =>
+      copyToClipboard(context, _source, said: context.tr.view.markdownCopied);
 
   /// The core's layout of the message, read again when it is another
   /// message: what a prompt says does not change under a delta — an edit is
@@ -258,7 +254,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                           ],
                           Flexible(
                             child: Text(
-                              context.tr(name),
+                              name.said(context.tr),
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
@@ -306,24 +302,24 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
               ),
             ),
           ),
-          _step(Icons.chevron_left, context.tr(ViewPhrase.previousThread), -1),
-          _step(Icons.chevron_right, context.tr(ViewPhrase.nextThread), 1),
+          _step(Icons.chevron_left, context.tr.view.previousThread, -1),
+          _step(Icons.chevron_right, context.tr.view.nextThread, 1),
         ],
         if (widget.message.hasText) ...[
           ActionIcon(
             icon: Icons.copy_outlined,
-            tooltip: context.tr(ViewPhrase.copyMessage),
+            tooltip: context.tr.view.copyMessage,
             onPressed: _copy,
           ),
           ActionIcon(
             icon: Icons.code,
-            tooltip: context.tr(ViewPhrase.copyRawMarkdown),
+            tooltip: context.tr.view.copyRawMarkdown,
             onPressed: _copyRaw,
           ),
           if (widget.onReply != null)
             ActionIcon(
               icon: Icons.reply,
-              tooltip: context.tr(ViewPhrase.reply),
+              tooltip: context.tr.view.reply,
               onPressed: _reply,
             ),
         ],
@@ -335,26 +331,26 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                 ? Icons.stop_circle_outlined
                 : Icons.volume_up_outlined,
             tooltip: widget.isSpeaking
-                ? context.tr(ViewPhrase.stopReading)
-                : context.tr(ViewPhrase.readAloud),
+                ? context.tr.view.stopReading
+                : context.tr.view.readAloud,
             onPressed: widget.onSpeak!,
           ),
         if (_can.canDelete)
           ActionIcon(
             icon: Icons.delete_outline,
-            tooltip: context.tr(TranscriptPhrase.deleteThread),
+            tooltip: context.tr.transcript.deleteThread,
             onPressed: _delete,
           ),
         if (_can.canEdit)
           ActionIcon(
             icon: Icons.edit_outlined,
-            tooltip: context.tr(CommonPhrase.edit),
+            tooltip: context.tr.common.edit,
             onPressed: _edit,
           ),
         if (_can.canRegenerate)
           ActionIcon(
             icon: Icons.refresh,
-            tooltip: context.tr(ViewPhrase.regenerate),
+            tooltip: context.tr.view.regenerate,
             onPressed: _can.regenerate,
           ),
       ],
@@ -516,7 +512,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
         child: TextButton.icon(
           onPressed: _can.canRegenerate ? _can.regenerate : null,
           icon: const Icon(Icons.refresh, size: 16),
-          label: Text(context.tr(CommonPhrase.retry)),
+          label: Text(context.tr.common.retry),
           style: TextButton.styleFrom(
             foregroundColor: theme.colorScheme.error,
             visualDensity: VisualDensity.compact,

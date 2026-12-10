@@ -1,7 +1,6 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
 
-import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/shell.dart" show bashToolName;
@@ -16,7 +15,7 @@ import "tool_run.dart";
 
 /// What voice mode says of a command, whoever ran it — the model through
 /// `bash`, or the user through `!`.
-const ranACommand = TranscriptPhrase.ranACommand;
+final ranACommand = Phrase((tr) => tr.transcript.ranACommand);
 
 final class BashActivity extends ToolActivity {
   const BashActivity();
@@ -25,11 +24,11 @@ final class BashActivity extends ToolActivity {
   String get tool => bashToolName;
 
   @override
-  String spoken(Translation tr) => tr(ranACommand);
+  String spoken(Translations tr) => ranACommand.said(tr);
 
   @override
-  (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.terminal, tr(TranscriptPhrase.runThisCommand));
+  (TranscriptGlyph, String) approval(Translations tr) =>
+      (TranscriptGlyph.terminal, tr.transcript.runThisCommand);
 
   @override
   String get commandArg => "command";
@@ -37,16 +36,16 @@ final class BashActivity extends ToolActivity {
   /// The call's `description`, the model's word for what it runs, where it
   /// gave one.
   @override
-  String? summary(Run run, Translation tr) {
+  String? summary(Run run, Translations tr) {
     return callDescription(run.call?.argumentsJson)?.split("\n").first;
   }
 
   @override
-  DetailStatus status(Run run, Translation tr) {
+  DetailStatus status(Run run, Translations tr) {
     final result = run.result;
-    if (result == null) return DetailStatus(tr(TranscriptPhrase.running));
+    if (result == null) return DetailStatus(tr.transcript.running);
     return DetailStatus(
-      tr(TranscriptPhrase.exitCodeCode, {"code": result.returnCode}),
+      tr.transcript.exitCodeCode(code: result.returnCode),
       isError: result.returnCode != 0,
     );
   }
@@ -99,7 +98,7 @@ final class JobActivity extends Activity {
         this,
         run,
         glyph: TranscriptGlyph.terminal,
-        text: tr(TranscriptPhrase.runningInTheBackgroundLine, {"line": line}),
+        text: tr.transcript.runningInTheBackgroundLine(line: line),
         busy: true,
       );
     }
@@ -108,10 +107,10 @@ final class JobActivity extends Activity {
       this,
       run,
       glyph: TranscriptGlyph.terminal,
-      text: tr(TranscriptPhrase.backgroundJobStatusLine, {
-        "status": status.text.toLowerCase(),
-        "line": line,
-      }),
+      text: tr.transcript.backgroundJobStatusLine(
+        line: line,
+        status: status.text.toLowerCase(),
+      ),
       isError: status.isError,
     );
   }
@@ -120,7 +119,7 @@ final class JobActivity extends Activity {
   ActivityDetail detail(SettingReader reader, Run run) {
     final tr = reader.tr;
     final state = _state(reader, run);
-    final title = tr(TranscriptPhrase.backgroundJobId, {"id": jobId});
+    final title = tr.transcript.backgroundJobId(id: jobId);
     if (state case JobRunning(:final job)) {
       final log = reader
           .watch(reader.read(transcriptHostProvider).jobLog(run.chatId, job))
@@ -129,14 +128,13 @@ final class JobActivity extends Activity {
         title: title,
         glyph: TranscriptGlyph.terminal,
         command: command,
-        status: DetailStatus(
-          job.pid == null
-              ? tr(TranscriptPhrase.running)
-              : tr(TranscriptPhrase.runningPidPid, {"pid": job.pid}),
-        ),
+        status: DetailStatus(switch (job.pid) {
+          null => tr.transcript.running,
+          final pid => tr.transcript.runningPidPid(pid: pid),
+        }),
         actions: [
           DetailAction(
-            label: tr(CommonPhrase.stop),
+            label: tr.common.stop,
             run: (handOff) => handOff.attempt(
               () => reader
                   .read(transcriptHostProvider)
@@ -148,9 +146,9 @@ final class JobActivity extends Activity {
         live: true,
         sections: [
           DetailSection(
-            label: tr(TranscriptPhrase.output),
+            label: tr.transcript.output,
             body: log == null || log.isEmpty
-                ? tr(TranscriptPhrase.nothingPrintedYet)
+                ? tr.transcript.nothingPrintedYet
                 : log,
           ),
         ],
@@ -174,25 +172,23 @@ final class JobActivity extends Activity {
       // A mirror's workspace, and the log in it, is the other device's.
       actions: [if (!mirrored) _openLog(reader, run.chatId, run.callId!)],
       mono: true,
-      sections: [
-        DetailSection(label: tr(TranscriptPhrase.output), body: end?.tail),
-      ],
+      sections: [DetailSection(label: tr.transcript.output, body: end?.tail)],
     );
   }
 }
 
-DetailStatus _statusOf(Translation tr, JobState state) => switch (state) {
+DetailStatus _statusOf(Translations tr, JobState state) => switch (state) {
   JobEnded(:final end) => _jobStatus(tr, end),
-  JobUnheard() => DetailStatus(tr(TranscriptPhrase.notHeardFrom)),
-  _ => DetailStatus(tr(TranscriptPhrase.endedWithTheApp)),
+  JobUnheard() => DetailStatus(tr.transcript.notHeardFrom),
+  _ => DetailStatus(tr.transcript.endedWithTheApp),
 };
 
 /// How a job ended, for a status line.
-DetailStatus _jobStatus(Translation tr, JobEnd end) {
+DetailStatus _jobStatus(Translations tr, JobEnd end) {
   final code = end.exitCode;
-  if (code == null) return DetailStatus(tr(TranscriptPhrase.stopped));
+  if (code == null) return DetailStatus(tr.transcript.stopped);
   return DetailStatus(
-    tr(TranscriptPhrase.exitedWithCodeCode, {"code": code}),
+    tr.transcript.exitedWithCodeCode(code: code),
     isError: code != 0,
   );
 }
@@ -208,12 +204,12 @@ DetailAction _openLog(SettingReader reader, String chatId, String callId) {
   final path = p.join(workspace, backgroundLog(callId));
   if (!reader.read(fileSystemProvider).file(path).existsSync()) {
     return DetailAction(
-      label: tr(TranscriptPhrase.openLog),
-      why: tr(TranscriptPhrase.theLogIsNoLonger),
+      label: tr.transcript.openLog,
+      why: tr.transcript.theLogIsNoLonger,
     );
   }
   return DetailAction(
-    label: tr(TranscriptPhrase.openLog),
+    label: tr.transcript.openLog,
     run: (handOff) => handOff.openFile(path),
   );
 }

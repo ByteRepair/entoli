@@ -1,81 +1,58 @@
-import "package:agent_chat/core/l10n/phrases.dart";
-import "package:entoli_core/model/l10n/app_language.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
+import "dart:io";
+
+import "package:agent_chat/core/l10n/translation.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
 
-const _phrases = <Phrase>[
-  ...CommonPhrase.values,
-  ...TranscriptPhrase.values,
-  ...ViewPhrase.values,
-  ...ModelPhrase.values,
-  ...CatalogPhrase.values,
-  ...ShellPhrase.values,
-  ...ChatPhrase.values,
-  ...SettingsPhrase.values,
-  ...ModelsPhrase.values,
-  ...DevicesPhrase.values,
-  ...LibraryPhrase.values,
-];
-
-enum _TestPhrase with Phrase {
-  delete("Delete {name}?", greek: "Διαγραφή: {name};"),
-  move("Move {name}"),
-  chat("{n} chat", greek: "{n} συνομιλία"),
-  chats("{n} chats", greek: "{n} συνομιλίες");
-
-  const _TestPhrase(this.english, {this.greek});
-
-  @override
-  final String english;
-  @override
-  final String? greek;
-}
-
-Set<String> _placeholders(String words) => {
-  for (final match in RegExp(r"\{\w+\}").allMatches(words)) match[0]!,
+Map<String, String> _rows(File csv) => {
+  for (final row in RegExp(
+    r'^([a-z]\w*(?:\.\w+)+),(.*)',
+    multiLine: true,
+  ).allMatches(csv.readAsStringSync()))
+    row[1]!: row[2]!,
 };
 
 void main() {
-  test("the Greek fills the placeholders the English has", () {
-    expect([
-      for (final phrase in _phrases)
-        if (phrase.greek case final greek?)
-          if ((_placeholders(phrase.english), _placeholders(greek))
-              case (final english, final said)
-              // One of something may go without its number.
-              when !english.containsAll(said) ||
-                  !said.containsAll(english.difference({"{n}"})))
-            phrase,
-    ], isEmpty);
+  final english = AppLanguage.english.translations;
+  final greek = AppLanguage.greek.translations;
+
+  test("every language has the core's words and the app's", () {
+    for (final language in AppLanguage.values) {
+      expect(language.translations.common.save, isNotEmpty);
+      expect(language.translations.shell.newChat, isNotEmpty);
+    }
+    expect(greek.common.save, isNot(english.common.save));
+    expect(greek.shell.newChat, isNot(english.shell.newChat));
   });
 
-  group("a translation", () {
-    const tr = Translation(AppLanguage.greek);
+  test("words a language lacks are said in English", () {
+    expect(greek.shell.backUp, english.shell.backUp);
+  });
 
-    test("fills values into the phrase", () {
-      expect(tr(_TestPhrase.delete, {"name": "x"}), "Διαγραφή: x;");
+  for (final dir in const [
+    "l10n",
+    "packages/entoli_core/l10n",
+    "packages/entoli_share_viewer/l10n",
+  ]) {
+    test("$dir has a row only for what English says, and none empty", () {
+      final said = _rows(File("$dir/en.csv")).keys.toSet();
+      for (final file in Directory(dir).listSync().whereType<File>()) {
+        final rows = _rows(file);
+        expect(rows.keys.toSet().difference(said), isEmpty);
+        expect(
+          rows.values.where((words) => words.isEmpty || words == '""'),
+          isEmpty,
+        );
+      }
     });
+  }
 
-    test("says a value that is a phrase in its own language", () {
-      expect(
-        tr(_TestPhrase.delete, {"name": _TestPhrase.chat}),
-        "Διαγραφή: {n} συνομιλία;",
-      );
-    });
-
-    test("leaves a value that looks like a placeholder alone", () {
-      expect(tr(_TestPhrase.delete, {"name": "{n}", "n": 1}), "Διαγραφή: {n};");
-    });
-
-    test("falls back to the English", () {
-      expect(tr(_TestPhrase.move, {"name": "x"}), "Move x");
-    });
-
-    test("counts", () {
-      expect(tr.count(1, _TestPhrase.chat, _TestPhrase.chats), "1 συνομιλία");
-      expect(tr.count(0, _TestPhrase.chat, _TestPhrase.chats), "0 συνομιλίες");
-    });
+  test("a phrase is said in the language it is drawn in", () {
+    final phrase = Phrase((tr) => tr.common.save);
+    expect(phrase.said(greek), greek.common.save);
+    expect(phrase.english, "Save");
+    expect(phrase, Phrase((tr) => tr.common.save));
+    expect(const Verbatim("x").said(greek), "x");
   });
 
   test("the system's language is the first of the device's the app has", () {

@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart";
@@ -11,7 +10,7 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "../../app/downloads/rootfs_downloads.dart";
 import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart";
 import "../widgets/enabled_rows.dart";
@@ -37,7 +36,7 @@ class TerminalSettings extends StatelessWidget {
       const Divider(),
       PermissionRulesSection(
         at: _defaultProject,
-        description: context.tr(SettingsPhrase.standingRulesConsultedBeforeThe),
+        description: context.tr.settings.standingRulesConsultedBeforeThe,
       ),
       const SandboxSettings(at: _defaultProject),
       // Draws its own divider, since a build with no proot in it has no
@@ -62,8 +61,8 @@ class TerminalSection extends ConsumerWidget {
     // below is the way one gets installed, so the section stays for it.
     if (!canRun && !linux.runsLinux) {
       return SectionHeader(
-        context.tr(SettingsPhrase.driver),
-        description: context.tr(SettingsPhrase.thisPlatformHasNoTerminal),
+        context.tr.settings.driver,
+        description: context.tr.settings.thisPlatformHasNoTerminal,
       );
     }
     final installed = ref.watch(installedRootfsProvider);
@@ -76,10 +75,10 @@ class TerminalSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          context.tr(SettingsPhrase.driver),
+          context.tr.settings.driver,
           description: linux.runsLinux
-              ? context.tr(SettingsPhrase.driverDescriptionNote)
-              : context.tr(SettingsPhrase.driverDescription),
+              ? context.tr.settings.driverDescriptionNote
+              : context.tr.settings.driverDescription,
         ),
         // An APK built without proot looks exactly like the feature having
         // been removed. Only whoever built it can reach this, so the banner
@@ -94,11 +93,11 @@ class TerminalSection extends ConsumerWidget {
                 "tool/android/stage.sh, then build the APK again.",
           ),
         InstalledPicker(
-          label: context.tr(SettingsPhrase.commandsRunOn),
+          label: context.tr.settings.commandsRunOn,
           // A phone offers no shell of its own, so nothing picked is no
           // terminal rather than an entry. On a desktop it is the machine's
           // own shell, an answer.
-          none: linux.hasHostShell ? context.tr(SettingsPhrase.host) : null,
+          none: linux.hasHostShell ? context.tr.settings.host : null,
           options: {
             for (final rootfs in linux.catalog)
               if (linux.runsLinux && installed.contains(rootfs.id))
@@ -129,18 +128,18 @@ class SandboxStatusCard extends ConsumerWidget {
         ? (
             Icons.warning_amber_rounded,
             scheme.error,
-            context.tr(SettingsPhrase.thisEnvironmentDoesNotSupport),
+            context.tr.settings.thisEnvironmentDoesNotSupport,
           )
         : !enabled
         ? (
             Icons.warning_amber_rounded,
             scheme.error,
-            context.tr(SettingsPhrase.thisEnvironmentSupportsSandboxingBut),
+            context.tr.settings.thisEnvironmentSupportsSandboxingBut,
           )
         : (
             Icons.shield_outlined,
             scheme.primary,
-            context.tr(SettingsPhrase.sandboxingIsEnforced),
+            context.tr.settings.sandboxingIsEnforced,
           );
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -177,14 +176,14 @@ class SandboxSettings extends ConsumerWidget {
         ScopedSwitch(
           setting: SettingKeys.sandbox,
           at: at,
-          title: context.tr(TranscriptPhrase.sandbox),
+          title: context.tr.transcript.sandbox,
           subtitle: base
-              ? context.tr(SettingsPhrase.commandsMayWriteOnlyTo)
+              ? context.tr.settings.commandsMayWriteOnlyTo
               : sandboxed
               ? null
               : chat
-              ? context.tr(SettingsPhrase.offThisChatsCommandsWrite)
-              : context.tr(SettingsPhrase.offCommandsWriteWhereverYou),
+              ? context.tr.settings.offThisChatsCommandsWrite
+              : context.tr.settings.offCommandsWriteWhereverYou,
         ),
         if (!chat)
           EnabledRows(
@@ -196,8 +195,8 @@ class SandboxSettings extends ConsumerWidget {
                   ScopedSwitch(
                     setting: grant.setting,
                     at: at,
-                    title: context.tr(grant.title),
-                    subtitle: context.tr(grant.description),
+                    title: grant.title.said(context.tr),
+                    subtitle: grant.description.said(context.tr),
                   ),
               ],
             ),
@@ -221,8 +220,8 @@ class RootfsCatalogSection extends ConsumerWidget {
       children: [
         const Divider(),
         SectionHeader(
-          context.tr(SettingsPhrase.available),
-          description: context.tr(SettingsPhrase.downloadedOnceAndKeptOutside),
+          context.tr.settings.available,
+          description: context.tr.settings.downloadedOnceAndKeptOutside,
         ),
         for (final rootfs in linux.catalog) RootfsTile(rootfs: rootfs),
       ],
@@ -251,12 +250,12 @@ class RootfsTile extends ConsumerWidget {
     return CatalogTile(
       title: Text("${rootfs.name} ${rootfs.version}"),
       summary: image == null
-          ? context.tr(SettingsPhrase.noBuildForThisDevice)
-          : context.tr(SettingsPhrase.archSizeToDownloadManager, {
-              "arch": image.arch,
-              "size": formatSize(image.bytes),
-              "manager": rootfs.packageManager,
-            }),
+          ? context.tr.settings.noBuildForThisDevice
+          : context.tr.settings.archSizeToDownloadManager(
+              arch: image.arch,
+              manager: rootfs.packageManager,
+              size: formatSize(image.bytes),
+            ),
       failure: failure,
       progress: progress,
       trailing: _Action(rootfs: rootfs, downloading: progress != null),
@@ -280,13 +279,13 @@ class _Action extends ConsumerWidget {
       installed: ref.watch(installedRootfsProvider).contains(rootfs.id),
       onCancel: () => downloads.cancel(rootfs.id),
       onDelete: () => guarded(context, () => downloads.delete(rootfs)),
-      deleteTitle: context.tr(SettingsPhrase.deleteName, {"name": rootfs.name}),
+      deleteTitle: context.tr.settings.deleteName(name: rootfs.name),
       // What it costs to agree depends on whether commands are running in
       // it.
       deleteMessage:
           ref.watch(appSettingsProvider.select((s) => s.rootfsId)) == rootfs.id
-          ? context.tr(SettingsPhrase.everythingInstalledInItGoesWithItAnd)
-          : context.tr(SettingsPhrase.everythingInstalledInItGoesWithIt),
+          ? context.tr.settings.everythingInstalledInItGoesWithItAnd
+          : context.tr.settings.everythingInstalledInItGoesWithIt,
       // An architecture with no image is a row drawn dead rather than left
       // out, so the reader can see the distribution exists.
       onDownload: rootfs.imageFor(ref.watch(linuxHostProvider).imageKey) == null

@@ -67,7 +67,7 @@ final class CommandIntent implements IntentAction {
   Future<Object?> perform(IntentArgs args) async {
     final commands = await scope.current();
     if (commands.run(command) case final Unavailable why) {
-      throw IntentRefused(commands.context.tr(why.reason));
+      throw IntentRefused(why.reason.said(commands.context.tr));
     }
     return null;
   }

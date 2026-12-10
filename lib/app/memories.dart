@@ -6,7 +6,7 @@ import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "../providers.dart";
 
 /// What the memories page shows: the store's entries for [query], null
@@ -20,17 +20,17 @@ class MemoryList {
 
 /// A memory's age in words: the year goes with it once it is no longer this
 /// one, because a memory outlives the week reminders are planned for.
-String memoryWhen(DateTime at, Translation tr) {
+String memoryWhen(DateTime at, Translations tr) {
   final day = shortDate(at, tr);
   return at.year == DateTime.now().year ? day : "$day ${at.year}";
 }
 
 /// Where a memory came from, as its row says.
-String memoryByline(MemoryEntry entry, Translation tr) {
-  final when = {"when": memoryWhen(entry.at, tr)};
+String memoryByline(MemoryEntry entry, Translations tr) {
+  final when = memoryWhen(entry.at, tr);
   return entry.chat == null
-      ? tr(LibraryPhrase.whenAddedByYou, when)
-      : tr(LibraryPhrase.whenKeptByTheAgent, when);
+      ? tr.library.whenAddedByYou(when: when)
+      : tr.library.whenKeptByTheAgent(when: when);
 }
 
 /// A project's memories as the page browses them: a search that matches the
@@ -89,9 +89,7 @@ class MemoryListController extends Notifier<MemoryList> {
       await _store.add(text.trim());
     } catch (e) {
       logFailure("memory", "could not add a memory", e);
-      return ref.read(translationProvider)(
-        LibraryPhrase.theMemoryCouldNotBeSaved,
-      );
+      return ref.read(translationProvider).library.theMemoryCouldNotBeSaved;
     }
     await _reload();
     return null;
@@ -109,13 +107,13 @@ class MemoryListController extends Notifier<MemoryList> {
         final all = shown ?? await store.entries();
         final pinned = all.where((e) => e.pinned).length;
         if (pinned >= pinnedLimit) {
-          return ref.read(translationProvider)(LibraryPhrase.fourIsTheMostThat);
+          return ref.read(translationProvider).library.fourIsTheMostThat;
         }
         await store.pin(entry.id);
       }
     } catch (e) {
       logFailure("memory", "could not change a pin", e);
-      return ref.read(translationProvider)(LibraryPhrase.thePinCouldNotBe);
+      return ref.read(translationProvider).library.thePinCouldNotBe;
     }
     await _reload();
     return null;
@@ -126,9 +124,7 @@ class MemoryListController extends Notifier<MemoryList> {
       await _store.delete(entry.id);
     } catch (e) {
       logFailure("memory", "could not delete a memory", e);
-      return ref.read(translationProvider)(
-        LibraryPhrase.theMemoryCouldNotBeDeleted,
-      );
+      return ref.read(translationProvider).library.theMemoryCouldNotBeDeleted;
     }
     await _reload();
     return null;

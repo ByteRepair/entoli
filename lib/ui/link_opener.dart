@@ -1,7 +1,6 @@
 import "dart:async";
 import "dart:io";
 
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/chat_store.dart";
@@ -12,7 +11,7 @@ import "package:entoli_core/view/web_view.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 import "../core/platform/artifact_server.dart";
 import "../core/platform/form_factor.dart";
 import "../core/platform/remote_artifact.dart" show RemoteArtifacts;
@@ -160,7 +159,7 @@ class PlatformLinkOpener implements LinkOpener {
     final dir = await remote.fetch(chatId, artifactId, entryFile: entryFile);
     if (dir == null) {
       if (!context.mounted) return true;
-      notify(context, context.tr(ChatPhrase.couldNotOpenTheArtifact));
+      notify(context, context.tr.chat.couldNotOpenTheArtifact);
       return true;
     }
     if (!_inAppArtifacts) {
@@ -223,16 +222,16 @@ class _WebViewPageState extends State<_WebViewPage> {
       actions: [
         PageAction.icon(
           icon: Icons.copy,
-          label: context.tr(ChatPhrase.copyLink),
+          label: context.tr.chat.copyLink,
           onPressed: () => copyToClipboard(
             context,
             "$_at",
-            said: context.tr(ChatPhrase.copiedLink),
+            said: context.tr.chat.copiedLink,
           ),
         ),
         PageAction.icon(
           icon: Icons.open_in_browser,
-          label: context.tr(ChatPhrase.openInBrowser),
+          label: context.tr.chat.openInBrowser,
           onPressed: () =>
               catchAndSay(context, () => widget.launcher.openExternal(_at)),
         ),
@@ -290,9 +289,7 @@ class _ArtifactWebViewPageState extends State<_ArtifactWebViewPage> {
       logFailure("artifact", "could not serve ${widget.dir}", e);
       if (mounted) {
         setState(
-          () => _error = context.tr(ChatPhrase.failedToOpenTheArtifact, {
-            "error": e,
-          }),
+          () => _error = context.tr.chat.failedToOpenTheArtifact(error: e),
         );
       }
       return;
@@ -313,7 +310,7 @@ class _ArtifactWebViewPageState extends State<_ArtifactWebViewPage> {
     final error = _error;
     return Scaffold(
       appBar: PageBar(
-        title: _named ?? widget.title ?? context.tr(TranscriptPhrase.artifact),
+        title: _named ?? widget.title ?? context.tr.transcript.artifact,
       ),
       body: server != null
           ? widget.webView.view(

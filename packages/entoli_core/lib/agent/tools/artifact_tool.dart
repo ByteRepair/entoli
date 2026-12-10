@@ -1,6 +1,6 @@
 import "../../model/agent_backend.dart";
 import "../../model/artifact.dart";
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/shell.dart";
 import "../approval_gate.dart";
 import "../llm/llm_client.dart";
@@ -30,7 +30,8 @@ class ArtifactTool extends AgentTool {
   bool get offered => offer.caps.artifact;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.publishingTheArtifact;
+  Phrase get runningLabel =>
+      Phrase((tr) => tr.transcript.publishingTheArtifact);
 
   @override
   String get fragment => "`artifact` to publish an HTML page the user can view";

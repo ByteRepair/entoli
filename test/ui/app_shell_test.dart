@@ -141,7 +141,7 @@ void main() {
       await io(tester, () => app.openSomeChat());
       app.container
           .read(selectedProjectProvider.notifier)
-          .select(localProject(const AnonymousProject().dir));
+          .select(localProject(AnonymousProject().dir));
       await settleIo(tester);
 
       await chord(tester, LogicalKeyboardKey.keyN);
@@ -159,7 +159,7 @@ void main() {
 
       expect(
         app.container.read(selectedProjectProvider),
-        localProject(const AnonymousProject().dir),
+        localProject(AnonymousProject().dir),
       );
     });
 

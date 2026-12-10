@@ -4,7 +4,7 @@ import "package:entoli_core/model/brand.dart" show madeBy;
 import "package:entoli_core/view/theme.dart" show appTitle;
 import "package:entoli_core/view/translation.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../app_command.dart";
 import "../widgets/app_mark.dart";
@@ -25,40 +25,36 @@ class AboutSettings extends ConsumerWidget {
     final version = ref.watch(appVersionProvider);
     return ListView(
       children: [
-        SectionHeader(context.tr(SettingsPhrase.about)),
+        SectionHeader(context.tr.settings.about),
         ListTile(
           leading: const AppMark(size: 40),
           title: const Text(appTitle),
           subtitle: version == null
               ? null
-              : Text(
-                  context.tr(SettingsPhrase.versionVersion, {
-                    "version": version,
-                  }),
-                ),
+              : Text(context.tr.settings.versionVersion(version: version)),
         ),
         ListTile(
           leading: const Icon(Icons.person_outline),
-          title: Text(context.tr(madeBy)),
+          title: Text(madeBy.said(context.tr)),
         ),
         ListTile(
           leading: const Icon(Icons.code),
-          title: Text(context.tr(SettingsPhrase.sourceOnGitHub)),
+          title: Text(context.tr.settings.sourceOnGitHub),
           subtitle: Text("$_repository"),
           trailing: const Icon(Icons.open_in_new, size: 18),
           onTap: () => ref.read(linkOpenerProvider).open(context, _repository),
         ),
         OpenerRow(
           icon: Icons.privacy_tip_outlined,
-          title: context.tr(SettingsPhrase.privacyPolicy),
+          title: context.tr.settings.privacyPolicy,
           onTap: () => Navigator.of(
             context,
           ).push(MaterialPageRoute(builder: (_) => const PrivacyPolicyPage())),
         ),
         OpenerRow(
           icon: Icons.balance_outlined,
-          title: context.tr(SettingsPhrase.openSourceLibraries),
-          subtitle: context.tr(SettingsPhrase.everythingEntoliIsBuiltOn),
+          title: context.tr.settings.openSourceLibraries,
+          subtitle: context.tr.settings.everythingEntoliIsBuiltOn,
           onTap: () => showLicensePage(
             context: context,
             applicationName: appTitle,
@@ -67,7 +63,7 @@ class AboutSettings extends ConsumerWidget {
               padding: EdgeInsets.symmetric(vertical: 8),
               child: AppMark(size: 48),
             ),
-            applicationLegalese: context.tr(madeBy),
+            applicationLegalese: madeBy.said(context.tr),
           ),
         ),
       ],
@@ -83,11 +79,11 @@ class ShortcutsSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     children: [
-      SectionHeader(context.tr(SettingsPhrase.keyboardShortcuts)),
+      SectionHeader(context.tr.settings.keyboardShortcuts),
       for (final item in appItems)
         if (item.key case final key?)
           ListTile(
-            title: Text(context.tr(item.title)),
+            title: Text(item.title.said(context.tr)),
             trailing: _Keys(key.caps),
           ),
     ],

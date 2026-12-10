@@ -1,7 +1,6 @@
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 
-import "../../model/l10n/phrases.dart";
 import "../../model/log.dart";
 import "../translation.dart";
 import "notice.dart";
@@ -53,7 +52,7 @@ Future<void> whileBusy(
   } catch (e) {
     logFailure("ui", "a page's action failed", e);
     if (context.mounted) {
-      say(context, context.tr(ViewPhrase.thatDidNotWorkError, {"error": e}));
+      say(context, context.tr.view.thatDidNotWorkError(error: e));
     }
   } finally {
     if (context.mounted) busy.value = false;
@@ -68,7 +67,7 @@ Future<void> guarded(BuildContext context, Future<void> Function() work) async {
   } catch (e) {
     logFailure("ui", "an action failed", e);
     if (context.mounted) {
-      say(context, context.tr(ViewPhrase.thatDidNotWorkError, {"error": e}));
+      say(context, context.tr.view.thatDidNotWorkError(error: e));
     }
   }
 }

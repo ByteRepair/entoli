@@ -1,13 +1,13 @@
 import "dart:async";
 
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
-const locationKind = IntegrationKind(
+final locationKind = IntegrationKind(
   id: "location",
-  label: CatalogPhrase.location,
-  description: CatalogPhrase.letsTheAgentReadWhere,
+  label: Phrase((tr) => tr.catalog.location),
+  description: Phrase((tr) => tr.catalog.letsTheAgentReadWhere),
 );
 
 const locationGetName = "location_get";
@@ -72,7 +72,7 @@ abstract class LocationIntegration extends Integration {
 
   /// How long one reading stands. A person moves less often than a turn
   /// asks, and a fix and its place name each cost a request.
-  Duration get freshFor => const Duration(minutes: 2);
+  Duration get freshFor => Duration(minutes: 2);
 
   /// The location, read again only once the last reading is stale. Calls
   /// that overlap — a turn and its sub-agents — share one reading, and a
@@ -118,7 +118,7 @@ class LocationGetTool extends IntegrationReadTool {
   String get name => locationGetName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.findingTheLocation;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.findingTheLocation);
 
   @override
   String get fragment =>

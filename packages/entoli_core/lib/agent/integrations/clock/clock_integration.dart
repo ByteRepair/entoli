@@ -1,15 +1,14 @@
 import "../../../model/cards/countdown.dart";
 import "../../../model/date_words.dart" show timeOfDay;
 import "../../../model/formatting.dart" show plural;
-import "../../../model/l10n/phrases.dart";
 import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
-const clockKind = IntegrationKind(
+final clockKind = IntegrationKind(
   id: "clock",
-  label: CatalogPhrase.clock,
-  description: CatalogPhrase.letsTheAgentSetAlarms,
+  label: Phrase((tr) => tr.catalog.clock),
+  description: Phrase((tr) => tr.catalog.letsTheAgentSetAlarms),
 );
 
 enum Weekday { monday, tuesday, wednesday, thursday, friday, saturday, sunday }
@@ -168,7 +167,7 @@ class ClockSetAlarmTool extends IntegrationCallTool<AlarmRequest> {
   Future<String> describe(AlarmRequest request) async {
     final time = timeOfDay(
       DateTime(2000, 1, 1, request.hour, request.minute),
-      Translation.english,
+      AppLanguage.english.translations,
     );
     final label = request.label == null ? "" : " “${request.label}”";
     final days = request.days.isEmpty
@@ -325,7 +324,7 @@ class ClockCancelTool extends IntegrationCallTool<String> {
       "Cancel an alarm or timer Entoli set, by its id from `clock_alarms`.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "id": {"type": "string"},

@@ -1,11 +1,11 @@
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
-const musicKind = IntegrationKind(
+final musicKind = IntegrationKind(
   id: "music",
-  label: CatalogPhrase.music,
-  description: CatalogPhrase.letsTheAgentSeeWhat,
+  label: Phrase((tr) => tr.catalog.music),
+  description: Phrase((tr) => tr.catalog.letsTheAgentSeeWhat),
 );
 
 enum PlaybackState { playing, paused, stopped }
@@ -290,7 +290,7 @@ class MusicSearchTool extends IntegrationCallTool<MusicQuery> {
   String get name => "music_search";
 
   @override
-  Phrase? get runningLabel => TranscriptPhrase.searchingTheMusic;
+  Phrase? get runningLabel => Phrase((tr) => tr.transcript.searchingTheMusic);
 
   @override
   String get failure => "The library could not be searched";

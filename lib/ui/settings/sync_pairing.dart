@@ -1,6 +1,5 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -11,7 +10,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../core/platform/form_factor.dart";
 import "../../app/settings/pairing.dart";
 import "../../providers.dart";
@@ -58,17 +57,17 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
               FilledButton(
                 onPressed: () =>
                     PairingWindowPage.openAnother(context, widget.flow),
-                child: Text(context.tr(DevicesPhrase.openPairingWindow)),
+                child: Text(context.tr.devices.openPairingWindow),
               ),
               FilledButton.tonal(
                 onPressed: _createInvite,
-                child: Text(context.tr(DevicesPhrase.manualInvite)),
+                child: Text(context.tr.devices.manualInvite),
               ),
             ],
           ),
         ),
         LabelledField(
-          label: context.tr(DevicesPhrase.orPasteAPairingCode),
+          label: context.tr.devices.orPasteAPairingCode,
           child: Row(
             children: [
               Expanded(
@@ -84,7 +83,7 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
               if (_canScan) ...[
                 const SizedBox(width: 8),
                 IconButton(
-                  tooltip: context.tr(DevicesPhrase.scanQrCode),
+                  tooltip: context.tr.devices.scanQrCode,
                   icon: const Icon(Icons.qr_code_scanner),
                   onPressed: _scan,
                 ),
@@ -92,7 +91,7 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: _join,
-                child: Text(context.tr(DevicesPhrase.pair)),
+                child: Text(context.tr.devices.pair),
               ),
             ],
           ),
@@ -204,11 +203,11 @@ class _PairingJoinPageState extends State<PairingJoinPage> {
       context,
       flow.cancel,
       child: Scaffold(
-        appBar: PageBar(title: context.tr(DevicesPhrase.pairing)),
+        appBar: PageBar(title: context.tr.devices.pairing),
         body: _PairingStageView.watching(
           context,
           flow,
-          context.tr(DevicesPhrase.waitingForTheOtherDevice),
+          context.tr.devices.waitingForTheOtherDevice,
         ),
       ),
     );
@@ -334,16 +333,14 @@ class _PairedView extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               (name == null || name.isEmpty)
-                  ? context.tr(DevicesPhrase.theDeviceHasBeenPaired)
-                  : context.tr(DevicesPhrase.deviceNameHasBeenPaired, {
-                      "name": name,
-                    }),
+                  ? context.tr.devices.theDeviceHasBeenPaired
+                  : context.tr.devices.deviceNameHasBeenPaired(name: name),
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
             mutedParagraph(
               context,
-              context.tr(DevicesPhrase.eitherDeviceCanNowDial),
+              context.tr.devices.eitherDeviceCanNowDial,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
@@ -354,11 +351,11 @@ class _PairedView extends StatelessWidget {
               children: [
                 FilledButton.tonal(
                   onPressed: onPairAnother,
-                  child: Text(context.tr(DevicesPhrase.pairAnotherDevice)),
+                  child: Text(context.tr.devices.pairAnotherDevice),
                 ),
                 TextButton(
                   onPressed: onDone,
-                  child: Text(context.tr(CommonPhrase.done)),
+                  child: Text(context.tr.common.done),
                 ),
               ],
             ),
@@ -425,16 +422,14 @@ class _PairingWindowPageState extends State<PairingWindowPage> {
       context,
       flow.closeWindow,
       child: Scaffold(
-        appBar: PageBar(title: context.tr(DevicesPhrase.pairingWindow)),
+        appBar: PageBar(title: context.tr.devices.pairingWindow),
         body: ValueListenableBuilder<PairingActivity?>(
           valueListenable: flow.activity,
           builder: (context, pairing, _) {
             if (pairing == null) {
               return _busy
                   ? const Center(child: CircularProgressIndicator())
-                  : Center(
-                      child: Text(context.tr(DevicesPhrase.pairingCancelled)),
-                    );
+                  : Center(child: Text(context.tr.devices.pairingCancelled));
             }
             return _PairingStageView(
               flow: flow,
@@ -466,15 +461,12 @@ class _PairingCodeBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final code = activity.qr;
     if (code == null) {
-      return Center(child: Text(context.tr(DevicesPhrase.waitingForARoute)));
+      return Center(child: Text(context.tr.devices.waitingForARoute));
     }
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(
-          context.tr(DevicesPhrase.showThisCodeToThe),
-          textAlign: TextAlign.center,
-        ),
+        Text(context.tr.devices.showThisCodeToThe, textAlign: TextAlign.center),
         const SizedBox(height: 24),
         Center(
           child: QrImageView(
@@ -489,11 +481,11 @@ class _PairingCodeBody extends StatelessWidget {
         Center(
           child: TextButton.icon(
             icon: const Icon(Icons.copy_outlined),
-            label: Text(context.tr(DevicesPhrase.copyPairingCode)),
+            label: Text(context.tr.devices.copyPairingCode),
             onPressed: () => copyToClipboard(
               context,
               code,
-              said: context.tr(DevicesPhrase.pairingCodeCopied),
+              said: context.tr.devices.pairingCodeCopied,
             ),
           ),
         ),
@@ -501,9 +493,7 @@ class _PairingCodeBody extends StatelessWidget {
           const SizedBox(height: 8),
           Center(
             child: Text(
-              context.tr(DevicesPhrase.oneTimeCodeCode, {
-                "code": activity.code,
-              }),
+              context.tr.devices.oneTimeCodeCode(code: activity.code!),
               style: const TextStyle(
                 fontFamily: "monospace",
                 fontSize: 16,
@@ -555,7 +545,7 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
       context,
       widget.flow.cancelInvite,
       child: Scaffold(
-        appBar: PageBar(title: context.tr(DevicesPhrase.manualInvite)),
+        appBar: PageBar(title: context.tr.devices.manualInvite),
         body: _watching ? _watchingBody() : _inviteBody(),
       ),
     );
@@ -565,23 +555,23 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text(context.tr(DevicesPhrase.manualInviteWorksWithoutA)),
+        Text(context.tr.devices.manualInviteWorksWithoutA),
         const SizedBox(height: 16),
         _CodeBox(context, widget.offer),
         const SizedBox(height: 12),
         Center(
           child: TextButton.icon(
             icon: const Icon(Icons.copy_outlined),
-            label: Text(context.tr(DevicesPhrase.copyInvite)),
+            label: Text(context.tr.devices.copyInvite),
             onPressed: () => copyToClipboard(
               context,
               widget.offer,
-              said: context.tr(DevicesPhrase.inviteCodeCopied),
+              said: context.tr.devices.inviteCodeCopied,
             ),
           ),
         ),
         const SizedBox(height: 24),
-        Text(context.tr(DevicesPhrase.pasteTheOtherDevicesReply)),
+        Text(context.tr.devices.pasteTheOtherDevicesReply),
         const SizedBox(height: 8),
         TextField(
           controller: _replyController,
@@ -595,7 +585,7 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
         const SizedBox(height: 12),
         FilledButton(
           onPressed: _complete,
-          child: Text(context.tr(DevicesPhrase.pair)),
+          child: Text(context.tr.devices.pair),
         ),
       ],
     );
@@ -606,7 +596,7 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
   Widget _watchingBody() => _PairingStageView.watching(
     context,
     widget.flow,
-    context.tr(DevicesPhrase.completingThePairing),
+    context.tr.devices.completingThePairing,
   );
 
   Future<void> _complete() async {
@@ -649,9 +639,7 @@ Widget _CodeBox(BuildContext context, String text) => Container(
 Widget _pairingFailed(BuildContext context, String? error) => Padding(
   padding: const EdgeInsets.all(24),
   child: SelectableText(
-    context.tr(DevicesPhrase.failedError, {
-      "error": error ?? context.tr(DevicesPhrase.unknown),
-    }),
+    context.tr.devices.failedError(error: error ?? context.tr.devices.unknown),
     style: TextStyle(color: Theme.of(context).colorScheme.error),
   ),
 );
@@ -671,7 +659,7 @@ class ScanQrPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: PageBar(title: context.tr(DevicesPhrase.scanQrCode)),
+      appBar: PageBar(title: context.tr.devices.scanQrCode),
       body: ref
           .watch(codeScannerProvider)
           .view(
@@ -697,12 +685,12 @@ class _SasConfirm extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(context.tr(DevicesPhrase.confirmTheCodesMatchOn)),
+        Text(context.tr.devices.confirmTheCodesMatchOn),
         if (pairing.peerName case final name? when name.isNotEmpty) ...[
           const SizedBox(height: 4),
           mutedParagraph(
             context,
-            context.tr(DevicesPhrase.theOtherDeviceCallsItself, {"name": name}),
+            context.tr.devices.theOtherDeviceCallsItself(name: name),
           ),
         ],
         const SizedBox(height: 8),
@@ -722,7 +710,7 @@ class _SasConfirm extends StatelessWidget {
           children: [
             FilledButton(
               onPressed: () => flow.confirm(true),
-              child: Text(context.tr(DevicesPhrase.match)),
+              child: Text(context.tr.devices.match),
             ),
             const SizedBox(width: 8),
             TextButton(
@@ -730,7 +718,7 @@ class _SasConfirm extends StatelessWidget {
               style: TextButton.styleFrom(
                 foregroundColor: Theme.of(context).colorScheme.error,
               ),
-              child: Text(context.tr(DevicesPhrase.dontMatch)),
+              child: Text(context.tr.devices.dontMatch),
             ),
           ],
         ),
@@ -751,20 +739,20 @@ class _CameraRefused extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(context.tr(DevicesPhrase.entoliCantUseTheCamera)),
+        Text(context.tr.devices.entoliCantUseTheCamera),
         const SizedBox(height: 8),
         mutedParagraph(
           context,
           _iOS
-              ? context.tr(DevicesPhrase.allowItUnderSettingsEntoli)
-              : context.tr(DevicesPhrase.allowItWhenEntoliAsks),
+              ? context.tr.devices.allowItUnderSettingsEntoli
+              : context.tr.devices.allowItWhenEntoliAsks,
         ),
         if (_iOS) ...[
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () =>
                 unawaited(_openSettings(ref.read(linkLauncherProvider))),
-            child: Text(context.tr(DevicesPhrase.openSettings)),
+            child: Text(context.tr.devices.openSettings),
           ),
         ],
       ],

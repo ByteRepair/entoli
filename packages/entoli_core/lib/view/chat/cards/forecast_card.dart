@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 
 import "../../../model/cards/forecast.dart";
 import "../../../model/date_words.dart" show shortDate, shortWeekday;
-import "../../../model/l10n/phrases.dart";
 import "../../translation.dart";
 import "card_frame.dart";
 import "card_renderer.dart";
@@ -48,16 +47,16 @@ class ForecastCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      context.tr(now.sky.label),
+                      now.sky.label.said(context.tr),
                       style: theme.textTheme.bodyMedium,
                     ),
                     Text(
-                      context.tr(ViewPhrase.feelsFeelsWindWindUnit, {
-                        "feels": _degrees(now.feelsLike),
-                        "wind": now.wind.round(),
-                        "unit": unit.windUnit,
-                        "humidity": now.humidity,
-                      }),
+                      context.tr.view.feelsFeelsWindWindUnit(
+                        feels: _degrees(now.feelsLike),
+                        humidity: now.humidity,
+                        unit: unit.windUnit,
+                        wind: now.wind.round(),
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
                   ],
@@ -95,15 +94,15 @@ class _Day extends StatelessWidget {
     return Tooltip(
       message: [
         shortDate(day.date, context.tr),
-        context.tr(day.sky.label),
+        day.sky.label.said(context.tr),
         if (rain != null && rain > 0)
-          context.tr(ViewPhrase.rainChanceOfRain, {"rain": rain}),
+          context.tr.view.rainChanceOfRain(rain: rain),
       ].join(" · "),
       child: Column(
         children: [
           Text(
             isToday
-                ? context.tr(ModelPhrase.today)
+                ? context.tr.model.today
                 : shortWeekday(day.date, context.tr),
             style: small,
           ),

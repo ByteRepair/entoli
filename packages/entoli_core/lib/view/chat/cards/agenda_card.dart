@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 
 import "../../../model/cards/agenda.dart";
 import "../../../model/date_words.dart" show dayWord, timeOfDay;
-import "../../../model/l10n/phrases.dart";
 import "../../translation.dart";
 import "card_frame.dart";
 import "card_renderer.dart";
@@ -46,7 +45,7 @@ class AgendaCard extends StatelessWidget {
           if (agenda.more > 0) ...[
             const CardRule(),
             Text(
-              context.tr(ViewPhrase.nMore, {"n": agenda.more}),
+              context.tr.view.nMore(n: agenda.more),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -85,7 +84,7 @@ class _EventRow extends StatelessWidget {
             width: _timeWidth,
             child: Text(
               event.allDay
-                  ? context.tr(ViewPhrase.allDay)
+                  ? context.tr.view.allDay
                   : timeOfDay(event.start, context.tr),
               style: muted,
             ),

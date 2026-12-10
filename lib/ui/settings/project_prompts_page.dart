@@ -20,7 +20,7 @@ class ProjectPromptsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: PageBar(
-      title: context.tr(kind.label),
+      title: kind.label.said(context.tr),
       subtitle: projectName(context.tr, at.project),
     ),
     body: SafeArea(

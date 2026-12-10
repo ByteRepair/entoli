@@ -1,10 +1,9 @@
-import "package:entoli_core/model/l10n/phrases.dart";
-import "package:flutter/material.dart";
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:flutter/material.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/notice.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 
 /// What a reset puts a value back on, and the words for it: the tooltip
 /// before, the notice after. A value it names is shown as it is, so a caller
@@ -13,10 +12,10 @@ sealed class ResetTarget {
   const ResetTarget();
 
   /// The button's tooltip.
-  String tooltip(Translation tr);
+  String tooltip(Translations tr);
 
   /// The notice once done, about the setting called [title].
-  String said(Translation tr, String? title);
+  String said(Translations tr, String? title);
 }
 
 /// The built-in default, at the top level for a setting.
@@ -27,29 +26,39 @@ final class TheDefault extends ResetTarget {
   final String? value;
 
   @override
-  String tooltip(Translation tr) => value == null
-      ? tr(SettingsPhrase.resetToTheDefault)
-      : tr(SettingsPhrase.resetToTheDefaultValue, {"value": value});
+  String tooltip(Translations tr) => switch (value) {
+    null => tr.settings.resetToTheDefault,
+    final value => tr.settings.resetToTheDefaultValue(value: value),
+  };
 
   @override
-  String said(Translation tr, String? title) {
-    final values = {"title": title ?? tr(SettingsPhrase.it), "value": value};
-    return value == null
-        ? tr(SettingsPhrase.titleIsBackToTheDefault, values)
-        : tr(SettingsPhrase.titleIsBackToTheDefaultValue, values);
+  String said(Translations tr, String? title) {
+    title ??= tr.settings.it;
+    return switch (value) {
+      null => tr.settings.titleIsBackToTheDefault(title: title),
+      final value => tr.settings.titleIsBackToTheDefaultValue(
+        title: title,
+        value: value,
+      ),
+    };
   }
 }
 
 /// Whose setting a level follows where it holds none of its own.
 enum Owner {
-  app(SettingsPhrase.theApps),
-  defaultProject(SettingsPhrase.theDefaultProjects),
-  project(SettingsPhrase.theProjects),
-  chat(SettingsPhrase.theChats);
+  app,
+  defaultProject,
+  project,
+  chat;
 
-  const Owner(this.label);
-
-  final Phrase label;
+  Phrase get label => Phrase(
+    (tr) => switch (this) {
+      Owner.app => tr.settings.theApps,
+      Owner.defaultProject => tr.settings.theDefaultProjects,
+      Owner.project => tr.settings.theProjects,
+      Owner.chat => tr.settings.theChats,
+    },
+  );
 }
 
 /// Whatever the level above answers, which the value then follows.
@@ -62,23 +71,32 @@ final class TheLevelAbove extends ResetTarget {
   final String? value;
 
   @override
-  String tooltip(Translation tr) {
-    final values = {"owner": tr(owner.label), "value": value};
-    return value == null
-        ? tr(SettingsPhrase.useOwnerSetting, values)
-        : tr(SettingsPhrase.useOwnerSettingValue, values);
+  String tooltip(Translations tr) {
+    final owner = this.owner.label.said(tr);
+    return switch (value) {
+      null => tr.settings.useOwnerSetting(owner: owner),
+      final value => tr.settings.useOwnerSettingValue(
+        owner: owner,
+        value: value,
+      ),
+    };
   }
 
   @override
-  String said(Translation tr, String? title) {
-    final values = {
-      "title": title ?? tr(SettingsPhrase.it),
-      "owner": tr(owner.label),
-      "value": value,
+  String said(Translations tr, String? title) {
+    title ??= tr.settings.it;
+    final owner = this.owner.label.said(tr);
+    return switch (value) {
+      null => tr.settings.titleFollowsOwnerSettingAgain(
+        title: title,
+        owner: owner,
+      ),
+      final value => tr.settings.titleFollowsOwnerSettingValue(
+        title: title,
+        owner: owner,
+        value: value,
+      ),
     };
-    return value == null
-        ? tr(SettingsPhrase.titleFollowsOwnerSettingAgain, values)
-        : tr(SettingsPhrase.titleFollowsOwnerSettingValue, values);
   }
 }
 
@@ -91,13 +109,12 @@ final class NamedTarget extends ResetTarget {
   final String label;
 
   @override
-  String tooltip(Translation tr) =>
-      tr(SettingsPhrase.resetToName, {"label": label});
+  String tooltip(Translations tr) => tr.settings.resetToName(label: label);
 
   @override
-  String said(Translation tr, String? title) => tr(
-    SettingsPhrase.titleIsBackToName,
-    {"title": title ?? tr(SettingsPhrase.it), "label": label},
+  String said(Translations tr, String? title) => tr.settings.titleIsBackToName(
+    label: label,
+    title: title ?? tr.settings.it,
   );
 }
 
@@ -125,7 +142,7 @@ final class Reset {
       to.said(context.tr, title),
       action: undo == null
           ? null
-          : (label: context.tr(CommonPhrase.undo), onPressed: undo),
+          : (label: context.tr.common.undo, onPressed: undo),
     );
   }
 }

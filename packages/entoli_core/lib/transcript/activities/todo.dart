@@ -1,4 +1,3 @@
-import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/todo.dart";
 import "../reader.dart" show SettingReader;
@@ -16,7 +15,7 @@ final class TodoActivity extends ToolActivity {
   String get tool => todoToolName;
 
   @override
-  String? spoken(Translation tr) => null;
+  String? spoken(Translations tr) => null;
 
   static TodoList? _listOf(Run run) =>
       run.failed ? null : TodoList.parse(run.call?.argumentsJson);
@@ -39,13 +38,13 @@ final class TodoActivity extends ToolActivity {
     final list = _listOf(run);
     if (list == null) return super.detail(reader, run);
     return ActivityDetail(
-      title: reader.tr(TranscriptPhrase.taskList),
+      title: reader.tr.transcript.taskList,
       glyph: TranscriptGlyph.plan,
       status: DetailStatus(
-        reader.tr(TranscriptPhrase.doneOfTotalDone, {
-          "done": list.done,
-          "total": list.items.length,
-        }),
+        reader.tr.transcript.doneOfTotalDone(
+          done: list.done,
+          total: list.items.length,
+        ),
       ),
       sections: [
         DetailSection(
@@ -66,23 +65,19 @@ final class TodoActivity extends ToolActivity {
 /// How a task list is worded.
 extension TodoWords on TodoList {
   /// A `todo` call's label: the task it moved to.
-  String label(Translation tr) => switch (current) {
-    _ when isEmpty => tr(TranscriptPhrase.clearedTheTaskList),
-    _ when allDone => tr(TranscriptPhrase.allNTasksDone, {"n": items.length}),
-    final current? => tr(TranscriptPhrase.taskNOfTotalTask, {
-      "n": items.indexOf(current) + 1,
-      "total": items.length,
-      "task": current.content,
-    }),
-    null => tr(TranscriptPhrase.taskListDoneOfTotal, {
-      "done": done,
-      "total": items.length,
-    }),
+  String label(Translations tr) => switch (current) {
+    _ when isEmpty => tr.transcript.clearedTheTaskList,
+    _ when allDone => tr.transcript.allNTasksDone(n: items.length),
+    final current? => tr.transcript.taskNOfTotalTask(
+      n: items.indexOf(current) + 1,
+      task: current.content,
+      total: items.length,
+    ),
+    null => tr.transcript.taskListDoneOfTotal(done: done, total: items.length),
   };
 
   /// The row above the composer: the task under way, or how much is left.
-  String headline(Translation tr) => allDone
-      ? tr(TranscriptPhrase.allTasksDone)
-      : current?.content ??
-            tr(TranscriptPhrase.nLeft, {"n": items.length - done});
+  String headline(Translations tr) => allDone
+      ? tr.transcript.allTasksDone
+      : current?.content ?? tr.transcript.nLeft(n: items.length - done);
 }

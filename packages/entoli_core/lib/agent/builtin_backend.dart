@@ -326,7 +326,7 @@ class BuiltinBackend implements AgentBackend {
               // another device): the id is all that is left to name it by.
               : endpoint == null
               ? missingProviderMessage(
-                  Translation.english,
+                  AppLanguage.english.translations,
                   settings.model,
                   provider,
                 )

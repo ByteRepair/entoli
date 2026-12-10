@@ -3,7 +3,7 @@ import "dart:convert";
 import "dart:ffi" show Abi;
 import "dart:io";
 
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/log.dart";
@@ -14,7 +14,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/openai_client.dart" show inlineText;
 import "package:entoli_core/agent/llm/providers/provider.dart";
 
-import "../../../../core/l10n/phrases.dart";
+import "../../../../core/l10n/translation.dart";
 import "cli.dart";
 
 /// Codex CLI (`codex`) as a provider: the user's own ChatGPT sign-in
@@ -55,7 +55,8 @@ class CodexCliProvider extends CliProvider with OfferedByName {
   String get serviceName => "ChatGPT";
 
   @override
-  Phrase get connectHint => DevicesPhrase.useYourChatGPTPlanThrough;
+  Phrase get connectHint =>
+      Phrase((tr) => tr.devices.useYourChatGPTPlanThrough);
 
   @override
   String get workFolder => "codex-cli";
@@ -294,7 +295,7 @@ class CodexCliProvider extends CliProvider with OfferedByName {
       final (used, limit) = (double.tryParse(u), double.tryParse(l));
       if (used != null && limit != null) {
         return UsageWindow(
-          label: ModelsPhrase.monthlySpend,
+          label: Phrase((tr) => tr.models.monthlySpend),
           used: used,
           max: limit,
           unit: UsageUnit.usd,
@@ -309,10 +310,10 @@ class CodexCliProvider extends CliProvider with OfferedByName {
   static Phrase windowLabel(num? minutes) {
     final m = minutes?.round();
     return switch (m) {
-      null || <= 0 => ModelsPhrase.usageLimit,
-      300 => ModelsPhrase.fiveHour,
-      10080 => ModelPhrase.weekly,
-      1440 => ModelPhrase.daily,
+      null || <= 0 => Phrase((tr) => tr.models.usageLimit),
+      300 => Phrase((tr) => tr.models.fiveHour),
+      10080 => Phrase((tr) => tr.model.weekly),
+      1440 => Phrase((tr) => tr.model.daily),
       _ when m % 1440 == 0 => Verbatim("${m ~/ 1440}-day"),
       _ when m % 60 == 0 => Verbatim("${m ~/ 60}-hour"),
       _ => Verbatim("$m-minute"),

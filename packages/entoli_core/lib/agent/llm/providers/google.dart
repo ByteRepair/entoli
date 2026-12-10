@@ -1,4 +1,4 @@
-import "../../../model/l10n/phrases.dart";
+import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/model_info.dart";
 import "../gemini_client.dart";
@@ -6,8 +6,7 @@ import "../openai_client.dart";
 import "provider.dart";
 
 class GoogleProvider extends OpenAiCompatibleProvider {
-  const GoogleProvider([LlmProviderConfig config = preset])
-    : super(config, _terms);
+  GoogleProvider([LlmProviderConfig config = preset]) : super(config, _terms);
 
   static const preset = LlmProviderConfig(
     catalogId: "google",
@@ -21,10 +20,10 @@ class GoogleProvider extends OpenAiCompatibleProvider {
     defaultLightModelId: "gemini-flash-lite-latest",
   );
 
-  static const _terms = PresetTerms(
+  static final _terms = PresetTerms(
     maker: "Google",
     prompts: PromptUse.trainedWhenFree,
-    freeTier: CatalogPhrase.onGooglesFreeTierYour,
+    freeTier: Phrase((tr) => tr.catalog.onGooglesFreeTierYour),
     policy: "https://ai.google.dev/gemini-api/terms",
     keyUrl: "https://aistudio.google.com/apikey",
   );
@@ -54,7 +53,7 @@ class GoogleProvider extends OpenAiCompatibleProvider {
 
   /// Google answers a key it does not know with 400, not 401.
   @override
-  Set<int> get refusingStatuses => const {400, 401, 403};
+  Set<int> get refusingStatuses => {400, 401, 403};
 
   /// The cheapest Gemini that draws, asked natively by [GeminiClient].
   @override

@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart" show projectName;
@@ -10,7 +9,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart" show LabelledField;
 import "../widgets/section_header.dart";
@@ -70,19 +69,19 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
     final name = _typedName;
     if (name.isEmpty) return null;
     if (!skillNameOk(name)) {
-      return context.tr(LibraryPhrase.lowercaseLettersDigitsAndSingle, {
-        "n": skillNameMax,
-      });
+      return context.tr.library.lowercaseLettersDigitsAndSingle(
+        n: skillNameMax,
+      );
     }
     if (_files.has(name, target: widget.project)) {
-      return context.tr(LibraryPhrase.thisProjectAlreadyHasA, {"name": name});
+      return context.tr.library.thisProjectAlreadyHasA(name: name);
     }
     return null;
   }
 
   String? get _descriptionProblem =>
       _typedDescription.length > skillDescriptionMax
-      ? context.tr(LibraryPhrase.upToNCharacters, {"n": skillDescriptionMax})
+      ? context.tr.library.upToNCharacters(n: skillDescriptionMax)
       : null;
 
   bool get _ready =>
@@ -119,7 +118,7 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
       edited: () => _name.text.isNotEmpty || _description.text.isNotEmpty,
       child: Scaffold(
         appBar: PageBar(
-          title: context.tr(SettingsPhrase.newSkill),
+          title: context.tr.settings.newSkill,
           subtitle: projectName(context.tr, widget.project),
         ),
         body: Column(
@@ -130,11 +129,11 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
                   SectionHeader(
-                    context.tr(LibraryPhrase.aboutIt),
-                    description: context.tr(LibraryPhrase.offeredAsNameInThe),
+                    context.tr.library.aboutIt,
+                    description: context.tr.library.offeredAsNameInThe,
                   ),
                   LabelledField(
-                    label: context.tr(CommonPhrase.nameLabel),
+                    label: context.tr.common.nameLabel,
                     child: TextField(
                       controller: _name,
                       autofocus: true,
@@ -146,13 +145,13 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
                     ),
                   ),
                   LabelledField(
-                    label: context.tr(CommonPhrase.description),
+                    label: context.tr.common.description,
                     child: TextField(
                       controller: _description,
                       minLines: 2,
                       maxLines: null,
                       decoration: InputDecoration(
-                        hintText: context.tr(LibraryPhrase.whatItDoesAndWhen),
+                        hintText: context.tr.library.whatItDoesAndWhen,
                         errorText: _descriptionProblem,
                       ),
                     ),
@@ -165,7 +164,7 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
                         valueListenable: _busy,
                         builder: (context, busy, _) => FilledButton.icon(
                           icon: const Icon(Icons.edit_outlined),
-                          label: Text(context.tr(LibraryPhrase.editSkill)),
+                          label: Text(context.tr.library.editSkill),
                           onPressed: _ready && !busy ? _edit : null,
                         ),
                       ),

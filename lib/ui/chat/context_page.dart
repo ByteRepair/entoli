@@ -1,14 +1,13 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/mirror_controller.dart";
 import "package:entoli_core/model/formatting.dart" show tokenCount;
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
 import "package:entoli_core/view/translation.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
@@ -46,12 +45,12 @@ class ContextPage extends ConsumerWidget {
     final threshold = settings.autoCompact ? settings.autoCompactPercent : null;
     final authors = contexts.keys.toList()..sort();
     return Scaffold(
-      appBar: PageBar(title: context.tr(ModelsPhrase.context)),
+      appBar: PageBar(title: context.tr.models.context),
       body: contexts.isEmpty
           ? EmptyPane(
               icon: Icons.data_usage,
-              title: context.tr(ChatPhrase.nothingMeasuredYet),
-              detail: context.tr(ChatPhrase.theContextIsMeasuredOn),
+              title: context.tr.chat.nothingMeasuredYet,
+              detail: context.tr.chat.theContextIsMeasuredOn,
             )
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -69,7 +68,7 @@ class ContextPage extends ConsumerWidget {
                 const SizedBox(height: 4),
                 mutedParagraph(
                   context,
-                  context.tr(ChatPhrase.theTotalIsTheProviders),
+                  context.tr.chat.theTotalIsTheProviders,
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -83,41 +82,45 @@ class ContextPage extends ConsumerWidget {
 SegmentedMeter _meter(
   ContextUsage usage,
   int window,
-  Translation tr, {
+  Translations tr, {
   int? threshold,
 }) {
   MeterSegment segment(Phrase label, int tokens, Color color) =>
-      MeterSegment(tr(label), tokenCount(tokens), tokens / window, color);
+      MeterSegment(label.said(tr), tokenCount(tokens), tokens / window, color);
   return SegmentedMeter(
     mark: threshold == null
         ? null
         : MeterMark(
             threshold / 100,
-            tr(ChatPhrase.autoCompactPercent, {"percent": threshold}),
+            tr.chat.autoCompactPercent(percent: threshold),
           ),
-    unit: tr(ChatPhrase.tokens),
+    unit: tr.chat.tokens,
     segments: [
       segment(
-        ChatPhrase.systemPrompt,
+        Phrase((tr) => tr.chat.systemPrompt),
         usage.share(usage.system),
         Colors.grey.shade500,
       ),
       segment(
-        ChatPhrase.toolDefinitions,
+        Phrase((tr) => tr.chat.toolDefinitions),
         usage.share(usage.tools),
         Colors.orange.shade400,
       ),
       segment(
-        ChatPhrase.profile,
+        Phrase((tr) => tr.chat.profile),
         usage.share(usage.profile),
         Colors.green.shade500,
       ),
       segment(
-        TranscriptPhrase.instructions,
+        Phrase((tr) => tr.transcript.instructions),
         usage.share(usage.instructions),
         Colors.purple.shade300,
       ),
-      segment(ShellPhrase.chat, usage.share(usage.chat), Colors.blue.shade500),
+      segment(
+        Phrase((tr) => tr.shell.chat),
+        usage.share(usage.chat),
+        Colors.blue.shade500,
+      ),
     ],
   );
 }

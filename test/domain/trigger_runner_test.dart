@@ -53,7 +53,7 @@ void main() {
         sender: driver,
         alarms: alarms ?? const UnavailableReminderAlarms(),
         onListChanged: listed.add,
-        tr: () => Translation.english,
+        tr: () => AppLanguage.english.translations,
         onTriggerFired: (t) async => stamped.add(t),
       ),
       stamped,
@@ -157,7 +157,7 @@ void main() {
       sender: driver,
       alarms: const UnavailableReminderAlarms(),
       onListChanged: (_) {},
-      tr: () => Translation.english,
+      tr: () => AppLanguage.english.translations,
       onTriggerFired: (t) async {
         expect(t.lastFiredAt, firedAt);
         turnsAtStamp.add(driver.calls.length);

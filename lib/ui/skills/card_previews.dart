@@ -3,7 +3,7 @@ import "package:entoli_core/view/chat/cards/layout_card.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 
 /// A skill's cards drawn as a turn would show them, each under its name,
 /// with the data its SKILL.md gives it or placeholder text, which the
@@ -38,7 +38,7 @@ class _CardPreviewView extends StatelessWidget {
     final card = drawLayout(preview.toolCard);
     final note = [
       preview.name,
-      if (preview.sample) context.tr(LibraryPhrase.placeholderData),
+      if (preview.sample) context.tr.library.placeholderData,
     ].join(" · ");
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

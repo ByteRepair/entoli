@@ -25,11 +25,11 @@ class TranscriptRowView extends StatelessWidget {
     final ModeRow row => ConversationSeparator(text: row.text(context.tr)),
     final GoalRow row => GoalMarkRow(row: row),
     CompactionRow(:final summary) => ConversationSeparator(
-      text: context.tr(CompactionRow.text),
+      text: CompactionRow.text.said(context.tr),
       body: _text(context, summary, isError: false),
     ),
     CompactionFailedRow(:final reason) => ConversationSeparator(
-      text: context.tr(CompactionFailedRow.text),
+      text: CompactionFailedRow.text.said(context.tr),
       body: _text(context, reason, isError: true),
     ),
     final MessageRow row => message(row),

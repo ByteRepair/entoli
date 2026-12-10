@@ -28,8 +28,11 @@ void main() {
 
   test("a tool with no UI of its own gets the defaults", () {
     final ui = toolActivityFor("memory_save");
-    expect(ui.spoken(Translation.english), "Used memory_save");
-    expect(ui.approval(Translation.english).$2, "Allow memory_save?");
+    expect(ui.spoken(AppLanguage.english.translations), "Used memory_save");
+    expect(
+      ui.approval(AppLanguage.english.translations).$2,
+      "Allow memory_save?",
+    );
     expect(ui.important(const Run(chatId: "c", callId: "x")), isFalse);
   });
 
@@ -117,7 +120,7 @@ class _NoSettings implements SettingReader {
   @override
   T watch<T>(ProviderListenable<T> provider) =>
       identical(provider, translationProvider)
-      ? Translation.english as T
+      ? AppLanguage.english.translations as T
       : throw UnsupportedError("");
 
   @override

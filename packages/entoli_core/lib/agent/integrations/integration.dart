@@ -2,7 +2,7 @@ import "dart:convert";
 
 import "../../model/agent_backend.dart";
 import "../../model/cards/card_data.dart";
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart" show ToolCard;
 import "../../model/shell.dart" show ShellResult;
 import "../../model/tool_arg.dart" show decodeArgs;

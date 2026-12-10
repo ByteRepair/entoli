@@ -1,11 +1,11 @@
 import "dart:typed_data";
 
 import "package:entoli_core/model/chat_share.dart" show chatFileExtension;
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
-import "phrases.dart";
+import "translation.dart";
 
 /// Where a chat file comes into the page from. An interface so the page
 /// runs in a test, where there is no browser to choose with.
@@ -49,9 +49,9 @@ class HomePage extends StatelessWidget {
                 Text("Entoli", style: theme.textTheme.displaySmall),
                 const SizedBox(height: 16),
                 Text(
-                  context.tr(ViewerPhrase.readAChatSomeoneExported, {
-                    "chatFileExtension": chatFileExtension,
-                  }),
+                  context.tr.viewer.readAChatSomeoneExported(
+                    chatFileExtension: chatFileExtension,
+                  ),
                   style: theme.textTheme.bodyLarge,
                   textAlign: TextAlign.center,
                 ),
@@ -59,12 +59,12 @@ class HomePage extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: () => files.choose(onChosen),
                   icon: const Icon(Icons.file_open_outlined),
-                  label: Text(context.tr(ViewerPhrase.chooseAChatFile)),
+                  label: Text(context.tr.viewer.chooseAChatFile),
                 ),
                 if (problem case final problem?) ...[
                   const SizedBox(height: 16),
                   Text(
-                    context.tr(problem),
+                    problem.said(context.tr),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.error,
                     ),

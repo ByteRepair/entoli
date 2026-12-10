@@ -1,7 +1,6 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -9,7 +8,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
 
 import "../../app/settings/provider_edit.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/environment_section.dart";
@@ -85,8 +84,8 @@ abstract class ProviderPage extends ConsumerWidget {
         actions: [
           PageAction.text(
             label: edit.rejected
-                ? context.tr(ModelsPhrase.saveAnyway)
-                : context.tr(CommonPhrase.save),
+                ? context.tr.models.saveAnyway
+                : context.tr.common.save,
             prominent: true,
             onPressed: edit.edited && edit.canSave && !edit.saving
                 ? () => guarded(context, () => _save(ref))
@@ -102,10 +101,10 @@ abstract class ProviderPage extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 _Field(
-                  label: context.tr(CommonPhrase.nameLabel),
+                  label: context.tr.common.nameLabel,
                   value: edit.name,
                   hint: edit.derivedName,
-                  helper: context.tr(ModelsPhrase.whatTheModelListCalls),
+                  helper: context.tr.models.whatTheModelListCalls,
                   error: edit.nameError(context.tr),
                   autofocus: nameFocused,
                   onChanged: (text) => edit.change(() => edit.name = text),
@@ -139,8 +138,8 @@ class KeyedProviderPage extends ProviderPage {
   /// Whether the key is above Advanced, under its plain name.
   bool get keyAhead => true;
 
-  String intro(Translation tr, String service) =>
-      tr(ModelsPhrase.entoliNeedsAnAccessKey, {"service": service});
+  String intro(Translations tr, String service) =>
+      tr.models.entoliNeedsAnAccessKey(service: service);
 
   void _open(BuildContext context, WidgetRef ref, String url) =>
       ref.read(linkOpenerProvider).open(context, Uri.parse(url));
@@ -159,9 +158,7 @@ class KeyedProviderPage extends ProviderPage {
           alignment: AlignmentDirectional.centerStart,
           child: FilledButton.tonalIcon(
             icon: const Icon(Icons.open_in_new, size: 18),
-            label: Text(
-              context.tr(ModelsPhrase.getAKeyFromService, {"service": service}),
-            ),
+            label: Text(context.tr.models.getAKeyFromService(service: service)),
             onPressed: () => _open(context, ref, url),
           ),
         ),
@@ -170,10 +167,10 @@ class KeyedProviderPage extends ProviderPage {
         const SizedBox(height: 16),
         _KeyField(
           edit,
-          label: context.tr(ModelsPhrase.accessKey),
+          label: context.tr.models.accessKey,
           helper: edit.storedKey != null
-              ? context.tr(ModelsPhrase.leaveEmptyToKeepTheKey)
-              : context.tr(ModelsPhrase.keptPrivateOnThisDevice),
+              ? context.tr.models.leaveEmptyToKeepTheKey
+              : context.tr.models.keptPrivateOnThisDevice,
           autofocus: true,
         ),
       ],
@@ -184,9 +181,7 @@ class KeyedProviderPage extends ProviderPage {
             style: TextButton.styleFrom(padding: EdgeInsets.zero),
             onPressed: () => _open(context, ref, policy),
             child: Text(
-              context.tr(ModelsPhrase.serviceSPrivacyPolicy, {
-                "service": service,
-              }),
+              context.tr.models.serviceSPrivacyPolicy(service: service),
             ),
           ),
         ),
@@ -210,8 +205,8 @@ class LocalServerPage extends KeyedProviderPage {
   bool get keyAhead => false;
 
   @override
-  String intro(Translation tr, String service) =>
-      tr(ModelsPhrase.serviceRunsOnThisComputer, {"service": service});
+  String intro(Translations tr, String service) =>
+      tr.models.serviceRunsOnThisComputer(service: service);
 }
 
 /// A program run here: which program, its sign-in, and what it runs with.
@@ -250,15 +245,15 @@ class CustomProviderPage extends ProviderPage {
     DropdownButtonFormField<LlmApi>(
       initialValue: edit.api,
       isExpanded: true,
-      decoration: InputDecoration(labelText: context.tr(ModelsPhrase.api)),
+      decoration: InputDecoration(labelText: context.tr.models.api),
       items: [
         DropdownMenuItem(
           value: LlmApi.openai,
-          child: Text(context.tr(ModelsPhrase.openAICompatible)),
+          child: Text(context.tr.models.openAICompatible),
         ),
         DropdownMenuItem(
           value: LlmApi.anthropic,
-          child: Text(context.tr(ModelsPhrase.anthropic)),
+          child: Text(context.tr.models.anthropic),
         ),
         // A program run here, a desktop's own or in Android's Linux, which
         // iOS cannot do; an entry synced onto it still shows what it is.
@@ -375,7 +370,7 @@ class _KeyField extends StatelessWidget {
             edit.key = "";
             edit.removeKey = true;
           }),
-          child: Text(context.tr(ModelsPhrase.removeSavedKey)),
+          child: Text(context.tr.models.removeSavedKey),
         ),
     ],
   );
@@ -405,7 +400,7 @@ class _AdvancedState extends State<_Advanced> {
           turns: 0.5,
           child: const Icon(Icons.expand_more),
         ),
-        label: Text(context.tr(ModelsPhrase.advanced)),
+        label: Text(context.tr.models.advanced),
         onPressed: () => setState(() => _open = !_open),
       ),
       Unfold(
@@ -433,49 +428,49 @@ class _HttpFields extends ConsumerWidget {
     final stored = edit.storedKey != null;
     final env = (edit.provider ?? edit.preset?.config)?.apiKeyEnv;
     final store = ref.read(appSecretsProvider).encrypted
-        ? context.tr(ModelsPhrase.osKeyring)
-        : context.tr(ModelsPhrase.appSecretStore);
+        ? context.tr.models.osKeyring
+        : context.tr.models.appSecretStore;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Field(
-          label: context.tr(ModelsPhrase.baseUrl),
+          label: context.tr.models.baseUrl,
           value: edit.baseUrl,
           hint: edit.preset?.config.baseUrl,
-          helper: context.tr(ModelsPhrase.theVersionedRootEG),
+          helper: context.tr.models.theVersionedRootEG,
           onChanged: (text) => edit.change(() => edit.baseUrl = text),
         ),
         const SizedBox(height: 16),
         if (withKey) ...[
           _KeyField(
             edit,
-            label: context.tr(ModelsPhrase.apiKey),
+            label: context.tr.models.apiKey,
             helper: stored
-                ? context.tr(ModelsPhrase.leaveEmptyToKeepTheStored)
+                ? context.tr.models.leaveEmptyToKeepTheStored
                 : env == null
-                ? context.tr(ModelsPhrase.storedInTheStore, {"store": store})
-                : context.tr(ModelsPhrase.leaveEmptyToReadEnv, {"env": env}),
+                ? context.tr.models.storedInTheStore(store: store)
+                : context.tr.models.leaveEmptyToReadEnv(env: env),
           ),
           const SizedBox(height: 16),
         ] else if (env != null && !stored) ...[
           Text(
-            context.tr(ModelsPhrase.withTheAccessKeyLeft, {"env": env}),
+            context.tr.models.withTheAccessKeyLeft(env: env),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
         ],
         _Field(
-          label: context.tr(ModelsPhrase.modelsEndpoint),
+          label: context.tr.models.modelsEndpoint,
           value: edit.modelsEndpoint,
-          helper: context.tr(ModelsPhrase.emptyListsTheModelsModels),
+          helper: context.tr.models.emptyListsTheModelsModels,
           onChanged: (text) => edit.change(() => edit.modelsEndpoint = text),
         ),
         const SizedBox(height: 16),
         _Field(
-          label: context.tr(ModelsPhrase.providerId),
+          label: context.tr.models.providerId,
           value: edit.catalogId,
           hint: edit.preset?.config.catalogId,
-          helper: context.tr(ModelsPhrase.itsIdOnModelsDev),
+          helper: context.tr.models.itsIdOnModelsDev,
           onChanged: (text) => edit.change(() => edit.catalogId = text),
         ),
       ],
@@ -492,7 +487,7 @@ class _CliFields extends ConsumerWidget {
   Future<void> _choose(BuildContext context, WidgetRef ref) async {
     final file = await ref
         .read(filePickerProvider)
-        .file(confirmLabel: context.tr(ModelsPhrase.useThisProgram));
+        .file(confirmLabel: context.tr.models.useThisProgram);
     if (file != null) edit.change(() => edit.command = file.path);
   }
 
@@ -512,15 +507,15 @@ class _CliFields extends ConsumerWidget {
         CliAccountSection(key: ValueKey(edit.api), config: edit.draft.config),
         const SizedBox(height: 16),
         _Field(
-          label: context.tr(ModelsPhrase.executable),
+          label: context.tr.models.executable,
           value: edit.command,
           hint: cli.defaultCommand,
-          helper: context.tr(ModelsPhrase.emptyRunsCommandFromPath, {
-            "command": cli.defaultCommand,
-          }),
+          helper: context.tr.models.emptyRunsCommandFromPath(
+            command: cli.defaultCommand,
+          ),
           onChanged: (text) => edit.change(() => edit.command = text),
           suffix: IconButton(
-            tooltip: context.tr(ModelsPhrase.chooseAFile),
+            tooltip: context.tr.models.chooseAFile,
             icon: const Icon(Icons.folder_open),
             onPressed: () => guarded(context, () => _choose(context, ref)),
           ),
@@ -528,7 +523,7 @@ class _CliFields extends ConsumerWidget {
         const SizedBox(height: 16),
         EnvironmentSection(
           env: edit.env,
-          description: context.tr(ModelsPhrase.whatTheProgramRunsWith),
+          description: context.tr.models.whatTheProgramRunsWith,
           onSaved: (next) async => edit.change(() => edit.env = next),
         ),
       ],

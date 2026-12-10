@@ -1,7 +1,7 @@
 import "package:enough_mail/enough_mail.dart" as mail;
 import "package:entoli_core/model/date_words.dart" show shortMonths;
 import "package:entoli_core/model/html_text.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:meta/meta.dart";
 import "package:entoli_core/agent/integrations/compose.dart";
@@ -33,41 +33,41 @@ class AccountMail extends EmailIntegration
   );
 
   @override
-  Phrase get description => CatalogPhrase.emailAccount;
+  Phrase get description => Phrase((tr) => tr.catalog.emailAccount);
 
   @override
-  List<IntegrationField> get fields => const [
-    IntegrationField(address, label: CatalogPhrase.emailAddress),
+  List<IntegrationField> get fields => [
+    IntegrationField(address, label: Phrase((tr) => tr.catalog.emailAddress)),
     IntegrationField(
       password,
-      label: CatalogPhrase.password,
-      hint: CatalogPhrase.mailPasswordHint,
+      label: Phrase((tr) => tr.catalog.password),
+      hint: Phrase((tr) => tr.catalog.mailPasswordHint),
       secret: true,
     ),
     IntegrationField(
       imapHost,
-      label: CatalogPhrase.imapServer,
+      label: Phrase((tr) => tr.catalog.imapServer),
       hint: Verbatim("imap.example.com"),
     ),
     IntegrationField(
       imapPort,
-      label: CatalogPhrase.imapPort,
-      hint: CatalogPhrase.imapPortHint,
+      label: Phrase((tr) => tr.catalog.imapPort),
+      hint: Phrase((tr) => tr.catalog.imapPortHint),
     ),
     IntegrationField(
       smtpHost,
-      label: CatalogPhrase.smtpServer,
+      label: Phrase((tr) => tr.catalog.smtpServer),
       hint: Verbatim("smtp.example.com"),
     ),
     IntegrationField(
       smtpPort,
-      label: CatalogPhrase.smtpPort,
-      hint: CatalogPhrase.smtpPortHint,
+      label: Phrase((tr) => tr.catalog.smtpPort),
+      hint: Phrase((tr) => tr.catalog.smtpPortHint),
     ),
     IntegrationField(
       user,
-      label: CatalogPhrase.userName,
-      hint: CatalogPhrase.whereItIsNotThe,
+      label: Phrase((tr) => tr.catalog.userName),
+      hint: Phrase((tr) => tr.catalog.whereItIsNotThe),
       optional: true,
     ),
   ];

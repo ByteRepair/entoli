@@ -1,10 +1,9 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/formatting.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/translation.dart";
 
-import "../../../core/l10n/phrases.dart";
+import "../../../core/l10n/translation.dart";
 
 /// Offered under a turn that never finished. Above the composer rather than in
 /// the list, like the approval banner: scrolling back through the turn should
@@ -25,12 +24,12 @@ class ResumeBar extends StatelessWidget {
   final Phrase? notice;
 
   /// What the bar says: [notice], else how long ago the turn was started.
-  static String lineOf(DateTime startedAt, Translation tr, {Phrase? notice}) =>
+  static String lineOf(DateTime startedAt, Translations tr, {Phrase? notice}) =>
       notice != null
-      ? tr(notice)
-      : tr(ChatPhrase.unfinishedTurnFromAge, {
-          "age": formatAge(DateTime.now().difference(startedAt), tr),
-        });
+      ? notice.said(tr)
+      : tr.chat.unfinishedTurnFromAge(
+          age: formatAge(DateTime.now().difference(startedAt), tr),
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +58,7 @@ class ResumeBar extends StatelessWidget {
           FilledButton.tonalIcon(
             onPressed: onContinue,
             icon: const Icon(Icons.play_arrow, size: 16),
-            label: Text(context.tr(CommonPhrase.continueLabel)),
+            label: Text(context.tr.common.continueLabel),
           ),
         ],
       ),

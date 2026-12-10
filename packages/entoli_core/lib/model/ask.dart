@@ -41,7 +41,7 @@ class AskQuestion {
   final List<AskOption> options;
 
   /// This as the panel shows it: in the model's words, so as they are.
-  AskQuestion shown(Translation tr) => this;
+  AskQuestion shown(Translations tr) => this;
 }
 
 /// One `ask_user` call, under the tool call's id — which is what its answers

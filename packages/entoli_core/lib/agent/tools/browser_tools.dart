@@ -3,7 +3,7 @@ import "dart:convert";
 
 import "../../model/agent_backend.dart";
 import "../../model/agent_browser.dart";
-import "../../model/l10n/phrases.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/permission.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
@@ -230,7 +230,7 @@ class BrowserGotoTool extends PageTool {
   String get name => browserGotoToolName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.openingAPage;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.openingAPage);
 
   @override
   String get fragment => "`browser_*` to use a web page in the browser";
@@ -272,7 +272,7 @@ class BrowserSearchTool extends PageTool {
   String get name => browserSearchToolName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.openingAPage;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.openingAPage);
 
   @override
   String get description =>
@@ -351,7 +351,7 @@ class BrowserTypeTool extends PageTool {
   String get name => browserTypeToolName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.typing;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.typing);
 
   @override
   String get description =>
@@ -409,7 +409,7 @@ class BrowserPressTool extends PageTool {
   String get name => browserPressToolName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.typing;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.typing);
 
   @override
   String get description =>
@@ -573,7 +573,7 @@ class BrowserPageTextTool extends PageTool {
   String get name => browserPageTextToolName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.readingThePage;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.readingThePage);
 
   @override
   String get description =>
@@ -613,7 +613,7 @@ class BrowserScreenshotTool extends BrowserTool {
   bool get offered => super.offered && offer.screenshots;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.takingAScreenshot;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.takingAScreenshot);
 
   @override
   String get description =>
@@ -703,7 +703,7 @@ class BrowserCredentialsPromptTool extends _AskingBrowserTool {
   String get name => browserCredentialsPromptToolName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.waitingForYouToSign;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.waitingForYouToSign);
 
   @override
   String get description =>
@@ -822,7 +822,7 @@ class BrowserCredentialsHideTool extends _AskingBrowserTool {
   String get name => browserCredentialsHideToolName;
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.waitingForYouToHand;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.waitingForYouToHand);
 
   @override
   String get description =>
@@ -906,7 +906,7 @@ class BrowserUploadTool extends BrowserTool {
       super.offered && offer.trustedInput && (!_byUser || offer.caps.ask);
 
   @override
-  Phrase get runningLabel => TranscriptPhrase.uploading;
+  Phrase get runningLabel => Phrase((tr) => tr.transcript.uploading);
 
   @override
   String get description => _byUser

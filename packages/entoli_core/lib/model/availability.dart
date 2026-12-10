@@ -1,4 +1,4 @@
-import "l10n/phrases.dart";
+import "l10n/translation.dart";
 
 /// Whether something the app can be told to do can be done now, and if not,
 /// why not. A menu greys an item on [Unavailable] and needs no more; a

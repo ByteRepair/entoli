@@ -162,7 +162,7 @@ void main() {
     Future<CodeLineEditingController> open(WidgetTester tester) async {
       await app.pump(
         tester,
-        const TextFilePage(
+        TextFilePage(
           document: DraftDocument(text: ""),
           name: "Notes",
           completions: _Tags(),

@@ -3,7 +3,6 @@ import "dart:typed_data";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../model/l10n/phrases.dart";
 import "../../transcript/host.dart";
 import "../../model/models.dart";
 import "../translation.dart";
@@ -62,7 +61,7 @@ class AttachmentChip extends ConsumerWidget {
 
     return Tooltip(
       message: missing
-          ? context.tr(ViewPhrase.filenameIsNotHere, {"filename": filename})
+          ? context.tr.view.filenameIsNotHere(filename: filename)
           : filename,
       child: Stack(
         clipBehavior: Clip.none,

@@ -1,8 +1,8 @@
 import "package:entoli_core/model/availability.dart";
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/menu_bar.dart";
 
-import "../core/l10n/phrases.dart";
+import "../core/l10n/translation.dart";
 
 /// A key as the menus and the key handlers take it: the chord key (Cmd on
 /// Apple's platforms, Ctrl elsewhere) plus [char], with Shift and Alt
@@ -33,22 +33,34 @@ sealed class AppItem {
 /// What changes what happens. Where one needs an answer first (a name, a
 /// project, a confirmation), it is asked before the action runs.
 enum AppAction implements AppItem {
-  newChat(ShellPhrase.newChat, key: AppKey("n")),
-  newAnonymousChat(ShellPhrase.newAnonymousChat, key: AppKey("n", shift: true)),
-  newOmadaChat(ShellPhrase.newOmadaChat, key: AppKey("n", alt: true)),
-  pinChat(ShellPhrase.pinChat, key: AppKey("p", shift: true)),
-  renameChat(ShellPhrase.renameChat),
-  moveChat(ShellPhrase.moveChatToProject),
-  shareChat(ShellPhrase.shareChat),
-  deleteChat(ShellPhrase.deleteChat),
-  stopTurn(ShellPhrase.stopTurn, key: AppKey("."));
+  newChat(key: AppKey("n")),
+  newAnonymousChat(key: AppKey("n", shift: true)),
+  newOmadaChat(key: AppKey("n", alt: true)),
+  pinChat(key: AppKey("p", shift: true)),
+  renameChat,
+  moveChat,
+  shareChat,
+  deleteChat,
+  stopTurn(key: AppKey("."));
 
-  const AppAction(this.title, {this.key});
+  const AppAction({this.key});
 
   @override
   String get id => name;
   @override
-  final Phrase title;
+  Phrase get title => Phrase(
+    (tr) => switch (this) {
+      AppAction.newChat => tr.shell.newChat,
+      AppAction.newAnonymousChat => tr.shell.newAnonymousChat,
+      AppAction.newOmadaChat => tr.shell.newOmadaChat,
+      AppAction.pinChat => tr.shell.pinChat,
+      AppAction.renameChat => tr.shell.renameChat,
+      AppAction.moveChat => tr.shell.moveChatToProject,
+      AppAction.shareChat => tr.shell.shareChat,
+      AppAction.deleteChat => tr.shell.deleteChat,
+      AppAction.stopTurn => tr.shell.stopTurn,
+    },
+  );
   @override
   final AppKey? key;
   @override
@@ -58,27 +70,44 @@ enum AppAction implements AppItem {
 /// Where the app can be taken, each reached by an exhaustive switch in
 /// `Commands`, so a new one does not compile until it is.
 enum Destination implements AppItem {
-  about(ShellPhrase.aboutEntoli, anywhere: true),
-  settings(ShellPhrase.settings, key: AppKey(","), anywhere: true),
-  marketplace(ShellPhrase.marketplaceItem, anywhere: true),
-  backUp(ShellPhrase.backUp, anywhere: true),
-  welcome(ShellPhrase.welcomeTour, anywhere: true),
-  keyboardShortcuts(ShellPhrase.keyboardShortcuts, anywhere: true),
-  switchProject(ShellPhrase.switchProjectItem, key: AppKey("k")),
-  toggleSidebar(ShellPhrase.toggleSidebar, key: AppKey("s", alt: true)),
-  chatSettings(ShellPhrase.chatSettings),
-  showPlan(ShellPhrase.showPlan),
-  voiceMode(ShellPhrase.voiceMode),
-  projectWorkspace(ModelPhrase.workspace),
-  projectMemories(ShellPhrase.memories),
-  projectSettings(ShellPhrase.projectSettingsItem);
+  about(anywhere: true),
+  settings(key: AppKey(","), anywhere: true),
+  marketplace(anywhere: true),
+  backUp(anywhere: true),
+  welcome(anywhere: true),
+  keyboardShortcuts(anywhere: true),
+  switchProject(key: AppKey("k")),
+  toggleSidebar(key: AppKey("s", alt: true)),
+  chatSettings,
+  showPlan,
+  voiceMode,
+  projectWorkspace,
+  projectMemories,
+  projectSettings;
 
-  const Destination(this.title, {this.key, this.anywhere = false});
+  const Destination({this.key, this.anywhere = false});
 
   @override
   String get id => name;
   @override
-  final Phrase title;
+  Phrase get title => Phrase(
+    (tr) => switch (this) {
+      Destination.about => tr.shell.aboutEntoli,
+      Destination.settings => tr.shell.settings,
+      Destination.marketplace => tr.shell.marketplaceItem,
+      Destination.backUp => tr.shell.backUp,
+      Destination.welcome => tr.shell.welcomeTour,
+      Destination.keyboardShortcuts => tr.shell.keyboardShortcuts,
+      Destination.switchProject => tr.shell.switchProjectItem,
+      Destination.toggleSidebar => tr.shell.toggleSidebar,
+      Destination.chatSettings => tr.shell.chatSettings,
+      Destination.showPlan => tr.shell.showPlan,
+      Destination.voiceMode => tr.shell.voiceMode,
+      Destination.projectWorkspace => tr.model.workspace,
+      Destination.projectMemories => tr.shell.memories,
+      Destination.projectSettings => tr.shell.projectSettingsItem,
+    },
+  );
   @override
   final AppKey? key;
   @override
@@ -131,14 +160,14 @@ typedef AppFacts = ({
 /// the keys, the menus and Shortcuts all ask.
 Availability availabilityOf(AppItem item, AppFacts facts) {
   if (!item.anywhere && !facts.front) {
-    return const Unavailable(ShellPhrase.aPageIsOpenOver);
+    return Unavailable(Phrase((tr) => tr.shell.aPageIsOpenOver));
   }
   if (facts.mirrored) {
     if (onMirror(item) case final Unavailable why) return why;
   }
   Availability needs(bool ok, Phrase why) =>
       ok ? const Available() : Unavailable(why);
-  const noChat = ShellPhrase.noChatIsOpen;
+  final noChat = Phrase((tr) => tr.shell.noChatIsOpen);
   return switch (item) {
     AppAction.pinChat ||
     AppAction.renameChat ||
@@ -148,18 +177,21 @@ Availability availabilityOf(AppItem item, AppFacts facts) {
     Destination.chatSettings ||
     // The page says where a chat has none.
     Destination.showPlan => needs(facts.chatOpen, noChat),
-    AppAction.stopTurn => needs(facts.running, ShellPhrase.noTurnIsRunning),
+    AppAction.stopTurn => needs(
+      facts.running,
+      Phrase((tr) => tr.shell.noTurnIsRunning),
+    ),
     Destination.projectWorkspace => needs(
       facts.hasWorkspace,
-      ShellPhrase.thisProjectHasNoWorkspace,
+      Phrase((tr) => tr.shell.thisProjectHasNoWorkspace),
     ),
     Destination.projectMemories => needs(
       facts.hasMemories,
-      ShellPhrase.thisProjectKeepsNoMemories,
+      Phrase((tr) => tr.shell.thisProjectKeepsNoMemories),
     ),
     Destination.projectSettings => needs(
       facts.hasSettings,
-      ShellPhrase.thisProjectHasNoSettings,
+      Phrase((tr) => tr.shell.thisProjectHasNoSettings),
     ),
     _ => const Available(),
   };
@@ -169,20 +201,22 @@ Availability availabilityOf(AppItem item, AppFacts facts) {
 /// its files are its home device's. The row menu, the settings page and the
 /// commands themselves ask this too.
 Availability onMirror(AppItem item) => switch (item) {
-  AppAction.moveChat => const Unavailable(
-    ShellPhrase.aPairedDevicesChatIsMoved,
+  AppAction.moveChat => Unavailable(
+    Phrase((tr) => tr.shell.aPairedDevicesChatIsMoved),
   ),
-  AppAction.shareChat => const Unavailable(
-    ShellPhrase.aPairedDevicesChatIsShared,
+  AppAction.shareChat => Unavailable(
+    Phrase((tr) => tr.shell.aPairedDevicesChatIsShared),
   ),
   _ => const Available(),
 };
 
 /// [item]'s title, saying which way a toggle goes.
 Phrase titleOf(AppItem item, AppFacts facts) => switch (item) {
-  AppAction.pinChat when facts.pinned => ShellPhrase.unpinChat,
+  AppAction.pinChat when facts.pinned => Phrase((tr) => tr.shell.unpinChat),
   Destination.toggleSidebar =>
-    facts.sidebarShown ? ShellPhrase.hideSidebar : ShellPhrase.showSidebar,
+    facts.sidebarShown
+        ? Phrase((tr) => tr.shell.hideSidebar)
+        : Phrase((tr) => tr.shell.showSidebar),
   _ => item.title,
 };
 
@@ -197,17 +231,17 @@ class AppMenu {
 
 /// The menu bar, as data. The app's
 /// menu is titled with the app's name by the platform whatever this says.
-const List<AppMenu> appMenus = [
+final List<AppMenu> appMenus = [
   AppMenu(Verbatim("Entoli"), MenuBarRole.app, [
     [Destination.about],
     [Destination.settings, Destination.marketplace],
   ]),
-  AppMenu(ShellPhrase.file, MenuBarRole.file, [
+  AppMenu(Phrase((tr) => tr.shell.file), MenuBarRole.file, [
     [AppAction.newChat, AppAction.newAnonymousChat, AppAction.newOmadaChat],
     [Destination.switchProject],
     [Destination.backUp],
   ]),
-  AppMenu(ShellPhrase.chat, MenuBarRole.own, [
+  AppMenu(Phrase((tr) => tr.shell.chat), MenuBarRole.own, [
     [
       AppAction.pinChat,
       AppAction.renameChat,
@@ -222,17 +256,17 @@ const List<AppMenu> appMenus = [
     ],
     [AppAction.deleteChat],
   ]),
-  AppMenu(ShellPhrase.project, MenuBarRole.own, [
+  AppMenu(Phrase((tr) => tr.shell.project), MenuBarRole.own, [
     [
       Destination.projectWorkspace,
       Destination.projectMemories,
       Destination.projectSettings,
     ],
   ]),
-  AppMenu(ShellPhrase.view, MenuBarRole.view, [
+  AppMenu(Phrase((tr) => tr.shell.view), MenuBarRole.view, [
     [Destination.toggleSidebar],
   ]),
-  AppMenu(ShellPhrase.help, MenuBarRole.help, [
+  AppMenu(Phrase((tr) => tr.shell.help), MenuBarRole.help, [
     [Destination.welcome, Destination.keyboardShortcuts],
   ]),
 ];

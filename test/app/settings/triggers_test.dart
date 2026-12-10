@@ -10,22 +10,34 @@ void main() {
 
   test("refuses a one-shot time in the past, and no prompt", () {
     final d = draft()..prompt = "Check the build";
-    expect(d.refusal(Translation.english), isNull);
+    expect(d.refusal(AppLanguage.english.translations), isNull);
     d.source = ScheduleSource(at: DateTime(2020));
-    expect(d.refusal(Translation.english), "Pick a time in the future.");
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      "Pick a time in the future.",
+    );
     d
       ..source = ScheduleSource(at: now.add(const Duration(hours: 1)))
       ..prompt = " ";
-    expect(d.refusal(Translation.english), "Write the prompt first.");
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      "Write the prompt first.",
+    );
   });
 
   test("asks for paths and a change where it watches files", () {
     final d = draft()
       ..prompt = "Summarise"
       ..kind = TriggerKind.file;
-    expect(d.refusal(Translation.english), "Name at least one path to watch.");
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      "Name at least one path to watch.",
+    );
     d.source = const FileSource(paths: ["project:notes.md"], events: {});
-    expect(d.refusal(Translation.english), startsWith("Pick what a change is"));
+    expect(
+      d.refusal(AppLanguage.english.translations),
+      startsWith("Pick what a change is"),
+    );
   });
 
   test("a countdown runs from the save, and fires after it", () {
@@ -51,7 +63,7 @@ void main() {
       ..prompt = "Stand up"
       ..source = TimerSource(duration: Duration.zero, registeredAt: now);
     expect(
-      d.refusal(Translation.english),
+      d.refusal(AppLanguage.english.translations),
       "Set a countdown of at least a minute.",
     );
   });
@@ -101,7 +113,7 @@ void main() {
       ),
     );
     expect(d.registered, isTrue);
-    expect(d.refusal(Translation.english), isNull);
+    expect(d.refusal(AppLanguage.english.translations), isNull);
   });
 
   test("switching kind and back keeps what each held", () {

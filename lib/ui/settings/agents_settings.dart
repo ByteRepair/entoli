@@ -1,4 +1,4 @@
-import "package:entoli_core/model/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/agent_definition.dart";
@@ -11,7 +11,6 @@ import "package:entoli_core/model/project.dart" show promptsDirUserWritable;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/agent/integrations/catalog.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/store/prompts/skill_import.dart" show isFolderName;
 import "package:entoli_core/view/translation.dart";
 
@@ -21,7 +20,7 @@ import "../../app/prompts/agent_tools.dart";
 import "../../app/prompts/own_prompts.dart";
 import "../../app/settings/integrations.dart";
 import "../../app/settings/scope.dart";
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../data/prompts/agent_pictures.dart" show readOwnAgentFace;
 import "../../providers.dart";
 import "../bot_avatar/bot_avatar_editor.dart";
@@ -37,8 +36,8 @@ import "../widgets/section_header.dart";
 import "../widgets/unfolding_switch_tile.dart";
 import "copy_install_link.dart";
 
-FileTypes _agentFiles(Translation tr) => FileTypes(
-  label: tr(ChatPhrase.agent),
+FileTypes _agentFiles(Translations tr) => FileTypes(
+  label: tr.chat.agent,
   extensions: ["md"],
   mimeTypes: ["text/markdown"],
   uniformTypeIdentifiers: ["net.daringfireball.markdown"],
@@ -95,9 +94,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
       ),
     );
     if (edit == null || !mounted) return;
-    final said = context.tr(SettingsPhrase.savedName, {
-      "name": edit.agent.name,
-    });
+    final said = context.tr.settings.savedName(name: edit.agent.name);
     if (!await _mayReplace(edit.agent.name)) return;
     await _write(
       edit.agent.name,
@@ -135,7 +132,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
       edit.agent.toSource(),
       removes: agent.name,
       face: edit.face,
-      said: context.tr(SettingsPhrase.savedName, {"name": edit.agent.name}),
+      said: context.tr.settings.savedName(name: edit.agent.name),
     );
   }
 
@@ -156,11 +153,9 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
   Future<void> _delete(PromptDocument agent) async {
     final confirmed = await confirm(
       context,
-      title: context.tr(SettingsPhrase.removeNameQuestion, {
-        "name": agent.name,
-      }),
-      message: context.tr(SettingsPhrase.theAgentIsDeletedA),
-      confirmLabel: context.tr(CommonPhrase.remove),
+      title: context.tr.settings.removeNameQuestion(name: agent.name),
+      message: context.tr.settings.theAgentIsDeletedA,
+      confirmLabel: context.tr.common.remove,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -168,10 +163,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
       await _files.delete(agent.name);
       await ref.read(promptChangesProvider).reload(_project);
       if (mounted) {
-        notify(
-          context,
-          context.tr(SettingsPhrase.removedName, {"name": agent.name}),
-        );
+        notify(context, context.tr.settings.removedName(name: agent.name));
       }
     });
   }
@@ -188,13 +180,13 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
         file.name,
         await file.readAsBytes(),
         refuse: (why) {
-          if (mounted) say(context, context.tr(why));
+          if (mounted) say(context, why.said(context.tr));
         },
       );
     });
     final agent = read;
     if (agent == null || !mounted) return;
-    final said = context.tr(SettingsPhrase.importedName, {"name": agent.name});
+    final said = context.tr.settings.importedName(name: agent.name);
     if (!await _mayReplace(agent.name)) return;
     await _write(agent.name, agent.source, said: said);
   }
@@ -211,7 +203,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
           context,
           title: replacing.title,
           message: replacing.message,
-          confirmLabel: context.tr(SettingsPhrase.replace),
+          confirmLabel: context.tr.settings.replace,
         );
   }
 
@@ -224,10 +216,10 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
     // entry is known until it lands.
     final own = _local ? ref.watch(ownAgentsProvider(_project)).value : null;
     final description = !_writable
-        ? context.tr(SettingsPhrase.agentsOfProject)
+        ? context.tr.settings.agentsOfProject
         : agents.isEmpty
-        ? context.tr(SettingsPhrase.agentsNoneInstalled)
-        : context.tr(SettingsPhrase.agentsDescription);
+        ? context.tr.settings.agentsNoneInstalled
+        : context.tr.settings.agentsDescription;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,16 +228,13 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 8),
             children: [
-              SectionHeader(
-                context.tr(ModelPhrase.agents),
-                description: description,
-              ),
+              SectionHeader(context.tr.model.agents, description: description),
               for (final agent in agents) _row(agent, own),
               if (agents.isEmpty && own != null && own.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
-                    context.tr(SettingsPhrase.somethingInTheAgentsDirectory),
+                    context.tr.settings.somethingInTheAgentsDirectory,
                   ),
                 ),
             ],
@@ -264,18 +253,18 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
                   if (_writable) ...[
                     OutlinedButton.icon(
                       icon: const Icon(Icons.add),
-                      label: Text(context.tr(SettingsPhrase.addAgent)),
+                      label: Text(context.tr.settings.addAgent),
                       onPressed: busy ? null : _add,
                     ),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.upload_file),
-                      label: Text(context.tr(SettingsPhrase.importAgent)),
+                      label: Text(context.tr.settings.importAgent),
                       onPressed: busy ? null : _import,
                     ),
                   ],
                   OutlinedButton.icon(
                     icon: const Icon(Icons.smart_toy_outlined),
-                    label: Text(context.tr(SettingsPhrase.viewBotAvatars)),
+                    label: Text(context.tr.settings.viewBotAvatars),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const BotAvatarEditorPage.browse(),
@@ -317,7 +306,11 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
       onEdit: owned ? () => _edit(agent) : null,
       onRemove: owned ? () => _delete(agent) : null,
       origin: inDir == false
-          ? context.tr(promptOrigin(CompletionKind.agent, agent.name, _project))
+          ? promptOrigin(
+              CompletionKind.agent,
+              agent.name,
+              _project,
+            ).said(context.tr)
           : null,
       actions: _local,
     );
@@ -412,16 +405,16 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     if (picks.isEmpty || !mounted) return;
     final attachment = picks.single;
     if (!attachment.filename.toLowerCase().endsWith(".png")) {
-      say(context, context.tr(SettingsPhrase.thePictureIsSavedAs));
+      say(context, context.tr.settings.thePictureIsSavedAs);
       return;
     }
     _pick(AgentPhoto(attachment.bytes));
   });
 
   String? _problem(String name) {
-    if (name.isEmpty) return context.tr(SettingsPhrase.aNameIsRequired);
+    if (name.isEmpty) return context.tr.settings.aNameIsRequired;
     if (!isFolderName(name)) {
-      return context.tr(SettingsPhrase.thatNameCannotBeA);
+      return context.tr.settings.thatNameCannotBeA;
     }
     final renaming = !widget.isNew && name != widget.initial.name;
     final files = AgentFiles(
@@ -429,7 +422,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
       project: widget.project,
     );
     if (renaming && files.has(name)) {
-      return context.tr(SettingsPhrase.anAgentWithThatName);
+      return context.tr.settings.anAgentWithThatName;
     }
     return null;
   }
@@ -443,7 +436,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     }
     // A .md with no body is not loadable.
     if (_body.trim().isEmpty) {
-      say(context, context.tr(SettingsPhrase.writeTheSystemPromptFirst));
+      say(context, context.tr.settings.writeTheSystemPromptFirst);
       return;
     }
     Navigator.of(context).pop((
@@ -464,7 +457,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     ];
     if (tools.isEmpty) return null;
     return UnfoldingSwitchTile(
-      title: context.tr(group.label),
+      title: group.label.said(context.tr),
       value: _tools.groupOn(group),
       onChanged: (on) => setState(() => _tools.setGroup(group, on)),
       children: [
@@ -501,13 +494,13 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
           contentPadding: EdgeInsetsDirectional.only(
             start: 32.0 * (kind.lineage.length - 1),
           ),
-          title: Text(context.tr(kind.label)),
+          title: Text(kind.label.said(context.tr)),
           subtitle: Text(
             here.contains(kind.id)
-                ? context.tr(kind.description)
-                : context.tr(SettingsPhrase.descriptionNotSwitchedOnOn, {
-                    "description": context.tr(kind.description),
-                  }),
+                ? kind.description.said(context.tr)
+                : context.tr.settings.descriptionNotSwitchedOnOn(
+                    description: kind.description.said(context.tr),
+                  ),
           ),
           value: _tools.grants(kind),
           onChanged: kind.parent == null || _tools.grants(kind.parent!)
@@ -524,7 +517,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
       children: [
         Builder(
           builder: (button) => Tooltip(
-            message: context.tr(SettingsPhrase.changeTheProfilePicture),
+            message: context.tr.settings.changeTheProfilePicture,
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: () async {
@@ -539,20 +532,20 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
                 final action = await showAnchoredMenu(button, [
                   item(
                     Icons.upload_outlined,
-                    context.tr(SettingsPhrase.uploadPhoto),
+                    context.tr.settings.uploadPhoto,
                     _pickPicture,
                   ),
                   item(
                     Icons.smart_toy_outlined,
                     face is AgentBot
-                        ? context.tr(SettingsPhrase.editBotAvatar)
-                        : context.tr(SettingsPhrase.useBotAvatar),
+                        ? context.tr.settings.editBotAvatar
+                        : context.tr.settings.useBotAvatar,
                     _chooseBot,
                   ),
                   if (face != null)
                     item(
                       Icons.close,
-                      context.tr(CommonPhrase.remove),
+                      context.tr.common.remove,
                       () => _pick(null),
                     ),
                 ]);
@@ -567,19 +560,18 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
           child: Text(
             !_faceTouched
                 ? switch (face) {
-                    null => context.tr(SettingsPhrase.noPictureTapTheCircle),
-                    AgentPhoto() => context.tr(SettingsPhrase.theAgentsPicture),
-                    AgentBot(:final spec) => context.tr(
-                      SettingsPhrase.theAgentsBotAvatarName,
-                      {"name": spec.definition.name},
-                    ),
+                    null => context.tr.settings.noPictureTapTheCircle,
+                    AgentPhoto() => context.tr.settings.theAgentsPicture,
+                    AgentBot(:final spec) =>
+                      context.tr.settings.theAgentsBotAvatarName(
+                        name: spec.definition.name,
+                      ),
                   }
                 : switch (face) {
-                    null => context.tr(SettingsPhrase.thePictureIsRemovedOn),
-                    AgentPhoto() => context.tr(SettingsPhrase.aNewPictureIsSet),
-                    AgentBot(:final spec) => context.tr(
-                      SettingsPhrase.nameIsSetAsThe,
-                      {"name": spec.definition.name},
+                    null => context.tr.settings.thePictureIsRemovedOn,
+                    AgentPhoto() => context.tr.settings.aNewPictureIsSet,
+                    AgentBot(:final spec) => context.tr.settings.nameIsSetAsThe(
+                      name: spec.definition.name,
                     ),
                   },
             style: Theme.of(context).textTheme.bodySmall,
@@ -592,20 +584,15 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   @override
   Widget build(BuildContext context) => DiscardGuard(
     edited: () => _edited,
-    message: context.tr(SettingsPhrase.throwAwayTheEditsTo),
+    message: context.tr.settings.throwAwayTheEditsTo,
     child: Scaffold(
       appBar: PageBar(
         title: widget.isNew
-            ? context.tr(SettingsPhrase.addAgent)
-            : context.tr(SettingsPhrase.editName, {
-                "name": widget.initial.name,
-              }),
+            ? context.tr.settings.addAgent
+            : context.tr.settings.editName(name: widget.initial.name),
         leading: PageLeading.close,
         actions: [
-          PageAction.text(
-            label: context.tr(CommonPhrase.save),
-            onPressed: _save,
-          ),
+          PageAction.text(label: context.tr.common.save, onPressed: _save),
         ],
       ),
       body: SafeArea(
@@ -618,8 +605,8 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               controller: _name,
               autofocus: widget.isNew,
               decoration: InputDecoration(
-                labelText: context.tr(CommonPhrase.nameLabel),
-                hintText: context.tr(SettingsPhrase.whatNameWillAddressThis),
+                labelText: context.tr.common.nameLabel,
+                hintText: context.tr.settings.whatNameWillAddressThis,
                 errorText: _nameError,
               ),
               onChanged: (_) => setState(() => _nameError = null),
@@ -633,28 +620,28 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               maxLines: null,
               textInputAction: TextInputAction.done,
               decoration: InputDecoration(
-                labelText: context.tr(CommonPhrase.description),
-                hintText: context.tr(SettingsPhrase.shownInTheAgentMenu),
+                labelText: context.tr.common.description,
+                hintText: context.tr.settings.shownInTheAgentMenu,
               ),
             ),
             const SizedBox(height: 12),
             PromptField(
-              label: context.tr(ChatPhrase.systemPrompt),
+              label: context.tr.chat.systemPrompt,
               value: _body,
-              hint: context.tr(SettingsPhrase.theSystemPromptTheAgent),
+              hint: context.tr.settings.theSystemPromptTheAgent,
               project: widget.project,
               padding: EdgeInsets.zero,
               onChanged: (body) => setState(() => _body = body),
             ),
             SectionHeader(
-              context.tr(SettingsPhrase.tools),
-              description: context.tr(SettingsPhrase.whatThisAgentCanUse),
+              context.tr.settings.tools,
+              description: context.tr.settings.whatThisAgentCanUse,
               padding: const EdgeInsets.only(top: 16),
             ),
             for (final group in ToolGroup.values) ?_group(group),
             SectionHeader(
-              context.tr(CatalogPhrase.integrations),
-              description: context.tr(SettingsPhrase.whatOfTheDeviceThis),
+              context.tr.catalog.integrations,
+              description: context.tr.settings.whatOfTheDeviceThis,
               padding: const EdgeInsets.only(top: 16),
             ),
             ..._integrations(),

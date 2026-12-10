@@ -44,6 +44,7 @@ dependencies:
   petitparser: ^7.1.0
   re_editor: ^0.10.0
   re_highlight: ^0.0.3
+  slang: ^4.19.3
   super_sliver_list: ^0.4.1
   uuid: ^4.6.0
   # A skill's card layouts.

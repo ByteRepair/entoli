@@ -8,7 +8,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/pairing.dart";
 import "../../app/settings/scope.dart" show AppAddress;
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../core/platform/form_factor.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
@@ -33,13 +33,13 @@ class SyncSettings extends ConsumerWidget {
     return ListView(
       children: [
         SectionHeader(
-          context.tr(SettingsPhrase.sync),
-          description: context.tr(DevicesPhrase.pairWithAnotherDeviceTo),
+          context.tr.settings.sync,
+          description: context.tr.devices.pairWithAnotherDeviceTo,
         ),
         // The name the other device would file this one under with nothing
         // typed here, rather than a stand-in for it.
         _SettingText(
-          context.tr(DevicesPhrase.deviceName),
+          context.tr.devices.deviceName,
           SettingKeys.deviceName,
           hint: hub.defaultDeviceName,
         ),
@@ -47,8 +47,8 @@ class SyncSettings extends ConsumerWidget {
         // Always here: a pairing in flight is its own screen, so pairing
         // another device is always one button away.
         SectionHeader(
-          context.tr(DevicesPhrase.pairANewDevice),
-          description: context.tr(DevicesPhrase.openAWindowAndShow),
+          context.tr.devices.pairANewDevice,
+          description: context.tr.devices.openAWindowAndShow,
         ),
         PairingControls(flow: ref.watch(pairingFlowProvider)),
         const Divider(),
@@ -60,10 +60,10 @@ class SyncSettings extends ConsumerWidget {
           ScopedSwitch(
             setting: SettingKeys.syncKeepAlive,
             at: const AppAddress(),
-            title: context.tr(DevicesPhrase.keepConnectedOffScreen),
+            title: context.tr.devices.keepConnectedOffScreen,
             subtitle: isAndroid
-                ? context.tr(DevicesPhrase.holdOpenWithNotification)
-                : context.tr(DevicesPhrase.holdOpenWithLiveActivity),
+                ? context.tr.devices.holdOpenWithNotification
+                : context.tr.devices.holdOpenWithLiveActivity,
           ),
         ],
         AdvancedHeader(
@@ -74,30 +74,30 @@ class SyncSettings extends ConsumerWidget {
         ScopedSwitch(
           setting: SettingKeys.syncAutoConnect,
           at: const AppAddress(),
-          title: context.tr(DevicesPhrase.connectAutomatically),
-          subtitle: context.tr(DevicesPhrase.connectPairedDevicesWhen),
+          title: context.tr.devices.connectAutomatically,
+          subtitle: context.tr.devices.connectPairedDevicesWhen,
         ),
         if (hub.cloud != null)
           ScopedSwitch(
             setting: SettingKeys.icloudSync,
             at: const AppAddress(),
-            title: context.tr(DevicesPhrase.enableIcloudSync),
-            subtitle: context.tr(DevicesPhrase.pairYourAppleDevices),
+            title: context.tr.devices.enableIcloudSync,
+            subtitle: context.tr.devices.pairYourAppleDevices,
           ),
         AdvancedRow(
-          title: context.tr(DevicesPhrase.internetRelay),
+          title: context.tr.devices.internetRelay,
           values: const [_relay],
           at: const AppAddress(),
           child: OpenerRow(
-            title: context.tr(DevicesPhrase.internetRelay),
-            subtitle: settings.syncRelayUrl ?? context.tr(ShellPhrase.notSet),
+            title: context.tr.devices.internetRelay,
+            subtitle: settings.syncRelayUrl ?? context.tr.shell.notSet,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const RelaySettingsPage()),
             ),
           ),
         ),
         AdvancedRow(
-          title: context.tr(DevicesPhrase.turnServer),
+          title: context.tr.devices.turnServer,
           values: _turn,
           at: const AppAddress(),
           // The password goes with the server it was for.
@@ -109,8 +109,8 @@ class SyncSettings extends ConsumerWidget {
             await ref.read(appSecretsProvider).setTurnPassword(null);
           },
           child: OpenerRow(
-            title: context.tr(DevicesPhrase.turnServer),
-            subtitle: settings.turnUrl ?? context.tr(ShellPhrase.notSet),
+            title: context.tr.devices.turnServer,
+            subtitle: settings.turnUrl ?? context.tr.shell.notSet,
             onTap: () => Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
@@ -190,7 +190,7 @@ class RelaySettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: PageBar(title: context.tr(DevicesPhrase.internetRelay)),
+    appBar: PageBar(title: context.tr.devices.internetRelay),
     body: ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
@@ -198,11 +198,11 @@ class RelaySettingsPage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: mutedParagraph(
             context,
-            context.tr(DevicesPhrase.aWebSocketRelayForPairing),
+            context.tr.devices.aWebSocketRelayForPairing,
           ),
         ),
         _SettingText(
-          context.tr(DevicesPhrase.relayUrl),
+          context.tr.devices.relayUrl,
           SettingKeys.syncRelayUrl,
           hint: "wss://relay.example.com",
         ),
@@ -210,7 +210,7 @@ class RelaySettingsPage extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: mutedParagraph(
             context,
-            context.tr(DevicesPhrase.anyRelayThatSpeaksThe),
+            context.tr.devices.anyRelayThatSpeaksThe,
           ),
         ),
       ],
@@ -227,7 +227,7 @@ class TurnSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final secrets = ref.watch(appSecretsProvider);
     return Scaffold(
-      appBar: PageBar(title: context.tr(DevicesPhrase.turnServer)),
+      appBar: PageBar(title: context.tr.devices.turnServer),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
@@ -235,20 +235,20 @@ class TurnSettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: mutedParagraph(
               context,
-              context.tr(DevicesPhrase.forNatTraversalBringYour),
+              context.tr.devices.forNatTraversalBringYour,
             ),
           ),
           _SettingText(
-            context.tr(DevicesPhrase.turnUrl),
+            context.tr.devices.turnUrl,
             SettingKeys.turnUrl,
             hint: "turn:turn.example.com:3478",
           ),
           _SettingText(
-            context.tr(DevicesPhrase.turnUsername),
+            context.tr.devices.turnUsername,
             SettingKeys.turnUsername,
           ),
           LabelledField(
-            label: context.tr(DevicesPhrase.turnPassword),
+            label: context.tr.devices.turnPassword,
             // In the secret store, not settings, so it does not ride a
             // backup.
             child: TextFormField(
@@ -280,9 +280,9 @@ class _PairedDevices extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          context.tr(DevicesPhrase.pairedDevices),
+          context.tr.devices.pairedDevices,
           description: peers.isEmpty
-              ? context.tr(DevicesPhrase.noDevicesPairedYetPair)
+              ? context.tr.devices.noDevicesPairedYetPair
               : null,
         ),
         for (final peer in peers) _PairedDeviceRow(hub: hub, peer: peer),
@@ -338,7 +338,7 @@ class _PairedDeviceRow extends ConsumerWidget {
                     style: TextButton.styleFrom(
                       foregroundColor: theme.colorScheme.error,
                     ),
-                    child: Text(context.tr(DevicesPhrase.revoke)),
+                    child: Text(context.tr.devices.revoke),
                   ),
               ],
             ),

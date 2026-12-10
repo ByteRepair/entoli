@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/cards/card_preview.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/frontmatter.dart";
@@ -10,7 +11,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/store/prompts/skill_validate.dart";
 
-import "../../core/l10n/phrases.dart";
+import "../../core/l10n/translation.dart";
 import "../../core/platform/platform.dart" as platform;
 import "../../data/prompts/prompt_export.dart" show skillSourceEntries;
 
@@ -103,7 +104,7 @@ String _newSkillMd(String name, String description) =>
     "# $name\n\nWhat the agent does when this skill is loaded, step by step.\n";
 
 /// What a skill's page says where its files could not be read.
-const skillUnreadable = LibraryPhrase.theSkillsFilesCouldNot;
+final skillUnreadable = Phrase((tr) => tr.library.theSkillsFilesCouldNot);
 
 /// A skill as its view page shows it: its SKILL.md read, what its
 /// frontmatter is wrong about, its other files, and its cards drawn.

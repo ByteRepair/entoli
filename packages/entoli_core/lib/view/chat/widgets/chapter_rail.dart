@@ -4,7 +4,6 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/gestures.dart" show kPrimaryButton;
 import "package:flutter/material.dart";
 
-import "../../../model/l10n/phrases.dart";
 import "../../../transcript/chapters.dart";
 export "../../../transcript/chapters.dart";
 import "../../translation.dart";
@@ -168,10 +167,10 @@ class _TickState extends State<_Tick> {
         : scheme.onSurfaceVariant.withValues(alpha: _hovered ? 0.9 : 0.45);
     return Tooltip(
       message: branched
-          ? context.tr(ViewPhrase.previewNThreadsBranchHere, {
-              "preview": chapter.preview,
-              "n": chapter.threads,
-            })
+          ? context.tr.view.previewNThreadsBranchHere(
+              n: chapter.threads,
+              preview: chapter.preview,
+            )
           : chapter.preview,
       waitDuration: const Duration(milliseconds: 300),
       preferBelow: false,
