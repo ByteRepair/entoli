@@ -5,7 +5,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "../../data/sync/peers.dart" show PeerStatus;
 import "../../providers.dart";
 
-/// A device and the projects on it: this one, or one it is paired with.
+/// A device that holds projects: this one, or one it is paired with.
 abstract class Device {
   Device(this._ref);
 
@@ -13,9 +13,6 @@ abstract class Device {
 
   /// Whether what is on it can be changed now.
   ProviderListenable<bool> get online;
-
-  /// The projects the user made on it, null until they are known.
-  ProviderListenable<List<String>?> get projects;
 
   /// Throws where it was not made.
   Future<void> createProject(
@@ -30,10 +27,6 @@ class ThisDevice extends Device {
 
   @override
   final ProviderListenable<bool> online = Provider((_) => true);
-
-  @override
-  ProviderListenable<List<String>?> get projects =>
-      projectListProvider.select((listed) => listed.value);
 
   @override
   Future<void> createProject(
@@ -62,10 +55,6 @@ class PeerDevice extends Device {
   ProviderListenable<bool> get online => syncPeersProvider.select(
     (peers) => peers[id]?.status == PeerStatus.online,
   );
-
-  @override
-  ProviderListenable<List<String>?> get projects =>
-      deviceProjectsProvider.select((listed) => listed[id]);
 
   @override
   Future<void> createProject(
