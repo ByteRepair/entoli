@@ -421,6 +421,14 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
+  /// Whether a chat's title bar has a button for the chapter rail where the
+  /// rail does not fit beside the conversation.
+  static const showChapterRailButton = DefaultedSetting<bool>(
+    "showChapterRailButton",
+    BoolCodec(),
+    fallback: true,
+  );
+
   /// How long a temporary chat lives once its TTL is enabled. App-level
   /// default; a project and a chat can override it. [TempChatTtl.off] means
   /// temporary chats are off — chats live forever.

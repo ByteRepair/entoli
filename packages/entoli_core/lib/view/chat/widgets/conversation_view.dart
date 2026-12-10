@@ -156,6 +156,7 @@ class ConversationView extends ConsumerStatefulWidget {
     required this.bottom,
     this.whenEmpty = const SizedBox.shrink(),
     this.banner,
+    this.railDrawer,
   });
 
   final String chatId;
@@ -170,6 +171,9 @@ class ConversationView extends ConsumerStatefulWidget {
 
   /// Above the conversation, full width; see [ReadableColumn.banner].
   final Widget? banner;
+
+  /// Opens the chapter rail where it is in a drawer.
+  final EdgeDrawerController? railDrawer;
 
   @override
   ConsumerState<ConversationView> createState() => ConversationViewState();
@@ -492,6 +496,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
 
   late final Widget _railDrawer = _withChapters(
     (chapters) => EdgeDrawer(
+      controller: widget.railDrawer,
       child: ChapterRail.inDrawer(
         chapters: chapters,
         current: _chapter,

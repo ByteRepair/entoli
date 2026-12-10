@@ -296,7 +296,8 @@ project and leaves settings for it (`finishWelcomeTour`): its log is seeded with
 skill's instructions ride every later turn without a system record, and the
 skill's greeting as a finished assistant turn under it. **General** is the app itself:
 **Appearance** — Light, Dark or Auto, and the switch that puts the new-chat
-screen's command chips on it; the palette is the design rather than a setting
+screen's command chips on it, and the one that puts the chapter rail's button
+in a narrow chat's title bar; the palette is the design rather than a setting
 (see "What the settings page can change about it") — the environment, and deleting every chat. **Update** is the app keeping itself current: one
 switch, shown exactly where the platform half exists — Linux, Windows, macOS —
 and absent everywhere else without a word, since a phone reaches its newest

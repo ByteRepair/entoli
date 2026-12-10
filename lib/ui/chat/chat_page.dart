@@ -51,6 +51,7 @@ import "widgets/imported_bar.dart";
 import "widgets/needs_setup_bar.dart";
 import "widgets/view_only_bar.dart";
 import "../voice/voice_page.dart" show openVoice, startVoiceChat;
+import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
 
 class ChatPage extends ConsumerWidget {
@@ -532,6 +533,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   /// The conversation on screen, which a message sent follows.
   final GlobalKey<ConversationViewState> _conversation = GlobalKey();
 
+  final _railDrawer = EdgeDrawerController();
+
   /// Chats we have already asked about since they were opened. Keeps a rebuild
   /// from re-prompting for the same expired chat.
   String? _expiryChecked;
@@ -555,6 +558,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
 
   @override
   void dispose() {
+    _railDrawer.dispose();
     _memoryNotes?.cancel();
     super.dispose();
   }
@@ -706,6 +710,14 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
                 ),
               ),
             ),
+          if (ref.watch(
+            appSettingsProvider.select((s) => s.showChapterRailButton),
+          ))
+            EdgeDrawerButton(
+              controller: _railDrawer,
+              icon: Icons.bookmarks_outlined,
+              tooltip: context.tr.view.chapters,
+            ),
           PlanButton(chatId: widget.chatId),
         ],
       ),
@@ -714,6 +726,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         chatId: widget.chatId,
         banner: banner,
         bottom: bottom,
+        railDrawer: _railDrawer,
         whenEmpty: whenEmpty,
         message: (row, steerKey) => _message(
           row,

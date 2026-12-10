@@ -1169,6 +1169,43 @@ void main() {
         expect(find.byType(ChatPage), findsOneWidget);
       });
 
+      for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+        testWidgets("a button opens and closes it on ${platform.name}", (
+          tester,
+        ) async {
+          debugDefaultTargetPlatformOverride = platform;
+          await openNarrow(tester);
+          final button = find.byTooltip("Chapters");
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(rail, findsOneWidget);
+
+          await tester.tapAt(const Offset(100, 400));
+          await tester.pumpAndSettle();
+          expect(rail, findsNothing);
+
+          for (final shown in [findsOneWidget, findsNothing]) {
+            await tester.tap(button);
+            await tester.pumpAndSettle();
+            expect(rail, shown);
+          }
+
+          useWindow(tester, const Size(1400, 800));
+          await tester.pumpAndSettle();
+          expect(button, findsNothing);
+          debugDefaultTargetPlatformOverride = null;
+        });
+      }
+
+      testWidgets("the button is hidden where the setting says, the swipe "
+          "still there", (tester) async {
+        app.seedSettings(AppSettings(showChapterRailButton: false));
+        await openNarrow(tester);
+        expect(find.byTooltip("Chapters"), findsNothing);
+        await swipeFromEdge(tester);
+        expect(rail, findsOneWidget);
+      });
+
       testWidgets("a swipe starts inside the one the system takes", (
         tester,
       ) async {
@@ -1255,6 +1292,7 @@ void main() {
         await open(tester, chat.state.id);
         await swipeFromEdge(tester);
         expect(rail, findsNothing);
+        expect(find.byTooltip("Chapters"), findsNothing);
       });
     });
 

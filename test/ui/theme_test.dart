@@ -123,6 +123,18 @@ void main() {
     });
   });
 
+  testWidgets("the chapter rail's button is on until switched off", (
+    tester,
+  ) async {
+    expect(AppSettings.load(app.config).showChapterRailButton, isTrue);
+    await pumpAppearance(tester, app);
+    final row = find.text("Show chapter rail button on narrow displays");
+    await scrollTo(tester, row);
+    await tester.tap(row);
+    await settleIo(tester);
+    expect(AppSettings.load(app.config).showChapterRailButton, isFalse);
+  });
+
   // The start page's chips are the one place a `/skill` or `@agent` is named
   // before its trigger is typed, so they are a switch rather than something
   // always on: a page that says nothing about the library is what a fresh
