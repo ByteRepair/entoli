@@ -169,7 +169,10 @@ class OfflineHome {
         return _refusal(request);
       }
       refused = merged;
-      if (!await _keeps(peerId, request, folder)) return none;
+      if (!await _keeps(peerId, request, folder)) {
+        // The copy is all there is of those.
+        return refused.isEmpty ? none : _refusal(request);
+      }
       log = await _repo.readRecords(chatId);
     }
     return SyncMessage.copyIndex(

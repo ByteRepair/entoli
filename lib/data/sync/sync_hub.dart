@@ -543,7 +543,11 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   }
 
   /// The chats kept here, listed though no device is connected yet.
-  Future<void> loadCopies() => _offline.load();
+  Future<void> loadCopies() async {
+    // For their devices' names.
+    await _peers.refresh();
+    await _offline.load();
+  }
 
   /// Whether to keep a chat that does not say has changed.
   void keepByDefaultChanged() {

@@ -385,6 +385,23 @@ void main() {
     await until(() => !away.keeps);
   });
 
+  test("a file home cannot write keeps a copy that was to go", () async {
+    await keptAndApart();
+    await away.write("plan.txt", "theirs");
+    // Where the file would go at home is a directory.
+    await Directory(p.join(home.workspace, "plan.txt")).create(recursive: true);
+    await away.say("m3");
+    await home.repo.saveMeta(_chat, ChatMeta(keepOffline: false));
+    await connect(again: true);
+    await until(() async => (await home.said()).contains("m3"));
+    // Answered after the copy's, so the copy's has been by then.
+    await home.start(id: "next");
+    await until(
+      () => away.hub.remotes.value.any((e) => e.chatId == "next" && e.kept),
+    );
+    expect(away.read("plan.txt"), "theirs");
+  });
+
   test("only what is new of a log is sent", () async {
     await home.start();
     await home.say("m3");

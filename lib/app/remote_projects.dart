@@ -36,7 +36,7 @@ List<RemoteEntry> remoteEntries(
         for (final project in everyProject(named))
           (device: device, project: project),
     for (final entry in remotes)
-      if (entry.kept && !online(entry.deviceId)) entry.project,
+      if (entry.kept) entry.project,
   };
   final entries = [
     for (final scope in scopes)

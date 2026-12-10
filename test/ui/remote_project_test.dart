@@ -245,6 +245,34 @@ void main() {
     expect(entries.firstWhere((e) => e.label == "Desktop · work").scope, work);
   });
 
+  test(
+    "a kept chat's project is listed before its device says what it has",
+    () {
+      final entries = remoteEntries(
+        AppLanguage.english.translations,
+        [
+          RemoteChatEntry(
+            chatId: "a",
+            deviceId: "device-1",
+            deviceName: "Desktop",
+            state: makeState("a").copyWith(project: "work"),
+            online: true,
+            kept: true,
+          ),
+        ],
+        const {},
+        {
+          "device-1": PeerState(
+            deviceId: "device-1",
+            name: "Desktop",
+            status: PeerStatus.online,
+          ),
+        },
+      );
+      expect([for (final e in entries) e.scope], [work]);
+    },
+  );
+
   test("a device away lists only the projects with a chat kept here", () {
     RemoteChatEntry chat(String id, String project, {required bool kept}) =>
         RemoteChatEntry(
