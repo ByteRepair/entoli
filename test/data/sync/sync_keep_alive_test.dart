@@ -94,7 +94,7 @@ void main() {
     work.stop(BackgroundJob.sync);
     await pumpEventQueue();
 
-    expect(hub.peers.value["d1"]!.status, PeerStatus.offline);
+    expect(hub.peers.value["d1"]!.status, PeerStatus.disconnected);
     // And that is what releases the service: the emptied list.
     expect(work.synced.last, isNull);
   });

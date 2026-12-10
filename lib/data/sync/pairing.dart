@@ -13,6 +13,7 @@ import "package:entoli_core/model/sync/relay_signaling.dart";
 
 import "../tls.dart";
 import "package:entoli_core/model/sync/channel.dart";
+import "attempts.dart";
 import "framing.dart";
 import "handshake.dart";
 import "peers.dart";
@@ -199,6 +200,7 @@ class SyncPairing {
 
   Future<void> dispose() async {
     cancelPairingWindow();
+    _attempts.cancelAll();
     await _serverInstance?.close();
   }
 
@@ -404,20 +406,51 @@ class SyncPairing {
 
   // ---------------------------------------------- dialling a known device
 
-  /// Dial a paired device again: its last known address first, then the
-  /// relay setting if one is configured. Over the relay both ends must be
-  /// dialling around the same moment — the room exists while both are in it.
+  final _attempts = Attempts();
+
+  /// The user's Connect: [dial], said on the device's row as it goes.
   Future<void> connect(String deviceId) async {
+    if (_peers.hasLive(deviceId)) return;
+    final name = (await registry.byId(deviceId))?.name ?? deviceId;
+    _peers.setStatus(deviceId, name: name, status: PeerStatus.connecting);
+    try {
+      await dial(deviceId);
+    } on AttemptCancelled {
+      // Called off here, which set the status itself.
+    } catch (error) {
+      // One sentence, said twice: the row keeps the reason and the caller
+      // throws it with the device's name on the front.
+      _peers.setStatus(
+        deviceId,
+        name: name,
+        status: PeerStatus.error,
+        error: "$error",
+      );
+      throw SignalingException("could not reach $name: $error");
+    }
+  }
+
+  /// Dial a paired device again, or join the attempt already under way. Its
+  /// status moves only once it is online.
+  Future<void> dial(String deviceId) async {
+    if (_peers.hasLive(deviceId)) return;
+    await (_attempts[deviceId]?.outcome ??
+        _attempts.start(
+          deviceId,
+          (attempt) => _dialRoutes(deviceId, attempt),
+          dialled: true,
+        ));
+  }
+
+  /// The device's last known address first, then the relay setting if one is
+  /// configured. Over the relay both ends must be dialling around the same
+  /// moment — the room exists while both are in it.
+  Future<void> _dialRoutes(String deviceId, Attempt attempt) async {
     final device = await registry.byId(deviceId);
     final secret = await registry.pairingSecret(deviceId);
     if (device == null || secret == null) {
       throw SignalingException("$deviceId was never paired here");
     }
-    _peers.setStatus(
-      deviceId,
-      name: device.name,
-      status: PeerStatus.connecting,
-    );
     final token = RelaySignaler.roomFor(secret);
 
     Object? failure;
@@ -437,6 +470,7 @@ class SyncPairing {
       if (server != null) () => server.discover(token),
     ]) {
       final addresses = await candidates();
+      attempt.check();
       if (addresses.isEmpty) continue;
       try {
         await _dialOverLan(
@@ -444,37 +478,32 @@ class SyncPairing {
           token: token,
           psk: secret,
           knownDeviceId: deviceId,
+          attempt: attempt,
         );
         return;
       } catch (error) {
         failure = error;
       }
     }
+    attempt.check();
     final relayUrl = _settings().syncRelayUrl ?? "";
     if (relayUrl.isNotEmpty) {
       try {
-        await _dialViaRelay(relayUrl, secret, deviceId);
+        await _dialViaRelay(relayUrl, secret, deviceId, attempt: attempt);
         return;
       } catch (error) {
         failure = error;
       }
     }
-    // One sentence, said twice: the row keeps the reason and the caller
-    // throws it with the device's name on the front. A null error on the row
-    // was the honest half of this going missing.
-    final reason = failure?.toString() ?? "no route configured";
-    _peers.setStatus(
-      deviceId,
-      name: device.name,
-      status: PeerStatus.error,
-      error: reason,
-    );
-    throw SignalingException("could not reach ${device.name}: $reason");
+    throw failure ?? const SignalingException("no route configured");
   }
 
+  /// Ends the connection to [deviceId], or the attempt at one, until either
+  /// device's user asks for it again.
   Future<void> disconnect(String deviceId) async {
-    await _peers.remove(deviceId)?.close();
-    _peers.markOffline(deviceId);
+    _attempts.cancel(deviceId);
+    _peers.markDisconnected(deviceId);
+    await _peers[deviceId]?.hangUp();
   }
 
   /// What the other device files this one under.
@@ -536,33 +565,79 @@ class SyncPairing {
   void _watchOffers(LanSignaling server) {
     _offers?.cancel();
     _offers = server.offers.listen((incoming) {
-      () async {
-        // Which pair it is decides the secret, and whether this is a first
-        // pairing at all: a token names a device already known, so its
-        // handshake is pinned to that key and skips the codes-matched gate.
-        final known = incoming.token == null
-            ? null
-            : _reconnects[incoming.token];
-        final psk = known?.psk ?? _windowPsk;
-        if (psk == null) return;
-        PeerLink? link;
-        try {
-          link = await _createLink(iceServers: iceServers());
-          final answerSdp = await link.answer(incoming.sdp);
-          server.postAnswer(incoming.id, answerSdp);
-          await _establish(
-            link: await link.open(),
-            weOffered: false,
-            psk: psk,
-            knownDeviceId: known?.deviceId,
-          );
-        } catch (error) {
-          logFailure("sync", "answering an offer failed", error);
-          await link?.close();
-          _fail(error);
-        }
-      }();
+      // Which pair it is decides the secret, and whether this is a first
+      // pairing at all: a token names a device already known, so its
+      // handshake is pinned to that key and skips the codes-matched gate.
+      final known = incoming.token == null ? null : _reconnects[incoming.token];
+      final psk = known?.psk ?? _windowPsk;
+      if (psk == null) return;
+      unawaited(
+        (known == null
+                ? _answerOffer(server, incoming, psk: psk)
+                : _answerReconnect(server, incoming, known))
+            .catchError((Object error) {
+              logFailure("sync", "answering an offer failed", error);
+              if (known == null) _fail(error);
+            }),
+      );
     });
+  }
+
+  /// Answers a paired device's dial. Where this one is dialling it too, the
+  /// larger id's dial stands and the other gives way, so the two settle on
+  /// one connection rather than each closing the one the other kept.
+  Future<void> _answerReconnect(
+    LanSignaling server,
+    IncomingOffer incoming,
+    ({String deviceId, String psk}) known,
+  ) async {
+    final ours = _attempts[known.deviceId];
+    if (ours != null &&
+        ours.dialled &&
+        identity.id.compareTo(known.deviceId) > 0) {
+      try {
+        return await ours.outcome;
+      } on AttemptCancelled {
+        return;
+      } catch (_) {
+        // Ours came to nothing, so theirs is the one to take.
+      }
+    }
+    await _attempts.start(
+      known.deviceId,
+      (attempt) => _answerOffer(
+        server,
+        incoming,
+        psk: known.psk,
+        knownDeviceId: known.deviceId,
+        attempt: attempt,
+      ),
+      dialled: false,
+    );
+  }
+
+  Future<void> _answerOffer(
+    LanSignaling server,
+    IncomingOffer incoming, {
+    required String psk,
+    String? knownDeviceId,
+    Attempt? attempt,
+  }) async {
+    final link = await _createLink(iceServers: iceServers());
+    try {
+      attempt?.closeOnStop(link.close);
+      server.postAnswer(incoming.id, await link.answer(incoming.sdp));
+      await _establish(
+        link: await link.open(),
+        weOffered: false,
+        psk: psk,
+        knownDeviceId: knownDeviceId,
+        attempt: attempt,
+      );
+    } catch (_) {
+      await link.close();
+      rethrow;
+    }
   }
 
   /// Reconnect token to the pair it belongs to. Filled from the registry at
@@ -600,6 +675,7 @@ class SyncPairing {
   /// everything *except* that left a revoked device still dialling in, and
   /// still being answered, until something restarted.
   Future<void> forgetDevice(String deviceId) async {
+    _attempts.cancel(deviceId);
     final secret = await registry.pairingSecret(deviceId);
     if (secret != null) _forgetReconnect(secret);
     await registry.remove(deviceId);
@@ -671,9 +747,11 @@ class SyncPairing {
     String code = "",
     String token = "",
     String? knownDeviceId,
+    Attempt? attempt,
   }) async {
     final link = await _createLink(iceServers: iceServers());
     try {
+      attempt?.closeOnStop(link.close);
       final sdp = await link.offer();
       final signaler = LanSignaler(client: _client);
       final (:answer, :address) = await signaler.exchange(
@@ -689,6 +767,7 @@ class SyncPairing {
         psk: psk,
         knownDeviceId: knownDeviceId,
         address: address,
+        attempt: attempt,
       );
     } catch (_) {
       await link.close();
@@ -711,8 +790,9 @@ class SyncPairing {
   Future<void> _dialViaRelay(
     String relayUrl,
     String psk,
-    String? knownId,
-  ) async {
+    String? knownId, {
+    Attempt? attempt,
+  }) async {
     final room = RelaySignaler.roomFor(psk);
     final weOffer = knownId == null || identity.id.compareTo(knownId) > 0;
     final closer = await _relayDial(
@@ -721,8 +801,10 @@ class SyncPairing {
       role: weOffer ? "i" : "j",
     );
     try {
+      attempt?.closeOnStop(closer.close);
       final link = await _createLink(iceServers: iceServers());
       try {
+        attempt?.closeOnStop(link.close);
         if (weOffer) {
           await closer.send({"offer": await link.offer()});
           final message = await closer.waitFor("answer");
@@ -738,6 +820,7 @@ class SyncPairing {
           weOffered: weOffer,
           psk: psk,
           knownDeviceId: knownId,
+          attempt: attempt,
         );
       } catch (_) {
         await link.close();
@@ -777,6 +860,7 @@ class SyncPairing {
     required String psk,
     required String? knownDeviceId,
     String? address,
+    Attempt? attempt,
   }) async {
     final handshake = Handshake(identity, pairingSecret: psk, name: deviceName);
     SecureChannel? channel;
@@ -895,6 +979,7 @@ class SyncPairing {
         }.toList(),
       );
 
+      attempt?.check();
       _peers.adopt(live);
       _peers.setStatus(deviceId, name: device.name, status: PeerStatus.online);
 
@@ -907,11 +992,14 @@ class SyncPairing {
       // reason to be doing.
       _allowReconnect(deviceId, psk);
       unawaited(ensureReady());
-      _note(PairingStage.done, peerName: live.deviceName);
+      // A reconnect is not the pairing a window on screen is about.
+      if (knownDeviceId == null) {
+        _note(PairingStage.done, peerName: live.deviceName);
+      }
     } catch (error) {
       logFailure("sync", "could not establish a channel", error);
       await channel?.close();
-      _fail(error);
+      if (knownDeviceId == null) _fail(error);
       rethrow;
     }
   }

@@ -7,7 +7,16 @@ import "package:entoli_core/model/sync/protocol.dart";
 
 import "framing.dart";
 
-enum PeerStatus { connecting, online, offline, error }
+enum PeerStatus {
+  connecting,
+  online,
+  offline,
+
+  /// Offline because a user disconnected it, on either device: it stays so
+  /// until one of them connects it.
+  disconnected,
+  error,
+}
 
 /// A paired device as the Sync page draws it. By value, so republishing the
 /// same list is not a change — the page copies and sorts on every one.
@@ -55,7 +64,8 @@ class LivePeer {
   /// updates, with this as their fallback.
   final String deviceName;
   final void Function() _onClose;
-  bool _closed = false;
+  final _gone = Completer<void>();
+  bool get _closed => _gone.isCompleted;
 
   /// Replaced by a newer connection to the same device: closing this one must
   /// not report the device gone, or it takes the new one down with it.
@@ -108,9 +118,18 @@ class LivePeer {
     }
   }
 
+  /// Says the user here disconnected, so the other device does not dial
+  /// straight back, and closes. The other end closes on reading it; closing
+  /// this one at once would lose a message still on its way out.
+  Future<void> hangUp() async {
+    await send(const SyncMessage.disconnect());
+    await _gone.future.timeout(const Duration(seconds: 1), onTimeout: () {});
+    await close();
+  }
+
   Future<void> close() async {
     if (_closed) return;
-    _closed = true;
+    _gone.complete();
     await pump?.cancel();
     await channel.close();
     if (!_superseded) _onClose();
@@ -190,10 +209,21 @@ class SyncPeers {
     if (!mapEquals(next, states.value)) states.value = next;
   }
 
-  void markOffline(String deviceId) {
+  void markDisconnected(String deviceId) {
     final existing = states.value[deviceId];
-    if (existing == null || existing.status == PeerStatus.error) return;
-    setStatus(deviceId, name: existing.name, status: PeerStatus.offline);
+    if (existing == null) return;
+    setStatus(deviceId, name: existing.name, status: PeerStatus.disconnected);
+  }
+
+  /// [deviceId]'s connection ended, or [name]'s where the book has lost it.
+  void markGone(String deviceId, {required String name}) {
+    final existing = states.value[deviceId];
+    if (existing?.status == PeerStatus.disconnected) return;
+    setStatus(
+      deviceId,
+      name: existing?.name ?? name,
+      status: PeerStatus.offline,
+    );
   }
 
   /// What [deviceId] is filed under from now on. Only the name moves: a

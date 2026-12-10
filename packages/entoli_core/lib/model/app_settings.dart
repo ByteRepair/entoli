@@ -70,6 +70,7 @@ class AppSettings {
     int? localModelKvCachePrompts,
     String? deviceName,
     String? syncRelayUrl,
+    bool? syncAutoConnect,
     bool? syncKeepAlive,
     String? turnUrl,
     String? turnUsername,
@@ -140,6 +141,7 @@ class AppSettings {
       ..set(SettingKeys.localModelKvCachePrompts, localModelKvCachePrompts)
       ..set(SettingKeys.deviceName, deviceName)
       ..set(SettingKeys.syncRelayUrl, syncRelayUrl)
+      ..set(SettingKeys.syncAutoConnect, syncAutoConnect)
       ..set(SettingKeys.syncKeepAlive, syncKeepAlive)
       ..set(SettingKeys.turnUrl, turnUrl)
       ..set(SettingKeys.turnUsername, turnUsername)
@@ -363,6 +365,10 @@ class AppSettings {
 
   String? get syncRelayUrl => doc.read(SettingKeys.syncRelayUrl);
   set syncRelayUrl(String? value) => doc.set(SettingKeys.syncRelayUrl, value);
+
+  bool get syncAutoConnect => doc.of(SettingKeys.syncAutoConnect);
+  set syncAutoConnect(bool value) =>
+      doc.set(SettingKeys.syncAutoConnect, value);
 
   bool get syncKeepAlive => doc.of(SettingKeys.syncKeepAlive);
   set syncKeepAlive(bool value) => doc.set(SettingKeys.syncKeepAlive, value);

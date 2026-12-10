@@ -72,9 +72,18 @@ class SyncSettings extends ConsumerWidget {
           ),
         ],
         const AdvancedHeader(
-          values: [_relay, ..._turn],
+          values: [_autoConnect, _relay, ..._turn],
           at: AppAddress(),
           child: Divider(),
+        ),
+        const ScopedSwitch(
+          setting: SettingKeys.syncAutoConnect,
+          at: AppAddress(),
+          title: "Connect automatically",
+          subtitle:
+              "Connect paired devices when Entoli opens, and again when one "
+              "drops. One you disconnect stays so until you connect it, or "
+              "either device restarts Entoli.",
         ),
         AdvancedRow(
           title: "Internet relay",
@@ -113,6 +122,7 @@ class SyncSettings extends ConsumerWidget {
   }
 }
 
+const _autoConnect = AdvancedSetting(SettingKeys.syncAutoConnect);
 const _relay = AdvancedSetting(SettingKeys.syncRelayUrl);
 const _turn = [
   AdvancedSetting(SettingKeys.turnUrl),
@@ -318,16 +328,14 @@ class _PairedDeviceRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Text(peer.name)),
-                if (status == PeerStatus.online)
+                if (SyncPeers.connected(status))
                   TextButton(
                     onPressed: () => tried(() => hub.disconnect(peer.deviceId)),
                     child: const Text("Disconnect"),
                   )
                 else
                   TextButton(
-                    onPressed: status == PeerStatus.connecting
-                        ? null
-                        : () => tried(() => hub.connect(peer.deviceId)),
+                    onPressed: () => tried(() => hub.connect(peer.deviceId)),
                     child: const Text("Connect"),
                   ),
                 TextButton(

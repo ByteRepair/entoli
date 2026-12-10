@@ -24,22 +24,23 @@ const _monoStyle = TextStyle(fontFamily: monoFamily, fontSize: 13);
 IconData peerStatusIcon(PeerStatus status) => switch (status) {
   PeerStatus.online => Icons.circle,
   PeerStatus.connecting => Icons.circle_outlined,
-  PeerStatus.offline => Icons.circle_outlined,
+  PeerStatus.offline || PeerStatus.disconnected => Icons.circle_outlined,
   PeerStatus.error => Icons.error_outline,
 };
 
 Color peerStatusColor(PeerStatus status, ThemeData theme) => switch (status) {
   PeerStatus.online => Colors.green,
   PeerStatus.connecting => theme.colorScheme.primary,
-  PeerStatus.offline => theme.colorScheme.onSurfaceVariant,
+  PeerStatus.offline ||
+  PeerStatus.disconnected => theme.colorScheme.onSurfaceVariant,
   PeerStatus.error => theme.colorScheme.error,
 };
 
 String _peerStatusWord(PeerStatus status) => switch (status) {
   PeerStatus.online => "Connected",
   PeerStatus.connecting => "Connecting…",
-  PeerStatus.offline => "Not connected",
-  PeerStatus.error => "Not connected",
+  PeerStatus.offline || PeerStatus.error => "Not connected",
+  PeerStatus.disconnected => "Disconnected",
 };
 
 /// A paired device's own page, reached by clicking its row on the Sync page:
@@ -194,11 +195,8 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         ),
         title: Text(_peerStatusWord(status)),
         subtitle: peer?.error == null ? null : SelectableText(peer!.error!),
-        // The row's action, beside the status it acts on. Connecting is the
-        // wait's own state; a dial that finds nothing is said on this page.
-        trailing: status == PeerStatus.connecting
-            ? null
-            : status == PeerStatus.online
+        // The row's action, beside the status it acts on.
+        trailing: SyncPeers.connected(status)
             ? TextButton(
                 onPressed: () =>
                     catchAndSay(context, () => hub.disconnect(widget.deviceId)),
