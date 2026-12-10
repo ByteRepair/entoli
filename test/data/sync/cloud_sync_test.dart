@@ -6,6 +6,7 @@ import "package:agent_chat/data/sync/cloud/cloud_dialer.dart";
 import "package:agent_chat/data/sync/cloud/cloud_sync.dart";
 import "package:agent_chat/data/sync/cloud/device_card.dart";
 import "package:agent_chat/data/sync/file_devices.dart";
+import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -36,7 +37,9 @@ void main() {
       final secret = await mac.registry.pairingSecret(phone.id);
       expect(secret, isNotNull);
       expect(await phone.registry.pairingSecret(mac.id), secret);
-      expect((await mac.registry.byId(phone.id))?.name, "iPhone");
+      final filed = (await mac.registry.byId(phone.id))!;
+      expect(filed.name, "iPhone");
+      expect(PairedDevice.fromJson(filed.toJson()).viaCloud, isTrue);
       expect(mac.pairings, 1);
       expect(board.notes.values.join(), isNot(contains(secret)));
     });

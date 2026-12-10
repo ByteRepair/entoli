@@ -93,7 +93,8 @@ class SyncSettings extends ConsumerWidget {
             subtitle:
                 "Pair your Apple devices by themselves, and reach them away "
                 "from home. Any device signed in to your Apple Account with "
-                "Entoli on it can then use this one's chats.",
+                "Entoli on it can then use this one's chats, and stays paired "
+                "while this is on.",
           ),
         AdvancedRow(
           title: "Internet relay",
@@ -306,14 +307,14 @@ class _PairedDevices extends ConsumerWidget {
   }
 }
 
-class _PairedDeviceRow extends StatelessWidget {
+class _PairedDeviceRow extends ConsumerWidget {
   const _PairedDeviceRow({required this.hub, required this.peer});
 
   final SyncHub hub;
   final PeerState peer;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final status = peer.status;
     final theme = Theme.of(context);
     final failure = peer.error;
@@ -349,17 +350,18 @@ class _PairedDeviceRow extends StatelessWidget {
                     onPressed: () => tried(() => hub.connect(peer.deviceId)),
                     child: const Text("Connect"),
                   ),
-                TextButton(
-                  onPressed: () => confirmRevokeDevice(
-                    context,
-                    peer.name,
-                    () => hub.revoke(peer.deviceId),
+                if (ref.watch(mayRevokeProvider(peer.deviceId)).value ?? false)
+                  TextButton(
+                    onPressed: () => confirmRevokeDevice(
+                      context,
+                      peer.name,
+                      () => hub.revoke(peer.deviceId),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                    ),
+                    child: const Text("Revoke"),
                   ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                  ),
-                  child: const Text("Revoke"),
-                ),
               ],
             ),
             if (failure != null)

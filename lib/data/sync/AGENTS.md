@@ -790,6 +790,10 @@ by X25519, so there are no codes to compare: being in the account is the
 proof. A pair that has a secret keeps it. A card a month old is a device that
 is gone, so nothing pairs with it, and a running device renews its own daily.
 
+**A device paired this way cannot be unpaired while iCloud Sync is on**
+(`SyncHub.mayRevoke`): the Sync page draws no Revoke for it. The record's
+`viaCloud` says which those are, so a pair made by hand is the user's to end.
+
 **Unpairing holds.** The registry keeps the ids the user unpaired, and their
 cards are passed over until that device is paired with by hand.
 

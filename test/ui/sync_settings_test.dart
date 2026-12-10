@@ -37,14 +37,18 @@ void main() {
     String? hostname,
     String? deviceName,
     CloudBoard? cloudBoard,
+    bool icloudSync = true,
   }) async {
     registry = FakeDeviceRegistry(paired);
     relay = FakeRelaySignaling();
     hub = await testSyncHub(
       devices: registry,
       hostname: hostname,
-      settings: () =>
-          AppSettings(syncRelayUrl: relayUrl, deviceName: deviceName),
+      settings: () => AppSettings(
+        syncRelayUrl: relayUrl,
+        deviceName: deviceName,
+        icloudSync: icloudSync,
+      ),
       relayDial: relay.dial,
       cloudBoard: cloudBoard,
     );
@@ -56,7 +60,11 @@ void main() {
     // name the hub dials and announces.
     unawaited(
       app.seedSettings(
-        AppSettings(syncRelayUrl: relayUrl, deviceName: deviceName),
+        AppSettings(
+          syncRelayUrl: relayUrl,
+          deviceName: deviceName,
+          icloudSync: icloudSync,
+        ),
       ),
     );
     await pumpSettings(tester, app, SettingsCategory.sync);
@@ -599,6 +607,42 @@ void main() {
     await settleIo(tester);
 
     expect(AppSettings.load(app.config).icloudSync, isFalse);
+  });
+
+  group("a device paired over iCloud", () {
+    final device = PairedDevice(
+      id: "d1",
+      name: "iPhone",
+      publicKey: "cHVibGlj",
+      addedAt: DateTime.utc(2026),
+      viaCloud: true,
+    );
+
+    testWidgets("cannot be revoked while iCloud Sync is on", (tester) async {
+      await open(tester, paired: [device], cloudBoard: FakeCloudBoard());
+
+      expect(find.text("iPhone"), findsOneWidget);
+      expect(find.text("Revoke"), findsNothing);
+      await expectLater(hub.revoke("d1"), throwsStateError);
+      expect(await registry.byId("d1"), isNotNull);
+
+      await scrollTo(tester, find.text("iPhone"));
+      await tester.tap(find.text("iPhone"));
+      await settleIo(tester);
+      await scrollTo(tester, find.textContaining("Paired by iCloud Sync"));
+      expect(find.text("Revoke"), findsNothing);
+    });
+
+    testWidgets("can be once it is off", (tester) async {
+      await open(
+        tester,
+        paired: [device],
+        cloudBoard: FakeCloudBoard(),
+        icloudSync: false,
+      );
+
+      expect(find.text("Revoke"), findsOneWidget);
+    });
   });
 
   testWidgets("connecting automatically is on until switched off", (
