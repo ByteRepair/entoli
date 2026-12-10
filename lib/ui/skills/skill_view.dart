@@ -2,9 +2,11 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/frontmatter.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
@@ -80,20 +82,21 @@ sealed class SkillSource {
   const SkillSource();
 
   /// The bar's title until the skill's own name is read.
-  String get title;
+  String title(Translation tr);
 
   /// Under [title]: where the page is.
-  String? get subtitle => null;
+  String? subtitle(Translation tr) => null;
 
   /// The skill, or null where nothing could be read. May throw where it
   /// comes over a network.
   Future<SkillContent?> load(WidgetRef ref);
 
   /// What the page says where nothing could be read.
-  String get unreadable => skillUnreadable;
+  String unreadable(Translation tr) => tr(skillUnreadable);
 
   /// What the page says where [load] threw.
-  Widget failure(Object error, VoidCallback retry) => Nothing(unreadable);
+  Widget failure(Translation tr, Object error, VoidCallback retry) =>
+      Nothing(unreadable(tr));
 }
 
 /// A skill the library serves: this project's own, a bundled preset or the
@@ -112,7 +115,7 @@ final class LibrarySkill extends SkillSource {
   final String? origin;
 
   @override
-  String get title => name;
+  String title(Translation tr) => name;
 
   @override
   Future<SkillContent?> load(WidgetRef ref) async {
@@ -132,7 +135,7 @@ sealed class InstallableSkill extends SkillSource {
   const InstallableSkill();
 
   @override
-  String get title => "Install skill";
+  String title(Translation tr) => tr("Install skill");
 }
 
 /// A `.skill` file the user picked to import.
@@ -142,7 +145,7 @@ final class PickedSkill extends InstallableSkill {
   final SkillPackage package;
 
   @override
-  String get title => "Import skill";
+  String title(Translation tr) => tr("Import skill");
 
   @override
   Future<SkillContent?> load(WidgetRef ref) async =>
@@ -164,9 +167,10 @@ final class DraftedSkill extends InstallableSkill {
       };
 
   @override
-  String get unreadable =>
-      "The skill package could not be read. It may have been deleted with "
-      "the chat.";
+  String unreadable(Translation tr) => tr(
+    "The skill package could not be read. It may have been deleted with "
+    "the chat.",
+  );
 }
 
 /// A marketplace entry, fetched when the page opens, or carried whole by a
@@ -178,10 +182,11 @@ final class MarketplaceSkill extends InstallableSkill {
   final EntryPreview? preview;
 
   @override
-  String get title => entry.name;
+  String title(Translation tr) => entry.name;
 
   @override
-  String get subtitle => "Marketplace · ${CompletionKind.skill.label}";
+  String subtitle(Translation tr) =>
+      tr("Marketplace · {kind}", {"kind": tr(CompletionKind.skill.label)});
 
   @override
   Future<SkillContent?> load(WidgetRef ref) async {
@@ -203,7 +208,7 @@ final class MarketplaceSkill extends InstallableSkill {
   }
 
   @override
-  Widget failure(Object error, VoidCallback retry) =>
+  Widget failure(Translation tr, Object error, VoidCallback retry) =>
       Unreachable(onRetry: retry, detail: "$error");
 }
 
@@ -323,16 +328,16 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     final content = _content;
     return DeskScaffold(
       appBar: PageBar(
-        title: content?.detail?.skillMd?.name ?? source.title,
-        subtitle: source.subtitle,
+        title: content?.detail?.skillMd?.name ?? source.title(context.tr),
+        subtitle: source.subtitle(context.tr),
       ),
       // A reload keeps what it read on screen until the new read lands.
       body: switch ((_error, content)) {
         _ when _loading && content == null => const Center(
           child: CircularProgressIndicator(),
         ),
-        (final error?, _) => source.failure(error, _load),
-        (_, null) => Nothing(source.unreadable),
+        (final error?, _) => source.failure(context.tr, error, _load),
+        (_, null) => Nothing(source.unreadable(context.tr)),
         (_, final content?) => ReadingColumn(
           slivers: [
             for (final part in _parts(context, content))
@@ -355,7 +360,7 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     final named = {for (final fact in content.about) fact.label.toLowerCase()};
     final facts = [
       ...content.about,
-      for (final fact in _factsOf(parsed))
+      for (final fact in _factsOf(parsed, context.tr))
         if (!named.contains(fact.label.toLowerCase())) fact,
     ];
     final description = content.standfirst ?? parsed?.description;
@@ -367,7 +372,7 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
           padding: const EdgeInsets.only(top: 16),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: LabelPill(badge),
+            child: LabelPill(context.tr(badge)),
           ),
         ),
       if (description case final words? when words.isNotEmpty)
@@ -389,9 +394,9 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
           ),
         ),
       if (problems.isNotEmpty) ...[
-        const ReadingHeading("Does not conform"),
+        ReadingHeading(context.tr("Does not conform")),
         Text(
-          "The loader skips it until its SKILL.md is fixed:",
+          context.tr("The loader skips it until its SKILL.md is fixed:"),
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.error,
           ),
@@ -399,13 +404,16 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
         for (final problem in problems)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text("• $problem", style: theme.textTheme.bodyMedium),
+            child: Text(
+              "• ${context.tr(problem)}",
+              style: theme.textTheme.bodyMedium,
+            ),
           ),
         if (widget.fix case final fix?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              fix,
+              context.tr(fix),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -413,11 +421,11 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
           ),
       ],
       if (facts.isNotEmpty) ...[
-        const ReadingHeading("Details"),
+        ReadingHeading(context.tr("Details")),
         FactTable(facts: facts),
       ],
       if (previews.isNotEmpty) ...[
-        ReadingHeading("Cards", count: previews.length),
+        ReadingHeading(context.tr("Cards"), count: previews.length),
         CardPreviews(previews),
       ],
       if (readme != null && readme.trim().isNotEmpty) ...[
@@ -438,15 +446,15 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
 
   /// The spec's optional fields the frontmatter carries, then its
   /// `metadata:` map, one fact a key.
-  static List<Fact> _factsOf(Frontmatter? parsed) {
+  static List<Fact> _factsOf(Frontmatter? parsed, Translation tr) {
     if (parsed == null) return const [];
     final scalars = parsed.scalars;
     return [
-      if (scalars["license"] case final license?) Fact("License", license),
+      if (scalars["license"] case final license?) Fact(tr("License"), license),
       if (scalars["compatibility"] case final compatibility?)
-        Fact("Compatibility", compatibility),
+        Fact(tr("Compatibility"), compatibility),
       if (scalars["allowed-tools"] case final tools?)
-        Fact("Allowed tools", tools),
+        Fact(tr("Allowed tools"), tools),
       for (final MapEntry(:key, :value) in parsed.metadata.entries)
         Fact(key, value),
     ];
@@ -464,7 +472,7 @@ class _EditButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => FilledButton.icon(
     icon: const Icon(Icons.edit_outlined),
-    label: const Text("Edit skill"),
+    label: Text(context.tr("Edit skill")),
     onPressed: () async {
       final changes = ref.read(promptChangesProvider);
       await Navigator.of(
@@ -518,7 +526,9 @@ class _InstallRowState extends ConsumerState<_InstallRow> {
   @override
   Widget build(BuildContext context) => InstallRow(
     installing: _installing,
-    label: widget.action.importing ? "Import skill" : "Install skill",
+    label: context.tr(
+      widget.action.importing ? "Import skill" : "Install skill",
+    ),
     onInstall: _install,
     destination: _destination,
     onDestination: widget.action.choosable
@@ -537,7 +547,7 @@ class _Refusal extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Text(
-      said,
+      context.tr(said),
       style: theme.textTheme.bodyMedium?.copyWith(
         color: theme.colorScheme.error,
       ),

@@ -1,6 +1,8 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
@@ -75,12 +77,14 @@ abstract class ProviderPage extends ConsumerWidget {
     listenable: edit,
     builder: (context, _) => Scaffold(
       appBar: PageBar(
-        title: edit.title,
+        title: edit.title(context.tr),
         leading: leading,
         onBack: onBack,
         actions: [
           PageAction.text(
-            label: edit.rejected ? "Save anyway" : "Save",
+            label: edit.rejected
+                ? context.tr("Save anyway")
+                : context.tr("Save"),
             prominent: true,
             onPressed: edit.edited && edit.canSave && !edit.saving
                 ? () => guarded(context, () => _save(ref))
@@ -96,11 +100,11 @@ abstract class ProviderPage extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 _Field(
-                  label: "Name",
+                  label: context.tr("Name"),
                   value: edit.name,
                   hint: edit.derivedName,
-                  helper: "What the model list calls it",
-                  error: edit.nameError,
+                  helper: context.tr("What the model list calls it"),
+                  error: edit.nameError(context.tr),
                   autofocus: nameFocused,
                   onChanged: (text) => edit.change(() => edit.name = text),
                 ),
@@ -133,25 +137,32 @@ class KeyedProviderPage extends ProviderPage {
   /// Whether the key is above Advanced, under its plain name.
   bool get keyAhead => true;
 
-  String intro(String service) =>
-      "Entoli needs an access key from your $service account to talk to it. "
-      "Create one on $service's website, copy it, and paste it below.";
+  String intro(Translation tr, String service) => tr(
+    "Entoli needs an access key from your {service} account to talk to it. "
+    "Create one on {service}'s website, copy it, and paste it below.",
+    {"service": service},
+  );
 
   void _open(BuildContext context, WidgetRef ref, String url) =>
       ref.read(linkOpenerProvider).open(context, Uri.parse(url));
 
   @override
   List<Widget> fields(BuildContext context, WidgetRef ref) {
-    final service = edit.service;
+    final service = edit.service(context.tr);
     return [
-      Text(intro(service), style: Theme.of(context).textTheme.bodyMedium),
+      Text(
+        intro(context.tr, service),
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
       if (_terms.keyUrl case final url?) ...[
         const SizedBox(height: 12),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: FilledButton.tonalIcon(
             icon: const Icon(Icons.open_in_new, size: 18),
-            label: Text("Get a key from $service"),
+            label: Text(
+              context.tr("Get a key from {service}", {"service": service}),
+            ),
             onPressed: () => _open(context, ref, url),
           ),
         ),
@@ -160,10 +171,10 @@ class KeyedProviderPage extends ProviderPage {
         const SizedBox(height: 16),
         _KeyField(
           edit,
-          label: "Access key",
+          label: context.tr("Access key"),
           helper: edit.storedKey != null
-              ? "Leave empty to keep the key you saved"
-              : "Kept private on this device",
+              ? context.tr("Leave empty to keep the key you saved")
+              : context.tr("Kept private on this device"),
           autofocus: true,
         ),
       ],
@@ -173,7 +184,9 @@ class KeyedProviderPage extends ProviderPage {
           child: TextButton(
             style: TextButton.styleFrom(padding: EdgeInsets.zero),
             onPressed: () => _open(context, ref, policy),
-            child: Text("$service's privacy policy"),
+            child: Text(
+              context.tr("{service}'s privacy policy", {"service": service}),
+            ),
           ),
         ),
       _Advanced(child: _HttpFields(edit, withKey: !keyAhead)),
@@ -196,9 +209,11 @@ class LocalServerPage extends KeyedProviderPage {
   bool get keyAhead => false;
 
   @override
-  String intro(String service) =>
-      "$service runs on this computer, so there is nothing to type. Start "
-      "$service before you chat.";
+  String intro(Translation tr, String service) => tr(
+    "{service} runs on this computer, so there is nothing to type. Start "
+    "{service} before you chat.",
+    {"service": service},
+  );
 }
 
 /// A program run here: which program, its sign-in, and what it runs with.
@@ -237,15 +252,15 @@ class CustomProviderPage extends ProviderPage {
     DropdownButtonFormField<LlmApi>(
       initialValue: edit.api,
       isExpanded: true,
-      decoration: const InputDecoration(labelText: "API"),
+      decoration: InputDecoration(labelText: context.tr("API")),
       items: [
-        const DropdownMenuItem(
+        DropdownMenuItem(
           value: LlmApi.openai,
-          child: Text("OpenAI-compatible"),
+          child: Text(context.tr("OpenAI-compatible")),
         ),
-        const DropdownMenuItem(
+        DropdownMenuItem(
           value: LlmApi.anthropic,
-          child: Text("Anthropic"),
+          child: Text(context.tr("Anthropic")),
         ),
         // A program run here, a desktop's own or in Android's Linux, which
         // iOS cannot do; an entry synced onto it still shows what it is.
@@ -352,7 +367,7 @@ class _KeyField extends StatelessWidget {
         helper: helper,
         obscure: true,
         autofocus: autofocus,
-        error: edit.rejected ? keyRefused(edit.draft.config) : null,
+        error: edit.rejected ? keyRefused(edit.draft.config, context.tr) : null,
         onChanged: (text) => edit.change(() => edit.key = text),
       ),
       if (edit.storedKey != null && !edit.removeKey)
@@ -362,7 +377,7 @@ class _KeyField extends StatelessWidget {
             edit.key = "";
             edit.removeKey = true;
           }),
-          child: const Text("Remove saved key"),
+          child: Text(context.tr("Remove saved key")),
         ),
     ],
   );
@@ -392,7 +407,7 @@ class _AdvancedState extends State<_Advanced> {
           turns: 0.5,
           child: const Icon(Icons.expand_more),
         ),
-        label: const Text("Advanced"),
+        label: Text(context.tr("Advanced")),
         onPressed: () => setState(() => _open = !_open),
       ),
       Unfold(
@@ -420,55 +435,65 @@ class _HttpFields extends ConsumerWidget {
     final stored = edit.storedKey != null;
     final env = (edit.provider ?? edit.preset?.config)?.apiKeyEnv;
     final store = ref.read(appSecretsProvider).encrypted
-        ? "OS keyring"
-        : "app secret store";
+        ? context.tr("OS keyring")
+        : context.tr("app secret store");
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Field(
-          label: "Base URL",
+          label: context.tr("Base URL"),
           value: edit.baseUrl,
           hint: edit.preset?.config.baseUrl,
-          helper: "The versioned root, e.g. https://api.openai.com/v1",
+          helper: context.tr(
+            "The versioned root, e.g. https://api.openai.com/v1",
+          ),
           onChanged: (text) => edit.change(() => edit.baseUrl = text),
         ),
         const SizedBox(height: 16),
         if (withKey) ...[
           _KeyField(
             edit,
-            label: "API key",
+            label: context.tr("API key"),
             helper: stored
-                ? "Leave empty to keep the stored key"
+                ? context.tr("Leave empty to keep the stored key")
                 : env == null
-                ? "Stored in the $store"
-                : "Leave empty to read \$$env from the environment",
+                ? context.tr("Stored in the {store}", {"store": store})
+                : context.tr(
+                    "Leave empty to read \${env} from the environment",
+                    {"env": env},
+                  ),
           ),
           const SizedBox(height: 16),
         ] else if (env != null && !stored) ...[
           Text(
-            "With the access key left empty, \$$env is read from the "
-            "environment.",
+            context.tr(
+              "With the access key left empty, \${env} is read from the "
+              "environment.",
+              {"env": env},
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
         ],
         _Field(
-          label: "Models endpoint",
+          label: context.tr("Models endpoint"),
           value: edit.modelsEndpoint,
-          helper:
-              "Empty lists the models models.dev has for it. Filled, lists "
-              "this endpoint's instead, e.g. "
-              "http://localhost:11434/v1/models.",
+          helper: context.tr(
+            "Empty lists the models models.dev has for it. Filled, lists "
+            "this endpoint's instead, e.g. "
+            "http://localhost:11434/v1/models.",
+          ),
           onChanged: (text) => edit.change(() => edit.modelsEndpoint = text),
         ),
         const SizedBox(height: 16),
         _Field(
-          label: "Provider ID",
+          label: context.tr("Provider ID"),
           value: edit.catalogId,
           hint: edit.preset?.config.catalogId,
-          helper:
-              "Its id on models.dev, which lists its models when the models "
-              "endpoint is empty, e.g. google. Empty matches it by base URL.",
+          helper: context.tr(
+            "Its id on models.dev, which lists its models when the models "
+            "endpoint is empty, e.g. google. Empty matches it by base URL.",
+          ),
           onChanged: (text) => edit.change(() => edit.catalogId = text),
         ),
       ],
@@ -482,10 +507,10 @@ class _CliFields extends ConsumerWidget {
 
   final ProviderEdit edit;
 
-  Future<void> _choose(WidgetRef ref) async {
+  Future<void> _choose(BuildContext context, WidgetRef ref) async {
     final file = await ref
         .read(filePickerProvider)
-        .file(confirmLabel: "Use this program");
+        .file(confirmLabel: context.tr("Use this program"));
     if (file != null) edit.change(() => edit.command = file.path);
   }
 
@@ -495,28 +520,35 @@ class _CliFields extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(cli.about, style: Theme.of(context).textTheme.bodySmall),
+        Text(
+          cli.about(context.tr),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         const SizedBox(height: 16),
         // Keyed by the program, so switching the API asks the other one.
         // Signed in under the id the entry is saved with.
         CliAccountSection(key: ValueKey(edit.api), config: edit.draft.config),
         const SizedBox(height: 16),
         _Field(
-          label: "Executable",
+          label: context.tr("Executable"),
           value: edit.command,
           hint: cli.defaultCommand,
-          helper: "Empty runs ${cli.defaultCommand} from PATH",
+          helper: context.tr("Empty runs {command} from PATH", {
+            "command": cli.defaultCommand,
+          }),
           onChanged: (text) => edit.change(() => edit.command = text),
           suffix: IconButton(
-            tooltip: "Choose a file",
+            tooltip: context.tr("Choose a file"),
             icon: const Icon(Icons.folder_open),
-            onPressed: () => guarded(context, () => _choose(ref)),
+            onPressed: () => guarded(context, () => _choose(context, ref)),
           ),
         ),
         const SizedBox(height: 16),
         EnvironmentSection(
           env: edit.env,
-          description: "What the program runs with, over the app's own.",
+          description: context.tr(
+            "What the program runs with, over the app's own.",
+          ),
           onSaved: (next) async => edit.change(() => edit.env = next),
         ),
       ],

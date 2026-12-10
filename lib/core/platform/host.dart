@@ -120,7 +120,7 @@ ByteRepairStore createByteRepairStore(
   RootfsStore? rootfs,
 ) {
   final guest = Platform.isAndroid || Platform.isIOS;
-  final project = ByteRepairProject().dir;
+  final project = const ByteRepairProject().dir;
   return ByteRepairStore(
     config: config,
     project: project,
@@ -366,7 +366,7 @@ Future<ReminderAlarms> createReminderAlarms() async {
   return const UnavailableReminderAlarms();
 }
 
-FileWatches createFileWatches() => IoFileWatches();
+FileWatches createFileWatches() => const IoFileWatches();
 
 /// Where this platform keeps the app's data and cache, resolved once.
 final _directories = appDirectories(home: LocalShell.machineHomeDir());

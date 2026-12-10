@@ -1,4 +1,5 @@
 import "../model/bot_avatar/pose.dart" show BotMood;
+import "../model/l10n/translation.dart";
 import "../model/models.dart";
 import "../model/shell.dart" show shellBypassCommand;
 import "../model/system_notification.dart";
@@ -86,7 +87,8 @@ final class SteerBlock extends MessageBlock {
   final Message message;
   final bool notice;
 
-  String get heading => "${notice ? noticeSpeaker : "You"}, while it worked";
+  String heading(Translation tr) =>
+      notice ? tr("System, while it worked") : tr("You, while it worked");
 
   BubbleBlock get bubble => BubbleBlock(
     tint: notice ? BubbleTint.notice : BubbleTint.prompt,
@@ -126,7 +128,7 @@ final class ErrorSaid extends Said {
 
   final String message;
 
-  String get text => "Error: $message";
+  String text(Translation tr) => tr("Error: {message}", {"message": message});
 }
 
 /// A `!` message, set apart as the command it runs.

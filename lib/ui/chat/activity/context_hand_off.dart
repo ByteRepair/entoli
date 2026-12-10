@@ -7,6 +7,7 @@ import "package:entoli_core/model/agent_browser.dart"
 import "package:entoli_core/view/chat/activity/page_hand_off.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart" show openTextFile;
 import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
+import "package:entoli_core/view/translation.dart";
 import "../../integrations/integration_dialogs.dart";
 import "../../selection.dart" show selectedProjectProvider;
 import "../../skills/skill_view.dart"
@@ -46,12 +47,12 @@ class ContextHandOff extends PageHandOff {
     final at = container.read(selectedProjectProvider);
     return PromptEditor.open(
       context,
-      title: "Edit message",
+      title: context.tr("Edit message"),
       text: text,
-      hint: "Message",
+      hint: context.tr("Message"),
       project: at.project,
       device: at.device,
-      saveLabel: "Send",
+      saveLabel: context.tr("Send"),
     );
   }
 }

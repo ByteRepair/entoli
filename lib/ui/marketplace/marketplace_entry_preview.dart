@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/notice.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
@@ -90,7 +91,7 @@ class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
   Future<void> _install(EntryPreview preview) async {
     final install = PromptInstall(ref.read, target: _destination);
     final name = widget.entry.installName;
-    if (PromptInstall.agentRefusal(name) case final refusal?) {
+    if (install.agentRefusal(name) case final refusal?) {
       say(context, refusal);
       return;
     }
@@ -109,7 +110,9 @@ class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
     return DeskScaffold(
       appBar: PageBar(
         title: widget.entry.name,
-        subtitle: "Marketplace · ${CompletionKind.agent.label}",
+        subtitle: context.tr("Marketplace · {kind}", {
+          "kind": context.tr(CompletionKind.agent.label),
+        }),
       ),
       body: switch ((_failure, preview)) {
         (final failure?, _) => Unreachable(onRetry: _load, detail: failure),
@@ -122,7 +125,7 @@ class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
               // agent is: on the paper with the entry.
               ? InstallRow(
                   installing: _installing,
-                  label: "Install agent",
+                  label: context.tr("Install agent"),
                   onInstall: () => _install(preview),
                   destination: _destination,
                   onDestination: (value) =>
@@ -155,7 +158,9 @@ class _Body extends ConsumerWidget {
         preview.packageProblem ??
         (preview.installable(CompletionKind.agent)
             ? null
-            : "This agent cannot be installed: there is no prompt in it.");
+            : context.tr(
+                "This agent cannot be installed: there is no prompt in it.",
+              ));
     final readme = preview.readme;
     final facts = entryFacts(entry, ref.read);
     return ReadingColumn(
@@ -174,14 +179,14 @@ class _Body extends ConsumerWidget {
               ),
             },
             title: entry.name,
-            byline: entry.byline,
-            badge: entry.external ? const LabelPill(externalBadge) : null,
+            byline: entry.byline(context.tr),
+            badge: entry.external ? LabelPill(context.tr(externalBadge)) : null,
             standfirst: entry.description,
             action:
                 install ??
                 switch (problem) {
                   final problem? => Text(
-                    problem,
+                    context.tr(problem),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.error,
                     ),
@@ -191,16 +196,16 @@ class _Body extends ConsumerWidget {
           ),
         ),
         if (facts.isNotEmpty) ...[
-          const SliverToBoxAdapter(child: ReadingHeading("Details")),
+          SliverToBoxAdapter(child: ReadingHeading(context.tr("Details"))),
           SliverToBoxAdapter(child: FactTable(facts: facts)),
         ],
         const SliverToBoxAdapter(child: ReadingHeading("README")),
         SliverToBoxAdapter(
           child: readme != null && readme.trim().isNotEmpty
               ? MarkdownText(readme)
-              : const Align(
+              : Align(
                   alignment: Alignment.centerLeft,
-                  child: Nothing("This entry ships no README."),
+                  child: Nothing(context.tr("This entry ships no README.")),
                 ),
         ),
       ],

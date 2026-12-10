@@ -8,7 +8,7 @@ const weatherToolName = "weather";
 /// The sky in words the app owns, so a card reads the same whichever
 /// weather service wrote it.
 enum Sky {
-  clear("Clear"),
+  clear("Clear sky"),
   partlyCloudy("Partly cloudy"),
   cloudy("Cloudy"),
   fog("Fog"),

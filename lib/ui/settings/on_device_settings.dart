@@ -11,6 +11,7 @@ import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model_store.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
@@ -48,7 +49,7 @@ class OnDeviceSection extends ConsumerWidget {
         if (engine.available) ...[
           const _RunningModels(),
           AdvancedRow(
-            title: "LLM settings",
+            title: context.tr("LLM settings"),
             values: const [
               AdvancedSetting(SettingKeys.maxLocalModels),
               AdvancedSetting(SettingKeys.localModelDevice),
@@ -61,8 +62,8 @@ class OnDeviceSection extends ConsumerWidget {
             child: Column(
               children: [
                 OpenerRow(
-                  title: "LLM settings",
-                  subtitle: "Hardware, context and caching",
+                  title: context.tr("LLM settings"),
+                  subtitle: context.tr("Hardware, context and caching"),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const LocalLlmSettingsPage(),
@@ -75,14 +76,15 @@ class OnDeviceSection extends ConsumerWidget {
           ),
           const _TextModels(),
         ] else if (engine.missingFromBuild)
-          const SectionHeader(
-            "Text models",
-            description:
-                "This build carries no model server. Run "
-                "tool/linux/build-llama.sh and build again, and the catalog "
-                "below is bundled into the app. Until then the better answer "
-                "is already there: add Ollama or LM Studio under Providers, "
-                "and everything they serve appears in the pickers.",
+          SectionHeader(
+            context.tr("Text models"),
+            description: context.tr(
+              "This build carries no model server. Run "
+              "tool/linux/build-llama.sh and build again, and the catalog "
+              "below is bundled into the app. Until then the better answer "
+              "is already there: add Ollama or LM Studio under Providers, "
+              "and everything they serve appears in the pickers.",
+            ),
           ),
         if (voices) ...[
           const Divider(),
@@ -112,15 +114,19 @@ class _RunningModels extends ConsumerWidget {
         // What the models take up together: the model host's whole footprint
         // on a Mac, where several share it, and elsewhere the rows added up.
         SectionHeader(
-          "Running models",
-          description: total == null ? null : "${formatSize(total)} in memory",
+          context.tr("Running models"),
+          description: total == null
+              ? null
+              : context.tr("{size} in memory", {"size": formatSize(total)}),
         ),
         if (usage != null) _MemoryBar(usage),
         const _Prefilling(),
         if (running.isEmpty)
-          const ListTile(
-            title: Text("Nothing loaded"),
-            subtitle: Text("The first chat to ask for one loads it."),
+          ListTile(
+            title: Text(context.tr("Nothing loaded")),
+            subtitle: Text(
+              context.tr("The first chat to ask for one loads it."),
+            ),
           )
         else ...[
           for (final state in running)
@@ -138,10 +144,10 @@ class _RunningModels extends ConsumerWidget {
                   context,
                   () => ref.read(localEngineProvider).stopAll(),
                 ),
-                child: const Text("Unload all"),
+                child: Text(context.tr("Unload all")),
               ),
             ),
-            subtitle: const Text("Frees what every loaded model holds."),
+            subtitle: Text(context.tr("Frees what every loaded model holds.")),
           ),
         ],
       ],
@@ -179,7 +185,10 @@ class _MemoryBar extends ConsumerWidget {
       child: SegmentedMeter(
         mark: limit == null
             ? null
-            : MeterMark(limit / whole, "Model limit ${formatSize(limit)}"),
+            : MeterMark(
+                limit / whole,
+                context.tr("Model limit {size}", {"size": formatSize(limit)}),
+              ),
         segments: [
           for (final (i, e) in each.indexed)
             MeterSegment(
@@ -190,7 +199,7 @@ class _MemoryBar extends ConsumerWidget {
             ),
           if (shared > 0)
             MeterSegment(
-              "Shared runtime",
+              context.tr("Shared runtime"),
               formatSize(shared),
               shared / whole,
               c.outline,
@@ -198,7 +207,7 @@ class _MemoryBar extends ConsumerWidget {
         ],
         readings: [
           for (final r in device.readings)
-            MeterReading(r.label, formatSize(r.bytes)),
+            MeterReading(context.tr(r.label), formatSize(r.bytes)),
         ],
       ),
     );
@@ -224,9 +233,12 @@ class _Prefilling extends ConsumerWidget {
         dimension: 20,
         child: CircularProgressIndicator(strokeWidth: 2),
       ),
-      title: Text("Prefilling ${state.name}…"),
+      title: Text(context.tr("Prefilling {name}…", {"name": state.name})),
       subtitle: Text(
-        "Warming its system prompt so the first chat starts sooner$pct",
+        context.tr(
+          "Warming its system prompt so the first chat starts sooner{pct}",
+          {"pct": pct},
+        ),
       ),
     );
   }
@@ -246,13 +258,12 @@ class _RunningRow extends ConsumerWidget {
     final theme = Theme.of(context);
     final engine = ref.watch(localEngineProvider);
     final name = engine.nameOf(state.modelId);
-    final where = runningOn(state.device);
     final usage = this.usage;
     // One model let go of, the rest left loaded; a load still under way or
     // one that failed is cleared the same way, so no row is stuck.
     final stop = IconButton(
       icon: const Icon(Icons.stop_circle_outlined),
-      tooltip: "Unload $name",
+      tooltip: context.tr("Unload {name}", {"name": name}),
       onPressed: () => guarded(context, () => engine.stop(state.modelId)),
     );
     return switch (state.phase) {
@@ -261,8 +272,10 @@ class _RunningRow extends ConsumerWidget {
           dimension: 20,
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
-        title: Text("Loading $name…"),
-        subtitle: const Text("A chat sent before this finishes waits for it."),
+        title: Text(context.tr("Loading {name}…", {"name": name})),
+        subtitle: Text(
+          context.tr("A chat sent before this finishes waits for it."),
+        ),
         trailing: stop,
       ),
       LocalLlmPhase.ready => ListTile(
@@ -273,12 +286,13 @@ class _RunningRow extends ConsumerWidget {
         title: Text(name),
         subtitle: Text(
           [
-            where == null ? "Answering" : "Answering on $where",
-            if (state.contextLength case final context?)
-              "${tokenCount(context)} tokens of context",
-            if (usage != null) "${formatSize(usage.bytes)} in memory",
+            answeringOn(state.device, context.tr),
+            if (state.contextLength case final length?)
+              context.tr("{n} tokens of context", {"n": tokenCount(length)}),
+            if (usage != null)
+              context.tr("{size} in memory", {"size": formatSize(usage.bytes)}),
             if (usage?.tokens case final tokens? when tokens > 0)
-              "${tokenCount(tokens)} tokens cached",
+              context.tr("{n} tokens cached", {"n": tokenCount(tokens)}),
           ].join(" · "),
         ),
         trailing: stop,
@@ -286,7 +300,7 @@ class _RunningRow extends ConsumerWidget {
       LocalLlmPhase.failed => ListTile(
         isThreeLine: true,
         leading: Icon(Icons.error_outline, color: theme.colorScheme.error),
-        title: Text("$name would not load"),
+        title: Text(context.tr("{name} would not load", {"name": name})),
         subtitle: Text(
           state.failure ?? "",
           maxLines: 3,
@@ -332,13 +346,14 @@ class _TextModels extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(
-          "Text models",
-          description:
-              "Run language models offline, on this device. "
-              "Downloaded models appear under On-device in every model picker. "
-              "They are stored outside the app's data and are not included in "
-              "backups.",
+        SectionHeader(
+          context.tr("Text models"),
+          description: context.tr(
+            "Run language models offline, on this device. "
+            "Downloaded models appear under On-device in every model picker. "
+            "They are stored outside the app's data and are not included in "
+            "backups.",
+          ),
         ),
         // The allowance is the launch's reading, while the readings above are
         // live; the subtitle says so rather than leaving the two to disagree.
@@ -347,12 +362,18 @@ class _TextModels extends ConsumerWidget {
             offered.isEmpty &&
             others.isEmpty)
           ListTile(
-            title: const Text(
-              "No models fit this device's hardware requirements",
+            title: Text(
+              context.tr("No models fit this device's hardware requirements"),
             ),
             subtitle: Text(
-              "The smallest needs ${formatSize(smallest)}; this device "
-              "allowed ${formatSize(allowed)} when the app started.",
+              context.tr(
+                "The smallest needs {smallest}; this device allowed {allowed} "
+                "when the app started.",
+                {
+                  "smallest": formatSize(smallest),
+                  "allowed": formatSize(allowed),
+                },
+              ),
             ),
           ),
         for (final model in offered)
@@ -360,24 +381,24 @@ class _TextModels extends ConsumerWidget {
             model: InstallableLocalModel(model, store),
             installed: installed.contains(model.id),
             deleteMessage: (m) =>
-                textModelDeleteMessage(m, loaded, again: true),
+                textModelDeleteMessage(m, loaded, context.tr, again: true),
           ),
         for (final model in others)
           ModelDownloadTile(
             model: InstallableLocalModel(model, store),
             installed: true,
             deleteMessage: (m) =>
-                textModelDeleteMessage(m, loaded, again: false),
+                textModelDeleteMessage(m, loaded, context.tr, again: false),
           ),
         if (engine.fromLink != null)
           AdvancedRow(
-            title: "Add model",
+            title: context.tr("Add model"),
             values: const [AdvancedAction()],
             at: const AppAddress(),
             child: AddButtonRow(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.add_link),
-                label: const Text("Add model"),
+                label: Text(context.tr("Add model")),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const AddLocalModelPage()),
                 ),
@@ -418,13 +439,15 @@ class _VoiceModels extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(title, description: description),
+        SectionHeader(context.tr(title), description: context.tr(description)),
         for (final model in models)
           ModelDownloadTile(
             model: InstallableVoiceModel(model, store),
             installed: installed.contains(model.id),
-            deleteMessage: (m) =>
-                "${formatSize(m.bytes)} to download again if you want it back.",
+            deleteMessage: (m) => context.tr(
+              "{size} to download again if you want it back.",
+              {"size": formatSize(m.bytes)},
+            ),
           ),
       ],
     );
@@ -470,7 +493,7 @@ class ModelDownloadTile extends ConsumerWidget {
                 border: Border.all(color: tone),
               ),
               child: Text(
-                "Multilingual",
+                context.tr("Multilingual"),
                 style: Theme.of(
                   context,
                 ).textTheme.labelSmall?.copyWith(color: tone),
@@ -479,8 +502,11 @@ class ModelDownloadTile extends ConsumerWidget {
           ],
         ],
       ),
-      tags: modelTags(model.facts),
-      note: model.note,
+      tags: modelTags(model.facts, context.tr),
+      note: switch (model.note) {
+        final note? => context.tr(note),
+        null => null,
+      },
       failure: failure,
       progress: progress,
       trailing: CatalogAction(
@@ -489,7 +515,7 @@ class ModelDownloadTile extends ConsumerWidget {
         onCancel: () => downloads.cancel(model.id),
         onDelete: () => guarded(context, () => downloads.delete(model)),
         onDownload: () => downloads.install(model),
-        deleteTitle: "Delete ${model.name}?",
+        deleteTitle: context.tr("Delete {name}?", {"name": model.name}),
         deleteMessage: deleteMessage(model),
       ),
     );
@@ -514,7 +540,7 @@ class LocalLlmSettingsPage extends ConsumerWidget {
     final prefill = ref.watch(localPrefillProvider) != null;
     final notifier = ref.read(appSettingsProvider.notifier);
     return Scaffold(
-      appBar: PageBar(title: "LLM settings"),
+      appBar: PageBar(title: context.tr("LLM settings")),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
@@ -524,12 +550,13 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ScopedChoice(
               setting: SettingKeys.maxLocalModels,
               at: const AppAddress(),
-              title: "Max LLMs running",
-              options: const {
-                1: "One at a time",
-                2:
-                    "Two — a small model naming chats beside a large one "
-                    "answering them",
+              title: context.tr("Max LLMs running"),
+              options: {
+                1: context.tr("One at a time"),
+                2: context.tr(
+                  "Two — a small model naming chats beside a large one "
+                  "answering them",
+                ),
               },
               write: notifier.setMaxLocalModels,
             ),
@@ -540,11 +567,11 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ScopedChoice(
               setting: SettingKeys.localModelContext,
               at: const AppAddress(),
-              title: "Context",
-              unsetLabel: "Per model",
+              title: context.tr("Context"),
+              unsetLabel: context.tr("Per model"),
               options: {
                 for (final size in const [2048, 4096, 8192, 16384, 32768])
-                  size: "$size tokens",
+                  size: context.tr("{n} tokens", {"n": size}),
               },
               write: notifier.setLocalContext,
             ),
@@ -553,12 +580,13 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ScopedSwitch(
               setting: SettingKeys.localModelPrefill,
               at: const AppAddress(),
-              title: "Prefill the prompt",
-              subtitle:
-                  "Warm the default model's system prompt in the background "
-                  "so the first chat starts sooner. Costs a few minutes of "
-                  "the processor when the model is set, and shows a "
-                  "notification while it runs.",
+              title: context.tr("Prefill the prompt"),
+              subtitle: context.tr(
+                "Warm the default model's system prompt in the background "
+                "so the first chat starts sooner. Costs a few minutes of "
+                "the processor when the model is set, and shows a "
+                "notification while it runs.",
+              ),
               write: notifier.setLocalPrefill,
             ),
           // One dump is one request to the model, so a turn that runs five
@@ -567,17 +595,16 @@ class LocalLlmSettingsPage extends ConsumerWidget {
             ScopedChoice(
               setting: SettingKeys.localModelKvCachePrompts,
               at: const AppAddress(),
-              title: "Cached prompts",
-              description:
-                  "Kept across every chat, and a turn writes one for each step "
-                  "it takes. The disk budget behind this may allow fewer.",
+              title: context.tr("Cached prompts"),
+              description: context.tr(
+                "Kept across every chat, and a turn writes one for each step "
+                "it takes. The disk budget behind this may allow fewer.",
+              ),
               unsetMeans: AppSettings.defaultKvCachePrompts,
-              options: const {
-                0: "Off",
-                5: "5 prompts",
-                20: "20 prompts",
-                30: "30 prompts",
-                50: "50 prompts",
+              options: {
+                0: context.tr("Off"),
+                for (final n in const [5, 20, 30, 50])
+                  n: context.tr("{n} prompts", {"n": n}),
               },
               write: notifier.setLocalKvCachePrompts,
             ),
@@ -602,21 +629,28 @@ class _DevicePicker extends ConsumerWidget {
     // Enumerating spawns the server, so for a second there is no answer yet,
     // and "no accelerator" is a thing to say once rather than take back.
     if (found.isLoading) {
-      return const LabelledField(label: "Runs on", child: Text("Looking…"));
+      return LabelledField(
+        label: context.tr("Runs on"),
+        child: Text(context.tr("Looking…")),
+      );
     }
     if (found.hasValue && found.value == null) return const SizedBox.shrink();
     final devices = found.asData?.value ?? const [];
     if (devices.isEmpty) {
-      return const LabelledField(
-        label: "Runs on",
-        child: Text("The CPU. This build found no accelerator on this device."),
+      return LabelledField(
+        label: context.tr("Runs on"),
+        child: Text(
+          context.tr(
+            "The CPU. This build found no accelerator on this device.",
+          ),
+        ),
       );
     }
     return InstalledPicker(
-      label: "Runs on",
+      label: context.tr("Runs on"),
       // Null is auto, the best accelerator found: the CPU is a choice below
       // the accelerators, the slow option on a device that has one.
-      none: "Auto",
+      none: context.tr("Auto"),
       options: {
         for (final device in devices)
           device.name: [
@@ -668,13 +702,13 @@ class _ThreadsSliderState extends ConsumerState<_ThreadsSlider> {
     );
     final value = _dragging ?? (chosen ?? max).toDouble();
     return LabelledField(
-      label: "CPU cores",
+      label: context.tr("CPU cores"),
       child: ResettableField(
         reset: chosen == null
             ? null
             : Reset(
-                title: "CPU cores",
-                to: TheDefault("all $max"),
+                title: context.tr("CPU cores"),
+                to: TheDefault(context.tr("all {n}", {"n": max})),
                 restore: () => _set(null, max),
                 undo: () => _set(chosen, max),
               ),
@@ -696,8 +730,15 @@ class _ThreadsSliderState extends ConsumerState<_ThreadsSlider> {
             mutedParagraph(
               context,
               chosen == null
-                  ? "All $max cores. Fewer is slower but easier on the battery."
-                  : "$chosen of $max cores.",
+                  ? context.tr(
+                      "All {n} cores. Fewer is slower but easier on the "
+                      "battery.",
+                      {"n": max},
+                    )
+                  : context.tr("{chosen} of {n} cores.", {
+                      "chosen": chosen,
+                      "n": max,
+                    }),
             ),
           ],
         ),
@@ -733,8 +774,8 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
 
   bool get _ready =>
       _url.text.trim().isNotEmpty &&
-      modelLinkProblem(_url.text) == null &&
-      modelHashProblem(_sha256.text) == null;
+      modelLinkProblem(_url.text, context.tr) == null &&
+      modelHashProblem(_sha256.text, context.tr) == null;
 
   void _add() {
     addLocalModelByLink(
@@ -768,33 +809,39 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
       ),
     );
     return Scaffold(
-      appBar: PageBar(title: "Add model"),
+      appBar: PageBar(title: context.tr("Add model")),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           field(
             _url,
-            "Link",
-            helper: "To a .gguf file, e.g. a Hugging Face \"resolve\" link",
-            error: modelLinkProblem(_url.text),
+            context.tr("Link"),
+            helper: context.tr(
+              "To a .gguf file, e.g. a Hugging Face \"resolve\" link",
+            ),
+            error: modelLinkProblem(_url.text, context.tr),
             autofocus: true,
           ),
           const SizedBox(height: 16),
-          field(_name, "Name", helper: "Empty takes the one inside the file"),
+          field(
+            _name,
+            context.tr("Name"),
+            helper: context.tr("Empty takes the one inside the file"),
+          ),
           const SizedBox(height: 16),
           field(
             _parameters,
-            "Parameters",
-            helper: "As the publisher writes it, e.g. 4B",
+            context.tr("Parameters"),
+            helper: context.tr("As the publisher writes it, e.g. 4B"),
           ),
           const SizedBox(height: 16),
-          field(_licence, "Licence"),
+          field(_licence, context.tr("Licence")),
           const SizedBox(height: 16),
           field(
             _sha256,
             "SHA-256",
-            helper: "Checked before the file is kept, where given",
-            error: modelHashProblem(_sha256.text),
+            helper: context.tr("Checked before the file is kept, where given"),
+            error: modelHashProblem(_sha256.text, context.tr),
           ),
           const SizedBox(height: 24),
           Align(
@@ -803,7 +850,7 @@ class _AddLocalModelPageState extends ConsumerState<AddLocalModelPage> {
               onPressed: _ready
                   ? () => guarded(context, () async => _add())
                   : null,
-              child: const Text("Download"),
+              child: Text(context.tr("Download")),
             ),
           ),
         ],

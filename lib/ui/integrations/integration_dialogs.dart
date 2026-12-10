@@ -4,6 +4,7 @@ import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/integration_request.dart";
 import "package:entoli_core/model/models.dart"
     show IntegrationAnswer, IntegrationRequestPart;
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:flutter/material.dart";
@@ -42,14 +43,16 @@ Future<void> _answer(
   IntegrationRequestPart request,
 ) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final label = request.label;
+  final label = context.tr(request.label);
   if (container.read(isMirroredChatProvider(chatId))) {
     return tell(
       context,
-      title: "Answer on the chat's device",
-      message:
-          "$label would be switched on on the device this chat runs on. "
-          "Open the chat there to answer.",
+      title: context.tr("Answer on the chat's device"),
+      message: context.tr(
+        "{label} would be switched on on the device this chat runs on. "
+        "Open the chat there to answer.",
+        {"label": label},
+      ),
     );
   }
   final chat = container.read(chatControllerProvider(chatId).notifier);
@@ -60,8 +63,10 @@ Future<void> _answer(
   if (integrationAnswered(messages ?? const [], request.requestId)) {
     return tell(
       context,
-      title: "Already answered",
-      message: "This request for $label has had its answer.",
+      title: context.tr("Already answered"),
+      message: context.tr("This request for {label} has had its answer.", {
+        "label": label,
+      }),
     );
   }
   final state = (await container.read(deviceIntegrationsProvider).states())
@@ -70,8 +75,10 @@ Future<void> _answer(
   if (state == null) {
     return tell(
       context,
-      title: "No $label here",
-      message: "This device has no $label to switch on.",
+      title: context.tr("No {label} here", {"label": label}),
+      message: context.tr("This device has no {label} to switch on.", {
+        "label": label,
+      }),
     );
   }
   final integration = state.integration;
@@ -79,8 +86,10 @@ Future<void> _answer(
     if (state.live) {
       return tell(
         context,
-        title: "$label is on",
-        message: "$label is already switched on.",
+        title: context.tr("{label} is on", {"label": label}),
+        message: context.tr("{label} is already switched on.", {
+          "label": label,
+        }),
       );
     }
     return explainRefusal(context, SwitchAnswer(integration, state.access));
@@ -88,21 +97,28 @@ Future<void> _answer(
   final allowed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text("Switch on $label?"),
+      title: Text(context.tr("Switch on {label}?", {"label": label})),
       content: Text(
-        "The agent is asking to turn $label on. This means that the "
-        "following will be enabled: ${integration.description}\n\n"
-        "The agent says: “${request.reason}”\n\n"
-        "Allow this only if you've requested it.",
+        context.tr(
+          "The agent is asking to turn {label} on. This means that the "
+          "following will be enabled: {description}\n\n"
+          "The agent says: “{reason}”\n\n"
+          "Allow this only if you've requested it.",
+          {
+            "label": label,
+            "description": context.tr(integration.description),
+            "reason": request.reason,
+          },
+        ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text("Cancel"),
+          child: Text(context.tr("Cancel")),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text("Allow"),
+          child: Text(context.tr("Allow")),
         ),
       ],
     ),
@@ -152,7 +168,7 @@ Future<SwitchAnswer> switchOnWithSetup(
 /// had to be switched on first.
 Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
   final integration = answer.integration;
-  final label = integration.kind.label;
+  final label = context.tr(integration.kind.label);
   switch (answer.access) {
     case IntegrationAccess.granted:
     case IntegrationAccess.notAsked:
@@ -161,32 +177,38 @@ Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
     case IntegrationAccess.inSettings:
       final open = await confirm(
         context,
-        title: "Allow $label in Settings",
-        message:
-            "$label is given to Entoli in the system's settings rather "
-            "than by a prompt. Allow it for Entoli there, then switch it on "
-            "in Settings > Integrations.",
-        confirmLabel: "Open Settings",
+        title: context.tr("Allow {label} in Settings", {"label": label}),
+        message: context.tr(
+          "{label} is given to Entoli in the system's settings rather "
+          "than by a prompt. Allow it for Entoli there, then switch it on "
+          "in Settings > Integrations.",
+          {"label": label},
+        ),
+        confirmLabel: context.tr("Open Settings"),
       );
       if (open) await integration.openSystemSettings();
     case IntegrationAccess.denied:
       final open = await confirm(
         context,
-        title: "$label is off for Entoli",
-        message:
-            "The system will not ask again. Turn on $label for Entoli in "
-            "the system's settings, then switch it on in Settings > "
-            "Integrations.",
-        confirmLabel: "Open Settings",
+        title: context.tr("{label} is off for Entoli", {"label": label}),
+        message: context.tr(
+          "The system will not ask again. Turn on {label} for Entoli in "
+          "the system's settings, then switch it on in Settings > "
+          "Integrations.",
+          {"label": label},
+        ),
+        confirmLabel: context.tr("Open Settings"),
       );
       if (open) await integration.openSystemSettings();
     case IntegrationAccess.restricted:
       await tell(
         context,
-        title: "$label is restricted",
-        message:
-            "This device does not let apps use $label: Screen Time or "
-            "the device's management has turned it off.",
+        title: context.tr("{label} is restricted", {"label": label}),
+        message: context.tr(
+          "This device does not let apps use {label}: Screen Time or "
+          "the device's management has turned it off.",
+          {"label": label},
+        ),
       );
   }
 }

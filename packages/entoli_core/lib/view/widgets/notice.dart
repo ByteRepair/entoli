@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/material.dart";
 
 import "../rich_clipboard.dart";
+import "../translation.dart";
 
 // Why a notice rather than a snack bar, and how it behaves, is "Notices" in
 // this directory's AGENTS.md.
@@ -219,7 +220,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
         ),
       if (widget.error)
         IconButton(
-          tooltip: "Copy",
+          tooltip: context.tr("Copy"),
           color: ink,
           icon: const Icon(Icons.copy, size: 18),
           onPressed: () =>

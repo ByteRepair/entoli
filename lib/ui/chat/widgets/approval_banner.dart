@@ -1,10 +1,12 @@
 import "package:flutter/material.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/transcript/activities/catalog.dart"
     show toolActivityFor;
 import "package:entoli_core/transcript/activity.dart" show TranscriptGlyph;
 import "package:entoli_core/view/chat/activity/glyphs.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../../../app/approvals.dart" show approvalPurpose;
 
@@ -55,10 +57,10 @@ class ApprovalBanner extends StatelessWidget {
   static const mostHeight = 132.0;
 
   /// What [approval] asks, and the icon it is asked under.
-  static (IconData, String) headingOf(ToolApproval approval) =>
+  static (IconData, String) headingOf(ToolApproval approval, Translation tr) =>
       approval.unsandboxed
-      ? (Icons.shield_outlined, "Run without the sandbox?")
-      : _asked(toolActivityFor(approval.toolName).approval);
+      ? (Icons.shield_outlined, tr("Run without the sandbox?"))
+      : _asked(toolActivityFor(approval.toolName).approval(tr));
 
   static (IconData, String) _asked((TranscriptGlyph, String) asked) =>
       (iconOf(asked.$1), asked.$2);
@@ -69,7 +71,7 @@ class ApprovalBanner extends StatelessWidget {
     final scheme = theme.colorScheme;
     final detail = approval.argumentsText ?? approval.argumentsJson;
     final purpose = approvalPurpose(approval);
-    final (icon, title) = headingOf(approval);
+    final (icon, title) = headingOf(approval, context.tr);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
@@ -159,20 +161,23 @@ class ApprovalBanner extends StatelessWidget {
               TextButton(
                 onPressed: onDeny,
                 style: TextButton.styleFrom(foregroundColor: scheme.error),
-                child: const Text("Deny"),
+                child: Text(context.tr("Deny")),
               ),
               if (onAlwaysAllowChat != null)
                 OutlinedButton(
                   onPressed: onAlwaysAllowChat,
-                  child: const Text("Always in chat"),
+                  child: Text(context.tr("Always in chat")),
                 ),
               if (onAlwaysAllowProject != null)
                 OutlinedButton(
                   onPressed: onAlwaysAllowProject,
-                  child: const Text("Always in project"),
+                  child: Text(context.tr("Always in project")),
                 ),
               if (onAllow != null)
-                FilledButton(onPressed: onAllow, child: const Text("Allow")),
+                FilledButton(
+                  onPressed: onAllow,
+                  child: Text(context.tr("Allow")),
+                ),
             ],
           ),
         ],

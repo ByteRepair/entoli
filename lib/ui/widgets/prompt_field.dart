@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 
 import "../../providers.dart" show completionsProvider;
@@ -78,7 +79,9 @@ class PromptField extends StatelessWidget {
       padding: padding,
       child: Semantics(
         button: editable,
-        label: editable ? "Edit ${label.toLowerCase()}" : null,
+        label: editable
+            ? context.tr("Edit {label}", {"label": label.toLowerCase()})
+            : null,
         child: InkWell(
           onTap: editable ? () => _edit(context) : null,
           borderRadius: BorderRadius.circular(8),
@@ -132,7 +135,7 @@ class PromptEditor extends ConsumerWidget {
     this.project,
     this.device,
     this.completions = true,
-    this.saveLabel = "Save",
+    this.saveLabel,
   });
 
   final String title;
@@ -151,7 +154,7 @@ class PromptEditor extends ConsumerWidget {
 
   /// Save where the text is written back, Send where it goes on to the model
   /// at once (a message edited).
-  final String saveLabel;
+  final String? saveLabel;
 
   static Future<String?> open(
     BuildContext context, {
@@ -161,7 +164,7 @@ class PromptEditor extends ConsumerWidget {
     String? project,
     String? device,
     bool completions = true,
-    String saveLabel = "Save",
+    String? saveLabel,
   }) => Navigator.of(context).push<String>(
     MaterialPageRoute(
       builder: (_) => PromptEditor(
@@ -180,10 +183,15 @@ class PromptEditor extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ProjectRef library = (device: device, project: project);
     return TextFilePage(
-      document: DraftDocument(text: text, hint: hint, saveLabel: saveLabel),
+      document: DraftDocument(
+        text: text,
+        hint: hint,
+        saveLabel: saveLabel ?? context.tr("Save"),
+      ),
       name: title,
       completions: completions
           ? PromptCompletions(
+              tr: context.tr,
               options: {
                 for (final kind in CompletionKind.values)
                   kind: ref.watch(

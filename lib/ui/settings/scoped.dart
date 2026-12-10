@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/settings/advanced.dart";
@@ -25,12 +26,12 @@ export "scope_of.dart";
 /// (`SettingsScope.offersUnset`), and where a reset would change anything
 /// (`SettingsScope.offersReset`).
 
-/// How a level is named where a lower one follows it: "the app's".
-String whoseSetting(SettingsScope level) => switch (level) {
-  AppScope() => "the app's",
-  ProjectScope(project: null) => "the default project's",
-  ProjectScope() => "the project's",
-  ChatScope() => "the chat's",
+/// Whose setting a lower level follows.
+Owner whoseSetting(SettingsScope level) => switch (level) {
+  AppScope() => Owner.app,
+  ProjectScope(project: null) => Owner.defaultProject,
+  ProjectScope() => Owner.project,
+  ChatScope() => Owner.chat,
 };
 
 /// The reset a control over one setting carries, for every row drawn from
@@ -124,7 +125,7 @@ class ScopedSwitch extends ConsumerWidget {
           setting,
           title: title,
           write: set,
-          describe: (on) => on ? "on" : "off",
+          describe: (on) => on ? context.tr("on") : context.tr("off"),
         ),
       ),
     );
@@ -152,7 +153,8 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   final ScopeAddress at;
   final String title;
 
-  /// Each value offered, in order, and how it reads.
+  /// Each value offered, in order, and how it reads, in English: it is
+  /// translated where drawn.
   final Map<T, String> options;
 
   /// What nothing set stands for where no level above says.
@@ -173,11 +175,18 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
       scope: scope,
       at: at,
       title: title,
-      control: _control(context, scope),
+      control: _control(context, scope, {
+        for (final MapEntry(:key, :value) in options.entries)
+          key: context.tr(value),
+      }),
     );
   }
 
-  Widget _control(BuildContext context, SettingsScope scope) {
+  Widget _control(
+    BuildContext context,
+    SettingsScope scope,
+    Map<T, String> options,
+  ) {
     void set(T? value) => guarded(
       context,
       () => write?.call(value) ?? scope.write(setting, value),
@@ -205,7 +214,7 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
                 ButtonSegment(
                   value: v,
                   label: Text(label),
-                  tooltip: v == inherited ? "Default" : null,
+                  tooltip: v == inherited ? context.tr("Default") : null,
                   enabled: !disabled.contains(v),
                 ),
             ],
@@ -249,12 +258,18 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
   final Setting<T> setting;
   final ScopeAddress at;
   final String title;
+
+  /// Each stop's label in English, translated where drawn.
   final Map<T, String> stops;
   final String? help;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
+    final stops = {
+      for (final MapEntry(:key, :value) in this.stops.entries)
+        key: context.tr(value),
+    };
     final own = scope.shown(setting);
     final inherited = scope.inherited(setting);
     final shown = own ?? inherited ?? stops.keys.first;

@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
@@ -32,16 +33,17 @@ class SyncSettings extends ConsumerWidget {
     return ListView(
       children: [
         SectionHeader(
-          "Sync",
-          description:
-              "Pair with another device to mirror chats and take "
-              "remote control. Chats stay on their home device; a mirror is "
-              "RAM-only and never written to disk.",
+          context.tr("Sync"),
+          description: context.tr(
+            "Pair with another device to mirror chats and take "
+            "remote control. Chats stay on their home device; a mirror is "
+            "RAM-only and never written to disk.",
+          ),
         ),
         // The name the other device would file this one under with nothing
         // typed here, rather than a stand-in for it.
         _SettingText(
-          "Device name",
+          context.tr("Device name"),
           SettingKeys.deviceName,
           hint: hub.defaultDeviceName,
         ),
@@ -49,10 +51,11 @@ class SyncSettings extends ConsumerWidget {
         // Always here: a pairing in flight is its own screen, so pairing
         // another device is always one button away.
         SectionHeader(
-          "Pair a new device",
-          description:
-              "Open a window and show the code, or paste a code "
-              "from another device.",
+          context.tr("Pair a new device"),
+          description: context.tr(
+            "Open a window and show the code, or paste a code "
+            "from another device.",
+          ),
         ),
         PairingControls(flow: ref.watch(pairingFlowProvider)),
         const Divider(),
@@ -64,11 +67,20 @@ class SyncSettings extends ConsumerWidget {
           ScopedSwitch(
             setting: SettingKeys.syncKeepAlive,
             at: const AppAddress(),
-            title: "Keep connected off screen",
-            subtitle:
-                "While a device is connected, hold the app open off screen "
-                "${isAndroid ? "with a notification naming it and a Disconnect action" : "with a Live Activity naming it, whose stop disconnects off screen"}. "
-                "Costs battery for as long as the connection lasts.",
+            title: context.tr("Keep connected off screen"),
+            subtitle: isAndroid
+                ? context.tr(
+                    "While a device is connected, hold the app open off "
+                    "screen with a notification naming it and a Disconnect "
+                    "action. Costs battery for as long as the connection "
+                    "lasts.",
+                  )
+                : context.tr(
+                    "While a device is connected, hold the app open off "
+                    "screen with a Live Activity naming it, whose stop "
+                    "disconnects off screen. Costs battery for as long as "
+                    "the connection lasts.",
+                  ),
           ),
         ],
         const AdvancedHeader(
@@ -77,19 +89,19 @@ class SyncSettings extends ConsumerWidget {
           child: Divider(),
         ),
         AdvancedRow(
-          title: "Internet relay",
+          title: context.tr("Internet relay"),
           values: const [_relay],
           at: const AppAddress(),
           child: OpenerRow(
-            title: "Internet relay",
-            subtitle: settings.syncRelayUrl ?? "Not set",
+            title: context.tr("Internet relay"),
+            subtitle: settings.syncRelayUrl ?? context.tr("Not set"),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const RelaySettingsPage()),
             ),
           ),
         ),
         AdvancedRow(
-          title: "TURN server",
+          title: context.tr("TURN server"),
           values: _turn,
           at: const AppAddress(),
           // The password goes with the server it was for.
@@ -101,8 +113,8 @@ class SyncSettings extends ConsumerWidget {
             await ref.read(appSecretsProvider).setTurnPassword(null);
           },
           child: OpenerRow(
-            title: "TURN server",
-            subtitle: settings.turnUrl ?? "Not set",
+            title: context.tr("TURN server"),
+            subtitle: settings.turnUrl ?? context.tr("Not set"),
             onTap: () => Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
@@ -180,7 +192,7 @@ class RelaySettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: PageBar(title: "Internet relay"),
+    appBar: PageBar(title: context.tr("Internet relay")),
     body: ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
@@ -188,13 +200,15 @@ class RelaySettingsPage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: mutedParagraph(
             context,
-            "A WebSocket relay for pairing when the devices are not on "
-            "the same network. Both dial the same room, derived from the "
-            "pairing secret, so the relay sees nothing readable.",
+            context.tr(
+              "A WebSocket relay for pairing when the devices are not on "
+              "the same network. Both dial the same room, derived from the "
+              "pairing secret, so the relay sees nothing readable.",
+            ),
           ),
         ),
-        const _SettingText(
-          "Relay URL",
+        _SettingText(
+          context.tr("Relay URL"),
           SettingKeys.syncRelayUrl,
           hint: "wss://relay.example.com",
         ),
@@ -202,10 +216,12 @@ class RelaySettingsPage extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: mutedParagraph(
             context,
-            "Any relay that speaks the room protocol works; "
-            "tool/sync/sync_relay_server.dart is a reference one. Leave "
-            "empty when the devices meet over the local network or "
-            "manual paste.",
+            context.tr(
+              "Any relay that speaks the room protocol works; "
+              "tool/sync/sync_relay_server.dart is a reference one. Leave "
+              "empty when the devices meet over the local network or "
+              "manual paste.",
+            ),
           ),
         ),
       ],
@@ -222,7 +238,7 @@ class TurnSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final secrets = ref.watch(appSecretsProvider);
     return Scaffold(
-      appBar: PageBar(title: "TURN server"),
+      appBar: PageBar(title: context.tr("TURN server")),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
@@ -230,19 +246,21 @@ class TurnSettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: mutedParagraph(
               context,
-              "For NAT traversal. Bring your own, a self-hosted coturn is "
-              "recommended. Without one, symmetric-NAT pairs fail "
-              "honestly.",
+              context.tr(
+                "For NAT traversal. Bring your own, a self-hosted coturn is "
+                "recommended. Without one, symmetric-NAT pairs fail "
+                "honestly.",
+              ),
             ),
           ),
-          const _SettingText(
-            "TURN URL",
+          _SettingText(
+            context.tr("TURN URL"),
             SettingKeys.turnUrl,
             hint: "turn:turn.example.com:3478",
           ),
-          const _SettingText("TURN username", SettingKeys.turnUsername),
+          _SettingText(context.tr("TURN username"), SettingKeys.turnUsername),
           LabelledField(
-            label: "TURN password",
+            label: context.tr("TURN password"),
             // In the secret store, not settings, so it does not ride a
             // backup.
             child: TextFormField(
@@ -274,9 +292,9 @@ class _PairedDevices extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          "Paired devices",
+          context.tr("Paired devices"),
           description: peers.isEmpty
-              ? "No devices paired yet. Pair a new device above."
+              ? context.tr("No devices paired yet. Pair a new device above.")
               : null,
         ),
         for (final peer in peers) _PairedDeviceRow(hub: hub, peer: peer),
@@ -321,14 +339,14 @@ class _PairedDeviceRow extends StatelessWidget {
                 if (status == PeerStatus.online)
                   TextButton(
                     onPressed: () => tried(() => hub.disconnect(peer.deviceId)),
-                    child: const Text("Disconnect"),
+                    child: Text(context.tr("Disconnect")),
                   )
                 else
                   TextButton(
                     onPressed: status == PeerStatus.connecting
                         ? null
                         : () => tried(() => hub.connect(peer.deviceId)),
-                    child: const Text("Connect"),
+                    child: Text(context.tr("Connect")),
                   ),
                 TextButton(
                   onPressed: () => confirmRevokeDevice(
@@ -339,7 +357,7 @@ class _PairedDeviceRow extends StatelessWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: theme.colorScheme.error,
                   ),
-                  child: const Text("Revoke"),
+                  child: Text(context.tr("Revoke")),
                 ),
               ],
             ),

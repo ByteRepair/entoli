@@ -2,6 +2,7 @@ import "chat_meta.dart";
 import "permission.dart";
 import "temp_chat_ttl.dart";
 import "date_words.dart" show describeFire;
+import "l10n/translation.dart";
 
 /// How often a schedule repeats. Declaration order is the order the editor
 /// offers them in.
@@ -57,7 +58,7 @@ sealed class TriggerSource {
   /// what this source is, in the user's own words. [now] is the moment a
   /// relative wording ("today") is judged against — the caller's clock, not
   /// the wall's, the same steerability everything else date-shaped here has.
-  String describe({DateTime? now});
+  String describe({DateTime? now, Translation tr = Translation.english});
 }
 
 /// A wall-clock moment, repeating or not: the reminder shape generalized.
@@ -74,11 +75,11 @@ class ScheduleSource extends TriggerSource {
   DateTime? nextAfter(DateTime after) => occurrenceAfter(repeat, at, after);
 
   @override
-  String describe({DateTime? now}) {
-    final when = describeFire(at, now ?? DateTime.now());
+  String describe({DateTime? now, Translation tr = Translation.english}) {
+    final when = describeFire(at, now ?? DateTime.now(), tr);
     return switch (repeat) {
       ScheduleRepeat.off => when,
-      _ => "$when, ${repeat.label.toLowerCase()}",
+      _ => "$when, ${tr(repeat.label).toLowerCase()}",
     };
   }
 
@@ -177,22 +178,24 @@ class TimerSource extends TriggerSource {
   }
 
   @override
-  String describe({DateTime? now}) {
+  String describe({DateTime? now, Translation tr = Translation.english}) {
     // Sub-minute first: the tool takes seconds, and a truncated "In 0
     // minutes" tells the model nothing about what it armed.
     if (duration < const Duration(minutes: 1)) {
-      return "In ${duration.inSeconds} seconds";
+      return tr("In {n} seconds", {"n": duration.inSeconds});
     }
     final minutes = duration.inMinutes;
     if (minutes < 60) {
       final leftover = duration.inSeconds % 60;
       return leftover == 0
-          ? "In $minutes minutes"
-          : "In $minutes min $leftover sec";
+          ? tr("In {n} minutes", {"n": minutes})
+          : tr("In {n} min {s} sec", {"n": minutes, "s": leftover});
     }
     final hours = duration.inHours;
     final leftover = minutes % 60;
-    return leftover == 0 ? "In $hours hours" : "In $hours h $leftover min";
+    return leftover == 0
+        ? tr("In {n} hours", {"n": hours})
+        : tr("In {n} h {m} min", {"n": hours, "m": leftover});
   }
 
   @override
@@ -235,9 +238,16 @@ class FileSource extends TriggerSource {
   DateTime? nextAfter(DateTime after) => null;
 
   @override
-  String describe({DateTime? now}) =>
-      "${paths.length > 1 ? "${paths.length} paths" : paths.first}, "
-      "${events.map((e) => e.label.toLowerCase()).toSet().join(" or ")} changes";
+  String describe({DateTime? now, Translation tr = Translation.english}) =>
+      tr("{paths}, {events} changes", {
+        "paths": paths.length > 1
+            ? tr("{n} paths", {"n": paths.length})
+            : paths.first,
+        "events": events
+            .map((e) => tr(e.label).toLowerCase())
+            .toSet()
+            .join(tr(" or ")),
+      });
 
   @override
   Map<String, dynamic> toJson() => {

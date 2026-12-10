@@ -6,6 +6,7 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/shell.dart";
@@ -193,20 +194,26 @@ class ByteRepairStore {
   }
 
   /// The delete confirm's message.
-  String get deleteConfirmMessage {
+  String deleteConfirmMessage(Translation tr) {
     final environment = environmentDeletion;
-    // Why the tool rows stand after a delete on a phone.
-    final kept = installDir == guestEsbmcInstallDir
-        ? " The tools stay installed in the Linux, which other projects share."
-        : "";
-    final tail = capabilityBanner == null
-        ? "$kept Run Setup to use Byte Repair again."
-        : kept;
-    return environment == null
-        ? "This deletes the Byte Repair workspace (cloned repos, scratch "
-              "files) and all chats in the project.$tail"
-        : "This deletes $environment, the Byte Repair workspace (cloned "
-              "repos, scratch files), and all chats in the project.$tail";
+    return [
+      environment == null
+          ? tr(
+              "This deletes the Byte Repair workspace (cloned repos, scratch "
+              "files) and all chats in the project.",
+            )
+          : tr(
+              "This deletes {environment}, the Byte Repair workspace (cloned "
+              "repos, scratch files), and all chats in the project.",
+              {"environment": tr(environment)},
+            ),
+      // Why the tool rows stand after a delete on a phone.
+      if (installDir == guestEsbmcInstallDir)
+        tr(
+          "The tools stay installed in the Linux, which other projects share.",
+        ),
+      if (capabilityBanner == null) tr("Run Setup to use Byte Repair again."),
+    ].join(" ");
   }
 
   /// The first line of `<command> --version`, or null where it is not

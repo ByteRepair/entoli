@@ -1,3 +1,4 @@
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 import "../profile/profile_page.dart";
@@ -39,7 +40,7 @@ Widget settingsCategoryBody(SettingsCategory category, {Key? key}) =>
         builder: (context) => Center(
           child: FilledButton(
             onPressed: () => Navigator.of(context).pushNamed(welcomeRoute),
-            child: const Text("Take the Welcome Tour"),
+            child: Text(context.tr("Take the Welcome Tour")),
           ),
         ),
       ),

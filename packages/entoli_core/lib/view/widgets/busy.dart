@@ -2,6 +2,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 
 import "../../model/log.dart";
+import "../translation.dart";
 import "notice.dart";
 
 /// A page's work in progress, as the two logical pixels under whatever started
@@ -50,7 +51,9 @@ Future<void> whileBusy(
     await work();
   } catch (e) {
     logFailure("ui", "a page's action failed", e);
-    if (context.mounted) say(context, "That did not work: $e");
+    if (context.mounted) {
+      say(context, context.tr("That did not work: {error}", {"error": e}));
+    }
   } finally {
     if (context.mounted) busy.value = false;
   }
@@ -63,6 +66,8 @@ Future<void> guarded(BuildContext context, Future<void> Function() work) async {
     await work();
   } catch (e) {
     logFailure("ui", "an action failed", e);
-    if (context.mounted) say(context, "That did not work: $e");
+    if (context.mounted) {
+      say(context, context.tr("That did not work: {error}", {"error": e}));
+    }
   }
 }

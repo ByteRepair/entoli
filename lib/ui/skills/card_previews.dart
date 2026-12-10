@@ -1,5 +1,6 @@
 import "package:entoli_core/model/cards/card_preview.dart";
 import "package:entoli_core/view/chat/cards/layout_card.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 /// A skill's cards drawn as a turn would show them, each under its name,
@@ -35,7 +36,7 @@ class _CardPreviewView extends StatelessWidget {
     final card = drawLayout(preview.toolCard);
     final note = [
       preview.name,
-      if (preview.sample) "placeholder data",
+      if (preview.sample) context.tr("placeholder data"),
     ].join(" · ");
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

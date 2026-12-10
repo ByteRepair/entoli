@@ -11,7 +11,6 @@ import "../../model/config.dart";
 import "../../model/bundled_prompt_file.dart" show bundledPromptFileOf;
 import "../../model/models.dart";
 import "../../model/prompt_library.dart";
-import "../../model/project.dart" show projectLabel;
 import "../../model/workspace.dart";
 import "../../model/bundled_skill_data.dart"
     show bundledSkillFiles, bundledAgentFiles;
@@ -167,14 +166,6 @@ bool isBundledPromptName(CompletionKind kind, String name, {String? project}) =>
       name,
     ) !=
     null;
-
-/// What a snack bar says a skill landed as: the bare sentence for the default
-/// project, the destination named otherwise. Shared by the settings page's
-/// import flow and the install preview page, so the two doors word it alike.
-String installedSnack(String verb, String name, String? project) =>
-    project == null
-    ? "$verb $name."
-    : "$verb $name to ${projectLabel(project)}.";
 
 /// Write [package] into [project]'s skills directory — the default project's
 /// where it is null. A skill already there of the same name is replaced

@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/chat_search.dart" show searchNeedle;
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
@@ -48,7 +49,7 @@ class MarketplaceFilterBar extends StatelessWidget {
             Expanded(
               child: SearchField(
                 controller: search,
-                hint: "Search",
+                hint: context.tr("Search"),
                 padding: EdgeInsets.zero,
               ),
             ),
@@ -61,7 +62,7 @@ class MarketplaceFilterBar extends StatelessWidget {
                     label: Text("${ticks.length}"),
                     child: const Icon(Icons.filter_list),
                   ),
-                  tooltip: "Filter by tag",
+                  tooltip: context.tr("Filter by tag"),
                   onPressed: () => openTagPicker(context, tags, ticked),
                 ),
               ),
@@ -78,7 +79,9 @@ class MarketplaceFilterBar extends StatelessWidget {
                   InputChip(
                     label: Text(tag),
                     visualDensity: VisualDensity.compact,
-                    deleteButtonTooltipMessage: "Remove $tag",
+                    deleteButtonTooltipMessage: context.tr("Remove {tag}", {
+                      "tag": tag,
+                    }),
                     onDeleted: () => ticked.value = ticks.difference({tag}),
                   ),
               ],
@@ -124,11 +127,11 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
     valueListenable: widget.ticked,
     builder: (context, ticks, _) => DeskScaffold(
       appBar: PageBar(
-        title: "Tags",
+        title: context.tr("Tags"),
         actions: [
           if (ticks.isNotEmpty)
             PageAction.text(
-              label: "Clear",
+              label: context.tr("Clear"),
               onPressed: () => widget.ticked.value = {},
             ),
         ],
@@ -137,11 +140,11 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
           ? null
           : SearchField(
               controller: _search,
-              hint: "Search tags",
+              hint: context.tr("Search tags"),
               padding: EdgeInsets.zero,
             ),
       body: widget.tags.isEmpty
-          ? const Nothing("No tag narrows this list.")
+          ? Nothing(context.tr("No tag narrows this list."))
           : ListenableBuilder(
               listenable: _search,
               builder: (context, _) => _chips(ticks),
@@ -156,7 +159,11 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
         if (tag.$1.toLowerCase().contains(needle)) tag,
     ];
     if (shown.isEmpty) {
-      return Nothing("No tag matches \"${_search.text.trim()}\".");
+      return Nothing(
+        context.tr("No tag matches \"{search}\".", {
+          "search": _search.text.trim(),
+        }),
+      );
     }
     return ReadingColumn(
       slivers: [

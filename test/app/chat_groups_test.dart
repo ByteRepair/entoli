@@ -1,5 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/chat_search.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/app/chat_groups.dart";
 
@@ -23,8 +24,11 @@ void main() {
 
   /// The headings in the order they are drawn, which is the order the chats
   /// come in rather than a rank of their own.
-  List<String> headingsOf(Iterable<ChatState> chats) =>
-      groupChatsByDate(chats, now: now).map((g) => g.heading).toList();
+  List<String> headingsOf(Iterable<ChatState> chats) => groupChatsByDate(
+    chats,
+    now: now,
+    tr: Translation.english,
+  ).map((g) => g.heading).toList();
 
   group("grouping", () {
     test("the day, then the days, then the weeks, then the month", () {
@@ -46,11 +50,15 @@ void main() {
     });
 
     test("a heading holds every chat of its own age, newest first", () {
-      final groups = groupChatsByDate([
-        chat("older", DateTime(2026, 8, 17, 9)),
-        chat("newer", DateTime(2026, 8, 17, 13)),
-        chat("yesterday's", DateTime(2026, 8, 16, 20)),
-      ], now: now);
+      final groups = groupChatsByDate(
+        [
+          chat("older", DateTime(2026, 8, 17, 9)),
+          chat("newer", DateTime(2026, 8, 17, 13)),
+          chat("yesterday's", DateTime(2026, 8, 16, 20)),
+        ],
+        now: now,
+        tr: Translation.english,
+      );
 
       expect(groups, hasLength(2));
       expect(groups.first.heading, "Today");
@@ -83,7 +91,10 @@ void main() {
     });
 
     test("nothing groups to nothing", () {
-      expect(groupChatsByDate(const [], now: now), isEmpty);
+      expect(
+        groupChatsByDate(const [], now: now, tr: Translation.english),
+        isEmpty,
+      );
     });
 
     // Pinned chats are drawn under their own heading ahead of every date group,
@@ -91,7 +102,11 @@ void main() {
     // a date the reader has to place, so a single pinned chat still gets it.
     group("pinned", () {
       test("a pinned chat sits under Pinned", () {
-        final groups = groupChatsByDate([pinnedChat("kept")], now: now);
+        final groups = groupChatsByDate(
+          [pinnedChat("kept")],
+          now: now,
+          tr: Translation.english,
+        );
         expect(groups, hasLength(1));
         expect(groups.first.heading, pinnedHeading);
         expect(groups.first.chats.single.title, "kept");
@@ -107,20 +122,25 @@ void main() {
       });
 
       test("pinned chats sort newest first within the group", () {
-        final groups = groupChatsByDate([
-          pinnedChat("older", updatedAt: DateTime(2026, 8, 17, 9)),
-          pinnedChat("newer", updatedAt: DateTime(2026, 8, 17, 13)),
-        ], now: now);
+        final groups = groupChatsByDate(
+          [
+            pinnedChat("older", updatedAt: DateTime(2026, 8, 17, 9)),
+            pinnedChat("newer", updatedAt: DateTime(2026, 8, 17, 13)),
+          ],
+          now: now,
+          tr: Translation.english,
+        );
         expect(groups, hasLength(1));
         expect(groups.first.heading, pinnedHeading);
         expect(groups.first.chats.map((c) => c.title), ["newer", "older"]);
       });
 
       test("unpinned chats keep their date grouping", () {
-        final groups = groupChatsByDate([
-          pinnedChat("kept"),
-          pinnedChat("released", pinned: false),
-        ], now: now);
+        final groups = groupChatsByDate(
+          [pinnedChat("kept"), pinnedChat("released", pinned: false)],
+          now: now,
+          tr: Translation.english,
+        );
         expect(groups.map((g) => g.heading), [pinnedHeading, "Today"]);
         expect(groups.last.chats.single.title, "released");
       });

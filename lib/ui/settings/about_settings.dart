@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/brand.dart" show madeBy;
 import "package:entoli_core/view/theme.dart" show appTitle;
+import "package:entoli_core/view/translation.dart";
 
 import "../../providers.dart";
 import "../app_command.dart";
@@ -23,34 +24,38 @@ class AboutSettings extends ConsumerWidget {
     final version = ref.watch(appVersionProvider);
     return ListView(
       children: [
-        const SectionHeader("About"),
+        SectionHeader(context.tr("About")),
         ListTile(
           leading: const AppMark(size: 40),
           title: const Text(appTitle),
-          subtitle: version == null ? null : Text("Version $version"),
+          subtitle: version == null
+              ? null
+              : Text(context.tr("Version {version}", {"version": version})),
         ),
-        const ListTile(
-          leading: Icon(Icons.person_outline),
-          title: Text(madeBy),
+        ListTile(
+          leading: const Icon(Icons.person_outline),
+          title: Text(context.tr(madeBy)),
         ),
         ListTile(
           leading: const Icon(Icons.code),
-          title: const Text("Source on GitHub"),
+          title: Text(context.tr("Source on GitHub")),
           subtitle: Text("$_repository"),
           trailing: const Icon(Icons.open_in_new, size: 18),
           onTap: () => ref.read(linkOpenerProvider).open(context, _repository),
         ),
         OpenerRow(
           icon: Icons.privacy_tip_outlined,
-          title: "Privacy policy",
+          title: context.tr("Privacy policy"),
           onTap: () => Navigator.of(
             context,
           ).push(MaterialPageRoute(builder: (_) => const PrivacyPolicyPage())),
         ),
         OpenerRow(
           icon: Icons.balance_outlined,
-          title: "Open source libraries",
-          subtitle: "Everything Entoli is built on, and its licence.",
+          title: context.tr("Open source libraries"),
+          subtitle: context.tr(
+            "Everything Entoli is built on, and its licence.",
+          ),
           onTap: () => showLicensePage(
             context: context,
             applicationName: appTitle,
@@ -75,10 +80,13 @@ class ShortcutsSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     children: [
-      const SectionHeader("Keyboard shortcuts"),
+      SectionHeader(context.tr("Keyboard shortcuts")),
       for (final item in appItems)
         if (item.key case final key?)
-          ListTile(title: Text(item.title), trailing: _Keys(key.caps)),
+          ListTile(
+            title: Text(context.tr(item.title)),
+            trailing: _Keys(key.caps),
+          ),
     ],
   );
 }

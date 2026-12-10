@@ -1,11 +1,12 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/project.dart" show projectLabel;
 import "package:entoli_core/store/prompts/skill_validate.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../../app/projects.dart" show projectName;
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
 import "../../providers.dart";
@@ -67,18 +68,22 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
     final name = _typedName;
     if (name.isEmpty) return null;
     if (!skillNameOk(name)) {
-      return "Lowercase letters, digits and single hyphens, up to "
-          "$skillNameMax characters.";
+      return context.tr(
+        "Lowercase letters, digits and single hyphens, up to {n} characters.",
+        {"n": skillNameMax},
+      );
     }
     if (_files.has(name, target: widget.project)) {
-      return "This project already has a skill called $name.";
+      return context.tr("This project already has a skill called {name}.", {
+        "name": name,
+      });
     }
     return null;
   }
 
   String? get _descriptionProblem =>
       _typedDescription.length > skillDescriptionMax
-      ? "Up to $skillDescriptionMax characters."
+      ? context.tr("Up to {n} characters.", {"n": skillDescriptionMax})
       : null;
 
   bool get _ready =>
@@ -115,8 +120,8 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
       edited: () => _name.text.isNotEmpty || _description.text.isNotEmpty,
       child: Scaffold(
         appBar: PageBar(
-          title: "New skill",
-          subtitle: projectLabel(widget.project),
+          title: context.tr("New skill"),
+          subtitle: projectName(context.tr, widget.project),
         ),
         body: Column(
           children: [
@@ -125,14 +130,15 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  const SectionHeader(
-                    "About it",
-                    description:
-                        "Offered as /name in the composer. The description "
-                        "is what the agent reads to decide when to load it.",
+                  SectionHeader(
+                    context.tr("About it"),
+                    description: context.tr(
+                      "Offered as /name in the composer. The description "
+                      "is what the agent reads to decide when to load it.",
+                    ),
                   ),
                   LabelledField(
-                    label: "Name",
+                    label: context.tr("Name"),
                     child: TextField(
                       controller: _name,
                       autofocus: true,
@@ -144,14 +150,15 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
                     ),
                   ),
                   LabelledField(
-                    label: "Description",
+                    label: context.tr("Description"),
                     child: TextField(
                       controller: _description,
                       minLines: 2,
                       maxLines: null,
                       decoration: InputDecoration(
-                        hintText:
-                            "What it does, and when the agent should use it",
+                        hintText: context.tr(
+                          "What it does, and when the agent should use it",
+                        ),
                         errorText: _descriptionProblem,
                       ),
                     ),
@@ -164,7 +171,7 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
                         valueListenable: _busy,
                         builder: (context, busy, _) => FilledButton.icon(
                           icon: const Icon(Icons.edit_outlined),
-                          label: const Text("Edit skill"),
+                          label: Text(context.tr("Edit skill")),
                           onPressed: _ready && !busy ? _edit : null,
                         ),
                       ),

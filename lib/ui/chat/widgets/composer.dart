@@ -11,6 +11,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/chat/widgets/code_block.dart";
 import "package:entoli_core/model/mime.dart" show pastedAttachment;
+import "package:entoli_core/view/translation.dart";
 
 import "../../../providers.dart";
 import "../../widgets/completion_field.dart";
@@ -261,7 +262,7 @@ class ComposerState extends ConsumerState<Composer> {
           Icon(icon, size: 18),
           const SizedBox(width: 12),
         ],
-        Text(entry.label),
+        Text(context.tr(entry.label)),
         if (entry.hint case final hint?) ...[
           const SizedBox(width: 24),
           Text(
@@ -313,7 +314,7 @@ class ComposerState extends ConsumerState<Composer> {
                 ? _shellField(theme)
                 : wired
                 ? _wiredField(theme)
-                : _messageField,
+                : _messageField.copyWith(hintText: context.tr("Message...")),
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.enter, control: true):
                   _SendIntent(),
@@ -359,7 +360,7 @@ class ComposerState extends ConsumerState<Composer> {
                       // the menu has closed rather than under it.
                       PopupMenuButton<ComposerAction>(
                         icon: const Icon(Icons.add),
-                        tooltip: "Attach or insert",
+                        tooltip: context.tr("Attach or insert"),
                         onSelected: _run,
                         itemBuilder: _plusMenu,
                       ),
@@ -379,7 +380,7 @@ class ComposerState extends ConsumerState<Composer> {
                             IconButton(
                               onPressed: () => _run(ComposerAction.voice),
                               icon: const Icon(Icons.circle_outlined),
-                              tooltip: "Voice mode",
+                              tooltip: context.tr("Voice mode"),
                             ),
                           ],
                         ),
@@ -408,7 +409,9 @@ class ComposerState extends ConsumerState<Composer> {
                                   child: IconButton.outlined(
                                     onPressed: () => _run(ComposerAction.queue),
                                     icon: const Icon(Icons.schedule_send),
-                                    tooltip: "Send after this turn (Alt+Enter)",
+                                    tooltip: context.tr(
+                                      "Send after this turn (Alt+Enter)",
+                                    ),
                                   ),
                                 )
                               : const SizedBox.shrink(),
@@ -427,7 +430,7 @@ class ComposerState extends ConsumerState<Composer> {
                             ? IconButton.filled(
                                 onPressed: () => _run(ComposerAction.stop),
                                 icon: const Icon(Icons.stop),
-                                tooltip: "Stop",
+                                tooltip: context.tr("Stop"),
                               )
                             : IconButton.filled(
                                 onPressed: _model.canSend.value
@@ -440,9 +443,11 @@ class ComposerState extends ConsumerState<Composer> {
                                       ? Icons.auto_awesome
                                       : Icons.send,
                                 ),
-                                tooltip: _model.mode.sendLabel(
-                                  queues: _model.queues.value,
-                                  callback: _model.callback,
+                                tooltip: context.tr(
+                                  _model.mode.sendLabel(
+                                    queues: _model.queues.value,
+                                    callback: _model.callback,
+                                  ),
                                 ),
                               ),
                       ),
@@ -458,7 +463,6 @@ class ComposerState extends ConsumerState<Composer> {
   }
 
   static const _messageField = InputDecoration(
-    hintText: "Message...",
     border: InputBorder.none,
     contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
   );
@@ -471,7 +475,7 @@ class ComposerState extends ConsumerState<Composer> {
       borderSide: BorderSide(color: theme.colorScheme.tertiary, width: width),
     );
     return _messageField.copyWith(
-      hintText: ComposerMode.shell.hint,
+      hintText: context.tr(ComposerMode.shell.hint!),
       prefixIcon: Icon(
         Icons.terminal,
         size: 18,
@@ -530,7 +534,7 @@ class ComposerState extends ConsumerState<Composer> {
         onTap: () => copyToClipboard(
           context,
           live ?? fallback,
-          said: "Copied working directory",
+          said: context.tr("Copied working directory"),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),

@@ -1,10 +1,12 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../../model/l10n/translation.dart";
 import "../../model/plan.dart";
 import "../../model/tool_arg.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
 import "../host.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// The plan's own steps — `plan_add`, `plan_next`, `plan_done` — are not
@@ -16,7 +18,7 @@ final class QuietPlanActivity extends ToolActivity {
   final String tool;
 
   @override
-  String? get spoken => null;
+  String? spoken(Translation tr) => null;
 }
 
 /// The plan put to the user is what the turn stopped to show, not activity on
@@ -29,7 +31,7 @@ final class PresentPlanActivity extends ToolActivity {
   String get tool => presentPlanToolName;
 
   @override
-  String get spoken => "Presented the plan";
+  String spoken(Translation tr) => tr("Presented the plan");
 
   @override
   bool important(Run run) => !run.failed;
@@ -46,19 +48,27 @@ final class PresentPlanActivity extends ToolActivity {
     return PlanNode(
       this,
       run,
-      title: stringArg(call.argumentsJson, "title") ?? "Plan",
+      title: stringArg(call.argumentsJson, "title") ?? reader.tr("Plan"),
       sections: plan.value,
-      progress: planProgressLine(plan.value, loading: plan.isLoading),
+      progress: planProgressLine(
+        reader.tr,
+        plan.value,
+        loading: plan.isLoading,
+      ),
     );
   }
 }
 
 /// The line under a plan's title.
-String planProgressLine(List<PlanSection>? sections, {required bool loading}) {
+String planProgressLine(
+  Translation tr,
+  List<PlanSection>? sections, {
+  required bool loading,
+}) {
   if (sections != null) {
     final (done, total) = sectionsProgress(sections);
-    return "$done of $total tasks done";
+    return tr("{done} of {total} tasks done", {"done": done, "total": total});
   }
   // A mirror's first read is a round trip to the home device.
-  return loading ? "Reading the plan…" : "The plan could not be read.";
+  return loading ? tr("Reading the plan…") : tr("The plan could not be read.");
 }

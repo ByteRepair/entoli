@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../translation.dart";
 import "discard_guard.dart";
 import "drawer_route.dart" show InDrawer;
 
@@ -237,13 +238,13 @@ class PageOverflowAction extends PageAction {
     this.pinned = const [],
     required this.items,
     required this.spread,
-    this.label = "More",
+    this.label,
   });
 
   final List<PageMenuItem> pinned;
   final List<PageMenuItem> items;
   final bool spread;
-  final String label;
+  final String? label;
 
   @override
   Widget _button(BuildContext context) => Row(
@@ -253,7 +254,10 @@ class PageOverflowAction extends PageAction {
       if (spread)
         for (final item in items) _ItemButton(item)
       else if (items.isNotEmpty)
-        PageMenuAction(label: label, items: items)._button(context),
+        PageMenuAction(
+          label: label ?? context.tr("More"),
+          items: items,
+        )._button(context),
     ],
   );
 }

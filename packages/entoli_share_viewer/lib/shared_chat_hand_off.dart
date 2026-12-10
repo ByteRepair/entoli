@@ -3,6 +3,7 @@ import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
 import "package:entoli_core/model/agent_browser.dart"
     show AgentBrowser, BrowserTab;
 import "package:entoli_core/view/chat/activity/page_hand_off.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/notice.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 import "package:flutter/material.dart";
@@ -32,23 +33,23 @@ class SharedChatHandOff extends PageHandOff {
 
   @override
   Future<void> installSkill(String chatId, String installId) async =>
-      _inApp("A skill");
+      _inApp(context.tr("A skill opens in Entoli."));
 
   @override
   Future<void> enableIntegration(
     String chatId,
     IntegrationRequestPart request,
-  ) async => _inApp("An integration");
+  ) async => _inApp(context.tr("An integration opens in Entoli."));
 
   @override
   Future<void> openBrowser(AgentBrowser browser, BrowserTab tab) async =>
-      _inApp("The agent's browser");
+      _inApp(context.tr("The agent's browser opens in Entoli."));
 
   /// Never asked: a shared chat has no driver, so nothing in it is editable.
   @override
   Future<String?> editMessage(String text) async => null;
 
-  void _inApp(String what) {
-    if (context.mounted) notify(context, "$what opens in Entoli.");
+  void _inApp(String message) {
+    if (context.mounted) notify(context, message);
   }
 }

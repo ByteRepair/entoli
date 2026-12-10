@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 
 import "../../../model/models.dart";
+import "../../translation.dart";
 import "code_block.dart";
 
 /// The container both a live output block and a finished run bubble sit in:
@@ -95,7 +96,7 @@ class ShellRunBubble extends StatelessWidget {
         children: [
           if (output.isNotEmpty) CodeBlock(code: output, language: null),
           if (problem.isNotEmpty) _problem(theme, problem),
-          _exit(theme, silent: output.isEmpty && problem.isEmpty),
+          _exit(context, theme, silent: output.isEmpty && problem.isEmpty),
         ],
       ),
     );
@@ -114,7 +115,7 @@ class ShellRunBubble extends StatelessWidget {
   /// The footer, and the whole of the bubble for a command that printed
   /// nothing — which is why [silent] says so there rather than leaving a strip
   /// that reads as an answer cut off.
-  Widget _exit(ThemeData theme, {required bool silent}) {
+  Widget _exit(BuildContext context, ThemeData theme, {required bool silent}) {
     final muted = theme.textTheme.labelSmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -132,8 +133,14 @@ class ShellRunBubble extends StatelessWidget {
             color: label?.color,
           ),
           const SizedBox(width: 8),
-          Text("Exit code: ${run.returnCode}", style: label),
-          if (silent) ...[const Spacer(), Text("no output", style: muted)],
+          Text(
+            context.tr("Exit code: {code}", {"code": run.returnCode}),
+            style: label,
+          ),
+          if (silent) ...[
+            const Spacer(),
+            Text(context.tr("no output"), style: muted),
+          ],
         ],
       ),
     );

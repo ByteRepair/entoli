@@ -1,7 +1,9 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/work_folders.dart";
+import "package:entoli_core/transcript/translation.dart";
 
 import "../data/sync/sync_hub.dart" show RemoteChatEntry;
 import "../providers.dart";
@@ -77,7 +79,7 @@ class ProjectEdits {
   /// [project]'s work folders: what refused it, or null where it was added
   /// or nothing was picked.
   Future<FolderRefusal?> addFolder(String? project) =>
-      _pick(project, "Add", (picked) async {
+      _pick(project, _ref.read(translationProvider)("Add"), (picked) async {
         final settings = projectSettingsProvider(project);
         final dirs = _ref.read(settings).writableDirs;
         if (!dirs.contains(picked)) {
@@ -112,7 +114,7 @@ class ProjectEdits {
   /// a work folder takes.
   Future<FolderRefusal?> chooseProjectFolder(String? project) => _pick(
     project,
-    "Choose",
+    _ref.read(translationProvider)("Choose"),
     _ref.read(projectSettingsProvider(project).notifier).setProjectFolder,
   );
 
@@ -149,6 +151,13 @@ int _localIn(String? project, List<ChatState> chats) =>
     chats.where((c) => c.project == project).length;
 
 /// What deleting [project] with its [count] chats asks.
-String deleteProjectMessage(String project, int count) =>
-    "Delete \"$project\", its $count ${count == 1 ? "chat" : "chats"} "
-    "and its shared workspace? This cannot be undone.";
+String deleteProjectMessage(
+  String project,
+  int count,
+  Translation tr,
+) => tr.count(
+  count,
+  "Delete \"{project}\", its {n} chat and its shared workspace? This cannot be undone.",
+  "Delete \"{project}\", its {n} chats and its shared workspace? This cannot be undone.",
+  {"project": project},
+);

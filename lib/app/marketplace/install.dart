@@ -4,8 +4,10 @@ import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
+import "package:entoli_core/transcript/translation.dart";
 
 import "../../providers.dart";
+import "../projects.dart" show projectName;
 import "../prompts/agent_files.dart";
 import "../prompts/own_prompts.dart";
 import "../prompts/skill_files.dart";
@@ -27,14 +29,21 @@ class PromptInstall {
   ReplaceQuestion? replacingSkill(
     SkillPackage package, {
     String doing = "Installing",
-  }) => SkillFiles(read(appConfigProvider)).has(package.name, target: target)
-      ? (
-          title: "Replace ${package.name}?",
-          message:
-              "A skill with that name is already installed there. $doing "
-              "this one replaces it, files included.",
-        )
-      : null;
+  }) {
+    if (!SkillFiles(
+      read(appConfigProvider),
+    ).has(package.name, target: target)) {
+      return null;
+    }
+    final tr = read(translationProvider);
+    return (
+      title: tr("Replace {name}?", {"name": package.name}),
+      message: tr(
+        "A skill with that name is already installed there. {doing} this one replaces it, files included.",
+        {"doing": tr(doing)},
+      ),
+    );
+  }
 
   /// Returns what to say once it has landed, [done] naming the write.
   Future<String> skill(
@@ -43,23 +52,29 @@ class PromptInstall {
   }) async {
     await SkillFiles(read(appConfigProvider)).install(package, target: target);
     await read(promptChangesProvider).reload(target);
-    return installedSnack(done, package.name, target);
+    return _installed(done, package.name);
   }
 
   /// Why an agent cannot be installed as [name], or null where it can.
-  static String? agentRefusal(String name) => isFolderName(name)
+  String? agentRefusal(String name) => isFolderName(name)
       ? null
-      : "This agent cannot be installed: its name cannot be a file name.";
+      : read(translationProvider)(
+          "This agent cannot be installed: its name cannot be a file name.",
+        );
 
-  ReplaceQuestion? replacingAgent(String name, {String doing = "Installing"}) =>
-      AgentFiles(read(appConfigProvider), project: target).has(name)
-      ? (
-          title: "Replace $name?",
-          message:
-              "An agent with that name is already installed. $doing this "
-              "one replaces it.",
-        )
-      : null;
+  ReplaceQuestion? replacingAgent(String name, {String doing = "Installing"}) {
+    if (!AgentFiles(read(appConfigProvider), project: target).has(name)) {
+      return null;
+    }
+    final tr = read(translationProvider);
+    return (
+      title: tr("Replace {name}?", {"name": name}),
+      message: tr(
+        "An agent with that name is already installed. {doing} this one replaces it.",
+        {"doing": tr(doing)},
+      ),
+    );
+  }
 
   /// [source] as [name], with [picture] as its face or none, so an agent
   /// installed over another does not keep the face of the one it replaced.
@@ -70,7 +85,20 @@ class PromptInstall {
       project: target,
     ).write(name, source, face: picture == null ? null : AgentPhoto(picture));
     await read(promptChangesProvider).reload(target);
-    return installedSnack("Installed", name, target);
+    return _installed("Installed", name);
+  }
+
+  /// What a snack bar says [name] landed as, the destination named unless
+  /// it is the default project.
+  String _installed(String verb, String name) {
+    final tr = read(translationProvider);
+    return target == null
+        ? tr("{verb} {name}.", {"verb": tr(verb), "name": name})
+        : tr("{verb} {name} to {project}.", {
+            "verb": tr(verb),
+            "name": name,
+            "project": projectName(tr, target),
+          });
   }
 }
 

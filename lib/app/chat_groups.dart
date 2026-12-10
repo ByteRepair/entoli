@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 
 /// The heading pinned chats sit under, ahead of every date group.
@@ -25,6 +26,7 @@ class ChatGroup {
 List<ChatGroup> groupChatsByDate(
   Iterable<ChatState> chats, {
   required DateTime now,
+  required Translation tr,
 }) {
   final sorted = chats.toList()
     ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -32,11 +34,11 @@ List<ChatGroup> groupChatsByDate(
   final rest = sorted.where((c) => !c.pinned).toList();
   final groups = <String, List<ChatState>>{};
   for (final chat in rest) {
-    final heading = _heading(chat.updatedAt.toLocal(), now.toLocal());
+    final heading = _heading(chat.updatedAt.toLocal(), now.toLocal(), tr);
     groups.putIfAbsent(heading, () => []).add(chat);
   }
   return [
-    if (pinned.isNotEmpty) ChatGroup(pinnedHeading, pinned),
+    if (pinned.isNotEmpty) ChatGroup(tr(pinnedHeading), pinned),
     for (final MapEntry(key: heading, value: chats) in groups.entries)
       ChatGroup(heading, chats),
   ];
@@ -44,15 +46,15 @@ List<ChatGroup> groupChatsByDate(
 
 /// A month of an earlier year says the year, or August 2025 and August 2026
 /// would read as one.
-String _heading(DateTime at, DateTime now) {
+String _heading(DateTime at, DateTime now, Translation tr) {
   final days = _daysBetween(at, now);
   // A chat dated in the future is a clock that has gone back, and today is the
   // least surprising place for it.
-  if (days <= 0) return "Today";
-  if (days == 1) return "Yesterday";
-  if (days < 7) return "Previous 7 days";
-  if (days < 30) return "Previous 30 days";
-  final month = _months[at.month - 1];
+  if (days <= 0) return tr("Today");
+  if (days == 1) return tr("Yesterday");
+  if (days < 7) return tr("Previous 7 days");
+  if (days < 30) return tr("Previous 30 days");
+  final month = tr(_months[at.month - 1]);
   return at.year == now.year ? month : "$month ${at.year}";
 }
 

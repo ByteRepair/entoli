@@ -1,4 +1,5 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/system_notification.dart";
@@ -6,6 +7,8 @@ import "package:entoli_core/transcript/activities/records.dart";
 import "package:entoli_core/transcript/activity.dart";
 import "package:entoli_core/transcript/reader.dart";
 import "package:entoli_core/transcript/transcript.dart";
+import "package:entoli_core/transcript/translation.dart";
+import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 import "../../harness.dart";
 
@@ -118,6 +121,12 @@ void main() {
 }
 
 class _NoReader implements SettingReader {
+  @override
+  T watch<T>(ProviderListenable<T> provider) =>
+      identical(provider, translationProvider)
+      ? Translation.english as T
+      : throw UnimplementedError();
+
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }

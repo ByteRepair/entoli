@@ -1,3 +1,4 @@
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 import "stand_in_bar.dart";
@@ -8,9 +9,9 @@ class ViewOnlyBar extends StatelessWidget {
   const ViewOnlyBar({super.key});
 
   @override
-  Widget build(BuildContext context) => const StandInBar(
+  Widget build(BuildContext context) => StandInBar(
     icon: Icons.cloud_off_outlined,
-    text: "Offline — showing what this device last had",
+    text: context.tr("Offline — showing what this device last had"),
     alarming: true,
   );
 }
@@ -51,7 +52,11 @@ class MirrorStrip extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  offline ? "$deviceName is offline" : "On $deviceName",
+                  offline
+                      ? context.tr("{device} is offline", {
+                          "device": deviceName,
+                        })
+                      : context.tr("On {device}", {"device": deviceName}),
                   style: TextStyle(color: on, fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -82,13 +87,19 @@ class DeviceNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final values = {"device": deviceName};
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       child: Text(
-        online
-            ? "This $what lives on $deviceName."
-            : "$deviceName is offline. These settings can be changed once it "
-                  "is back.",
+        !online
+            ? context.tr(
+                "{device} is offline. These settings can be changed once it "
+                "is back.",
+                values,
+              )
+            : what == "project"
+            ? context.tr("This project lives on {device}.", values)
+            : context.tr("This chat lives on {device}.", values),
         style: theme.textTheme.bodySmall?.copyWith(
           color: online
               ? theme.colorScheme.onSurfaceVariant

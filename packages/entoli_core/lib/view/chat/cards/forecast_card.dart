@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 
 import "../../../model/cards/forecast.dart";
 import "../../../model/date_words.dart" show shortDate, shortWeekday;
+import "../../translation.dart";
 import "card_frame.dart";
 import "card_renderer.dart";
 import "sky_icons.dart";
@@ -45,11 +46,20 @@ class ForecastCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(now.sky.label, style: theme.textTheme.bodyMedium),
                     Text(
-                      "Feels ${_degrees(now.feelsLike)} · "
-                      "Wind ${now.wind.round()} ${unit.windUnit} · "
-                      "Humidity ${now.humidity}%",
+                      context.tr(now.sky.label),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    Text(
+                      context.tr(
+                        "Feels {feels} · Wind {wind} {unit} · Humidity {humidity}%",
+                        {
+                          "feels": _degrees(now.feelsLike),
+                          "wind": now.wind.round(),
+                          "unit": unit.windUnit,
+                          "humidity": now.humidity,
+                        },
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
                   ],
@@ -86,13 +96,17 @@ class _Day extends StatelessWidget {
     final rain = day.rainChance;
     return Tooltip(
       message: [
-        shortDate(day.date),
-        day.sky.label,
-        if (rain != null && rain > 0) "$rain% chance of rain",
+        shortDate(day.date, context.tr),
+        context.tr(day.sky.label),
+        if (rain != null && rain > 0)
+          context.tr("{rain}% chance of rain", {"rain": rain}),
       ].join(" · "),
       child: Column(
         children: [
-          Text(isToday ? "Today" : shortWeekday(day.date), style: small),
+          Text(
+            isToday ? context.tr("Today") : shortWeekday(day.date, context.tr),
+            style: small,
+          ),
           const SizedBox(height: 4),
           Icon(iconOfSky(day.sky), size: 20),
           const SizedBox(height: 4),

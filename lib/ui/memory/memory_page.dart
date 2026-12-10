@@ -7,6 +7,7 @@ import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/empty_pane.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/agent/memory/store.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/memories.dart";
 import "../../providers.dart";
@@ -57,10 +58,12 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
   Future<void> _add() async {
     final text = await promptForText(
       context,
-      title: "New memory",
+      title: context.tr("New memory"),
       initial: "",
-      confirmLabel: "Save",
-      hint: "A fact worth keeping: a preference, a decision, a learned detail.",
+      confirmLabel: context.tr("Save"),
+      hint: context.tr(
+        "A fact worth keeping: a preference, a decision, a learned detail.",
+      ),
       maxLines: 4,
     );
     if (text == null || !mounted) return;
@@ -73,9 +76,9 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
         : entry.text;
     if (!await confirm(
       context,
-      title: "Delete memory?",
-      message: "Delete \"$shown\"?",
-      confirmLabel: "Delete",
+      title: context.tr("Delete memory?"),
+      message: context.tr("Delete \"{shown}\"?", {"shown": shown}),
+      confirmLabel: context.tr("Delete"),
       destructive: true,
     )) {
       return;
@@ -86,7 +89,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
   void _view(MemoryEntry entry) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text("Memory"),
+      title: Text(context.tr("Memory")),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -95,7 +98,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
             SelectableText(entry.text),
             const SizedBox(height: 12),
             Text(
-              memoryByline(entry),
+              memoryByline(entry, context.tr),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -104,7 +107,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text("Close"),
+          child: Text(context.tr("Close")),
         ),
       ],
     ),
@@ -122,7 +125,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
         actions: [
           PageAction.icon(
             icon: Icons.add,
-            label: "Add a memory",
+            label: context.tr("Add a memory"),
             onPressed: frozen ? null : _add,
           ),
         ],
@@ -133,14 +136,14 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
         children: [
           if (widget.project.device case final device?)
             if (ref.watch(syncPeersProvider.select((p) => p[device]?.name)) ??
-                    "The device"
+                    context.tr("The device")
                 case final name)
               frozen
                   ? MirrorStrip.offline(deviceName: name)
                   : MirrorStrip.remote(deviceName: name),
           SearchField(
             controller: _search,
-            hint: "Search memories",
+            hint: context.tr("Search memories"),
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             onChanged: _list.search,
           ),
@@ -151,15 +154,20 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
                 ? EmptyPane(
                     icon: Icons.psychology_outlined,
                     title: query.isEmpty
-                        ? "No memories yet"
-                        : "No memories match",
+                        ? context.tr("No memories yet")
+                        : context.tr("No memories match"),
                     detail: query.isEmpty
-                        ? "Facts the agent keeps, and ones you add, land here."
-                        : "Nothing the store holds is about “$query”.",
+                        ? context.tr(
+                            "Facts the agent keeps, and ones you add, land here.",
+                          )
+                        : context.tr(
+                            "Nothing the store holds is about “{query}”.",
+                            {"query": query},
+                          ),
                     action: query.isEmpty
                         ? FilledButton(
                             onPressed: frozen ? null : _add,
-                            child: const Text("Add a memory"),
+                            child: Text(context.tr("Add a memory")),
                           )
                         : null,
                   )
@@ -178,20 +186,26 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
 
   Widget _row(MemoryEntry entry, {required bool frozen}) => ListTile(
     title: Text(entry.text, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: Text("${memoryByline(entry)}${entry.pinned ? " · pinned" : ""}"),
+    subtitle: Text(
+      entry.pinned
+          ? context.tr("{byline} · pinned", {
+              "byline": memoryByline(entry, context.tr),
+            })
+          : memoryByline(entry, context.tr),
+    ),
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
           icon: Icon(entry.pinned ? Icons.push_pin : Icons.push_pin_outlined),
-          tooltip: entry.pinned ? "Unpin" : "Pin: in every turn",
+          tooltip: context.tr(entry.pinned ? "Unpin" : "Pin: in every turn"),
           onPressed: frozen
               ? null
               : () async => _said(await _list.togglePin(entry)),
         ),
         IconButton(
           icon: const Icon(Icons.delete_outline),
-          tooltip: "Delete memory",
+          tooltip: context.tr("Delete memory"),
           onPressed: frozen ? null : () => _delete(entry),
         ),
       ],

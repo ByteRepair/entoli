@@ -6,6 +6,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/link_launcher.dart";
 import "package:entoli_core/model/link_opener.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/web_view.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
@@ -159,8 +160,10 @@ class PlatformLinkOpener implements LinkOpener {
       if (!context.mounted) return true;
       notify(
         context,
-        "Could not open the artifact — the device it was "
-        "made on is away, or it is no longer there.",
+        context.tr(
+          "Could not open the artifact — the device it was "
+          "made on is away, or it is no longer there.",
+        ),
       );
       return true;
     }
@@ -224,13 +227,13 @@ class _WebViewPageState extends State<_WebViewPage> {
       actions: [
         PageAction.icon(
           icon: Icons.copy,
-          label: "Copy link",
+          label: context.tr("Copy link"),
           onPressed: () =>
-              copyToClipboard(context, "$_at", said: "Copied link"),
+              copyToClipboard(context, "$_at", said: context.tr("Copied link")),
         ),
         PageAction.icon(
           icon: Icons.open_in_browser,
-          label: "Open in browser",
+          label: context.tr("Open in browser"),
           onPressed: () =>
               catchAndSay(context, () => widget.launcher.openExternal(_at)),
         ),
@@ -286,7 +289,13 @@ class _ArtifactWebViewPageState extends State<_ArtifactWebViewPage> {
       server = await ArtifactServer.start(widget.dir);
     } catch (e) {
       logFailure("artifact", "could not serve ${widget.dir}", e);
-      if (mounted) setState(() => _error = "Failed to open the artifact: $e");
+      if (mounted) {
+        setState(
+          () => _error = context.tr("Failed to open the artifact: {error}", {
+            "error": e,
+          }),
+        );
+      }
       return;
     }
     if (!mounted) return server.stop();
@@ -304,7 +313,7 @@ class _ArtifactWebViewPageState extends State<_ArtifactWebViewPage> {
     final server = _server;
     final error = _error;
     return Scaffold(
-      appBar: PageBar(title: _named ?? widget.title ?? "Artifact"),
+      appBar: PageBar(title: _named ?? widget.title ?? context.tr("Artifact")),
       body: server != null
           ? widget.webView.view(
               url: Uri.parse("${server.baseUrl}/${widget.entryFile}"),

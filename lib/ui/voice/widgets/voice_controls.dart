@@ -1,3 +1,4 @@
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 import "../../../app/voice_controller.dart";
@@ -48,25 +49,25 @@ class VoiceControls extends StatelessWidget {
         if (state.pushToTalk)
           _Key(
             icon: state.paused ? Icons.mic_none : Icons.mic,
-            label: "Talk",
-            tooltip: "Hold to talk",
+            label: context.tr("Talk"),
+            tooltip: context.tr("Hold to talk"),
             held: !state.paused,
             onHold: state.isOn ? onTalk : null,
           )
         else
           _Key(
             icon: state.paused ? Icons.mic_off_outlined : Icons.mic_none,
-            label: state.paused ? "Listen" : "Mute",
-            tooltip: state.paused
-                ? "Open the microphone"
-                : "Shut the microphone",
+            label: context.tr(state.paused ? "Listen" : "Mute"),
+            tooltip: context.tr(
+              state.paused ? "Open the microphone" : "Shut the microphone",
+            ),
             held: state.paused,
             onPressed: state.isOn ? onMute : null,
           ),
         _Key(
           icon: Icons.stop_rounded,
-          label: "Stop",
-          tooltip: "Stop the reply",
+          label: context.tr("Stop"),
+          tooltip: context.tr("Stop the reply"),
           // The reply's own colour, so the one button that comes alive
           // mid-turn is lit in what is doing the talking.
           accent: speaking ? voiceColour(state, Theme.of(context)) : null,
@@ -74,8 +75,8 @@ class VoiceControls extends StatelessWidget {
         ),
         _Key(
           icon: Icons.keyboard_arrow_down_rounded,
-          label: "Done",
-          tooltip: "Back to typing",
+          label: context.tr("Done"),
+          tooltip: context.tr("Back to typing"),
           onPressed: onDone,
         ),
       ],

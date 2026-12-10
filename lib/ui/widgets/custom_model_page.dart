@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/transcript/reader.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
@@ -90,10 +91,10 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
       edited: () => d.edited,
       child: Scaffold(
         appBar: PageBar(
-          title: d.isNew ? "Add model" : "Edit model",
+          title: d.isNew ? context.tr("Add model") : context.tr("Edit model"),
           actions: [
             PageAction.text(
-              label: "Save",
+              label: context.tr("Save"),
               onPressed: d.ready && !_saving ? () => unawaited(_save()) : null,
             ),
           ],
@@ -102,16 +103,18 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              "For a model models.dev does not list: a fine-tune, a private "
-              "deployment. Entoli trusts what you enter here, so take it "
-              "from the provider's documentation.",
+              context.tr(
+                "For a model models.dev does not list: a fine-tune, a private "
+                "deployment. Entoli trusts what you enter here, so take it "
+                "from the provider's documentation.",
+              ),
               style: theme.textTheme.bodyMedium,
             ),
             gap,
             DropdownButtonFormField<String>(
               initialValue: d.provider.isEmpty ? null : d.provider,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: "Provider"),
+              decoration: InputDecoration(labelText: context.tr("Provider")),
               items: [
                 for (final (id, name) in d.providers)
                   DropdownMenuItem(value: id, child: Text(name)),
@@ -122,57 +125,75 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             ),
             gap,
             _text(
-              "Model id",
+              context.tr("Model id"),
               d.id,
               (t) => d.id = t,
-              helper: "Exactly as the provider's API names it",
+              helper: context.tr("Exactly as the provider's API names it"),
               focused: d.isNew,
             ),
             gap,
-            _text("Display name (optional)", d.name, (t) => d.name = t),
+            _text(
+              context.tr("Display name (optional)"),
+              d.name,
+              (t) => d.name = t,
+            ),
             gap,
             _text(
-              "Context window",
+              context.tr("Context window"),
               d.context,
               (t) => d.context = t,
-              helper: "Tokens",
-              error: CustomModelDraft.notNumber(d.context),
+              helper: context.tr("Tokens"),
+              error: CustomModelDraft.notNumber(d.context, context.tr),
             ),
             gap,
             _text(
-              "Max output",
+              context.tr("Max output"),
               d.output,
               (t) => d.output = t,
-              helper: "Tokens",
-              error: CustomModelDraft.notNumber(d.output),
+              helper: context.tr("Tokens"),
+              error: CustomModelDraft.notNumber(d.output, context.tr),
             ),
             gap,
             _text(
-              "Input price",
+              context.tr("Input price"),
               d.inputCost,
               (t) => d.inputCost = t,
-              helper: r"$ per million tokens",
-              error: CustomModelDraft.notNumber(d.inputCost, decimal: true),
+              helper: context.tr("\$ per million tokens"),
+              error: CustomModelDraft.notNumber(
+                d.inputCost,
+                context.tr,
+                decimal: true,
+              ),
             ),
             gap,
             _text(
-              "Output price",
+              context.tr("Output price"),
               d.outputCost,
               (t) => d.outputCost = t,
-              helper: r"$ per million tokens",
-              error: CustomModelDraft.notNumber(d.outputCost, decimal: true),
+              helper: context.tr("\$ per million tokens"),
+              error: CustomModelDraft.notNumber(
+                d.outputCost,
+                context.tr,
+                decimal: true,
+              ),
             ),
             gap,
-            Text("It is", style: theme.textTheme.titleSmall),
+            Text(context.tr("It is"), style: theme.textTheme.titleSmall),
             const SizedBox(height: 4),
             SegmentedButton<ModelRole>(
-              segments: const [
-                ButtonSegment(value: ModelRole.text, label: Text("Chat")),
+              segments: [
+                ButtonSegment(
+                  value: ModelRole.text,
+                  label: Text(context.tr("Chat")),
+                ),
                 ButtonSegment(
                   value: ModelRole.transcription,
-                  label: Text("Transcribes"),
+                  label: Text(context.tr("Transcribes")),
                 ),
-                ButtonSegment(value: ModelRole.speech, label: Text("Speaks")),
+                ButtonSegment(
+                  value: ModelRole.speech,
+                  label: Text(context.tr("Speaks")),
+                ),
               ],
               selected: {d.kind},
               onSelectionChanged: (picked) =>
@@ -182,19 +203,26 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             if (!d.chat)
               Text(
                 d.kind == ModelRole.transcription
-                    ? "Called at /audio/transcriptions, for voice mode's "
-                          "listening."
-                    : "Called at /audio/speech, for voice mode's speaking.",
+                    ? context.tr(
+                        "Called at /audio/transcriptions, for voice mode's "
+                        "listening.",
+                      )
+                    : context.tr(
+                        "Called at /audio/speech, for voice mode's speaking.",
+                      ),
                 style: theme.textTheme.bodyMedium,
               )
             else ...[
-              Text("What it can do", style: theme.textTheme.titleSmall),
+              Text(
+                context.tr("What it can do"),
+                style: theme.textTheme.titleSmall,
+              ),
               for (final MapEntry(key: cap, value: (label, help))
                   in _caps.entries)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(label),
-                  subtitle: help == null ? null : Text(help),
+                  title: Text(context.tr(label)),
+                  subtitle: help == null ? null : Text(context.tr(help)),
                   value: d.caps.contains(cap),
                   onChanged: (on) => _edit(
                     () => d.caps = {
@@ -206,15 +234,19 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
                 ),
               if (!d.caps.contains(ModelCap.toolCall))
                 Text(
-                  "Without tool calling it is not offered for chats.",
+                  context.tr(
+                    "Without tool calling it is not offered for chats.",
+                  ),
                   style: error,
                 ),
               if (d.role == ModelRole.image &&
                   !d.caps.contains(ModelCap.makesImages)) ...[
                 gap,
-                const Text(
-                  "It will not be offered as an image model unless it makes "
-                  "images.",
+                Text(
+                  context.tr(
+                    "It will not be offered as an image model unless it makes "
+                    "images.",
+                  ),
                 ),
               ],
             ],

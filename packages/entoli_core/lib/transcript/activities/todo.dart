@@ -1,6 +1,8 @@
+import "../../model/l10n/translation.dart";
 import "../../model/todo.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// A `todo` call reads as the task it moved to, and opens to the whole list
@@ -13,7 +15,7 @@ final class TodoActivity extends ToolActivity {
   String get tool => todoToolName;
 
   @override
-  String? get spoken => null;
+  String? spoken(Translation tr) => null;
 
   static TodoList? _listOf(Run run) =>
       run.failed ? null : TodoList.parse(run.call?.argumentsJson);
@@ -26,7 +28,7 @@ final class TodoActivity extends ToolActivity {
       this,
       run,
       glyph: TranscriptGlyph.plan,
-      text: list.label,
+      text: list.label(reader.tr),
       busy: run.going && run.result == null,
     );
   }
@@ -36,9 +38,14 @@ final class TodoActivity extends ToolActivity {
     final list = _listOf(run);
     if (list == null) return super.detail(reader, run);
     return ActivityDetail(
-      title: "Task list",
+      title: reader.tr("Task list"),
       glyph: TranscriptGlyph.plan,
-      status: DetailStatus("${list.done} of ${list.items.length} done"),
+      status: DetailStatus(
+        reader.tr("{done} of {total} done", {
+          "done": list.done,
+          "total": list.items.length,
+        }),
+      ),
       sections: [
         DetailSection(
           body: [
@@ -58,17 +65,22 @@ final class TodoActivity extends ToolActivity {
 /// How a task list is worded.
 extension TodoWords on TodoList {
   /// A `todo` call's label: the task it moved to.
-  String get label => switch (current) {
-    _ when isEmpty => "Cleared the task list",
-    _ when allDone => "All ${items.length} tasks done",
-    final current? =>
-      "Task ${items.indexOf(current) + 1} of ${items.length}: "
-          "${current.content}",
-    null => "Task list: $done of ${items.length} done",
+  String label(Translation tr) => switch (current) {
+    _ when isEmpty => tr("Cleared the task list"),
+    _ when allDone => tr("All {n} tasks done", {"n": items.length}),
+    final current? => tr("Task {n} of {total}: {task}", {
+      "n": items.indexOf(current) + 1,
+      "total": items.length,
+      "task": current.content,
+    }),
+    null => tr("Task list: {done} of {total} done", {
+      "done": done,
+      "total": items.length,
+    }),
   };
 
   /// The row above the composer: the task under way, or how much is left.
-  String get headline => allDone
-      ? "All tasks done"
-      : current?.content ?? "${items.length - done} left";
+  String headline(Translation tr) => allDone
+      ? tr("All tasks done")
+      : current?.content ?? tr("{n} left", {"n": items.length - done});
 }

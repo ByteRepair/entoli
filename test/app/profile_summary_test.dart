@@ -1,4 +1,5 @@
 import "package:agent_chat/app/profile_summary.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -14,6 +15,7 @@ void main() {
         profession: "Mathematician",
       ),
       today: today,
+      tr: Translation.english,
     );
     expect(s.name, (text: "Ada Lovelace", set: true));
     expect(s.age, (text: "36 years old", set: true));
@@ -22,8 +24,11 @@ void main() {
   });
 
   test("an age turns over on the birthday, not before", () {
-    String age(String dob) =>
-        ProfileSummary(Profile(dateOfBirth: dob), today: today).age.text;
+    String age(String dob) => ProfileSummary(
+      Profile(dateOfBirth: dob),
+      today: today,
+      tr: Translation.english,
+    ).age.text;
     expect(age("1990-12-04"), "35 years old");
     expect(age("2025-12-03"), "1 year old");
   });
@@ -32,10 +37,18 @@ void main() {
     final s = ProfileSummary(
       const Profile(dateOfBirth: "2030-01-01", religion: "  "),
       today: today,
+      tr: Translation.english,
     );
     expect(s.name, (text: "Your name", set: false));
     expect(s.age, (text: "Age not set", set: false));
     expect(s.religion.set, isFalse);
-    expect(ProfileSummary(null, today: today).profession.set, isFalse);
+    expect(
+      ProfileSummary(
+        null,
+        today: today,
+        tr: Translation.english,
+      ).profession.set,
+      isFalse,
+    );
   });
 }

@@ -1,7 +1,9 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart";
+import "package:entoli_core/view/translation.dart";
 
+import "../../app/projects.dart" show projectName;
 import "../../providers.dart";
 import "enabled_rows.dart";
 import "resettable_field.dart";
@@ -16,13 +18,13 @@ class ProjectDropdown extends ConsumerWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    this.label = "Project",
+    this.label,
     this.reset,
   });
 
   final String? value;
   final ValueChanged<String?> onChanged;
-  final String label;
+  final String? label;
   final Reset? reset;
 
   @override
@@ -30,7 +32,7 @@ class ProjectDropdown extends ConsumerWidget {
     final named = ref.watch(projectListProvider).value ?? const <String>[];
     final value = projectOrDefault(this.value, named);
     return LabelledField(
-      label: label,
+      label: label ?? context.tr("Project"),
       child: ResettableField(
         reset: reset,
         child: DropdownButtonFormField<String?>(
@@ -41,7 +43,7 @@ class ProjectDropdown extends ConsumerWidget {
             for (final project in everyProject(named))
               DropdownMenuItem(
                 value: project,
-                child: Text(projectLabel(project)),
+                child: Text(projectName(context.tr, project)),
               ),
           ],
           onChanged: EnabledRows.of(context) ? onChanged : null,

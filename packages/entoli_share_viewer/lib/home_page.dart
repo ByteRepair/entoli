@@ -1,6 +1,7 @@
 import "dart:typed_data";
 
 import "package:entoli_core/model/chat_share.dart" show chatFileExtension;
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 /// Where a chat file comes into the page from. An interface so the page
@@ -45,10 +46,13 @@ class HomePage extends StatelessWidget {
                 Text("Entoli", style: theme.textTheme.displaySmall),
                 const SizedBox(height: 16),
                 Text(
-                  "Read a chat someone exported from Entoli. Choose its "
-                  ".$chatFileExtension file, or drop it anywhere on this "
-                  "page. It is opened here, in your browser, and sent "
-                  "nowhere.",
+                  context.tr(
+                    "Read a chat someone exported from Entoli. Choose its "
+                    ".{chatFileExtension} file, or drop it anywhere on this "
+                    "page. It is opened here, in your browser, and sent "
+                    "nowhere.",
+                    {"chatFileExtension": chatFileExtension},
+                  ),
                   style: theme.textTheme.bodyLarge,
                   textAlign: TextAlign.center,
                 ),
@@ -56,12 +60,12 @@ class HomePage extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: () => files.choose(onChosen),
                   icon: const Icon(Icons.file_open_outlined),
-                  label: const Text("Choose a chat file"),
+                  label: Text(context.tr("Choose a chat file")),
                 ),
                 if (problem case final problem?) ...[
                   const SizedBox(height: 16),
                   Text(
-                    problem,
+                    context.tr(problem),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.error,
                     ),

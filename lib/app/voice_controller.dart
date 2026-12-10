@@ -8,6 +8,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/transcript/translation.dart";
 
 import "../providers.dart";
 import "chat_controller.dart";
@@ -241,7 +242,9 @@ class VoiceController extends Notifier<VoiceViewState> {
       voiceFailed("no models picked");
       return _show(
         VoiceStatus.failed,
-        error: "Pick a recognition model and a speech model in Settings first.",
+        error: ref.read(translationProvider)(
+          "Pick a recognition model and a speech model in Settings first.",
+        ),
       );
     }
 
@@ -432,7 +435,10 @@ class VoiceController extends Notifier<VoiceViewState> {
     // is. Nothing to do but speak into it.
     if (_chatId != null) return true;
     if (id == null) {
-      _show(VoiceStatus.failed, error: "Could not start a chat.");
+      _show(
+        VoiceStatus.failed,
+        error: ref.read(translationProvider)("Could not start a chat."),
+      );
       return false;
     }
     _speakInto(id);

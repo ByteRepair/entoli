@@ -1,6 +1,8 @@
 import "../../model/cards/forecast.dart" show weatherToolName;
+import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// A `weather` call reads as the place it asked about; the forecast itself
@@ -12,12 +14,13 @@ final class WeatherActivity extends ToolActivity {
   String get tool => weatherToolName;
 
   @override
-  String get spoken => "Checked the weather";
+  String spoken(Translation tr) => tr("Checked the weather");
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
     final result = run.result;
-    final verb = result == null ? "Checking the weather" : "Weather";
+    final tr = reader.tr;
+    final verb = result == null ? tr("Checking the weather") : tr("Weather");
     final place = run.call?.argumentsText;
     return LabelNode(
       this,

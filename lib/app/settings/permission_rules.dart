@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/shell.dart" show bashToolName;
 import "package:entoli_core/model/web_search.dart" show webfetchToolName;
@@ -104,17 +105,25 @@ const Map<RuleScope, RuleOption> ruleScopes = {
 };
 
 /// A rule's row: tool and pattern.
-String ruleTitle(PermissionRule rule) =>
-    "${ruleTools[rule.tool]?.name ?? rule.tool}: ${rule.pattern}";
+String ruleTitle(Translation tr, PermissionRule rule) {
+  final tool = ruleTools[rule.tool]?.name;
+  return "${tool == null ? rule.tool : tr(tool)}: ${rule.pattern}";
+}
 
 /// Its decision and, where [sandboxed], what it lets a command write.
-String ruleSubtitle(PermissionRule rule, {required bool sandboxed}) => [
-  if (rule.decision case final decision?) ruleDecisions[decision]!.label,
+String ruleSubtitle(
+  Translation tr,
+  PermissionRule rule, {
+  required bool sandboxed,
+}) => [
+  if (rule.decision case final decision?) tr(ruleDecisions[decision]!.label),
   if (sandboxed && rule.setsSandbox)
     switch (ruleScopeOf(rule)) {
       RuleScope.workspaces => null,
-      RuleScope.folders => "Also writes to: ${rule.writes.join(", ")}",
-      RuleScope.anywhere => "No sandbox",
+      RuleScope.folders => tr("Also writes to: {folders}", {
+        "folders": rule.writes.join(", "),
+      }),
+      RuleScope.anywhere => tr("No sandbox"),
     },
 ].nonNulls.join(" · ");
 
@@ -173,14 +182,14 @@ class PermissionRuleDraft {
 
   /// Why it cannot be saved, or null where it can. Empty where a field
   /// already says so, or where there is nothing to say yet.
-  String? get problem {
+  String? problem(Translation tr) {
     final made = rule;
     if (made.pattern.isEmpty || foldersMissing) return "";
     // Folders kept for a sandboxed device do nothing on this one.
     if (made.saysNothing || (!sandboxed && made.decision == null)) {
       return asksScope
-          ? "With both on Default, this rule would change nothing."
-          : "On Default, this rule would change nothing.";
+          ? tr("With both on Default, this rule would change nothing.")
+          : tr("On Default, this rule would change nothing.");
     }
     return null;
   }

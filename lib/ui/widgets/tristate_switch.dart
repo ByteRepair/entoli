@@ -1,3 +1,4 @@
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 /// A [Switch] with a middle state: a null value draws the thumb in the middle
@@ -20,7 +21,7 @@ class TristateSwitch extends Switch {
   /// ones it always has and nothing remounts as the state changes.
   @override
   Widget build(BuildContext context) => Semantics(
-    value: mixed ? "Partly on" : null,
+    value: mixed ? context.tr("Partly on") : null,
     child: Stack(
       alignment: Alignment.center,
       children: [

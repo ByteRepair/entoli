@@ -3,8 +3,10 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/mirror_controller.dart";
 import "package:entoli_core/model/formatting.dart" show tokenCount;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
+import "package:entoli_core/view/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
@@ -42,14 +44,15 @@ class ContextPage extends ConsumerWidget {
     final threshold = settings.autoCompact ? settings.autoCompactPercent : null;
     final authors = contexts.keys.toList()..sort();
     return Scaffold(
-      appBar: PageBar(title: "Context"),
+      appBar: PageBar(title: context.tr("Context")),
       body: contexts.isEmpty
-          ? const EmptyPane(
+          ? EmptyPane(
               icon: Icons.data_usage,
-              title: "Nothing measured yet",
-              detail:
-                  "The context is measured on each request. Send a message "
-                  "to see it.",
+              title: context.tr("Nothing measured yet"),
+              detail: context.tr(
+                "The context is measured on each request. Send a message "
+                "to see it.",
+              ),
             )
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -67,8 +70,10 @@ class ContextPage extends ConsumerWidget {
                 const SizedBox(height: 4),
                 mutedParagraph(
                   context,
-                  "The total is the provider's count where it reports one. "
-                  "The split is estimated at four characters a token.",
+                  context.tr(
+                    "The total is the provider's count where it reports one. "
+                    "The split is estimated at four characters a token.",
+                  ),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -79,14 +84,22 @@ class ContextPage extends ConsumerWidget {
 
 /// [usage] as one bar over [window], each part's share of the provider's
 /// count end to end, and a mark where auto-compact steps in.
-SegmentedMeter _meter(ContextUsage usage, int window, {int? threshold}) {
+SegmentedMeter _meter(
+  ContextUsage usage,
+  int window,
+  Translation tr, {
+  int? threshold,
+}) {
   MeterSegment segment(String label, int tokens, Color color) =>
-      MeterSegment(label, tokenCount(tokens), tokens / window, color);
+      MeterSegment(tr(label), tokenCount(tokens), tokens / window, color);
   return SegmentedMeter(
     mark: threshold == null
         ? null
-        : MeterMark(threshold / 100, "Auto-compact $threshold%"),
-    unit: "tokens",
+        : MeterMark(
+            threshold / 100,
+            tr("Auto-compact {percent}%", {"percent": threshold}),
+          ),
+    unit: tr("tokens"),
     segments: [
       segment("System prompt", usage.share(usage.system), Colors.grey.shade500),
       segment(
@@ -163,7 +176,7 @@ class _ParticipantCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            _meter(usage, window, threshold: threshold),
+            _meter(usage, window, context.tr, threshold: threshold),
           ],
         ),
       ),

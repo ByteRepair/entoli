@@ -12,6 +12,7 @@ import "package:entoli_core/model/project_settings.dart"
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/room/roster.dart";
+import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_core/transcript/turn_driver.dart";
 export "package:entoli_core/transcript/turn_driver.dart";
 
@@ -330,10 +331,11 @@ class ChatController extends Notifier<ChatViewState>
     if (!ref.read(appHiddenProvider)) return;
     if (await _isHeadless() || !ref.mounted) return;
     final alarms = ref.read(reminderAlarmsProvider);
-    final title = state.chat?.state.title ?? "Chat failed";
+    final tr = ref.read(translationProvider);
+    final title = state.chat?.state.title ?? tr("Chat failed");
     await alarms.notify(
       title: title,
-      body: line.isEmpty ? "The turn failed." : line,
+      body: line.isEmpty ? tr("The turn failed.") : line,
       chatId: chatId,
       channel: ReminderAlarms.turnFailureChannel,
     );

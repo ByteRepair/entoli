@@ -13,6 +13,7 @@ import "package:entoli_core/view/widgets/notice.dart" show say;
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/custom_model.dart" show customModelDraft, pickerProviders;
 import "custom_model_page.dart";
@@ -124,18 +125,20 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
 
   Future<void> _refreshCatalog() async {
     final ok = await ref.read(modelCatalogRefresherProvider).refresh();
-    if (!ok && mounted) say(context, "Could not reach models.dev.");
+    if (!ok && mounted) say(context, context.tr("Could not reach models.dev."));
   }
 
   Future<void> _deleteModel(CatalogEntry entry) async {
     final settings = ref.read(appSettingsProvider.notifier);
     final ok = await confirm(
       context,
-      title: "Delete ${entry.info.displayName}?",
-      message:
-          "It is no longer offered for ${entry.providerName}. A model "
-          "already picked keeps its id until another is picked.",
-      confirmLabel: "Delete",
+      title: context.tr("Delete {name}?", {"name": entry.info.displayName}),
+      message: context.tr(
+        "It is no longer offered for {provider}. A model already picked keeps "
+        "its id until another is picked.",
+        {"provider": entry.providerName},
+      ),
+      confirmLabel: context.tr("Delete"),
       destructive: true,
     );
     if (ok) await settings.removeCustomModel(entry.providerId, entry.info.id);
@@ -171,17 +174,18 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
           role: widget.role,
           nullLabel: widget.nullEntry,
           defaultOf: widget.defaultOf,
+          tr: context.tr,
           searching: searching,
         );
         final names = view.providers;
         final starred = view.starred;
         return Scaffold(
           appBar: PageBar(
-            title: pickerTitle(widget.role),
+            title: widget.role.title(context.tr),
             actions: [
               PageIconAction(
                 icon: Icons.refresh,
-                label: "Refresh models",
+                label: context.tr("Refresh models"),
                 onPressed: _refreshCatalog,
               ),
             ],
@@ -197,7 +201,9 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                           SearchField(
                             controller: _search,
                             autofocus: true,
-                            hint: "Search ${all.length} models",
+                            hint: context.tr("Search {n} models", {
+                              "n": all.length,
+                            }),
                             padding: EdgeInsets.zero,
                             onChanged: (_) => setState(() {}),
                           ),
@@ -208,14 +214,14 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                               scrollDirection: Axis.horizontal,
                               children: [
                                 _Filter(
-                                  "Reasoning",
+                                  context.tr("Reasoning"),
                                   Icons.psychology_alt_outlined,
                                   _reasoning,
                                   (v) => setState(() => _reasoning = v),
                                 ),
                                 if (widget.role.chat)
                                   _Filter(
-                                    "Sees images",
+                                    context.tr("Sees images"),
                                     Icons.image_search,
                                     _seesImages,
                                     (v) => setState(() => _seesImages = v),
@@ -248,7 +254,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
               : FloatingActionButton.extended(
                   onPressed: _addModel,
                   icon: const Icon(Icons.add),
-                  label: const Text("Add model"),
+                  label: Text(context.tr("Add model")),
                 ),
           body: _Readable(
             CustomScrollView(
@@ -261,17 +267,21 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                         color: theme.colorScheme.secondaryContainer,
                         child: ListTile(
                           leading: const Icon(Icons.cloud_off_outlined),
-                          title: const Text("Only the default models for now"),
-                          subtitle: const Text(
-                            "The full catalog comes from models.dev "
-                            "and arrives the next time Entoli is online.",
+                          title: Text(
+                            context.tr("Only the default models for now"),
+                          ),
+                          subtitle: Text(
+                            context.tr(
+                              "The full catalog comes from models.dev "
+                              "and arrives the next time Entoli is online.",
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 if (!searching) ...[
-                  _header(theme, "Quick picks"),
+                  _header(theme, context.tr("Quick picks")),
                   SliverList.list(
                     children: [
                       for (final q in view.quick)
@@ -288,7 +298,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                   ),
                 ],
                 if (!searching && starred.isNotEmpty) ...[
-                  _header(theme, "Favourites"),
+                  _header(theme, context.tr("Favourites")),
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     sliver: SliverList.list(
@@ -298,7 +308,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                 ],
                 _header(
                   theme,
-                  shown.length == 1 ? "1 model" : "${shown.length} models",
+                  context.tr.count(shown.length, "{n} model", "{n} models"),
                 ),
                 if (shown.isEmpty)
                   SliverFillRemaining(
@@ -443,7 +453,7 @@ class _ModelCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final info = entry.info;
-    final price = modelPrice(info.inputCost, info.outputCost);
+    final price = modelPrice(info.inputCost, info.outputCost, context.tr);
     // The theme's corners with an outline of our own: the app's card shape
     // replaces the outlined card's, border and all.
     final base = theme.cardTheme.shape is OutlinedBorder
@@ -497,8 +507,8 @@ class _ModelCard extends StatelessWidget {
                   if (selected) Icon(Icons.check_circle, color: scheme.primary),
                   IconButton(
                     tooltip: favourite
-                        ? "Remove from favourites"
-                        : "Add to favourites",
+                        ? context.tr("Remove from favourites")
+                        : context.tr("Add to favourites"),
                     isSelected: favourite,
                     icon: const Icon(Icons.star_border),
                     selectedIcon: Icon(Icons.star, color: scheme.primary),
@@ -506,16 +516,16 @@ class _ModelCard extends StatelessWidget {
                   ),
                   if (manage case final manage?)
                     PopupMenuButton<VoidCallback>(
-                      tooltip: "Model options",
+                      tooltip: context.tr("Model options"),
                       onSelected: (action) => action(),
                       itemBuilder: (_) => [
                         PopupMenuItem(
                           value: manage.edit,
-                          child: const Text("Edit"),
+                          child: Text(context.tr("Edit")),
                         ),
                         PopupMenuItem(
                           value: manage.delete,
-                          child: const Text("Delete"),
+                          child: Text(context.tr("Delete")),
                         ),
                       ],
                     ),
@@ -529,21 +539,31 @@ class _ModelCard extends StatelessWidget {
                   if (info.context != null)
                     InfoTag(
                       Icons.data_usage,
-                      "${tokenCount(info.context!)} context",
+                      context.tr("{n} context", {
+                        "n": tokenCount(info.context!),
+                      }),
                     ),
                   if (price != null) InfoTag(Icons.payments_outlined, price),
-                  if (info.toolCall) InfoTag(Icons.build_outlined, "Tools"),
+                  if (info.toolCall)
+                    InfoTag(Icons.build_outlined, context.tr("Tools")),
                   if (info.reasoning)
-                    InfoTag(Icons.psychology_alt_outlined, "Reasoning"),
+                    InfoTag(
+                      Icons.psychology_alt_outlined,
+                      context.tr("Reasoning"),
+                    ),
                   if (info.readsImages)
-                    InfoTag(Icons.image_search, "Sees images"),
+                    InfoTag(Icons.image_search, context.tr("Sees images")),
                   if (info.makesImages)
-                    InfoTag(Icons.brush_outlined, "Makes images"),
-                  if (info.transcribes) InfoTag(Icons.hearing, "Transcribes"),
+                    InfoTag(Icons.brush_outlined, context.tr("Makes images")),
+                  if (info.transcribes)
+                    InfoTag(Icons.hearing, context.tr("Transcribes")),
                   if (info.speaks)
-                    InfoTag(Icons.record_voice_over_outlined, "Speaks"),
+                    InfoTag(
+                      Icons.record_voice_over_outlined,
+                      context.tr("Speaks"),
+                    ),
                   if (entry.custom)
-                    InfoTag(Icons.edit_outlined, "Added by you"),
+                    InfoTag(Icons.edit_outlined, context.tr("Added by you")),
                 ],
               ),
             ],
@@ -589,7 +609,7 @@ class _Empty extends StatelessWidget {
             FilledButton.tonalIcon(
               onPressed: onAdd,
               icon: const Icon(Icons.add),
-              label: const Text("Add model"),
+              label: Text(context.tr("Add model")),
             ),
           ],
         ],

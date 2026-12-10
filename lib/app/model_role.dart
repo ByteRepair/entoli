@@ -1,6 +1,7 @@
 import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ImageModel;
+import "package:entoli_core/model/l10n/translation.dart";
 
 /// What a picker's model is for, which decides what it is offered.
 enum ModelRole {
@@ -40,31 +41,39 @@ enum ModelRole {
 
   bool get voice => this == transcription || this == speech;
 
-  /// What the picker's page is called, and what its empty list says.
-  String get noun => switch (this) {
-    image => "image model",
-    transcription => "transcription model",
-    speech => "speech model",
-    _ => "model",
+  /// What the picker's page is called.
+  String title(Translation tr) => switch (this) {
+    image => tr("Choose an image model"),
+    transcription => tr("Choose a transcription model"),
+    speech => tr("Choose a speech model"),
+    _ => tr("Choose a model"),
   };
 
-  /// The article [noun] takes: "an image model", "a model".
-  String get article => "aeiou".contains(noun[0]) ? "an" : "a";
+  /// What the picker says with no models of this kind to list.
+  String none(Translation tr) => switch (this) {
+    image => tr("No image models"),
+    transcription => tr("No transcription models"),
+    speech => tr("No speech models"),
+    _ => tr("No models"),
+  };
 
   /// What a picker with no models at all says, for a role that is most often
   /// a provider without such models rather than a model missing from a list.
-  String? get emptyNote => switch (this) {
-    image =>
+  String? emptyNote(Translation tr) => switch (this) {
+    image => tr(
       "None of your providers makes images. OpenAI, Google and OpenRouter do: add "
-          "one in Settings > Providers.",
-    transcription =>
+      "one in Settings > Providers.",
+    ),
+    transcription => tr(
       "Nothing here can listen yet. Download a model in Settings > "
-          "On-device, or add a provider with one: Groq has Whisper, and "
-          "OpenAI's whisper-1 can be added by hand.",
-    speech =>
+      "On-device, or add a provider with one: Groq has Whisper, and "
+      "OpenAI's whisper-1 can be added by hand.",
+    ),
+    speech => tr(
       "Nothing here can speak yet. Download a model in Settings > "
-          "On-device, or add a provider with one: Groq and Google have them, "
-          "and OpenAI's tts-1 can be added by hand.",
+      "On-device, or add a provider with one: Groq and Google have them, "
+      "and OpenAI's tts-1 can be added by hand.",
+    ),
     _ => null,
   };
 }

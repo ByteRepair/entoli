@@ -1,4 +1,5 @@
 import "package:entoli_core/model/formatting.dart" show nonBlank;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/transcript/reader.dart";
@@ -91,23 +92,29 @@ class CustomModelDraft {
     return false;
   }
 
-  /// "Not a number" where [text] is something other than one.
-  static String? notNumber(String text, {bool decimal = false}) {
+  /// Whether [text] is empty or a number.
+  static bool _number(String text, {bool decimal = false}) {
     final t = text.trim();
-    if (t.isEmpty) return null;
-    final ok = decimal ? double.tryParse(t) != null : int.tryParse(t) != null;
-    return ok ? null : "Not a number";
+    if (t.isEmpty) return true;
+    return decimal ? double.tryParse(t) != null : int.tryParse(t) != null;
   }
+
+  /// "Not a number" where [text] is something other than one.
+  static String? notNumber(
+    String text,
+    Translation tr, {
+    bool decimal = false,
+  }) => _number(text, decimal: decimal) ? null : tr("Not a number");
 
   /// Whether Save may go: a provider and an id, and numbers where numbers
   /// go.
   bool get ready =>
       provider.isNotEmpty &&
       id.trim().isNotEmpty &&
-      notNumber(context) == null &&
-      notNumber(output) == null &&
-      notNumber(inputCost, decimal: true) == null &&
-      notNumber(outputCost, decimal: true) == null;
+      _number(context) &&
+      _number(output) &&
+      _number(inputCost, decimal: true) &&
+      _number(outputCost, decimal: true);
 
   /// What is saved: the model, the provider it is reached through, and the
   /// entry it replaces where it was an edit. A model that does not chat can

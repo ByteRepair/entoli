@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "add_button_row.dart";
@@ -25,7 +26,7 @@ class EnvironmentSection extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SectionHeader("Environment", description: description),
+      SectionHeader(context.tr("Environment"), description: description),
       EnvironmentRows(env: env, onSaved: onSaved),
     ],
   );
@@ -52,9 +53,11 @@ class _EnvironmentRowsState extends State<EnvironmentRows> {
     final env = widget.env;
     final pair = await promptForPair(
       context,
-      title: name == null ? "Add variable" : "Edit $name",
-      nameLabel: "Name",
-      valueLabel: "Value",
+      title: name == null
+          ? context.tr("Add variable")
+          : context.tr("Edit {name}", {"name": name}),
+      nameLabel: context.tr("Name"),
+      valueLabel: context.tr("Value"),
       name: name ?? "",
       value: name == null ? "" : env[name] ?? "",
     );
@@ -82,14 +85,14 @@ class _EnvironmentRowsState extends State<EnvironmentRows> {
             // These are mostly API keys, and settings is a page people show
             // people.
             subtitle: "•" * widget.env[name]!.length.clamp(0, 24),
-            removeLabel: "Remove $name",
+            removeLabel: context.tr("Remove {name}", {"name": name}),
             onTap: () => _edit(name: name),
             onRemove: () => _remove(name),
           ),
         AddButtonRow(
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add),
-            label: const Text("Add variable"),
+            label: Text(context.tr("Add variable")),
             onPressed: () => _edit(),
           ),
         ),

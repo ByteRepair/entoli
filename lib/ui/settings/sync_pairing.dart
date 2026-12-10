@@ -6,6 +6,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:qr_flutter/qr_flutter.dart";
 import "package:entoli_core/model/link_launcher.dart";
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
@@ -55,17 +56,17 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
               FilledButton(
                 onPressed: () =>
                     PairingWindowPage.openAnother(context, widget.flow),
-                child: const Text("Open pairing window"),
+                child: Text(context.tr("Open pairing window")),
               ),
               FilledButton.tonal(
                 onPressed: _createInvite,
-                child: const Text("Manual invite"),
+                child: Text(context.tr("Manual invite")),
               ),
             ],
           ),
         ),
         LabelledField(
-          label: "Or paste a pairing code",
+          label: context.tr("Or paste a pairing code"),
           child: Row(
             children: [
               Expanded(
@@ -81,13 +82,13 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
               if (_canScan) ...[
                 const SizedBox(width: 8),
                 IconButton(
-                  tooltip: "Scan QR code",
+                  tooltip: context.tr("Scan QR code"),
                   icon: const Icon(Icons.qr_code_scanner),
                   onPressed: _scan,
                 ),
               ],
               const SizedBox(width: 8),
-              FilledButton(onPressed: _join, child: const Text("Pair")),
+              FilledButton(onPressed: _join, child: Text(context.tr("Pair"))),
             ],
           ),
         ),
@@ -198,11 +199,11 @@ class _PairingJoinPageState extends State<PairingJoinPage> {
       context,
       flow.cancel,
       child: Scaffold(
-        appBar: PageBar(title: "Pairing"),
+        appBar: PageBar(title: context.tr("Pairing")),
         body: _PairingStageView.watching(
           context,
           flow,
-          "Waiting for the other device…",
+          context.tr("Waiting for the other device…"),
         ),
       ),
     );
@@ -328,15 +329,19 @@ class _PairedView extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               (name == null || name.isEmpty)
-                  ? "The device has been paired."
-                  : "Device $name has been paired.",
+                  ? context.tr("The device has been paired.")
+                  : context.tr("Device {name} has been paired.", {
+                      "name": name,
+                    }),
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
             mutedParagraph(
               context,
-              "Either device can now dial the other without re-pairing, "
-              "and it is listed under Paired devices.",
+              context.tr(
+                "Either device can now dial the other without re-pairing, "
+                "and it is listed under Paired devices.",
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
@@ -347,9 +352,9 @@ class _PairedView extends StatelessWidget {
               children: [
                 FilledButton.tonal(
                   onPressed: onPairAnother,
-                  child: const Text("Pair another device"),
+                  child: Text(context.tr("Pair another device")),
                 ),
-                TextButton(onPressed: onDone, child: const Text("Done")),
+                TextButton(onPressed: onDone, child: Text(context.tr("Done"))),
               ],
             ),
           ],
@@ -415,14 +420,14 @@ class _PairingWindowPageState extends State<PairingWindowPage> {
       context,
       flow.closeWindow,
       child: Scaffold(
-        appBar: PageBar(title: "Pairing window"),
+        appBar: PageBar(title: context.tr("Pairing window")),
         body: ValueListenableBuilder<PairingActivity?>(
           valueListenable: flow.activity,
           builder: (context, pairing, _) {
             if (pairing == null) {
               return _busy
                   ? const Center(child: CircularProgressIndicator())
-                  : const Center(child: Text("Pairing cancelled."));
+                  : Center(child: Text(context.tr("Pairing cancelled.")));
             }
             return _PairingStageView(
               flow: flow,
@@ -454,14 +459,16 @@ class _PairingCodeBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final code = activity.qr;
     if (code == null) {
-      return const Center(child: Text("Waiting for a route…"));
+      return Center(child: Text(context.tr("Waiting for a route…")));
     }
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text(
-          "Show this code to the other device, or have it scan the QR. "
-          "Going back cancels.",
+        Text(
+          context.tr(
+            "Show this code to the other device, or have it scan the QR. "
+            "Going back cancels.",
+          ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),
@@ -478,16 +485,19 @@ class _PairingCodeBody extends StatelessWidget {
         Center(
           child: TextButton.icon(
             icon: const Icon(Icons.copy_outlined),
-            label: const Text("Copy code"),
-            onPressed: () =>
-                copyToClipboard(context, code, said: "Pairing code copied"),
+            label: Text(context.tr("Copy pairing code")),
+            onPressed: () => copyToClipboard(
+              context,
+              code,
+              said: context.tr("Pairing code copied"),
+            ),
           ),
         ),
         if (activity.code != null) ...[
           const SizedBox(height: 8),
           Center(
             child: Text(
-              "One-time code: ${activity.code}",
+              context.tr("One-time code: {code}", {"code": activity.code}),
               style: const TextStyle(
                 fontFamily: "monospace",
                 fontSize: 16,
@@ -539,7 +549,7 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
       context,
       widget.flow.cancelInvite,
       child: Scaffold(
-        appBar: PageBar(title: "Manual invite"),
+        appBar: PageBar(title: context.tr("Manual invite")),
         body: _watching ? _watchingBody() : _inviteBody(),
       ),
     );
@@ -549,10 +559,12 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text(
-          "Manual invite works without a relay or local network. Send this "
-          "code to the other device any way you like; it replies with a "
-          "second code you paste back here. Going back cancels.",
+        Text(
+          context.tr(
+            "Manual invite works without a relay or local network. Send this "
+            "code to the other device any way you like; it replies with a "
+            "second code you paste back here. Going back cancels.",
+          ),
         ),
         const SizedBox(height: 16),
         _CodeBox(context, widget.offer),
@@ -560,16 +572,16 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
         Center(
           child: TextButton.icon(
             icon: const Icon(Icons.copy_outlined),
-            label: const Text("Copy invite"),
+            label: Text(context.tr("Copy invite")),
             onPressed: () => copyToClipboard(
               context,
               widget.offer,
-              said: "Invite code copied",
+              said: context.tr("Invite code copied"),
             ),
           ),
         ),
         const SizedBox(height: 24),
-        const Text("Paste the other device's reply here:"),
+        Text(context.tr("Paste the other device's reply here:")),
         const SizedBox(height: 8),
         TextField(
           controller: _replyController,
@@ -581,7 +593,7 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
           ),
         ),
         const SizedBox(height: 12),
-        FilledButton(onPressed: _complete, child: const Text("Pair")),
+        FilledButton(onPressed: _complete, child: Text(context.tr("Pair"))),
       ],
     );
   }
@@ -591,7 +603,7 @@ class _ManualInvitePageState extends State<ManualInvitePage> {
   Widget _watchingBody() => _PairingStageView.watching(
     context,
     widget.flow,
-    "Completing the pairing…",
+    context.tr("Completing the pairing…"),
   );
 
   Future<void> _complete() async {
@@ -634,7 +646,7 @@ Widget _CodeBox(BuildContext context, String text) => Container(
 Widget _pairingFailed(BuildContext context, String? error) => Padding(
   padding: const EdgeInsets.all(24),
   child: SelectableText(
-    "Failed: ${error ?? "unknown"}",
+    context.tr("Failed: {error}", {"error": error ?? context.tr("unknown")}),
     style: TextStyle(color: Theme.of(context).colorScheme.error),
   ),
 );
@@ -654,7 +666,7 @@ class ScanQrPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: PageBar(title: "Scan QR code"),
+      appBar: PageBar(title: context.tr("Scan QR code")),
       body: ref
           .watch(codeScannerProvider)
           .view(
@@ -680,10 +692,15 @@ class _SasConfirm extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text("Confirm the codes match on both devices:"),
+        Text(context.tr("Confirm the codes match on both devices:")),
         if (pairing.peerName case final name? when name.isNotEmpty) ...[
           const SizedBox(height: 4),
-          mutedParagraph(context, 'The other device calls itself "$name".'),
+          mutedParagraph(
+            context,
+            context.tr('The other device calls itself "{name}".', {
+              "name": name,
+            }),
+          ),
         ],
         const SizedBox(height: 8),
         Center(
@@ -702,7 +719,7 @@ class _SasConfirm extends StatelessWidget {
           children: [
             FilledButton(
               onPressed: () => flow.confirm(true),
-              child: const Text("Match"),
+              child: Text(context.tr("Match")),
             ),
             const SizedBox(width: 8),
             TextButton(
@@ -710,7 +727,7 @@ class _SasConfirm extends StatelessWidget {
               style: TextButton.styleFrom(
                 foregroundColor: Theme.of(context).colorScheme.error,
               ),
-              child: const Text("Don't match"),
+              child: Text(context.tr("Don't match")),
             ),
           ],
         ),
@@ -731,24 +748,28 @@ class _CameraRefused extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text("Entoli can't use the camera."),
+        Text(context.tr("Entoli can't use the camera.")),
         const SizedBox(height: 8),
         mutedParagraph(
           context,
           _iOS
-              ? "Allow it under Settings, Entoli, Camera, or go back and "
-                    "paste the pairing code instead."
-              : "Allow it when Entoli asks. If it no longer asks, "
-                    "allow it under Settings, Apps, Entoli, Permissions, "
-                    "Camera, or go back and paste the pairing code "
-                    "instead.",
+              ? context.tr(
+                  "Allow it under Settings, Entoli, Camera, or go back and "
+                  "paste the pairing code instead.",
+                )
+              : context.tr(
+                  "Allow it when Entoli asks. If it no longer asks, "
+                  "allow it under Settings, Apps, Entoli, Permissions, "
+                  "Camera, or go back and paste the pairing code "
+                  "instead.",
+                ),
         ),
         if (_iOS) ...[
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () =>
                 unawaited(_openSettings(ref.read(linkLauncherProvider))),
-            child: const Text("Open Settings"),
+            child: Text(context.tr("Open Settings")),
           ),
         ],
       ],

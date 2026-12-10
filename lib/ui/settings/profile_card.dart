@@ -1,4 +1,5 @@
 import "package:clock/clock.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -21,6 +22,7 @@ class ProfileCard extends ConsumerWidget {
     final summary = ProfileSummary(
       ref.watch(appSettingsProvider.select((s) => s.profile)),
       today: clock.now(),
+      tr: context.tr,
     );
     final small = theme.textTheme.bodySmall!;
     Widget line(ProfileLine line, TextStyle style, {int lines = 1}) {

@@ -7,6 +7,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify;
 
 import "../../providers.dart";
@@ -17,6 +18,7 @@ import "../widgets/nothing.dart";
 import "../../app/palette.dart";
 import "../../app/remote_projects.dart";
 export "../../app/palette.dart";
+import "../../app/projects.dart" show projectName;
 import "../app_routes.dart";
 import "../selection.dart";
 
@@ -179,6 +181,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
         .where((c) => !c.isExpired())
         .toList();
     final remotes = remoteEntries(
+      context.tr,
       ref.watch(remoteChatsProvider),
       ref.watch(deviceProjectsProvider),
       ref.watch(syncPeersProvider),
@@ -196,7 +199,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             current: selected == localProject(p),
             running: busy.contains(p),
             icon: projectGlyph(p),
-            label: projectLabel(p),
+            label: projectName(context.tr, p),
             omada: ref.watch(omadaOnProvider(p)),
             trailing: _Count(counts[p] ?? 0),
           ),
@@ -216,6 +219,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
         );
 
         final listing = paletteListing(
+          tr: context.tr,
           named: named,
           chats: chats,
           remotes: remotes,
@@ -268,7 +272,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
                   current: chat.id == selectedChat,
                   running: runningIds.contains(chat.id),
                   label: chat.title.orUntitled,
-                  trailing: _ProjectTag(projectLabel(chat.project)),
+                  trailing: _ProjectTag(projectName(context.tr, chat.project)),
                 ),
                 action: (context, ref) {
                   ref.read(selectedChatIdProvider.notifier).reveal(chat);
@@ -290,7 +294,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             const Divider(height: 1),
             Expanded(
               child: choices.isEmpty
-                  ? const Nothing("Nothing matches that.")
+                  ? Nothing(context.tr("Nothing matches that."))
                   : SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Column(
@@ -312,7 +316,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
     return [
       for (final item in items)
         switch (item) {
-          _Heading(:final text) => ListHeading(text, top: 12),
+          _Heading(:final text) => ListHeading(context.tr(text), top: 12),
           _Rule() => const Divider(indent: 16, endIndent: 16),
           _Choice() => () {
             final i = index++;
@@ -342,7 +346,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
               },
               child: SearchField(
                 controller: _search,
-                hint: "Search projects and chats",
+                hint: context.tr("Search projects and chats"),
                 padding: EdgeInsets.zero,
                 autofocus: true,
                 textInputAction: TextInputAction.go,
@@ -355,7 +359,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
           const SizedBox(width: 12),
           FilledButton.icon(
             icon: const Icon(Icons.add),
-            label: const Text("New Project"),
+            label: Text(context.tr("New Project")),
             onPressed: _newProject,
           ),
         ],
@@ -525,7 +529,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
       logFailure("palette", "could not create $dir", e);
       if (!mounted) return;
       setState(() => _making = false);
-      notify(context, "The project could not be created.");
+      notify(context, context.tr("The project could not be created."));
     }
   }
 
@@ -545,7 +549,10 @@ class _NewProjectState extends ConsumerState<_NewProject> {
               const BackButton(),
               const SizedBox(width: 4),
               Expanded(
-                child: Text("New project", style: theme.textTheme.titleLarge),
+                child: Text(
+                  context.tr("New project"),
+                  style: theme.textTheme.titleLarge,
+                ),
               ),
             ],
           ),
@@ -560,11 +567,13 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 autofocus: true,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  labelText: "Name",
+                  labelText: context.tr("Name"),
                   border: const OutlineInputBorder(),
-                  helperText: renamed ? "Saved as $dir" : null,
+                  helperText: renamed
+                      ? context.tr("Saved as {dir}", {"dir": dir})
+                      : null,
                   errorText: _name.text.trim().isNotEmpty && dir == null
-                      ? "Not a name a project can have"
+                      ? context.tr("Not a name a project can have")
                       : null,
                 ),
               ),
@@ -573,20 +582,22 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 controller: _description,
                 minLines: 2,
                 maxLines: 5,
-                decoration: const InputDecoration(
-                  labelText: "Description",
-                  hintText: defaultEmptyChatQuestion,
-                  helperText: projectDescriptionHelp,
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: context.tr("Description"),
+                  hintText: context.tr(defaultEmptyChatQuestion),
+                  helperText: context.tr(projectDescriptionHelp),
+                  border: const OutlineInputBorder(),
                   alignLabelWithHint: true,
                 ),
               ),
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text("Team chats (Omada)"),
-                subtitle: const Text(
-                  "Several named agents take part in this project's chats.",
+                title: Text(context.tr("Team chats (Omada)")),
+                subtitle: Text(
+                  context.tr(
+                    "Several named agents take part in this project's chats.",
+                  ),
                 ),
                 value: _omada,
                 onChanged: (value) => setState(() => _omada = value),
@@ -605,7 +616,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text("Create"),
+                  : Text(context.tr("Create")),
             ),
           ),
         ),

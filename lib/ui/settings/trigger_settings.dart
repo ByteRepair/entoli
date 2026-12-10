@@ -4,6 +4,7 @@ import "package:entoli_core/model/date_words.dart" show shortDate, timeOfDay;
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/trigger.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart"
     show confirm, promptForText;
@@ -42,31 +43,36 @@ class TriggersSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          "Triggers",
+          context.tr("Triggers"),
           description: alarms.schedules
-              ? "A trigger sends its prompt to a chat: at a time you pick, "
-                    "after a countdown, or when a file changes. A schedule "
-                    "fires even when the app is closed; a countdown or a file "
-                    "change needs it running."
-              : "A trigger sends its prompt to a chat: at a time you pick, "
-                    "after a countdown, or when a file changes. The app has to "
-                    "be running for one to fire; one missed while it was closed "
-                    "is caught up at the next launch.",
+              ? context.tr(
+                  "A trigger sends its prompt to a chat: at a time you pick, "
+                  "after a countdown, or when a file changes. A schedule "
+                  "fires even when the app is closed; a countdown or a file "
+                  "change needs it running.",
+                )
+              : context.tr(
+                  "A trigger sends its prompt to a chat: at a time you pick, "
+                  "after a countdown, or when a file changes. The app has to "
+                  "be running for one to fire; one missed while it was closed "
+                  "is caught up at the next launch.",
+                ),
         ),
         if (allowed?.notifications == false)
           OpenerRow(
             icon: Icons.notifications_off_outlined,
-            title: "Notifications are off",
-            subtitle: "Allow them to see when a trigger finishes.",
+            title: context.tr("Notifications are off"),
+            subtitle: context.tr("Allow them to see when a trigger finishes."),
             onTap: () => guarded(context, alarms.requestNotifications),
           ),
         if (allowed?.exact == false)
           OpenerRow(
             icon: Icons.alarm_off_outlined,
-            title: "Exact times are not granted",
-            subtitle:
-                "Without them a schedule may fire minutes late, and its turn "
-                "can be cut short while the app is closed.",
+            title: context.tr("Exact times are not granted"),
+            subtitle: context.tr(
+              "Without them a schedule may fire minutes late, and its turn "
+              "can be cut short while the app is closed.",
+            ),
             onTap: () => guarded(context, alarms.requestExact),
           ),
         for (final trigger in triggers)
@@ -77,7 +83,7 @@ class TriggersSection extends ConsumerWidget {
           ),
         ListTile(
           leading: const Icon(Icons.add_circle_outline),
-          title: const Text("Add trigger"),
+          title: Text(context.tr("Add trigger")),
           onTap: () => _openEditor(context),
         ),
       ],
@@ -104,6 +110,7 @@ class _TriggerTile extends ConsumerWidget {
       projects: ref.watch(projectListProvider).value ?? const [],
       now: ref.watch(clockProvider).now(),
       exact: exact,
+      tr: context.tr,
     );
     return ListTile(
       leading: Icon(switch (trigger.source) {
@@ -169,26 +176,28 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
         : projectOrDefault(_draft.project, named);
     final registered = _draft.registered;
     final editable = !registered;
-    final refusal = _draft.refusal;
+    final refusal = _draft.refusal(context.tr);
     final theme = Theme.of(context);
     return DiscardGuard(
       edited: () => _draft.edited,
-      message: "Throw away the edits to this trigger?",
+      message: context.tr("Throw away the edits to this trigger?"),
       child: Scaffold(
         appBar: PageBar(
-          title: _draft.isNew ? "New trigger" : "Edit trigger",
+          title: _draft.isNew
+              ? context.tr("New trigger")
+              : context.tr("Edit trigger"),
           actions: [
             if (!_draft.isNew)
               PageAction.icon(
                 icon: Icons.delete_outline,
-                label: "Delete trigger",
+                label: context.tr("Delete trigger"),
                 onPressed: _delete,
               ),
             // Anything saved from here would rewrite what the agent's
             // conversation armed, from a page whose prompt it may not touch.
             if (editable)
               PageAction.text(
-                label: "Save",
+                label: context.tr("Save"),
                 onPressed: refusal == null ? _save : null,
               ),
           ],
@@ -197,12 +206,17 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
           children: [
             BusyBar(_saving),
             if (registered)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Text(
-                  "This trigger was set by the agent in its chat. Switch it "
-                  "off or delete it; the prompt is the conversation's.",
-                  style: TextStyle(fontStyle: FontStyle.italic),
+                  context.tr(
+                    "This trigger was set by the agent in its chat. Switch it "
+                    "off or delete it; the prompt is the conversation's.",
+                  ),
+                  style: const TextStyle(fontStyle: FontStyle.italic),
                 ),
               )
             else if (refusal != null)
@@ -221,22 +235,25 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
                 controller: _name,
                 enabled: editable,
                 onChanged: (name) => _draft.name = name,
-                decoration: const InputDecoration(labelText: "Name"),
+                decoration: InputDecoration(labelText: context.tr("Name")),
               ),
             ),
             LabelledField(
-              label: "When",
+              label: context.tr("When"),
               child: SegmentedButton<TriggerKind>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: TriggerKind.schedule,
-                    label: Text("Time"),
+                    label: Text(context.tr("Time")),
                   ),
                   ButtonSegment(
                     value: TriggerKind.timer,
-                    label: Text("Countdown"),
+                    label: Text(context.tr("Countdown")),
                   ),
-                  ButtonSegment(value: TriggerKind.file, label: Text("Files")),
+                  ButtonSegment(
+                    value: TriggerKind.file,
+                    label: Text(context.tr("Files")),
+                  ),
                 ],
                 selected: {_draft.kind},
                 onSelectionChanged: editable
@@ -247,9 +264,9 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
             ..._sourceFields(editable),
             _memberField(editable),
             PromptField(
-              label: "Prompt",
+              label: context.tr("Prompt"),
               value: _draft.prompt,
-              hint: "What should the agent do?",
+              hint: context.tr("What should the agent do?"),
               project: _draft.project,
               editable: editable,
               onChanged: (prompt) => _edit((d) => d.prompt = prompt),
@@ -295,19 +312,21 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         LabelledField(
-          label: "Address to",
+          label: context.tr("Address to"),
           child: DropdownButtonFormField<String?>(
             initialValue: member,
             isExpanded: true,
             items: [
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: null,
-                child: Text("The whole room"),
+                child: Text(context.tr("The whole room")),
               ),
               if (vanished)
                 DropdownMenuItem(
                   value: member,
-                  child: Text("@$member (deleted)"),
+                  child: Text(
+                    context.tr("@{member} (deleted)", {"member": member}),
+                  ),
                 ),
               for (final name in members)
                 DropdownMenuItem(value: name, child: Text("@$name")),
@@ -318,8 +337,10 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
           ),
         ),
         if (vanished)
-          const Footnote(
-            "This agent no longer exists; a fire will reach the whole room.",
+          Footnote(
+            context.tr(
+              "This agent no longer exists; a fire will reach the whole room.",
+            ),
           ),
       ],
     );
@@ -337,7 +358,7 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
               child: OutlinedButton.icon(
                 onPressed: editable ? _pickDate : null,
                 icon: const Icon(Icons.event_outlined, size: 18),
-                label: Text(shortDate(at)),
+                label: Text(shortDate(at, context.tr)),
               ),
             ),
             const SizedBox(width: 12),
@@ -345,20 +366,23 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
               child: OutlinedButton.icon(
                 onPressed: editable ? _pickTime : null,
                 icon: const Icon(Icons.schedule_outlined, size: 18),
-                label: Text(timeOfDay(at)),
+                label: Text(timeOfDay(at, context.tr)),
               ),
             ),
           ],
         ),
       ),
       LabelledField(
-        label: "Repeat",
+        label: context.tr("Repeat"),
         child: DropdownButtonFormField<ScheduleRepeat>(
           initialValue: repeat,
           isExpanded: true,
           items: [
             for (final repeat in ScheduleRepeat.values)
-              DropdownMenuItem(value: repeat, child: Text(repeat.label)),
+              DropdownMenuItem(
+                value: repeat,
+                child: Text(context.tr(repeat.label)),
+              ),
           ],
           onChanged: editable
               ? (picked) => _edit(
@@ -374,8 +398,8 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
     final TimerSource timer => [
       ListTile(
         leading: const Icon(Icons.timer_outlined),
-        title: Text(timer.describe()),
-        subtitle: const Text("From being saved"),
+        title: Text(timer.describe(tr: context.tr)),
+        subtitle: Text(context.tr("From being saved")),
         onTap: editable ? () => _pickDuration(timer.duration) : null,
       ),
     ],
@@ -392,15 +416,15 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
   Future<void> _pickDuration(Duration current) async {
     final minutes = await promptForText(
       context,
-      title: "Countdown",
+      title: context.tr("Countdown"),
       initial: "${current.inMinutes}",
-      confirmLabel: "Set",
-      hint: "Minutes",
+      confirmLabel: context.tr("Save"),
+      hint: context.tr("Minutes"),
     );
     if (!mounted || minutes == null) return;
     final parsed = int.tryParse(minutes.trim());
     if (parsed == null || parsed <= 0) {
-      say(context, "Set a countdown of at least a minute.");
+      say(context, context.tr("Set a countdown of at least a minute."));
       return;
     }
     _edit(
@@ -464,9 +488,9 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
   Future<void> _delete() async {
     final ok = await confirm(
       context,
-      title: "Delete trigger",
-      message: "Delete this trigger?",
-      confirmLabel: "Delete",
+      title: context.tr("Delete trigger"),
+      message: context.tr("Delete this trigger?"),
+      confirmLabel: context.tr("Delete"),
       destructive: true,
     );
     if (!ok || !mounted) return;
@@ -534,16 +558,16 @@ class _FileSourceFieldState extends State<_FileSourceField> {
                 child: TextField(
                   controller: _path,
                   enabled: editable,
-                  decoration: const InputDecoration(
-                    labelText: "Path to watch",
-                    hintText: "build.log, or project:notes/",
+                  decoration: InputDecoration(
+                    labelText: context.tr("Path to watch"),
+                    hintText: context.tr("build.log, or project:notes/"),
                   ),
                   onSubmitted: _add,
                 ),
               ),
               IconButton(
                 icon: const Icon(Icons.add),
-                tooltip: "Add path",
+                tooltip: context.tr("Add path"),
                 onPressed: editable ? () => _add(_path.text) : null,
               ),
             ],
@@ -553,19 +577,19 @@ class _FileSourceFieldState extends State<_FileSourceField> {
           EditableRow(
             leading: Icons.insert_drive_file_outlined,
             title: path,
-            removeLabel: "Remove path",
+            removeLabel: context.tr("Remove path"),
             onRemove: editable
                 ? () => _emit(paths: [...source.paths]..remove(path))
                 : null,
           ),
         LabelledField(
-          label: "Fire on",
+          label: context.tr("Fire on"),
           child: Wrap(
             spacing: 8,
             children: [
               for (final event in FileEvent.values)
                 FilterChip(
-                  label: Text(event.label),
+                  label: Text(context.tr(event.label)),
                   selected: source.events.contains(event),
                   onSelected: editable
                       ? (on) => _emit(

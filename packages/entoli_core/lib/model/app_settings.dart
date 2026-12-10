@@ -4,6 +4,7 @@ import "config.dart";
 import "agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "app_theme.dart";
 import "assistant_view.dart";
+import "l10n/app_language.dart";
 import "llm_provider.dart";
 import "model_capability.dart" show ModelRef;
 import "model_options.dart";
@@ -49,6 +50,7 @@ class AppSettings {
     Tone? tone,
     bool? citations,
     AppTheme? appTheme,
+    AppLanguage? language,
     bool? showCommandChips,
     TempChatTtl? tempChatTtl,
     String? voiceRecognitionModelId,
@@ -119,6 +121,7 @@ class AppSettings {
       ..set(SettingKeys.tone, tone)
       ..set(SettingKeys.citations, citations)
       ..set(SettingKeys.appTheme, appTheme)
+      ..set(SettingKeys.language, language)
       ..set(SettingKeys.showCommandChips, showCommandChips)
       ..set(SettingKeys.tempChatTtl, tempChatTtl)
       ..set(SettingKeys.voiceRecognitionModelId, voiceRecognitionModelId)
@@ -283,6 +286,9 @@ class AppSettings {
 
   AppTheme get appTheme => doc.of(SettingKeys.appTheme);
   set appTheme(AppTheme value) => doc.set(SettingKeys.appTheme, value);
+
+  AppLanguage get language => doc.of(SettingKeys.language);
+  set language(AppLanguage value) => doc.set(SettingKeys.language, value);
 
   bool get showCommandChips => doc.of(SettingKeys.showCommandChips);
   set showCommandChips(bool value) =>

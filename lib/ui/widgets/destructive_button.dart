@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
@@ -18,7 +19,7 @@ class DestructiveButton extends StatelessWidget {
     required this.confirmTitle,
     required this.confirmMessage,
     this.confirmOf,
-    this.confirmLabel = "Delete",
+    this.confirmLabel,
     required this.onConfirmed,
     this.enabled = true,
   });
@@ -31,7 +32,7 @@ class DestructiveButton extends StatelessWidget {
   /// In place of [confirmMessage] and [confirmLabel], asked for when
   /// pressed: a count read then rather than when the button was drawn.
   final Future<ConfirmWords> Function()? confirmOf;
-  final String confirmLabel;
+  final String? confirmLabel;
   final Future<void> Function() onConfirmed;
   final bool enabled;
 
@@ -51,7 +52,7 @@ class DestructiveButton extends StatelessWidget {
             : () async {
                 ConfirmWords words = (
                   message: confirmMessage,
-                  confirmLabel: confirmLabel,
+                  confirmLabel: confirmLabel ?? context.tr("Delete"),
                 );
                 try {
                   words = await confirmOf?.call() ?? words;

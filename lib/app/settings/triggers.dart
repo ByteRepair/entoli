@@ -3,6 +3,7 @@ import "dart:convert";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:uuid/uuid.dart";
 import "package:entoli_core/model/date_words.dart" show describeFire, shortDate;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/trigger.dart";
@@ -28,22 +29,25 @@ final triggerPermissionsProvider =
 /// the past is fine, since it has occurrences ahead of it.
 String? _triggerRefusal(
   TriggerSource source,
-  String prompt, {
+  String prompt,
+  Translation tr, {
   required bool isNew,
   required DateTime now,
 }) => prompt.trim().isEmpty
-    ? "Write the prompt first."
+    ? tr("Write the prompt first.")
     : switch (source) {
         ScheduleSource(:final at, repeat: ScheduleRepeat.off)
             when isNew && !at.isAfter(now) =>
-          "Pick a time in the future.",
+          tr("Pick a time in the future."),
         TimerSource(:final duration)
             when duration < const Duration(minutes: 1) =>
-          "Set a countdown of at least a minute.",
-        FileSource(:final paths) when paths.isEmpty =>
+          tr("Set a countdown of at least a minute."),
+        FileSource(:final paths) when paths.isEmpty => tr(
           "Name at least one path to watch.",
-        FileSource(:final events) when events.isEmpty =>
+        ),
+        FileSource(:final events) when events.isEmpty => tr(
           "Pick what a change is — with nothing picked it would never fire.",
+        ),
         _ => null,
       };
 
@@ -95,24 +99,29 @@ String triggerSummary(
   required List<String> projects,
   required DateTime now,
   required bool exact,
+  required Translation tr,
 }) {
   final project = projectOrDefault(trigger.project, projects);
   final said = [
     if (trigger.enabled && trigger.nextFireAt != null)
-      "${exact ? "" : "approx. "}${describeFire(trigger.nextFireAt!, now)}",
+      exact
+          ? describeFire(trigger.nextFireAt!, now, tr)
+          : tr("approx. {when}", {
+              "when": describeFire(trigger.nextFireAt!, now, tr),
+            }),
     if (trigger.enabled && trigger.nextFireAt == null)
       if (trigger.source case FileSource(:final paths))
-        "File: ${paths.join(", ")}",
-    if (trigger.source case ScheduleSource(:final repeat)) repeat.label,
+        tr("File: {paths}", {"paths": paths.join(", ")}),
+    if (trigger.source case ScheduleSource(:final repeat)) tr(repeat.label),
     if (trigger.member != null) "@${trigger.member}",
     if (project != null) projectLabel(project),
-    if (trigger.byAgent) "Set by the agent",
+    if (trigger.byAgent) tr("Set by the agent"),
   ].join(" · ");
   return said.isNotEmpty
       ? said
       : trigger.lastFiredAt == null
-      ? "Never fired"
-      : "Last fired ${shortDate(trigger.lastFiredAt!)}";
+      ? tr("Never fired")
+      : tr("Last fired {date}", {"date": shortDate(trigger.lastFiredAt!, tr)});
 }
 
 enum TriggerKind { schedule, timer, file }
@@ -201,9 +210,9 @@ class TriggerDraft {
       tempChatTtl != trigger?.tempChatTtl;
 
   /// Why it cannot be saved, or null where it can.
-  String? get refusal => registered
+  String? refusal(Translation tr) => registered
       ? null
-      : _triggerRefusal(source, prompt, isNew: isNew, now: now);
+      : _triggerRefusal(source, prompt, tr, isNew: isNew, now: now);
 
   /// The trigger saved, at [at], into one of [projects] or the default; into
   /// its own project where the list of them has not loaded, so a save then

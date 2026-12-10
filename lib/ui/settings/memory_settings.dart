@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
@@ -51,50 +52,57 @@ class _InstructionsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const AdvancedHeader(
+        AdvancedHeader(
           values: _instructionValues,
           at: _app,
           child: SectionHeader(
-            "Instructions",
-            description:
-                "The AGENTS.md files are read into every turn: yours, "
-                "at the root of the data directory, and the project's, in "
-                "its workspace: rules the user wrote down once. The rows "
-                "below reach further than those two, or keep one of them out.",
+            context.tr("Instructions"),
+            description: context.tr(
+              "The AGENTS.md files are read into every turn: yours, "
+              "at the root of the data directory, and the project's, in "
+              "its workspace: rules the user wrote down once. The rows "
+              "below reach further than those two, or keep one of them out.",
+            ),
           ),
         ),
-        const ScopedSwitch(
+        ScopedSwitch(
           setting: SettingKeys.instructionImports,
           at: _app,
-          title: "Follow @file imports",
-          subtitle: "An @path inside an AGENTS.md pulls in the file it names.",
+          title: context.tr("Follow @file imports"),
+          subtitle: context.tr(
+            "An @path inside an AGENTS.md pulls in the file it names.",
+          ),
         ),
-        const ScopedSwitch(
+        ScopedSwitch(
           setting: SettingKeys.nestedInstructions,
           at: _app,
-          title: "Nested AGENTS.md",
-          subtitle:
-              "Reading a file pulls in the AGENTS.md of every directory "
-              "above it.",
+          title: context.tr("Nested AGENTS.md"),
+          subtitle: context.tr(
+            "Reading a file pulls in the AGENTS.md of every directory "
+            "above it.",
+          ),
         ),
         AdvancedRow(
-          title: "Excluded files",
+          title: context.tr("Excluded files"),
           values: const [AdvancedSetting(SettingKeys.instructionExcludes)],
           at: _app,
           ownReset: true,
           child: EditableRow(
-            title: "Excluded files",
-            subtitle: excludes.isEmpty ? "None" : excludes.join("\n"),
-            removeLabel: "Clear exclusions",
+            title: context.tr("Excluded files"),
+            subtitle: excludes.isEmpty
+                ? context.tr("None")
+                : excludes.join("\n"),
+            removeLabel: context.tr("Clear exclusions"),
             onTap: () async {
               final text = await promptForText(
                 context,
-                title: "Excluded files",
+                title: context.tr("Excluded files"),
                 initial: excludes.join("\n"),
-                confirmLabel: "Save",
-                hint:
-                    "One glob per line. ** spans directories, * and ? do not; "
-                    "a pattern without a / matches a file name.",
+                confirmLabel: context.tr("Save"),
+                hint: context.tr(
+                  "One glob per line. ** spans directories, * and ? do not; "
+                  "a pattern without a / matches a file name.",
+                ),
                 maxLines: 5,
                 allowBlank: true,
               );
@@ -128,57 +136,64 @@ class _AutoMemorySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(
-          "Auto memory",
-          description:
-              "A per-project store of short facts the agent reads into "
-              "relevant turns and writes from finished ones.",
+        SectionHeader(
+          context.tr("Auto memory"),
+          description: context.tr(
+            "A per-project store of short facts the agent reads into "
+            "relevant turns and writes from finished ones.",
+          ),
         ),
-        const ScopedSwitch(
+        ScopedSwitch(
           setting: SettingKeys.autoMemory,
           at: _app,
-          title: "Keep memories",
-          subtitle: "Off, the agent keeps no memories and recalls none.",
+          title: context.tr("Keep memories"),
+          subtitle: context.tr(
+            "Off, the agent keeps no memories and recalls none.",
+          ),
         ),
         EnabledRows(
           enabled: on,
-          child: const Column(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ScopedSwitch(
                 setting: SettingKeys.memoryRecall,
                 at: _app,
-                title: "Recall relevant memories",
-                subtitle:
-                    "Each turn is offered the memories its prompt is about.",
+                title: context.tr("Recall relevant memories"),
+                subtitle: context.tr(
+                  "Each turn is offered the memories its prompt is about.",
+                ),
               ),
               ScopedSwitch(
                 setting: SettingKeys.memoryExtraction,
                 at: _app,
-                title: "Write memories after a turn",
-                subtitle:
-                    "A background model keeps the facts a finished turn "
-                    "leaves behind. Needs a model below.",
+                title: context.tr("Write memories after a turn"),
+                subtitle: context.tr(
+                  "A background model keeps the facts a finished turn "
+                  "leaves behind. Needs a model below.",
+                ),
               ),
               ScopedSwitch(
                 setting: SettingKeys.memoryAgentTool,
                 at: _app,
-                title: "Memory tools",
-                subtitle:
-                    "The agent can save a memory it judges worth keeping, and "
-                    "search the store while a turn runs.",
+                title: context.tr("Memory tools"),
+                subtitle: context.tr(
+                  "The agent can save a memory it judges worth keeping, and "
+                  "search the store while a turn runs.",
+                ),
               ),
               ScopedModel(
                 keys: memoryRole,
                 at: _app,
-                title: "Memory LLM",
-                nullLabel: "Off",
+                title: context.tr("Memory LLM"),
+                nullLabel: context.tr("Off"),
                 defaultOf: LlmProviderConfig.lightDefaultOf,
                 role: ModelRole.text,
-                description:
-                    "What writes memories in the background. Off, "
-                    "extraction is inert and the store only ever holds what "
-                    "the agent or you saved.",
+                description: context.tr(
+                  "What writes memories in the background. Off, "
+                  "extraction is inert and the store only ever holds what "
+                  "the agent or you saved.",
+                ),
               ),
             ],
           ),

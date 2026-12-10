@@ -1,6 +1,7 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:agent_chat/app/marketplace/marketplace.dart";
 import "package:agent_chat/app/marketplace/groups.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 
 /// A site's-own entry, under [name] with [tags], as the section index names
 /// one — no location, which is what the grouping reads.
@@ -88,9 +89,9 @@ void main() {
   test("a byline names the first author and how many more", () {
     MarketplaceEntry by(String author) =>
         MarketplaceEntry(slug: "x", name: "x", description: "", author: author);
-    expect(by("").byline, isNull);
-    expect(by("Entoli").byline, "by Entoli");
-    expect(by("ana, bo , cy").byline, "by ana and 2 more");
+    expect(by("").byline(Translation.english), isNull);
+    expect(by("Entoli").byline(Translation.english), "by Entoli");
+    expect(by("ana, bo , cy").byline(Translation.english), "by ana and 2 more");
     expect(by("ana, bo , cy").authors, ["ana", "bo", "cy"]);
   });
 

@@ -12,6 +12,7 @@ import "package:entoli_core/view/widgets/context_menu_region.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/bot_avatar/library.dart";
 import "../../providers.dart";
@@ -112,7 +113,10 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
       if (_selected == entry.definition) _selected = null;
       _colours.remove(entry.definition);
     });
-    say(context, "Deleted ${entry.definition.name}.");
+    say(
+      context,
+      context.tr("Deleted {name}.", {"name": entry.definition.name}),
+    );
   }
 
   Future<void> _runImport() async {
@@ -131,8 +135,10 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     say(
       context,
       result.definitions.length == 1
-          ? "Imported ${last.name}."
-          : "Imported ${result.definitions.length} avatars.",
+          ? context.tr("Imported {name}.", {"name": last.name})
+          : context.tr("Imported {n} avatars.", {
+              "n": result.definitions.length,
+            }),
     );
   }
 
@@ -142,12 +148,12 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final current = _current(entries);
     return Scaffold(
       appBar: PageBar(
-        title: widget.choosing ? "Bot Avatar" : "Bot Avatars",
+        title: context.tr(widget.choosing ? "Bot Avatar" : "Bot Avatars"),
         leading: widget.choosing ? PageLeading.close : PageLeading.back,
         actions: [
           if (widget.choosing)
             PageAction.text(
-              label: "Use",
+              label: context.tr("Use"),
               prominent: true,
               onPressed: current == null
                   ? null
@@ -209,7 +215,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
             showSelectedIcon: false,
             segments: [
               for (final mood in BotMood.values)
-                ButtonSegment(value: mood, label: Text(mood.label)),
+                ButtonSegment(value: mood, label: Text(context.tr(mood.label))),
             ],
             selected: {_mood},
             onSelectionChanged: (picked) =>
@@ -226,9 +232,9 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
       children: [
         TabBar(
           controller: _tabs,
-          tabs: const [
-            Tab(text: "Bots"),
-            Tab(text: "Import"),
+          tabs: [
+            Tab(text: context.tr("Bots")),
+            Tab(text: context.tr("Import")),
           ],
         ),
         Expanded(
@@ -267,7 +273,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final removable = entry.source == BotAvatarSource.imported;
     return Tooltip(
       message: removable
-          ? "${entry.definition.name} — yours"
+          ? context.tr("{name} — yours", {"name": entry.definition.name})
           : entry.definition.name,
       waitDuration: const Duration(milliseconds: 500),
       child: ContextMenuRegion<String>(
@@ -277,7 +283,11 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
                   value: "delete",
                   child: ListTile(
                     leading: const Icon(Icons.delete_outline),
-                    title: Text("Delete ${entry.definition.name}"),
+                    title: Text(
+                      context.tr("Delete {name}", {
+                        "name": entry.definition.name,
+                      }),
+                    ),
                   ),
                 ),
               ]
@@ -314,7 +324,10 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
   Widget _swatches(BotAvatarEntry current) {
     final colour = _colourOf(current);
     final own = current.ownColour;
-    final ownName = BotPalette.nameOf(own) ?? hexColour(own);
+    final ownName = switch (BotPalette.nameOf(own)) {
+      final name? => context.tr(name),
+      null => hexColour(own),
+    };
     final custom = BotPalette.nameOf(colour) == null;
     return Padding(
       padding: const EdgeInsets.all(12),
@@ -325,15 +338,19 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
         children: [
           for (final s in BotPalette.all)
             Choice(
-              tooltip: s.rgb == own ? "${s.name} (default)" : s.name,
-              label: s.name,
+              tooltip: s.rgb == own
+                  ? context.tr("{name} (default)", {"name": context.tr(s.name)})
+                  : context.tr(s.name),
+              label: context.tr(s.name),
               selected: colour == s.rgb,
               fill: Color(0xff000000 | s.rgb),
               onTap: () => setState(() => _colours[current.definition] = s.rgb),
             ),
           Choice(
-            tooltip: custom ? "Custom ${hexColour(colour)}" : "Custom colour",
-            label: "Custom colour",
+            tooltip: custom
+                ? context.tr("Custom {colour}", {"colour": hexColour(colour)})
+                : context.tr("Custom colour"),
+            label: context.tr("Custom colour"),
             selected: custom,
             fill: custom ? Color(0xff000000 | colour) : null,
             gradient: custom
@@ -353,7 +370,9 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           ),
           IconButton(
             icon: const Icon(Icons.replay),
-            tooltip: "Reset to its own colour, $ownName",
+            tooltip: context.tr("Reset to its own colour, {ownName}", {
+              "ownName": ownName,
+            }),
             onPressed: colour == own
                 ? null
                 : () => setState(() => _colours.remove(current.definition)),
@@ -366,6 +385,13 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
   Widget _importTab() {
     final theme = Theme.of(context);
     final result = _import;
+    // The link stands where the phrase says {spec}.
+    final around = context
+        .tr(
+          "Import new looks using the {spec} spec. Add the bot-avatar-creator "
+          "skill from the Entoli marketplace to let Entoli make one for you.",
+        )
+        .split("{spec}");
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -375,7 +401,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
         Text.rich(
           TextSpan(
             children: [
-              const TextSpan(text: "Import new looks using the "),
+              TextSpan(text: around.first),
               TextSpan(
                 text: "Open Bot Avatar",
                 style: TextStyle(
@@ -384,11 +410,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
                 ),
                 recognizer: _specLink,
               ),
-              const TextSpan(
-                text:
-                    " spec. Add the bot-avatar-creator skill from the Entoli "
-                    "marketplace to let Entoli make one for you.",
-              ),
+              TextSpan(text: around.last),
             ],
           ),
           style: muted,
@@ -416,12 +438,12 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           children: [
             FilledButton.icon(
               icon: const Icon(Icons.download_done),
-              label: const Text("Import"),
+              label: Text(context.tr("Import")),
               onPressed: _runImport,
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.content_paste),
-              label: const Text("Paste"),
+              label: Text(context.tr("Paste")),
               onPressed: () async {
                 final data = await Clipboard.getData(Clipboard.kTextPlain);
                 final text = data?.text;

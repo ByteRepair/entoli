@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "package:flutter_markdown_plus/flutter_markdown_plus.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/date_words.dart" show describeFire;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:agent_chat/providers.dart";
@@ -100,7 +101,10 @@ void main() {
     expect(find.byType(Switch), findsOneWidget);
     expect(find.text("Add trigger"), findsOneWidget);
     // And the row says when it next fires — the wording the row derives.
-    expect(find.textContaining(describeFire(fires, _now)), findsOneWidget);
+    expect(
+      find.textContaining(describeFire(fires, _now, Translation.english)),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

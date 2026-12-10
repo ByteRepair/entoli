@@ -9,6 +9,7 @@ import "package:entoli_core/agent/integrations/location/location_integration.dar
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/integrations/music/music_integration.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -53,16 +54,17 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
     final rows = ref.watch(integrationStatesProvider).value ?? const [];
     return ListView(
       children: [
-        const SectionHeader(
-          "Integrations",
-          description:
-              "What of this device the agent may reach. An agent with no "
-              "tool list of its own can use every integration switched on "
-              "here; one with its own list needs it switched on in that "
-              "list, under Agents. What an agent reads through them is "
-              "sent to your chosen model provider, and is processed "
-              "according to their privacy policy. These switches are this "
-              "device's own: sync and backups do not carry them.",
+        SectionHeader(
+          context.tr("Integrations"),
+          description: context.tr(
+            "What of this device the agent may reach. An agent with no "
+            "tool list of its own can use every integration switched on "
+            "here; one with its own list needs it switched on in that "
+            "list, under Agents. What an agent reads through them is "
+            "sent to your chosen model provider, and is processed "
+            "according to their privacy policy. These switches are this "
+            "device's own: sync and backups do not carry them.",
+          ),
         ),
         for (final state in rows) _IntegrationTile(state),
       ],
@@ -90,18 +92,24 @@ class _IntegrationTile extends ConsumerWidget {
         end: 24,
       ),
       leading: Icon(_iconOf(_integration.kind)),
-      title: Text(_integration.kind.label),
+      title: Text(context.tr(_integration.kind.label)),
       subtitle: Text(
         idle
-            ? "${_integration.description} Works once "
-                  "${parent.integration.kind.label} is on."
+            ? context.tr("{description} Works once {parent} is on.", {
+                "description": context.tr(_integration.description),
+                "parent": context.tr(parent.integration.kind.label),
+              })
             : row.access == IntegrationAccess.unset
-            ? "${_integration.description} Fill in its settings to switch "
-                  "it on."
+            ? context.tr(
+                "{description} Fill in its settings to switch it on.",
+                {"description": context.tr(_integration.description)},
+              )
             : row.revoked
-            ? "Entoli no longer has access, so no agent can use it. "
-                  "Allow it in the system's settings, or switch it off here."
-            : _integration.description,
+            ? context.tr(
+                "Entoli no longer has access, so no agent can use it. "
+                "Allow it in the system's settings, or switch it off here.",
+              )
+            : context.tr(_integration.description),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -109,7 +117,9 @@ class _IntegrationTile extends ConsumerWidget {
           if (_integration.fields.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
-              tooltip: "${_integration.kind.label} settings",
+              tooltip: context.tr("{integration} settings", {
+                "integration": context.tr(_integration.kind.label),
+              }),
               onPressed: () => guarded(
                 context,
                 () => editIntegrationSettings(context, _integration),

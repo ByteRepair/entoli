@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
 
 import "tristate_switch.dart";
@@ -44,8 +45,8 @@ class _UnfoldingSwitchTileState extends State<UnfoldingSwitchTile> {
         ),
         leading: IconButton(
           tooltip: _open
-              ? "Collapse ${widget.title}"
-              : "Expand ${widget.title}",
+              ? context.tr("Collapse {title}", {"title": widget.title})
+              : context.tr("Expand {title}", {"title": widget.title}),
           icon: UnfoldTurn(
             open: _open,
             turns: 0.25,

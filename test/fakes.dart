@@ -236,6 +236,7 @@ class FakeAppMenus implements AppMenus {
   @override
   void show(
     List<AppMenu> menus, {
+    required String Function(AppMenu menu) menuTitle,
     required String Function(AppItem item) title,
     required bool Function(AppItem item) enabled,
   }) => shown = {

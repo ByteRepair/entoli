@@ -1,5 +1,6 @@
 import "../../../model/cards/agenda.dart";
 import "../../../model/date_words.dart" show describeFire, shortDate;
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
@@ -272,7 +273,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
 
   @override
   Future<String> describe(EventQuery request) async =>
-      "${shortDate(request.from)} to ${shortDate(request.to)}";
+      "${shortDate(request.from, Translation.english)} to ${shortDate(request.to, Translation.english)}";
 
   @override
   Future<Object?> perform(EventQuery request) async {
@@ -494,5 +495,5 @@ String _named(CalendarEvent event, EventSpan span) {
 }
 
 String _when(DateTime start, bool? allDay) => allDay == true
-    ? "on ${shortDate(start)}"
-    : describeFire(start, DateTime.now());
+    ? "on ${shortDate(start, Translation.english)}"
+    : describeFire(start, DateTime.now(), Translation.english);

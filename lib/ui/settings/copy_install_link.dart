@@ -5,6 +5,7 @@ import "package:entoli_core/model/config.dart";
 import "../../data/prompts/prompt_export.dart";
 import "package:entoli_core/model/link_bytes.dart" show appLinkMaxLength;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
@@ -35,7 +36,7 @@ class PromptRowActions extends ConsumerWidget {
         if (linkable)
           IconButton(
             icon: const Icon(Icons.link),
-            tooltip: "Copy install link for $name",
+            tooltip: context.tr("Copy install link for {name}", {"name": name}),
             onPressed: () => guard(
               () => _copyInstallLink(
                 context,
@@ -50,7 +51,7 @@ class PromptRowActions extends ConsumerWidget {
           const SizedBox(width: 48),
         IconButton(
           icon: const Icon(Icons.download),
-          tooltip: "Export $name",
+          tooltip: context.tr("Export {name}", {"name": name}),
           onPressed: () => guard(
             () => exportAndSave(
               ref.read(appConfigProvider),
@@ -79,13 +80,18 @@ Future<void> _copyInstallLink(
   final link = await installLinkOf(config, kind, name, project: project);
   if (!context.mounted) return;
   if (link.length > appLinkMaxLength) {
-    say(context, "$name is too big for a link. Export it as a file instead.");
+    say(
+      context,
+      context.tr("{name} is too big for a link. Export it as a file instead.", {
+        "name": name,
+      }),
+    );
     return;
   }
   await copyToClipboard(
     context,
     link,
-    said: "Copied an install link for $name.",
+    said: context.tr("Copied an install link for {name}.", {"name": name}),
   );
 }
 
@@ -151,13 +157,13 @@ class PromptLibraryRow extends StatelessWidget {
           if (onEdit case final edit?)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
-              tooltip: "Edit $name",
+              tooltip: context.tr("Edit {name}", {"name": name}),
               onPressed: edit,
             ),
           if (onRemove case final remove?)
             IconButton(
               icon: const Icon(Icons.close),
-              tooltip: "Remove $name",
+              tooltip: context.tr("Remove {name}", {"name": name}),
               onPressed: remove,
             )
           else if (origin != null)

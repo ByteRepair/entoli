@@ -1,4 +1,5 @@
 import "package:flutter/foundation.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/llm_provider.dart";
 
@@ -149,15 +150,15 @@ class ProviderEdit extends ChangeNotifier {
     super.dispose();
   }
 
-  String get title => provider != null
-      ? "Edit ${provider!.displayName}"
+  String title(Translation tr) => provider != null
+      ? tr("Edit {name}", {"name": provider!.displayName})
       : preset != null
-      ? "Connect ${preset!.displayName}"
-      : "Add provider";
+      ? tr("Connect {name}", {"name": preset!.displayName})
+      : tr("Add provider");
 
   /// The preset's own name, which the plain words are about whatever the
   /// entry is called.
-  String get service => preset?.displayName ?? "The provider";
+  String service(Translation tr) => preset?.displayName ?? tr("The provider");
 
   String get resolvedName {
     final typed = name.trim();
@@ -177,10 +178,10 @@ class ProviderEdit extends ChangeNotifier {
     return typed.isNotEmpty ? typed : preset?.config.baseUrl ?? "";
   }
 
-  String? get nameError {
+  String? nameError(Translation tr) {
     final name = resolvedName;
     return name.isNotEmpty && nameTaken(name)
-        ? "Another provider is called $name"
+        ? tr("Another provider is called {name}", {"name": name})
         : null;
   }
 
@@ -264,9 +265,16 @@ Future<bool?> checkProviderKey(KeyCheck check, ProviderDraft draft) async {
 }
 
 /// What a refused key is told.
-String keyRefused(LlmProviderConfig config) =>
-    "${presetOf(config)?.displayName ?? "The provider"} did not accept this "
-    "key. Check it was copied whole.";
+String keyRefused(LlmProviderConfig config, Translation tr) =>
+    switch (presetOf(config)) {
+      final preset? => tr(
+        "{provider} did not accept this key. Check it was copied whole.",
+        {"provider": preset.displayName},
+      ),
+      null => tr(
+        "The provider did not accept this key. Check it was copied whole.",
+      ),
+    };
 
 /// Whether [config] can answer, in plain words for a preset. An endpoint
 /// typed in by hand is told apart by its address, which its owner knows.
@@ -274,16 +282,17 @@ String providerStatus(
   LlmProviderConfig config, {
   required String? storedKey,
   required String? Function(String name) env,
+  required Translation tr,
 }) {
   final provider = providerOf(config);
   final hasKey =
       (storedKey != null && storedKey.isNotEmpty) ||
       config.resolveKeyWith(env) != null;
   final status = !provider.needsKey
-      ? "On this computer"
+      ? tr("On this computer")
       : hasKey
-      ? "Connected"
-      : "Needs a key";
+      ? tr("Connected")
+      : tr("Needs a key");
   if (provider is CliProvider) return "${provider.command} · $status";
   return provider.terms == null ? "${config.baseUrl} · $status" : status;
 }

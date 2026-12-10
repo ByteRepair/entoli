@@ -1,3 +1,4 @@
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -49,7 +50,7 @@ class _Step extends ConsumerWidget {
     final plan = ref.watch(firstRunSetupProvider.notifier).plan;
     final count = plan.steps.length;
     final failure = setup.failure;
-    final status = step.status(setup.progress);
+    final status = step.status(setup.progress, context.tr);
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
@@ -65,15 +66,22 @@ class _Step extends ConsumerWidget {
               const Center(child: AppMark(size: 88)),
               const SizedBox(height: 28),
               Text(
-                plan.firstRun ? "Initial Setup" : "Setup",
+                plan.firstRun
+                    ? context.tr("Initial Setup")
+                    : context.tr("Setup"),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineMedium,
               ),
               const SizedBox(height: 12),
               Text(
                 failure == null
-                    ? "Installing ${step.name}, so ${step.purpose}"
-                    : "Could not install ${step.name}.",
+                    ? context.tr("Installing {name}, so {purpose}", {
+                        "name": context.tr(step.name),
+                        "purpose": context.tr(step.purpose),
+                      })
+                    : context.tr("Could not install {name}.", {
+                        "name": context.tr(step.name),
+                      }),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -96,14 +104,18 @@ class _Step extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   count > 1
-                      ? "Step ${setup.index + 1} of $count · $status"
+                      ? context.tr("Step {step} of {count} · {status}", {
+                          "step": setup.index + 1,
+                          "count": count,
+                          "status": status,
+                        })
                       : status,
                   textAlign: TextAlign.center,
                   style: muted,
                 ),
               ] else ...[
                 Text(
-                  failure,
+                  context.tr(failure),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.error,
@@ -115,18 +127,20 @@ class _Step extends ConsumerWidget {
                   children: [
                     TextButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).skip,
-                      child: const Text("Skip"),
+                      child: Text(context.tr("Skip")),
                     ),
                     const SizedBox(width: 12),
                     FilledButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).retry,
-                      child: const Text("Retry"),
+                      child: Text(context.tr("Retry")),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  "Skipped, ${step.whenSkipped}",
+                  context.tr("Skipped, {whenSkipped}", {
+                    "whenSkipped": context.tr(step.whenSkipped),
+                  }),
                   textAlign: TextAlign.center,
                   style: muted,
                 ),

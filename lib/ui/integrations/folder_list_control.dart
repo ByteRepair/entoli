@@ -1,5 +1,6 @@
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/log.dart" show logFailure;
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 import "../widgets/editable_row.dart";
@@ -50,8 +51,9 @@ class _FolderListControlState extends State<FolderListControl> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.field.label, style: theme.textTheme.titleSmall),
-        if (hint != null) Text(hint, style: theme.textTheme.bodySmall),
+        Text(context.tr(widget.field.label), style: theme.textTheme.titleSmall),
+        if (hint != null)
+          Text(context.tr(hint), style: theme.textTheme.bodySmall),
         for (final folder in widget.folders)
           FutureBuilder(
             future: _opensOf(folder),
@@ -61,7 +63,7 @@ class _FolderListControlState extends State<FolderListControl> {
                 leading: Icons.folder_outlined,
                 lost: opens.data == false,
                 title: folder.name,
-                removeLabel: "Remove ${folder.name}",
+                removeLabel: context.tr("Remove {name}", {"name": folder.name}),
                 onRemove: () => widget.onChanged([
                   for (final kept in widget.folders)
                     if (kept != folder) kept,
@@ -72,7 +74,7 @@ class _FolderListControlState extends State<FolderListControl> {
         TextButton.icon(
           onPressed: _add,
           icon: const Icon(Icons.add),
-          label: const Text("Add folder"),
+          label: Text(context.tr("Add folder")),
         ),
       ],
     );

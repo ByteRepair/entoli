@@ -9,10 +9,11 @@ abstract interface class AppMenus {
   /// every item in it.
   bool get available;
 
-  /// [menus] as the bar shows them now, each item titled and greyed by
-  /// [title] and [enabled].
+  /// [menus] as the bar shows them now, each menu titled by [menuTitle] and
+  /// each item titled and greyed by [title] and [enabled].
   void show(
     List<AppMenu> menus, {
+    required String Function(AppMenu menu) menuTitle,
     required String Function(AppItem item) title,
     required bool Function(AppItem item) enabled,
   });
@@ -31,6 +32,7 @@ class NoAppMenus implements AppMenus {
   @override
   void show(
     List<AppMenu> menus, {
+    required String Function(AppMenu menu) menuTitle,
     required String Function(AppItem item) title,
     required bool Function(AppItem item) enabled,
   }) {}
@@ -63,12 +65,13 @@ class HostAppMenus implements AppMenus {
   @override
   void show(
     List<AppMenu> menus, {
+    required String Function(AppMenu menu) menuTitle,
     required String Function(AppItem item) title,
     required bool Function(AppItem item) enabled,
   }) => _bar.show([
     for (final menu in menus)
       MenuBarMenu(
-        title: menu.title,
+        title: menuTitle(menu),
         groups: [
           for (final group in menu.groups)
             [

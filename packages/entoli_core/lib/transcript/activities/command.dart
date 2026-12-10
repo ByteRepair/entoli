@@ -1,6 +1,7 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
 
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/shell.dart" show bashToolName;
 import "../../model/shell_job.dart";
@@ -9,6 +10,7 @@ import "../reader.dart" show SettingReader;
 import "../storage.dart";
 import "../activity.dart";
 import "../host.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// What voice mode says of a command, whoever ran it — the model through
@@ -22,11 +24,11 @@ final class BashActivity extends ToolActivity {
   String get tool => bashToolName;
 
   @override
-  String get spoken => ranACommand;
+  String spoken(Translation tr) => tr(ranACommand);
 
   @override
-  (TranscriptGlyph, String) get approval =>
-      (TranscriptGlyph.terminal, "Run this command?");
+  (TranscriptGlyph, String) approval(Translation tr) =>
+      (TranscriptGlyph.terminal, tr("Run this command?"));
 
   @override
   String get commandArg => "command";
@@ -34,16 +36,16 @@ final class BashActivity extends ToolActivity {
   /// The call's `description`, the model's word for what it runs, where it
   /// gave one.
   @override
-  String? summary(Run run) {
+  String? summary(Run run, Translation tr) {
     return callDescription(run.call?.argumentsJson)?.split("\n").first;
   }
 
   @override
-  DetailStatus status(Run run) {
+  DetailStatus status(Run run, Translation tr) {
     final result = run.result;
-    if (result == null) return const DetailStatus("Running");
+    if (result == null) return DetailStatus(tr("Running"));
     return DetailStatus(
-      "Exit code ${result.returnCode}",
+      tr("Exit code {code}", {"code": result.returnCode}),
       isError: result.returnCode != 0,
     );
   }
@@ -88,6 +90,7 @@ final class JobActivity extends Activity {
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final state = _state(reader, run);
     final line = firstLine(command);
     if (state is JobRunning) {
@@ -95,24 +98,28 @@ final class JobActivity extends Activity {
         this,
         run,
         glyph: TranscriptGlyph.terminal,
-        text: "Running in the background: $line",
+        text: tr("Running in the background: {line}", {"line": line}),
         busy: true,
       );
     }
-    final status = _statusOf(state);
+    final status = _statusOf(tr, state);
     return LabelNode(
       this,
       run,
       glyph: TranscriptGlyph.terminal,
-      text: "Background job ${status.text.toLowerCase()}: $line",
+      text: tr("Background job {status}: {line}", {
+        "status": status.text.toLowerCase(),
+        "line": line,
+      }),
       isError: status.isError,
     );
   }
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final state = _state(reader, run);
-    final title = "Background job $jobId";
+    final title = tr("Background job {id}", {"id": jobId});
     if (state case JobRunning(:final job)) {
       final log = reader
           .watch(reader.read(transcriptHostProvider).jobLog(run.chatId, job))
@@ -122,11 +129,13 @@ final class JobActivity extends Activity {
         glyph: TranscriptGlyph.terminal,
         command: command,
         status: DetailStatus(
-          "Running${job.pid == null ? "" : " · pid ${job.pid}"}",
+          job.pid == null
+              ? tr("Running")
+              : tr("Running · pid {pid}", {"pid": job.pid}),
         ),
         actions: [
           DetailAction(
-            label: "Stop",
+            label: tr("Stop"),
             run: (handOff) => handOff.attempt(
               () => reader
                   .read(transcriptHostProvider)
@@ -138,8 +147,10 @@ final class JobActivity extends Activity {
         live: true,
         sections: [
           DetailSection(
-            label: "Output",
-            body: log == null || log.isEmpty ? "(nothing printed yet)" : log,
+            label: tr("Output"),
+            body: log == null || log.isEmpty
+                ? tr("(nothing printed yet)")
+                : log,
           ),
         ],
       );
@@ -158,30 +169,34 @@ final class JobActivity extends Activity {
       title: title,
       glyph: TranscriptGlyph.terminal,
       command: command,
-      status: _statusOf(state),
+      status: _statusOf(tr, state),
       // A mirror's workspace, and the log in it, is the other device's.
       actions: [if (!mirrored) _openLog(reader, run.chatId, run.callId!)],
       mono: true,
-      sections: [DetailSection(label: "Output", body: end?.tail)],
+      sections: [DetailSection(label: tr("Output"), body: end?.tail)],
     );
   }
 }
 
-DetailStatus _statusOf(JobState state) => switch (state) {
-  JobEnded(:final end) => _jobStatus(end),
-  JobUnheard() => const DetailStatus("Not heard from"),
-  _ => const DetailStatus("Ended with the app"),
+DetailStatus _statusOf(Translation tr, JobState state) => switch (state) {
+  JobEnded(:final end) => _jobStatus(tr, end),
+  JobUnheard() => DetailStatus(tr("Not heard from")),
+  _ => DetailStatus(tr("Ended with the app")),
 };
 
 /// How a job ended, for a status line.
-DetailStatus _jobStatus(JobEnd end) {
+DetailStatus _jobStatus(Translation tr, JobEnd end) {
   final code = end.exitCode;
-  if (code == null) return const DetailStatus("Stopped");
-  return DetailStatus("Exited with code $code", isError: code != 0);
+  if (code == null) return DetailStatus(tr("Stopped"));
+  return DetailStatus(
+    tr("Exited with code {code}", {"code": code}),
+    isError: code != 0,
+  );
 }
 
 /// Opens a job's whole log, while the workspace still has it.
 DetailAction _openLog(SettingReader reader, String chatId, String callId) {
+  final tr = reader.tr;
   final host = reader.read(transcriptHostProvider);
   final workspace = host.workspaceDir(
     chatId,
@@ -189,13 +204,13 @@ DetailAction _openLog(SettingReader reader, String chatId, String callId) {
   );
   final path = p.join(workspace, backgroundLog(callId));
   if (!reader.read(fileSystemProvider).file(path).existsSync()) {
-    return const DetailAction(
-      label: "Open log",
-      why: "The log is no longer in the workspace",
+    return DetailAction(
+      label: tr("Open log"),
+      why: tr("The log is no longer in the workspace"),
     );
   }
   return DetailAction(
-    label: "Open log",
+    label: tr("Open log"),
     run: (handOff) => handOff.openFile(path),
   );
 }

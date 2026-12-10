@@ -9,6 +9,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/openai_platform_client.dart";
 import "package:agent_chat/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/agent/llm/rate_limit_client.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:agent_chat/app/provider_usage_words.dart";
 
@@ -508,6 +509,7 @@ void main() {
             resetsAt: now.add(const Duration(days: 26, hours: 8)),
           ),
           now,
+          Translation.english,
         ),
         r"Monthly: $87.50 of $300.00 · resets in 26 days",
       );
@@ -520,6 +522,7 @@ void main() {
             unit: UsageUnit.share,
           ),
           now,
+          Translation.english,
         ),
         "Weekly: 12% used",
       );
@@ -532,6 +535,7 @@ void main() {
             unit: UsageUnit.tokens,
           ),
           now,
+          Translation.english,
         ),
         "Tokens: 1200 of 5000 tokens",
       );
@@ -545,6 +549,7 @@ void main() {
             resetsAt: now.add(const Duration(hours: 1, minutes: 5)),
           ),
           now,
+          Translation.english,
         ),
         "Daily requests: 30 of 14400 requests · resets in 1 hour",
       );
@@ -552,6 +557,7 @@ void main() {
         describeUsage(
           const CreditBalance(label: "Purchased credits", usd: 25),
           now,
+          Translation.english,
         ),
         r"Purchased credits: $25.00 left",
       );

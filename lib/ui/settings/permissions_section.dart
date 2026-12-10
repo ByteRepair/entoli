@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/settings/confinement.dart";
@@ -44,19 +45,19 @@ class PermissionRulesSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (description != null)
-          SectionHeader("Permissions", description: description),
+          SectionHeader(context.tr("Permissions"), description: description),
         for (final (index, rule) in rules.indexed)
           EditableRow(
-            title: ruleTitle(rule),
-            subtitle: ruleSubtitle(rule, sandboxed: sandboxed),
-            removeLabel: "Remove rule",
+            title: ruleTitle(context.tr, rule),
+            subtitle: ruleSubtitle(context.tr, rule, sandboxed: sandboxed),
+            removeLabel: context.tr("Remove rule"),
             onTap: () => edit(rule: rule, index: index),
             onRemove: () => save([...rules]..removeAt(index)),
           ),
         AddButtonRow(
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add),
-            label: const Text("Add rule"),
+            label: Text(context.tr("Add rule")),
             onPressed: () => edit(),
           ),
         ),
@@ -97,15 +98,17 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
   }
 
   void _save() {
-    if (_draft.problem == null) Navigator.pop(context, _draft.rule);
+    if (_draft.problem(context.tr) == null) Navigator.pop(context, _draft.rule);
   }
 
   @override
   Widget build(BuildContext context) {
     final tool = ruleTools[_draft.tool] ?? ruleTools.values.first;
-    final problem = _draft.problem;
+    final problem = _draft.problem(context.tr);
     return AlertDialog(
-      title: Text(widget.rule == null ? "Add rule" : "Edit rule"),
+      title: Text(
+        widget.rule == null ? context.tr("Add rule") : context.tr("Edit rule"),
+      ),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(
@@ -113,14 +116,17 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _Question("Applies to"),
+              _Question(context.tr("Applies to")),
               DropdownButtonFormField<String>(
                 initialValue: _draft.tool,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: "Tool"),
+                decoration: InputDecoration(labelText: context.tr("Tool")),
                 items: [
                   for (final MapEntry(:key, :value) in ruleTools.entries)
-                    DropdownMenuItem(value: key, child: Text(value.name)),
+                    DropdownMenuItem(
+                      value: key,
+                      child: Text(context.tr(value.name)),
+                    ),
                 ],
                 onChanged: (value) =>
                     setState(() => _draft.tool = value ?? ruleTools.keys.first),
@@ -130,20 +136,20 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
                 controller: _pattern,
                 autofocus: widget.rule == null,
                 decoration: InputDecoration(
-                  labelText: tool.field,
-                  hintText: tool.hint,
+                  labelText: context.tr(tool.field),
+                  hintText: context.tr(tool.hint),
                 ),
                 onChanged: (text) => setState(() => _draft.pattern = text),
                 onSubmitted: (_) => _save(),
               ),
-              const _Question("Before it runs"),
+              _Question(context.tr("Before it runs")),
               _OptionField<PermissionDecision?>(
                 value: _draft.decision,
                 options: ruleDecisions,
                 onChanged: (value) => setState(() => _draft.decision = value),
               ),
               if (_draft.asksScope) ...[
-                const _Question("What it can write to"),
+                _Question(context.tr("What it can write to")),
                 _OptionField<RuleScope>(
                   value: _draft.scope,
                   options: ruleScopes,
@@ -156,11 +162,13 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
                   TextField(
                     controller: _folders,
                     decoration: InputDecoration(
-                      labelText: "Folders",
+                      labelText: context.tr("Folders"),
                       hintText: "/run/user/1000/libpod, ~/.cache/x",
-                      helperText: "Separate folders with commas.",
+                      helperText: context.tr("Separate folders with commas."),
                       errorText: _draft.foldersMissing
-                          ? "Add at least one folder, or pick another option."
+                          ? context.tr(
+                              "Add at least one folder, or pick another option.",
+                            )
                           : null,
                     ),
                     onChanged: (text) => setState(() => _draft.folders = text),
@@ -182,11 +190,11 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text("Cancel"),
+          child: Text(context.tr("Cancel")),
         ),
         FilledButton(
           onPressed: problem == null ? _save : null,
-          child: const Text("Save"),
+          child: Text(context.tr("Save")),
         ),
       ],
     );
@@ -222,12 +230,12 @@ class _OptionField<T> extends StatelessWidget {
     initialValue: value,
     isExpanded: true,
     decoration: InputDecoration(
-      helperText: options[value]!.help,
+      helperText: context.tr(options[value]!.help),
       helperMaxLines: 4,
     ),
     items: [
       for (final MapEntry(:key, :value) in options.entries)
-        DropdownMenuItem<T>(value: key, child: Text(value.label)),
+        DropdownMenuItem<T>(value: key, child: Text(context.tr(value.label))),
     ],
     onChanged: onChanged,
   );

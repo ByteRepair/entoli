@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/formatting.dart";
+import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/view/translation.dart";
 
 /// Offered under a turn that never finished. Above the composer rather than in
 /// the list, like the approval banner: scrolling back through the turn should
@@ -20,9 +22,12 @@ class ResumeBar extends StatelessWidget {
   final String? notice;
 
   /// What the bar says: [notice], else how long ago the turn was started.
-  static String lineOf(DateTime startedAt, {String? notice}) =>
-      notice ??
-      "Unfinished turn from ${formatAge(DateTime.now().difference(startedAt))}";
+  static String lineOf(DateTime startedAt, Translation tr, {String? notice}) =>
+      notice != null
+      ? tr(notice)
+      : tr("Unfinished turn from {age}", {
+          "age": formatAge(DateTime.now().difference(startedAt), tr),
+        });
 
   @override
   Widget build(BuildContext context) {
@@ -44,14 +49,14 @@ class ResumeBar extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              lineOf(startedAt, notice: notice),
+              lineOf(startedAt, context.tr, notice: notice),
               style: theme.textTheme.bodySmall,
             ),
           ),
           FilledButton.tonalIcon(
             onPressed: onContinue,
             icon: const Icon(Icons.play_arrow, size: 16),
-            label: const Text("Continue"),
+            label: Text(context.tr("Continue")),
           ),
         ],
       ),

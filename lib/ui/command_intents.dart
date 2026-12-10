@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/model/intent_action.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "app_command.dart";
 import "commands.dart";
@@ -64,8 +65,9 @@ final class CommandIntent implements IntentAction {
 
   @override
   Future<Object?> perform(IntentArgs args) async {
-    if ((await scope.current()).run(command) case final Unavailable why) {
-      throw IntentRefused(why.reason);
+    final commands = await scope.current();
+    if (commands.run(command) case final Unavailable why) {
+      throw IntentRefused(commands.context.tr(why.reason));
     }
     return null;
   }

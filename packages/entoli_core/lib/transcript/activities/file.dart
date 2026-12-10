@@ -1,7 +1,9 @@
 import "../../model/file_tools.dart";
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 final class ReadActivity extends ToolActivity {
@@ -11,11 +13,11 @@ final class ReadActivity extends ToolActivity {
   String get tool => readToolName;
 
   @override
-  String get spoken => "Read a file";
+  String spoken(Translation tr) => tr("Read a file");
 
   @override
-  (TranscriptGlyph, String) get approval =>
-      (TranscriptGlyph.file, "Read this file?");
+  (TranscriptGlyph, String) approval(Translation tr) =>
+      (TranscriptGlyph.file, tr("Read this file?"));
 }
 
 /// `write` and `edit` show what they changed as red/green lines rather than
@@ -29,15 +31,13 @@ abstract class ChangeActivity extends ToolActivity {
   static const budget = 20;
   static const maxArgsLength = 20000;
 
-  /// "Wrote", "Edited": what the label and the detail say the call did.
-  String get verb;
-
   @override
-  (TranscriptGlyph, String) get approval =>
-      (TranscriptGlyph.edit, "Change this file?");
+  (TranscriptGlyph, String) approval(Translation tr) =>
+      (TranscriptGlyph.edit, tr("Change this file?"));
 
+  /// What the label and the detail say the call did.
   @override
-  String title(Run run) => "$verb ${run.call?.argumentsText ?? ""}".trim();
+  String title(Run run, Translation tr);
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
@@ -47,7 +47,7 @@ abstract class ChangeActivity extends ToolActivity {
     return DiffNode(
       this,
       run,
-      title: title(run),
+      title: title(run, reader.tr),
       removed: removed,
       added: added,
     );
@@ -78,10 +78,11 @@ final class WriteActivity extends ChangeActivity {
   String get tool => writeToolName;
 
   @override
-  String get spoken => "Wrote a file";
+  String spoken(Translation tr) => tr("Wrote a file");
 
   @override
-  String get verb => "Wrote";
+  String title(Run run, Translation tr) =>
+      tr("Wrote {path}", {"path": run.call?.argumentsText ?? ""}).trim();
 
   @override
   (String, String)? beforeAfterOf(ToolCall call) {
@@ -97,10 +98,11 @@ final class EditActivity extends ChangeActivity {
   String get tool => editToolName;
 
   @override
-  String get spoken => "Edited a file";
+  String spoken(Translation tr) => tr("Edited a file");
 
   @override
-  String get verb => "Edited";
+  String title(Run run, Translation tr) =>
+      tr("Edited {path}", {"path": run.call?.argumentsText ?? ""}).trim();
 
   @override
   (String, String)? beforeAfterOf(ToolCall call) {

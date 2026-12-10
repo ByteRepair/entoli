@@ -1,7 +1,8 @@
-import "../../model/formatting.dart" show plural;
+import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 
 /// A thinking block, on a line of its own above the reply. While it is being
 /// written its tail streams under the label, so the thinking is read as it
@@ -18,6 +19,7 @@ final class ThinkingActivity extends Activity {
   @override
   ActivityNode node(SettingReader reader, Run run) {
     final part = run.part! as ReasoningPart;
+    final tr = reader.tr;
     final ms = part.durationMs;
     final text = part.text.trim();
     return LabelNode(
@@ -25,12 +27,12 @@ final class ThinkingActivity extends Activity {
       run,
       glyph: TranscriptGlyph.thinking,
       text: run.going
-          ? "Thinking…"
+          ? tr("Thinking…")
           // Neither streamed nor timed: an older conversation, or an aborted
           // turn.
           : ms == null
-          ? "View thinking"
-          : "Thought for ${formatThinkingTime(ms)}",
+          ? tr("View thinking")
+          : tr("Thought for {time}", {"time": formatThinkingTime(tr, ms)}),
       tail: run.going && text.isNotEmpty
           ? (text.length > tailChars
                 ? text.substring(text.length - tailChars)
@@ -41,7 +43,7 @@ final class ThinkingActivity extends Activity {
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: run.going ? "Thinking…" : "Thinking",
+    title: run.going ? reader.tr("Thinking…") : reader.tr("Thinking"),
     glyph: TranscriptGlyph.thinking,
     sections: [DetailSection(body: (run.part! as ReasoningPart).text)],
   );
@@ -64,12 +66,16 @@ final class ThinkingActivity extends Activity {
 }
 
 /// "12 seconds", "2 minutes 5 seconds" — what a label reads after "Thought for".
-String formatThinkingTime(int milliseconds) {
+String formatThinkingTime(Translation tr, int milliseconds) {
   final seconds = milliseconds ~/ 1000;
-  if (seconds < 1) return "a moment";
-  if (seconds < 60) return plural(seconds, "second");
+  if (seconds < 1) return tr("a moment");
+  if (seconds < 60) return tr.count(seconds, "{n} second", "{n} seconds");
   final minutes = seconds ~/ 60;
   final rest = seconds % 60;
-  final head = plural(minutes, "minute");
-  return rest == 0 ? head : "$head ${plural(rest, "second")}";
+  final head = tr.count(minutes, "{n} minute", "{n} minutes");
+  if (rest == 0) return head;
+  return tr("{minutes} {seconds}", {
+    "minutes": head,
+    "seconds": tr.count(rest, "{n} second", "{n} seconds"),
+  });
 }

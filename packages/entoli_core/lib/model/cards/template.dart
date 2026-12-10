@@ -1,6 +1,7 @@
 import "package:petitparser/petitparser.dart";
 
 import "../date_words.dart";
+import "../l10n/translation.dart";
 
 /// Text in a card with fields of its data in it, in this grammar:
 ///
@@ -137,7 +138,7 @@ final class Binding extends _Part {
   String fill(Scope scope) {
     final value = valueIn(scope);
     if (value == null) return "";
-    return filter?.apply(value, scope.now) ?? "$value";
+    return filter?.apply(value, scope) ?? "$value";
   }
 }
 
@@ -151,15 +152,15 @@ enum Filter {
   number;
 
   /// [value] worded, or as it is where it is not what this filter reads.
-  String apply(Object value, DateTime now) {
+  String apply(Object value, Scope scope) {
     final at = value is String ? DateTime.tryParse(value)?.toLocal() : null;
     return switch (this) {
       number => value is num ? _grouped(value) : "$value",
       _ when at == null => "$value",
-      date => shortDate(at),
-      weekday => shortWeekday(at),
-      day => dayWord(at, now),
-      time => timeOfDay(at),
+      date => shortDate(at, scope.tr),
+      weekday => shortWeekday(at, scope.tr),
+      day => dayWord(at, scope.now, scope.tr),
+      time => timeOfDay(at, scope.tr),
     };
   }
 
@@ -183,19 +184,20 @@ enum Filter {
 /// The values a binding can reach: the card's data, and the items of the
 /// lists it is inside.
 class Scope {
-  Scope(this.data, {DateTime? now})
+  Scope(this.data, {DateTime? now, this.tr = Translation.english})
     : now = now ?? DateTime.now(),
       _items = const {};
 
-  Scope._(this.data, this.now, this._items);
+  Scope._(this.data, this.now, this.tr, this._items);
 
   final Map<String, dynamic> data;
   final DateTime now;
+  final Translation tr;
   final Map<String, Object?> _items;
 
   /// Inside a list's item, named [name].
   Scope withItem(String name, Object? item) =>
-      Scope._(data, now, {..._items, name: item});
+      Scope._(data, now, tr, {..._items, name: item});
 
   Object? lookup(List<String> path) {
     final [first, ...rest] = path;

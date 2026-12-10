@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/transcript/activities/catalog.dart"
@@ -38,7 +39,7 @@ class Transcript {
   /// object on every flush, so it is the whole reply stripped again each time.
   final _growing = SpeakableText();
 
-  List<VoiceLine> of(List<Message> messages) {
+  List<VoiceLine> of(List<Message> messages, Translation tr) {
     // The whole list, not only its pieces: the page rebuilds on every coalesced
     // delta, and flattening a conversation to draw five lines of it is the cost
     // this class exists to avoid.
@@ -52,8 +53,8 @@ class Transcript {
           : null;
       for (final part in message.parts) {
         final lines = identical(part, growing)
-            ? linesOf(message.role, part, _growing)
-            : _cache[part] ?? linesOf(message.role, part);
+            ? linesOf(message.role, part, tr, _growing)
+            : _cache[part] ?? linesOf(message.role, part, tr);
         kept[part] = lines;
         out.addAll(lines);
       }
@@ -74,7 +75,8 @@ class Transcript {
 /// belong to the chat page, which is still there.
 List<VoiceLine> linesOf(
   MessageRole role,
-  MessagePart part, [
+  MessagePart part,
+  Translation tr, [
   SpeakableText? growing,
 ]) {
   if (role == MessageRole.user) {
@@ -91,7 +93,7 @@ List<VoiceLine> linesOf(
           ? const []
           : [VoiceLine(VoiceLineKind.replied, spoken)];
     case ToolCallPart(:final toolCall):
-      final doing = toolActivityFor(toolCall.name).spoken;
+      final doing = toolActivityFor(toolCall.name).spoken(tr);
       return doing == null
           ? const []
           : [VoiceLine(VoiceLineKind.activity, doing)];
@@ -100,10 +102,12 @@ List<VoiceLine> linesOf(
     // Typed rather than said — a `!` message from before voice mode was
     // opened. It reads as what the agent's own command reads as.
     case ShellRunPart():
-      return const [VoiceLine(VoiceLineKind.activity, ranACommand)];
+      return [VoiceLine(VoiceLineKind.activity, tr(ranACommand))];
     // The user's own words, where they landed in the reply.
     case SteerPart(:final message):
-      return [for (final p in message.parts) ...linesOf(MessageRole.user, p)];
+      return [
+        for (final p in message.parts) ...linesOf(MessageRole.user, p, tr),
+      ];
     case ReasoningPart():
     case ToolResultPart():
     case FilePart():

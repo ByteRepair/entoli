@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "../../edition.dart" show Corners;
 import "../../../transcript/activity.dart";
 import "../../fonts.dart";
+import "../../translation.dart";
 import "../widgets/plan_view.dart" show PlanTaskList;
 import "glyphs.dart";
 import "label.dart";
@@ -163,7 +164,7 @@ class PlanNodeView extends StatelessWidget {
             trailing: sections == null
                 ? null
                 : IconButton(
-                    tooltip: "Open the plan",
+                    tooltip: context.tr("Open the plan"),
                     icon: const Icon(Icons.open_in_full),
                     onPressed: onTap,
                   ),
@@ -249,7 +250,7 @@ class OutputNodeView extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          node.kind.caption,
+                          context.tr(node.kind.caption),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: foreground.withValues(alpha: 0.75),
                             letterSpacing: 0.5,

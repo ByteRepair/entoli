@@ -30,6 +30,9 @@ workspace:
 dependencies:
   flutter:
     sdk: flutter
+  # Flutter's own words (Copy, Cancel, a date picker) in the app's languages.
+  flutter_localizations:
+    sdk: flutter
   cupertino_icons: ^1.0.9
   # The chat as data and on screen, which the share viewer runs too.
   entoli_core:

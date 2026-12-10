@@ -5,6 +5,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../transcript/host.dart";
 import "../../model/models.dart";
+import "../translation.dart";
 import "image_viewer.dart";
 
 /// One attached file. An image shows itself, anything else its name and an
@@ -59,7 +60,9 @@ class AttachmentChip extends ConsumerWidget {
     final missing = read != null && !read.isLoading && read.value == null;
 
     return Tooltip(
-      message: missing ? "$filename is not here" : filename,
+      message: missing
+          ? context.tr("{filename} is not here", {"filename": filename})
+          : filename,
       child: Stack(
         clipBehavior: Clip.none,
         children: [

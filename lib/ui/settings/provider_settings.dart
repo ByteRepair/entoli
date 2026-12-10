@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/provider_usage.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/provider_usage_words.dart";
@@ -29,17 +30,23 @@ class ProvidersSection extends ConsumerWidget {
       children: [
         if (providers.isEmpty) const _RecommendedProvider(),
         SectionHeader(
-          "Providers",
+          context.tr("Providers"),
           description: providers.isEmpty
-              ? "None yet. The agent cannot answer until one is added."
-              : "Where the models come from. Each is an endpoint, a key, and "
-                    "the models it offers.",
+              ? context.tr(
+                  "None yet. The agent cannot answer until one is added.",
+                )
+              : context.tr(
+                  "Where the models come from. Each is an endpoint, a key, and "
+                  "the models it offers.",
+                ),
         ),
         for (final provider in providers)
           EditableRow(
             title: provider.displayName,
-            subtitle: providerStatusOf(ref, provider),
-            removeLabel: "Remove ${provider.displayName}",
+            subtitle: providerStatusOf(ref, provider, context.tr),
+            removeLabel: context.tr("Remove {name}", {
+              "name": provider.displayName,
+            }),
             onTap: () =>
                 guarded(context, () => editProviders(context, provider)),
             onRemove: () =>
@@ -49,7 +56,7 @@ class ProvidersSection extends ConsumerWidget {
         AddButtonRow(
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add),
-            label: const Text("Add provider"),
+            label: Text(context.tr("Add provider")),
             onPressed: () => guarded(context, () => _add(context)),
           ),
         ),
@@ -102,37 +109,41 @@ class _RecommendedProviderState extends ConsumerState<_RecommendedProvider> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              "Entoli works with both privacy-respecting and other providers. "
-              "We recommend Ollama Cloud: it does not keep or train on your "
-              "prompts and outputs.",
+            Text(
+              context.tr(
+                "Entoli works with both privacy-respecting and other providers. "
+                "We recommend Ollama Cloud: it does not keep or train on your "
+                "prompts and outputs.",
+              ),
             ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, _signUp),
-              child: const Text("Sign up"),
+              child: Text(context.tr("Sign up")),
             ),
             const SizedBox(height: 4),
             TextButton(
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, _privacy),
-              child: const Text("Ollama Cloud privacy policy"),
+              child: Text(context.tr("Ollama Cloud privacy policy")),
             ),
             const Divider(height: 32),
-            const Text("Already have a key?"),
+            Text(context.tr("Already have a key?")),
             const SizedBox(height: 8),
             TextField(
               controller: _apiKey,
               obscureText: true,
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => guarded(context, _addWithKey),
-              decoration: const InputDecoration(labelText: "Ollama API key"),
+              decoration: InputDecoration(
+                labelText: context.tr("Ollama API key"),
+              ),
             ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: hasKey ? () => guarded(context, _addWithKey) : null,
-              child: const Text("Add Ollama Cloud"),
+              child: Text(context.tr("Add Ollama Cloud")),
             ),
           ],
         ),
@@ -166,7 +177,7 @@ class ProviderUsageView extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(describeUsage(usage, now)),
+                  Text(describeUsage(usage, now, context.tr)),
                   // A balance has nothing to measure it against, so no bar.
                   if (usage is UsageWindow) ...[
                     const SizedBox(height: 2),

@@ -7,8 +7,10 @@ import "package:entoli_core/view/transcript_bindings.dart";
 import "package:entoli_core/model/chat_share.dart";
 import "package:entoli_core/view/chat/activity/card.dart";
 import "package:entoli_core/view/theme.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_links/entoli_links.dart";
 import "package:flutter/material.dart";
+import "package:flutter_localizations/flutter_localizations.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:flutter_web_plugins/url_strategy.dart";
@@ -18,6 +20,7 @@ import "opened_chat.dart";
 import "shared_chat_hand_off.dart";
 import "shared_chat_host.dart";
 import "shared_chat_page.dart";
+import "translations.dart";
 import "web_hand_offs.dart";
 
 Future<void> main() async {
@@ -98,6 +101,11 @@ class _ViewerAppState extends State<ViewerApp> {
         debugShowCheckedModeBanner: false,
         theme: entoliTheme(Brightness.light),
         darkTheme: entoliTheme(Brightness.dark),
+        supportedLocales: TranslationDelegate.locales,
+        localizationsDelegates: [
+          TranslationDelegate(viewerTranslations),
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         home: opened == null
             ? HomePage(files: _files, onChosen: _open, problem: _problem)
             : SharedChatPage(

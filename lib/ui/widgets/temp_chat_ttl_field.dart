@@ -6,6 +6,7 @@ import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/settings/keys.dart";
 
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/scope.dart" show ScopeAddress, scopeAt;
 import "../../providers.dart";
@@ -21,14 +22,14 @@ class TempChatTtlField extends ConsumerWidget {
     required this.value,
     required this.onChanged,
     required this.project,
-    this.label = "Temporary chat",
+    this.label,
     this.projectAt,
   });
 
   final TempChatTtl? value;
   final ValueChanged<TempChatTtl?> onChanged;
   final String? project;
-  final String label;
+  final String? label;
   final ScopeAddress? projectAt;
 
   @override
@@ -49,11 +50,14 @@ class TempChatTtlField extends ConsumerWidget {
             ).inherited(SettingKeys.tempChatTtl)!,
           );
     final held = value;
+    final label = this.label ?? context.tr("Temporary chat");
     return ResettableDropdown<TempChatTtl>(
       label: label,
       value: held,
-      inherited: inherited.label,
-      options: tempChatTtlLabels,
+      inherited: context.tr(inherited.label),
+      options: {
+        for (final e in tempChatTtlLabels.entries) e.key: context.tr(e.value),
+      },
       onChanged: onChanged,
       reset: held == null
           ? null
@@ -61,8 +65,8 @@ class TempChatTtlField extends ConsumerWidget {
               title: label,
               // A project's page follows the app; a chat follows its project.
               to: TheLevelAbove(
-                projectAt == null ? "the project's" : "the app's",
-                inherited.label,
+                projectAt == null ? Owner.project : Owner.app,
+                context.tr(inherited.label),
               ),
               restore: () => onChanged(null),
               undo: () => onChanged(held),

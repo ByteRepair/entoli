@@ -4,6 +4,7 @@ import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/cli_account.dart";
 import "../../providers.dart";
@@ -81,12 +82,14 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _account,
     builder: (context, _) => AlertDialog(
-      title: Text("Sign in to ${_account.plan}"),
+      title: Text(context.tr("Sign in to {plan}", {"plan": _account.plan})),
       content: SizedBox(
         width: 420,
         child: switch (_account.stage) {
           CliInstalling(:final progress) => _Busy(
-            "Installing ${_account.cli.config.displayName}…",
+            context.tr("Installing {name}…", {
+              "name": _account.cli.config.displayName,
+            }),
             value: progress?.bar,
           ),
           CliWaiting(:final page) => _SignInPage(
@@ -97,23 +100,23 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
                 ref.read(linkOpenerProvider).openSignIn(context, page),
             onCode: () => _account.answer(_code.text),
           ),
-          CliStarting() => const _Busy("Starting the sign-in…"),
-          CliFinishing() => const _Busy("Finishing the sign-in…"),
+          CliStarting() => _Busy(context.tr("Starting the sign-in…")),
+          CliFinishing() => _Busy(context.tr("Finishing the sign-in…")),
           CliFailed(:final reason) => Text(
-            reason,
+            reason ?? context.tr("The sign-in did not finish."),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-          CliChecking() ||
-          CliSignedIn() ||
-          CliSignedOut() => const _Busy("Checking whether you are signed in…"),
+          CliChecking() || CliSignedIn() || CliSignedOut() => _Busy(
+            context.tr("Checking whether you are signed in…"),
+          ),
         },
       ),
       actions: [
-        TextButton(onPressed: _cancel, child: const Text("Cancel")),
+        TextButton(onPressed: _cancel, child: Text(context.tr("Cancel"))),
         if (_account.stage is CliFailed)
           FilledButton(
             onPressed: () => unawaited(_run()),
-            child: const Text("Try again"),
+            child: Text(context.tr("Try again")),
           ),
       ],
     ),
@@ -163,33 +166,36 @@ class _SignInPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          "Sign in with your $plan account in your browser. This window "
-          "carries on by itself once you have.",
+          context.tr(
+            "Sign in with your {plan} account in your browser. This window "
+            "carries on by itself once you have.",
+            {"plan": plan},
+          ),
         ),
         const SizedBox(height: 16),
         FilledButton.icon(
           icon: const Icon(Icons.open_in_new),
-          label: const Text("Open the sign-in page"),
+          label: Text(context.tr("Open the sign-in page")),
           onPressed: onOpen,
         ),
         const SizedBox(height: 8),
         TextButton.icon(
           icon: const Icon(Icons.copy),
-          label: const Text("Copy the link"),
+          label: Text(context.tr("Copy the link")),
           onPressed: () => Clipboard.setData(ClipboardData(text: "$page")),
         ),
         const SizedBox(height: 16),
         Text(
-          "If the page shows a code instead, paste it here.",
+          context.tr("If the page shows a code instead, paste it here."),
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 8),
         TextField(
           controller: code,
           decoration: InputDecoration(
-            hintText: "Code",
+            hintText: context.tr("Code"),
             suffixIcon: IconButton(
-              tooltip: "Send the code",
+              tooltip: context.tr("Send the code"),
               icon: const Icon(Icons.send),
               onPressed: onCode,
             ),
@@ -250,10 +256,16 @@ class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
           children: [
             Icon(Icons.check_circle, color: scheme.primary),
             const SizedBox(width: 12),
-            Expanded(child: Text("Signed in to your ${_account.plan} account")),
+            Expanded(
+              child: Text(
+                context.tr("Signed in to your {plan} account", {
+                  "plan": _account.plan,
+                }),
+              ),
+            ),
             TextButton(
               onPressed: () => _signIn(again: true),
-              child: const Text("Sign in again"),
+              child: Text(context.tr("Sign in again")),
             ),
           ],
         ),
@@ -261,21 +273,21 @@ class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
           children: [
             Icon(Icons.account_circle_outlined, color: scheme.onSurfaceVariant),
             const SizedBox(width: 12),
-            const Expanded(child: Text("Not signed in")),
+            Expanded(child: Text(context.tr("Not signed in"))),
             FilledButton.tonal(
               onPressed: _signIn,
-              child: const Text("Sign in"),
+              child: Text(context.tr("Sign in")),
             ),
           ],
         ),
-        _ => const Row(
+        _ => Row(
           children: [
-            SizedBox.square(
+            const SizedBox.square(
               dimension: 18,
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
-            SizedBox(width: 12),
-            Text("Checking the sign-in…"),
+            const SizedBox(width: 12),
+            Text(context.tr("Checking the sign-in…")),
           ],
         ),
       },

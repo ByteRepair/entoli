@@ -24,6 +24,7 @@ import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/store/prompts/prompt_sources.dart"
     show promptDirsOf;
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_integrations/entoli_integrations.dart"
     show deviceIntegrations;
 import "package:entoli_files/entoli_files.dart"
@@ -37,6 +38,7 @@ import "package:entoli_sync_transport/entoli_sync_transport.dart" show RtcLink;
 import "package:entoli_voice/entoli_voice.dart"
     show registerVoice, sherpaWorkers;
 import "package:entoli_webview/entoli_webview.dart" show PluginWebView;
+import "package:flutter_localizations/flutter_localizations.dart";
 
 import "app/app_menus.dart";
 import "core/platform/background_work.dart";
@@ -66,6 +68,8 @@ import "ui/routes.dart";
 import "app/chat_controller.dart";
 import "ui/app_shell.dart";
 import "app/controller_turn_sender.dart";
+import "app/l10n/language.dart";
+import "app/l10n/translations.dart";
 import "ui/assistant/incoming_assistant.dart";
 import "ui/focus_follows_keyboard.dart";
 import "ui/link_opener.dart";
@@ -335,6 +339,7 @@ class AppSession {
     const launcher = PluginLinkLauncher();
     final container = ProviderContainer(
       overrides: [
+        appTranslationOverride,
         chatStoreProvider.overrideWithValue(store),
         agentBackendProvider.overrideWithValue(backend),
         ...appTranscriptOverrides,
@@ -601,12 +606,14 @@ class AgentChatApp extends ConsumerStatefulWidget {
   ConsumerState<AgentChatApp> createState() => _AgentChatAppState();
 }
 
-class _AgentChatAppState extends ConsumerState<AgentChatApp> {
+class _AgentChatAppState extends ConsumerState<AgentChatApp>
+    with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
         await widget.onExit();
@@ -638,7 +645,15 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
   }
 
   @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (locales != null) {
+      ref.read(deviceLanguagesProvider.notifier).changed(locales);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     super.dispose();
   }
@@ -654,6 +669,12 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp> {
       theme: _light,
       darkTheme: _dark,
       themeMode: mode,
+      locale: Locale(ref.watch(languageProvider).code!),
+      supportedLocales: TranslationDelegate.locales,
+      localizationsDelegates: [
+        TranslationDelegate(appTranslations),
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       onGenerateRoute: appRoute,
       navigatorObservers: [ref.read(appRoutesProvider)],
       // All wrapped rather than folded into the shell: what another app

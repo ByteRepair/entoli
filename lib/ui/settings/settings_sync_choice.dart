@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/sync/settings_merge.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/settings_sync.dart";
@@ -55,7 +56,10 @@ class _SettingsSyncChoiceState extends ConsumerState<SettingsSyncChoice> {
           showSelectedIcon: false,
           segments: [
             ButtonSegment(value: _Side.here, label: Text(hub.deviceName)),
-            const ButtonSegment(value: _Side.none, label: Text("No Sync")),
+            ButtonSegment(
+              value: _Side.none,
+              label: Text(context.tr("No Sync")),
+            ),
             ButtonSegment(value: _Side.there, label: Text(widget.peerName)),
           ],
           selected: {?side},
@@ -115,7 +119,8 @@ class _SettingsSyncPromptState extends ConsumerState<SettingsSyncPrompt> {
     for (final peerId in sync.undecided.value) {
       if (!_asked.add(peerId)) continue;
       final name =
-          ref.read(syncPeersProvider)[peerId]?.name ?? "the other device";
+          ref.read(syncPeersProvider)[peerId]?.name ??
+          context.tr("the other device");
       unawaited(
         showDialog<void>(
           context: context,
@@ -152,15 +157,16 @@ class _ChoiceDialog extends ConsumerWidget {
           });
         }
         return AlertDialog(
-          title: Text("Sync with $peerName?"),
+          title: Text(
+            context.tr("Sync with {peerName}?", {"peerName": peerName}),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                "Choose whose profile and providers to keep. "
-                "$settingsSyncExplained",
-              ),
+              Text(context.tr("Choose whose profile and providers to keep.")),
+              const SizedBox(height: 4),
+              Text(context.tr(settingsSyncExplained)),
               const SizedBox(height: 16),
               SettingsSyncChoice(deviceId: peerId, peerName: peerName),
             ],
@@ -168,7 +174,7 @@ class _ChoiceDialog extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text("Later"),
+              child: Text(context.tr("Later")),
             ),
           ],
         );

@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart" show projectLabel;
+import "package:entoli_core/view/translation.dart";
 
 import "../../providers.dart";
 
@@ -25,9 +26,12 @@ class InstallDestination extends ConsumerWidget {
     final projects = ref.watch(projectListProvider).value ?? const <String>[];
     return DropdownButtonFormField<String?>(
       initialValue: value,
-      decoration: const InputDecoration(labelText: "Install to"),
+      decoration: InputDecoration(labelText: context.tr("Install to")),
       items: [
-        const DropdownMenuItem<String?>(value: null, child: Text("Global")),
+        DropdownMenuItem<String?>(
+          value: null,
+          child: Text(context.tr("Global")),
+        ),
         for (final project in projects)
           DropdownMenuItem<String?>(
             value: project,

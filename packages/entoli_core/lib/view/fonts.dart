@@ -28,6 +28,10 @@ const bodyFamily = "$_fonts/SourceSerif4";
 /// captions. A serif at 12pt on a button reads as a sentence.
 const uiFamily = "$_fonts/Inter";
 
+/// Where a letter the bundled faces do not hold comes from, Greek among
+/// them: a system's serif, else Inter, the one bundled face that has it.
+const fallbackFamilies = ["Georgia", "Noto Serif", uiFamily];
+
 /// All four families are under the SIL Open Font Licence, which asks for the
 /// licence to travel with the font. This puts them in front of a reader rather
 /// than only in the repository — the licence page the About category opens

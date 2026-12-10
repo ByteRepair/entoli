@@ -10,7 +10,9 @@ import "package:entoli_core/model/project.dart" show promptsDirUserWritable;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/agent/integrations/catalog.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/store/prompts/skill_import.dart" show isFolderName;
+import "package:entoli_core/view/translation.dart";
 
 import "../../app/marketplace/install.dart" show PromptInstall;
 import "../../app/prompts/agent_files.dart";
@@ -33,8 +35,8 @@ import "../widgets/section_header.dart";
 import "../widgets/unfolding_switch_tile.dart";
 import "copy_install_link.dart";
 
-const _agentFiles = FileTypes(
-  label: "Agent",
+FileTypes _agentFiles(Translation tr) => FileTypes(
+  label: tr("Agent"),
   extensions: ["md"],
   mimeTypes: ["text/markdown"],
   uniformTypeIdentifiers: ["net.daringfireball.markdown"],
@@ -91,8 +93,14 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
       ),
     );
     if (edit == null || !mounted) return;
+    final said = context.tr("Saved {name}.", {"name": edit.agent.name});
     if (!await _mayReplace(edit.agent.name, "Saving")) return;
-    await _write(edit.agent.name, edit.agent.toSource(), face: edit.face);
+    await _write(
+      edit.agent.name,
+      edit.agent.toSource(),
+      face: edit.face,
+      said: said,
+    );
   }
 
   Future<void> _edit(PromptDocument agent) async {
@@ -123,6 +131,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
       edit.agent.toSource(),
       removes: agent.name,
       face: edit.face,
+      said: context.tr("Saved {name}.", {"name": edit.agent.name}),
     );
   }
 
@@ -133,28 +142,31 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
     String source, {
     String? removes,
     AgentFace? face,
-    String verb = "Saved",
+    required String said,
   }) => _guard(() async {
     await _files.write(name, source, removes: removes, face: face);
     await ref.read(promptChangesProvider).reload(_project);
-    if (mounted) notify(context, "$verb $name.");
+    if (mounted) notify(context, said);
   });
 
   Future<void> _delete(PromptDocument agent) async {
     final confirmed = await confirm(
       context,
-      title: "Remove ${agent.name}?",
-      message:
-          "The agent is deleted. A bundled agent of the same name, if "
-          "there is one, is back the next time the library loads.",
-      confirmLabel: "Remove",
+      title: context.tr("Remove {name}?", {"name": agent.name}),
+      message: context.tr(
+        "The agent is deleted. A bundled agent of the same name, if "
+        "there is one, is back the next time the library loads.",
+      ),
+      confirmLabel: context.tr("Remove"),
       destructive: true,
     );
     if (!confirmed || !mounted) return;
     await _guard(() async {
       await _files.delete(agent.name);
       await ref.read(promptChangesProvider).reload(_project);
-      if (mounted) notify(context, "Removed ${agent.name}.");
+      if (mounted) {
+        notify(context, context.tr("Removed {name}.", {"name": agent.name}));
+      }
     });
   }
 
@@ -162,20 +174,23 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
   Future<void> _import() async {
     ({String name, String source})? read;
     await _guard(() async {
-      final file = await ref.read(filePickerProvider).file(types: _agentFiles);
+      final file = await ref
+          .read(filePickerProvider)
+          .file(types: _agentFiles(context.tr));
       if (file == null) return;
       read = AgentFiles.import(
         file.name,
         await file.readAsBytes(),
         refuse: (why) {
-          if (mounted) say(context, why);
+          if (mounted) say(context, context.tr(why));
         },
       );
     });
     final agent = read;
     if (agent == null || !mounted) return;
+    final said = context.tr("Imported {name}.", {"name": agent.name});
     if (!await _mayReplace(agent.name, "Importing")) return;
-    await _write(agent.name, agent.source, verb: "Imported");
+    await _write(agent.name, agent.source, said: said);
   }
 
   /// False where [name] is already in this project's directory and the user
@@ -190,7 +205,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
           context,
           title: replacing.title,
           message: replacing.message,
-          confirmLabel: "Replace",
+          confirmLabel: context.tr("Replace"),
         );
   }
 
@@ -203,14 +218,20 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
     // entry is known until it lands.
     final own = _local ? ref.watch(ownAgentsProvider(_project)).value : null;
     final description = !_writable
-        ? "System prompts a message can address as @name in this project. "
-              "Shown read-only: the entries are this project's, the default "
-              "project's, or the app's own."
+        ? context.tr(
+            "System prompts a message can address as @name in this project. "
+            "Shown read-only: the entries are this project's, the default "
+            "project's, or the app's own.",
+          )
         : agents.isEmpty
-        ? "System prompts a message can address as @name. None are "
-              "installed yet."
-        : "System prompts a message can address as @name. The bundled "
-              "ones ship with the app; the rest are yours.";
+        ? context.tr(
+            "System prompts a message can address as @name. None are "
+            "installed yet.",
+          )
+        : context.tr(
+            "System prompts a message can address as @name. The bundled "
+            "ones ship with the app; the rest are yours.",
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,14 +240,16 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 8),
             children: [
-              SectionHeader("Agents", description: description),
+              SectionHeader(context.tr("Agents"), description: description),
               for (final agent in agents) _row(agent, own),
               if (agents.isEmpty && own != null && own.isNotEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
-                    "Something in the agents directory is not loadable — a .md "
-                    "file with no body in it.",
+                    context.tr(
+                      "Something in the agents directory is not loadable — a .md "
+                      "file with no body in it.",
+                    ),
                   ),
                 ),
             ],
@@ -245,18 +268,18 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
                   if (_writable) ...[
                     OutlinedButton.icon(
                       icon: const Icon(Icons.add),
-                      label: const Text("Add agent"),
+                      label: Text(context.tr("Add agent")),
                       onPressed: busy ? null : _add,
                     ),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.upload_file),
-                      label: const Text("Import agent"),
+                      label: Text(context.tr("Import agent")),
                       onPressed: busy ? null : _import,
                     ),
                   ],
                   OutlinedButton.icon(
                     icon: const Icon(Icons.smart_toy_outlined),
-                    label: const Text("View Bot Avatars"),
+                    label: Text(context.tr("View Bot Avatars")),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const BotAvatarEditorPage.browse(),
@@ -298,7 +321,7 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
       onEdit: owned ? () => _edit(agent) : null,
       onRemove: owned ? () => _delete(agent) : null,
       origin: inDir == false
-          ? promptOrigin(CompletionKind.agent, agent.name, _project)
+          ? context.tr(promptOrigin(CompletionKind.agent, agent.name, _project))
           : null,
       actions: _local,
     );
@@ -393,22 +416,27 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     if (picks.isEmpty || !mounted) return;
     final attachment = picks.single;
     if (!attachment.filename.toLowerCase().endsWith(".png")) {
-      say(context, "The picture is saved as a .png — pick a PNG image.");
+      say(
+        context,
+        context.tr("The picture is saved as a .png — pick a PNG image."),
+      );
       return;
     }
     _pick(AgentPhoto(attachment.bytes));
   });
 
   String? _problem(String name) {
-    if (name.isEmpty) return "A name is required.";
-    if (!isFolderName(name)) return "That name cannot be a file name.";
+    if (name.isEmpty) return context.tr("A name is required.");
+    if (!isFolderName(name)) {
+      return context.tr("That name cannot be a file name.");
+    }
     final renaming = !widget.isNew && name != widget.initial.name;
     final files = AgentFiles(
       ref.read(appConfigProvider),
       project: widget.project,
     );
     if (renaming && files.has(name)) {
-      return "An agent with that name already exists.";
+      return context.tr("An agent with that name already exists.");
     }
     return null;
   }
@@ -422,7 +450,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     }
     // A .md with no body is not loadable.
     if (_body.trim().isEmpty) {
-      say(context, "Write the system prompt first.");
+      say(context, context.tr("Write the system prompt first."));
       return;
     }
     Navigator.of(context).pop((
@@ -443,7 +471,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     ];
     if (tools.isEmpty) return null;
     return UnfoldingSwitchTile(
-      title: group.label,
+      title: context.tr(group.label),
       value: _tools.groupOn(group),
       onChanged: (on) => setState(() => _tools.setGroup(group, on)),
       children: [
@@ -480,11 +508,13 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
           contentPadding: EdgeInsetsDirectional.only(
             start: 32.0 * (kind.lineage.length - 1),
           ),
-          title: Text(kind.label),
+          title: Text(context.tr(kind.label)),
           subtitle: Text(
             here.contains(kind.id)
-                ? kind.description
-                : "${kind.description} Not switched on on this device.",
+                ? context.tr(kind.description)
+                : context.tr("{description} Not switched on on this device.", {
+                    "description": context.tr(kind.description),
+                  }),
           ),
           value: _tools.grants(kind),
           onChanged: kind.parent == null || _tools.grants(kind.parent!)
@@ -501,7 +531,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
       children: [
         Builder(
           builder: (button) => Tooltip(
-            message: "Change the profile picture",
+            message: context.tr("Change the profile picture"),
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: () async {
@@ -514,14 +544,20 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
                   child: ListTile(leading: Icon(icon), title: Text(label)),
                 );
                 final action = await showAnchoredMenu(button, [
-                  item(Icons.upload_outlined, "Upload photo", _pickPicture),
+                  item(
+                    Icons.upload_outlined,
+                    context.tr("Upload photo"),
+                    _pickPicture,
+                  ),
                   item(
                     Icons.smart_toy_outlined,
-                    face is AgentBot ? "Edit Bot Avatar" : "Use Bot Avatar",
+                    face is AgentBot
+                        ? context.tr("Edit Bot Avatar")
+                        : context.tr("Use Bot Avatar"),
                     _chooseBot,
                   ),
                   if (face != null)
-                    item(Icons.close, "Remove", () => _pick(null)),
+                    item(Icons.close, context.tr("Remove"), () => _pick(null)),
                 ]);
                 if (button.mounted) action?.call();
               },
@@ -534,20 +570,24 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
           child: Text(
             !_faceTouched
                 ? switch (face) {
-                    null =>
+                    null => context.tr(
                       "No picture. Tap the circle to upload a photo or "
-                          "choose a Bot Avatar, shown beside the agent's "
-                          "name in the list and in chat.",
-                    AgentPhoto() => "The agent's picture.",
-                    AgentBot(:final spec) =>
-                      "The agent's Bot Avatar, ${spec.definition.name}.",
+                      "choose a Bot Avatar, shown beside the agent's "
+                      "name in the list and in chat.",
+                    ),
+                    AgentPhoto() => context.tr("The agent's picture."),
+                    AgentBot(:final spec) => context.tr(
+                      "The agent's Bot Avatar, {name}.",
+                      {"name": spec.definition.name},
+                    ),
                   }
                 : switch (face) {
-                    null => "The picture is removed on save.",
-                    AgentPhoto() => "A new picture is set on save.",
-                    AgentBot(:final spec) =>
-                      "${spec.definition.name} is set as the Bot Avatar "
-                          "on save.",
+                    null => context.tr("The picture is removed on save."),
+                    AgentPhoto() => context.tr("A new picture is set on save."),
+                    AgentBot(:final spec) => context.tr(
+                      "{name} is set as the Bot Avatar on save.",
+                      {"name": spec.definition.name},
+                    ),
                   },
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -559,12 +599,14 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   @override
   Widget build(BuildContext context) => DiscardGuard(
     edited: () => _edited,
-    message: "Throw away the edits to this agent?",
+    message: context.tr("Throw away the edits to this agent?"),
     child: Scaffold(
       appBar: PageBar(
-        title: widget.isNew ? "Add agent" : "Edit ${widget.initial.name}",
+        title: widget.isNew
+            ? context.tr("Add agent")
+            : context.tr("Edit {name}", {"name": widget.initial.name}),
         leading: PageLeading.close,
-        actions: [PageAction.text(label: "Save", onPressed: _save)],
+        actions: [PageAction.text(label: context.tr("Save"), onPressed: _save)],
       ),
       body: SafeArea(
         child: ListView(
@@ -576,8 +618,8 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               controller: _name,
               autofocus: widget.isNew,
               decoration: InputDecoration(
-                labelText: "Name",
-                hintText: "What @name will address this agent",
+                labelText: context.tr("Name"),
+                hintText: context.tr("What @name will address this agent"),
                 errorText: _nameError,
               ),
               onChanged: (_) => setState(() => _nameError = null),
@@ -590,36 +632,38 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               minLines: 1,
               maxLines: null,
               textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: "Description",
-                hintText: "Shown in the @agent menu",
+              decoration: InputDecoration(
+                labelText: context.tr("Description"),
+                hintText: context.tr("Shown in the @agent menu"),
               ),
             ),
             const SizedBox(height: 12),
             PromptField(
-              label: "System prompt",
+              label: context.tr("System prompt"),
               value: _body,
-              hint: "The system prompt the agent runs under.",
+              hint: context.tr("The system prompt the agent runs under."),
               project: widget.project,
               padding: EdgeInsets.zero,
               onChanged: (body) => setState(() => _body = body),
             ),
-            const SectionHeader(
-              "Tools",
-              description:
-                  "What this agent can use when it runs as a sub-agent or a "
-                  "team member. A tool this device cannot run stays off "
-                  "whatever is set here.",
-              padding: EdgeInsets.only(top: 16),
+            SectionHeader(
+              context.tr("Tools"),
+              description: context.tr(
+                "What this agent can use when it runs as a sub-agent or a "
+                "team member. A tool this device cannot run stays off "
+                "whatever is set here.",
+              ),
+              padding: const EdgeInsets.only(top: 16),
             ),
             for (final group in ToolGroup.values) ?_group(group),
-            const SectionHeader(
-              "Integrations",
-              description:
-                  "What of the device this agent may reach. An integration "
-                  "reaches nothing on a device where it is not switched on "
-                  "under Settings > Integrations.",
-              padding: EdgeInsets.only(top: 16),
+            SectionHeader(
+              context.tr("Integrations"),
+              description: context.tr(
+                "What of the device this agent may reach. An integration "
+                "reaches nothing on a device where it is not switched on "
+                "under Settings > Integrations.",
+              ),
+              padding: const EdgeInsets.only(top: 16),
             ),
             ..._integrations(),
           ],

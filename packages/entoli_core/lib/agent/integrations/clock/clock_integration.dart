@@ -1,6 +1,7 @@
 import "../../../model/cards/countdown.dart";
 import "../../../model/date_words.dart" show timeOfDay;
 import "../../../model/formatting.dart" show plural;
+import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
@@ -166,7 +167,10 @@ class ClockSetAlarmTool extends IntegrationCallTool<AlarmRequest> {
 
   @override
   Future<String> describe(AlarmRequest request) async {
-    final time = timeOfDay(DateTime(2000, 1, 1, request.hour, request.minute));
+    final time = timeOfDay(
+      DateTime(2000, 1, 1, request.hour, request.minute),
+      Translation.english,
+    );
     final label = request.label == null ? "" : " “${request.label}”";
     final days = request.days.isEmpty
         ? ""

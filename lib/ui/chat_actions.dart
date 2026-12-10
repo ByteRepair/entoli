@@ -15,6 +15,7 @@ import "../providers.dart";
 import "app_command.dart";
 import "../app/chat_edits.dart";
 import "package:entoli_core/model/availability.dart";
+import "package:entoli_core/view/translation.dart";
 import "chat/share_chat_dialog.dart";
 import "selection.dart";
 
@@ -52,7 +53,7 @@ bool _mayRun(
 ) {
   if (!ref.read(isMirroredChatProvider(chat.id))) return true;
   if (onMirror(command) case Unavailable(:final reason)) {
-    say(context, reason);
+    say(context, context.tr(reason));
     return false;
   }
   return true;
@@ -82,10 +83,10 @@ Future<void> renameChat(
 ) async {
   final title = await promptForText(
     context,
-    title: "Rename chat",
+    title: context.tr("Rename chat"),
     initial: chat.title,
-    hint: "Chat title",
-    confirmLabel: "Rename",
+    hint: context.tr("Chat title"),
+    confirmLabel: context.tr("Rename"),
   );
   if (title == null) return;
   await ref.read(chatEditsProvider).retitle(chat, title);
@@ -120,9 +121,11 @@ Future<void> deleteChat(
 ) async {
   final confirmed = await confirm(
     context,
-    title: "Delete chat?",
-    message: "Delete \"${chat.title.orUntitled}\"? This cannot be undone.",
-    confirmLabel: "Delete",
+    title: context.tr("Delete chat?"),
+    message: context.tr("Delete \"{title}\"? This cannot be undone.", {
+      "title": chat.title.isEmpty ? context.tr("(untitled)") : chat.title,
+    }),
+    confirmLabel: context.tr("Delete"),
     destructive: true,
   );
   if (!confirmed) return;

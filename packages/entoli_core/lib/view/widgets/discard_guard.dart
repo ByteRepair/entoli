@@ -1,17 +1,18 @@
 import "package:flutter/material.dart";
 
+import "../translation.dart";
 import "dialogs.dart" show confirm;
 
 /// Whether the user agrees to throw away what they edited.
 Future<bool> confirmDiscard(
   BuildContext context, {
-  String title = "Discard changes",
-  String message = "Throw away these edits?",
+  String? title,
+  String? message,
 }) => confirm(
   context,
-  title: title,
-  message: message,
-  confirmLabel: "Discard",
+  title: title ?? context.tr("Discard changes"),
+  message: message ?? context.tr("Throw away these edits?"),
+  confirmLabel: context.tr("Discard"),
   destructive: true,
 );
 
@@ -29,14 +30,14 @@ class DiscardGuard extends StatelessWidget {
     super.key,
     required this.edited,
     required this.child,
-    this.title = "Discard changes",
-    this.message = "Throw away these edits?",
+    this.title,
+    this.message,
   });
 
   final bool Function() edited;
   final Widget child;
-  final String title;
-  final String message;
+  final String? title;
+  final String? message;
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -60,7 +61,7 @@ class DiscardButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     icon: const Icon(Icons.close),
-    tooltip: "Discard",
+    tooltip: context.tr("Discard"),
     onPressed: () => Navigator.of(context).maybePop(),
   );
 }

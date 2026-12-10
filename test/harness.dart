@@ -68,6 +68,7 @@ import "package:agent_chat/data/builtin/llm/providers/presets.dart"
 import "package:agent_chat/data/local/apple_fm.dart" show AppleFm;
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/app/chat_controller.dart";
+import "package:agent_chat/app/l10n/language.dart";
 import "package:agent_chat/ui/chat/chat_page.dart";
 import "package:agent_chat/app/mirror_controller.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";
@@ -289,6 +290,7 @@ class TestApp {
       work: work,
       container: ProviderContainer(
         overrides: [
+          appTranslationOverride,
           chatStoreProvider.overrideWithValue(chats),
           agentBackendProvider.overrideWithValue(backend),
           ...appTranscriptOverrides,

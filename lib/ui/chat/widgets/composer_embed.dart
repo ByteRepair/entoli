@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/formatted_text.dart";
 import "package:entoli_core/model/quote.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
 
 import "../../../app/embed_text.dart";
@@ -100,7 +101,7 @@ class QuoteCard extends StatelessWidget {
           ),
           ActionIcon(
             icon: Icons.close,
-            tooltip: "Remove quote",
+            tooltip: context.tr("Remove quote"),
             onPressed: onRemove,
           ),
         ],

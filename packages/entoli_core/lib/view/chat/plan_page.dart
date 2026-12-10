@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../transcript/host.dart";
 import "../../model/plan.dart";
+import "../translation.dart";
 import "../widgets/page_bar.dart";
 import "widgets/plan_view.dart";
 
@@ -25,12 +26,12 @@ class PlanPage extends ConsumerWidget {
     final plan = ref.watch(ref.read(transcriptHostProvider).plan(chatId));
     final sections = plan.value;
     return Scaffold(
-      appBar: PageBar(title: "Plan"),
+      appBar: PageBar(title: context.tr("Plan")),
       body: switch (sections) {
         null when plan.isLoading => const Center(
           child: CircularProgressIndicator(),
         ),
-        null => const Center(child: Text("This chat has no plan.")),
+        null => Center(child: Text(context.tr("This chat has no plan."))),
         final sections => ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
@@ -57,7 +58,10 @@ class _Progress extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            "$done of $total tasks done",
+            context.tr("{done} of {total} tasks done", {
+              "done": done,
+              "total": total,
+            }),
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 8),
@@ -82,7 +86,10 @@ class PlanButton extends ConsumerWidget {
     if (sections == null) return const SizedBox.shrink();
     final (done, total) = sectionsProgress(sections);
     return IconButton(
-      tooltip: "Plan, $done of $total done",
+      tooltip: context.tr("Plan, {done} of {total} done", {
+        "done": done,
+        "total": total,
+      }),
       icon: const Icon(Icons.checklist),
       onPressed: () => openPlan(context, chatId),
     );

@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/empty_pane.dart";
 
 /// The one answer an unreachable marketplace has, on the list and on a
@@ -14,11 +15,11 @@ class Unreachable extends StatelessWidget {
   @override
   Widget build(BuildContext context) => EmptyPane(
     icon: Icons.cloud_off_outlined,
-    title: "Could not reach the marketplace.",
+    title: context.tr("Could not reach the marketplace."),
     detail: detail ?? "",
     action: TextButton.icon(
       icon: const Icon(Icons.refresh),
-      label: const Text("Try again"),
+      label: Text(context.tr("Try again")),
       onPressed: onRetry,
     ),
   );

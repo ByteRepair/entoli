@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/edition.dart" show Corners, Edition;
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -124,7 +125,7 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     );
     final gate = _pages[_page] is _ModelPage && !(reachable && chosen);
     return DeskScaffold(
-      appBar: widget.replay ? const PageBar(title: "Welcome") : null,
+      appBar: widget.replay ? PageBar(title: context.tr("Welcome")) : null,
       body: PageView.builder(
         controller: _controller,
         physics: gate ? const NeverScrollableScrollPhysics() : null,
@@ -240,16 +241,19 @@ class _TourBar extends StatelessWidget {
           Row(
             children: [
               if (page > 0)
-                TextButton(onPressed: onPrevious, child: const Text("Back")),
+                TextButton(
+                  onPressed: onPrevious,
+                  child: Text(context.tr("Back")),
+                ),
               const Spacer(),
               last
                   ? FilledButton(
                       onPressed: doneEnabled ? onDone : null,
-                      child: const Text("Done"),
+                      child: Text(context.tr("Done")),
                     )
                   : FilledButton(
                       onPressed: nextEnabled ? onNext : null,
-                      child: const Text("Next"),
+                      child: Text(context.tr("Next")),
                     ),
             ],
           ),
@@ -435,13 +439,15 @@ class _IntroPage extends StatelessWidget {
         const Center(child: AppMark(size: 76)),
         const SizedBox(height: 20),
         Text(
-          "Welcome to Entoli",
+          context.tr("Welcome to Entoli"),
           textAlign: TextAlign.center,
           style: theme.textTheme.displaySmall,
         ),
         const SizedBox(height: 12),
         Text(
-          "An assistant that runs on your machine and answers to you.",
+          context.tr(
+            "An assistant that runs on your machine and answers to you.",
+          ),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: scheme.onSurfaceVariant,
@@ -455,8 +461,8 @@ class _IntroPage extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(icon, color: scheme.onSurfaceVariant),
-              title: Text(title),
-              subtitle: detail == null ? null : Text(detail),
+              title: Text(context.tr(title)),
+              subtitle: detail == null ? null : Text(context.tr(detail)),
             ),
         ]),
       ],
@@ -485,12 +491,10 @@ class _ModelPage extends ConsumerWidget {
       appSettingsProvider.select((s) => s.defaultProviderId == null),
     );
     return _Slide(
-      title: "Connect a Model",
-      standfirst: switch (count) {
-        0 => "Set one up to continue.",
-        1 => "1 model ready",
-        _ => "$count models ready",
-      },
+      title: context.tr("Connect a Model"),
+      standfirst: count == 0
+          ? context.tr("Set one up to continue.")
+          : context.tr.count(count, "{n} model ready", "{n} models ready"),
       // Green only once nothing is left to pick before Next.
       done: count > 0 && !unanswered,
       children: [
@@ -500,24 +504,24 @@ class _ModelPage extends ConsumerWidget {
               _SetupRow(
                 icon: Icons.cloud_outlined,
                 title: service.serviceName,
-                detail: service.connectHint,
+                detail: context.tr(service.connectHint),
                 open: (context) => _connect(context, ref, service),
               ),
-          const _SetupRow.category(
-            title: "Local Model",
-            detail: "Download a model. No key, no network.",
+          _SetupRow.category(
+            title: context.tr("Local Model"),
+            detail: context.tr("Download a model. No key, no network."),
             category: SettingsCategory.onDevice,
           ),
-          const _SetupRow.category(
-            title: "Advanced",
-            detail: "Other providers, and endpoints by URL.",
+          _SetupRow.category(
+            title: context.tr("Advanced"),
+            detail: context.tr("Other providers, and endpoints by URL."),
             category: SettingsCategory.providers,
           ),
         ]),
         if (count > 0 && unanswered) ...[
           const SizedBox(height: 16),
-          newChatModelField,
-          const AdvancedShown(child: titleModelField),
+          newChatModelField(context.tr),
+          AdvancedShown(child: titleModelField(context.tr)),
         ],
       ],
     );
@@ -577,9 +581,9 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
     final restart = ref.read(appRestartProvider);
     final ok = await confirm(
       context,
-      title: "Untick the licence?",
-      message: "By unticking, the app will restart.",
-      confirmLabel: "Restart",
+      title: context.tr("Untick the licence?"),
+      message: context.tr("By unticking, the app will restart."),
+      confirmLabel: context.tr("Restart"),
       destructive: true,
     );
     if (!ok) return;
@@ -595,9 +599,11 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
       valueListenable: widget.accepted,
       builder: (context, accepted, _) {
         final checkbox = CheckboxListTile(
-          title: const Text(
-            "I have read the licence, and I take full responsibility for "
-            "how I use Entoli and what I let it do.",
+          title: Text(
+            context.tr(
+              "I have read the licence, and I take full responsibility for "
+              "how I use Entoli and what I let it do.",
+            ),
           ),
           value: accepted,
           onChanged: (v) => _set(v ?? false),
@@ -610,9 +616,11 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const _Head(
-                    title: "Check Its Work",
-                    standfirst: "Scroll to the bottom to agree and continue",
+                  _Head(
+                    title: context.tr("Check Its Work"),
+                    standfirst: context.tr(
+                      "Scroll to the bottom to agree and continue",
+                    ),
                   ),
                   const SizedBox(height: 16),
                   // Only the head and the box are outside the scroll, so a
@@ -637,10 +645,12 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                "AI can make mistakes. Review what it does, "
-                                "and the commands you approve, before you "
-                                "rely on them. Entoli comes under the "
-                                "licence below, with no warranty.",
+                                context.tr(
+                                  "AI can make mistakes. Review what it does, "
+                                  "and the commands you approve, before you "
+                                  "rely on them. Entoli comes under the "
+                                  "licence below, with no warranty.",
+                                ),
                                 style: theme.textTheme.bodyLarge?.copyWith(
                                   color: muted,
                                 ),
@@ -713,7 +723,7 @@ class _ScrollHint extends StatelessWidget {
                 Icon(Icons.keyboard_double_arrow_down, size: 18, color: muted),
                 const SizedBox(width: 6),
                 Text(
-                  "Scroll to the end to agree",
+                  context.tr("Scroll to the end to agree"),
                   style: TextStyle(color: muted),
                 ),
               ],

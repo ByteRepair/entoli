@@ -1,6 +1,7 @@
 import "../../model/agent_backend.dart";
 import "../../model/date_words.dart" show describeFire;
 import "../../model/file_tools.dart" show outsideWorkspaces;
+import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../../model/trigger.dart";
 import "../llm/llm_client.dart";
@@ -304,7 +305,7 @@ class TriggerListTool extends _TriggerTool {
     final source = trigger.source;
     return switch (source) {
       ScheduleSource(:final repeat) =>
-        "${describeFire(at, DateTime.now())}"
+        "${describeFire(at, DateTime.now(), Translation.english)}"
             "${repeat == ScheduleRepeat.off ? "" : ", ${repeat.label.toLowerCase()}"}",
       _ => source.describe(),
     };

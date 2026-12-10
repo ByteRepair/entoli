@@ -10,6 +10,7 @@ import "../widgets/message_text.dart" show StreamingCaret;
 import "../widgets/shell_run.dart" show ShellCommandText;
 import "glyphs.dart";
 export "../../../transcript/activity.dart" show LiveMessage, liveMessageOf;
+import "../../translation.dart";
 
 /// Where a label's drawer reads its message from once it is open. The label
 /// cannot be: it is rebuilt per delta, folded into a collapsed run when its
@@ -111,7 +112,7 @@ class _ActivityCardState extends State<ActivityCard> {
           ),
         for (final action in _detail.actions) _actionButton(action),
         IconButton(
-          tooltip: "Close",
+          tooltip: context.tr("Close"),
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),
         ),

@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:http/http.dart" as http;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/prompts/skill_import.dart" show SkillPackage;
 import "package:entoli_core/store/prompts/skill_package.dart";
@@ -107,10 +108,13 @@ class MarketplaceEntry {
 
   /// Who made it, short enough for a row: the first author, and how many
   /// more.
-  String? get byline => switch (authors) {
+  String? byline(Translation tr) => switch (authors) {
     [] => null,
-    [final one] => "by $one",
-    [final first, ...final rest] => "by $first and ${rest.length} more",
+    [final one] => tr("by {name}", {"name": one}),
+    [final first, ...final rest] => tr("by {name} and {n} more", {
+      "name": first,
+      "n": rest.length,
+    }),
   };
 
   /// The name an agent installs under: the slug's last segment — an ext key

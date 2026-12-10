@@ -6,6 +6,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/chat/plan_page.dart" show PlanButton;
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -46,7 +47,7 @@ class SharedChatPage extends ConsumerWidget {
         leading: onClose == null
             ? null
             : IconButton(
-                tooltip: "Close",
+                tooltip: context.tr("Close"),
                 icon: const Icon(Icons.close),
                 onPressed: onClose,
               ),
@@ -54,16 +55,18 @@ class SharedChatPage extends ConsumerWidget {
         actions: [
           PlanButton(chatId: chatId),
           IconButton(
-            tooltip: "Files",
+            tooltip: context.tr("Files"),
             icon: const Icon(Icons.folder_outlined),
             onPressed: () => openWorkspace(
               context,
               root: host.workspaceDir(chatId),
-              title: "Files",
+              title: context.tr("Files"),
               readOnly: true,
               whenEmpty: (
-                title: "No files were shared",
-                detail: "The chat was shared without its workspace.",
+                title: context.tr("No files were shared"),
+                detail: context.tr(
+                  "The chat was shared without its workspace.",
+                ),
               ),
             ),
           ),
@@ -72,13 +75,13 @@ class SharedChatPage extends ConsumerWidget {
               onPressed: () => launcher.openExternal(
                 Uri.parse("$appLinkScheme://share?def=$payload"),
               ),
-              child: const Text("Open in Entoli"),
+              child: Text(context.tr("Open in Entoli")),
             ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: FilledButton(
               onPressed: () => launcher.openExternal(_download),
-              child: const Text("Get Entoli"),
+              child: Text(context.tr("Get Entoli")),
             ),
           ),
         ],

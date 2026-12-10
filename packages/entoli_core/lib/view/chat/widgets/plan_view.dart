@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 
 import "../../../model/plan.dart";
+import "../../translation.dart";
 import "message_text.dart" show MessageText;
 
 /// The plan's tasks under their headings, each opening to its details. The
@@ -46,7 +47,7 @@ class _PlanTaskTile extends StatelessWidget {
     final (icon, colour, status) = taskLook(task.status, scheme);
     final title = Text("${task.index}. ${task.text}");
     final leading = Tooltip(
-      message: status,
+      message: context.tr(status),
       child: Icon(icon, color: colour),
     );
     if (task.details.isEmpty) {

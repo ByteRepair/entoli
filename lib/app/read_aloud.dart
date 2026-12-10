@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/transcript/translation.dart";
 
 import "../providers.dart";
 
@@ -42,7 +43,9 @@ class ReadAloud extends Notifier<String?> {
       settings,
       ref.read(agentBackendProvider),
     ).speaking;
-    if (speaking == null) return "No speech model is picked.";
+    if (speaking == null) {
+      return ref.read(translationProvider)("No speech model is picked.");
+    }
     final text = speakable(said);
     if (text.trim().isEmpty) return null;
 

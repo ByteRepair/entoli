@@ -4,6 +4,7 @@ import "package:entoli_core/model/bot_avatar/import.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
+import "package:entoli_core/view/translation.dart";
 
 import "../../providers.dart";
 import "../widgets/install_bar.dart";
@@ -39,23 +40,28 @@ class _BotAvatarInstallPageState extends ConsumerState<BotAvatarInstallPage> {
     super.dispose();
   }
 
-  Future<void> _install(BotAvatarImported imported) => runInstall(
-    context,
-    _installing,
-    install: () async {
-      await ref
-          .read(importedBotAvatarsProvider.notifier)
-          .add(imported.definitions);
-      return "Installed ${imported.definitions.map((d) => d.name).join(", ")}.";
-    },
-  );
+  Future<void> _install(BotAvatarImported imported) {
+    final tr = context.tr;
+    return runInstall(
+      context,
+      _installing,
+      install: () async {
+        await ref
+            .read(importedBotAvatarsProvider.notifier)
+            .add(imported.definitions);
+        return tr("Installed {names}.", {
+          "names": imported.definitions.map((d) => d.name).join(", "),
+        });
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final import = widget.import;
     return Scaffold(
-      appBar: const PageBar(title: "Install Bot Avatar"),
+      appBar: PageBar(title: context.tr("Install Bot Avatar")),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -100,7 +106,7 @@ class _BotAvatarInstallPageState extends ConsumerState<BotAvatarInstallPage> {
           valueListenable: _installing,
           builder: (context, installing, _) => InstallBar(
             installing: installing,
-            label: "Install",
+            label: context.tr("Install"),
             onPressed: () => _install(imported),
           ),
         ),

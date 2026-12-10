@@ -1,7 +1,9 @@
+import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../translation.dart";
 import "tool_run.dart";
 
 /// A `websearch` or `webfetch` call: the query or URL read out of the call's
@@ -26,12 +28,13 @@ abstract class WebActivity extends ToolActivity {
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
+    final tr = reader.tr;
     final result = run.result;
     return LabelNode(
       this,
       run,
       glyph: glyph,
-      text: "${result == null ? verbs.$1 : verbs.$2}: ${_target(run)}",
+      text: "${tr(result == null ? verbs.$1 : verbs.$2)}: ${_target(run)}",
       isError: run.failed,
       busy: run.going && result == null,
     );
@@ -39,14 +42,17 @@ abstract class WebActivity extends ToolActivity {
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: detailTitle,
+    title: reader.tr(detailTitle),
     glyph: glyph,
     mono: true,
     sections: [
-      DetailSection(label: sectionLabels.$1, body: _target(run)),
-      DetailSection(label: sectionLabels.$2, body: run.result?.output),
+      DetailSection(label: reader.tr(sectionLabels.$1), body: _target(run)),
       DetailSection(
-        label: "Error",
+        label: reader.tr(sectionLabels.$2),
+        body: run.result?.output,
+      ),
+      DetailSection(
+        label: reader.tr("Error"),
         body: run.result?.exceptionInfo,
         isError: true,
       ),
@@ -61,7 +67,7 @@ final class WebSearchActivity extends WebActivity {
   String get tool => websearchToolName;
 
   @override
-  String get spoken => "Searched the web";
+  String spoken(Translation tr) => tr("Searched the web");
 
   @override
   String get targetArg => "query";
@@ -86,11 +92,11 @@ final class WebFetchActivity extends WebActivity {
   String get tool => webfetchToolName;
 
   @override
-  String get spoken => "Read a page";
+  String spoken(Translation tr) => tr("Read a page");
 
   @override
-  (TranscriptGlyph, String) get approval =>
-      (TranscriptGlyph.globe, "Fetch this page?");
+  (TranscriptGlyph, String) approval(Translation tr) =>
+      (TranscriptGlyph.globe, tr("Fetch this page?"));
 
   @override
   String get targetArg => "url";

@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
+import "package:entoli_core/view/translation.dart";
 
 /// Any colour for a Bot Avatar's body: hue, saturation and brightness on
 /// sliders, or a hex code typed in. The palette's own swatches sit beside
@@ -78,7 +79,7 @@ class _ColourDialogState extends State<_ColourDialog> {
         HSVColor.fromAHSV(1, h.toDouble(), 1, 1).toColor(),
     ];
     return AlertDialog(
-      title: const Text("Custom colour"),
+      title: Text(context.tr("Custom colour")),
       content: SizedBox(
         width: 320,
         child: Column(
@@ -95,19 +96,25 @@ class _ColourDialogState extends State<_ColourDialog> {
                 ),
               ),
             ),
-            _slider("Hue", _hsv.hue, 360, hue, (v) => _set(_hsv.withHue(v))),
-            _slider("Saturation", _hsv.saturation, 1, [
+            _slider(
+              context.tr("Hue"),
+              _hsv.hue,
+              360,
+              hue,
+              (v) => _set(_hsv.withHue(v)),
+            ),
+            _slider(context.tr("Saturation"), _hsv.saturation, 1, [
               _hsv.withSaturation(0).toColor(),
               _hsv.withSaturation(1).toColor(),
             ], (v) => _set(_hsv.withSaturation(v))),
-            _slider("Brightness", _hsv.value, 1, [
+            _slider(context.tr("Brightness"), _hsv.value, 1, [
               Colors.black,
               _hsv.withValue(1).toColor(),
             ], (v) => _set(_hsv.withValue(v))),
             TextField(
               controller: _hex,
-              decoration: const InputDecoration(
-                labelText: "Hex",
+              decoration: InputDecoration(
+                labelText: context.tr("Hex"),
                 hintText: "#rrggbb",
               ),
               inputFormatters: [
@@ -129,11 +136,11 @@ class _ColourDialogState extends State<_ColourDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text("Cancel"),
+          child: Text(context.tr("Cancel")),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_rgb),
-          child: const Text("Use"),
+          child: Text(context.tr("Use")),
         ),
       ],
     );

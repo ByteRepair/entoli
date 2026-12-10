@@ -1,7 +1,9 @@
 import "package:entoli_core/model/chat_search.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 
+import "projects.dart" show projectName;
 import "remote_projects.dart";
 
 /// Running chats first, then the rest; most recently touched first in each.
@@ -33,6 +35,7 @@ bool isUserProject(String? project) =>
   List<ChatState> chats,
 })
 paletteListing({
+  required Translation tr,
   required List<String> named,
   required List<ChatState> chats,
   required List<RemoteEntry> remotes,
@@ -55,7 +58,7 @@ paletteListing({
     searching: true,
     projects: [
       for (final p in every)
-        if (projectLabel(p).toLowerCase().contains(needle)) p,
+        if (projectName(tr, p).toLowerCase().contains(needle)) p,
     ],
     mine: const [],
     devices: [

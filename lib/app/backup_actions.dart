@@ -6,6 +6,8 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/backup_handoff.dart" show backupFileTypes;
 import "package:entoli_core/model/formatting.dart";
+import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/transcript/translation.dart";
 
 import "../core/platform/platform.dart" as platform;
 import "../data/backup.dart";
@@ -37,7 +39,9 @@ class BackupBusy extends Notifier<bool> {
     try {
       return await work();
     } catch (e) {
-      log.writeln("Failed: $e");
+      log.writeln(
+        ref.read(translationProvider)("Failed: {error}", {"error": e}),
+      );
       rethrow;
     } finally {
       if (ref.mounted) state = false;
@@ -48,6 +52,7 @@ class BackupBusy extends Notifier<bool> {
   /// they cancelled.
   Future<int?> export() async {
     final config = ref.read(appConfigProvider);
+    final tr = ref.read(translationProvider);
     // The file rather than the notifier, which is the whole app's to build.
     final settings = AppSettings.load(config);
     final providerKeys = settings.backupProviderKeys
@@ -62,7 +67,7 @@ class BackupBusy extends Notifier<bool> {
           backupFilename(DateTime.now()),
           // Held from the write, not the save dialog before it.
           (path) => _held(BackupWork.writing, () async {
-            log.writeln("Writing the backup");
+            log.writeln(tr("Writing the backup"));
             await ref.read(chatRepositoryProvider).cards.save();
             await writeBackup(
               config,
@@ -72,15 +77,19 @@ class BackupBusy extends Notifier<bool> {
             );
             if (providerKeys.isNotEmpty) {
               log.writeln(
-                "With ${plural(providerKeys.length, "provider key")}",
+                tr.count(
+                  providerKeys.length,
+                  "With {n} provider key",
+                  "With {n} provider keys",
+                ),
               );
             }
             size = await File(path).length();
-            log.writeln("Wrote ${formatSize(size)}");
+            log.writeln(tr("Wrote {size}", {"size": formatSize(size)}));
           }),
           types: backupFileTypes,
         );
-    if (!saved) log.writeln("Cancelled");
+    if (!saved) log.writeln(tr("Cancelled"));
     return saved ? size : null;
   }
 
@@ -89,7 +98,9 @@ class BackupBusy extends Notifier<bool> {
   String? get refusal =>
       ref.read(agentBackendProvider).runningTurns.value.isEmpty
       ? null
-      : "A turn is still running. Stop it first.";
+      : ref.read(translationProvider)(
+          "A turn is still running. Stop it first.",
+        );
 
   /// The backup the user picks, opened to say what is in it; null where they
   /// picked nothing. Throws [BackupFormatException] for a file that is not one.
@@ -104,7 +115,10 @@ class BackupBusy extends Notifier<bool> {
   Future<void> restore(Backup backup) {
     final config = ref.read(appConfigProvider);
     log.writeln(
-      "Restoring ${backup.path}; Entoli starts again when it is done",
+      ref.read(translationProvider)(
+        "Restoring {path}; Entoli starts again when it is done",
+        {"path": backup.path},
+      ),
     );
     final restart = ref.read(appRestartProvider);
     // Read now: the restart disposes this provider before it ends.
@@ -139,11 +153,24 @@ class BackupBusy extends Notifier<bool> {
 }
 
 /// What a restore's confirm says about [backup].
-String describeBackup(Backup backup, {DateTime? now}) {
+String describeBackup(Backup backup, Translation tr, {DateTime? now}) {
   final made = backup.createdAt;
-  final when = made == null
-      ? "A backup"
-      : "A backup from ${formatAge((now ?? DateTime.now()).difference(made))}";
-  return "$when, holding ${plural(backup.chats, "chat")} and "
-      "${formatSize(backup.size)}.";
+  final size = formatSize(backup.size);
+  if (made == null) {
+    return tr.count(
+      backup.chats,
+      "A backup, holding {n} chat and {size}.",
+      "A backup, holding {n} chats and {size}.",
+      {"size": size},
+    );
+  }
+  return tr.count(
+    backup.chats,
+    "A backup from {age}, holding {n} chat and {size}.",
+    "A backup from {age}, holding {n} chats and {size}.",
+    {
+      "age": formatAge((now ?? DateTime.now()).difference(made), tr),
+      "size": size,
+    },
+  );
 }

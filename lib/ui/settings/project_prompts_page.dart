@@ -1,9 +1,10 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/project.dart" show projectLabel;
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../../app/projects.dart" show projectName;
 import "../../app/settings/scope.dart";
 import "agents_settings.dart";
 import "skills_settings.dart";
@@ -18,7 +19,10 @@ class ProjectPromptsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: PageBar(title: kind.label, subtitle: projectLabel(at.project)),
+    appBar: PageBar(
+      title: context.tr(kind.label),
+      subtitle: projectName(context.tr, at.project),
+    ),
     body: SafeArea(
       child: switch (kind) {
         CompletionKind.skill => SkillsSettings(at: at),

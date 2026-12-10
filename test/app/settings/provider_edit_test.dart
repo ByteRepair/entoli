@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:agent_chat/app/settings/provider_edit.dart";
 import "package:agent_chat/data/builtin/llm/providers/presets.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -105,7 +106,7 @@ void main() {
 
   test("a preset falls back to its own name and address", () {
     final e = edit(from: preset("Ollama Cloud"))..key = "sk-ollama";
-    expect(e.title, "Connect Ollama Cloud");
+    expect(e.title(Translation.english), "Connect Ollama Cloud");
     expect(e.canSave, isTrue);
     final made = e.draft;
     expect(made.config.displayName, "Ollama Cloud");
@@ -121,10 +122,13 @@ void main() {
       taken: (name) => name == "Ollama Cloud",
     )..name = "Ollama Cloud";
     expect(e.canSave, isFalse);
-    expect(e.nameError, "Another provider is called Ollama Cloud");
+    expect(
+      e.nameError(Translation.english),
+      "Another provider is called Ollama Cloud",
+    );
     e.name = "Ollama work";
     expect(e.canSave, isTrue);
-    expect(e.nameError, isNull);
+    expect(e.nameError(Translation.english), isNull);
   });
 
   test("a program keeps its environment and no key", () {
@@ -138,7 +142,7 @@ void main() {
 
   test("an empty key keeps the stored one, and Remove removes it", () {
     final e = edit(provider: entry, stored: "sk-1");
-    expect(e.title, "Edit Mine");
+    expect(e.title(Translation.english), "Edit Mine");
     expect(e.draft.setKey, isNull);
     e.removeKey = true;
     expect(e.draft.setKey, "");
@@ -152,7 +156,7 @@ void main() {
 
   test("one typed in by hand needs a name and an address", () {
     final e = edit();
-    expect(e.title, "Add provider");
+    expect(e.title(Translation.english), "Add provider");
     expect(e.canSave, isFalse);
     e.name = "Box";
     expect(e.canSave, isFalse);

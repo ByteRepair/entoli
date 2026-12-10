@@ -2,6 +2,7 @@ import "dart:typed_data";
 
 import "package:entoli_core/model/chat_share.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/link_bytes.dart" show appLinkMaxLength;
 
 import "share_choices.dart";
@@ -27,35 +28,48 @@ enum ShareTarget {
   final bool exact;
 
   /// The line over the list.
-  String get intro =>
+  String intro(Translation tr) => switch (this) {
+    link => tr(
       "The conversation and its sub-agents always go. "
-      "Anyone with the ${tab.toLowerCase()} can read all of it.";
+      "Anyone with the link can read all of it.",
+    ),
+    file => tr(
+      "The conversation and its sub-agents always go. "
+      "Anyone with the file can read all of it.",
+    ),
+  };
 
-  ShareStatus status(ShareChoices choices) => switch (this) {
+  ShareStatus status(ShareChoices choices, Translation tr) => switch (this) {
     link => switch (choices.linkFit) {
-      null => (text: "Measuring the link…", alarming: false),
+      null => (text: tr("Measuring the link…"), alarming: false),
       final fit when !fit.fits => (
-        text:
-            "Too long to share as a link, even with no files: "
-            "${formatSize(fit.length)} of ${formatSize(appLinkMaxLength)}.",
+        text: tr(
+          "Too long to share as a link, even with no files: {size} of {max}.",
+          {"size": formatSize(fit.length), "max": formatSize(appLinkMaxLength)},
+        ),
         alarming: true,
       ),
       ShareFit(:final dropped) when dropped.isNotEmpty => (
-        text:
-            "Too long for a link: what is in red is left out. Untick "
-            "something to keep the rest.",
+        text: tr(
+          "Too long for a link: what is in red is left out. Untick "
+          "something to keep the rest.",
+        ),
         alarming: true,
       ),
       final fit => (
-        text:
-            "${formatSize(fit.length)} of ${formatSize(appLinkMaxLength)} "
-            "of link.",
+        text: tr("{size} of {max} of link.", {
+          "size": formatSize(fit.length),
+          "max": formatSize(appLinkMaxLength),
+        }),
         alarming: false,
       ),
     },
     file => switch (choices.zipSize) {
-      null => (text: "Measuring the file…", alarming: false),
-      final size => (text: "${formatSize(size)} in all.", alarming: false),
+      null => (text: tr("Measuring the file…"), alarming: false),
+      final size => (
+        text: tr("{size} in all.", {"size": formatSize(size)}),
+        alarming: false,
+      ),
     },
   };
 

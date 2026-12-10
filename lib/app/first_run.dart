@@ -8,9 +8,11 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart" show embeddedBrowserId;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/download.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/rootfs.dart";
+import "package:entoli_core/transcript/translation.dart";
 
 import "../providers.dart";
 import "selection.dart";
@@ -109,14 +111,22 @@ abstract class SetupStep {
   void listen(Ref ref) {}
 
   /// The line under the bar, given where its download is.
-  String status(DownloadProgress? progress) => switch (progress) {
-    null => "Starting…",
-    DownloadProgress(unpacking: true) => "Unpacking $name…",
-    DownloadProgress(total: > 0) =>
-      "Downloading $name · ${formatSize(progress.received)} of "
-          "${formatSize(progress.total)}",
-    _ => "Downloading $name…",
-  };
+  String status(DownloadProgress? progress, Translation tr) {
+    final named = tr(name);
+    return switch (progress) {
+      null => tr("Starting…"),
+      DownloadProgress(unpacking: true) => tr("Unpacking {name}…", {
+        "name": named,
+      }),
+      DownloadProgress(total: > 0) =>
+        tr("Downloading {name} · {received} of {total}", {
+          "name": named,
+          "received": formatSize(progress.received),
+          "total": formatSize(progress.total),
+        }),
+      _ => tr("Downloading {name}…", {"name": named}),
+    };
+  }
 }
 
 /// How the setup screen's bar reads.
@@ -181,12 +191,6 @@ class PlanProgress extends SetupProgress {
 abstract class DownloadSetupStep extends SetupStep {
   const DownloadSetupStep();
 
-  /// Where it can be installed later, should it be skipped.
-  String get settingsPage;
-
-  @override
-  String get whenSkipped => "it can be installed later under $settingsPage.";
-
   /// The catalog it downloads through, and its id there.
   ProviderListenable<DownloadState> get downloads;
   String get downloadId;
@@ -242,7 +246,8 @@ class ModelCatalogSetup extends SetupStep {
       unawaited(ref.read(_catalogFetchProvider.notifier).fetch());
 
   @override
-  String status(DownloadProgress? progress) => "Downloading $name…";
+  String status(DownloadProgress? progress, Translation tr) =>
+      tr("Downloading {name}…", {"name": tr(name)});
 }
 
 final _catalogFetchProvider = NotifierProvider.autoDispose<_CatalogFetch, bool>(
@@ -274,7 +279,8 @@ class AlpineSetup extends DownloadSetupStep {
   String get purpose => "the agent has a terminal to work in.";
 
   @override
-  String get settingsPage => "Settings > Terminal";
+  String get whenSkipped =>
+      "it can be installed later under Settings > Terminal.";
 
   @override
   ProviderListenable<DownloadState> get downloads => rootfsDownloadsProvider;
@@ -316,7 +322,8 @@ class HeliumSetup extends DownloadSetupStep {
   String get purpose => "the agent has a browser to open pages in.";
 
   @override
-  String get settingsPage => "Settings > Agent Browser";
+  String get whenSkipped =>
+      "it can be installed later under Settings > Agent Browser.";
 
   @override
   ProviderListenable<DownloadState> get downloads =>
@@ -414,12 +421,13 @@ class FirstRunSetup extends Notifier<SetupState> {
 Future<void> finishWelcomeTour(ProviderContainer app) async {
   final repo = app.read(chatRepositoryProvider);
   try {
-    final chat = await repo.createChat(title: "Welcome to Entoli");
+    final tr = app.read(translationProvider);
+    final chat = await repo.createChat(title: tr("Welcome to Entoli"));
     final greeting = Message(
       id: const Uuid().v4(),
       role: MessageRole.assistant,
       createdAt: DateTime.now(),
-      parts: const [MessagePart.text(text: _greeting)],
+      parts: [MessagePart.text(text: tr(_greeting))],
     );
     await repo.append(chat.state.id, [
       ...recordsOf([repo.composeUserPrompt("/entoli-welcome-party"), greeting]),

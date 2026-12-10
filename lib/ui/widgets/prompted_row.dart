@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
@@ -59,7 +60,7 @@ class PromptedRow extends StatelessWidget {
             helper: helper,
             minLines: minLines,
             maxLines: maxLines,
-            confirmLabel: "Save",
+            confirmLabel: context.tr("Save"),
             allowBlank: allowBlank,
           );
           if (text == null || !context.mounted) return;

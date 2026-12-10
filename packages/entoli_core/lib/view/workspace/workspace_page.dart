@@ -6,6 +6,7 @@ import "../../model/file_handoff.dart";
 import "../../model/workspace.dart";
 import "../../transcript/handoff.dart";
 import "../../transcript/storage.dart";
+import "../translation.dart";
 import "../widgets/busy.dart";
 import "../widgets/dialogs.dart";
 import "../widgets/discard_guard.dart";
@@ -107,8 +108,11 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
       !_edited.value ||
       await confirmDiscard(
         context,
-        title: TextFileView.discardTitle,
-        message: TextFileView.discardMessage(p.basename(_tree.opened!)),
+        title: context.tr(TextFileView.discardTitle),
+        message: TextFileView.discardMessage(
+          context.tr,
+          p.basename(_tree.opened!),
+        ),
       );
 
   /// Bumped for each file shown, keying its view: a rename moves the open
@@ -158,7 +162,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
 
   @override
   Future<void> newFolder(String dir) async {
-    final name = await _askName("New folder");
+    final name = await _askName(context.tr("New folder"));
     if (name == null || !mounted) return;
     await _guard(() async {
       await _write(() => ref.read(workspaceProvider).createFolder(dir, name));
@@ -168,7 +172,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
 
   @override
   Future<void> newFile(String dir) async {
-    final name = await _askName("New file");
+    final name = await _askName(context.tr("New file"));
     if (name == null || !mounted) return;
     String? made;
     await _guard(() async {
@@ -189,8 +193,8 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     context,
     title: title,
     initial: "",
-    hint: "Name",
-    confirmLabel: "Create",
+    hint: context.tr("Name"),
+    confirmLabel: context.tr("Create"),
   );
 
   @override
@@ -199,12 +203,14 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     final agreed = await confirm(
       context,
       title: paths.length == 1
-          ? "Delete \"${p.basename(paths.first)}\"?"
-          : "Delete ${paths.length} items?",
+          ? context.tr("Delete \"{name}\"?", {"name": p.basename(paths.first)})
+          : context.tr("Delete {n} items?", {"n": paths.length}),
       message: folder
-          ? "A folder goes with everything in it. This cannot be undone."
-          : "This cannot be undone.",
-      confirmLabel: "Delete",
+          ? context.tr(
+              "A folder goes with everything in it. This cannot be undone.",
+            )
+          : context.tr("This cannot be undone."),
+      confirmLabel: context.tr("Delete"),
       destructive: true,
     );
     if (!agreed || !mounted) return;
@@ -234,10 +240,10 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   Future<void> rename(WorkspaceNode node) async {
     final name = await promptForText(
       context,
-      title: "Rename",
+      title: context.tr("Rename"),
       initial: node.name,
-      hint: "Name",
-      confirmLabel: "Rename",
+      hint: context.tr("Name"),
+      confirmLabel: context.tr("Rename"),
     );
     if (name == null || name == node.name || !mounted) return;
     await _guard(() async {
@@ -295,10 +301,12 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
           ),
           panel: panel!,
           child: opened == null
-              ? const EmptyPane(
+              ? EmptyPane(
                   icon: Icons.description_outlined,
-                  title: "No file open",
-                  detail: "Pick a file in the sidebar to open it here.",
+                  title: context.tr("No file open"),
+                  detail: context.tr(
+                    "Pick a file in the sidebar to open it here.",
+                  ),
                 )
               : TextFileView(
                   key: ValueKey(_showing),

@@ -6,6 +6,7 @@ import "../model/end_turn.dart" show drawnAsRow;
 import "../model/models.dart";
 import "../model/prompt_library.dart" show nameOf;
 import "../model/integration_request.dart" show integrationAnswers;
+import "../model/l10n/translation.dart";
 import "../model/reaction.dart";
 import "../model/room/room_state.dart" show ChatViewState;
 import "reader.dart" show SettingReader;
@@ -144,7 +145,8 @@ final class ModeRow extends TranscriptRow {
   final bool omada;
   final String at;
 
-  String get text => omada ? "Omada is turned on" : "Omada is turned off";
+  String text(Translation tr) =>
+      omada ? tr("Omada is turned on") : tr("Omada is turned off");
 
   @override
   String get key => "mode:$at";
@@ -188,7 +190,10 @@ final class GoalRow extends TranscriptRow {
   @override
   final String key;
 
-  String get label => "${goalChangeLabel(mark.change)}: ${mark.objective}";
+  String label(Translation tr) => tr("{change}: {objective}", {
+    "change": tr(goalChangeLabel(mark.change)),
+    "objective": mark.objective,
+  });
 
   bool get isError => mark.change == GoalChange.blocked;
 
@@ -201,29 +206,34 @@ final class GoalRow extends TranscriptRow {
     final change => goalGlyph(goalStatusAfter(change)!),
   };
 
-  ActivityDetail get detail => ActivityDetail(
-    title: goalChangeLabel(mark.change),
+  ActivityDetail detail(Translation tr) => ActivityDetail(
+    title: tr(goalChangeLabel(mark.change)),
     glyph: glyph,
     status: DetailStatus(
       // An answer changed nothing, so there is no "now" to name: "no goal"
       // over a goal that still stands would be the one lie this could tell.
       !mark.change.changesGoal
-          ? "No change"
-          : "Now: ${goalStatusAfter(mark.change)?.name ?? "no goal"}",
+          ? tr("No change")
+          : tr("Now: {status}", {
+              "status": tr(goalStatusAfter(mark.change)?.name ?? "no goal"),
+            }),
       isError: isError,
     ),
     sections: [
-      DetailSection(label: "Objective", body: mark.objective),
+      DetailSection(label: tr("Objective"), body: mark.objective),
       DetailSection(
         label: switch (mark.change) {
-          GoalChange.met || GoalChange.blocked => "Reviewer",
-          _ => "Why",
+          GoalChange.met || GoalChange.blocked => tr("Reviewer"),
+          _ => tr("Why"),
         },
         body: mark.reason,
       ),
       // A command that changed nothing sent the model no kickoff.
       if (mark.change.changesGoal)
-        DetailSection(label: "Goal prompt", body: goalKickoff(mark.objective)),
+        DetailSection(
+          label: tr("Goal prompt"),
+          body: goalKickoff(mark.objective),
+        ),
     ],
   );
 }
@@ -303,13 +313,16 @@ class MessageActions {
 
   bool get canDelete => _mutable;
 
-  DeleteQuestion get deleteQuestion {
+  DeleteQuestion deleteQuestion(Translation tr) {
     final others = threadCount - 1;
     return DeleteQuestion(
       others > 0
-          ? "This thread and everything below it will be removed. The other "
-                "${others == 1 ? "one stays" : "$others stay"}."
-          : "This message and everything below it will be removed.",
+          ? tr.count(
+              others,
+              "This thread and everything below it will be removed. The other one stays.",
+              "This thread and everything below it will be removed. The other {n} stay.",
+            )
+          : tr("This message and everything below it will be removed."),
     );
   }
 

@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../../app/chat_edits.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show say;
 import "../../../providers.dart" show isMirroredChatProvider;
 import "stand_in_bar.dart";
@@ -29,7 +30,12 @@ class _ImportedBarState extends ConsumerState<ImportedBar> {
           .enable(widget.chat, keepWorkspace: keepWorkspace);
     } catch (e) {
       logFailure("chat", "enabling imported chat ${widget.chat.id} failed", e);
-      if (mounted) say(context, "Could not enable this chat: $e");
+      if (mounted) {
+        say(
+          context,
+          context.tr("Could not enable this chat: {error}", {"error": e}),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -39,11 +45,12 @@ class _ImportedBarState extends ConsumerState<ImportedBar> {
   Widget build(BuildContext context) {
     // A mirror's is its home device's to enable.
     if (ref.watch(isMirroredChatProvider(widget.chat.id))) {
-      return const StandInBar(
+      return StandInBar(
         icon: Icons.shield_outlined,
-        text:
-            "This conversation is imported, and is enabled on the device it "
-            "is on.",
+        text: context.tr(
+          "This conversation is imported, and is enabled on the device it "
+          "is on.",
+        ),
       );
     }
     return _bar();
@@ -51,18 +58,19 @@ class _ImportedBarState extends ConsumerState<ImportedBar> {
 
   Widget _bar() => StandInBar(
     icon: Icons.shield_outlined,
-    text:
-        "This conversation is imported, make sure you trust it before "
-        "running it. Any previous message, thinking fragment, or file could "
-        "be malicious.",
+    text: context.tr(
+      "This conversation is imported, make sure you trust it before "
+      "running it. Any previous message, thinking fragment, or file could "
+      "be malicious.",
+    ),
     actions: [
       TextButton(
         onPressed: _busy ? null : () => _enable(keepWorkspace: false),
-        child: const Text("Enable Chat"),
+        child: Text(context.tr("Enable Chat")),
       ),
       FilledButton.tonal(
         onPressed: _busy ? null : () => _enable(keepWorkspace: true),
-        child: const Text("Enable and Import"),
+        child: Text(context.tr("Enable and Import")),
       ),
     ],
   );
