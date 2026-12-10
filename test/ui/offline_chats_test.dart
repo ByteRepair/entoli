@@ -5,6 +5,8 @@ import "package:agent_chat/ui/chat/chat_settings_page.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";
 import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
+import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -107,5 +109,33 @@ void main() {
     expect(await pick("On"), isTrue);
     expect(await pick("Off"), isFalse);
     expect(await pick("Default"), isNull);
+  });
+
+  testWidgets("an anonymous chat is not asked, and what it said stays", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 2000));
+    app = TestApp.create();
+    final id = (await io(tester, () async {
+      final chat = await app.repo.createChat(title: "c", project: "anonymous");
+      await app.repo.saveMeta(chat.state.id, ChatMeta(keepOffline: true));
+      return chat;
+    })).state.id;
+    await app.pump(tester, ChatSettingsPage(chatId: id));
+    await settleIo(tester);
+    expect(find.text("Delete after"), findsWidgets);
+    expect(find.text("Keep Chat Offline"), findsNothing);
+
+    await tester.tap(find.byType(DropdownButtonFormField<TempChatTtl?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Off").last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, "Save"));
+    await settleIo(tester);
+
+    await io(tester, () => app.repo.moveChat(id, null));
+    final meta = await io(tester, () => app.savedMeta(id));
+    expect(meta.tempChatTtl, TempChatTtl.off);
+    expect(meta.keepOffline, isTrue);
   });
 }

@@ -297,12 +297,15 @@ void main() {
     await until(() => !cards.existsSync());
   });
 
-  test("an anonymous chat is not kept", () async {
+  test("an anonymous chat is not kept until it is moved out", () async {
     await home.start(project: "anonymous");
     await home.start(id: "other");
     await connect();
     await until(() => away.hub.remotes.value.any((e) => e.kept));
     expect(away.keeps, isFalse);
+
+    await home.repo.moveChat(_chat, null);
+    await until(() => away.keeps);
   });
 
   test("version control's directories stay where they are", () async {

@@ -62,14 +62,12 @@ class OfflineHome {
   /// Tells whoever keeps a chat that it changed.
   void heard(RepoEvent event) {
     switch (event) {
-      case Appended(:final chatId) ||
-          CardStatesChanged(:final chatId) ||
-          Moved(:final chatId):
+      case Appended(:final chatId) || CardStatesChanged(:final chatId):
         _stale(chatId);
       case StateChanged(:final state):
         _stale(state.id);
-      // It may be the setting that says whether to keep it.
-      case MetaChanged(:final chatId):
+      // Either may be what says whether to keep it.
+      case MetaChanged(:final chatId) || Moved(:final chatId):
         _stale(chatId, everyone: true);
       case Deleted(:final chatId):
         for (final kept in _kept.values) {
