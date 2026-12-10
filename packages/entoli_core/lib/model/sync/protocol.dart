@@ -269,6 +269,53 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(<Map<String, dynamic>>[]) List<Map<String, dynamic>> entries,
   }) = SyncReply;
 
+  // ---- A chat kept for when its home device is away. --------------------
+
+  /// What the asker added to its copy of [chatId] while the two were apart,
+  /// for the home device to merge: the [records] after the first [fromLine]
+  /// of its log, which the two share and [sharedHash] proves; the [changes]
+  /// to its files, which it asks for as resources; and the title, the pin and
+  /// the settings where they moved. The [settings] are the copy's of the
+  /// [project] it is in, where there is one, for their later changes.
+  /// Answered by a [SyncCopyIndex]. [byDefault] is whether the asker keeps a
+  /// chat that does not say.
+  const factory SyncMessage.copyRequest({
+    required String requestId,
+    required String chatId,
+    @Default(false) bool byDefault,
+    @Default(0) int fromLine,
+    String? sharedHash,
+    @Default(<ChatRecord>[]) List<ChatRecord> records,
+    @Default(<SyncFileChange>[]) List<SyncFileChange> changes,
+    String? title,
+    bool? pinned,
+    ChatMeta? meta,
+    String? project,
+    ProjectSettings? settings,
+  }) = SyncCopyRequest;
+
+  /// The chat as its home device now has it: its head, its settings and its
+  /// project's [settings], its [records] from the line asked from, and its
+  /// files by their hashes. No [state] is a chat not to be kept. Not [ok] is
+  /// a home device that could not do it now, which a [SyncCopyStale] follows
+  /// where it will be able to; with [resend], one whose log does not begin
+  /// as the copy's, to be asked again from the first line. [refused] are the
+  /// copy's files it could not write, which stay the copy's own.
+  const factory SyncMessage.copyIndex({
+    required String requestId,
+    @Default(true) bool ok,
+    @Default(false) bool resend,
+    ChatState? state,
+    ChatMeta? meta,
+    ProjectSettings? settings,
+    @Default(<ChatRecord>[]) List<ChatRecord> records,
+    @Default(<String, String>{}) Map<String, String> files,
+    @Default(<String>[]) List<String> refused,
+  }) = SyncCopyIndex;
+
+  /// The home device's chat has moved on from the peer's copy of it.
+  const factory SyncMessage.copyStale({required String chatId}) = SyncCopyStale;
+
   // ---- A project on the home device, read only while it is open. --------
 
   /// Follow [project]'s settings until [SyncProjectClose]. Null is the home
@@ -368,4 +415,18 @@ abstract class SyncAsk with _$SyncAsk {
 
   factory SyncAsk.fromJson(Map<String, dynamic> json) =>
       _$SyncAskFromJson(json);
+}
+
+/// A file of a kept copy changed while its devices were apart: its hash when
+/// they last agreed and its hash now, null where there was or is none.
+@freezed
+abstract class SyncFileChange with _$SyncFileChange {
+  const factory SyncFileChange({
+    required String path,
+    String? was,
+    String? now,
+  }) = _SyncFileChange;
+
+  factory SyncFileChange.fromJson(Map<String, dynamic> json) =>
+      _$SyncFileChangeFromJson(json);
 }

@@ -76,6 +76,10 @@ sealed class ChatRecord with _$ChatRecord {
     String? siblingOf,
     @Default(false) bool replacesSibling,
 
+    /// The message this one comes after, where a merge placed it: it need not
+    /// be on the thread being read. [siblingOf] wins over it.
+    @JsonKey(includeIfNull: false) String? follows,
+
     /// See [Message.references]. On the record that opens the message rather
     /// than a part of its own: it is about the message, not something in it.
     @Default([]) List<String> references,
@@ -156,6 +160,11 @@ sealed class ChatRecord with _$ChatRecord {
   /// thread. Written rather than performed, because truncating a log means
   /// rewriting it, which is the one thing this format is for not doing.
   const factory ChatRecord.rewind({required String messageId}) = RewindRecord;
+
+  /// Forget [messageId] alone, what followed it now following what it did: a
+  /// message deleted on one device, where another had already replied below
+  /// it. See `ChatMerge`.
+  const factory ChatRecord.prune({required String messageId}) = PruneRecord;
 
   /// A compaction: everything up to and including [upToMessageId] is
   /// summarized by [summary] for the model, and still on the log for the user
@@ -252,30 +261,41 @@ class Replayed {
   final List<GoalMark> goals;
 }
 
-/// Fold a log into the conversation it describes, and the thread of it to show.
+/// The tree a log describes, folded one record at a time.
 ///
 /// Liberal about what it cannot place: a part naming a message that is not
 /// there, an index past the end of one, a branch of a message that has since
 /// been deleted. A log is written by a process that can be killed between any
 /// two lines, and the reader's job is to salvage it.
-Replayed replayTree(Iterable<ChatRecord> records) {
+class ChatTree {
+  ChatTree.of(Iterable<ChatRecord> records) {
+    records.forEach(_apply);
+  }
+
+  /// The messages the log still has, by id.
   final nodes = <String, Message>{};
+
+  /// What each message follows; null for one that opens the conversation.
   final parent = <String, String?>{};
+
+  /// What follows each message, oldest first, the openings under null.
   final children = <String?, List<String>>{};
-  final shown = <String?, String>{};
-  final compactions = <String, ConversationCompaction>{};
-  final goals = <String, List<GoalMark>>{};
-  var callEvents = <String, Map<String, Map<String, dynamic>>>{};
+
+  final _shown = <String?, String>{};
+  final _compactions = <String, ConversationCompaction>{};
+  final _goals = <String, List<GoalMark>>{};
+  var _callEvents = <String, Map<String, Map<String, dynamic>>>{};
 
   /// The child of [of] the thread runs through: the one last selected, or
   /// failing that the newest, since a thread just written is the one to read.
   ///
-  /// [shown] is only ever set to a child already in [children], and `forget`
-  /// drops the two together, so there is nothing to check it against here.
+  /// [_shown] is only ever set to a child already in [children], and [_forget]
+  /// and [_prune] drop the two together, so there is nothing to check it
+  /// against here.
   String? through(String? of) {
     final kids = children[of];
     if (kids == null || kids.isEmpty) return null;
-    return shown[of] ?? kids.last;
+    return _shown[of] ?? kids.last;
   }
 
   /// The thread being read, oldest first. Walked from the root each time rather
@@ -283,13 +303,13 @@ Replayed replayTree(Iterable<ChatRecord> records) {
   /// folding a log of n messages O(n·depth). Measured at a few milliseconds for
   /// a chat of several hundred, against a `decodeLog` of the same log costing
   /// more, so it is left as the shorter code.
-  Iterable<String> thread() sync* {
+  Iterable<String> get thread sync* {
     for (var at = through(null); at != null; at = through(at)) {
       yield at;
     }
   }
 
-  void forget(String id) {
+  void _forget(String id) {
     final stack = [id];
     while (stack.isNotEmpty) {
       final at = stack.removeLast();
@@ -297,11 +317,29 @@ Replayed replayTree(Iterable<ChatRecord> records) {
       nodes.remove(at);
       final of = parent.remove(at);
       children[of]?.remove(at);
-      if (shown[of] == at) shown.remove(of);
+      if (_shown[of] == at) _shown.remove(of);
     }
   }
 
-  for (final record in records) {
+  /// Forgets [id] alone: what followed it follows what it followed.
+  void _prune(String id) {
+    final of = parent[id];
+    final orphans = children.remove(id) ?? const <String>[];
+    final next = _shown.remove(id) ?? orphans.lastOrNull;
+    for (final orphan in orphans) {
+      parent[orphan] = of;
+    }
+    final siblings = children[of]!;
+    final at = siblings.indexOf(id);
+    siblings.replaceRange(at, at + 1, orphans);
+    if (_shown[of] == id) {
+      next == null ? _shown.remove(of) : _shown[of] = next;
+    }
+    nodes.remove(id);
+    parent.remove(id);
+  }
+
+  void _apply(ChatRecord record) {
     switch (record) {
       case MessageRecord(
         :final id,
@@ -309,6 +347,7 @@ Replayed replayTree(Iterable<ChatRecord> records) {
         :final createdAt,
         :final siblingOf,
         :final replacesSibling,
+        :final follows,
         :final references,
         :final author,
         :final addressees,
@@ -320,12 +359,16 @@ Replayed replayTree(Iterable<ChatRecord> records) {
         final beside = siblingOf != null && nodes.containsKey(siblingOf)
             ? siblingOf
             : null;
-        final under = beside == null ? thread().lastOrNull : parent[beside];
+        final under = switch ((beside, follows)) {
+          (final beside?, _) => parent[beside],
+          (_, final follows?) when nodes.containsKey(follows) => follows,
+          _ => thread.lastOrNull,
+        };
         parent[id] = under;
         (children[under] ??= []).add(id);
         // A thread just written is the one being read, until a [SelectRecord]
         // further down the log says the user cycled off it.
-        shown[under] = id;
+        _shown[under] = id;
         nodes[id] = Message(
           id: id,
           role: role,
@@ -339,15 +382,15 @@ Replayed replayTree(Iterable<ChatRecord> records) {
         // After this one has joined them, so what it replaces is still there to
         // be found — and so that one record says the whole of where a message
         // goes, with no second line to arrive in the right order.
-        if (beside != null && replacesSibling) forget(beside);
+        if (beside != null && replacesSibling) _forget(beside);
 
       case SelectRecord(:final messageId):
-        if (!nodes.containsKey(messageId)) continue;
-        shown[parent[messageId]] = messageId;
+        if (!nodes.containsKey(messageId)) return;
+        _shown[parent[messageId]] = messageId;
 
       case PartRecord(:final messageId, :final index, :final part):
         final into = nodes[messageId];
-        if (into == null || index < 0 || index > into.parts.length) continue;
+        if (into == null || index < 0 || index > into.parts.length) return;
         final parts = List<MessagePart>.of(into.parts);
         if (index == parts.length) {
           parts.add(part);
@@ -358,7 +401,7 @@ Replayed replayTree(Iterable<ChatRecord> records) {
 
       case AppendRecord(:final messageId, :final index, :final text):
         final into = nodes[messageId];
-        if (into == null || index < 0 || index >= into.parts.length) continue;
+        if (into == null || index < 0 || index >= into.parts.length) return;
         final parts = List<MessagePart>.of(into.parts);
         parts[index] = withMoreText(parts[index], text);
         nodes[messageId] = into.copyWith(parts: parts);
@@ -367,7 +410,7 @@ Replayed replayTree(Iterable<ChatRecord> records) {
         // Otherwise read by the tail classifier alone. A resumed turn closes
         // again, and the last close's routing is the reply's.
         final into = nodes[messageId];
-        if (into == null || into.role != MessageRole.assistant) continue;
+        if (into == null || into.role != MessageRole.assistant) return;
         nodes[messageId] = into.copyWith(
           addressees: addressees,
           context: context ?? into.context,
@@ -380,15 +423,18 @@ Replayed replayTree(Iterable<ChatRecord> records) {
         :final outputTokens,
       ):
         final into = nodes[messageId];
-        if (into == null || into.role != MessageRole.assistant) continue;
+        if (into == null || into.role != MessageRole.assistant) return;
         nodes[messageId] = into.withUsage(provider, model, outputTokens);
 
       case RewindRecord(:final messageId):
-        if (nodes.containsKey(messageId)) forget(messageId);
+        if (nodes.containsKey(messageId)) _forget(messageId);
+
+      case PruneRecord(:final messageId):
+        if (nodes.containsKey(messageId)) _prune(messageId);
 
       case RetractRecord(:final messageId, :final retraction):
         final into = nodes[messageId];
-        if (into == null) continue;
+        if (into == null) return;
         nodes[messageId] = into.copyWith(retraction: retraction);
 
       case CompactionRecord(
@@ -401,7 +447,7 @@ Replayed replayTree(Iterable<ChatRecord> records) {
         // there. Keyed by the boundary, so a marker written twice for the
         // same message is the last one — the way a superseded part is.
         if (nodes.containsKey(upToMessageId)) {
-          compactions[upToMessageId] = ConversationCompaction(
+          _compactions[upToMessageId] = ConversationCompaction(
             upToMessageId: upToMessageId,
             summary: summary,
             chatTokens: chatTokens,
@@ -409,43 +455,50 @@ Replayed replayTree(Iterable<ChatRecord> records) {
         }
 
       case CallEventRecord(:final callId, :final kind, :final data):
-        callEvents = withCallEvent(callEvents, callId, kind, data);
+        _callEvents = withCallEvent(_callEvents, callId, kind, data);
 
       case final GoalRecord goal:
         // Kept where the message it follows is live, as a compaction marker
         // is; read in thread order below, which is the order the goal moved.
         if (nodes.containsKey(goal.afterMessageId)) {
-          (goals[goal.afterMessageId] ??= []).add(goal.mark);
+          (_goals[goal.afterMessageId] ??= []).add(goal.mark);
         }
     }
   }
 
-  final messages = <Message>[];
-  final branches = <String, List<String>>{};
-  // Thread order, not log order: a marker's place on the screen is where its
-  // boundary is, and this loop is already walking the thread. A boundary
-  // rewound away is gone from [compactions] with the message it named, so
-  // what is left here is live.
-  final liveCompactions = <ConversationCompaction>[];
-  final liveGoals = <GoalMark>[];
-  for (final id in thread()) {
-    liveGoals.addAll(goals[id] ?? const []);
-    messages.add(nodes[id]!);
-    final kids = children[parent[id]]!;
-    if (kids.length > 1) branches[id] = List.unmodifiable(kids);
-    final marker = compactions[id];
-    if (marker != null) liveCompactions.add(marker);
-  }
+  /// The thread being read, and what it sits among.
+  Replayed get replayed {
+    final messages = <Message>[];
+    final branches = <String, List<String>>{};
+    // Thread order, not log order: a marker's place on the screen is where its
+    // boundary is, and this loop is already walking the thread. A boundary
+    // rewound away is gone from [compactions] with the message it named, so
+    // what is left here is live.
+    final liveCompactions = <ConversationCompaction>[];
+    final liveGoals = <GoalMark>[];
+    for (final id in thread) {
+      liveGoals.addAll(_goals[id] ?? const []);
+      messages.add(nodes[id]!);
+      final kids = children[parent[id]]!;
+      if (kids.length > 1) branches[id] = List.unmodifiable(kids);
+      final marker = _compactions[id];
+      if (marker != null) liveCompactions.add(marker);
+    }
 
-  return Replayed(
-    messages: messages,
-    branches: branches,
-    compactions: liveCompactions,
-    callEvents: callEvents,
-    goals: liveGoals,
-    calls: {for (final node in nodes.values) ...node.toolResults.keys},
-  );
+    return Replayed(
+      messages: messages,
+      branches: branches,
+      compactions: liveCompactions,
+      callEvents: _callEvents,
+      goals: liveGoals,
+      calls: {for (final node in nodes.values) ...node.toolResults.keys},
+    );
+  }
 }
+
+/// Fold a log into the conversation it describes, and the thread of it to show.
+Replayed replayTree(Iterable<ChatRecord> records) =>
+    ChatTree.of(records).replayed;
 
 /// The thread a log describes. [replayTree] for the branches beside it.
 List<Message> replay(Iterable<ChatRecord> records) =>

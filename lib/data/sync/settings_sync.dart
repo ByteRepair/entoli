@@ -10,6 +10,8 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/settings_merge.dart";
 
+import "keyed_queue.dart";
+
 /// The settings a device keeps in step with its peers: read as items, and
 /// written back from what a merge made. The port the container binds, over
 /// the settings and the secret store; a test's is a map.
@@ -154,22 +156,16 @@ class SettingsSync {
 
   /// Every message of a pair is handled in turn, so one merge's write is in
   /// before the next reads.
-  final _queues = <String, Future<void>>{};
+  final _queue = KeyedQueue();
 
   /// [work] after the pair's earlier work; its failure is the caller's, and
-  /// logged. The queue is dropped once it is drained.
+  /// logged.
   Future<void> _serial(String peerId, Future<void> Function() work) {
-    final next = (_queues[peerId] ?? Future.value()).then((_) => work());
-    late final Future<void> tail;
-    tail = next
-        .catchError((Object e) {
-          logFailure("sync", "keeping settings in step with $peerId failed", e);
-        })
-        .whenComplete(() {
-          if (identical(_queues[peerId], tail)) _queues.remove(peerId);
-        });
-    _queues[peerId] = tail;
-    return next;
+    final done = _queue.run(peerId, work);
+    done.catchError((Object e) {
+      logFailure("sync", "keeping settings in step with $peerId failed", e);
+    });
+    return done;
   }
 
   Future<SettingsPairState> _state(String peerId) async =>

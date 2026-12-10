@@ -21,6 +21,7 @@ class ChatMeta {
     bool? memoryOff,
     bool? sandbox,
     bool? headless,
+    bool? keepOffline,
   }) : doc = SettingsDocument() {
     this
       ..model = model
@@ -32,7 +33,8 @@ class ChatMeta {
       ..writableDirs = writableDirs
       ..memoryOff = memoryOff
       ..sandbox = sandbox
-      ..headless = headless;
+      ..headless = headless
+      ..keepOffline = keepOffline;
   }
 
   ChatMeta.of(this.doc);
@@ -79,6 +81,24 @@ class ChatMeta {
 
   bool? get headless => doc.read(SettingKeys.headless);
   set headless(bool? value) => doc.set(SettingKeys.headless, value);
+
+  /// See [SettingKeys.keepOffline].
+  bool? get keepOffline => doc.read(SettingKeys.keepOffline);
+  set keepOffline(bool? value) => doc.set(SettingKeys.keepOffline, value);
+
+  static const _model = <Setting>[SettingKeys.model, SettingKeys.provider];
+  static final _shared = [
+    _model,
+    for (final setting in SettingKeys.shared(SettingScope.chat))
+      if (!_model.contains(setting)) [setting],
+  ];
+
+  /// These less what is this device's own.
+  ChatMeta get shared => ChatMeta.of(doc.only(_shared));
+
+  /// See [SettingsDocument.takeNewer].
+  bool takeNewer(ChatMeta other, {bool yielding = false}) =>
+      doc.takeNewer(other.doc, _shared, yielding: yielding);
 
   factory ChatMeta.fromJson(Map<String, dynamic> json) =>
       ChatMeta.of(SettingsDocument(json: json));

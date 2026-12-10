@@ -36,13 +36,15 @@ import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/temp_chat_ttl_field.dart";
+import "../widgets/tristate_choice.dart";
 import "../widgets/copyable_row.dart";
 import "../widgets/opener_row.dart";
 
 /// A project's settings: what it is, what its turns are told and may do,
 /// its memory, its rounds and how long its chats live, and deleting it. A
-/// paired device's project is read from there and written there, and is
-/// read only while the device is away.
+/// paired device's project is read from there and written there. While the
+/// device is away it is read only, or where chats of it are kept here, the
+/// settings the two share alone.
 class ProjectSettingsPage extends ConsumerWidget {
   const ProjectSettingsPage({super.key, required this.project, this.device});
 
@@ -70,7 +72,9 @@ class ProjectSettingsPage extends ConsumerWidget {
     if (!ref.watch(on.loaded)) {
       return page(const Center(child: CircularProgressIndicator()));
     }
-    final frozen = !ref.watch(on.device.online);
+    final away = !ref.watch(on.device.online);
+    final kept = away && ref.watch(on.kept);
+    final frozen = away && !kept;
     final address = ProjectAddress(project, device: device);
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
@@ -110,12 +114,13 @@ class ProjectSettingsPage extends ConsumerWidget {
         subtitle: Text("$count"),
       ),
       const Divider(),
-      SectionHeader(context.tr.shell.whatItsTurnsAreTold),
+      if (!kept) SectionHeader(context.tr.shell.whatItsTurnsAreTold),
       if (on.filesHere &&
           (builtIn?.bundledInstructions == null ||
               builtIn?.includesUserInstructions == true))
         _InstructionsRow(project: project),
-      for (final kind in CompletionKind.values)
+      for (final kind
+          in kept ? const <CompletionKind>[] : CompletionKind.values)
         OpenerRow(
           icon: kind == CompletionKind.skill
               ? Icons.extension_outlined
@@ -127,11 +132,13 @@ class ProjectSettingsPage extends ConsumerWidget {
           },
           onTap: () => openProjectPrompts(context, kind, address),
         ),
-      const Divider(),
-      SectionHeader(context.tr.shell.commands),
-      ScopedEnvironment(setting: SettingKeys.environment, at: address),
-      PermissionRulesSection(at: address),
-      SandboxSettings(at: address),
+      if (!kept) ...[
+        const Divider(),
+        SectionHeader(context.tr.shell.commands),
+        ScopedEnvironment(setting: SettingKeys.environment, at: address),
+        PermissionRulesSection(at: address),
+        SandboxSettings(at: address),
+      ],
       // A path on this machine, offered where its commands reach one: what
       // it tells the turn holds where nothing is confined, Windows included.
       if (on.filesHere &&
@@ -155,18 +162,19 @@ class ProjectSettingsPage extends ConsumerWidget {
           enabled: ref.watch(on.keepsMemories),
           child: _MemoryChoice(project: on),
         ),
-        OpenerRow(
-          icon: Icons.psychology_outlined,
-          title: context.tr.shell.memories,
-          subtitle: context.tr.shell.browseAddPinDelete,
-          onTap: () => openMemories(
-            context,
-            project: at,
-            title: context.tr.shell.projectMemories,
+        if (!kept)
+          OpenerRow(
+            icon: Icons.psychology_outlined,
+            title: context.tr.shell.memories,
+            subtitle: context.tr.shell.browseAddPinDelete,
+            onTap: () => openMemories(
+              context,
+              project: at,
+              title: context.tr.shell.projectMemories,
+            ),
           ),
-        ),
       ],
-      const Divider(),
+      if (!kept || builtIn == null) const Divider(),
       SectionHeader(context.tr.shell.rounds),
       // A built-in's answer is its spec: the state shown, not offered. Off
       // stores nothing.
@@ -210,7 +218,7 @@ class ProjectSettingsPage extends ConsumerWidget {
           () => ref.read(on.settings.notifier).setTempChatTtl(ttl),
         ),
       ),
-      if (builtIn == null) ...[
+      if (builtIn == null && !kept) ...[
         const Divider(),
         DestructiveButton(
           icon: Icons.delete,
@@ -233,7 +241,8 @@ class ProjectSettingsPage extends ConsumerWidget {
             DeviceNotice(
               lives: context.tr.chat.thisProjectLivesOnDevice(device: name),
               deviceName: name,
-              online: !frozen,
+              online: !away,
+              kept: kept,
             ),
           // What the device last said, readable and not written until it is
           // back. Row by row, so the list still scrolls.
@@ -354,54 +363,21 @@ class _MemoryChoice extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(project.settings.select((s) => s.memory));
     final enabled = EnabledRows.of(context);
-    // Shared stores nothing.
-    void set(Tristate memory) => guarded(
-      context,
-      () => ref.read(project.settings.notifier).setMemory(memory),
-    );
-    return LabelledField(
+    return TristateChoice(
       label: context.tr.shell.projectMemory,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ResettableField(
-            reset: value == Tristate.inherit
-                ? null
-                : Reset(
-                    title: context.tr.shell.projectMemory,
-                    to: NamedTarget(context.tr.shell.shared),
-                    restore: () => set(Tristate.inherit),
-                    undo: () => set(value),
-                  ),
-            child: SegmentedButton<Tristate>(
-              segments: [
-                ButtonSegment(
-                  value: Tristate.off,
-                  label: Text(context.tr.common.off),
-                ),
-                ButtonSegment(
-                  value: Tristate.inherit,
-                  label: Text(context.tr.shell.shared),
-                  tooltip: context.tr.common.defaultLabel,
-                ),
-                ButtonSegment(
-                  value: Tristate.on,
-                  label: Text(context.tr.shell.own),
-                ),
-              ],
-              selected: {value},
-              onSelectionChanged: enabled
-                  ? (picked) => set(picked.first)
-                  : null,
-            ),
-          ),
-          Footnote(padding: const EdgeInsets.only(top: 8), switch (value) {
-            _ when !enabled => context.tr.shell.keepMemoriesIsOffIn,
-            Tristate.off => context.tr.shell.thisProjectsChatsHaveNo,
-            Tristate.inherit => context.tr.shell.thisProjectsChatsShareThe,
-            Tristate.on => context.tr.shell.thisProjectKeepsMemoriesOf,
-          }),
-        ],
+      value: value,
+      unset: context.tr.shell.shared,
+      on: context.tr.shell.own,
+      note: switch (value) {
+        _ when !enabled => context.tr.shell.keepMemoriesIsOffIn,
+        Tristate.off => context.tr.shell.thisProjectsChatsHaveNo,
+        Tristate.inherit => context.tr.shell.thisProjectsChatsShareThe,
+        Tristate.on => context.tr.shell.thisProjectKeepsMemoriesOf,
+      },
+      // Shared stores nothing.
+      onChanged: (memory) => guarded(
+        context,
+        () => ref.read(project.settings.notifier).setMemory(memory),
       ),
     );
   }

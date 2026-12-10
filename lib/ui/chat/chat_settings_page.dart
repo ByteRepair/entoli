@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/chat_settings_draft.dart";
+import "../../app/settings/scope.dart" show SettingsScope;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -26,6 +27,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/temp_chat_ttl_field.dart";
+import "../widgets/tristate_choice.dart";
 import "../widgets/copyable_row.dart";
 import "../widgets/opener_row.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
@@ -399,7 +401,46 @@ class ChatSettingsFields extends ConsumerWidget {
             onChanged: (ttl) => scope.write(SettingKeys.tempChatTtl, ttl),
           ),
         ),
+        if (builtinProjectOf(draft.project)?.keepsOffline ?? true) ...[
+          const Divider(),
+          SectionHeader(context.tr.settings.sync),
+          _KeepOfflineChoice(scope: scope),
+        ],
       ],
+    );
+  }
+}
+
+/// Whether paired devices keep the chat for when its device is away.
+class _KeepOfflineChoice extends StatelessWidget {
+  const _KeepOfflineChoice({required this.scope});
+
+  final SettingsScope scope;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = switch (scope.own(SettingKeys.keepOffline)) {
+      null => Tristate.inherit,
+      true => Tristate.on,
+      false => Tristate.off,
+    };
+    return TristateChoice(
+      label: context.tr.chat.keepChatOffline,
+      value: value,
+      unset: context.tr.common.defaultLabel,
+      note: switch (value) {
+        Tristate.off => context.tr.chat.keepOfflineOff,
+        Tristate.inherit => context.tr.chat.keepOfflineDefault,
+        Tristate.on => context.tr.chat.keepOfflineOn,
+      },
+      onChanged: (picked) => guarded(
+        context,
+        () => scope.write(SettingKeys.keepOffline, switch (picked) {
+          Tristate.off => false,
+          Tristate.inherit => null,
+          Tristate.on => true,
+        }),
+      ),
     );
   }
 }

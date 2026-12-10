@@ -24,38 +24,55 @@ class ViewOnlyBar extends StatelessWidget {
 class MirrorStrip extends StatelessWidget {
   /// Read, written and run there.
   const MirrorStrip.remote({super.key, required this.deviceName})
-    : offline = false;
+    : _standing = _Standing.remote;
 
   /// The home device has gone. Nothing here is moving any more.
   const MirrorStrip.offline({super.key, required this.deviceName})
-    : offline = true;
+    : _standing = _Standing.offline;
+
+  /// The home device is away, and the copy kept here is the chat meanwhile.
+  const MirrorStrip.copy({super.key, required this.deviceName})
+    : _standing = _Standing.copy;
 
   final String deviceName;
-  final bool offline;
+  final _Standing _standing;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final on = offline ? scheme.onErrorContainer : scheme.onPrimaryContainer;
+    final (icon, text, under, on) = switch (_standing) {
+      _Standing.remote => (
+        Icons.devices_other,
+        context.tr.chat.onDevice(device: deviceName),
+        scheme.primaryContainer,
+        scheme.onPrimaryContainer,
+      ),
+      _Standing.offline => (
+        Icons.wifi_off_outlined,
+        context.tr.chat.deviceIsOffline(device: deviceName),
+        scheme.errorContainer,
+        scheme.onErrorContainer,
+      ),
+      _Standing.copy => (
+        Icons.offline_pin_outlined,
+        context.tr.chat.offlineCopyOfDevice(device: deviceName),
+        scheme.secondaryContainer,
+        scheme.onSecondaryContainer,
+      ),
+    };
     return Material(
-      color: offline ? scheme.errorContainer : scheme.primaryContainer,
+      color: under,
       child: SafeArea(
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              Icon(
-                offline ? Icons.wifi_off_outlined : Icons.devices_other,
-                size: 16,
-                color: on,
-              ),
+              Icon(icon, size: 16, color: on),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  offline
-                      ? context.tr.chat.deviceIsOffline(device: deviceName)
-                      : context.tr.chat.onDevice(device: deviceName),
+                  text,
                   style: TextStyle(color: on, fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -68,6 +85,8 @@ class MirrorStrip extends StatelessWidget {
   }
 }
 
+enum _Standing { remote, offline, copy }
+
 /// A settings page's line saying whose values it shows: [deviceName]'s, and
 /// while it is away, that nothing changes until it is back.
 class DeviceNotice extends StatelessWidget {
@@ -76,6 +95,7 @@ class DeviceNotice extends StatelessWidget {
     required this.lives,
     required this.deviceName,
     required this.online,
+    this.kept = false,
   });
 
   /// What says it lives there: "This chat lives on Laptop."
@@ -83,17 +103,22 @@ class DeviceNotice extends StatelessWidget {
   final String deviceName;
   final bool online;
 
+  /// Whether what is changed here meanwhile reaches it later.
+  final bool kept;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       child: Text(
-        !online
-            ? context.tr.chat.deviceIsOfflineTheseSettings(device: deviceName)
-            : lives,
+        online
+            ? lives
+            : kept
+            ? context.tr.chat.deviceGetsYourChanges(device: deviceName)
+            : context.tr.chat.deviceIsOfflineTheseSettings(device: deviceName),
         style: theme.textTheme.bodySmall?.copyWith(
-          color: online
+          color: online || kept
               ? theme.colorScheme.onSurfaceVariant
               : theme.colorScheme.error,
         ),

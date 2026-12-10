@@ -75,6 +75,7 @@ class AppSettings {
     bool? syncAutoConnect,
     bool? icloudSync,
     bool? syncKeepAlive,
+    bool? keepChatsOffline,
     String? turnUrl,
     String? turnUsername,
     int? turnRetries,
@@ -149,6 +150,7 @@ class AppSettings {
       ..set(SettingKeys.syncAutoConnect, syncAutoConnect)
       ..set(SettingKeys.icloudSync, icloudSync)
       ..set(SettingKeys.syncKeepAlive, syncKeepAlive)
+      ..set(SettingKeys.keepChatsOffline, keepChatsOffline)
       ..set(SettingKeys.turnUrl, turnUrl)
       ..set(SettingKeys.turnUsername, turnUsername)
       ..set(SettingKeys.turnRetries, turnRetries)
@@ -375,6 +377,8 @@ class AppSettings {
 
   String? get syncRelayUrl => doc.read(SettingKeys.syncRelayUrl);
   set syncRelayUrl(String? value) => doc.set(SettingKeys.syncRelayUrl, value);
+
+  bool get keepChatsOffline => doc.of(SettingKeys.keepChatsOffline);
 
   bool get syncAutoConnect => doc.of(SettingKeys.syncAutoConnect);
   set syncAutoConnect(bool value) =>

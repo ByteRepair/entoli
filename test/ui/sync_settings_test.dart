@@ -19,6 +19,16 @@ import "../harness.dart";
 /// The Sync category, over a real [SyncHub] with no transport under it. What
 /// it draws is the hub's own — the fingerprint, the peers, the pairing window
 /// — so a faked hub would only ever prove the fake.
+/// The list is lazy, so what is far above its window is not built.
+Future<void> scrollUpTo(WidgetTester tester, Finder target) async {
+  await tester.dragUntilVisible(
+    target,
+    find.byType(Scrollable).first,
+    const Offset(0, 120),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late TestApp app;
   late SyncHub hub;
@@ -297,6 +307,7 @@ void main() {
 
       // Back on the same page, rows and controls intact.
       expect(find.text("Internet relay"), findsOneWidget);
+      await scrollUpTo(tester, find.text("Open pairing window"));
       expect(find.text("Open pairing window"), findsOneWidget);
     });
 
@@ -587,7 +598,9 @@ void main() {
       // the page having to be closed and reopened.
       expect(await registry.list(), isEmpty);
       expect(find.text("Laptop"), findsNothing);
-      expect(find.textContaining("No devices paired yet"), findsOneWidget);
+      final none = find.textContaining("No devices paired yet");
+      await scrollUpTo(tester, none);
+      expect(none, findsOneWidget);
     });
   });
 

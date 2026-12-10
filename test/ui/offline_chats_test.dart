@@ -1,0 +1,156 @@
+import "package:agent_chat/app/selection.dart";
+import "package:agent_chat/data/sync/sync_hub.dart";
+import "package:agent_chat/ui/chat/chat_page.dart";
+import "package:agent_chat/ui/chat/chat_settings_page.dart";
+import "package:agent_chat/ui/chat/widgets/composer.dart";
+import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
+import "package:agent_chat/ui/sidebar/sidebar.dart";
+import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/temp_chat_ttl.dart";
+import "package:entoli_core/view/widgets/discard_guard.dart";
+import "package:flutter/material.dart";
+import "package:flutter_test/flutter_test.dart";
+
+import "../harness.dart";
+
+/// A paired device's chat kept here, as it is drawn.
+void main() {
+  late TestApp app;
+  tearDown(() => app.dispose());
+
+  RemoteChatEntry entry({
+    required bool online,
+    bool kept = true,
+    bool local = false,
+    DateTime? expires,
+  }) => RemoteChatEntry(
+    chatId: "c",
+    deviceId: "desk",
+    deviceName: "Desktop",
+    state: makeState("c").copyWith(tempTtlExpiresAt: expires),
+    online: online,
+    kept: kept,
+    local: local,
+  );
+
+  Future<void> openSidebar(WidgetTester tester, RemoteChatEntry chat) async {
+    app = TestApp.create(remotes: [chat]);
+    app.container.read(selectedProjectProvider.notifier).select((
+      device: "desk",
+      project: null,
+    ));
+    await app.pump(tester, const Scaffold(body: Sidebar()));
+  }
+
+  final badge = find.byIcon(Icons.offline_pin_outlined);
+  final hourglass = find.byIcon(Icons.hourglass_empty);
+
+  testWidgets("a kept chat has a badge, ahead of the hourglass", (
+    tester,
+  ) async {
+    await openSidebar(tester, entry(online: true, expires: DateTime.utc(2100)));
+    expect(
+      tester.getCenter(badge).dx,
+      lessThan(tester.getCenter(hourglass).dx),
+    );
+  });
+
+  testWidgets("a chat not kept has none", (tester) async {
+    await openSidebar(tester, entry(online: true, kept: false));
+    expect(badge, findsNothing);
+  });
+
+  testWidgets("a copy in use is not called offline, and one not kept is", (
+    tester,
+  ) async {
+    await openSidebar(tester, entry(online: false, local: true));
+    expect(find.text("offline"), findsNothing);
+    app.dispose();
+
+    await openSidebar(tester, entry(online: false, kept: false));
+    expect(find.text("offline"), findsOneWidget);
+  });
+
+  testWidgets("a copy in use is typed into like a chat of this device's", (
+    tester,
+  ) async {
+    app = TestApp.create(remotes: [entry(online: false, local: true)]);
+    await io(tester, () => app.store.saveState(entry(online: false).state));
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byType(Composer));
+    await pumpUntil(tester, find.byType(MirrorStrip));
+    expect(find.byType(MirrorStrip), findsOneWidget);
+    expect(find.textContaining("Desktop"), findsOneWidget);
+  });
+
+  /// Saves the settings page, which has nothing unsaved once that has landed.
+  Future<void> save(WidgetTester tester) async {
+    await tester.tap(find.widgetWithText(FilledButton, "Save"));
+    final page = tester.widget<DiscardGuard>(find.byType(DiscardGuard));
+    final end = DateTime.now().add(const Duration(seconds: 20));
+    while (page.edited()) {
+      if (DateTime.now().isAfter(end)) fail("it was never saved");
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
+    await settleIo(tester);
+  }
+
+  testWidgets("keeping a chat offline is off, on or left to the device", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 2000));
+    app = TestApp.create();
+    final id = (await io(tester, () => app.seedChat(title: "c"))).state.id;
+    await app.pump(tester, ChatSettingsPage(chatId: id));
+    await settleIo(tester);
+
+    Future<bool?> pick(String label) async {
+      final choice = find.descendant(
+        of: find.ancestor(
+          of: find.text("Default"),
+          matching: find.byWidgetPredicate((w) => w is SegmentedButton),
+        ),
+        matching: find.text(label),
+      );
+      await tester.tap(choice.first);
+      await tester.pump();
+      await save(tester);
+      return (await io(tester, () => app.savedMeta(id))).keepOffline;
+    }
+
+    expect(await pick("On"), isTrue);
+    expect(await pick("Off"), isFalse);
+    expect(await pick("Default"), isNull);
+  });
+
+  testWidgets("an anonymous chat is not asked, and what it said stays", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 2000));
+    app = TestApp.create();
+    final id = (await io(tester, () async {
+      final chat = await app.repo.createChat(title: "c", project: "anonymous");
+      await app.repo.saveMeta(chat.state.id, ChatMeta(keepOffline: true));
+      return chat;
+    })).state.id;
+    await app.pump(tester, ChatSettingsPage(chatId: id));
+    await settleIo(tester);
+    expect(find.text("Delete after"), findsWidgets);
+    expect(find.text("Keep Chat Offline"), findsNothing);
+
+    await tester.tap(find.byType(DropdownButtonFormField<TempChatTtl?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Off").last);
+    await tester.pumpAndSettle();
+    await save(tester);
+
+    await io(tester, () => app.repo.moveChat(id, null));
+    final meta = await io(tester, () => app.savedMeta(id));
+    expect(meta.tempChatTtl, TempChatTtl.off);
+    expect(meta.keepOffline, isTrue);
+  });
+}

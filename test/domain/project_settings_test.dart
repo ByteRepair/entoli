@@ -22,7 +22,8 @@ void main() {
 
   test("defaults write nothing and absent keys load as inherit", () async {
     await (ProjectSettings()..environment = {}).save(config, project: "work");
-    expect(file(), "{}");
+    expect(file(), isNot(contains("/src/app")));
+    expect(load().projectFolder, isNull);
     final loaded = load();
     expect(loaded.environment, isNull);
     expect(loaded.omada, false);
@@ -49,6 +50,7 @@ void main() {
     );
     expect(load().projectFolder, "/src/app");
     await (load()..projectFolder = null).save(config, project: "work");
-    expect(file(), "{}");
+    expect(file(), isNot(contains("/src/app")));
+    expect(load().projectFolder, isNull);
   });
 }

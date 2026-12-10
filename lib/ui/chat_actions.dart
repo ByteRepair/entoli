@@ -52,7 +52,7 @@ bool _mayRun(
   ChatState chat,
   AppAction command,
 ) {
-  if (!ref.read(isMirroredChatProvider(chat.id))) return true;
+  if (!ref.read(isRemoteChatProvider(chat.id))) return true;
   if (onMirror(command) case Unavailable(:final reason)) {
     say(context, reason.said(context.tr));
     return false;

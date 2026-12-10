@@ -133,12 +133,28 @@ class ByteRtcChannel implements ByteChannel {
   @override
   Stream<Uint8List> get incoming => _controller.stream;
 
+  // libwebrtc closes a channel holding 16 MB it has yet to send.
+  static const _mostBuffered = 4 * 1024 * 1024;
+  static const _checkedEvery = 1024 * 1024;
+  var _unchecked = 0;
+  var _closed = false;
+
   @override
-  Future<void> send(Uint8List bytes) =>
-      _channel.send(webrtc.RTCDataChannelMessage.fromBinary(bytes));
+  Future<void> send(Uint8List bytes) async {
+    _unchecked += bytes.length;
+    if (_unchecked >= _checkedEvery) {
+      _unchecked = 0;
+      while (await _channel.getBufferedAmount() > _mostBuffered) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (_closed) throw StateError("data channel closed");
+      }
+    }
+    await _channel.send(webrtc.RTCDataChannelMessage.fromBinary(bytes));
+  }
 
   @override
   Future<void> close() async {
+    _closed = true;
     await _subscription.cancel();
     try {
       await _channel.close();

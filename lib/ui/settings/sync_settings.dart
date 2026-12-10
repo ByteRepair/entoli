@@ -53,6 +53,13 @@ class SyncSettings extends ConsumerWidget {
         PairingControls(flow: ref.watch(pairingFlowProvider)),
         const Divider(),
         _PairedDevices(hub: hub),
+        const Divider(),
+        ScopedSwitch(
+          setting: SettingKeys.keepChatsOffline,
+          at: const AppAddress(),
+          title: context.tr.devices.keepChatsOffline,
+          subtitle: context.tr.devices.keepChatsOfflineHelp,
+        ),
         // The phones freeze the process with the screen, so only they have a
         // keep-alive to switch.
         if (isPhone) ...[

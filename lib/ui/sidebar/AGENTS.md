@@ -104,6 +104,13 @@ backend's `runningTurns`. The slot is reserved whether or not anything runs, so
 a turn starting or ending never moves the title; the docked sidebar is
 `sidebarWidth` wide to make up the room.
 
+## A chat kept offline
+
+A paired device's chat with a copy here has a badge at the end of its row,
+before the hourglass of a temporary one. While that copy is in use the row is
+not called offline, and its menu works; see "A chat kept offline" in
+`lib/data/sync/AGENTS.md`.
+
 ## The project palette
 
 The switcher at the top of the sidebar opens `project_palette.dart`, and so does
