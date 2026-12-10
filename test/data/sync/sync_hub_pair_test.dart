@@ -19,7 +19,9 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
+import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:agent_chat/providers.dart" show syncHubProvider;
@@ -29,7 +31,13 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../../fakes.dart"
-    show FakeBackend, FakeChatStore, FakeDeviceRegistry, loopbackPair;
+    show
+        FakeBackend,
+        FakeChatStore,
+        FakeCloudBoard,
+        FakeDeviceRegistry,
+        FakePeerLinks,
+        loopbackPair;
 import "../../harness.dart";
 
 /// Two real SyncHubs over a loopback channel pair — everything from the
@@ -806,6 +814,28 @@ void main() {
       home.hub.peers.value[away.identity.id]?.status,
       PeerStatus.disconnected,
     );
+  });
+
+  test("two devices on one cloud account pair and connect", () async {
+    final board = FakeCloudBoard();
+    final links = FakePeerLinks();
+    Future<_Device> device(String name) => _Device.create(
+      "${tempDir.path}/$name",
+      cloudBoard: board,
+      createLink: links.create,
+    );
+    final mac = await device("mac");
+    final phone = await device("phone");
+    addTearDown(mac.hub.dispose);
+    addTearDown(phone.hub.dispose);
+    for (final joining in [mac, phone, mac]) {
+      await joining.hub.cloud!.refresh();
+    }
+
+    await phone.hub.connect(mac.identity.id);
+
+    await waitForSync(() => mac.hub.isDeviceOnline(phone.identity.id));
+    expect(phone.hub.isDeviceOnline(mac.identity.id), isTrue);
   });
 
   test("going offline keeps the stale snapshot and says so", () async {
@@ -1659,13 +1689,22 @@ class _Device {
     this.backend,
   );
 
-  static Future<_Device> create(String dir, {ChatStore? store}) async {
+  static Future<_Device> create(
+    String dir, {
+    ChatStore? store,
+    CloudBoard? cloudBoard,
+    PeerLinkFactory? createLink,
+  }) async {
     final config = await AppConfig.load(const LocalFileSystem(), dir);
     final registry = FakeDeviceRegistry();
     final chats = store ?? FakeChatStore();
     final backend = FakeBackend();
     final repo = ChatRepository(chats, backend, AppSettings.new, config);
-    final hub = await testSyncHub(devices: registry);
+    final hub = await testSyncHub(
+      devices: registry,
+      cloudBoard: cloudBoard,
+      createLink: createLink,
+    );
     hub.attach(repo);
     return _Device(hub.identity, hub, registry, chats, repo, config, backend);
   }

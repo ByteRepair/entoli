@@ -28,6 +28,13 @@ void main() {
     expect(dials, 1);
   });
 
+  test("a dial that wakes takes the place of one that does not", () async {
+    final first = attempts.dial("phone", never);
+    final second = attempts.dial("phone", (_) async {}, wakes: true);
+
+    await Future.wait([first, second]);
+  });
+
   group("cancelled", () {
     test("it closes what it opened and reports no failure", () async {
       var closed = false;
@@ -38,7 +45,7 @@ void main() {
 
       attempts.cancel("phone");
 
-      await expectLater(dial, isCancelled);
+      await dial;
       expect(closed, isTrue);
     });
 
@@ -53,7 +60,7 @@ void main() {
       attempts.cancel("phone");
       through.complete();
 
-      await expectLater(dial, isCancelled);
+      await dial;
       expect(attempt.check, isCancelled);
     });
 
@@ -132,8 +139,8 @@ void main() {
 
       attempts.cancel("phone");
 
-      await expectLater(calls.dial, isCancelled);
-      await expectLater(calls.answer, isCancelled);
+      await calls.dial;
+      await calls.answer;
     });
   });
 }

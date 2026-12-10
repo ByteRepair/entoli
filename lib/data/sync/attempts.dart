@@ -8,11 +8,17 @@ import "package:entoli_core/model/log.dart";
 class Attempts {
   final _inFlight = <String, Attempt>{};
 
-  /// Dials [deviceId] by [work], or joins the attempt already in flight.
+  /// Dials [deviceId] by [work], or joins the attempt already in flight,
+  /// unless this one [wakes] the device and that one does not.
   Future<void> dial(
     String deviceId,
-    Future<void> Function(Attempt attempt) work,
-  ) => (_inFlight[deviceId] ?? _start(deviceId, work))._outcome.future;
+    Future<void> Function(Attempt attempt) work, {
+    bool wakes = false,
+  }) {
+    final ours = _inFlight[deviceId];
+    final joined = ours != null && (ours.wakes || !wakes) ? ours : null;
+    return (joined ?? _start(deviceId, work, wakes: wakes))._outcome.future;
+  }
 
   /// Answers a dial from [deviceId] by [work]. An attempt in flight gives
   /// way, unless it has reached the device and [ourDialStands]: then this
@@ -29,21 +35,26 @@ class Attempts {
     if (ours != null && ours._reached && ourDialStands) {
       try {
         return await ours._outcome.future;
-      } on AttemptCancelled {
-        rethrow;
       } catch (_) {
         // Ours came to nothing, so theirs is the one to take.
       }
     }
-    await _start(deviceId, work)._outcome.future;
+    // A device that dials is awake.
+    await _start(deviceId, work, wakes: true)._outcome.future;
   }
 
+  /// Stops the attempt at [deviceId]. Whoever waits on it hears of no
+  /// failure, there being none.
   void cancel(String deviceId) => _inFlight.remove(deviceId)?._cancel();
 
   void cancelAll() => _inFlight.keys.toList().forEach(cancel);
 
-  Attempt _start(String deviceId, Future<void> Function(Attempt attempt) work) {
-    final attempt = Attempt._(deviceId);
+  Attempt _start(
+    String deviceId,
+    Future<void> Function(Attempt attempt) work, {
+    required bool wakes,
+  }) {
+    final attempt = Attempt._(deviceId, wakes: wakes);
     final replaced = _inFlight[deviceId];
     _inFlight[deviceId] = attempt;
     replaced?._replacedBy(attempt);
@@ -58,12 +69,15 @@ class Attempts {
 
 /// One try at connecting to a paired device.
 class Attempt {
-  Attempt._(this.deviceId) {
+  Attempt._(this.deviceId, {required this.wakes}) {
     // An attempt nobody is waiting on may still fail.
     _outcome.future.ignore();
   }
 
   final String deviceId;
+
+  /// Whether it may wake a device that is asleep.
+  final bool wakes;
   final _outcome = Completer<void>();
   final _closers = <Future<void> Function()>[];
   bool _reached = false;
@@ -93,7 +107,7 @@ class Attempt {
     }
   }
 
-  void _cancel() => _stop(Future.error(const AttemptCancelled()));
+  void _cancel() => _stop(Future.value());
 
   void _replacedBy(Attempt next) => _stop(next._outcome.future);
 
@@ -117,7 +131,7 @@ class Attempt {
   }
 }
 
-/// The attempt was called off, so there is no failure to report.
+/// The attempt was called off, which unwinds its work.
 class AttemptCancelled implements Exception {
   const AttemptCancelled();
 

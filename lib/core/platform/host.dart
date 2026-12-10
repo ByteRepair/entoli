@@ -6,6 +6,8 @@ import "dart:math" show min;
 import "package:ffi/ffi.dart";
 import "package:flutter/services.dart" show MethodChannel;
 import "package:path/path.dart" as p;
+import "package:entoli_cloud/entoli_cloud.dart";
+import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/model_process.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -422,6 +424,10 @@ String? _getenv(String name) {
 SecretStore createSecretStore(AppConfig config) => Platform.isLinux
     ? KeyringSecretStore(FileSecretStore(config))
     : FileSecretStore(config);
+
+/// The user's iCloud, on an Apple build signed for it.
+Future<CloudBoard?> createCloudBoard() async =>
+    Platform.isIOS || Platform.isMacOS ? await openCloudBoard() : null;
 
 LanSignaling? createLanSignaling() => SignalingServer();
 

@@ -287,23 +287,30 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
       const Divider(),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Center(
-          child: TextButton.icon(
-            onPressed: () async {
-              final ok = await confirmRevokeDevice(
-                context,
-                name,
-                () => hub.revoke(widget.deviceId),
-              );
-              if (ok && mounted) Navigator.of(context).pop();
-            },
-            icon: const Icon(Icons.link_off),
-            style: TextButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
-            ),
-            label: const Text("Revoke"),
+        child: switch (ref.watch(mayRevokeProvider(widget.deviceId)).value) {
+          null => null,
+          false => mutedParagraph(
+            context,
+            "Paired by iCloud Sync, which keeps it paired while it is on.",
           ),
-        ),
+          true => Center(
+            child: TextButton.icon(
+              onPressed: () async {
+                final ok = await confirmRevokeDevice(
+                  context,
+                  name,
+                  () => hub.revoke(widget.deviceId),
+                );
+                if (ok && mounted) Navigator.of(context).pop();
+              },
+              icon: const Icon(Icons.link_off),
+              style: TextButton.styleFrom(
+                foregroundColor: theme.colorScheme.error,
+              ),
+              label: const Text("Revoke"),
+            ),
+          ),
+        },
       ),
     ];
   }

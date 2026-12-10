@@ -311,6 +311,7 @@ class AppSession {
     // Started alongside the identity load: on Android it is a channel round
     // trip, and the two overlap rather than serialise.
     final hostname = platform.deviceHostname();
+    final cloudBoard = platform.createCloudBoard();
     // The one await of the store's own I/O: the identity is the next reader,
     // and the keyring probe must not be raced by a second first read.
     await secretsLoaded;
@@ -326,6 +327,7 @@ class AppSession {
       turnPassword: () => secrets.turnPassword,
       lanSignaling: platform.createLanSignaling,
       createLink: RtcLink.create,
+      cloudBoard: await cloudBoard,
       hostname: await hostname,
       settingsLedger: FileSettingsLedger(
         config.fs,
@@ -424,6 +426,7 @@ class AppSession {
     // Each read once to set going: they listen for the container's life.
     container.read(syncKeepAliveProvider);
     container.read(autoConnectProvider);
+    container.read(cloudSyncProvider);
     container.read(remoteTurnDriverProvider);
     container.read(localPrefillTriggerProvider);
     container.read(chatDeletionRefreshProvider);

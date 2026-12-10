@@ -552,6 +552,15 @@ abstract final class SettingKeys {
     advancedAt: _advancedInApp,
   );
 
+  /// Whether this device pairs with, and is reached by, the user's others
+  /// through their iCloud account. Read only where there is iCloud.
+  static const icloudSync = DefaultedSetting<bool>(
+    "icloudSync",
+    BoolCodec(),
+    fallback: true,
+    advancedAt: _advancedInApp,
+  );
+
   /// Whether a connected peer holds the process open off screen, as a
   /// foreground service with a notification naming the connected devices and
   /// a Disconnect action. Off by default: the cost is a wake lock and a

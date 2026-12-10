@@ -30,6 +30,9 @@ final class Reconnect extends Meeting {
 
   String get deviceId => _attempt.deviceId;
 
+  /// Whether it may wake the device.
+  bool get wakes => _attempt.wakes;
+
   @override
   void check() => _attempt.check();
 

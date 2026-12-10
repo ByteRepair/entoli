@@ -71,6 +71,7 @@ class AppSettings {
     String? deviceName,
     String? syncRelayUrl,
     bool? syncAutoConnect,
+    bool? icloudSync,
     bool? syncKeepAlive,
     String? turnUrl,
     String? turnUsername,
@@ -142,6 +143,7 @@ class AppSettings {
       ..set(SettingKeys.deviceName, deviceName)
       ..set(SettingKeys.syncRelayUrl, syncRelayUrl)
       ..set(SettingKeys.syncAutoConnect, syncAutoConnect)
+      ..set(SettingKeys.icloudSync, icloudSync)
       ..set(SettingKeys.syncKeepAlive, syncKeepAlive)
       ..set(SettingKeys.turnUrl, turnUrl)
       ..set(SettingKeys.turnUsername, turnUsername)
@@ -369,6 +371,9 @@ class AppSettings {
   bool get syncAutoConnect => doc.of(SettingKeys.syncAutoConnect);
   set syncAutoConnect(bool value) =>
       doc.set(SettingKeys.syncAutoConnect, value);
+
+  bool get icloudSync => doc.of(SettingKeys.icloudSync);
+  set icloudSync(bool value) => doc.set(SettingKeys.icloudSync, value);
 
   bool get syncKeepAlive => doc.of(SettingKeys.syncKeepAlive);
   set syncKeepAlive(bool value) => doc.set(SettingKeys.syncKeepAlive, value);

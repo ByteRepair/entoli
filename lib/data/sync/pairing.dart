@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/lan_signaling.dart";
@@ -14,6 +15,8 @@ import "package:entoli_core/model/sync/relay_signaling.dart";
 import "../tls.dart";
 import "package:entoli_core/model/sync/channel.dart";
 import "attempts.dart";
+import "cloud/cloud_signal.dart";
+import "cloud/cloud_sync.dart";
 import "framing.dart";
 import "handshake.dart";
 import "meeting.dart";
@@ -69,6 +72,9 @@ class PairingActivity {
 
 enum PairingStage { connecting, confirming, done, failed }
 
+/// Sends the answer to an offer back the way the offer came.
+typedef _Reply = FutureOr<void> Function(String answer);
+
 /// Everything two Entolis do together before there are chats involved: find
 /// each other, prove who they are, and stay online.
 ///
@@ -102,13 +108,26 @@ class SyncPairing {
     required this.onMessage,
     required this.onPeerGone,
     required this.onReady,
+    CloudBoard? cloudBoard,
     this._hostname,
     http.Client? client,
     RelayDial? relayDial,
   }) : _turnPassword = turnPassword ?? (() => null),
        _lanFactory = lanSignaling,
        _relayDial = relayDial ?? RelaySignaler.connect,
-       _client = client ?? tlsClient();
+       _client = client ?? tlsClient() {
+    cloud = cloudBoard == null
+        ? null
+        : CloudSync(
+            board: cloudBoard,
+            identity: identity,
+            registry: registry,
+            enabled: () => _settings().icloudSync,
+            deviceName: () => deviceName,
+            onPaired: ensureReady,
+            onOffer: _answerFromCloud,
+          );
+  }
 
   final SyncIdentity identity;
   final DeviceRegistry registry;
@@ -136,6 +155,10 @@ class SyncPairing {
   final String? _hostname;
   final LanSignaling? Function() _lanFactory;
   final RelayDial _relayDial;
+
+  /// The way to the user's own devices over their cloud account, where the
+  /// platform has one.
+  late final CloudSync? cloud;
 
   /// Opens the peer connection every route negotiates over — WebRTC in a
   /// running app, bound in `main`.
@@ -407,12 +430,13 @@ class SyncPairing {
 
   final _attempts = Attempts();
 
-  /// The user's Connect: [dial], said on the device's row as it goes.
+  /// The user's Connect: a dial said on the device's row as it goes, and
+  /// one that may wake it.
   Future<void> connect(String deviceId) async {
     if (_peers.hasLive(deviceId)) return;
     _peers.setStatus(deviceId, PeerStatus.connecting);
     try {
-      await dial(deviceId);
+      await dial(deviceId, wakes: true);
     } catch (error) {
       // One sentence, said twice: the row keeps the reason and the caller
       // throws it with the device's name on the front.
@@ -425,18 +449,12 @@ class SyncPairing {
   /// Dial a paired device again, or join the attempt already under way. Its
   /// status moves only once it is online, or as what called the dial off set
   /// it.
-  Future<void> dial(String deviceId) async {
+  Future<void> dial(String deviceId, {bool wakes = false}) async {
     if (_peers.hasLive(deviceId)) return;
-    try {
-      await _attempts.dial(deviceId, _dialRoutes);
-    } on AttemptCancelled {
-      // Called off by the user, so nobody is owed a reason.
-    }
+    await _attempts.dial(deviceId, _dialRoutes, wakes: wakes);
   }
 
-  /// The device's last known address first, then the relay setting if one is
-  /// configured. Over the relay both ends must be dialling around the same
-  /// moment — the room exists while both are in it.
+  /// Tries each way to a paired device until one connects it.
   Future<void> _dialRoutes(Attempt attempt) async {
     final deviceId = attempt.deviceId;
     final device = await registry.byId(deviceId);
@@ -444,50 +462,53 @@ class SyncPairing {
     if (device == null || secret == null) {
       throw SignalingException("$deviceId was never paired here");
     }
-    final token = RelaySignaler.roomFor(secret);
     final meeting = Reconnect(attempt, secret);
-
-    Object? failure;
-    final server = _server;
-    // Where it was last seen, each on the port it was seen on and the one it
-    // would normally be on — a device that simply restarted is at the second.
-    // Then, where those have all gone stale, whoever answers a broadcast for
-    // this pair — asked only then, since asking takes its two seconds.
-    for (final candidates in [
-      () async => [
+    final token = RelaySignaler.roomFor(secret);
+    Object failure = const SignalingException("no route configured");
+    for (final route in [
+      // Where it was last seen, each on the port it was seen on and the one
+      // it would normally be on, where a device that simply restarted is.
+      () => _dialKnown(meeting, token, [
         for (final address in device.addresses) ...[
           address,
           "${address.substring(0, address.lastIndexOf(":"))}"
               ":$preferredSignalingPort",
         ],
-      ],
-      if (server != null) () => server.discover(token),
-    ]) {
-      final addresses = await candidates();
-      attempt.check();
-      if (addresses.isEmpty) continue;
-      try {
-        await _dialOverLan(
-          addresses: addresses,
-          token: token,
-          meeting: meeting,
-        );
-        return;
-      } catch (error) {
-        failure = error;
-      }
-    }
-    attempt.check();
-    final relayUrl = _settings().syncRelayUrl ?? "";
-    if (relayUrl.isNotEmpty) {
-      try {
+      ]),
+      // Where those have all gone stale, whoever answers a broadcast for
+      // this pair: asking takes two seconds.
+      () async =>
+          _dialKnown(meeting, token, [...?await _server?.discover(token)]),
+      () => _dialViaCloud(meeting),
+      // Both ends must be dialling around the same moment: the room exists
+      // while both are in it.
+      () async {
+        final relayUrl = _settings().syncRelayUrl ?? "";
+        if (relayUrl.isEmpty) return false;
         await _dialViaRelay(relayUrl, meeting, weOffer: _leads(deviceId));
-        return;
+        return true;
+      },
+    ]) {
+      attempt.check();
+      try {
+        if (await route()) return;
       } catch (error) {
         failure = error;
       }
     }
-    throw failure ?? const SignalingException("no route configured");
+    throw failure;
+  }
+
+  /// Dials a paired device at [addresses]. False where there are none.
+  Future<bool> _dialKnown(
+    Reconnect meeting,
+    String token,
+    List<String> addresses,
+  ) async {
+    meeting.check();
+    if (addresses.isEmpty) return false;
+    await _dialOverLan(addresses: addresses, token: token, meeting: meeting);
+    return true;
   }
 
   /// Ends the connection to [deviceId], or the attempt at one, until either
@@ -566,15 +587,9 @@ class SyncPairing {
       void reply(String sdp) => server.postAnswer(incoming.id, sdp);
       final answered = known == null
           ? _answerOffer(incoming.sdp, FirstPairing(psk), reply)
-          : _attempts.answer(
-              known.deviceId,
-              (attempt) =>
-                  _answerOffer(incoming.sdp, Reconnect(attempt, psk), reply),
-              ourDialStands: _leads(known.deviceId),
-            );
+          : _answerPaired(known.deviceId, psk, incoming.sdp, reply);
       unawaited(
         answered.catchError((Object error) {
-          if (error is AttemptCancelled) return;
           logFailure("sync", "answering an offer failed", error);
           if (known == null) _fail(error);
         }),
@@ -586,15 +601,30 @@ class SyncPairing {
   /// seen from either end.
   bool _leads(String deviceId) => identity.id.compareTo(deviceId) > 0;
 
-  Future<void> _answerOffer(
+  /// Answers a paired device's dial over the cloud account they share.
+  Future<void> _answerFromCloud(CloudOffer offer) async {
+    final psk = await registry.pairingSecret(offer.deviceId);
+    if (psk == null) return;
+    await _answerPaired(offer.deviceId, psk, offer.sdp, offer.reply);
+  }
+
+  Future<void> _answerPaired(
+    String deviceId,
+    String psk,
     String sdp,
-    Meeting meeting,
-    FutureOr<void> Function(String answer) reply,
-  ) => _connect(meeting, (createLink) async {
-    final link = await createLink();
-    await reply(await link.answer(sdp));
-    return (weOffered: false, address: null);
-  });
+    _Reply reply,
+  ) => _attempts.answer(
+    deviceId,
+    (attempt) => _answerOffer(sdp, Reconnect(attempt, psk), reply),
+    ourDialStands: _leads(deviceId),
+  );
+
+  Future<void> _answerOffer(String sdp, Meeting meeting, _Reply reply) =>
+      _connect(meeting, (createLink) async {
+        final link = await createLink();
+        await reply(await link.answer(sdp));
+        return (weOffered: false, address: null);
+      });
 
   /// Opens the connection [negotiate] swaps the SDP for, over the link it
   /// asks to be created once it has somebody to swap it with.
@@ -732,6 +762,26 @@ class SyncPairing {
     await link.acceptAnswer(answer);
     return (weOffered: true, address: address);
   });
+
+  /// Dials a paired device over the cloud account the two share. False where
+  /// it is not to be reached there.
+  Future<bool> _dialViaCloud(Reconnect meeting) async {
+    final cloud = this.cloud;
+    final deviceId = meeting.deviceId;
+    if (cloud == null || !cloud.canReach(deviceId, wakes: meeting.wakes)) {
+      return false;
+    }
+    await _connect(meeting, (createLink) async {
+      final link = await createLink();
+      final offer = await link.offer();
+      meeting.reached();
+      await link.acceptAnswer(
+        await cloud.exchange(deviceId, offer, check: meeting.check),
+      );
+      return (weOffered: true, address: null);
+    });
+    return true;
+  }
 
   Future<void> _joinOverRelay(PairingOffer payload) async {
     activity.value = const PairingActivity();

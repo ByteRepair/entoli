@@ -151,6 +151,12 @@ network). The relay sees only opaque ciphertext and WebRTC signaling blobs; it
 cannot read the conversation. If you use a TURN relay for network traversal,
 it also sees only encrypted traffic.
 
+On Apple devices, iCloud Sync is on unless you switch it off in Settings >
+Sync. It lets your devices find each other through your own private iCloud
+storage, which holds each device's name and public keys and, while two
+connect, their network addresses. Conversations and encryption keys are never
+put there. We cannot read it; Apple handles it under its own privacy policy.
+
 ## On-device model
 
 The optional bundled model (llama.cpp) runs entirely on your device. Its
