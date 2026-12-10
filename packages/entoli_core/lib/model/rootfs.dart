@@ -85,15 +85,7 @@ const alpine = Rootfs(
   version: "3.24.1",
   packageManager: "apk",
   images: {
-    "arm64-v8a": RootfsImage(
-      arch: "aarch64",
-      url:
-          "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/"
-          "alpine-minirootfs-3.24.1-aarch64.tar.gz",
-      bytes: 4023732,
-      sha256:
-          "f55a90f69052c5bd6f92cb09a8f47065970830b194c917a006fb94028e721259",
-    ),
+    "arm64-v8a": _alpineAarch64,
     "armeabi-v7a": RootfsImage(
       arch: "armv7",
       url:
@@ -103,37 +95,42 @@ const alpine = Rootfs(
       sha256:
           "50942d567e6ee422c16cb46d5c282ed9d8adc9007c2a483faf4148a18c64ce32",
     ),
-    "x86_64": _alpineX86_64,
+    "x86_64": RootfsImage(
+      arch: "x86_64",
+      url:
+          "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/"
+          "alpine-minirootfs-3.24.1-x86_64.tar.gz",
+      bytes: 3698422,
+      sha256:
+          "41f73e3cf5fa919b8aa5ca6b30dc48f0da2720776d7423e2a7748211456fe081",
+    ),
   },
 );
 
-/// Alpine's x86_64 tarball, which Android's x86_64 devices and iOS's emulator
+/// Alpine's aarch64 tarball, which Android's arm64 devices and iOS's emulator
 /// both run.
-const _alpineX86_64 = RootfsImage(
-  arch: "x86_64",
+const _alpineAarch64 = RootfsImage(
+  arch: "aarch64",
   url:
-      "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/"
-      "alpine-minirootfs-3.24.1-x86_64.tar.gz",
-  bytes: 3698422,
-  sha256: "41f73e3cf5fa919b8aa5ca6b30dc48f0da2720776d7423e2a7748211456fe081",
+      "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/"
+      "alpine-minirootfs-3.24.1-aarch64.tar.gz",
+  bytes: 4023732,
+  sha256: "f55a90f69052c5bd6f92cb09a8f47065970830b194c917a006fb94028e721259",
 );
 
-/// iOS's x86-64 guest, blinkish: a second catalog entry beside [alpine]. The
-/// same Alpine x86_64 tarball Android's x86_64 devices run, under blink's
-/// interpreter. Its `images` holds only [EmulatedLinux]'s key, so it cannot
-/// collide with [alpine]'s Android x86_64 image. `rootfsById("alpine64")` is how the Terminal setting and the setup
-/// step name it.
-const alpine64 = Rootfs(
-  id: "alpine64",
-  name: "Alpine Linux (x86-64)",
+/// iOS's Linux: the tarball Android's arm64 devices run, under an id of its own
+/// so that an x86 Alpine an older build installed is never run as this one.
+const alpineEmulated = Rootfs(
+  id: "alpine-arm64",
+  name: "Alpine Linux",
   version: "3.24.1",
   packageManager: "apk",
-  images: {EmulatedLinux.key: _alpineX86_64},
+  images: {EmulatedLinux.key: _alpineAarch64},
 );
 
 /// Every distribution Entoli knows, which is what an id saved in the settings
 /// is looked up in.
-const rootfsCatalog = [alpine, alpine64];
+const rootfsCatalog = [alpine, alpineEmulated];
 
 /// How this device runs a Linux, if it does: what decides the distributions
 /// it is offered, which image of each it downloads, and whether one
@@ -193,16 +190,15 @@ final class MissingProotLinux extends LinuxHost {
   bool get runsLinux => false;
 }
 
-/// iOS, whose Linux runs under the in-process emulator: an x86 guest whatever
-/// the device's own architecture, so its images are keyed apart from every
-/// Android ABI.
+/// iOS, whose Linux runs under the in-process emulator, its image keyed apart
+/// from every Android ABI.
 final class EmulatedLinux extends LinuxHost {
   const EmulatedLinux();
 
   static const key = "ios";
 
   @override
-  List<Rootfs> get catalog => const [alpine64];
+  List<Rootfs> get catalog => const [alpineEmulated];
 
   @override
   String get imageKey => key;

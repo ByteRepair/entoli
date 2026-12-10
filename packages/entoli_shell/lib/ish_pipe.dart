@@ -11,7 +11,7 @@ import "ish_ffi.dart";
 import "ish_shell.dart" show IshWorker;
 
 /// A [CliProcess] that runs a CLI program (`claude`, `codex`) inside the
-/// iSH/blinkish guest as a long-lived interactive process, where iOS cannot
+/// iSH guest as a long-lived interactive process, where iOS cannot
 /// spawn a host child process. JSON lines written to stdin, read from stdout,
 /// diagnostics on a separate stderr, and a real exit code the kernel's exit
 /// hook reports.
@@ -142,7 +142,7 @@ class GuestCliProcess extends CliProcess {
   @override
   void write(String text) {
     if (_closed) return;
-    final fn = _core.bridge?.pipeWrite;
+    final fn = ishBridge?.pipeWrite;
     if (fn == null) return;
     // The byte length, not the character count: a non-ASCII line has more
     // bytes than code units, and a character count truncates the write.
@@ -156,7 +156,7 @@ class GuestCliProcess extends CliProcess {
   @override
   Future<void> closeInput() async {
     if (_closed) return;
-    _core.bridge?.pipeCloseInput(Pointer.fromAddress(handle));
+    ishBridge?.pipeCloseInput(Pointer.fromAddress(handle));
   }
 
   @override
@@ -164,7 +164,8 @@ class GuestCliProcess extends CliProcess {
 
   @override
   void kill({bool force = false}) {
-    final bridge = _core.bridge;
+    if (_closed) return;
+    final bridge = ishBridge;
     if (bridge == null) return;
     (force ? bridge.pipeHangup : bridge.pipeTerminate)(
       Pointer.fromAddress(handle),
@@ -176,12 +177,12 @@ class GuestCliProcess extends CliProcess {
   void destroy() {
     if (_closed) return;
     _closed = true;
-    _core.bridge?.pipeDestroy(Pointer.fromAddress(handle));
+    ishBridge?.pipeDestroy(Pointer.fromAddress(handle));
     worker.send(const [_kStop]);
   }
 }
 
-/// iOS's Linux as where a CLI's program runs: the x86-64 guest in the
+/// iOS's Linux as where a CLI's program runs: the guest in the
 /// emulator, over the rootfs the Terminal settings picked, looked up at each
 /// start. The app data directory is mounted at its host path, so the
 /// program's cache and work folders are the same paths to Dart and to the
@@ -193,10 +194,8 @@ class IshCliGuest extends LinuxCliGuest {
   final String? Function() rootfsDir;
   final String dataDir;
 
-  /// The emulator's, not the device's: the programs are x86-64 Linux
-  /// builds.
   @override
-  Abi get abi => Abi.linuxX64;
+  Abi get abi => Abi.linuxArm64;
 
   @override
   Future<CliProcess> spawn(
@@ -217,10 +216,6 @@ class IshCliGuest extends LinuxCliGuest {
   }
 }
 
-/// The core a CLI program runs on: the x86-64 one, since the programs' builds
-/// are x86-64 Linux ones and the i386 core cannot run them.
-const _core = IshCore.x86_64;
-
 // Message tags between the main isolate and the pipe worker.
 const _kReply = 0;
 const _kOutput = 1;
@@ -237,7 +232,7 @@ void _pipeEntry(
   final receive = ReceivePort();
   main.send(receive.sendPort);
 
-  final bridge = _core.bridge;
+  final bridge = ishBridge;
   if (bridge == null) {
     main.send(const [_kReply, "iSH is not linked", null]);
     return;

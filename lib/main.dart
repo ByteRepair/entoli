@@ -59,7 +59,7 @@ import "ui/bot_avatar/licence.dart";
 import "app/remote_turns.dart";
 import "app/settings_sync.dart";
 import "core/app_transcript_bindings.dart";
-import "ui/app_licence.dart" show registerAppLicence, registerBlinkLicence;
+import "ui/app_licence.dart" show registerAppLicence;
 import "app/chat_edits.dart" show chatEditsProvider;
 import "ui/command_intents.dart";
 import "ui/routes.dart";
@@ -97,7 +97,6 @@ Future<void> _main() async {
   registerBotAvatarLicence();
   registerBundledSkillLicences();
   registerAppLicence();
-  registerBlinkLicence();
   registerVoice();
   // Built here rather than by the root, so the platform's splash covers the
   // first read of the data directory instead of a blank frame.

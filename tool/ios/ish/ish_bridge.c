@@ -45,6 +45,8 @@
 #include "fs/real.h"
 #include "fs/tty.h"
 #include "fs/devices.h"
+#include "fs/dev.h"
+#include "platform/native_fault.h"
 
 // ---- internal state ----
 
@@ -147,6 +149,31 @@ static void configure_dns(void) {
     fd_close(fd);
 }
 
+// The static device nodes; one already there stays as it is.
+static void create_device_nodes(void) {
+    static const struct { const char *path; int major; int minor; } nodes[] = {
+        {"/dev/tty1", TTY_CONSOLE_MAJOR, 1},
+        {"/dev/tty2", TTY_CONSOLE_MAJOR, 2},
+        {"/dev/tty3", TTY_CONSOLE_MAJOR, 3},
+        {"/dev/tty4", TTY_CONSOLE_MAJOR, 4},
+        {"/dev/tty5", TTY_CONSOLE_MAJOR, 5},
+        {"/dev/tty6", TTY_CONSOLE_MAJOR, 6},
+        {"/dev/tty7", TTY_CONSOLE_MAJOR, 7},
+        {"/dev/tty", TTY_ALTERNATE_MAJOR, DEV_TTY_MINOR},
+        {"/dev/console", TTY_ALTERNATE_MAJOR, DEV_CONSOLE_MINOR},
+        {"/dev/ptmx", TTY_ALTERNATE_MAJOR, DEV_PTMX_MINOR},
+        {"/dev/null", MEM_MAJOR, DEV_NULL_MINOR},
+        {"/dev/zero", MEM_MAJOR, DEV_ZERO_MINOR},
+        {"/dev/full", MEM_MAJOR, DEV_FULL_MINOR},
+        {"/dev/random", MEM_MAJOR, DEV_RANDOM_MINOR},
+        {"/dev/urandom", MEM_MAJOR, DEV_URANDOM_MINOR},
+    };
+    for (size_t i = 0; i < sizeof(nodes) / sizeof(nodes[0]); i++)
+        generic_mknodat(AT_PWD, nodes[i].path, S_IFCHR | 0666,
+                        dev_make(nodes[i].major, nodes[i].minor));
+    generic_mkdirat(AT_PWD, "/dev/pts", 0755);
+}
+
 void ish_boot(const char *rootfs_dir) {
     if (ish_booted) return;
     // The subset of xX_main_Xx + the app's own boot (AppDelegate -boot) that
@@ -165,6 +192,13 @@ void ish_boot(const char *rootfs_dir) {
     // reader (`curl ... | head`) raises SIGPIPE on the app itself and kills
     // it. errno_map already delivers the guest its own SIGPIPE from EPIPE.
     signal(SIGPIPE, SIG_IGN);
+
+    // The interpreter faults on a stale TLB entry or a copy-on-write page and
+    // replays it as a guest fault; unhandled, that fault takes the app.
+    if (ish_app_native_fault_install() != 0) {
+        printk("ish: fault handler not installed: %s\n", strerror(errno));
+        return;
+    }
     char data_dir[PATH_MAX];
     snprintf(data_dir, sizeof(data_dir), "%s/data", rootfs_dir);
     if (mount_root(&fakefs, data_dir) < 0) {
@@ -173,7 +207,7 @@ void ish_boot(const char *rootfs_dir) {
     if (become_first_process() < 0) {
         return;
     }
-    create_some_device_nodes();
+    create_device_nodes();
     do_mount(&procfs, "proc", "/proc", "", 0);
     do_mount(&devptsfs, "devpts", "/dev/pts", "", 0);
     configure_dns();
@@ -411,7 +445,8 @@ ish_session *ish_session_init(
     // fds 0, 1 and 2 in this order.
     fd_t in = guest_fd_from_host(stdin_pipe[0]);
     fd_t out = guest_fd_from_host(stdout_pipe[1]);
-    fd_t errfd = guest_fd_from_host(stdout_pipe[1]);
+    // its own host fd: the guest closes each it was given
+    fd_t errfd = guest_fd_from_host(dup(stdout_pipe[1]));
     if (in != 0 || out != 1 || errfd != 2) {
         *error = "failed to wire the guest stdio";
         goto fail;
@@ -450,7 +485,13 @@ ish_session *ish_session_init(
     s->wake_read = wake_pipe[0];
     s->wake_write = wake_pipe[1];
     // task_start sets the task's pthread going; do_execve only dressed it.
-    task_start(task);
+    if (task_start(task) < 0) {
+        // takes the guest's ends of the pipes with it
+        task_discard_unstarted(task);
+        stdin_pipe[0] = stdout_pipe[1] = -1;
+        *error = "failed to start the guest task";
+        goto fail;
+    }
     become_init();
 
     *error = NULL;
@@ -817,6 +858,14 @@ static void pipe_input_drop(struct pipe_input *in) {
 // init/destroy take it around their own list edits.
 static ish_pipe_session *pipe_sessions = NULL;
 
+static void pipe_session_unregister(ish_pipe_session *session) {
+    lock(&pids_lock);
+    ish_pipe_session **link = &pipe_sessions;
+    while (*link != NULL && *link != session) link = &(*link)->next;
+    if (*link == session) *link = session->next;
+    unlock(&pids_lock);
+}
+
 // The kernel's exit hook for pipe sessions. do_exit calls it under pids_lock
 // when a task's whole thread group has exited, with the task and its raw status
 // (status << 8 for a normal exit, the bare signal number for a signal death —
@@ -965,7 +1014,13 @@ ish_pipe_session *ish_pipe_init(
     pipe_sessions = s;
     unlock(&pids_lock);
 
-    task_start(task);
+    if (task_start(task) < 0) {
+        pipe_session_unregister(s);
+        task_discard_unstarted(task);
+        stdin_pipe[0] = stdout_pipe[1] = stderr_pipe[1] = -1;
+        *error = "failed to start the guest task";
+        goto fail;
+    }
     become_init();
 
     *error = NULL;
@@ -1107,12 +1162,7 @@ void ish_pipe_destroy(ish_pipe_session *session) {
         unlock(&session->tty->lock);
         pipe_tty_put(session->tty);
     }
-    // Unlink from the registry.
-    lock(&pids_lock);
-    ish_pipe_session **link = &pipe_sessions;
-    while (*link != NULL && *link != session) link = &(*link)->next;
-    if (*link == session) *link = session->next;
-    unlock(&pids_lock);
+    pipe_session_unregister(session);
     free(session);
 }
 
@@ -1122,11 +1172,6 @@ int32_t ish_pipe_exit_code(ish_pipe_session *session) {
 }
 
 
-#if !GUEST_X86_64
-// The i386 core's alone: the unpack is the same whichever guest runs the
-// rootfs (one fakefs format), so the x86-64 core carries neither this nor the
-// libarchive it is built on.
-//
 // Convert a tarball into iSH's fakefs layout, in-process. iSH's own
 // tools/fakefsify does this against libarchive; this wraps the same
 // fakefs_import it calls, so the iOS rootfs unpack does not need a child
@@ -1176,4 +1221,3 @@ int32_t ish_fakefsify(const char *archive, const char *into) {
          : err.type == ERR_POSIX  ? -(err.code > 0 ? err.code : EIO)
                                   : -EIO;
 }
-#endif

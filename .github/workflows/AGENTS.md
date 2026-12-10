@@ -96,7 +96,7 @@ Xcode 27.
 minutes-long clang of one static library, not a toolchain with gigabytes of
 its own, so `ios` checks the submodule out itself (recursive; `build.sh`'s
 own init is the fallback for a bare checkout), brews LLVM and lld for the
-i386 vdso, runs `tool/ios/ish/build.sh`, and then the app build. The
+guest's vdso, runs `tool/ios/ish/build.sh`, and then the app build. The
 xcframework is cached on the submodule gitlink plus the two repo files under
 it, so a release whose iSH pin has not moved restores it and skips the brew
 and the compile. Signing is Xcode's automatic signing, and no certificate

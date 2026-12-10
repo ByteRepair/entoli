@@ -698,7 +698,7 @@ is `logDetail`, which is debug-only.
 - iSH (iOS's emulator): `tool/ios/ish/build.sh`. The iSH source is a git
   submodule (shallow) at `tool/ios/ish/src/`; the build inits it and its
   `deps/` submodules, then compiles the core (libarchive included), the FFI
-  bridge, and the i386 vdso into an XCFramework. Needs macOS, Xcode, and
+  bridge, and the guest's vdso into an XCFramework. Needs macOS, Xcode, and
   LLVM's clang/lld (brew install llvm lld) for the vdso. Not run by the app
   build; without it an iOS build has no shell to run commands in. `git
   submodule update --init
