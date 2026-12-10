@@ -296,8 +296,8 @@ class OfflineCopies {
       return refresh(peerId, chatId);
     }
     if (copy != null && sent != null) {
-      copy.refuse(answer.refused, sent);
-      if (copy.isAs(answer, sent)) {
+      copy.noteRefused(answer.refused, sent);
+      if (copy.matches(answer, sent)) {
         if (answer.settings case final settings?) {
           await _takeSettings(copy.project, settings);
         }

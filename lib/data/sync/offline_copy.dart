@@ -88,7 +88,7 @@ class OfflineCopy {
   ];
 
   /// Whether it is what [answer] says already, having been [sent].
-  bool isAs(SyncCopyIndex answer, SentCopy sent) =>
+  bool matches(SyncCopyIndex answer, SentCopy sent) =>
       !changed &&
       answer.records.isEmpty &&
       lines == sent.log.length &&
@@ -98,7 +98,7 @@ class OfflineCopy {
       jsonEncode(meta.toJson()) == jsonEncode(answer.meta?.toJson());
 
   /// Its home device could not write [paths], as it was [sent] them.
-  void refuse(List<String> paths, SentCopy sent) {
+  void noteRefused(List<String> paths, SentCopy sent) {
     refused.removeWhere((path, hash) => sent.files[path] != hash);
     for (final path in paths) {
       if (sent.files[path] case final hash?) refused[path] = hash;

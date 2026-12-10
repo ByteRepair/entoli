@@ -33,7 +33,7 @@ import "../widgets/opener_row.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 import "../../app/app_items.dart" show AppAction;
 import "../../app/devices/chat.dart";
-import "../../app/devices/device.dart" show SettingsAccess;
+import "../../app/devices/device.dart" show Access;
 import "../chat_actions.dart" show shareChat;
 import "context_page.dart";
 import "widgets/view_only_bar.dart" show DeviceNotice;
@@ -130,12 +130,12 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
     final chatId = widget.chatId;
     final chat = ref.watch(deviceChatProvider(chatId));
     final access = ref.watch(chat.access);
-    final frozen = access == SettingsAccess.readOnly;
+    final frozen = access == Access.readOnly;
     final device = chat.runsHere ? null : ref.watch(chat.homeName);
     ref.listen(chat.access, (was, now) {
       // Unsaved edits are not thrown away for a fresh read.
-      if (was == SettingsAccess.readOnly &&
-          now == SettingsAccess.full &&
+      if (was == Access.readOnly &&
+          now == Access.full &&
           !(_draft?.edited ?? false)) {
         _load();
       }

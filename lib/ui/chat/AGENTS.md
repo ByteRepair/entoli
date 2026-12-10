@@ -135,14 +135,12 @@ end" for what the home device takes and from whom.
 What a chat is here is `DeviceChat` (`lib/app/devices/chat.dart`): a
 `LocalChat`, the `CopiedChat` kept of a paired device's, or a `MirroredChat`.
 `deviceChatProvider` is the one place that asks which, so a page is written
-once against `DeviceChat`. What differs in `ChatPage` is stated as arguments to
-`_page` — `editing` is the controller the message row acts through and is null for a
-mirror this device does not hold, which takes the whole edit/regenerate/thread
-row out with it; `banner` is a mirror's strip, a
-full-width row under the title bar that the conversation scrolls beneath
-rather than one laid over it, and `bottom` is a composer or a bar saying why
-there is none. Written out twice, the mirrored copy had already lost the jump
-button, the empty-chat starter and the running-turn spinner.
+once against `DeviceChat`. What differs in `ChatPage` is stated as arguments
+to `_page`: `editing` is what the message row acts through, null where the
+chat cannot be written to, which takes the whole edit/regenerate/thread row
+out with it; `banner` is a strip, a full-width row under the title bar that
+the conversation scrolls beneath rather than one laid over it, and `bottom` is
+a composer or a bar saying why there is none.
 
 **A project that requires setup hides the composer until setup is run.**
 `BuiltinProject.requiresSetup` is a general flag; `setupCompleteProvider`

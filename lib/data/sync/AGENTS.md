@@ -343,7 +343,7 @@ merged. The hub's `RemoteChats` then answers null for it, so the repository
 reads and writes the disk, and `RemoteChatEntry.local` has
 `deviceChatProvider` (`lib/app/devices/chat.dart`) say the same to the UI: a
 `CopiedChat`, which runs here as a `LocalChat` does, rather than a
-`MirroredChat`. Neither `livesHere`, for what neither may do here (a move).
+`MirroredChat`. Neither may be moved or shared here, which is `livesHere`.
 
 One exchange does everything: `copyRequest` carries what changed here since
 the two last agreed, the home device fetches those files and merges them, and
@@ -381,8 +381,9 @@ A chat is kept where its `keepOffline` says so; unset, where the keeping
 device's `keepChatsOffline` does and it comes to 50 MB or less, which the home
 device, having the files, is the one to check.
 
-A copy runs under the built-in project's spec its home's chat does
-(`homeProject`). An anonymous chat is never kept. A data channel holding 16 MB unsent is closed by libwebrtc, which is why
+A built-in project's chat runs under the same spec here as at home
+(`homeProject`), with this device's copy of its skills, agents and setup
+(`runsAs`). An anonymous chat is never kept. A data channel holding 16 MB unsent is closed by libwebrtc, which is why
 `ByteRtcChannel` waits for it to drain.
 
 ### Writing to a mirrored chat

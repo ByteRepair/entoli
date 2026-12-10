@@ -291,7 +291,7 @@ class _RemoteChatList extends ConsumerWidget {
                     return Consumer(
                       builder: (context, ref, _) => _ChatTile(
                         chat: entry.state,
-                        mutable: entry.online || entry.local,
+                        mutable: entry.usable,
                         remote: true,
                         kept: entry.kept,
                         selected: ref.watch(
@@ -299,7 +299,7 @@ class _RemoteChatList extends ConsumerWidget {
                             (id) => id == entry.chatId,
                           ),
                         ),
-                        subtitle: entry.online || entry.local
+                        subtitle: entry.usable
                             ? null
                             : Text(
                                 context.tr.shell.offline,
@@ -452,10 +452,10 @@ class _ChatTile extends ConsumerWidget {
   }
 
   /// The row's menu: the chat commands, in the row's own shorter words, less
-  /// what a mirror cannot have here ([onMirror]).
+  /// what a mirror cannot have here ([onPairedChat]).
   List<PopupMenuEntry<AppAction>> _items(BuildContext context) => [
     for (final command in chatCommands)
-      if (!remote || onMirror(command).isAvailable)
+      if (!remote || onPairedChat(command).isAvailable)
         PopupMenuItem(
           value: command,
           child: Text(switch (command) {

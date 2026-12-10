@@ -71,20 +71,19 @@ class ChatSession {
     void Function()? sent,
   }) {
     final chat = view.chat;
-    final DeviceChat(:runsHere, :runsOn) = _ref.read(
-      deviceChatProvider(chatId),
-    );
+    final on = _ref.read(deviceChatProvider(chatId));
     if (chat == null || driver == null) return const ComposerViewOnly();
     // A mirror's is its home device's to enable, which its bar says.
     if (chat.state.imported) return const ComposerImported();
-    if (runsHere && !reader.watch(setupCompleteProvider(chat.state.project))) {
+    if (on.runsHere &&
+        !reader.watch(setupCompleteProvider(chat.state.project))) {
       return const ComposerNeedsSetup();
     }
     if (view.roomPhase == RoomPhase.waitingOnYou) {
       return const ComposerAnswering();
     }
     final project = chat.state.project;
-    final config = _ref.read(appConfigProvider);
+    final workspace = on.workspace(project: project);
     Future<void> go(String text, List<Attachment> files, {bool queue = false}) {
       sent?.call();
       return send(driver, text, files, queue: queue, say: say);
@@ -98,15 +97,11 @@ class ChatSession {
         steers: driver.steers,
         onAbort: driver.abort,
         project: project,
-        device: runsOn,
+        device: on.runsOn,
         // A mirror's voice, and its files, are its home device's.
-        onVoice: runsHere ? openVoice : null,
-        workspace: runsHere
-            ? config.workspaceDir(chatId, project: project)
-            : null,
-        workspaceHome: runsHere
-            ? config.projectWorkspaceDir(project: project)
-            : null,
+        onVoice: on.runsHere ? openVoice : null,
+        workspace: workspace?.own,
+        workspaceHome: workspace?.home,
       ),
     );
   }

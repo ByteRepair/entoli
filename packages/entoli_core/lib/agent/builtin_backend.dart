@@ -26,6 +26,7 @@ import "../model/models.dart";
 import "../model/model_registry.dart";
 import "../model/provider_usage.dart";
 import "../model/permission.dart";
+import "../model/project.dart" show runsAs;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/sub_agent_log.dart";
@@ -111,7 +112,7 @@ class BuiltinBackend implements AgentBackend {
   void setLibrary(String? project, PromptLibrary library) =>
       _libraries[project] = library;
   PromptLibrary? libraryFor(String? project) =>
-      _libraries[project] ?? _libraries[null];
+      _libraries[project] ?? _libraries[runsAs(project)] ?? _libraries[null];
 
   /// Web search and fetch: `DuckDuckGoSearch`, or a test's fake.
   final WebSearch webSearch;

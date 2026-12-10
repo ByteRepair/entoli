@@ -15,7 +15,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
-import "../../app/devices/device.dart" show SettingsAccess;
+import "../../app/devices/device.dart" show Access;
 import "../../app/devices/project.dart";
 import "../../app/project_edits.dart";
 import "../../app/settings/scope.dart";
@@ -75,7 +75,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       return page(const Center(child: CircularProgressIndicator()));
     }
     final access = ref.watch(on.access);
-    final sharedOnly = access == SettingsAccess.sharedOnly;
+    final sharedOnly = access == Access.sharedOnly;
     final address = ProjectAddress(project, device: device);
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
@@ -246,7 +246,7 @@ class ProjectSettingsPage extends ConsumerWidget {
           // What the device last said, readable and not written until it is
           // back. Row by row, so the list still scrolls.
           for (final row in rows)
-            access == SettingsAccess.readOnly ? AbsorbPointer(child: row) : row,
+            access == Access.readOnly ? AbsorbPointer(child: row) : row,
         ],
       ),
     );

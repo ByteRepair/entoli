@@ -36,7 +36,7 @@ import "../../app/composer.dart"
         ComposerStarting,
         ComposerViewOnly;
 import "../../app/devices/chat.dart";
-import "../../app/devices/device.dart" show SettingsAccess;
+import "../../app/devices/device.dart" show Access;
 import "package:entoli_core/view/chat/plan_page.dart" show PlanButton;
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/model/formatting.dart" show formatRemaining;
@@ -593,7 +593,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       banner: switch (ref.watch(on.homeName)) {
         null => null,
         final home when on.runsHere => MirrorStrip.copy(deviceName: home),
-        final home when access == SettingsAccess.full => MirrorStrip.remote(
+        final home when access == Access.full => MirrorStrip.remote(
           deviceName: home,
         ),
         final home => MirrorStrip.offline(deviceName: home),

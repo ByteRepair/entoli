@@ -10,6 +10,7 @@ import "../../providers.dart";
 import "../app_items.dart";
 import "../chat_controller.dart";
 import "../mirror_controller.dart";
+import "../sub_agent_feed.dart";
 import "device.dart";
 
 /// A chat, the same to everything that shows or changes one wherever it lives
@@ -36,7 +37,7 @@ abstract class DeviceChat {
   ProviderListenable<String?> get homeName;
 
   /// What of it can be changed now.
-  ProviderListenable<SettingsAccess> get access;
+  ProviderListenable<Access> get access;
 
   ProviderListenable<ChatViewState> get view;
 
@@ -49,7 +50,14 @@ abstract class DeviceChat {
 
   /// Whether [item] can run on it, and why not where it cannot.
   Availability allows(AppItem item) =>
-      livesHere ? const Available() : onMirror(item);
+      livesHere ? const Available() : onPairedChat(item);
+
+  /// The directory its commands run in, and their home; null where those are
+  /// not on this machine.
+  ({String own, String home})? workspace({required String? project});
+
+  /// What the sub-agent of one of its calls wrote.
+  SubAgentFeed subAgent(String callId);
 
   /// An attachment's bytes.
   Future<Uint8List?> readResource(String name);
@@ -58,7 +66,7 @@ abstract class DeviceChat {
   Future<String?> readPlan();
 }
 
-/// This device's own.
+/// One that runs here: this device's own, unless a [CopiedChat].
 class LocalChat extends DeviceChat {
   LocalChat(super.ref, super.id);
 
@@ -69,12 +77,10 @@ class LocalChat extends DeviceChat {
   String? get runsOn => null;
 
   @override
-  late final ProviderListenable<String?> homeName = Provider((_) => null);
+  late final ProviderListenable<String?> homeName = constant(null);
 
   @override
-  late final ProviderListenable<SettingsAccess> access = Provider(
-    (_) => SettingsAccess.full,
-  );
+  late final access = constant(Access.full);
 
   @override
   ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
@@ -85,6 +91,19 @@ class LocalChat extends DeviceChat {
   @override
   ChatController get controller =>
       _ref.read(chatControllerProvider(id).notifier);
+
+  @override
+  ({String own, String home}) workspace({required String? project}) {
+    final config = _ref.read(appConfigProvider);
+    return (
+      own: config.workspaceDir(id, project: project),
+      home: config.projectWorkspaceDir(project: project),
+    );
+  }
+
+  @override
+  SubAgentFeed subAgent(String callId) =>
+      LocalSubAgentFeed(_ref.read(chatRepositoryProvider), id, callId);
 
   @override
   Future<Uint8List?> readResource(String name) =>
@@ -121,22 +140,28 @@ class MirroredChat extends DeviceChat {
   ProviderListenable<String?> get homeName => _homeNameOf(id);
 
   @override
-  ProviderListenable<SettingsAccess> get access => _entryProvider(id).select(
-    (entry) =>
-        entry?.online ?? false ? SettingsAccess.full : SettingsAccess.readOnly,
-  );
+  ProviderListenable<Access> get access => _entryProvider(
+    id,
+  ).select((entry) => entry?.online ?? false ? Access.full : Access.readOnly);
 
   @override
   ProviderListenable<ChatViewState> get view =>
       mirrorChatControllerProvider(id);
 
   @override
-  TurnDriver? get driver => _ref.read(access) == SettingsAccess.full
+  TurnDriver? get driver => _ref.read(access) == Access.full
       ? _ref.read(mirrorChatControllerProvider(id).notifier)
       : null;
 
   @override
   ChatController? get controller => null;
+
+  @override
+  Null workspace({required String? project}) => null;
+
+  @override
+  SubAgentFeed subAgent(String callId) =>
+      MirroredSubAgentFeed(_ref.read(syncHubProvider), id, callId);
 
   @override
   Future<Uint8List?> readResource(String name) =>

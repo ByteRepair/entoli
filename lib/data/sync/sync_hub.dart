@@ -163,8 +163,8 @@ class RemoteMemories implements Memories {
 }
 
 /// What two Entolis do with a channel once [SyncPairing] has opened one:
-/// serve this device's chats to whoever is watching, and hold a copy of the
-/// ones it watches elsewhere. Both at once, always — and in one file, because
+/// serve this device's chats to whoever is watching, and mirror the ones it
+/// watches elsewhere. Both at once, always — and in one file, because
 /// they are the two ends of the same twelve messages. See this directory's
 /// AGENTS.md for why that is not two files.
 class SyncHub implements ArtifactBytes, RemoteChats {
@@ -1254,7 +1254,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       }
     }
     if (reconnect) {
-      _offline.greeted(peer.deviceId, listed);
+      _offline.connected(peer.deviceId, listed);
     } else {
       for (final chatId in added) {
         _offline.refresh(peer.deviceId, chatId);
@@ -1427,7 +1427,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         projects: await repo.listProjects(),
       ),
     );
-    unawaited(_offline.greet(peer.deviceId, chats));
+    unawaited(_offline.tellWhatToKeep(peer.deviceId, chats));
   }
 
   Future<void> _announceChats() async {

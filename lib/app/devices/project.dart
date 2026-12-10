@@ -65,7 +65,7 @@ abstract class Project {
   ProviderListenable<bool> get gone;
 
   /// What of its settings can be changed now.
-  ProviderListenable<SettingsAccess> get access;
+  ProviderListenable<Access> get access;
 
   NotifierProvider<ProjectSettingsNotifier, ProjectSettings> get settings;
 
@@ -135,13 +135,13 @@ class LocalProject extends Project {
   ProviderListenable<bool> get setUp => setupCompleteProvider(name);
 
   @override
-  late final loaded = _constant(true);
+  late final loaded = constant(true);
 
   @override
-  late final gone = _constant(false);
+  late final gone = constant(false);
 
   @override
-  late final access = _constant(SettingsAccess.full);
+  late final access = constant(Access.full);
 
   @override
   NotifierProvider<ProjectSettingsNotifier, ProjectSettings> get settings =>
@@ -247,7 +247,7 @@ class PeerProject extends Project {
   );
 
   @override
-  late final setUp = _constant(true);
+  late final setUp = constant(true);
 
   @override
   ProviderListenable<bool> get loaded =>
@@ -262,15 +262,15 @@ class PeerProject extends Project {
   );
 
   @override
-  late final ProviderListenable<SettingsAccess> access = Provider((ref) {
-    if (ref.watch(device.online)) return SettingsAccess.full;
+  late final ProviderListenable<Access> access = Provider((ref) {
+    if (ref.watch(device.online)) return Access.full;
     // With any chat of it kept here come the settings the two share.
     final kept = ref.watch(
       remoteChatsProvider.select(
         (chats) => chats.any((chat) => chat.kept && chat.project == at),
       ),
     );
-    return kept ? SettingsAccess.sharedOnly : SettingsAccess.readOnly;
+    return kept ? Access.sharedOnly : Access.readOnly;
   });
 
   @override
@@ -283,7 +283,7 @@ class PeerProject extends Project {
 
   /// Its device's switch, which this one cannot read.
   @override
-  late final keepsMemories = _constant(true);
+  late final keepsMemories = constant(true);
 
   @override
   ProviderListenable<PromptLibrary> get library => remoteProjectProvider(
@@ -345,8 +345,6 @@ class PeerProject extends Project {
     return deleted;
   }
 }
-
-Provider<T> _constant<T>(T value) => Provider((_) => value);
 
 final projectProvider = Provider.family<Project, ProjectRef>(
   (ref, at) => at.device == null ? LocalProject(ref, at) : PeerProject(ref, at),

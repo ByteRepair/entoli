@@ -78,9 +78,10 @@ class ChatSettingsEditor {
       meta,
       project: project,
       state: state,
-      workspace: _ref.read(deviceChatProvider(chatId)).runsHere
-          ? _ref.read(appConfigProvider).workspaceDir(chatId, project: project)
-          : null,
+      workspace: _ref
+          .read(deviceChatProvider(chatId))
+          .workspace(project: project)
+          ?.own,
     );
   }
 

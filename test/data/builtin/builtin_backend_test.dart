@@ -27,6 +27,7 @@ import "package:entoli_core/model/local_model.dart"
     show appleModelId, appleProviderId;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/agent/builtin_options.dart";
@@ -198,6 +199,16 @@ void main() {
       provider: "fake",
       approveMode: approveMode,
     ),
+  );
+
+  test(
+    "a built-in's chat kept of another device has the built-in's library",
+    () {
+      final builtIn = PromptLibrary(const []);
+      final backend = backendOver([])..setLibrary("byte-repair", builtIn);
+      final kept = OfflineProject("desk", "byte-repair").name;
+      expect(backend.libraryFor(kept), same(builtIn));
+    },
   );
 
   group("picking where the turn runs", () {

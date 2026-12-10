@@ -6,7 +6,8 @@ import "package:collection/collection.dart" show IterableExtension;
 import "package:flutter/foundation.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart" show ProviderListenable;
+import "package:flutter_riverpod/misc.dart"
+    show ProviderFamily, ProviderListenable;
 import "package:http/http.dart" as http;
 import "package:uuid/uuid.dart";
 import "package:entoli_core/model/config.dart";
@@ -48,7 +49,7 @@ import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_core/model/project.dart"
-    show ProjectRef, emptyChatQuestionFor, everyProject, omadaFor;
+    show ProjectRef, emptyChatQuestionFor, everyProject, omadaFor, runsAs;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
@@ -290,16 +291,19 @@ final byteRepairToolVersionsProvider = FutureProvider<Map<String, String?>>((
 /// platform side's (`platformSetupComplete`) — this watch is only for
 /// *rebuilds* on an env change, so switching the Terminal settings' pick
 /// moves the bar without a marker write.
-final setupCompleteProvider = Provider.family<bool, String?>((ref, project) {
-  final spec = builtinProjectOf(project);
-  if (spec?.requiresSetup != true) return true;
-  ref.watch(appSettingsProvider.select((s) => s.rootfsId));
-  return setupComplete(
-    ref.watch(appConfigProvider),
-    project,
-    ref.watch(byteRepairBinDirProvider),
-  );
-});
+final ProviderFamily<bool, String?> setupCompleteProvider =
+    Provider.family<bool, String?>((ref, project) {
+      final as = runsAs(project);
+      if (as != project) return ref.watch(setupCompleteProvider(as));
+      final spec = builtinProjectOf(project);
+      if (spec?.requiresSetup != true) return true;
+      ref.watch(appSettingsProvider.select((s) => s.rootfsId));
+      return setupComplete(
+        ref.watch(appConfigProvider),
+        project,
+        ref.watch(byteRepairBinDirProvider),
+      );
+    });
 
 /// Where Byte Repair's fetched tools land on the host — the directory both
 /// the turns' driver injects on PATH and `setupComplete` asks after. Resolved
@@ -619,6 +623,8 @@ class PromptLibraryNotifier extends Notifier<PromptLibrary> {
     final seeded = _initial;
     if (seeded != null) return seeded;
     if (project == null) return PromptLibrary.empty;
+    final as = runsAs(project);
+    if (as != project) return ref.watch(promptLibraryProvider(as));
     // An unseeded project inherits the default's set, which is what it
     // resolves to until it has overrides of its own.
     return ref.read(promptLibraryProvider(null));

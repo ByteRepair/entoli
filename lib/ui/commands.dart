@@ -55,10 +55,10 @@ class Commands {
     // A mirror's state is its home device's, and so is everything done to it.
     // The two facts a menu draws, not the whole state, which changes with
     // every message that lands.
-    final open = id == null || !chat!.runsHere
+    final open = chat == null || !chat.runsHere
         ? null
         : get(
-            chatControllerProvider(id).select(
+            chatControllerProvider(chat.id).select(
               (s) => s.chat == null
                   ? null
                   : (pinned: s.chat!.state.pinned, running: s.isRunning),
@@ -74,7 +74,7 @@ class Commands {
       facts: (
         front: ModalRoute.isCurrentOf(context) ?? true,
         chatOpen: open != null,
-        mirrored: chat != null && !chat.livesHere,
+        livesElsewhere: chat != null && !chat.livesHere,
         pinned: open?.pinned ?? false,
         running: open?.running ?? false,
         sidebarShown: get(sidebarShownProvider),

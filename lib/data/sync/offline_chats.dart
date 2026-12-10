@@ -69,11 +69,11 @@ class OfflineChats {
   bool isDeleted(String chatId) => _copies?.isDeleted(chatId) ?? false;
 
   /// [peerId] is up, and is told which of this device's [chats] to keep.
-  Future<void> greet(String peerId, List<ChatState> chats) async =>
+  Future<void> tellWhatToKeep(String peerId, List<ChatState> chats) async =>
       _home?.greet(peerId, chats);
 
   /// [peerId] is up, and these are its chats.
-  void greeted(String peerId, Iterable<String> chatIds) =>
+  void connected(String peerId, Iterable<String> chatIds) =>
       _copies?.greet(peerId, chatIds);
 
   /// Bring the copy of [peerId]'s [chatId] up to date, or make or drop it.

@@ -1,7 +1,7 @@
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
-import "../../../app/devices/device.dart" show SettingsAccess;
+import "../../../app/devices/device.dart" show Access;
 import "../../../core/l10n/translation.dart";
 import "stand_in_bar.dart";
 
@@ -101,7 +101,7 @@ class DeviceNotice extends StatelessWidget {
   /// What says it lives there: "This chat lives on Laptop."
   final String lives;
   final String deviceName;
-  final SettingsAccess access;
+  final Access access;
 
   @override
   Widget build(BuildContext context) {
@@ -111,17 +111,15 @@ class DeviceNotice extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       child: Text(
         switch (access) {
-          SettingsAccess.full => lives,
+          Access.full => lives,
           // What is changed here meanwhile reaches it later.
-          SettingsAccess.sharedOnly => tr.deviceGetsYourChanges(
-            device: deviceName,
-          ),
-          SettingsAccess.readOnly => tr.deviceIsOfflineTheseSettings(
+          Access.sharedOnly => tr.deviceGetsYourChanges(device: deviceName),
+          Access.readOnly => tr.deviceIsOfflineTheseSettings(
             device: deviceName,
           ),
         },
         style: theme.textTheme.bodySmall?.copyWith(
-          color: access == SettingsAccess.readOnly
+          color: access == Access.readOnly
               ? theme.colorScheme.error
               : theme.colorScheme.onSurfaceVariant,
         ),
