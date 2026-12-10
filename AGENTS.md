@@ -48,7 +48,7 @@ named in a cross-reference is findable from this list.
   providers)
 - `lib/data/sync/AGENTS.md` — The threat model, the handshake, the framing
   layer, three rendezvous transports, the peer connection, the SyncHub,
-  mirroring a chat, keeping one offline, driving a turn from the other end, what the Sync page can
+  mirroring a chat, keeping one offline, meeting through iCloud, driving a turn from the other end, what the Sync page can
   do about a peer, secrets at rest
 - `lib/data/local/AGENTS.md` — Byte Repair's environment, Running a model on
   the device
@@ -110,6 +110,8 @@ named in a cross-reference is findable from this list.
   accounts over IMAP and CalDAV where a platform has no source
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS:
   the core's port, the Pigeon contract, the SwiftUI commands and their traps
+- `packages/entoli_cloud/lib/AGENTS.md` — The user's iCloud, which their
+  devices pair and dial each other through: the CloudKit zone, pushes
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
   data and cache directories on each platform, iOS's App Group
 - `lib/ui/voice/AGENTS.md` — Reading one message out, The screen, Touch to
@@ -198,7 +200,7 @@ app, the core, the adapters and the viewer are one pub workspace with one
 `packages/entoli_<capability>/` is one platform capability: the core's
 interfaces for it implemented with the Flutter plugins it takes, and nothing
 else — voice, files, links, share, scanner, webview, sync_transport, shell,
-paths, menu, browser, integrations. An adapter depends on the core and its plugins, never
+paths, menu, browser, integrations, cloud. An adapter depends on the core and its plugins, never
 on a front end, and on another adapter only where it builds on one. It may
 carry a plugin that only registers itself and that no Dart imports:
 `cryptography_flutter` in `entoli_sync_transport`, which puts the platform's
@@ -467,8 +469,13 @@ rule's old `writes` key, reset rather than carried over, it drops. 8.9.0's
 marks every paired device's name the user's (`renamed`), since a record from
 before could not say, except a phone's bare "localhost". 8.10.0's drops the
 palette keys (`primaryColour`, `secondaryColour`, `cornerRadius`,
-`systemPalette`) from `settings.json`, the palette being fixed. Taking an old
-name out of a reader is safe against sync only because every build on the
+`systemPalette`) from `settings.json`, the palette being fixed. The last,
+`arm64-linux`, runs on iOS alone, whose Linux became an arm64 one: it deletes
+every CLI provider, moves the roles they held to a provider that is left, and
+turns `providerSet` off, so the next launch asks for a provider (see "How
+Settings is built" in `lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
+programs are `deleteX86Leftovers`', beside the chain, which no launch waits
+on. Taking an old name out of a reader is safe against sync only because every build on the
 current `SyncIdentity.protocolVersion` already writes today's name: a peer sends
 `toJson`, never a file, so the day one does not, the protocol is bumped with the
 reader.
@@ -701,7 +708,7 @@ is `logDetail`, which is debug-only.
 - iSH (iOS's emulator): `tool/ios/ish/build.sh`. The iSH source is a git
   submodule (shallow) at `tool/ios/ish/src/`; the build inits it and its
   `deps/` submodules, then compiles the core (libarchive included), the FFI
-  bridge, and the i386 vdso into an XCFramework. Needs macOS, Xcode, and
+  bridge, and the guest's vdso into an XCFramework. Needs macOS, Xcode, and
   LLVM's clang/lld (brew install llvm lld) for the vdso. Not run by the app
   build; without it an iOS build has no shell to run commands in. `git
   submodule update --init

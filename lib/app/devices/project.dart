@@ -1,0 +1,344 @@
+import "dart:async";
+
+import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show ProviderListenable;
+import "package:entoli_core/agent/memory/store.dart";
+import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/builtin_project.dart";
+import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/project.dart";
+import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/prompt_library.dart";
+
+import "../../data/sync/sync_hub.dart" show RemoteMemories;
+import "../../providers.dart";
+import "../chat_controller.dart";
+import "../remote_projects.dart" show remoteLabel;
+import "../selection.dart";
+import "../settings/confinement.dart";
+import "device.dart";
+
+/// A project, the same to everything that shows or changes one whichever
+/// device it is on. [projectProvider] is the one place that tells the two
+/// apart.
+abstract class Project {
+  Project(this._ref, this.at);
+
+  final Ref _ref;
+  final ProjectRef at;
+
+  /// Null is its device's default project.
+  String? get name => at.project;
+
+  Device get device => _ref.read(deviceProvider(at.device));
+
+  /// Whether its files are on this machine, to open and to edit.
+  bool get filesHere;
+
+  /// Whether a chat started in it can be spoken to, and have its settings
+  /// picked first.
+  bool get startsHere;
+
+  /// The pages it has beside its chats. The default project has no settings
+  /// page; a built-in has what its spec says.
+  bool get hasWorkspace =>
+      filesHere && (builtinProjectOf(name)?.sharedWorkspace ?? true);
+
+  bool get hasMemories => builtinProjectOf(name)?.memory != MemoryPolicy.off;
+
+  bool get hasSettings => projectHasSettingsPage(name);
+
+  ProviderListenable<String> get label;
+
+  /// Whether Omada runs in it.
+  ProviderListenable<bool> get omada;
+
+  /// Whether a chat can be started in it, its setup done.
+  ProviderListenable<bool> get setUp;
+
+  /// Whether it is here to show.
+  ProviderListenable<bool> get loaded;
+
+  /// Whether it is known to have been deleted.
+  ProviderListenable<bool> get gone;
+
+  /// Whether any chat of it is kept here from another device, and with it
+  /// the settings the two share, which can be changed while that is away.
+  ProviderListenable<bool> get kept;
+
+  NotifierProvider<ProjectSettingsNotifier, ProjectSettings> get settings;
+
+  /// What [settings] inherit from: its own device's.
+  ProviderListenable<AppSettings> get appSettings;
+
+  /// Whether its device keeps the memories [settings] ask for.
+  ProviderListenable<bool> get keepsMemories;
+
+  /// Its skills and agents.
+  ProviderListenable<PromptLibrary> get library;
+
+  Memories get memories;
+
+  /// Whether its device enforces the sandbox, which its settings offer
+  /// controls over.
+  ProviderListenable<bool> get sandboxed;
+
+  /// What the new-chat screen asks in it, empty for nothing.
+  ProviderListenable<String> get question;
+
+  /// How many chats it holds, as the lists stand.
+  ProviderListenable<int> get chatCount;
+
+  /// [chatCount] once the list has been read.
+  Future<int> countChats();
+
+  /// Starts a chat with [text] and selects it. False where none was made.
+  Future<bool> startChat(
+    String text, {
+    List<Attachment> attachments = const [],
+    ChatMeta? meta,
+  });
+
+  /// Deletes it and its chats, leaving it for its device's default project
+  /// where it was the one shown. False where it was not deleted.
+  Future<bool> delete();
+
+  void _leave() {
+    if (_ref.read(selectedProjectProvider) == at) {
+      _ref.read(selectedProjectProvider.notifier).switchTo((
+        device: at.device,
+        project: null,
+      ));
+    }
+  }
+}
+
+class LocalProject extends Project {
+  LocalProject(super.ref, super.at);
+
+  @override
+  bool get filesHere => true;
+
+  @override
+  bool get startsHere => true;
+
+  @override
+  late final label = _constant(projectLabel(name));
+
+  @override
+  ProviderListenable<bool> get omada => omadaOnProvider(name);
+
+  @override
+  ProviderListenable<bool> get setUp => setupCompleteProvider(name);
+
+  @override
+  late final loaded = _constant(true);
+
+  @override
+  late final gone = _constant(false);
+
+  @override
+  late final kept = _constant(false);
+
+  @override
+  NotifierProvider<ProjectSettingsNotifier, ProjectSettings> get settings =>
+      projectSettingsProvider(name);
+
+  @override
+  ProviderListenable<AppSettings> get appSettings => appSettingsProvider;
+
+  @override
+  ProviderListenable<bool> get keepsMemories =>
+      appSettingsProvider.select((s) => s.autoMemory);
+
+  @override
+  ProviderListenable<PromptLibrary> get library => promptLibraryProvider(name);
+
+  @override
+  late final Memories memories = () {
+    final config = _ref.read(appConfigProvider);
+    return MemoryStore(config.fs, config.memoryDir(project: name));
+  }();
+
+  @override
+  ProviderListenable<bool> get sandboxed => sandboxSupportedProvider;
+
+  @override
+  ProviderListenable<String> get question => emptyChatQuestionProvider(name);
+
+  @override
+  ProviderListenable<int> get chatCount =>
+      chatListProvider.select((chats) => _countIn(chats.value ?? const []));
+
+  @override
+  Future<int> countChats() async =>
+      _countIn(await _ref.read(chatListProvider.future));
+
+  int _countIn(List<ChatState> chats) =>
+      chats.where((c) => c.project == name).length;
+
+  /// The turn is not awaited: the page arrives on the message rather than
+  /// after the reply.
+  @override
+  Future<bool> startChat(
+    String text, {
+    List<Attachment> attachments = const [],
+    ChatMeta? meta,
+  }) async {
+    final id = await _ref
+        .read(selectedChatIdProvider.notifier)
+        .create(at, meta: meta);
+    if (id == null) return false;
+    unawaited(
+      _ref
+          .read(chatControllerProvider(id).notifier)
+          .send(text, attachments: attachments),
+    );
+    return true;
+  }
+
+  /// What still names it goes too: left written down, a project made again
+  /// under the name would pick it up.
+  @override
+  Future<bool> delete() async {
+    final name = this.name!;
+    await _ref.read(chatRepositoryProvider).deleteProject(name);
+    _leave();
+    if (_ref.read(appSettingsProvider).assistantProject == name) {
+      await _ref.read(appSettingsProvider.notifier).setAssistantProject(null);
+    }
+    await _ref
+        .read(linkedInstructionsStoreProvider)
+        .update((l) => l.withoutProject(name));
+    _ref.invalidate(projectListProvider);
+    _ref.invalidate(chatListProvider);
+    return true;
+  }
+}
+
+/// A project on a paired device: read from there and written there.
+class PeerProject extends Project {
+  PeerProject(super.ref, super.at);
+
+  String get deviceId => at.device!;
+
+  @override
+  bool get filesHere => false;
+
+  @override
+  bool get startsHere => false;
+
+  @override
+  ProviderListenable<String> get label => syncPeersProvider.select(
+    (peers) => remoteLabel(peers[deviceId]?.name ?? deviceId, name),
+  );
+
+  @override
+  ProviderListenable<bool> get omada => remoteChatsProvider.select(
+    (chats) => chats.any((chat) => chat.project == at && chat.omada),
+  );
+
+  @override
+  late final setUp = _constant(true);
+
+  @override
+  ProviderListenable<bool> get loaded =>
+      remoteProjectProvider(at).select((p) => p != null);
+
+  @override
+  ProviderListenable<bool> get gone => deviceProjectsProvider.select(
+    (listed) => switch (listed[deviceId]) {
+      null => false,
+      final named => !everyProject(named).contains(name),
+    },
+  );
+
+  @override
+  ProviderListenable<bool> get kept => remoteChatsProvider.select(
+    (chats) => chats.any((chat) => chat.kept && chat.project == at),
+  );
+
+  @override
+  NotifierProvider<ProjectSettingsNotifier, ProjectSettings> get settings =>
+      remoteProjectSettingsProvider(at);
+
+  @override
+  ProviderListenable<AppSettings> get appSettings =>
+      remoteProjectProvider(at).select((p) => p?.app ?? AppSettings());
+
+  /// Its device's switch, which this one cannot read.
+  @override
+  late final keepsMemories = _constant(true);
+
+  @override
+  ProviderListenable<PromptLibrary> get library => remoteProjectProvider(
+    at,
+  ).select((p) => p?.library ?? PromptLibrary.empty);
+
+  @override
+  Memories get memories => RemoteMemories(_ref.read(syncHubProvider), at);
+
+  /// A device that has not said, a build from before it did, keeps its
+  /// controls.
+  @override
+  ProviderListenable<bool> get sandboxed =>
+      remoteProjectProvider(at).select((p) => p?.sandboxed ?? true);
+
+  @override
+  ProviderListenable<String> get question => remoteProjectProvider(at).select(
+    (p) =>
+        emptyChatQuestionFor(name, description: p?.settings.description) ?? "",
+  );
+
+  @override
+  ProviderListenable<int> get chatCount => remoteChatsProvider.select(
+    (chats) => chats.where((chat) => chat.project == at).length,
+  );
+
+  @override
+  Future<int> countChats() async => _ref.read(chatCount);
+
+  /// Made there, which runs the turn: this device follows it.
+  @override
+  Future<bool> startChat(
+    String text, {
+    List<Attachment> attachments = const [],
+    ChatMeta? meta,
+  }) async {
+    final reply = await _ref
+        .read(syncHubProvider)
+        .startRemoteChat(at, text, attachments: attachments);
+    final id = reply?.chatId;
+    if (id == null) return false;
+    _ref.read(selectedChatIdProvider.notifier).select(id);
+    return true;
+  }
+
+  @override
+  Future<bool> delete() async {
+    final deleted = await _ref
+        .read(syncHubProvider)
+        .deleteRemoteProject(deviceId, name!);
+    if (deleted) _leave();
+    return deleted;
+  }
+}
+
+Provider<T> _constant<T>(T value) => Provider((_) => value);
+
+final projectProvider = Provider.family<Project, ProjectRef>(
+  (ref, at) => at.device == null ? LocalProject(ref, at) : PeerProject(ref, at),
+);
+
+/// What a menu offers in a project, its own overrides included. Auto-disposed,
+/// so a paired device's project is followed only while the menu is up.
+final completionsProvider = Provider.autoDispose
+    .family<
+      List<CompletionOption>,
+      ({ProjectRef project, CompletionKind kind})
+    >(
+      (ref, spec) => ref
+          .watch(ref.watch(projectProvider(spec.project)).library)
+          .options(spec.kind),
+    );

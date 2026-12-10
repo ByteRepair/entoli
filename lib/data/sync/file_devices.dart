@@ -22,11 +22,11 @@ class FileDeviceRegistry implements DeviceRegistry {
   final SecretStore _secrets;
   final RenameWriter _writer;
 
-  String get _file => p.join(_config.syncDir, "devices.json");
+  String get _path => p.join(_config.syncDir, "devices.json");
 
   Future<Map<String, dynamic>> _read() async {
     try {
-      final file = File(_file);
+      final file = File(_path);
       if (!file.existsSync()) return {};
       return jsonDecode(await file.readAsString()) as Map<String, dynamic>;
     } catch (_) {
@@ -35,13 +35,19 @@ class FileDeviceRegistry implements DeviceRegistry {
   }
 
   Future<void> _write(Map<String, dynamic> json) =>
-      _writer.write(_file, jsonEncode(json));
+      _writer.write(_path, jsonEncode(json));
 
   List<PairedDevice> _devicesOf(Map<String, dynamic> json) => [
     for (final entry
         in (json["devices"] as List<Object?>? ?? const []).cast<Map>())
       PairedDevice.fromJson(entry.cast<String, dynamic>()),
   ];
+
+  Set<String> _unpairedOf(Map<String, dynamic> json) =>
+      (json["unpaired"] as List<Object?>? ?? const []).cast<String>().toSet();
+
+  @override
+  Future<Set<String>> unpaired() async => _unpairedOf(await _read());
 
   @override
   Future<List<PairedDevice>> list() async =>
@@ -56,23 +62,29 @@ class FileDeviceRegistry implements DeviceRegistry {
   }
 
   @override
-  Future<void> add(PairedDevice device) async {
-    final json = await _read();
-    final devices = _devicesOf(json).where((d) => d.id != device.id).toList();
-    devices.add(device);
-    await _write({
-      "devices": [for (final d in devices) d.toJson()],
-    });
-  }
+  Future<void> add(PairedDevice device) => _file(device.id, device);
 
   @override
   Future<void> remove(String id) async {
-    final json = await _read();
-    final devices = _devicesOf(json).where((d) => d.id != id).toList();
-    await _write({
-      "devices": [for (final d in devices) d.toJson()],
-    });
+    await _file(id, null);
     await setPairingSecret(id, null);
+  }
+
+  /// Files [device] under [id], or with none marks [id] unpaired.
+  Future<void> _file(String id, PairedDevice? device) async {
+    final json = await _read();
+    await _write({
+      "devices": [
+        for (final other in _devicesOf(json))
+          if (other.id != id) other.toJson(),
+        ?device?.toJson(),
+      ],
+      "unpaired": [
+        for (final other in _unpairedOf(json))
+          if (other != id) other,
+        if (device == null) id,
+      ],
+    });
   }
 
   @override

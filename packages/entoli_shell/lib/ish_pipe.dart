@@ -11,7 +11,7 @@ import "ish_ffi.dart";
 import "ish_shell.dart" show IshWorker;
 
 /// A [CliProcess] that runs a CLI program (`claude`, `codex`) inside the
-/// iSH/blinkish guest as a long-lived interactive process, where iOS cannot
+/// iSH guest as a long-lived interactive process, where iOS cannot
 /// spawn a host child process. JSON lines written to stdin, read from stdout,
 /// diagnostics on a separate stderr, and a real exit code the kernel's exit
 /// hook reports.
@@ -25,7 +25,6 @@ import "ish_shell.dart" show IshWorker;
 class GuestCliProcess extends CliProcess {
   GuestCliProcess._({
     required this.handle,
-    required this.worker,
     required this.stdout,
     required this.stderr,
     required Completer<int> exitCode,
@@ -52,14 +51,7 @@ class GuestCliProcess extends CliProcess {
     final replies = ReceivePort();
     final exitPort = ReceivePort();
     final handle = Completer<int>();
-    SendPort? sendPort;
-    late final StreamSubscription<dynamic> sub;
-
-    sub = replies.listen((msg) {
-      if (msg is SendPort) {
-        sendPort = msg;
-        return;
-      }
+    replies.listen((msg) {
       if (msg is! List) return;
       switch (msg[0] as int) {
         case _kReply:
@@ -76,9 +68,6 @@ class GuestCliProcess extends CliProcess {
           );
         case _kExit:
           if (!exitCode.isCompleted) exitCode.complete(msg[1] as int);
-          unawaited(sub.cancel());
-          exitPort.close();
-          replies.close();
       }
     });
     exitPort.listen((_) {
@@ -86,7 +75,7 @@ class GuestCliProcess extends CliProcess {
         handle.completeError(StateError("The iSH pipe driver stopped."));
       }
       if (!exitCode.isCompleted) exitCode.complete(-1);
-      unawaited(sub.cancel());
+      exitPort.close();
       replies.close();
     });
 
@@ -107,24 +96,19 @@ class GuestCliProcess extends CliProcess {
 
     final process = GuestCliProcess._(
       handle: address,
-      worker: sendPort!,
       stdout: stdout,
       stderr: stderr,
       exitCode: exitCode,
     );
-    // The interface has no close(): once the process is gone, the worker
-    // isolate and the C session must still be torn down, so destroy rides the
-    // exit rather than a caller that will not come.
+    // The interface has no close(): once the process is gone, the C session
+    // must still be torn down, so destroy rides the exit rather than a caller
+    // that will not come.
     unawaited(exitCode.future.then((_) => process.destroy()));
     return process;
   }
 
   /// The pipe session's C handle address, for the pokes that bypass the worker.
   final int handle;
-
-  /// The worker isolate's port. [destroy] is the one message that still needs
-  /// it; the pokes below reach the bridge directly.
-  final SendPort worker;
 
   final StreamController<List<int>> stdout;
   final StreamController<List<int>> stderr;
@@ -142,7 +126,7 @@ class GuestCliProcess extends CliProcess {
   @override
   void write(String text) {
     if (_closed) return;
-    final fn = _core.bridge?.pipeWrite;
+    final fn = ishBridge?.pipeWrite;
     if (fn == null) return;
     // The byte length, not the character count: a non-ASCII line has more
     // bytes than code units, and a character count truncates the write.
@@ -156,7 +140,7 @@ class GuestCliProcess extends CliProcess {
   @override
   Future<void> closeInput() async {
     if (_closed) return;
-    _core.bridge?.pipeCloseInput(Pointer.fromAddress(handle));
+    ishBridge?.pipeCloseInput(Pointer.fromAddress(handle));
   }
 
   @override
@@ -164,24 +148,23 @@ class GuestCliProcess extends CliProcess {
 
   @override
   void kill({bool force = false}) {
-    final bridge = _core.bridge;
+    if (_closed) return;
+    final bridge = ishBridge;
     if (bridge == null) return;
     (force ? bridge.pipeHangup : bridge.pipeTerminate)(
       Pointer.fromAddress(handle),
     );
   }
 
-  /// Ends the worker isolate and frees the guest process, once the process is
-  /// gone. Called by the session's close path.
+  /// Frees the guest process, once the process is gone.
   void destroy() {
     if (_closed) return;
     _closed = true;
-    _core.bridge?.pipeDestroy(Pointer.fromAddress(handle));
-    worker.send(const [_kStop]);
+    ishBridge?.pipeDestroy(Pointer.fromAddress(handle));
   }
 }
 
-/// iOS's Linux as where a CLI's program runs: the x86-64 guest in the
+/// iOS's Linux as where a CLI's program runs: the guest in the
 /// emulator, over the rootfs the Terminal settings picked, looked up at each
 /// start. The app data directory is mounted at its host path, so the
 /// program's cache and work folders are the same paths to Dart and to the
@@ -193,10 +176,8 @@ class IshCliGuest extends LinuxCliGuest {
   final String? Function() rootfsDir;
   final String dataDir;
 
-  /// The emulator's, not the device's: the programs are x86-64 Linux
-  /// builds.
   @override
-  Abi get abi => Abi.linuxX64;
+  Abi get abi => Abi.linuxArm64;
 
   @override
   Future<CliProcess> spawn(
@@ -217,15 +198,10 @@ class IshCliGuest extends LinuxCliGuest {
   }
 }
 
-/// The core a CLI program runs on: the x86-64 one, since the programs' builds
-/// are x86-64 Linux ones and the i386 core cannot run them.
-const _core = IshCore.x86_64;
-
 // Message tags between the main isolate and the pipe worker.
 const _kReply = 0;
 const _kOutput = 1;
 const _kExit = 2;
-const _kStop = 3;
 
 /// The worker isolate's entry point: resolve the pipe entry points, spawn the
 /// guest process, stream its output, and report its exit code. Writes and
@@ -234,10 +210,8 @@ void _pipeEntry(
   (SendPort, String, String, String, List<String>, List<String>, bool) arg,
 ) {
   final (main, rootfsDir, dataDir, cwd, argv, env, terminal) = arg;
-  final receive = ReceivePort();
-  main.send(receive.sendPort);
 
-  final bridge = _core.bridge;
+  final bridge = ishBridge;
   if (bridge == null) {
     main.send(const [_kReply, "iSH is not linked", null]);
     return;
@@ -306,11 +280,4 @@ void _pipeEntry(
     calloc.free(buf);
   }
   main.send([_kExit, bridge.pipeExitCode(handle)]);
-
-  // The process is gone; the isolate has nothing left but a stop or destroy.
-  receive.listen((msg) {
-    if (msg is List && msg.isNotEmpty && msg[0] == _kStop) {
-      Isolate.exit();
-    }
-  });
 }

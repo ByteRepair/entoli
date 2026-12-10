@@ -21,6 +21,7 @@ import "package:entoli_core/view/widgets/scrolling.dart";
 import "chat_settings_page.dart";
 import "../../app/chat_controller.dart";
 import "../../app/chat_session.dart";
+import "../../app/devices/project.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "../../app/new_chat_session.dart";
 import "chat_expiry.dart";
@@ -140,7 +141,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
         actions: [
           // A paired device's chat takes its settings once it is there:
           // these name this device's models.
-          if (at.device == null)
+          if (ref.watch(projectProvider(at)).startsHere)
             IconButton(
               icon: const Icon(Icons.tune),
               tooltip: "Chat settings",
@@ -250,7 +251,7 @@ class _EmptyChat extends ConsumerWidget {
     final theme = Theme.of(context);
     final remote = device != null;
     final question = ref.watch(
-      newChatQuestionProvider((device: device, project: project)),
+      ref.watch(projectProvider((device: device, project: project))).question,
     );
 
     return Center(

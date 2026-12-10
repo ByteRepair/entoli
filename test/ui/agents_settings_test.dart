@@ -12,6 +12,7 @@ import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/project.dart" show localProject;
+import "package:agent_chat/app/devices/project.dart";
 import "package:agent_chat/providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 

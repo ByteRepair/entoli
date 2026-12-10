@@ -24,22 +24,49 @@ const _monoStyle = TextStyle(fontFamily: monoFamily, fontSize: 13);
 IconData peerStatusIcon(PeerStatus status) => switch (status) {
   PeerStatus.online => Icons.circle,
   PeerStatus.connecting => Icons.circle_outlined,
-  PeerStatus.offline => Icons.circle_outlined,
+  PeerStatus.offline || PeerStatus.disconnected => Icons.circle_outlined,
   PeerStatus.error => Icons.error_outline,
 };
 
 Color peerStatusColor(PeerStatus status, ThemeData theme) => switch (status) {
   PeerStatus.online => Colors.green,
   PeerStatus.connecting => theme.colorScheme.primary,
-  PeerStatus.offline => theme.colorScheme.onSurfaceVariant,
+  PeerStatus.offline ||
+  PeerStatus.disconnected => theme.colorScheme.onSurfaceVariant,
   PeerStatus.error => theme.colorScheme.error,
 };
+
+/// Connects a paired device, or disconnects one that is connected.
+class PeerConnectButton extends StatelessWidget {
+  const PeerConnectButton({
+    super.key,
+    required this.hub,
+    required this.deviceId,
+    required this.status,
+  });
+
+  final SyncHub hub;
+  final String deviceId;
+  final PeerStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = SyncPeers.connected(status);
+    return TextButton(
+      onPressed: () => catchAndSay(
+        context,
+        () => connected ? hub.disconnect(deviceId) : hub.connect(deviceId),
+      ),
+      child: Text(connected ? "Disconnect" : "Connect"),
+    );
+  }
+}
 
 String _peerStatusWord(PeerStatus status) => switch (status) {
   PeerStatus.online => "Connected",
   PeerStatus.connecting => "Connecting…",
-  PeerStatus.offline => "Not connected",
-  PeerStatus.error => "Not connected",
+  PeerStatus.offline || PeerStatus.error => "Not connected",
+  PeerStatus.disconnected => "Disconnected",
 };
 
 /// A paired device's own page, reached by clicking its row on the Sync page:
@@ -194,21 +221,12 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         ),
         title: Text(_peerStatusWord(status)),
         subtitle: peer?.error == null ? null : SelectableText(peer!.error!),
-        // The row's action, beside the status it acts on. Connecting is the
-        // wait's own state; a dial that finds nothing is said on this page.
-        trailing: status == PeerStatus.connecting
-            ? null
-            : status == PeerStatus.online
-            ? TextButton(
-                onPressed: () =>
-                    catchAndSay(context, () => hub.disconnect(widget.deviceId)),
-                child: const Text("Disconnect"),
-              )
-            : TextButton(
-                onPressed: () =>
-                    catchAndSay(context, () => hub.connect(widget.deviceId)),
-                child: const Text("Connect"),
-              ),
+        // The row's action, beside the status it acts on.
+        trailing: PeerConnectButton(
+          hub: hub,
+          deviceId: widget.deviceId,
+          status: status,
+        ),
       ),
       ListTile(
         title: const Text("Last connected"),
@@ -269,23 +287,30 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
       const Divider(),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Center(
-          child: TextButton.icon(
-            onPressed: () async {
-              final ok = await confirmRevokeDevice(
-                context,
-                name,
-                () => hub.revoke(widget.deviceId),
-              );
-              if (ok && mounted) Navigator.of(context).pop();
-            },
-            icon: const Icon(Icons.link_off),
-            style: TextButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
-            ),
-            label: const Text("Revoke"),
+        child: switch (ref.watch(mayRevokeProvider(widget.deviceId)).value) {
+          null => null,
+          false => mutedParagraph(
+            context,
+            "Paired by iCloud Sync, which keeps it paired while it is on.",
           ),
-        ),
+          true => Center(
+            child: TextButton.icon(
+              onPressed: () async {
+                final ok = await confirmRevokeDevice(
+                  context,
+                  name,
+                  () => hub.revoke(widget.deviceId),
+                );
+                if (ok && mounted) Navigator.of(context).pop();
+              },
+              icon: const Icon(Icons.link_off),
+              style: TextButton.styleFrom(
+                foregroundColor: theme.colorScheme.error,
+              ),
+              label: const Text("Revoke"),
+            ),
+          ),
+        },
       ),
     ];
   }

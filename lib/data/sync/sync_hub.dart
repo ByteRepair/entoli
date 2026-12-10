@@ -21,6 +21,7 @@ import "package:entoli_core/model/models.dart"
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sub_agent_log.dart"
     show SubAgentAppend, growTranscript;
+import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/lan_signaling.dart";
@@ -30,6 +31,7 @@ import "package:entoli_core/model/sync/relay_signaling.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "artifact_bytes.dart" show ArtifactBytes;
 import "package:entoli_core/model/sync/channel.dart";
+import "cloud/cloud_sync.dart";
 import "offline_copies.dart";
 import "offline_home.dart";
 import "offline_link.dart";
@@ -230,6 +232,8 @@ class RemoteChatEntry {
   /// Whether that copy is the chat for now: read, written and run here.
   final bool local;
 
+  ProjectRef get project => (device: deviceId, project: state.project);
+
   /// By value, so a rebuild that produced the same rows is not a change. The
   /// list is rebuilt from every message that touches a mirror, and without
   /// this each ping-sized nudge repainted the sidebar and the open page.
@@ -274,6 +278,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String? hostname,
     http.Client? client,
     RelayDial? relayDial,
+    CloudBoard? cloudBoard,
     required SettingsLedger settingsLedger,
   }) {
     settingsSync = SettingsSync(
@@ -293,6 +298,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       onMessage: _dispatch,
       onPeerGone: _peerGone,
       onReady: _greet,
+      cloudBoard: cloudBoard,
       hostname: hostname,
       client: client,
       relayDial: relayDial,
@@ -301,6 +307,9 @@ class SyncHub implements ArtifactBytes, RemoteChats {
 
   final SyncIdentity identity;
   final DeviceRegistry registry;
+
+  /// The user's own devices meeting through iCloud, where this build can.
+  CloudSync? get cloud => _signaling.cloud;
 
   /// The profile and providers kept in step with each peer that syncs them.
   late final SettingsSync settingsSync;
@@ -330,6 +339,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   void cancelManualInvite() => _signaling.cancelManualInvite();
   void confirmPairing(bool ok) => _signaling.confirmPairing(ok);
   Future<void> connect(String deviceId) => _signaling.connect(deviceId);
+  Future<void> dial(String deviceId) => _signaling.dial(deviceId);
   Future<void> disconnect(String deviceId) => _signaling.disconnect(deviceId);
   Future<void> ensureReady() => _signaling.ensureReady();
   Future<void> relisten() => _signaling.relisten();
@@ -796,6 +806,9 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         await peer.send(const SyncMessage.pong());
       case SyncPong():
         break; // its frame was counted on arrival, in [SecureChannel.lastFrame]
+      case SyncDisconnect():
+        await peer.close();
+        _peers.setStatus(peer.deviceId, PeerStatus.disconnected);
       case SyncReply():
         break; // the asker's echo, matched below
       case SyncSettingsOffer():
@@ -1948,13 +1961,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     for (final chatId in {...?live?.subscriptions, ..._mirrorsOf(deviceId)}) {
       _touch(chatId);
     }
-    _peers.setStatus(
-      deviceId,
-      // The book's name — a rename landed in the status already; the
-      // connection's snapshot is the fallback for what has gone missing.
-      name: _peers.states.value[deviceId]?.name ?? live?.deviceName ?? deviceId,
-      status: PeerStatus.offline,
-    );
+    _peers.setStatus(deviceId, PeerStatus.offline);
     _peers.refreshServed();
     _rebuildRemotes();
   }
@@ -2028,9 +2035,18 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     _rebuildRemotes();
   }
 
+  /// Whether the user may unpair [deviceId]: not one iCloud Sync keeps.
+  Future<bool> mayRevoke(String deviceId) async {
+    final device = await registry.byId(deviceId);
+    return device == null || !(cloud?.keeps(device) ?? false);
+  }
+
   /// Unpairs: drops the record, its secret, and any live connection. The
   /// other device keeps ours until someone revokes there too.
   Future<void> revoke(String deviceId) async {
+    if (!await mayRevoke(deviceId)) {
+      throw StateError("iCloud Sync keeps this device paired");
+    }
     await _peers.remove(deviceId)?.close();
     await _signaling.forgetDevice(deviceId);
     await settingsSync.forget(deviceId);

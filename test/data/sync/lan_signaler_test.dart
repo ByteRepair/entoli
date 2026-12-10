@@ -64,7 +64,7 @@ void main() {
     final result = await client.exchange(
       addresses: ["192.168.1.5:47921"],
       code: "123456",
-      offerSdp: "v=0 offer",
+      offer: () async => "v=0 offer",
     );
 
     expect(result.answer, "v=0 answer");
@@ -82,7 +82,7 @@ void main() {
     await client.exchange(
       addresses: ["192.168.1.5:47921"],
       code: "123456",
-      offerSdp: "v=0 offer",
+      offer: () async => "v=0 offer",
     );
 
     expect(seen, ["v=0 offer"]);
@@ -96,7 +96,7 @@ void main() {
       client.exchange(
         addresses: ["192.168.1.5:47921"],
         code: "000000",
-        offerSdp: "v=0 offer",
+        offer: () async => "v=0 offer",
       ),
       throwsA(isA<SignalingException>()),
     );
@@ -113,7 +113,7 @@ void main() {
     final result = await client.exchange(
       addresses: ["192.168.1.5:51234", "192.168.1.5:47921"],
       token: "tok",
-      offerSdp: "v=0 offer",
+      offer: () async => "v=0 offer",
     );
 
     expect(result.address, "192.168.1.5:47921");
@@ -133,7 +133,7 @@ void main() {
           .exchange(
             addresses: ["192.168.1.4:47921", "100.101.102.103:47921"],
             code: "123456",
-            offerSdp: "v=0 offer",
+            offer: () async => "v=0 offer",
           )
           .timeout(const Duration(seconds: 1));
 
@@ -178,7 +178,7 @@ void main() {
         "192.168.1.5:47921",
       ],
       token: token,
-      offerSdp: "v=0 offer",
+      offer: () async => "v=0 offer",
     );
 
     expect(result.address, "192.168.1.5:47921");
@@ -196,7 +196,7 @@ void main() {
       client.exchange(
         addresses: ["192.168.1.5:47921"],
         token: "tok",
-        offerSdp: "v=0 offer",
+        offer: () async => "v=0 offer",
       ),
       throwsA(isA<ProtocolMismatchException>()),
     );
@@ -207,7 +207,7 @@ void main() {
       client.exchange(
         addresses: ["192.168.1.5:47921"],
         token: "not.armed",
-        offerSdp: "v=0 offer",
+        offer: () async => "v=0 offer",
       ),
       throwsA(
         isA<SignalingException>().having(
@@ -224,7 +224,7 @@ void main() {
       client.exchange(
         addresses: ["192.168.1.5:47921", "192.168.1.6:47921"],
         token: "not.armed",
-        offerSdp: "v=0 offer",
+        offer: () async => "v=0 offer",
       ),
       throwsA(
         isA<SignalingException>().having(
@@ -242,7 +242,7 @@ void main() {
       client.exchange(
         addresses: ["192.168.1.3:47921", "192.168.1.4:47921"],
         code: "123456",
-        offerSdp: "v=0 offer",
+        offer: () async => "v=0 offer",
       ),
       throwsA(isA<SignalingException>()),
     );
@@ -261,7 +261,7 @@ void main() {
         client.exchange(
           addresses: ["192.168.1.5:47921"],
           code: "123456",
-          offerSdp: "v=0 offer",
+          offer: () async => "v=0 offer",
         ),
         throwsA(isA<SignalingException>()),
       );

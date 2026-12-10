@@ -72,7 +72,6 @@ import "package:entoli_core/agent/llm/providers/provider.dart"
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/store/linked_instructions_store.dart";
 import "package:entoli_core/store/prompts/prompt_sources.dart" show promptTiers;
-import "package:entoli_core/agent/memory/store.dart" show Memories, MemoryStore;
 
 import "app/app_menus.dart";
 import "app/settings/model_roles.dart";
@@ -91,6 +90,8 @@ import "data/prompts/agent_pictures.dart";
 import "data/local/local_prefill.dart";
 import "data/local/byte_repair_store.dart";
 import "data/sync/sync_hub.dart";
+import "data/sync/auto_connect.dart";
+import "data/sync/cloud/cloud_sync.dart";
 import "data/sync/sync_keep_alive.dart";
 
 final chatStoreProvider = Provider<ChatStore>(
@@ -1082,9 +1083,19 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     };
   }
 
-  /// Written by the tour's Done, and cleared by unticking the licence.
+  /// What the tour's Done writes.
+  Future<void> finishTour() => _update(
+    (s) => s
+      ..licenceAccepted = true
+      ..providerSet = true,
+  );
+
+  /// Cleared by unticking the licence.
   Future<void> setLicenceAccepted(bool accepted) =>
       _update((s) => s.licenceAccepted = accepted);
+
+  /// What the model page's Done writes.
+  Future<void> setProviderSet() => _update((s) => s.providerSet = true);
 
   /// Sets [setting] to [value], or clears it: what a settings controller
   /// writes, where no setter of its own has more to do.
@@ -1296,53 +1307,6 @@ final remoteProjectProvider = NotifierProvider.autoDispose
       RemoteProjectNotifier.new,
     );
 
-/// Whether [ProjectRef]'s settings are here to show: always for this
-/// device's, once its device has answered for a paired one's.
-final projectLoadedProvider = Provider.autoDispose.family<bool, ProjectRef>(
-  (ref, project) =>
-      project.device == null ||
-      ref.watch(remoteProjectProvider(project)) != null,
-);
-
-/// A paired device's project its device's listing no longer names: deleted
-/// there, so nothing will answer for it. Unknown until a listing has come.
-final projectGoneProvider = Provider.autoDispose.family<bool, ProjectRef>((
-  ref,
-  project,
-) {
-  if (project.device == null) return false;
-  final listed = ref.watch(
-    deviceProjectsProvider.select((d) => d[project.device]),
-  );
-  return listed != null && !everyProject(listed).contains(project.project);
-});
-
-/// A paired device's project whose device is away: what it last said stays
-/// readable, and nothing is written until it is back.
-final projectFrozenProvider = Provider.family<bool, ProjectRef>(
-  (ref, project) =>
-      project.device != null &&
-      ref.watch(
-            syncPeersProvider.select((peers) => peers[project.device]?.status),
-          ) !=
-          PeerStatus.online,
-);
-
-/// Whether any chat of a paired device's project is kept here, and so the
-/// settings the two share, which can be changed while it is away.
-final projectKeptProvider = Provider.family<bool, ProjectRef>(
-  (ref, project) => ref.watch(
-    remoteChatsProvider.select(
-      (chats) => chats.any(
-        (c) =>
-            c.kept &&
-            c.deviceId == project.device &&
-            c.state.project == project.project,
-      ),
-    ),
-  ),
-);
-
 /// Where a mirrored chat lives: its home device, and whether that device is
 /// online now. A value, so a change elsewhere in the list is not one here.
 typedef MirrorHome = ({String? deviceId, String name, bool online});
@@ -1441,6 +1405,49 @@ final keepChatsOfflineProvider = Provider<void>((ref) {
     appSettingsProvider.select((s) => s.keepChatsOffline),
     (_, _) => hub.keepByDefaultChanged(),
   );
+});
+
+/// Keeps this device and iCloud up to date with each other, where there is
+/// iCloud: at launch, on coming back to the app, and as the settings change.
+final cloudSyncProvider = Provider<CloudSync?>((ref) {
+  final cloud = ref.watch(syncHubProvider).cloud;
+  if (cloud == null) return null;
+  ref.listen(
+    appSettingsProvider.select((s) => (s.icloudSync, s.deviceName)),
+    fireImmediately: true,
+    (_, _) => unawaited(cloud.refresh()),
+  );
+  ref.listen(appHiddenProvider, (_, hidden) {
+    if (!hidden) unawaited(cloud.reopened());
+  });
+  return cloud;
+});
+
+/// Whether the user may unpair a device, which iCloud Sync can forbid.
+final mayRevokeProvider = FutureProvider.autoDispose.family<bool, String>((
+  ref,
+  deviceId,
+) {
+  ref.watch(appSettingsProvider.select((s) => s.icloudSync));
+  return ref.watch(syncHubProvider).mayRevoke(deviceId);
+});
+
+final autoConnectProvider = Provider<AutoConnect>((ref) {
+  final hub = ref.watch(syncHubProvider);
+  final autoConnect = AutoConnect(
+    peers: hub.peers,
+    dial: hub.dial,
+    enabled: () => ref.read(appSettingsProvider).syncAutoConnect,
+  );
+  ref.listen(
+    appSettingsProvider.select((s) => s.syncAutoConnect),
+    (_, _) => autoConnect.refresh(),
+  );
+  ref.listen(appHiddenProvider, (_, hidden) {
+    if (!hidden) autoConnect.wake();
+  });
+  ref.onDispose(autoConnect.dispose);
+  return autoConnect;
 });
 
 final reminderAlarmsProvider = Provider<ReminderAlarms>(
@@ -1845,23 +1852,6 @@ final attachmentBytesProvider = FutureProvider.autoDispose
           .readResource(key.chatId, key.resource);
     });
 
-/// The composer's `/` and `@` menus, read straight off the project's library:
-/// Entoli owns its commands and agents, so nothing has to be asked what it
-/// knows. The library is per project — `null` is the default, the way it is
-/// everywhere a project is named — so a menu offers what the project it is in
-/// offers, including an override the project ships.
-///
-/// A paired device's project offers that device's: auto-disposed, so the
-/// follow it holds goes with the menu.
-final completionsProvider = Provider.autoDispose
-    .family<
-      List<CompletionOption>,
-      ({ProjectRef project, CompletionKind kind})
-    >(
-      (ref, spec) =>
-          ref.watch(promptLibraryOf(spec.project)).options(spec.kind),
-    );
-
 /// An agent's face — its photo or its Bot Avatar — or null where it has
 /// neither. Named like the `.md` — `<agents dir>/<name>.png` and
 /// `<name>.avatar.json` — and resolved over the same tier walk
@@ -1923,43 +1913,11 @@ final projectSettingsProvider =
     );
 
 /// A paired device's project's settings, written there. Until it answers,
-/// the defaults; a page waits on [projectLoadedProvider] rather than draw them.
+/// the defaults; a page waits on `Project.loaded` rather than draw them.
 final remoteProjectSettingsProvider = NotifierProvider.autoDispose
     .family<ProjectSettingsNotifier, ProjectSettings, ProjectRef>(
       RemoteProjectSettingsNotifier.new,
     );
-
-/// [project]'s settings, on whichever device it is: what a page that shows a
-/// project of either watches, and writes through.
-NotifierProvider<ProjectSettingsNotifier, ProjectSettings> projectSettingsOf(
-  ProjectRef project,
-) => project.device == null
-    ? projectSettingsProvider(project.project)
-    : remoteProjectSettingsProvider(project);
-
-/// The app settings [project] inherits from: its own device's.
-ProviderListenable<AppSettings> appSettingsOf(ProjectRef project) =>
-    project.device == null
-    ? appSettingsProvider
-    : remoteProjectProvider(project).select((p) => p?.app ?? AppSettings());
-
-/// [project]'s skills and agents, on whichever device it is.
-ProviderListenable<PromptLibrary> promptLibraryOf(ProjectRef project) =>
-    project.device == null
-    ? promptLibraryProvider(project.project)
-    : remoteProjectProvider(
-        project,
-      ).select((p) => p?.library ?? PromptLibrary.empty);
-
-/// [project]'s memories, on whichever device it is. A paired device's are
-/// asked for on every read.
-final memoriesProvider = Provider.family<Memories, ProjectRef>((ref, project) {
-  if (project.device != null) {
-    return RemoteMemories(ref.watch(syncHubProvider), project);
-  }
-  final config = ref.watch(appConfigProvider);
-  return MemoryStore(config.fs, config.memoryDir(project: project.project));
-});
 
 /// Whether Omada runs in [project]: the one rule [omadaFor] resolves — a
 /// built-in's spec, a user project's toggle, the default project false —
@@ -1994,21 +1952,6 @@ final emptyChatQuestionProvider = Provider.family<String, String?>((
         );
   return emptyChatQuestionFor(project, description: description) ?? "";
 });
-
-/// [emptyChatQuestionProvider] for wherever the next chat goes: a paired
-/// device's project asks over the description that device mirrored.
-final newChatQuestionProvider = Provider.autoDispose.family<String, ProjectRef>(
-  (ref, at) => at.device == null
-      ? ref.watch(emptyChatQuestionProvider(at.project))
-      : emptyChatQuestionFor(
-              at.project,
-              description: ref
-                  .watch(remoteProjectProvider(at))
-                  ?.settings
-                  .description,
-            ) ??
-            "",
-);
 
 class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   ProjectSettingsNotifier(this.project);

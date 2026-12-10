@@ -2,4 +2,4 @@
 	path = tool/ios/ish/src
 	url = https://github.com/ByteRepair/ish.git
 	shallow = true
-	branch = blinkish
+	branch = linuxkit

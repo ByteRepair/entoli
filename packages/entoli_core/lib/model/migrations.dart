@@ -1,6 +1,8 @@
 import "dart:convert";
 
 import "package:file/file.dart";
+import "package:flutter/foundation.dart"
+    show TargetPlatform, defaultTargetPlatform;
 import "package:path/path.dart" as p;
 
 import "documents.dart";
@@ -33,6 +35,7 @@ const List<Migration> migrations = [
   Migration("8.4.0", _todaysShapes),
   Migration("8.9.0", _ownNames),
   Migration("8.10.0", _onePalette),
+  Migration("arm64-linux", _arm64Linux),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -250,6 +253,90 @@ bool _triggerShapes(List<dynamic> triggers) {
     }
   }
   return changed;
+}
+
+/// iOS's Linux became an arm64 one, which runs nothing installed for the x86
+/// one. Every CLI provider there goes, what it answered moves to one that is
+/// left, and the next launch asks for a provider again. Nothing on the other
+/// platforms.
+Future<void> _arm64Linux(FileSystem fs, String dataDir) async {
+  if (defaultTargetPlatform != TargetPlatform.iOS) return;
+  await _rewriteJson<Map<String, dynamic>>(
+    fs,
+    p.join(dataDir, "settings.json"),
+    _withoutCliProviders,
+  );
+  // The programs, and the accounts signed in to them. Only moved, since the
+  // launch waits on this: [deleteX86Leftovers] deletes it.
+  final programs = fs.directory(p.join(dataDir, "cli-cache"));
+  if (!programs.existsSync()) return;
+  try {
+    await programs.rename(_x86Programs(dataDir));
+  } on FileSystemException catch (e) {
+    logFailure("migrations", "moving the CLI programs aside failed", e);
+  }
+}
+
+String _x86Programs(String dataDir) => p.join(dataDir, "cli-cache-x86");
+
+bool _withoutCliProviders(Map<String, dynamic> json) {
+  const clis = {"claudeCli", "codexCli", "copilotCli", "antigravityCli"};
+  final gone = <Object?>{};
+  final left = <Map<String, dynamic>>[];
+  if (json["llmProviders"] case final List<dynamic> entries) {
+    for (final entry in entries.whereType<Map<String, dynamic>>()) {
+      clis.contains(entry["api"]) ? gone.add(entry["id"]) : left.add(entry);
+    }
+    json["llmProviders"] = left;
+  }
+  // Each role, and the key of a provider's that holds its default for it. An
+  // entry holds none for images.
+  const roles = {
+    "default": "defaultModelId",
+    "title": "defaultLightModelId",
+    "classifier": "defaultLightModelId",
+    "memory": "defaultLightModelId",
+    "image": null,
+  };
+  for (final MapEntry(key: role, value: suggested) in roles.entries) {
+    final provider = json["${role}ProviderId"];
+    if (provider == null || !gone.contains(provider)) continue;
+    json
+      ..remove("${role}ProviderId")
+      ..remove("${role}ModelId");
+    final next = left.where((entry) => entry[suggested] != null).firstOrNull;
+    // With no model, it is the provider's default.
+    if (next != null) json["${role}ProviderId"] = next["id"];
+  }
+  json["providerSet"] = false;
+  return true;
+}
+
+/// Deletes what iOS ran before its Linux became an arm64 one: the Alpines,
+/// in [cacheDir], and the CLI programs the entry above moved aside. Beside
+/// the chain rather than in it: a launch does not wait on it, and the next
+/// one finishes what was cut short. [deleteTree] gets past what a guest made
+/// unwritable.
+Future<void> deleteX86Leftovers(
+  FileSystem fs, {
+  required String dataDir,
+  required String cacheDir,
+  required Future<void> Function(String path) deleteTree,
+}) async {
+  // Android's Alpine is under one of these ids, and is the one it runs.
+  if (defaultTargetPlatform != TargetPlatform.iOS) return;
+  for (final path in [
+    p.join(cacheDir, "rootfs", "alpine"),
+    p.join(cacheDir, "rootfs", "alpine64"),
+    _x86Programs(dataDir),
+  ]) {
+    if (!fs.directory(path).existsSync()) continue;
+    try {
+      await deleteTree(path);
+    } on Exception catch (e) {
+      logFailure("migrations", "deleting the old Linux failed", e);
+    }
+  }
 }
 
 /// Bring [dataDir] to the end of [chain]. Called at launch and

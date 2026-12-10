@@ -543,6 +543,24 @@ abstract final class SettingKeys {
     advancedAt: _advancedInApp,
   );
 
+  /// Whether paired devices are connected on their own, at launch and when
+  /// one drops, rather than only where Connect is pressed.
+  static const syncAutoConnect = DefaultedSetting<bool>(
+    "syncAutoConnect",
+    BoolCodec(),
+    fallback: true,
+    advancedAt: _advancedInApp,
+  );
+
+  /// Whether this device pairs with, and is reached by, the user's others
+  /// through their iCloud account. Read only where there is iCloud.
+  static const icloudSync = DefaultedSetting<bool>(
+    "icloudSync",
+    BoolCodec(),
+    fallback: true,
+    advancedAt: _advancedInApp,
+  );
+
   /// Whether a connected peer holds the process open off screen, as a
   /// foreground service with a notification naming the connected devices and
   /// a Disconnect action. Off by default: the cost is a wake lock and a
@@ -702,6 +720,15 @@ abstract final class SettingKeys {
     "licenceAccepted",
     BoolCodec(),
     fallback: false,
+  );
+
+  /// Whether the user has been asked for a provider: past the tour, a launch
+  /// where this is off asks again. Only a migration that takes providers
+  /// away turns it off.
+  static const providerSet = DefaultedSetting<bool>(
+    "providerSet",
+    BoolCodec(),
+    fallback: true,
   );
 
   /// Whether the app checks the latest release at startup and puts the newer

@@ -8,6 +8,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/migrations.dart" show deleteX86Leftovers;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -61,7 +62,7 @@ import "ui/bot_avatar/licence.dart";
 import "app/remote_turns.dart";
 import "app/settings_sync.dart";
 import "core/app_transcript_bindings.dart";
-import "ui/app_licence.dart" show registerAppLicence, registerBlinkLicence;
+import "ui/app_licence.dart" show registerAppLicence;
 import "app/chat_edits.dart" show chatEditsProvider;
 import "ui/command_intents.dart";
 import "ui/routes.dart";
@@ -99,7 +100,6 @@ Future<void> _main() async {
   registerBotAvatarLicence();
   registerBundledSkillLicences();
   registerAppLicence();
-  registerBlinkLicence();
   registerVoice();
   // Built here rather than by the root, so the platform's splash covers the
   // first read of the data directory instead of a blank frame.
@@ -204,6 +204,14 @@ class AppSession {
     final handoff = platformFileHandoff();
     final cache = await cacheDir;
     final rootfs = platform.createRootfsStore(cache);
+    unawaited(
+      deleteX86Leftovers(
+        const LocalFileSystem(),
+        dataDir: dataDir,
+        cacheDir: cache,
+        deleteTree: platform.deleteTree,
+      ),
+    );
     // Started here and awaited below, the way the three above are: it is a
     // channel round trip and a `stat`, and laying the tools out is another —
     // neither needs the other's answer. The backend does need this one, since a
@@ -313,6 +321,7 @@ class AppSession {
     // Started alongside the identity load: on Android it is a channel round
     // trip, and the two overlap rather than serialise.
     final hostname = platform.deviceHostname();
+    final cloudBoard = platform.createCloudBoard();
     // The one await of the store's own I/O: the identity is the next reader,
     // and the keyring probe must not be raced by a second first read.
     await secretsLoaded;
@@ -328,6 +337,7 @@ class AppSession {
       turnPassword: () => secrets.turnPassword,
       lanSignaling: platform.createLanSignaling,
       createLink: RtcLink.create,
+      cloudBoard: await cloudBoard,
       hostname: await hostname,
       settingsLedger: FileSettingsLedger(
         config.fs,
@@ -433,6 +443,8 @@ class AppSession {
     container.read(turnKeepAliveProvider);
     // Each read once to set going: they listen for the container's life.
     container.read(syncKeepAliveProvider);
+    container.read(autoConnectProvider);
+    container.read(cloudSyncProvider);
     container.read(keepChatsOfflineProvider);
     container.read(remoteTurnDriverProvider);
     container.read(localPrefillTriggerProvider);

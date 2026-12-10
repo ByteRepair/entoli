@@ -28,6 +28,15 @@ Encryption Documentation, and then setting the key `true` beside the
 here rather than as a comment beside the key because Xcode rewrites
 `Info.plist` without its comments.
 
+## iCloud
+
+`Runner.entitlements` names the CloudKit container and push that iCloud Sync
+runs on (see `packages/entoli_cloud/lib/AGENTS.md`), and `Info.plist` the
+background mode that lets a push wake the app. The App ID has to have iCloud,
+with the container `iCloud.io.byterepair.entoli`, and Push Notifications, or
+an export is refused; the container's schema has to be deployed to production
+in CloudKit Console, or a release can read no note.
+
 ## Privacy declarations
 
 App Store processing reads the binary, not the UI, so a key is owed for
@@ -75,20 +84,27 @@ The emulator is iSH, a git submodule under `tool/ios/ish/src/` (shallow —
 `shallow = true` in `.gitmodules`, so `git submodule update --init` fetches
 one commit, not the full history) and built as a static library linked into
 the app (see "The iSH driver" below). The submodule is our fork,
-`ByteRepair/ish`, on its `blinkish` branch: what Entoli changes in iSH is
-commits there, one per change, rather than patch files applied here. Its
-`master` tracks `ish-app/ish` untouched. **`blinkish` is never force-pushed**:
-every commit an Entoli commit has pinned must stay reachable from it, or an
-old checkout's shallow fetch of that commit can fail. Upstream arrives by a
-merge, or by a rebase onto a new branch the submodule then names, never by
-rewriting this one. The fork also carries blink (`deps/blink`, shallow), the
-x86-64 interpreter blinkish is to run on. It runs a Linux
+`ByteRepair/ish`, on its `linuxkit` branch:
+[ios-linuxkit](https://github.com/rcarmo/ios-linuxkit), which is iSH with an
+AArch64 guest, as one snapshot commit, and what Entoli changes in it a commit
+each on top, rather than patch files applied here. A snapshot because upstream's
+history carries workflow files, which a push needs the token's `workflow` scope
+for; the commit names the upstream revision and the pull requests it holds.
+**`linuxkit` is never force-pushed**: every commit an Entoli commit has pinned
+must stay reachable, or an old checkout's shallow fetch of it can fail, which is
+also why the branches pinned before it stay. It runs a Linux
 userspace **in-process**: no child process, and no writable-executable memory
 either, which is the other iOS ban. iSH's threaded-code interpreter is a table
 of function pointers with tail-calls rather than a JIT that emits machine code,
 which is exactly what lets it run on a stock, non-jailbroken device. The guest
-is an x86-64 Alpine — see "The rootfs" — and not the arm64 one Android uses,
-because iSH emulates x86 and not the device's own architecture.
+is the same arm64 Alpine Android runs — see "The rootfs". ios-linuxkit's native
+JIT and its ahead-of-time translations are left out of the build: the first
+wants executable memory, and neither has been shown stable on a device.
+
+**The interpreter takes faults on purpose**: a gadget that reaches a stale TLB
+entry or a copy-on-write page faults on the host, and a `SIGSEGV`/`SIGBUS`
+handler (`ish_app_native_fault_install`, in `ish_boot`) replays it as the
+guest's. Without it the first such fault takes the app.
 
 ## The iSH driver
 
@@ -129,7 +145,7 @@ blocked on a program that holds the pipe without reading.
 The app launches and runs on an iOS simulator, with the emulator linked: the
 startup chain (data directory, secrets, the bundled skills' self-heal) runs
 end to end, the UI renders, and the FFI entry points resolve at runtime —
-`ishLinked` true, each `IshCore`'s bridge and `ishFakefsifyFn` non-null,
+`ishLinked` true, `ishBridge` and `ishFakefsifyFn` non-null,
 evaluated in the running app over the VM service.
 
 1. **Install a rootfs and run a command — done, on the simulator.** The
@@ -541,13 +557,15 @@ Still owed: the licences MLX and swift-transformers ship, on the About page.
 
 ## The rootfs
 
-The Alpine a device downloads is the **x86-64** minirootfs, `alpine64`, a
-catalog entry of its own whose one image is under `EmulatedLinux.key` — not
-the arm64 one Android fetches, because the emulator runs x86 and cannot run an
-arm64 binary. `EmulatedLinux` is the `LinuxHost` that says so: what iOS is
+The Alpine a device downloads is the **aarch64** minirootfs Android's arm64
+devices run, as `alpineEmulated`: a catalog entry of its own whose one image is
+under `EmulatedLinux.key`. Its id is its own too, so that an x86 Alpine a build
+on an earlier emulator installed (`alpine`, `alpine64`) is never run as this
+one; `emulatedDirectory` answers that such a pick is no Linux at all, and the
+next launch's setup installs this one in its place (`AlpineSetup.repeats`) as
+`deleteX86Leftovers` deletes that one. `EmulatedLinux` is the `LinuxHost` that says so: what iOS is
 offered and which image it fetches, where Android's is `ProotLinux` over its
-ABI. It runs on the blinkish core (`IshCore.x86_64`); a device that kept the
-i386 Alpine from before runs that on `IshCore.i386`. It is unpacked into
+ABI. It is unpacked into
 iSH's fakefs, the SQLite-backed filesystem iSH models in-process, and the
 unpacking cannot use the system `tar` (the same exec ban): `FileRootfsStore`'s
 `tar` callback is iSH's own `fakefsify` tool, linked in, which converts a
@@ -614,14 +632,12 @@ host paths (`bind_read_only`, through `ish_session_init`'s `read_only`), over
 the data-directory bind
 that already reaches it: the longer mount point wins the lookup. Upstream
 records `MS_READONLY_` and only ever shows it in `/proc/mounts`;
-a commit on the fork's `blinkish` branch makes the generic filesystem layer
+a commit on the fork's `linuxkit` branch makes the generic filesystem layer
 refuse a write,
 create, unlink, rename, link, mkdir, rmdir, `chmod` or truncate through such a
 mount with `EROFS`. The host's modes refuse most of that already, since a
 realfs mount calls the host's own `open`; what the mount adds is `chmod`, which
-the owner may always do and the guest's root otherwise would. Checked with
-`clang -fsyntax-only` against the pinned tree; nothing here runs iOS, so the
-behaviour is untested on a device.
+the owner may always do and the guest's root otherwise would.
 
 ## The workspaces in the Files app
 
@@ -734,8 +750,8 @@ base Alpine the shell already runs: IshShell builds no per-project rootfs
 copy, so `apk`'s installs land in what every chat on the device shares, and
 the environment delete takes the workspace and marker but no host tree for
 the tools. Import is the one that has no answer at all: the guest's
-filesystem is the fakefs, which no host path reaches. The x86-64 guest runs
-ESBMC's own Linux release; it is unpacked in the workspace, where the host
+filesystem is the fakefs, which no host path reaches. The guest runs
+ESBMC's own arm64 Linux release; it is unpacked in the workspace, where the host
 does the unzip, and moved into `/usr/local/bin`.
 
 ## Tools the host runs
@@ -766,7 +782,7 @@ that once a second and stops; one killed outright leaves the download to
 finish into a file nobody reads.
 
 **A recursive grep is the host's too, and nothing else an agent runs is.**
-Timed on a release build of the blinkish harness over this repository (1,216
+Timed on the x86-64 emulator this app had before, over this repository (1,216
 files, `lib/` 6 MB), before the host took it: busybox's `grep -rn` was 19 s
 over `lib/` and 71 s over the whole tree, about 0.3 MB/s, since every line is
 a musl `regexec` interpreted an instruction at a time. Everything else a
@@ -777,7 +793,7 @@ for `log` and `diff`, 0.5 s for `status`; `rg`, which Alpine does not ship,
 and the shim's sleeps, so for those the host would cost more than it saves,
 and git's and rg's semantics are far too wide to mimic for under a second.
 Through the host the two searches take 0.38 s and 0.59 s, byte for byte the
-same output.
+same output. On ios-linuxkit the guest's own search of `lib/` is 0.8 s.
 
 `host_grep.dart` is a port of busybox 1.37's `grep_file` and
 `recursive_action`: readdir's order (the guest's realfs reads the same

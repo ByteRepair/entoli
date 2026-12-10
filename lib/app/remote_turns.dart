@@ -15,8 +15,10 @@ import "package:entoli_core/agent/memory/store.dart";
 
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
-import "settings/confinement.dart";
+import "devices/device.dart";
+import "devices/project.dart";
 import "selection.dart";
+import "settings/confinement.dart";
 import "chat_controller.dart";
 
 /// This device's end of a chat somebody else is watching or driving.
@@ -287,7 +289,7 @@ class RemoteTurnDriver implements RemoteTurns {
 
   @override
   ProjectSettings projectSettings(String? project) =>
-      _ref.read(projectSettingsProvider(project));
+      _ref.read(_project(project).settings);
 
   @override
   AppSettings get appSettings => _ref.read(appSettingsProvider);
@@ -297,42 +299,26 @@ class RemoteTurnDriver implements RemoteTurns {
 
   @override
   Future<void> writeProject(String? project, ProjectSettings settings) =>
-      _ref.read(projectSettingsProvider(project).notifier).replace(settings);
+      _ref.read(_project(project).settings.notifier).replace(settings);
 
   @override
   Future<void> createProject(String name) async {
-    await _repo.createProject(name);
-    _ref.invalidate(projectListProvider);
+    await _ref.read(deviceProvider(null)).createProject(name);
   }
 
-  /// What `deleteProject` on the settings page does, less asking: the user
-  /// asked on the device they deleted it from.
+  /// The user was asked on the device they deleted it from.
   @override
-  Future<void> deleteProject(String name) async {
-    await _repo.deleteProject(name);
-    if (_ref.read(selectedProjectProvider) == localProject(name)) {
-      _ref.read(selectedProjectProvider.notifier).select(localProject(null));
-      _ref.read(selectedChatIdProvider.notifier).select(null);
-    }
-    if (_ref.read(appSettingsProvider).assistantProject == name) {
-      await _ref.read(appSettingsProvider.notifier).setAssistantProject(null);
-    }
-    await _ref
-        .read(linkedInstructionsStoreProvider)
-        .update((l) => l.withoutProject(name));
-    _ref.invalidate(projectListProvider);
-    _ref.invalidate(chatListProvider);
-  }
+  Future<void> deleteProject(String name) => _project(name).delete();
 
   @override
   PromptLibrary library(String? project) =>
-      _ref.read(promptLibraryProvider(project));
+      _ref.read(_project(project).library);
 
   @override
-  Memories memories(String? project) {
-    final config = _ref.read(appConfigProvider);
-    return MemoryStore(config.fs, config.memoryDir(project: project));
-  }
+  Memories memories(String? project) => _project(project).memories;
+
+  Project _project(String? name) =>
+      _ref.read(projectProvider(localProject(name)));
 
   void dispose() {
     _hub.servedProjects.removeListener(_servedProjects);

@@ -3,6 +3,7 @@ import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/transcript/reader.dart";
 
 import "../../providers.dart";
+import "../devices/project.dart";
 
 /// Which level a setting is read and written at, as a value: what a page
 /// names when it asks for a scope.
@@ -233,11 +234,12 @@ SettingsScope scopeAt(SettingReader reader, ScopeAddress address) =>
 /// [at]'s scope, the app's above it on whichever device it is.
 ProjectScope projectScopeAt(SettingReader reader, ProjectAddress at) {
   final app = AppScope(
-    reader.watch(appSettingsOf(at.ref)).doc,
+    reader.watch(reader.read(projectProvider(at.ref)).appSettings).doc,
     reader.read(appSettingsProvider.notifier),
   );
   ProjectScope of(String? project, {ProjectScope? base}) {
-    final provider = projectSettingsOf((device: at.device, project: project));
+    final ProjectRef ref = (device: at.device, project: project);
+    final provider = reader.read(projectProvider(ref)).settings;
     return ProjectScope(
       project,
       reader.watch(provider).doc,
