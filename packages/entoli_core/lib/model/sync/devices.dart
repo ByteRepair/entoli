@@ -108,6 +108,10 @@ abstract interface class DeviceRegistry {
   /// Drops the record and its stored pairing secret with it.
   Future<void> remove(String id);
 
+  /// The ids the user unpaired and has not paired again: a device that pairs
+  /// by itself is not to come back.
+  Future<Set<String>> unpaired();
+
   Future<void> markSeen(String id, {List<String>? addresses});
 
   /// What this device addresses [id] by, from now on. A name in this

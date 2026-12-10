@@ -30,6 +30,7 @@ import "package:agent_chat/data/sync/sync_hub.dart"
 import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/sync/devices.dart";
+import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 import "package:entoli_core/model/agent_backend.dart";
@@ -601,6 +602,7 @@ Future<SyncHub> testSyncHub({
   AppSettings Function()? settings,
   String? hostname,
   RelayDial? relayDial,
+  CloudBoard? cloudBoard,
 }) async => SyncHub(
   identity: await SyncIdentity.load(FakeSecretStore()),
   registry: devices ?? FakeDeviceRegistry(),
@@ -614,6 +616,7 @@ Future<SyncHub> testSyncHub({
   // Nothing to dial by default, so a test that forgets one fails rather
   // than reaching the network from whatever URL it configured.
   relayDial: relayDial ?? FakeRelaySignaling().dial,
+  cloudBoard: cloudBoard,
   settingsLedger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
 );
 

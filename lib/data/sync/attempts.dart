@@ -9,10 +9,15 @@ class Attempts {
   final _inFlight = <String, Attempt>{};
 
   /// Dials [deviceId] by [work], or joins the attempt already in flight.
+  /// Dialling [afresh] replaces that one instead.
   Future<void> dial(
     String deviceId,
-    Future<void> Function(Attempt attempt) work,
-  ) => (_inFlight[deviceId] ?? _start(deviceId, work))._outcome.future;
+    Future<void> Function(Attempt attempt) work, {
+    bool afresh = false,
+  }) {
+    final joined = afresh ? null : _inFlight[deviceId];
+    return (joined ?? _start(deviceId, work))._outcome.future;
+  }
 
   /// Answers a dial from [deviceId] by [work]. An attempt in flight gives
   /// way, unless it has reached the device and [ourDialStands]: then this

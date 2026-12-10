@@ -14,6 +14,8 @@ import "package:entoli_core/model/sync/relay_signaling.dart";
 import "../tls.dart";
 import "package:entoli_core/model/sync/channel.dart";
 import "attempts.dart";
+import "cloud/cloud_signal.dart";
+import "cloud/cloud_sync.dart";
 import "framing.dart";
 import "handshake.dart";
 import "meeting.dart";
@@ -102,6 +104,7 @@ class SyncPairing {
     required this.onMessage,
     required this.onPeerGone,
     required this.onReady,
+    this._cloud,
     this._hostname,
     http.Client? client,
     RelayDial? relayDial,
@@ -136,6 +139,10 @@ class SyncPairing {
   final String? _hostname;
   final LanSignaling? Function() _lanFactory;
   final RelayDial _relayDial;
+
+  /// The way to the user's own devices over their cloud account, where the
+  /// platform has one.
+  final CloudSync? _cloud;
 
   /// Opens the peer connection every route negotiates over — WebRTC in a
   /// running app, bound in `main`.
@@ -407,12 +414,17 @@ class SyncPairing {
 
   final _attempts = Attempts();
 
-  /// The user's Connect: [dial], said on the device's row as it goes.
+  /// The user's Connect: a dial said on the device's row as it goes, and
+  /// one that may wake the device, so it replaces one that may not.
   Future<void> connect(String deviceId) async {
     if (_peers.hasLive(deviceId)) return;
     _peers.setStatus(deviceId, PeerStatus.connecting);
     try {
-      await dial(deviceId);
+      await _attempts.dial(
+        deviceId,
+        (attempt) => _dialRoutes(attempt, wake: true),
+        afresh: true,
+      );
     } on AttemptCancelled {
       // Called off here, which set the status itself.
     } catch (error) {
@@ -428,13 +440,16 @@ class SyncPairing {
   /// status moves only once it is online.
   Future<void> dial(String deviceId) async {
     if (_peers.hasLive(deviceId)) return;
-    await _attempts.dial(deviceId, _dialRoutes);
+    await _attempts.dial(
+      deviceId,
+      (attempt) => _dialRoutes(attempt, wake: false),
+    );
   }
 
-  /// The device's last known address first, then the relay setting if one is
-  /// configured. Over the relay both ends must be dialling around the same
+  /// The device's last known address first, then the cloud account the two
+  /// share, then the relay setting if one is configured. Over the relay both ends must be dialling around the same
   /// moment — the room exists while both are in it.
-  Future<void> _dialRoutes(Attempt attempt) async {
+  Future<void> _dialRoutes(Attempt attempt, {required bool wake}) async {
     final deviceId = attempt.deviceId;
     final device = await registry.byId(deviceId);
     final secret = await registry.pairingSecret(deviceId);
@@ -473,6 +488,15 @@ class SyncPairing {
         return;
       } catch (error) {
         failure = error;
+      }
+    }
+    attempt.check();
+    if (_cloud case final cloud?) {
+      try {
+        await _dialViaCloud(cloud, meeting, attempt, wake: wake);
+        return;
+      } catch (error) {
+        failure ??= error;
       }
     }
     attempt.check();
@@ -582,6 +606,18 @@ class SyncPairing {
   /// Which of two paired devices goes first where both could: the same one
   /// seen from either end.
   bool _leads(String deviceId) => identity.id.compareTo(deviceId) > 0;
+
+  /// Answers a paired device's dial over the cloud account they share.
+  Future<void> answerFromCloud(CloudOffer offer) async {
+    final secret = await registry.pairingSecret(offer.deviceId);
+    if (secret == null) return;
+    await _attempts.answer(
+      offer.deviceId,
+      (attempt) =>
+          _answerOffer(offer.sdp, Reconnect(attempt, secret), offer.reply),
+      ourDialStands: _leads(offer.deviceId),
+    );
+  }
 
   Future<void> _answerOffer(
     String sdp,
@@ -730,6 +766,28 @@ class SyncPairing {
     );
     await link.acceptAnswer(answer);
     return (weOffered: true, address: address);
+  });
+
+  Future<void> _dialViaCloud(
+    CloudSync cloud,
+    Meeting meeting,
+    Attempt attempt, {
+    required bool wake,
+  }) => _connect(meeting, (createLink) async {
+    late final PeerLink link;
+    final answer = await cloud.exchange(
+      attempt.deviceId,
+      offer: () async {
+        link = await createLink();
+        final sdp = await link.offer();
+        attempt.reached();
+        return sdp;
+      },
+      wake: wake,
+      check: meeting.check,
+    );
+    await link.acceptAnswer(answer);
+    return (weOffered: true, address: null);
   });
 
   Future<void> _joinOverRelay(PairingOffer payload) async {

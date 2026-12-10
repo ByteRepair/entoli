@@ -6,6 +6,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:qr_flutter/qr_flutter.dart";
 import "package:agent_chat/data/sync/sync_hub.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/settings/paired_device_page.dart";
@@ -35,6 +36,7 @@ void main() {
     String? relayUrl,
     String? hostname,
     String? deviceName,
+    CloudBoard? cloudBoard,
   }) async {
     registry = FakeDeviceRegistry(paired);
     relay = FakeRelaySignaling();
@@ -44,6 +46,7 @@ void main() {
       settings: () =>
           AppSettings(syncRelayUrl: relayUrl, deviceName: deviceName),
       relayDial: relay.dial,
+      cloudBoard: cloudBoard,
     );
     // What `main` does once the container exists: it is what puts the
     // already-paired devices into `peers`, which is what the page draws.
@@ -578,6 +581,24 @@ void main() {
       expect(find.text("Laptop"), findsNothing);
       expect(find.textContaining("No devices paired yet"), findsOneWidget);
     });
+  });
+
+  testWidgets("iCloud Sync is offered only where there is iCloud", (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.text("Enable iCloud Sync"), findsNothing);
+  });
+
+  testWidgets("iCloud Sync is on until switched off", (tester) async {
+    await open(tester, cloudBoard: FakeCloudBoard());
+
+    await scrollTo(tester, find.text("Enable iCloud Sync"));
+    expect(AppSettings.load(app.config).icloudSync, isTrue);
+    await tester.tap(find.text("Enable iCloud Sync"));
+    await settleIo(tester);
+
+    expect(AppSettings.load(app.config).icloudSync, isFalse);
   });
 
   testWidgets("connecting automatically is on until switched off", (

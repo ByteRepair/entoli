@@ -28,6 +28,13 @@ void main() {
     expect(dials, 1);
   });
 
+  test("a dial afresh takes the place of the one under way", () async {
+    final first = attempts.dial("phone", never);
+    final second = attempts.dial("phone", (_) async {}, afresh: true);
+
+    await Future.wait([first, second]);
+  });
+
   group("cancelled", () {
     test("it closes what it opened and reports no failure", () async {
       var closed = false;

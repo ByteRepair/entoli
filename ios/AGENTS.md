@@ -28,6 +28,15 @@ Encryption Documentation, and then setting the key `true` beside the
 here rather than as a comment beside the key because Xcode rewrites
 `Info.plist` without its comments.
 
+## iCloud
+
+`Runner.entitlements` names the CloudKit container and push that iCloud Sync
+runs on (see `packages/entoli_cloud/lib/AGENTS.md`), and `Info.plist` the
+background mode that lets a push wake the app. The App ID has to have iCloud,
+with the container `iCloud.io.byterepair.entoli`, and Push Notifications, or
+an export is refused; the container's schema has to be deployed to production
+in CloudKit Console, or a release can read no note.
+
 ## Privacy declarations
 
 App Store processing reads the binary, not the UI, so a key is owed for

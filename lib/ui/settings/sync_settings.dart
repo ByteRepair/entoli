@@ -71,8 +71,8 @@ class SyncSettings extends ConsumerWidget {
                 "Costs battery for as long as the connection lasts.",
           ),
         ],
-        const AdvancedHeader(
-          values: [_autoConnect, _relay, ..._turn],
+        AdvancedHeader(
+          values: [_autoConnect, _icloud, _relay, ..._turn],
           at: AppAddress(),
           child: Divider(),
         ),
@@ -85,6 +85,16 @@ class SyncSettings extends ConsumerWidget {
               "drops. One you disconnect stays so until you connect it, or "
               "either device restarts Entoli.",
         ),
+        if (hub.cloud != null)
+          const ScopedSwitch(
+            setting: SettingKeys.icloudSync,
+            at: AppAddress(),
+            title: "Enable iCloud Sync",
+            subtitle:
+                "Pair your Apple devices by themselves, and reach them away "
+                "from home. Any device signed in to your Apple Account with "
+                "Entoli on it can then use this one's chats.",
+          ),
         AdvancedRow(
           title: "Internet relay",
           values: const [_relay],
@@ -123,6 +133,7 @@ class SyncSettings extends ConsumerWidget {
 }
 
 const _autoConnect = AdvancedSetting(SettingKeys.syncAutoConnect);
+const _icloud = AdvancedSetting(SettingKeys.icloudSync);
 const _relay = AdvancedSetting(SettingKeys.syncRelayUrl);
 const _turn = [
   AdvancedSetting(SettingKeys.turnUrl),

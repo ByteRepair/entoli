@@ -65,6 +65,7 @@ import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/secret_store.dart";
+import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 import "package:entoli_core/model/voice_model_store.dart";
@@ -1826,6 +1827,41 @@ class FakeSecretStore implements SecretStore {
 
 /// A [DeviceRegistry] in memory: paired devices with no `devices.json` under
 /// them, for the tests about what the Sync page draws.
+/// A cloud account's notes in memory, which every device handed one shares.
+class FakeCloudBoard implements CloudBoard {
+  final notes = <String, String>{};
+  final _listeners = <Future<void> Function()>[];
+
+  @override
+  Future<Map<String, String>> read() async => {...notes};
+
+  @override
+  Future<void> post(String name, String text) async {
+    posts++;
+    notes[name] = text;
+    for (final listener in [..._listeners]) {
+      unawaited(listener());
+    }
+  }
+
+  int posts = 0;
+
+  @override
+  Future<void> takeDown(String name) async {
+    notes.remove(name);
+    if (!_cleared.isCompleted) _cleared.complete();
+  }
+
+  final _cleared = Completer<void>();
+
+  /// Completes once a note has been taken down.
+  Future<void> get cleared => _cleared.future;
+
+  @override
+  Future<void> listen(Future<void> Function() onChanged) async =>
+      _listeners.add(onChanged);
+}
+
 class FakeDeviceRegistry implements DeviceRegistry {
   FakeDeviceRegistry([List<PairedDevice> devices = const []]) {
     for (final device in devices) {
@@ -1843,10 +1879,21 @@ class FakeDeviceRegistry implements DeviceRegistry {
   Future<PairedDevice?> byId(String id) async => _devices[id];
 
   @override
-  Future<void> add(PairedDevice device) async => _devices[device.id] = device;
+  Future<void> add(PairedDevice device) async {
+    _devices[device.id] = device;
+    _unpaired.remove(device.id);
+  }
 
   @override
-  Future<void> remove(String id) async => _devices.remove(id);
+  Future<void> remove(String id) async {
+    _devices.remove(id);
+    _unpaired.add(id);
+  }
+
+  final _unpaired = <String>{};
+
+  @override
+  Future<Set<String>> unpaired() async => _unpaired;
 
   @override
   Future<void> markSeen(String id, {List<String>? addresses}) async {

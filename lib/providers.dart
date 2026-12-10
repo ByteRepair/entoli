@@ -92,6 +92,7 @@ import "data/local/local_prefill.dart";
 import "data/local/byte_repair_store.dart";
 import "data/sync/sync_hub.dart";
 import "data/sync/auto_connect.dart";
+import "data/sync/cloud/cloud_sync.dart";
 import "data/sync/sync_keep_alive.dart";
 
 final chatStoreProvider = Provider<ChatStore>(
@@ -1392,6 +1393,28 @@ final syncKeepAliveProvider = Provider<SyncKeepAlive>((ref) {
   );
   ref.onDispose(keepAlive.dispose);
   return keepAlive;
+});
+
+/// Keeps this device and iCloud up to date with each other, where there is
+/// iCloud: at launch, on coming back to the app, and as the settings change.
+final cloudSyncProvider = Provider<CloudSync?>((ref) {
+  final cloud = ref.watch(syncHubProvider).cloud;
+  if (cloud == null) return null;
+  ref.listen(
+    appSettingsProvider.select((s) => (on: s.icloudSync, name: s.deviceName)),
+    fireImmediately: true,
+    (before, now) {
+      if (now.on) {
+        unawaited(cloud.refresh());
+      } else if (before?.on ?? false) {
+        unawaited(cloud.withdraw());
+      }
+    },
+  );
+  ref.listen(appHiddenProvider, (_, hidden) {
+    if (!hidden) unawaited(cloud.refresh());
+  });
+  return cloud;
 });
 
 final autoConnectProvider = Provider<AutoConnect>((ref) {

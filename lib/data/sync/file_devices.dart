@@ -43,6 +43,12 @@ class FileDeviceRegistry implements DeviceRegistry {
       PairedDevice.fromJson(entry.cast<String, dynamic>()),
   ];
 
+  Set<String> _unpairedOf(Map<String, dynamic> json) =>
+      (json["unpaired"] as List<Object?>? ?? const []).cast<String>().toSet();
+
+  @override
+  Future<Set<String>> unpaired() async => _unpairedOf(await _read());
+
   @override
   Future<List<PairedDevice>> list() async =>
       _devicesOf(await _read())..sort((a, b) => a.name.compareTo(b.name));
@@ -58,19 +64,25 @@ class FileDeviceRegistry implements DeviceRegistry {
   @override
   Future<void> add(PairedDevice device) async {
     final json = await _read();
-    final devices = _devicesOf(json).where((d) => d.id != device.id).toList();
-    devices.add(device);
     await _write({
-      "devices": [for (final d in devices) d.toJson()],
+      "devices": [
+        for (final d in _devicesOf(json))
+          if (d.id != device.id) d.toJson(),
+        device.toJson(),
+      ],
+      "unpaired": [..._unpairedOf(json)..remove(device.id)],
     });
   }
 
   @override
   Future<void> remove(String id) async {
     final json = await _read();
-    final devices = _devicesOf(json).where((d) => d.id != id).toList();
     await _write({
-      "devices": [for (final d in devices) d.toJson()],
+      "devices": [
+        for (final d in _devicesOf(json))
+          if (d.id != id) d.toJson(),
+      ],
+      "unpaired": [..._unpairedOf(json)..add(id)],
     });
     await setPairingSecret(id, null);
   }

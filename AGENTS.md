@@ -48,7 +48,7 @@ named in a cross-reference is findable from this list.
   providers)
 - `lib/data/sync/AGENTS.md` — The threat model, the handshake, the framing
   layer, three rendezvous transports, the peer connection, the SyncHub,
-  mirroring a chat, driving a turn from the other end, what the Sync page can
+  mirroring a chat, meeting through iCloud, driving a turn from the other end, what the Sync page can
   do about a peer, secrets at rest
 - `lib/data/local/AGENTS.md` — Byte Repair's environment, Running a model on
   the device
@@ -110,6 +110,8 @@ named in a cross-reference is findable from this list.
   accounts over IMAP and CalDAV where a platform has no source
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS:
   the core's port, the Pigeon contract, the SwiftUI commands and their traps
+- `packages/entoli_cloud/lib/AGENTS.md` — The user's iCloud, which their
+  devices pair and dial each other through: the CloudKit zone, pushes
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
   data and cache directories on each platform, iOS's App Group
 - `lib/ui/voice/AGENTS.md` — Reading one message out, The screen, Touch to
@@ -198,7 +200,7 @@ app, the core, the adapters and the viewer are one pub workspace with one
 `packages/entoli_<capability>/` is one platform capability: the core's
 interfaces for it implemented with the Flutter plugins it takes, and nothing
 else — voice, files, links, share, scanner, webview, sync_transport, shell,
-paths, menu, browser, integrations. An adapter depends on the core and its plugins, never
+paths, menu, browser, integrations, cloud. An adapter depends on the core and its plugins, never
 on a front end, and on another adapter only where it builds on one. It may
 carry a plugin that only registers itself and that no Dart imports:
 `cryptography_flutter` in `entoli_sync_transport`, which puts the platform's

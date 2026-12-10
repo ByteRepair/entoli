@@ -20,6 +20,7 @@ import "package:entoli_core/model/models.dart"
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sub_agent_log.dart"
     show SubAgentAppend, growTranscript;
+import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/lan_signaling.dart";
@@ -28,6 +29,7 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 import "artifact_bytes.dart" show ArtifactBytes;
 import "package:entoli_core/model/sync/channel.dart";
+import "cloud/cloud_sync.dart";
 import "pairing.dart";
 import "peers.dart";
 import "settings_sync.dart";
@@ -243,8 +245,22 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String? hostname,
     http.Client? client,
     RelayDial? relayDial,
+    CloudBoard? cloudBoard,
+    bool sleeps = false,
     required SettingsLedger settingsLedger,
   }) {
+    cloud = cloudBoard == null
+        ? null
+        : CloudSync(
+            board: cloudBoard,
+            identity: identity,
+            registry: registry,
+            enabled: () => settings().icloudSync,
+            deviceName: () => deviceName,
+            sleeps: sleeps,
+            onPaired: ensureReady,
+            onOffer: (offer) => _signaling.answerFromCloud(offer),
+          );
     settingsSync = SettingsSync(
       selfId: identity.id,
       ledger: settingsLedger,
@@ -262,6 +278,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       onMessage: _dispatch,
       onPeerGone: _peerGone,
       onReady: _greet,
+      cloud: cloud,
       hostname: hostname,
       client: client,
       relayDial: relayDial,
@@ -270,6 +287,9 @@ class SyncHub implements ArtifactBytes, RemoteChats {
 
   final SyncIdentity identity;
   final DeviceRegistry registry;
+
+  /// The user's own devices meeting through iCloud, where this build can.
+  late final CloudSync? cloud;
 
   /// The profile and providers kept in step with each peer that syncs them.
   late final SettingsSync settingsSync;
