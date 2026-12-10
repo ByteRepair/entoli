@@ -103,7 +103,21 @@ bool isProjectDirName(String name) =>
 bool isProjectName(String name) =>
     isProjectDirName(name) &&
     name.toLowerCase() != defaultProjectDir &&
+    !isOfflineProject(name) &&
     !isBuiltinProject(name);
+
+/// The project the copies kept of a paired device's chats are in: one no
+/// list names, which `AppConfig.projectDir` places outside `projects/`.
+String offlineProject(String deviceId) => "$_offlinePrefix$deviceId";
+
+bool isOfflineProject(String name) => name.startsWith(_offlinePrefix);
+
+/// The paired device an [offlineProject] keeps chats of.
+String deviceOfOffline(String project) =>
+    project.substring(_offlinePrefix.length);
+
+// Not a character `projectNameFrom` lets a user type.
+const _offlinePrefix = "offline~";
 
 /// Whether [project] has a project settings page worth opening. The default
 /// project (`null`) has none; a built-in answers from its spec; a user's

@@ -1332,6 +1332,15 @@ final projectFrozenProvider = Provider.family<bool, ProjectRef>(
 /// online now. A value, so a change elsewhere in the list is not one here.
 typedef MirrorHome = ({String? deviceId, String name, bool online});
 
+/// The device [chatId] lives on, where it is not this one.
+final homeDeviceProvider = Provider.family<RemoteChatEntry?, String>(
+  (ref, chatId) => ref.watch(
+    remoteChatsProvider.select(
+      (chats) => chats.where((c) => c.chatId == chatId).firstOrNull,
+    ),
+  ),
+);
+
 /// A mirror whose entry has not arrived yet.
 const MirrorHome unknownMirrorHome = (
   deviceId: null,
@@ -1339,18 +1348,35 @@ const MirrorHome unknownMirrorHome = (
   online: false,
 );
 
-/// [chatId]'s home device where it is a mirror; null for this device's own.
+/// [chatId]'s home device where it is a mirror; null for this device's own,
+/// and for a copy in use while its own is away.
 final mirrorHomeProvider = Provider.family<MirrorHome?, String>(
   (ref, chatId) => ref.watch(
-    remoteChatsProvider.select((chats) {
-      for (final c in chats) {
-        if (c.chatId == chatId) {
-          return (deviceId: c.deviceId, name: c.deviceName, online: c.online);
-        }
-      }
-      return null;
-    }),
+    homeDeviceProvider(chatId).select(
+      (home) => home == null || home.local
+          ? null
+          : (
+              deviceId: home.deviceId,
+              name: home.deviceName,
+              online: home.online,
+            ),
+    ),
   ),
+);
+
+/// The device a copy in use here is of; null for any other chat.
+final copiedFromProvider = Provider.family<String?, String>(
+  (ref, chatId) => ref.watch(
+    homeDeviceProvider(
+      chatId,
+    ).select((home) => home?.local ?? false ? home!.deviceName : null),
+  ),
+);
+
+/// Whether [chatId] lives on another device, mirrored or copied.
+final isRemoteChatProvider = Provider.family<bool, String>(
+  (ref, chatId) =>
+      ref.watch(homeDeviceProvider(chatId).select((home) => home != null)),
 );
 
 final isMirroredChatProvider = Provider.family<bool, String>(
@@ -1391,6 +1417,15 @@ final syncKeepAliveProvider = Provider<SyncKeepAlive>((ref) {
   );
   ref.onDispose(keepAlive.dispose);
   return keepAlive;
+});
+
+/// Has the hub keep or drop chats as the setting moves. Read once in `main`.
+final keepChatsOfflineProvider = Provider<void>((ref) {
+  final hub = ref.watch(syncHubProvider);
+  ref.listen(
+    appSettingsProvider.select((s) => s.keepChatsOffline),
+    (_, _) => hub.keepByDefaultChanged(),
+  );
 });
 
 final reminderAlarmsProvider = Provider<ReminderAlarms>(

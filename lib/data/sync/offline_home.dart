@@ -1,0 +1,226 @@
+import "dart:async";
+import "dart:convert";
+import "dart:typed_data";
+
+import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/project.dart" show isOfflineProject;
+import "package:entoli_core/model/sync/protocol.dart";
+import "package:entoli_core/store/chat_files.dart";
+
+import "offline_link.dart";
+
+/// This device's chats, as its peers keep copies of them: what each copy
+/// added while it was apart is merged here, the one place it is, and the
+/// result is what the peer's copy becomes.
+class OfflineHome {
+  OfflineHome(
+    this._repo,
+    this._files,
+    this._link, {
+    required this.maxByDefault,
+  });
+
+  /// The bytes a chat may come to, files and all, and still be kept by a
+  /// device it does not tell to.
+  final int maxByDefault;
+
+  final ChatRepository _repo;
+  final ChatFiles _files;
+  final OfflineLink _link;
+
+  /// The chats each peer keeps.
+  final _kept = <String, Set<String>>{};
+
+  /// The last request about each chat: two devices' are merged one at a time.
+  final _last = <String, Future<void>>{};
+
+  Future<void> serve(String peerId, SyncCopyRequest request) {
+    final work = (_last[request.chatId] ?? Future.value()).then((_) async {
+      SyncMessage answer;
+      try {
+        answer = await _answer(peerId, request);
+      } catch (e) {
+        logFailure("sync", "merging $peerId's copy of ${request.chatId}", e);
+        answer = _refusal(request);
+      }
+      await _link.send(peerId, answer);
+    });
+    late final Future<void> last;
+    last = work
+        .catchError((Object e) {
+          logFailure("sync", "answering $peerId on ${request.chatId}", e);
+        })
+        .whenComplete(() {
+          if (identical(_last[request.chatId], last)) {
+            _last.remove(request.chatId);
+          }
+        });
+    return _last[request.chatId] = last;
+  }
+
+  /// A file of a chat [peerId] keeps.
+  Future<Uint8List?> read(String peerId, String chatId, String path) async =>
+      _kept[peerId]?.contains(chatId) ?? false
+      ? (await _folder(chatId)).read(path)
+      : null;
+
+  /// Tells whoever keeps a chat that it changed.
+  void heard(RepoEvent event) {
+    switch (event) {
+      case Appended(:final chatId, :final records):
+        // A reply as it streams is not worth a copy; its end is.
+        if (!records.every(
+          (r) => r is PartRecord || r is AppendRecord || r is UsageRecord,
+        )) {
+          _stale(chatId);
+        }
+      case StateChanged(:final state):
+        _stale(state.id);
+      case CardStatesChanged(:final chatId):
+        _stale(chatId);
+      // It may be the setting that says whether to keep it.
+      case MetaChanged(:final chatId):
+        _stale(chatId, everyone: true);
+      case Deleted(:final chatId):
+        for (final kept in _kept.values) {
+          kept.remove(chatId);
+        }
+      case Moved() || ProjectsChanged():
+        break;
+    }
+  }
+
+  void gone(String peerId) => _kept.remove(peerId);
+
+  void _stale(String chatId, {bool everyone = false}) {
+    for (final peerId in _link.online) {
+      if (everyone || (_kept[peerId]?.contains(chatId) ?? false)) {
+        unawaited(_link.send(peerId, SyncMessage.copyStale(chatId: chatId)));
+      }
+    }
+  }
+
+  Future<ChatFolder> _folder(String chatId) async =>
+      _files.of(chatId, project: await _repo.projectOf(chatId));
+
+  SyncMessage _refusal(SyncCopyRequest request) =>
+      SyncMessage.copyIndex(requestId: request.requestId, ok: false);
+
+  Future<SyncMessage> _answer(String peerId, SyncCopyRequest request) async {
+    final chatId = request.chatId;
+    // Another device's chat, kept here too: only its home answers for it.
+    if (isOfflineProject(await _repo.projectOf(chatId) ?? "")) {
+      return _refusal(request);
+    }
+    final none = SyncMessage.copyIndex(requestId: request.requestId);
+    if (await _repo.loadState(chatId) == null) return none;
+    final folder = await _folder(chatId);
+    if (request.addsSomething) {
+      if (_link.isBusy(chatId)) {
+        unawaited(
+          _link
+              .idle(chatId)
+              .then(
+                (_) =>
+                    _link.send(peerId, SyncMessage.copyStale(chatId: chatId)),
+              ),
+        );
+        return _refusal(request);
+      }
+      await _merge(peerId, request, folder);
+      _link.reload(chatId);
+    }
+    final meta = await _repo.loadMeta(chatId);
+    final keep =
+        meta.keepOffline ??
+        (request.byDefault && !await folder.exceeds(maxByDefault));
+    if (!keep) {
+      _kept[peerId]?.remove(chatId);
+      return none;
+    }
+    (_kept[peerId] ??= {}).add(chatId);
+    return SyncMessage.copyIndex(
+      requestId: request.requestId,
+      state: await _repo.loadState(chatId),
+      meta: meta,
+      files: await folder.index(),
+    );
+  }
+
+  Future<void> _merge(
+    String peerId,
+    SyncCopyRequest request,
+    ChatFolder folder,
+  ) async {
+    final chatId = request.chatId;
+    for (final change in request.changes) {
+      if (change.path == ChatFiles.log) {
+        final theirs = await _fetch(peerId, chatId, change);
+        await _repo.merge(
+          chatId,
+          decodeLog(utf8.decode(theirs, allowMalformed: true)),
+        );
+      } else if (!ChatFiles.isHomeOwned(change.path)) {
+        await _take(peerId, chatId, change, folder);
+      }
+    }
+    if (request.meta case final meta?) {
+      await _repo.saveMeta(
+        chatId,
+        (await _repo.loadMeta(chatId)).sharing(meta),
+      );
+    }
+    final state = await _repo.loadState(chatId);
+    if (state == null) return;
+    await _link.saveState(
+      state.copyWith(
+        title: request.title ?? state.title,
+        pinned: request.pinned ?? state.pinned,
+        updatedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  /// One file's change, where this device's is what the copy's was made
+  /// from. Where it has moved on too, both are kept in the workspace, and
+  /// this device's in the chat's own files; a deletion gives way to an edit.
+  Future<void> _take(
+    String peerId,
+    String chatId,
+    SyncFileChange change,
+    ChatFolder folder,
+  ) async {
+    final SyncFileChange(:path, :was, :now) = change;
+    final here = await folder.hash(path);
+    if (here == now) return;
+    if (now == null) {
+      if (here == was) await folder.delete(path);
+    } else if (here == null || here == was) {
+      await folder.write(path, await _fetch(peerId, chatId, change));
+    } else if (path.startsWith("workspace/")) {
+      await folder.write(
+        ChatFolder.besides(path, now),
+        await _fetch(peerId, chatId, change),
+      );
+    }
+  }
+
+  Future<Uint8List> _fetch(
+    String peerId,
+    String chatId,
+    SyncFileChange change,
+  ) async {
+    if (change.now == ChatFiles.emptyHash) return Uint8List(0);
+    final bytes = await _link.fetch(peerId, chatId, change.path);
+    // Refused whole, so the peer keeps what it has and asks again.
+    if (bytes == null) throw StateError("$peerId sent no file");
+    return bytes;
+  }
+}
+
+extension on SyncCopyRequest {
+  bool get addsSomething =>
+      changes.isNotEmpty || title != null || pinned != null || meta != null;
+}

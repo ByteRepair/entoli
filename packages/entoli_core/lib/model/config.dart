@@ -85,7 +85,23 @@ class AppConfig {
     if (!isProjectDirName(project)) {
       throw ArgumentError.value(project, "project", "not a project name");
     }
-    return p.join(projectsDir, project);
+    return isOfflineProject(project)
+        ? p.join(offlineDir, deviceOfOffline(project))
+        : p.join(projectsDir, project);
+  }
+
+  /// Other devices' chats, one project to a device: see [offlineProject]. In
+  /// [syncDir], so out of every backup.
+  String get offlineDir => p.join(syncDir, "offline");
+
+  /// The projects in [offlineDir].
+  Future<List<String>> offlineProjects() async {
+    final dir = fs.directory(offlineDir);
+    if (!dir.existsSync()) return const [];
+    return [
+      await for (final entity in dir.list())
+        if (entity is Directory) offlineProject(p.basename(entity.path)),
+    ];
   }
 
   /// The projects that exist, by name, sorted. A directory that could not have

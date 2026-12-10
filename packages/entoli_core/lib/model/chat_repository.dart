@@ -23,6 +23,7 @@ import "project_settings.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
 import "shell.dart";
+import "sync/chat_merge.dart";
 import "shell_job.dart" show ChatShellJobs;
 import "temp_chat_ttl.dart";
 import "tristate.dart";
@@ -318,6 +319,14 @@ class ChatRepository {
     _changes.add(Appended(chatId, records));
   }
 
+  /// Join [theirs], another device's log of the chat, into this one's.
+  Future<void> merge(String chatId, List<ChatRecord> theirs) async {
+    final merge = ChatMerge(ours: await readRecords(chatId), theirs: theirs);
+    if (merge.records.isEmpty) return;
+    await append(chatId, merge.records);
+    await _backend.resetSession(chatId);
+  }
+
   /// A title change on its own — the title and nothing else. The conversation
   /// is deliberately not written: a turn may still be adding to it.
   Future<void> retitle(String chatId, String title) async {
@@ -373,6 +382,18 @@ class ChatRepository {
     await _store.saveMeta(chatId, meta);
     _changes.add(MetaChanged(chatId, meta));
   }
+
+  /// Make what this device holds of a paired device's chat what it was told:
+  /// the copy's own write, so it is nobody's change to hear of.
+  Future<void> saveCopy(ChatState state, ChatMeta meta) async {
+    await _store.saveState(state);
+    final local = await _store.loadMeta(state.id);
+    await _store.saveMeta(state.id, local.sharing(meta));
+  }
+
+  /// Everything this device kept of [deviceId]'s chats.
+  Future<void> deleteCopies(String deviceId) =>
+      _store.deleteProject(offlineProject(deviceId));
 
   Future<ChatState?> loadState(String chatId) => _store.loadState(chatId);
 
@@ -787,11 +808,15 @@ class ChatRepository {
 
   Future<void> abort(String chatId) => _backend.abort(chatId);
 
-  Future<void> deleteChat(String id) async {
-    if (_mirrored(id)) return remote!.delete(id);
+  Future<void> deleteChat(String id) =>
+      _mirrored(id) ? remote!.delete(id) : deleteHere(id);
+
+  /// What this device holds of [id]: the chat, or the copy kept of a paired
+  /// device's.
+  Future<void> deleteHere(String id) async {
     cards.forget(id);
     await _backend.disposeChat(id);
-    final project = await projectOf(id);
+    final project = await _store.projectOf(id);
     await _foldersOf(
       project,
     ).reap(under: _config.workspaceDir(id, project: project));

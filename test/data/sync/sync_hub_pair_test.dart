@@ -1613,6 +1613,15 @@ class _Turns implements RemoteTurns {
   }
 
   @override
+  bool isBusy(String chatId) => false;
+
+  @override
+  Future<void> idle(String chatId) async {}
+
+  @override
+  void reload(String chatId) {}
+
+  @override
   Future<String> startChat(String? project) async =>
       (await repo.createChat(project: project)).state.id;
 

@@ -97,7 +97,10 @@ class FileChatStore implements ChatStore {
   /// opposite things to a save.
   Future<({String? project})?> _locate(String chatId) async {
     if (_projects.containsKey(chatId)) return (project: _projects[chatId]);
-    for (final project in everyProject(await config.projectNames())) {
+    for (final project in [
+      ...everyProject(await config.projectNames()),
+      ...await config.offlineProjects(),
+    ]) {
       if (_fs.file(config.stateFile(chatId, project: project)).existsSync()) {
         _projects[chatId] = project;
         return (project: project);

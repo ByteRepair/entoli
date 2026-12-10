@@ -1,0 +1,427 @@
+import "dart:async";
+import "dart:convert";
+import "dart:io";
+
+import "package:agent_chat/data/sync/offline_copies.dart";
+import "package:agent_chat/data/sync/sync_hub.dart";
+import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/models.dart";
+import "package:entoli_core/store/chat_files.dart";
+import "package:entoli_core/store/file_chat_store.dart";
+import "package:file/local.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
+
+import "../../fakes.dart" show FakeBackend, FakeDeviceRegistry, loopbackPair;
+import "../../harness.dart";
+
+/// Chats kept for when their device is away, between two real hubs over a
+/// loopback and two real data directories.
+void main() {
+  late Directory root;
+  late _Device home;
+  late _Device away;
+  late Future<void> Function() disconnect;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp("offline-chats-test");
+    home = await _Device.create(p.join(root.path, "home"));
+    away = await _Device.create(p.join(root.path, "away"));
+  });
+
+  tearDown(() async {
+    await home.hub.dispose();
+    await away.hub.dispose();
+    await root.delete(recursive: true);
+  });
+
+  Future<void> connect({bool again = false}) async {
+    final (a, b) = loopbackPair();
+    disconnect = () async {
+      await a.close();
+      await until(
+        () =>
+            !away.hub.isDeviceOnline(home.id) &&
+            !home.hub.isDeviceOnline(away.id),
+      );
+    };
+    final psk = generatePsk();
+    final ends = [
+      home.hub.establishForTest(
+        link: a,
+        weOffered: true,
+        psk: psk,
+        knownDeviceId: again ? away.id : null,
+      ),
+      away.hub.establishForTest(
+        link: b,
+        weOffered: false,
+        psk: psk,
+        knownDeviceId: again ? home.id : null,
+      ),
+    ];
+    if (!again) {
+      for (final hub in [home.hub, away.hub]) {
+        await until(() => hub.pairing.value?.stage == PairingStage.confirming);
+        hub.confirmPairing(true);
+      }
+    }
+    await Future.wait(ends);
+  }
+
+  /// A chat of [home]'s that [away] has a copy of, the two apart.
+  Future<void> keptAndApart({bool? keepOffline = true}) async {
+    await home.start(keepOffline: keepOffline);
+    await connect();
+    await until(() => away.keeps);
+    await disconnect();
+  }
+
+  test("a chat told to be kept is, and is read with its device away", () async {
+    await home.start();
+    await home.write("notes/plan.txt", "the plan");
+    await connect();
+    await until(() => away.keeps);
+    expect(await away.said(), isEmpty, reason: "online, it is a mirror");
+
+    await disconnect();
+    expect(await away.said(), ["m1", "m2"]);
+    expect(away.read("notes/plan.txt"), "the plan");
+    expect(away.entry.local, isTrue);
+  });
+
+  test("a chat is kept by default only where the device says so", () async {
+    await home.start(keepOffline: null);
+    await home.start(id: "told", keepOffline: true);
+    await connect();
+    await until(() => away.hub.remotes.value.any((e) => e.kept));
+    expect(away.keeps, isFalse);
+
+    away.keepByDefault = true;
+    away.hub.keepByDefaultChanged();
+    await until(() => away.keeps);
+
+    // And one said to be off is not, whatever the device says.
+    await home.repo.saveMeta(_chat, ChatMeta(keepOffline: false));
+    await until(() => !away.keeps);
+  });
+
+  test("a chat over the limit is kept only where it says so", () async {
+    away.keepByDefault = true;
+    await home.start(keepOffline: null);
+    await home.start(id: "small", keepOffline: null);
+    await home.write("big.txt", "x" * (_Device.maxByDefault + 1));
+    await connect();
+    await until(
+      () => away.hub.remotes.value.any((e) => e.chatId == "small" && e.kept),
+    );
+    expect(away.keeps, isFalse);
+
+    await home.repo.saveMeta(_chat, ChatMeta(keepOffline: true));
+    await until(() => away.keeps);
+  });
+
+  test("what both said apart is two branches on both", () async {
+    await keptAndApart();
+    await home.say("ours");
+    await away.say("theirs");
+    await connect(again: true);
+
+    await until(() => !away.entry.local);
+    final tree = ChatTree.of(await home.repo.readRecords(_chat));
+    expect(tree.children["m2"], ["ours", "theirs"]);
+    expect(await home.said(), ["m1", "m2", "ours"]);
+    await until(
+      () =>
+          away.log.existsSync() &&
+          away.log.readAsStringSync() == home.log.readAsStringSync(),
+    );
+  });
+
+  test("a message deleted at home is deleted from the copy", () async {
+    await keptAndApart();
+    await home.repo.append(_chat, [const ChatRecord.rewind(messageId: "m2")]);
+    await connect(again: true);
+    await until(
+      () => away.log.readAsStringSync() == home.log.readAsStringSync(),
+    );
+    await disconnect();
+    expect(await away.said(), ["m1"]);
+  });
+
+  test("a message deleted from the copy is deleted at home", () async {
+    await keptAndApart();
+    await away.repo.append(_chat, [const ChatRecord.rewind(messageId: "m2")]);
+    await connect(again: true);
+    await until(() async => (await home.said()).length == 1);
+    expect(await home.said(), ["m1"]);
+  });
+
+  test("a turn running at home is over before the copy is merged", () async {
+    await keptAndApart();
+    await away.say("theirs");
+    home.turns.running = Completer();
+    await connect(again: true);
+    await until(() => home.turns.waited);
+    expect(await home.said(), ["m1", "m2"]);
+    expect(away.entry.local, isTrue);
+
+    home.turns.finish();
+    await until(() => !away.entry.local);
+    expect(await home.said(), ["m1", "m2", "theirs"]);
+  });
+
+  test("a turn running on the copy is over before it is sent", () async {
+    await keptAndApart();
+    await away.say("theirs");
+    away.turns.running = Completer();
+    await connect(again: true);
+    await until(() => away.turns.waited);
+    await away.say("and more");
+    expect(await home.said(), ["m1", "m2"]);
+
+    away.turns.finish();
+    await until(() => !away.entry.local);
+    expect(await home.said(), ["m1", "m2", "theirs", "and more"]);
+  });
+
+  test("a name and settings given the copy are the chat's", () async {
+    await keptAndApart();
+    await away.repo.retitle(_chat, "Renamed");
+    await away.repo.saveMeta(
+      _chat,
+      ChatMeta(keepOffline: true, memoryOff: true, writableDirs: ["/away"]),
+    );
+    await connect(again: true);
+    await until(() => !away.entry.local);
+    expect((await home.repo.loadState(_chat))!.title, "Renamed");
+    final meta = await home.repo.loadMeta(_chat);
+    expect(meta.memoryOff, isTrue);
+    // What a chat may touch is each device's own.
+    expect(meta.writableDirs, isEmpty);
+  });
+
+  test("a chat deleted from the copy is deleted at home", () async {
+    await keptAndApart();
+    await away.repo.deleteChat(_chat);
+    await until(() => away.hub.remotes.value.isEmpty);
+    await connect(again: true);
+    await until(() => !home.log.existsSync());
+    await until(() => away.hub.remotes.value.isEmpty);
+  });
+
+  test("a chat deleted at home is deleted here, whatever was added", () async {
+    await keptAndApart();
+    await away.say("theirs");
+    await home.repo.deleteChat(_chat);
+    await connect(again: true);
+    await until(() => !away.log.existsSync());
+    expect(away.hub.remotes.value, isEmpty);
+    expect(await home.repo.listChats(), isEmpty);
+  });
+
+  test("a file changed on one side is changed on the other", () async {
+    await home.start();
+    await home.write("a.txt", "a");
+    await home.write("b.txt", "b");
+    await home.write("gone.txt", "gone");
+    await connect();
+    await until(() => away.keeps);
+    await disconnect();
+
+    await home.write("a.txt", "a at home");
+    await away.write("b.txt", "b away");
+    await File(p.join(away.workspace, "gone.txt")).delete();
+    await connect(again: true);
+
+    await until(() => away.read("a.txt") == "a at home");
+    expect(home.read("b.txt"), "b away");
+    expect(home.read("gone.txt"), isNull);
+  });
+
+  test("a file changed on both is kept both ways on both", () async {
+    await home.start();
+    await home.write("a.txt", "a");
+    await connect();
+    await until(() => away.keeps);
+    await disconnect();
+
+    await home.write("a.txt", "at home");
+    await away.write("a.txt", "and away");
+    await connect(again: true);
+
+    final beside =
+        "a (conflict ${ChatFiles.hashOf(utf8.encode("and away")).substring(0, 8)}).txt";
+    await until(
+      () => away.read("a.txt") == "at home" && away.read(beside) == "and away",
+    );
+    expect(home.read("a.txt"), "at home");
+    expect(home.read(beside), "and away");
+  });
+
+  test("version control's directories stay where they are", () async {
+    await home.start();
+    await home.write("repo/.git/HEAD", "ref");
+    await home.write("repo/.svn/entries", "1");
+    await home.write("repo/main.c", "int main;");
+    await connect();
+    await until(() => away.keeps);
+    expect(away.read("repo/main.c"), "int main;");
+    expect(away.read("repo/.git/HEAD"), isNull);
+    expect(away.read("repo/.svn/entries"), isNull);
+  });
+
+  test("a copy is there after a restart, with its device away", () async {
+    await keptAndApart();
+    final again = await _Device.create(p.join(root.path, "away"));
+    addTearDown(again.hub.dispose);
+    expect(again.entry.local, isTrue);
+    expect(await again.said(), ["m1", "m2"]);
+    // It is no chat of this device's.
+    expect(await again.repo.listChats(), isEmpty);
+    expect(await again.repo.listProjects(), isEmpty);
+  });
+
+  test("unpairing deletes the copies", () async {
+    await keptAndApart();
+    await away.hub.revoke(home.id);
+    expect(Directory(away.config.offlineDir).listSync(), isEmpty);
+    expect(away.hub.remotes.value, isEmpty);
+  });
+}
+
+const _chat = "chat-1";
+
+Future<void> until(FutureOr<bool> Function() done) =>
+    waitFor(done, limit: const Duration(seconds: 10));
+
+/// A device's running turns, as the app's driver answers for them.
+class _Turns extends Fake implements RemoteTurns {
+  _Turns(this._repo);
+
+  final ChatRepository _repo;
+  Completer<void>? running;
+  bool waited = false;
+
+  void finish() {
+    running!.complete();
+    running = null;
+  }
+
+  @override
+  bool isBusy(String chatId) => running != null;
+
+  @override
+  Future<void> idle(String chatId) {
+    waited = true;
+    return running!.future;
+  }
+
+  @override
+  void reload(String chatId) {}
+
+  @override
+  Future<void> delete(String chatId) => _repo.deleteChat(chatId);
+
+  @override
+  Future<void> saveState(
+    String chatId,
+    ChatState state, {
+    required bool reanchor,
+  }) => _repo.saveState(state, reanchor: reanchor);
+}
+
+class _Device {
+  _Device._(this.config, this.hub, this.repo, this.turns);
+
+  /// Far over what the conversation alone comes to.
+  static const maxByDefault = 64 * 1024;
+
+  final _Turns turns;
+
+  static Future<_Device> create(String dir) async {
+    final config = await AppConfig.load(const LocalFileSystem(), dir);
+    final repo = ChatRepository(
+      FileChatStore(config),
+      FakeBackend(),
+      AppSettings.new,
+      config,
+    );
+    final hub = await testSyncHub(devices: FakeDeviceRegistry());
+    final turns = _Turns(repo);
+    hub.remoteTurns = turns;
+    final device = _Device._(config, hub, repo, turns);
+    hub.attach(
+      repo,
+      offline: OfflineStorage(
+        files: ChatFiles(config),
+        ledger: OfflineCopyLedger(config),
+        byDefault: () => device.keepByDefault,
+        maxByDefault: maxByDefault,
+      ),
+    );
+    await hub.loadCopies();
+    return device;
+  }
+
+  final AppConfig config;
+  final SyncHub hub;
+  final ChatRepository repo;
+  bool keepByDefault = false;
+
+  String get id => hub.identity.id;
+
+  RemoteChatEntry get entry =>
+      hub.remotes.value.singleWhere((e) => e.chatId == _chat);
+
+  bool get keeps => hub.remotes.value.any((e) => e.chatId == _chat && e.kept);
+
+  /// The directory [_chat] is in, as this device's own or as a copy.
+  String get _project {
+    final offline = Directory(config.offlineDir);
+    if (!offline.existsSync()) return config.projectDir();
+    return offline.listSync().first.path;
+  }
+
+  File get log => File(p.join(_project, "chats", _chat, "conv.jsonl"));
+
+  String get workspace => p.join(_project, "workspace", "chats", _chat);
+
+  Future<void> start({String id = _chat, bool? keepOffline = true}) async {
+    // Any other is the older, so listed and asked for after it.
+    final now = DateTime.utc(id == _chat ? 2026 : 2025);
+    await repo.saveState(
+      ChatState(id: id, title: "Chat", createdAt: now, updatedAt: now),
+    );
+    await repo.saveMeta(id, ChatMeta(keepOffline: keepOffline));
+    await say("m1", id: id);
+    await say("m2", id: id);
+  }
+
+  Future<void> say(String message, {String id = _chat}) => repo.append(id, [
+    ChatRecord.message(
+      id: message,
+      role: MessageRole.user,
+      createdAt: DateTime.utc(2026),
+    ),
+  ]);
+
+  Future<List<String>> said() async => [
+    for (final m in (await repo.openChat(_chat)).messages) m.id,
+  ];
+
+  Future<void> write(String path, String text) async {
+    final file = File(p.join(workspace, path));
+    await file.create(recursive: true);
+    await file.writeAsString(text);
+  }
+
+  String? read(String path) {
+    final file = File(p.join(workspace, path));
+    return file.existsSync() ? file.readAsStringSync() : null;
+  }
+}

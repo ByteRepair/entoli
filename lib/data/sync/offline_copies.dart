@@ -1,0 +1,427 @@
+import "dart:async";
+import "dart:convert";
+import "dart:typed_data";
+
+import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/documents.dart";
+import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/models.dart" show ChatState;
+import "package:entoli_core/model/project.dart"
+    show isProjectDirName, offlineProject;
+import "package:entoli_core/model/sync/protocol.dart";
+import "package:entoli_core/store/chat_files.dart";
+import "package:file/file.dart";
+import "package:path/path.dart" as p;
+
+import "offline_link.dart";
+
+/// A paired device's chat kept on this one: what the two last agreed it was,
+/// and what has happened to it here since. Its files are an ordinary chat's,
+/// in that device's [offlineProject].
+class OfflineCopy {
+  OfflineCopy({
+    required this.deviceId,
+    required this.state,
+    required this.meta,
+    Map<String, String>? files,
+    this.changed = false,
+    this.deleted = false,
+  }) : files = files ?? {};
+
+  final String deviceId;
+
+  /// The chat's head and settings as its home device last gave them, the
+  /// project included.
+  ChatState state;
+  ChatMeta meta;
+
+  /// Each file's hash as this device last took it.
+  final Map<String, String> files;
+
+  /// Whether it was used here since, and its home device has not heard.
+  bool changed;
+
+  /// Deleted here, and its home device has not heard.
+  bool deleted;
+
+  /// How many times it has been written here, for a sync to notice one that
+  /// came while it was under way.
+  int edits = 0;
+
+  ChatState? _edited;
+
+  /// The head as it is here, in its home device's project.
+  ChatState get head => _edited ?? state;
+
+  void edit(ChatState? to) {
+    edits++;
+    if (to != null) _edited = to.copyWith(project: state.project);
+  }
+
+  void agree(ChatState on, ChatMeta under) {
+    state = on;
+    meta = under;
+    _edited = null;
+  }
+
+  /// What differs of [here], the files as they are now.
+  List<SyncFileChange> changesTo(Map<String, String> here) => [
+    for (final path in {...files.keys, ...here.keys})
+      if (files[path] != here[path])
+        SyncFileChange(path: path, was: files[path], now: here[path]),
+  ];
+
+  Map<String, Object?> toJson() => {
+    "state": state.toJson(),
+    "meta": meta.toJson(),
+    "files": files,
+    "changed": changed,
+    "deleted": deleted,
+  };
+
+  static OfflineCopy fromJson(String deviceId, Map<String, dynamic> json) =>
+      OfflineCopy(
+        deviceId: deviceId,
+        state: ChatState.fromJson(json["state"] as Map<String, dynamic>),
+        meta: ChatMeta.fromJson(json["meta"] as Map<String, dynamic>),
+        files: Map<String, String>.from(json["files"] as Map),
+        changed: json["changed"] == true,
+        deleted: json["deleted"] == true,
+      );
+}
+
+/// Where the copies are written down: `copies/<chat>.json` in each device's
+/// folder of `sync/offline/`, beside the chats themselves.
+class OfflineCopyLedger {
+  OfflineCopyLedger(this._config) : _write = RenameWriter(_config.fs);
+
+  final AppConfig _config;
+  final RenameWriter _write;
+
+  String _dir(String deviceId) =>
+      p.join(_config.projectDir(project: offlineProject(deviceId)), "copies");
+
+  String _file(OfflineCopy copy) =>
+      p.join(_dir(copy.deviceId), "${copy.state.id}.json");
+
+  Future<List<OfflineCopy>> read() async {
+    final copies = <OfflineCopy>[];
+    final devices = _config.fs.directory(_config.offlineDir);
+    if (!devices.existsSync()) return copies;
+    await for (final device in devices.list()) {
+      final deviceId = p.basename(device.path);
+      final dir = _config.fs.directory(_dir(deviceId));
+      if (!dir.existsSync()) continue;
+      await for (final file in dir.list()) {
+        if (file is! File || p.extension(file.path) != ".json") continue;
+        try {
+          final json = jsonDecode(await file.readAsString());
+          copies.add(OfflineCopy.fromJson(deviceId, json));
+        } catch (e) {
+          logFailure("sync", "a chat kept of $deviceId could not be read", e);
+        }
+      }
+    }
+    return copies;
+  }
+
+  Future<void> write(OfflineCopy copy) async {
+    await _config.fs.directory(_dir(copy.deviceId)).create(recursive: true);
+    await _write.write(_file(copy), jsonEncode(copy.toJson()));
+  }
+
+  Future<void> remove(OfflineCopy copy) async {
+    final file = _config.fs.file(_file(copy));
+    if (file.existsSync()) await file.delete();
+  }
+}
+
+/// The paired devices' chats this device keeps, so that they can be read and
+/// carried on while their own device is away.
+///
+/// Online, a chat is its mirror and the copy only follows it. Away, the copy
+/// is the chat. Back, what was done here goes to the chat's device, which
+/// merges it, and the copy stays in use until it has.
+class OfflineCopies {
+  OfflineCopies(
+    this._repo,
+    this._files,
+    this._ledger,
+    this._link, {
+    required this.byDefault,
+  });
+
+  final ChatRepository _repo;
+  final ChatFiles _files;
+  final OfflineCopyLedger _ledger;
+  final OfflineLink _link;
+
+  /// Whether this device keeps a chat that does not say.
+  final bool Function() byDefault;
+
+  final _copies = <String, OfflineCopy>{};
+
+  /// The chats being deleted here alone, which is no deletion to pass on.
+  final _dropping = <String>{};
+
+  /// Per peer, the chats to bring up to date, where any are.
+  final _waiting = <String, Set<String>>{};
+
+  Future<void> load() async {
+    for (final copy in await _ledger.read()) {
+      _copies[copy.state.id] = copy;
+    }
+    _link.copiesChanged();
+  }
+
+  /// The copy kept of [chatId].
+  OfflineCopy? operator [](String chatId) =>
+      _copies[chatId]?.deleted ?? true ? null : _copies[chatId];
+
+  Iterable<OfflineCopy> get kept => _copies.values.where((c) => !c.deleted);
+
+  /// Deleted here, and waiting to be where it lives.
+  bool isDeleted(String chatId) => _copies[chatId]?.deleted ?? false;
+
+  /// Whether the copy is the chat, rather than its mirror.
+  bool inUse(String chatId) => switch (this[chatId]) {
+    final copy? => copy.changed || !_link.online.contains(copy.deviceId),
+    null => false,
+  };
+
+  /// [peerId] is up, and these are its chats.
+  void greet(String peerId, Iterable<String> chatIds) {
+    final listed = chatIds.toSet();
+    for (final copy in [..._copies.values]) {
+      if (!copy.deleted || copy.deviceId != peerId) continue;
+      if (listed.contains(copy.state.id)) {
+        _tellDeleted(copy);
+      } else {
+        unawaited(dropped(copy.state.id));
+      }
+    }
+    for (final chatId in listed) {
+      refresh(peerId, chatId);
+    }
+  }
+
+  /// Bring the copy of [chatId] up to date, or make or drop it.
+  void refresh(String peerId, String chatId) {
+    // It names a folder.
+    if (!isProjectDirName(chatId) || isDeleted(chatId)) return;
+    if (_waiting[peerId] case final waiting?) {
+      waiting.add(chatId);
+    } else {
+      _waiting[peerId] = {chatId};
+      unawaited(_drain(peerId));
+    }
+  }
+
+  Future<void> _drain(String peerId) async {
+    final waiting = _waiting[peerId]!;
+    while (waiting.isNotEmpty && _link.online.contains(peerId)) {
+      final chatId = waiting.first;
+      waiting.remove(chatId);
+      try {
+        await _sync(peerId, chatId);
+      } catch (e) {
+        logFailure("sync", "keeping $chatId offline failed", e);
+      }
+    }
+    _waiting.remove(peerId);
+  }
+
+  /// The chat is gone from its device, or is not to be kept: so is the copy.
+  Future<void> dropped(String chatId) async {
+    final copy = _copies.remove(chatId);
+    if (copy == null) return;
+    await _remove(copy);
+  }
+
+  /// [peerId] is unpaired, and everything kept of it goes.
+  Future<void> forget(String peerId) async {
+    for (final copy in [..._copies.values]) {
+      if (copy.deviceId == peerId) await dropped(copy.state.id);
+    }
+    await _repo.deleteCopies(peerId);
+  }
+
+  Future<void> _remove(OfflineCopy copy) async {
+    final chatId = copy.state.id;
+    _dropping.add(chatId);
+    try {
+      await _ledger.remove(copy);
+      await _repo.deleteHere(chatId);
+    } catch (e) {
+      logFailure("sync", "the copy of $chatId could not be deleted", e);
+    } finally {
+      _dropping.remove(chatId);
+    }
+    _link.copiesChanged();
+  }
+
+  /// Whether [event] is about a copy, rather than a chat of this device's.
+  bool heard(RepoEvent event) {
+    final chatId = switch (event) {
+      Appended(:final chatId) ||
+      MetaChanged(:final chatId) ||
+      CardStatesChanged(:final chatId) ||
+      Deleted(:final chatId) ||
+      Moved(:final chatId) => chatId,
+      StateChanged(:final state) => state.id,
+      ProjectsChanged() => null,
+    };
+    if (_dropping.contains(chatId)) return true;
+    final copy = _copies[chatId];
+    if (copy == null) return false;
+    if (event is Deleted) {
+      copy.deleted = true;
+      _save(copy);
+      _tellDeleted(copy);
+    } else {
+      copy.edit(event is StateChanged ? event.state : null);
+      if (!copy.changed) {
+        copy.changed = true;
+        _save(copy);
+      }
+    }
+    _link.copiesChanged();
+    return true;
+  }
+
+  void _tellDeleted(OfflineCopy copy) {
+    if (!_link.online.contains(copy.deviceId)) return;
+    unawaited(
+      _link.send(copy.deviceId, SyncMessage.chatDelete(chatId: copy.state.id)),
+    );
+  }
+
+  void _save(OfflineCopy copy) => unawaited(
+    _ledger
+        .write(copy)
+        .catchError(
+          (Object e) =>
+              logFailure("sync", "${copy.state.id}'s copy was not noted", e),
+        ),
+  );
+
+  /// A file of a copy, for the device whose chat it is.
+  Future<Uint8List?> read(String peerId, String chatId, String path) async =>
+      this[chatId]?.deviceId == peerId
+      ? _folder(peerId, chatId).read(path)
+      : null;
+
+  ChatFolder _folder(String peerId, String chatId) =>
+      _files.of(chatId, project: offlineProject(peerId));
+
+  Future<void> _sync(String peerId, String chatId) async {
+    final copy = _copies[chatId];
+    if (copy != null && (copy.deleted || copy.deviceId != peerId)) return;
+    if (copy != null && copy.changed && _link.isBusy(chatId)) {
+      unawaited(_link.idle(chatId).then((_) => refresh(peerId, chatId)));
+      return;
+    }
+    final edits = copy?.edits;
+    final request = await _request(peerId, chatId, copy);
+    final answer = await _link.ask(peerId, request);
+    if (answer == null || !answer.ok || !identical(_copies[chatId], copy)) {
+      return;
+    }
+    // Used meanwhile: what came of it has yet to go.
+    if (copy?.edits != edits) return refresh(peerId, chatId);
+    final SyncCopyIndex(:state, :meta) = answer;
+    if (state == null || meta == null) return dropped(chatId);
+    if (state.id != chatId) return;
+    final kept =
+        copy ?? OfflineCopy(deviceId: peerId, state: state, meta: meta);
+    if (kept.changed) {
+      // The mirror's again from here, so nothing is written under the files.
+      kept.changed = false;
+      _link.copiesChanged();
+    }
+    if (!await _take(kept, state, meta, answer.files)) return;
+    // Deleted or unpaired while it was being made.
+    if (!_link.isHome(peerId, chatId) || !identical(_copies[chatId], copy)) {
+      return _remove(kept);
+    }
+    if (isDeleted(chatId)) return;
+    _copies[chatId] = kept;
+    await _ledger.write(kept);
+    _link.reload(chatId);
+    _link.copiesChanged();
+  }
+
+  Future<SyncMessage Function(String requestId)> _request(
+    String peerId,
+    String chatId,
+    OfflineCopy? copy,
+  ) async {
+    if (copy == null) {
+      return (id) => SyncMessage.copyRequest(
+        requestId: id,
+        chatId: chatId,
+        byDefault: byDefault(),
+      );
+    }
+    final here = await _folder(peerId, chatId).index();
+    final head = copy.changed ? await _repo.loadState(chatId) : null;
+    final meta = copy.changed ? await _repo.loadMeta(chatId) : null;
+    String shared(ChatMeta meta) => ChatMeta().sharing(meta).encode();
+    return (id) => SyncMessage.copyRequest(
+      requestId: id,
+      chatId: chatId,
+      byDefault: byDefault(),
+      changes: copy.changesTo(here),
+      title: head?.title == copy.state.title ? null : head?.title,
+      pinned: head?.pinned == copy.state.pinned ? null : head?.pinned,
+      meta: meta == null || shared(meta) == shared(copy.meta) ? null : meta,
+    );
+  }
+
+  /// Make [copy] what its home device says it is. False where that device
+  /// went, or the copy was taken up, before it was done.
+  Future<bool> _take(
+    OfflineCopy copy,
+    ChatState state,
+    ChatMeta meta,
+    Map<String, String> files,
+  ) async {
+    final chatId = state.id;
+    final peerId = copy.deviceId;
+    final folder = _folder(peerId, chatId);
+    bool isOver() =>
+        !_link.online.contains(peerId) || isDeleted(chatId) || copy.changed;
+    await _repo.saveCopy(state.copyWith(project: offlineProject(peerId)), meta);
+    copy.agree(state, meta);
+    final here = await folder.index();
+    for (final path in copy.files.keys.toList()) {
+      if (files.containsKey(path)) continue;
+      if (here.containsKey(path)) await folder.delete(path);
+      copy.files.remove(path);
+    }
+    for (final MapEntry(key: path, value: hash) in files.entries) {
+      if (!ChatFiles.isNameable(path)) continue;
+      if (here[path] != hash) {
+        final bytes = hash == ChatFiles.emptyHash
+            ? Uint8List(0)
+            : await _link.fetch(peerId, chatId, path);
+        if (isOver()) return false;
+        // Gone since it was listed; the next listing says so.
+        if (bytes == null) continue;
+        final whole = path == ChatFiles.log ? _wholeLines(bytes) : bytes;
+        await folder.write(path, whole);
+        copy.files[path] = ChatFiles.hashOf(whole);
+      } else {
+        copy.files[path] = hash;
+      }
+    }
+    return !isOver();
+  }
+
+  /// A log read as it was appended to may end in part of a line, which
+  /// would hide whatever was appended here after it.
+  static Uint8List _wholeLines(Uint8List log) =>
+      Uint8List.sublistView(log, 0, log.lastIndexOf(0x0a) + 1);
+}

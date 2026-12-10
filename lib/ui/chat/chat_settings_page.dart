@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/chat_settings_draft.dart";
+import "../../app/settings/scope.dart" show SettingsScope;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -398,7 +399,61 @@ class ChatSettingsFields extends ConsumerWidget {
             onChanged: (ttl) => scope.write(SettingKeys.tempChatTtl, ttl),
           ),
         ),
+        const Divider(),
+        const SectionHeader("Sync"),
+        _KeepOfflineChoice(scope: scope),
       ],
+    );
+  }
+}
+
+/// Whether paired devices keep the chat for when its device is away.
+class _KeepOfflineChoice extends StatelessWidget {
+  const _KeepOfflineChoice({required this.scope});
+
+  final SettingsScope scope;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = switch (scope.own(SettingKeys.keepOffline)) {
+      null => Tristate.inherit,
+      true => Tristate.on,
+      false => Tristate.off,
+    };
+    return LabelledField(
+      label: "Keep Chat Offline",
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SegmentedButton<Tristate>(
+            segments: const [
+              ButtonSegment(value: Tristate.off, label: Text("Off")),
+              ButtonSegment(value: Tristate.inherit, label: Text("Default")),
+              ButtonSegment(value: Tristate.on, label: Text("On")),
+            ],
+            selected: {value},
+            onSelectionChanged: (picked) => guarded(
+              context,
+              () => scope.write(SettingKeys.keepOffline, switch (picked.first) {
+                Tristate.off => false,
+                Tristate.inherit => null,
+                Tristate.on => true,
+              }),
+            ),
+          ),
+          Footnote(padding: const EdgeInsets.only(top: 8), switch (value) {
+            Tristate.off =>
+              "Paired devices can't open this chat while the "
+                  "device it's on is away.",
+            Tristate.inherit =>
+              "Each paired device goes by Settings > Sync > Keep Chats "
+                  "Offline, for chats up to 50 MB.",
+            Tristate.on =>
+              "Paired devices keep this chat and its files, whatever their "
+                  "size, and can carry it on while the device it's on is away.",
+          }),
+        ],
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
+import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/app_restart.dart";
@@ -52,6 +53,7 @@ import "data/local/file_trigger_store.dart";
 import "data/model_host/model_host_server.dart";
 import "data/prompts/bundled_skills.dart";
 import "data/sync/file_devices.dart";
+import "data/sync/offline_copies.dart";
 import "data/sync/sync_hub.dart";
 import "package:path/path.dart" as p;
 import "providers.dart";
@@ -415,7 +417,15 @@ class AppSession {
     // Before `ensureReady`, which starts listening: a peer that lands during
     // it would otherwise run the whole handshake against a hub with no
     // repository and be sent no welcome.
-    syncHub.attach(container.read(chatRepositoryProvider));
+    syncHub.attach(
+      container.read(chatRepositoryProvider),
+      offline: OfflineStorage(
+        files: ChatFiles(config, readOnlyDirs: platform.readOnlyDirs),
+        ledger: OfflineCopyLedger(config),
+        byDefault: () => container.read(appSettingsProvider).keepChatsOffline,
+      ),
+    );
+    await syncHub.loadCopies();
     // Before it too: a peer greeted with no settings to read is offered none.
     container.read(settingsSyncDriverProvider);
     await syncHub.ensureReady();
@@ -423,6 +433,7 @@ class AppSession {
     container.read(turnKeepAliveProvider);
     // Each read once to set going: they listen for the container's life.
     container.read(syncKeepAliveProvider);
+    container.read(keepChatsOfflineProvider);
     container.read(remoteTurnDriverProvider);
     container.read(localPrefillTriggerProvider);
     container.read(chatDeletionRefreshProvider);

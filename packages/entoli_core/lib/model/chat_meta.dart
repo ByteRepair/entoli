@@ -21,6 +21,7 @@ class ChatMeta {
     bool? memoryOff,
     bool? sandbox,
     bool? headless,
+    bool? keepOffline,
   }) : doc = SettingsDocument() {
     this
       ..model = model
@@ -32,7 +33,8 @@ class ChatMeta {
       ..writableDirs = writableDirs
       ..memoryOff = memoryOff
       ..sandbox = sandbox
-      ..headless = headless;
+      ..headless = headless
+      ..keepOffline = keepOffline;
   }
 
   ChatMeta.of(this.doc);
@@ -79,6 +81,22 @@ class ChatMeta {
 
   bool? get headless => doc.read(SettingKeys.headless);
   set headless(bool? value) => doc.set(SettingKeys.headless, value);
+
+  /// See [SettingKeys.keepOffline].
+  bool? get keepOffline => doc.read(SettingKeys.keepOffline);
+  set keepOffline(bool? value) => doc.set(SettingKeys.keepOffline, value);
+
+  /// These overrides with [other]'s in place of every one that means the same
+  /// on another device. What the chat may do on this one, its permissions,
+  /// folders and sandbox, is left as it is.
+  ChatMeta sharing(ChatMeta other) => copy()
+    ..model = other.model
+    ..provider = other.provider
+    ..reasoningEffort = other.reasoningEffort
+    ..tempChatTtl = other.tempChatTtl
+    ..memoryOff = other.memoryOff
+    ..headless = other.headless
+    ..keepOffline = other.keepOffline;
 
   factory ChatMeta.fromJson(Map<String, dynamic> json) =>
       ChatMeta.of(SettingsDocument(json: json));

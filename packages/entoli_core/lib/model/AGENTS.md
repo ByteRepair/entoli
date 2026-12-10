@@ -187,6 +187,17 @@ of beside them. That is a write-order contract, which is what this format is for
 not having. `replayTree` does the same two steps in the one arm that reads the
 record, and the order lives in the four lines that do them.
 
+### Merging two logs
+
+`ChatMerge` (`model/sync/chat_merge.dart`) joins the log of a chat that went on
+in two places, as records appended to the home device's. No deletion has to be
+written down for it: a log is never rewritten, so a message it names and no
+longer replays is one that device deleted. Two records exist for it.
+`MessageRecord.follows` names a parent outright, the thread being read saying
+nothing about where another device's message goes. `prune` forgets one message
+and lifts what followed it, where `rewind` would take replies its device never
+saw.
+
 `replayTree` stays as liberal as `replay` was. A `branch` of a message that has
 since been deleted is not an error: the message it introduces goes on the end of
 the thread instead, which is where it would have gone had the record never been

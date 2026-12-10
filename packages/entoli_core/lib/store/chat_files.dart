@@ -1,0 +1,189 @@
+import "dart:typed_data";
+
+import "package:crypto/crypto.dart";
+import "package:file/file.dart";
+import "package:path/path.dart" as p;
+
+import "../model/config.dart";
+import "../model/read_only_dirs.dart";
+
+/// The files a chat is made of, as two devices keeping it in step name them:
+/// `chat/` for what is beside the conversation and `workspace/` for what its
+/// commands made, always with forward slashes.
+///
+/// Left out are its `state.json` and `meta.json`, which are each device's
+/// own; links; version control's directories, two histories of which cannot
+/// be joined file by file; and any file over [maxFileBytes], since one
+/// crosses whole.
+class ChatFiles {
+  ChatFiles(this._config, {ReadOnlyDirs? readOnlyDirs})
+    : _readOnly = readOnlyDirs ?? ReadOnlyDirs.none();
+
+  static const log = "chat/conv.jsonl";
+  static const maxFileBytes = 256 * 1024 * 1024;
+
+  static const _versionControl = {
+    ".svn", "_svn", ".hg", ".bzr", ".jj", ".sl", ".pijul", //
+    "_darcs", "cvs", "rcs", "sccs",
+  };
+  static const _deviceOwn = {"chat/state.json", "chat/meta.json"};
+
+  /// The hash of a file with nothing in it.
+  static final emptyHash = hashOf(const []);
+
+  final AppConfig _config;
+  final ReadOnlyDirs _readOnly;
+
+  /// What each file hashed to, and its size and time then.
+  final _hashes = <String, (int, DateTime, String)>{};
+
+  ChatFolder of(String chatId, {String? project}) =>
+      ChatFolder._(this, chatId, project);
+
+  /// Whether [path] is one a device may name: inside the chat, and not among
+  /// what is left out.
+  static bool isNameable(String path) {
+    final segments = path.split("/");
+    return segments.length > 1 &&
+        const {"chat", "workspace"}.contains(segments.first) &&
+        !path.contains(RegExp(r"[\\:\x00]")) &&
+        !segments.any((s) => s.isEmpty || s == "." || s == "..") &&
+        // A worktree's, a file that leads to its repository.
+        segments.last != ".git" &&
+        !segments.take(segments.length - 1).any(_isVersionControl) &&
+        !_deviceOwn.contains(path);
+  }
+
+  /// Whether only the chat's own device writes [path]: it has the cards open
+  /// in memory.
+  static bool isHomeOwned(String path) => path == "chat/sm.json";
+
+  static bool _isVersionControl(String directory) {
+    final name = directory.toLowerCase();
+    return name.startsWith(".git") || _versionControl.contains(name);
+  }
+
+  static String hashOf(List<int> bytes) => sha256.convert(bytes).toString();
+}
+
+/// One chat's [ChatFiles].
+class ChatFolder {
+  ChatFolder._(this._files, this.chatId, this.project);
+
+  final ChatFiles _files;
+  final String chatId;
+  final String? project;
+
+  FileSystem get _fs => _files._config.fs;
+
+  late final _roots = {
+    "chat": _files._config.chatDir(chatId, project: project),
+    "workspace": _files._config.workspaceDir(chatId, project: project),
+  };
+
+  /// Every file's hash, by its path.
+  Future<Map<String, String>> index() async => {
+    await for (final (path, file) in _walk()) path: await _hash(file),
+  };
+
+  /// Whether the files come to more than [bytes].
+  Future<bool> exceeds(int bytes) async {
+    var total = 0;
+    await for (final (_, file) in _walk()) {
+      if ((total += file.statSync().size) > bytes) return true;
+    }
+    return false;
+  }
+
+  Future<Uint8List?> read(String path) async {
+    final file = _file(path);
+    return file != null && file.existsSync() ? file.readAsBytes() : null;
+  }
+
+  /// [path]'s hash, or null where there is no such file.
+  Future<String?> hash(String path) async {
+    final file = _file(path);
+    return file != null && file.existsSync() ? _hash(file) : null;
+  }
+
+  Future<void> write(String path, List<int> bytes) =>
+      _change(path, (file) async {
+        await file.parent.create(recursive: true);
+        await file.writeAsBytes(bytes);
+      });
+
+  Future<void> delete(String path) => _change(path, (file) async {
+    if (file.existsSync()) await file.delete();
+  });
+
+  /// Where the other device's version of [path] goes where both changed it:
+  /// named by what it holds, so the same one lands once.
+  static String besides(String path, String hash) {
+    final extension = p.url.extension(path);
+    return "${p.url.withoutExtension(path)} "
+        "(conflict ${hash.substring(0, 8)})$extension";
+  }
+
+  Future<void> _change(
+    String path,
+    Future<void> Function(File file) change,
+  ) async {
+    final file = _file(path);
+    if (file == null) {
+      throw ArgumentError.value(path, "path", "not one of a chat's files");
+    }
+    final resources = _files._config.resourcesDir(chatId, project: project);
+    if (!p.isWithin(resources, file.path)) return change(file);
+    await _files._readOnly.of(resources).write(() => change(file));
+  }
+
+  /// The file at [path], or null for one that is not the chat's: one that
+  /// leads out of it, through a link on the way included.
+  File? _file(String path) {
+    if (!ChatFiles.isNameable(path)) return null;
+    final [root, ...rest] = path.split("/");
+    var at = _roots[root]!;
+    for (final segment in rest) {
+      at = p.join(at, segment);
+      if (_fs.isLinkSync(at)) return null;
+    }
+    return _fs.file(at);
+  }
+
+  Stream<(String, File)> _walk() async* {
+    for (final MapEntry(key: name, value: root) in _roots.entries) {
+      yield* _walkIn(_fs.directory(root), name);
+    }
+  }
+
+  Stream<(String, File)> _walkIn(Directory dir, String at) async* {
+    if (!dir.existsSync()) return;
+    await for (final entity in dir.list(followLinks: false)) {
+      final path = "$at/${p.basename(entity.path)}";
+      if (entity is Directory) {
+        if (!ChatFiles._isVersionControl(p.basename(path))) {
+          yield* _walkIn(entity, path);
+        }
+      } else if (entity is File &&
+          ChatFiles.isNameable(path) &&
+          entity.statSync().size <= ChatFiles.maxFileBytes) {
+        yield (path, entity);
+      }
+    }
+  }
+
+  Future<String> _hash(File file) async {
+    final stat = file.statSync();
+    final known = _files._hashes[file.path];
+    if (known case (
+      final size,
+      final modified,
+      final hash,
+    ) when size == stat.size && modified == stat.modified) {
+      return hash;
+    }
+    final hash = (await sha256.bind(file.openRead()).first).toString();
+    _files._hashes[file.path] = (stat.size, stat.modified, hash);
+    return hash;
+  }
+}

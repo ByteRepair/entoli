@@ -1,0 +1,111 @@
+import "package:agent_chat/app/selection.dart";
+import "package:agent_chat/data/sync/sync_hub.dart";
+import "package:agent_chat/ui/chat/chat_page.dart";
+import "package:agent_chat/ui/chat/chat_settings_page.dart";
+import "package:agent_chat/ui/chat/widgets/composer.dart";
+import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
+import "package:agent_chat/ui/sidebar/sidebar.dart";
+import "package:flutter/material.dart";
+import "package:flutter_test/flutter_test.dart";
+
+import "../harness.dart";
+
+/// A paired device's chat kept here, as it is drawn.
+void main() {
+  late TestApp app;
+  tearDown(() => app.dispose());
+
+  RemoteChatEntry entry({
+    required bool online,
+    bool kept = true,
+    bool local = false,
+    DateTime? expires,
+  }) => RemoteChatEntry(
+    chatId: "c",
+    deviceId: "desk",
+    deviceName: "Desktop",
+    state: makeState("c").copyWith(tempTtlExpiresAt: expires),
+    online: online,
+    kept: kept,
+    local: local,
+  );
+
+  Future<void> openSidebar(WidgetTester tester, RemoteChatEntry chat) async {
+    app = TestApp.create(remotes: [chat]);
+    app.container.read(selectedProjectProvider.notifier).select((
+      device: "desk",
+      project: null,
+    ));
+    await app.pump(tester, const Scaffold(body: Sidebar()));
+  }
+
+  final badge = find.byIcon(Icons.offline_pin_outlined);
+  final hourglass = find.byIcon(Icons.hourglass_empty);
+
+  testWidgets("a kept chat has a badge, ahead of the hourglass", (
+    tester,
+  ) async {
+    await openSidebar(tester, entry(online: true, expires: DateTime.utc(2100)));
+    expect(
+      tester.getCenter(badge).dx,
+      lessThan(tester.getCenter(hourglass).dx),
+    );
+  });
+
+  testWidgets("a chat not kept has none", (tester) async {
+    await openSidebar(tester, entry(online: true, kept: false));
+    expect(badge, findsNothing);
+  });
+
+  testWidgets("a copy in use is not called offline, and one not kept is", (
+    tester,
+  ) async {
+    await openSidebar(tester, entry(online: false, local: true));
+    expect(find.text("offline"), findsNothing);
+    app.dispose();
+
+    await openSidebar(tester, entry(online: false, kept: false));
+    expect(find.text("offline"), findsOneWidget);
+  });
+
+  testWidgets("a copy in use is typed into like a chat of this device's", (
+    tester,
+  ) async {
+    app = TestApp.create(remotes: [entry(online: false, local: true)]);
+    await io(tester, () => app.store.saveState(entry(online: false).state));
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byType(Composer));
+    expect(find.byType(MirrorStrip), findsOneWidget);
+    expect(find.textContaining("Desktop"), findsOneWidget);
+  });
+
+  testWidgets("keeping a chat offline is off, on or left to the device", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 2000));
+    app = TestApp.create();
+    final id = (await io(tester, () => app.seedChat(title: "c"))).state.id;
+    await app.pump(tester, ChatSettingsPage(chatId: id));
+    await settleIo(tester);
+
+    Future<bool?> pick(String label) async {
+      final choice = find.descendant(
+        of: find.ancestor(
+          of: find.text("Default"),
+          matching: find.byWidgetPredicate((w) => w is SegmentedButton),
+        ),
+        matching: find.text(label),
+      );
+      await tester.tap(choice.first);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, "Save"));
+      await settleIo(tester);
+      return (await io(tester, () => app.savedMeta(id))).keepOffline;
+    }
+
+    expect(await pick("On"), isTrue);
+    expect(await pick("Off"), isFalse);
+    expect(await pick("Default"), isNull);
+  });
+}
