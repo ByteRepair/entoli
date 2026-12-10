@@ -201,10 +201,8 @@ extension on RootfsStore {
   /// Where the Linux [id] names is installed, or null where the emulator has
   /// none to run, an Alpine for another architecture included.
   String? emulatedDirectory(String? id) {
-    final rootfs = rootfsById(id);
-    return rootfs?.imageFor(EmulatedLinux.key) == null
-        ? null
-        : directoryOfSync(rootfs!.id);
+    final rootfs = const EmulatedLinux().offered(id);
+    return rootfs == null ? null : directoryOfSync(rootfs.id);
   }
 }
 

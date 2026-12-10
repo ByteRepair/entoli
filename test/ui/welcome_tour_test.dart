@@ -464,11 +464,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(button("Done"));
+      // A second tap leaves the app itself alone.
+      await tester.tap(button("Done"));
       await settleUntil(
         tester,
         () => find.byType(ConnectModelPage).evaluate().isEmpty,
         what: "the page leaving",
       );
+      expect(find.text("app"), findsOneWidget);
       expect(settings().providerSet, isTrue);
     });
 

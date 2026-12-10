@@ -266,33 +266,31 @@ Future<void> _arm64Linux(FileSystem fs, String dataDir) async {
     p.join(dataDir, "settings.json"),
     _withoutCliProviders,
   );
-  // The programs, and the accounts signed in to them.
+  // The programs, and the accounts signed in to them. Only moved, since the
+  // launch waits on this: [deleteX86Leftovers] deletes it.
   final programs = fs.directory(p.join(dataDir, "cli-cache"));
   if (!programs.existsSync()) return;
   try {
-    await programs.delete(recursive: true);
+    await programs.rename(_x86Programs(dataDir));
   } on FileSystemException catch (e) {
-    logFailure("migrations", "deleting the CLI programs failed", e);
+    logFailure("migrations", "moving the CLI programs aside failed", e);
   }
 }
 
+String _x86Programs(String dataDir) => p.join(dataDir, "cli-cache-x86");
+
 bool _withoutCliProviders(Map<String, dynamic> json) {
   const clis = {"claudeCli", "codexCli", "copilotCli", "antigravityCli"};
-  final gone = <String>{};
+  final gone = <Object?>{};
   final left = <Map<String, dynamic>>[];
   if (json["llmProviders"] case final List<dynamic> entries) {
-    entries.removeWhere((entry) {
-      if (entry is! Map<String, dynamic>) return false;
-      if (!clis.contains(entry["api"])) {
-        left.add(entry);
-        return false;
-      }
-      if (entry["id"] case final String id) gone.add(id);
-      return true;
-    });
+    for (final entry in entries.whereType<Map<String, dynamic>>()) {
+      clis.contains(entry["api"]) ? gone.add(entry["id"]) : left.add(entry);
+    }
+    json["llmProviders"] = left;
   }
-  // Each role, and the model of a provider's that is its default. No
-  // provider's entry names one for images.
+  // Each role, and the key of a provider's that holds its default for it. An
+  // entry holds none for images.
   const roles = {
     "default": "defaultModelId",
     "title": "defaultLightModelId",
@@ -301,36 +299,40 @@ bool _withoutCliProviders(Map<String, dynamic> json) {
     "image": null,
   };
   for (final MapEntry(key: role, value: suggested) in roles.entries) {
-    if (!gone.contains(json["${role}ProviderId"])) continue;
+    final provider = json["${role}ProviderId"];
+    if (provider == null || !gone.contains(provider)) continue;
     json
       ..remove("${role}ProviderId")
       ..remove("${role}ModelId");
-    for (final entry in left) {
-      if (suggested == null || entry[suggested] == null) continue;
-      // With no model, it is the provider's default.
-      json["${role}ProviderId"] = entry["id"];
-      break;
-    }
+    final next = left.where((entry) => entry[suggested] != null).firstOrNull;
+    // With no model, it is the provider's default.
+    if (next != null) json["${role}ProviderId"] = next["id"];
   }
   json["providerSet"] = false;
   return true;
 }
 
-/// Deletes the x86 Alpines iOS ran before its Linux became an arm64 one.
-/// Beside the chain rather than in it: they are in [cacheDir], which is not
-/// the data directory's. [deleteTree] gets past what a guest made unwritable.
-Future<void> deleteX86Linux(
-  FileSystem fs,
-  String cacheDir, {
+/// Deletes what iOS ran before its Linux became an arm64 one: the Alpines,
+/// in [cacheDir], and the CLI programs the entry above moved aside. Beside
+/// the chain rather than in it: a launch does not wait on it, and the next
+/// one finishes what was cut short. [deleteTree] gets past what a guest made
+/// unwritable.
+Future<void> deleteX86Leftovers(
+  FileSystem fs, {
+  required String dataDir,
+  required String cacheDir,
   required Future<void> Function(String path) deleteTree,
 }) async {
   // Android's Alpine is under one of these ids, and is the one it runs.
   if (defaultTargetPlatform != TargetPlatform.iOS) return;
-  for (final id in const ["alpine", "alpine64"]) {
-    final dir = fs.directory(p.join(cacheDir, "rootfs", id));
-    if (!dir.existsSync()) continue;
+  for (final path in [
+    p.join(cacheDir, "rootfs", "alpine"),
+    p.join(cacheDir, "rootfs", "alpine64"),
+    _x86Programs(dataDir),
+  ]) {
+    if (!fs.directory(path).existsSync()) continue;
     try {
-      await deleteTree(dir.path);
+      await deleteTree(path);
     } on Exception catch (e) {
       logFailure("migrations", "deleting the old Linux failed", e);
     }

@@ -7,7 +7,7 @@ import "package:flutter/scheduler.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/model/migrations.dart" show deleteX86Linux;
+import "package:entoli_core/model/migrations.dart" show deleteX86Leftovers;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -203,9 +203,10 @@ class AppSession {
     final cache = await cacheDir;
     final rootfs = platform.createRootfsStore(cache);
     unawaited(
-      deleteX86Linux(
+      deleteX86Leftovers(
         const LocalFileSystem(),
-        cache,
+        dataDir: dataDir,
+        cacheDir: cache,
         deleteTree: platform.deleteTree,
       ),
     );

@@ -8,6 +8,7 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/migrations.dart";
+import "package:entoli_shell/entoli_shell.dart" show deleteTree;
 
 import "../harness.dart";
 
@@ -91,15 +92,6 @@ void main() {
     expect(after.defaultModelId, isNull);
   });
 
-  test("the programs kept in the data directory go", () async {
-    final programs = Directory(p.join(dataDir, "cli-cache", "claude"))
-      ..createSync(recursive: true);
-
-    await migrated(AppSettings());
-
-    expect(programs.existsSync(), isFalse);
-  });
-
   test("another platform keeps its CLIs and is asked nothing", () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     final after = await migrated(
@@ -111,7 +103,7 @@ void main() {
     expect(after.providerSet, isTrue);
   });
 
-  group("the x86 Linux", () {
+  group("what the x86 Linux left", () {
     late String cache;
 
     setUp(() {
@@ -121,25 +113,41 @@ void main() {
       }
     });
 
-    Future<Set<String>> left() async {
-      await deleteX86Linux(
+    Set<String> namesIn(String path) => {
+      for (final entry in Directory(path).listSync()) p.basename(entry.path),
+    };
+
+    Future<Set<String>> linuxesLeft() async {
+      await deleteX86Leftovers(
         const LocalFileSystem(),
-        cache,
-        deleteTree: (path) => Directory(path).delete(recursive: true),
+        dataDir: dataDir,
+        cacheDir: cache,
+        deleteTree: deleteTree,
       );
-      return {
-        for (final dir in Directory(p.join(cache, "rootfs")).listSync())
-          p.basename(dir.path),
-      };
+      return namesIn(p.join(cache, "rootfs"));
     }
 
     test("is deleted, the arm64 one kept", () async {
-      expect(await left(), {"alpine-arm64"});
+      expect(await linuxesLeft(), {"alpine-arm64"});
     });
 
     test("is Android's own there, and kept", () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      expect(await left(), {"alpine", "alpine64", "alpine-arm64"});
+      expect(await linuxesLeft(), {"alpine", "alpine64", "alpine-arm64"});
+    });
+
+    test("goes with the CLI programs, and not one installed since", () async {
+      final programs = Directory(p.join(dataDir, "cli-cache"));
+      Directory(p.join(programs.path, "claude")).createSync(recursive: true);
+      await migrated(AppSettings());
+      expect(programs.existsSync(), isFalse);
+
+      Directory(p.join(programs.path, "codex")).createSync(recursive: true);
+      await linuxesLeft();
+      expect(namesIn(dataDir).where((name) => name.startsWith("cli-cache")), [
+        "cli-cache",
+      ]);
+      expect(namesIn(programs.path), {"codex"});
     });
   });
 }

@@ -69,15 +69,16 @@ final setupPlanProvider = Provider<SetupPlan>((ref) {
     appSettingsProvider.select((s) => s.licenceAccepted),
   );
   final linux = ref.watch(linuxHostProvider);
-  final picked = ref.watch(appSettingsProvider.select((s) => s.rootfsId));
+  final replaceLinux = ref.watch(
+    appSettingsProvider.select(
+      (s) => s.rootfsId != null && linux.offered(s.rootfsId) == null,
+    ),
+  );
   final browser = ref.watch(agentBrowserProvider);
   final steps = <SetupStep>[
     const ModelCatalogSetup(),
     if (linux.runsLinux)
-      AlpineSetup(
-        linux.catalog.first,
-        replaces: picked != null && linux.catalog.every((r) => r.id != picked),
-      )
+      AlpineSetup(linux, repeats: replaceLinux)
     else if (browser.available && !browser.inApp)
       const HeliumSetup(),
   ];
@@ -286,17 +287,16 @@ class _CatalogFetch extends Notifier<bool> {
 }
 
 class AlpineSetup extends DownloadSetupStep {
-  const AlpineSetup(this._default, {this.replaces = false});
+  const AlpineSetup(this._linux, {required this.repeats});
+
+  final LinuxHost _linux;
+
+  /// On a later launch, to replace a pick that is none this device runs.
+  @override
+  final bool repeats;
 
   /// The rootfs first startup installs: the one this device is offered.
-  final Rootfs _default;
-
-  /// Whether what is picked is a Linux this device no longer runs, which is
-  /// as good as none: a later launch replaces it.
-  final bool replaces;
-
-  @override
-  bool get repeats => replaces;
+  Rootfs get _default => _linux.catalog.first;
 
   @override
   String get name => _default.name;
@@ -314,9 +314,8 @@ class AlpineSetup extends DownloadSetupStep {
   String get downloadId => _default.id;
 
   @override
-  ProviderListenable<bool> get done => appSettingsProvider.select(
-    (s) => replaces ? s.rootfsId == _default.id : s.rootfsId != null,
-  );
+  ProviderListenable<bool> get done =>
+      appSettingsProvider.select((s) => _linux.offered(s.rootfsId) != null);
 
   @override
   void start(Ref ref) {
@@ -463,9 +462,7 @@ Future<void> finishWelcomeTour(ProviderContainer app) async {
   } catch (e) {
     logFailure("welcome", "could not start the welcome chat", e);
   }
-  final settings = app.read(appSettingsProvider.notifier);
-  await settings.setProviderSet();
-  await settings.setLicenceAccepted(true);
+  await app.read(appSettingsProvider.notifier).finishTour();
 }
 
 const _greeting =

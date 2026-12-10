@@ -24,12 +24,7 @@ void main() {
         }),
       );
 
-    await runMigrations(
-      const LocalFileSystem(),
-      dataDir,
-      fresh: false,
-      chain: migrations.where((m) => m.version == "8.10.0").toList(),
-    );
+    await runMigrations(const LocalFileSystem(), dataDir, fresh: false);
 
     expect(jsonDecode(file.readAsStringSync()), {"appTheme": "dark"});
   });

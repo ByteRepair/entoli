@@ -143,6 +143,11 @@ sealed class LinuxHost {
   /// first launch sets up. Empty where it has none.
   List<Rootfs> get catalog;
 
+  /// The one of [catalog] that [id] names, or null: a Linux picked on
+  /// another device or an older build may be none this one runs.
+  Rootfs? offered(String? id) =>
+      catalog.where((rootfs) => rootfs.id == id).firstOrNull;
+
   /// Which of a distribution's [Rootfs.images] is this device's, or null
   /// where it has none.
   String? get imageKey;

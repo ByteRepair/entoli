@@ -44,10 +44,14 @@ class ConnectModelPage extends ConsumerWidget {
     ),
   );
 
-  static Future<void> _done(BuildContext context, WidgetRef ref) async {
+  /// Popped to the first route rather than by one, so a second tap while the
+  /// write lands does not take the app's own route too.
+  static Future<void> _done(BuildContext context, WidgetRef ref) {
     final navigator = Navigator.of(context);
-    await ref.read(appSettingsProvider.notifier).setProviderSet();
-    navigator.pop();
+    return guarded(context, () async {
+      await ref.read(appSettingsProvider.notifier).setProviderSet();
+      navigator.popUntil((route) => route.isFirst);
+    });
   }
 }
 

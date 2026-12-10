@@ -230,8 +230,8 @@ the one setup screen: its `SetupStep`s in order and a `SetupProgress` — the
 bar's policy. `setupPlanProvider` is where each platform submits its plan.
 Every plan starts with `ModelCatalogSetup`, models.dev's catalog, which the
 pickers, the limits and the prices all read; it is the one step that
-`repeats` on every device, so a later launch whose `models.json` has gone opens the page for
-it alone and then carries on into the app, the tour being only for a launch
+`repeats` on every device, so a later launch whose `models.json` has gone
+opens the page for it alone and then carries on into the app, the tour being only for a launch
 before `licenceAccepted`. Then, where a
 Linux can run (proot on Android, the emulator on iOS) Alpine as the terminal,
 so a phone user never has to find the Terminal page — run again later only

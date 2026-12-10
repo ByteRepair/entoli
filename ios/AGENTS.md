@@ -553,8 +553,8 @@ devices run, as `alpineEmulated`: a catalog entry of its own whose one image is
 under `EmulatedLinux.key`. Its id is its own too, so that an x86 Alpine a build
 on an earlier emulator installed (`alpine`, `alpine64`) is never run as this
 one; `emulatedDirectory` answers that such a pick is no Linux at all, and the
-next launch's setup installs this one in its place (`AlpineSetup.replaces`) as `deleteX86Linux`
-deletes that one. `EmulatedLinux` is the `LinuxHost` that says so: what iOS is
+next launch's setup installs this one in its place (`AlpineSetup.repeats`) as
+`deleteX86Leftovers` deletes that one. `EmulatedLinux` is the `LinuxHost` that says so: what iOS is
 offered and which image it fetches, where Android's is `ProotLinux` over its
 ABI. It is unpacked into
 iSH's fakefs, the SQLite-backed filesystem iSH models in-process, and the
