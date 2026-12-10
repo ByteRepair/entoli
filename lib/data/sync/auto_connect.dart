@@ -3,7 +3,6 @@ import "dart:async";
 import "package:flutter/foundation.dart";
 import "package:entoli_core/model/log.dart";
 
-import "attempts.dart" show AttemptCancelled;
 import "peers.dart";
 
 /// Keeps every paired device connected without Connect being pressed: dials
@@ -99,8 +98,6 @@ class _Redial {
   Future<void> _try() async {
     try {
       await _dial();
-    } on AttemptCancelled {
-      // The user disconnected it, so there is nothing to report.
     } catch (error) {
       logFailure("sync", "automatic connection failed", error);
     }

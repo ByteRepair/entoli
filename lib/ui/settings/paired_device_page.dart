@@ -36,6 +36,32 @@ Color peerStatusColor(PeerStatus status, ThemeData theme) => switch (status) {
   PeerStatus.error => theme.colorScheme.error,
 };
 
+/// Connects a paired device, or disconnects one that is connected.
+class PeerConnectButton extends StatelessWidget {
+  const PeerConnectButton({
+    super.key,
+    required this.hub,
+    required this.deviceId,
+    required this.status,
+  });
+
+  final SyncHub hub;
+  final String deviceId;
+  final PeerStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = SyncPeers.connected(status);
+    return TextButton(
+      onPressed: () => catchAndSay(
+        context,
+        () => connected ? hub.disconnect(deviceId) : hub.connect(deviceId),
+      ),
+      child: Text(connected ? "Disconnect" : "Connect"),
+    );
+  }
+}
+
 String _peerStatusWord(PeerStatus status) => switch (status) {
   PeerStatus.online => "Connected",
   PeerStatus.connecting => "Connecting…",
@@ -196,17 +222,11 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         title: Text(_peerStatusWord(status)),
         subtitle: peer?.error == null ? null : SelectableText(peer!.error!),
         // The row's action, beside the status it acts on.
-        trailing: SyncPeers.connected(status)
-            ? TextButton(
-                onPressed: () =>
-                    catchAndSay(context, () => hub.disconnect(widget.deviceId)),
-                child: const Text("Disconnect"),
-              )
-            : TextButton(
-                onPressed: () =>
-                    catchAndSay(context, () => hub.connect(widget.deviceId)),
-                child: const Text("Connect"),
-              ),
+        trailing: PeerConnectButton(
+          hub: hub,
+          deviceId: widget.deviceId,
+          status: status,
+        ),
       ),
       ListTile(
         title: const Text("Last connected"),

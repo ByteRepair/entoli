@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
-import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/settings/advanced.dart";
@@ -306,7 +305,6 @@ class _PairedDeviceRow extends StatelessWidget {
     final status = peer.status;
     final theme = Theme.of(context);
     final failure = peer.error;
-    void tried(Future<void> Function() work) => catchAndSay(context, work);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: InkWell(
@@ -328,16 +326,11 @@ class _PairedDeviceRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Text(peer.name)),
-                if (SyncPeers.connected(status))
-                  TextButton(
-                    onPressed: () => tried(() => hub.disconnect(peer.deviceId)),
-                    child: const Text("Disconnect"),
-                  )
-                else
-                  TextButton(
-                    onPressed: () => tried(() => hub.connect(peer.deviceId)),
-                    child: const Text("Connect"),
-                  ),
+                PeerConnectButton(
+                  hub: hub,
+                  deviceId: peer.deviceId,
+                  status: status,
+                ),
                 TextButton(
                   onPressed: () => confirmRevokeDevice(
                     context,

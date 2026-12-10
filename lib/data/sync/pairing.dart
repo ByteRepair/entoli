@@ -413,8 +413,6 @@ class SyncPairing {
     _peers.setStatus(deviceId, PeerStatus.connecting);
     try {
       await dial(deviceId);
-    } on AttemptCancelled {
-      // Called off here, which set the status itself.
     } catch (error) {
       // One sentence, said twice: the row keeps the reason and the caller
       // throws it with the device's name on the front.
@@ -425,10 +423,15 @@ class SyncPairing {
   }
 
   /// Dial a paired device again, or join the attempt already under way. Its
-  /// status moves only once it is online.
+  /// status moves only once it is online, or as what called the dial off set
+  /// it.
   Future<void> dial(String deviceId) async {
     if (_peers.hasLive(deviceId)) return;
-    await _attempts.dial(deviceId, _dialRoutes);
+    try {
+      await _attempts.dial(deviceId, _dialRoutes);
+    } on AttemptCancelled {
+      // Called off by the user, so nobody is owed a reason.
+    }
   }
 
   /// The device's last known address first, then the relay setting if one is
@@ -468,7 +471,6 @@ class SyncPairing {
           addresses: addresses,
           token: token,
           meeting: meeting,
-          onReached: attempt.reached,
         );
         return;
       } catch (error) {
@@ -709,14 +711,12 @@ class SyncPairing {
     }
   }
 
-  /// A dial over a local network. [onReached] is told of the first address
-  /// that answers, before it is sent the offer.
+  /// A dial over a local network.
   Future<void> _dialOverLan({
     required List<String> addresses,
     required Meeting meeting,
     String code = "",
     String token = "",
-    void Function()? onReached,
   }) => _connect(meeting, (createLink) async {
     late final PeerLink link;
     final (:answer, :address) = await LanSignaler(client: _client).exchange(
@@ -724,7 +724,7 @@ class SyncPairing {
       code: code,
       token: token,
       offer: () async {
-        onReached?.call();
+        meeting.reached();
         link = await createLink();
         return link.offer();
       },
@@ -944,13 +944,12 @@ class SyncPairing {
       // chatOpens for whatever it follows.
       await onReady(live);
 
-      // From here on, this pair can redial without the window — and this
-      // device starts listening for one, which before a pairing it had no
-      // reason to be doing.
+      // From here on, this pair can redial without the window.
       _allowReconnect(deviceId, psk);
-      unawaited(ensureReady());
-      // A reconnect is not the pairing a window on screen is about.
       if (isNew) {
+        // And this device listens for one, which before a pairing it had no
+        // reason to be doing.
+        unawaited(ensureReady());
         _note(PairingStage.done, peerName: live.deviceName);
       }
     } catch (error) {
