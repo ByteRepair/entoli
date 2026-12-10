@@ -1,4 +1,5 @@
 import "../../model/cards/layout.dart" show showCardToolName;
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
@@ -14,13 +15,15 @@ final class ShowCardActivity extends ToolActivity {
   String get tool => showCardToolName;
 
   @override
-  String spoken(Translation tr) => tr("Showed a card");
+  String spoken(Translation tr) => tr(TranscriptPhrase.showedACard);
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
     final result = run.result;
     final tr = reader.tr;
-    final verb = result == null ? tr("Showing a card") : tr("Card");
+    final verb = result == null
+        ? tr(TranscriptPhrase.showingACard)
+        : tr(TranscriptPhrase.card);
     final which = run.call?.argumentsText;
     return LabelNode(
       this,

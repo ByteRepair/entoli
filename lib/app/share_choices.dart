@@ -10,6 +10,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/chat_share.dart"
     show ChatShareSource, ShareFile;
 
+import "../core/l10n/phrases.dart";
 import "chat_shares.dart";
 
 /// One file the share dialog can tick, and what its line says.
@@ -77,7 +78,7 @@ class ShareChoices extends ChangeNotifier {
         ShareSection.attachments => attachmentFilename(file.path),
         ShareSection.artifacts => titles[file.path] ?? file.path,
         ShareSection.workspace => file.folder ? "${file.path}/" : file.path,
-        ShareSection.cards => _tr("Where its cards were moved to"),
+        ShareSection.cards => _tr(ChatPhrase.whereItsCardsWereMoved),
       };
       rows = {
         for (final MapEntry(key: section, value: files) in candidates.entries)
@@ -89,7 +90,7 @@ class ShareChoices extends ChangeNotifier {
     } catch (e) {
       logFailure("share", "listing a chat's files failed", e);
       _rows = {for (final s in ShareSection.values) s: []};
-      error = _tr("Could not read this chat: {error}", {"error": e});
+      error = _tr(ChatPhrase.couldNotReadThisChat, {"error": e});
       _notify();
       return;
     }
@@ -104,7 +105,7 @@ class ShareChoices extends ChangeNotifier {
       _base = await source.base();
     } catch (e) {
       logFailure("share", "measuring a chat failed", e);
-      error = _tr("Could not read this chat: {error}", {"error": e});
+      error = _tr(ChatPhrase.couldNotReadThisChat, {"error": e});
     }
     _notify();
   }

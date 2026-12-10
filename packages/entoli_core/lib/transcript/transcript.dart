@@ -3,6 +3,7 @@ import "package:collection/collection.dart";
 import "../model/agent_face.dart";
 import "../model/goal.dart";
 import "../model/end_turn.dart" show drawnAsRow;
+import "../model/l10n/phrases.dart";
 import "../model/models.dart";
 import "../model/prompt_library.dart" show nameOf;
 import "../model/integration_request.dart" show integrationAnswers;
@@ -145,8 +146,9 @@ final class ModeRow extends TranscriptRow {
   final bool omada;
   final String at;
 
-  String text(Translation tr) =>
-      omada ? tr("Omada is turned on") : tr("Omada is turned off");
+  String text(Translation tr) => omada
+      ? tr(TranscriptPhrase.omadaIsTurnedOn)
+      : tr(TranscriptPhrase.omadaIsTurnedOff);
 
   @override
   String get key => "mode:$at";
@@ -160,7 +162,7 @@ final class CompactionRow extends TranscriptRow {
   final String summary;
   final String after;
 
-  static const text = "Compact Conversation";
+  static const text = TranscriptPhrase.compactConversation;
 
   @override
   String get key => "compaction:$after";
@@ -173,7 +175,7 @@ final class CompactionFailedRow extends TranscriptRow {
 
   final String reason;
 
-  static const text = "Could not compact the conversation";
+  static const text = TranscriptPhrase.couldNotCompactTheConversation;
 
   @override
   String get key => "compaction-failed";
@@ -190,7 +192,15 @@ final class GoalRow extends TranscriptRow {
   @override
   final String key;
 
-  String label(Translation tr) => tr("{change}: {objective}", {
+  static Phrase _statusWord(GoalStatus? status) => switch (status) {
+    GoalStatus.active => TranscriptPhrase.active,
+    GoalStatus.paused => TranscriptPhrase.paused,
+    GoalStatus.met => TranscriptPhrase.met,
+    GoalStatus.blocked => TranscriptPhrase.blocked,
+    null => TranscriptPhrase.noGoal,
+  };
+
+  String label(Translation tr) => tr(TranscriptPhrase.changeObjective, {
     "change": tr(goalChangeLabel(mark.change)),
     "objective": mark.objective,
   });
@@ -213,25 +223,28 @@ final class GoalRow extends TranscriptRow {
       // An answer changed nothing, so there is no "now" to name: "no goal"
       // over a goal that still stands would be the one lie this could tell.
       !mark.change.changesGoal
-          ? tr("No change")
-          : tr("Now: {status}", {
-              "status": tr(goalStatusAfter(mark.change)?.name ?? "no goal"),
+          ? tr(TranscriptPhrase.noChange)
+          : tr(TranscriptPhrase.nowStatus, {
+              "status": tr(_statusWord(goalStatusAfter(mark.change))),
             }),
       isError: isError,
     ),
     sections: [
-      DetailSection(label: tr("Objective"), body: mark.objective),
+      DetailSection(
+        label: tr(TranscriptPhrase.objective),
+        body: mark.objective,
+      ),
       DetailSection(
         label: switch (mark.change) {
-          GoalChange.met || GoalChange.blocked => tr("Reviewer"),
-          _ => tr("Why"),
+          GoalChange.met || GoalChange.blocked => tr(TranscriptPhrase.reviewer),
+          _ => tr(TranscriptPhrase.why),
         },
         body: mark.reason,
       ),
       // A command that changed nothing sent the model no kickoff.
       if (mark.change.changesGoal)
         DetailSection(
-          label: tr("Goal prompt"),
+          label: tr(TranscriptPhrase.goalPrompt),
           body: goalKickoff(mark.objective),
         ),
     ],
@@ -253,8 +266,8 @@ class DeleteQuestion {
 
   final String message;
 
-  static const title = "Delete thread";
-  static const confirmLabel = "Delete";
+  static const title = TranscriptPhrase.deleteThread;
+  static const confirmLabel = CommonPhrase.delete;
 }
 
 /// What can be done to one message, and doing it: the threads written where
@@ -319,10 +332,10 @@ class MessageActions {
       others > 0
           ? tr.count(
               others,
-              "This thread and everything below it will be removed. The other one stays.",
-              "This thread and everything below it will be removed. The other {n} stay.",
+              TranscriptPhrase.deleteThreadLeavesOne,
+              TranscriptPhrase.deleteThreadLeavesMany,
             )
-          : tr("This message and everything below it will be removed."),
+          : tr(TranscriptPhrase.thisMessageAndEverythingBelow),
     );
   }
 

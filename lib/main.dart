@@ -69,7 +69,6 @@ import "app/chat_controller.dart";
 import "ui/app_shell.dart";
 import "app/controller_turn_sender.dart";
 import "app/l10n/language.dart";
-import "app/l10n/translations.dart";
 import "ui/assistant/incoming_assistant.dart";
 import "ui/focus_follows_keyboard.dart";
 import "ui/link_opener.dart";
@@ -672,7 +671,7 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp>
       locale: Locale(ref.watch(languageProvider).code!),
       supportedLocales: TranslationDelegate.locales,
       localizationsDelegates: [
-        TranslationDelegate(appTranslations),
+        const TranslationDelegate(),
         ...GlobalMaterialLocalizations.delegates,
       ],
       onGenerateRoute: appRoute,

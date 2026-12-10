@@ -9,12 +9,14 @@ import "package:entoli_core/agent/integrations/location/location_integration.dar
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/integrations/music/music_integration.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
+import "../../core/l10n/phrases.dart";
 import "../integrations/integration_dialogs.dart";
 import "../integrations/integration_settings_dialog.dart";
 import "../widgets/section_header.dart";
@@ -55,16 +57,8 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
     return ListView(
       children: [
         SectionHeader(
-          context.tr("Integrations"),
-          description: context.tr(
-            "What of this device the agent may reach. An agent with no "
-            "tool list of its own can use every integration switched on "
-            "here; one with its own list needs it switched on in that "
-            "list, under Agents. What an agent reads through them is "
-            "sent to your chosen model provider, and is processed "
-            "according to their privacy policy. These switches are this "
-            "device's own: sync and backups do not carry them.",
-          ),
+          context.tr(CatalogPhrase.integrations),
+          description: context.tr(DevicesPhrase.whatOfThisDeviceThe),
         ),
         for (final state in rows) _IntegrationTile(state),
       ],
@@ -95,20 +89,16 @@ class _IntegrationTile extends ConsumerWidget {
       title: Text(context.tr(_integration.kind.label)),
       subtitle: Text(
         idle
-            ? context.tr("{description} Works once {parent} is on.", {
+            ? context.tr(DevicesPhrase.descriptionWorksOnceParentIs, {
                 "description": context.tr(_integration.description),
                 "parent": context.tr(parent.integration.kind.label),
               })
             : row.access == IntegrationAccess.unset
-            ? context.tr(
-                "{description} Fill in its settings to switch it on.",
-                {"description": context.tr(_integration.description)},
-              )
+            ? context.tr(DevicesPhrase.descriptionFillInItsSettings, {
+                "description": context.tr(_integration.description),
+              })
             : row.revoked
-            ? context.tr(
-                "Entoli no longer has access, so no agent can use it. "
-                "Allow it in the system's settings, or switch it off here.",
-              )
+            ? context.tr(DevicesPhrase.entoliNoLongerHasAccess)
             : context.tr(_integration.description),
       ),
       trailing: Row(
@@ -117,7 +107,7 @@ class _IntegrationTile extends ConsumerWidget {
           if (_integration.fields.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
-              tooltip: context.tr("{integration} settings", {
+              tooltip: context.tr(DevicesPhrase.integrationSettings, {
                 "integration": context.tr(_integration.kind.label),
               }),
               onPressed: () => guarded(

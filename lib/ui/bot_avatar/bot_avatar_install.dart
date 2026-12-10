@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/bot_avatar/import.dart";
@@ -6,6 +7,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
 import "package:entoli_core/view/translation.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../widgets/install_bar.dart";
 import "bot_avatar_editor.dart";
@@ -49,7 +51,7 @@ class _BotAvatarInstallPageState extends ConsumerState<BotAvatarInstallPage> {
         await ref
             .read(importedBotAvatarsProvider.notifier)
             .add(imported.definitions);
-        return tr("Installed {names}.", {
+        return tr(LibraryPhrase.installedNames, {
           "names": imported.definitions.map((d) => d.name).join(", "),
         });
       },
@@ -61,7 +63,7 @@ class _BotAvatarInstallPageState extends ConsumerState<BotAvatarInstallPage> {
     final theme = Theme.of(context);
     final import = widget.import;
     return Scaffold(
-      appBar: PageBar(title: context.tr("Install Bot Avatar")),
+      appBar: PageBar(title: context.tr(LibraryPhrase.installBotAvatar)),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -106,7 +108,7 @@ class _BotAvatarInstallPageState extends ConsumerState<BotAvatarInstallPage> {
           valueListenable: _installing,
           builder: (context, installing, _) => InstallBar(
             installing: installing,
-            label: context.tr("Install"),
+            label: context.tr(CommonPhrase.install),
             onPressed: () => _install(imported),
           ),
         ),

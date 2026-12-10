@@ -4,13 +4,18 @@ import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/model/app_secrets.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/settings/setting.dart" show StringCodec;
 import "package:flutter_test/flutter_test.dart";
 
 import "../../fakes.dart";
 import "../../harness.dart";
 
-const _kind = IntegrationKind(id: "account", label: "Account", description: "");
+const _kind = IntegrationKind(
+  id: "account",
+  label: Verbatim("Account"),
+  description: Verbatim(""),
+);
 
 /// An account signed in to with a server and a password.
 class _Account extends Integration with NeedsSettings {
@@ -22,8 +27,8 @@ class _Account extends Integration with NeedsSettings {
 
   @override
   List<IntegrationField> get fields => const [
-    IntegrationField(server, label: "Server"),
-    IntegrationField(password, label: "Password", secret: true),
+    IntegrationField(server, label: Verbatim("Server")),
+    IntegrationField(password, label: Verbatim("Password"), secret: true),
   ];
 
   @override

@@ -836,7 +836,7 @@ void main() {
       final view = voiceState(id);
       expect(view.paused, isTrue);
       expect(view.pushToTalk, isTrue);
-      expect(view.word, "Ready", reason: "nobody paused it");
+      expect(view.word.english, "Ready", reason: "nobody paused it");
     });
 
     test("holding opens the microphone and stops the reply", () async {

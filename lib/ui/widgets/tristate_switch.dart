@@ -1,6 +1,8 @@
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
+import "../../core/l10n/phrases.dart";
+
 /// A [Switch] with a middle state: a null value draws the thumb in the middle
 /// of the track, for a switch over a set that is partly on. The unlabelled
 /// form of the Off / Inherit / On segmented control. A tap from the middle
@@ -21,7 +23,7 @@ class TristateSwitch extends Switch {
   /// ones it always has and nothing remounts as the state changes.
   @override
   Widget build(BuildContext context) => Semantics(
-    value: mixed ? context.tr("Partly on") : null,
+    value: mixed ? context.tr(SettingsPhrase.partlyOn) : null,
     child: Stack(
       alignment: Alignment.center,
       children: [

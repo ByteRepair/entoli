@@ -2,6 +2,7 @@ import "../../model/agent_backend.dart";
 import "../../model/agent_definition.dart";
 import "../../model/agent_browser.dart" show BrowserUploadPolicy;
 import "../../model/builtin_project.dart";
+import "../../model/l10n/phrases.dart";
 import "../../model/models.dart";
 import "../../model/prompt_library.dart";
 import "../integrations/integration_kind.dart";
@@ -185,26 +186,26 @@ abstract interface class ToolSource {
 /// The headings the agent editor groups the grantable tools under, in its
 /// order.
 enum ToolGroup {
-  files("Files"),
-  shell("Shell"),
-  web("Web"),
-  browser("Browser"),
-  skills("Skills"),
-  plan("Plan"),
-  memory("Memory"),
-  triggers("Triggers"),
-  artifacts("Artifacts"),
-  images("Images"),
-  directories("Directories"),
-  settings("Settings"),
+  files(ViewPhrase.files),
+  shell(CatalogPhrase.shell),
+  web(CatalogPhrase.web),
+  browser(CatalogPhrase.browser),
+  skills(ModelPhrase.skills),
+  plan(TranscriptPhrase.plan),
+  memory(CatalogPhrase.memory),
+  triggers(CatalogPhrase.triggers),
+  artifacts(ModelPhrase.artifacts),
+  images(CatalogPhrase.images),
+  directories(CatalogPhrase.directories),
+  settings(CommonPhrase.settings),
 
   /// Gates the integrations' tools; the editor draws them by integration,
   /// under a heading of its own, rather than under this.
-  integrations("Integrations");
+  integrations(CatalogPhrase.integrations);
 
   const ToolGroup(this.label);
 
-  final String label;
+  final Phrase label;
 }
 
 /// One tool the model can call: everything about it in one place — what the
@@ -255,7 +256,7 @@ abstract class AgentTool {
 
   /// What the spinner says while it runs, or null for the ones that finish
   /// too fast to be worth naming: a label that flashes is worse than none.
-  String? get runningLabel => null;
+  Phrase? get runningLabel => null;
 
   /// What the system prompt's "you call a tool when you need to" says this
   /// tool is for. A group that shares one (the browser's, the plan's) says it

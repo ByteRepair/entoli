@@ -1,5 +1,6 @@
 import "package:http/http.dart" as http;
 
+import "../../../model/l10n/phrases.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/provider_usage.dart";
 import "../http_stream.dart";
@@ -26,10 +27,7 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   static const _terms = PresetTerms(
     maker: "Mistral",
     prompts: PromptUse.trainedWhenFree,
-    freeTier:
-        "On Mistral's free Experiment plan your prompts may be used to train "
-        "its models. A paid plan, or a Le Chat Pro or Team key, is not used "
-        "this way.",
+    freeTier: CatalogPhrase.onMistralsFreeExperimentPlan,
     policy: "https://legal.mistral.ai/terms/privacy-policy",
     keyUrl: "https://chat.mistral.ai/code/extensions",
   );
@@ -38,8 +36,7 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   String get serviceName => "Mistral Le Chat";
 
   @override
-  String get connectHint =>
-      "Use your Le Chat plan, with a key from Mistral Vibe.";
+  Phrase get connectHint => CatalogPhrase.useYourLeChatPlan;
 
   @override
   MistralClient client(String? apiKey) =>
@@ -64,11 +61,11 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   /// without that budget, not one all spent. The documented examples write
   /// the numbers as strings, so both are read.
   static List<ProviderUsage> usageOfBudget(Map<String, dynamic> json) => [
-    ?_budgetOf("API budget", json["api_budget"]),
-    ?_budgetOf("Vibe budget", json["vibe_budget"]),
+    ?_budgetOf(CatalogPhrase.apiBudget, json["api_budget"]),
+    ?_budgetOf(CatalogPhrase.vibeBudget, json["vibe_budget"]),
   ];
 
-  static UsageWindow? _budgetOf(String label, Object? budget) {
+  static UsageWindow? _budgetOf(Phrase label, Object? budget) {
     if (budget is! Map<String, dynamic>) return null;
     final size = _number(budget["initial_budget"]);
     final percent = _number(budget["usage_percentage"]);

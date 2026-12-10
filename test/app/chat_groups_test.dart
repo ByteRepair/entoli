@@ -108,7 +108,7 @@ void main() {
           tr: Translation.english,
         );
         expect(groups, hasLength(1));
-        expect(groups.first.heading, pinnedHeading);
+        expect(groups.first.heading, pinnedHeading.english);
         expect(groups.first.chats.single.title, "kept");
       });
 
@@ -117,8 +117,8 @@ void main() {
           pinnedChat("kept", updatedAt: DateTime(2026, 4, 9)),
           chat("today", now),
         ]);
-        expect(headings.first, pinnedHeading);
-        expect(headings, [pinnedHeading, "Today"]);
+        expect(headings.first, pinnedHeading.english);
+        expect(headings, [pinnedHeading.english, "Today"]);
       });
 
       test("pinned chats sort newest first within the group", () {
@@ -131,7 +131,7 @@ void main() {
           tr: Translation.english,
         );
         expect(groups, hasLength(1));
-        expect(groups.first.heading, pinnedHeading);
+        expect(groups.first.heading, pinnedHeading.english);
         expect(groups.first.chats.map((c) => c.title), ["newer", "older"]);
       });
 
@@ -141,7 +141,7 @@ void main() {
           now: now,
           tr: Translation.english,
         );
-        expect(groups.map((g) => g.heading), [pinnedHeading, "Today"]);
+        expect(groups.map((g) => g.heading), [pinnedHeading.english, "Today"]);
         expect(groups.last.chats.single.title, "released");
       });
     });

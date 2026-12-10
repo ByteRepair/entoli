@@ -1,3 +1,5 @@
+import "l10n/phrases.dart";
+
 /// How the agents of a project's rounds run. The project's Omada section
 /// names the default for its chats; a chat's own override, where Phase 2
 /// adds one, wins over it.
@@ -27,24 +29,18 @@ enum OmadaOrdering {
 /// each writing their own reply. Relay is the same start with no wave
 /// barrier: what a reply names runs while its siblings are still speaking.
 const omadaOrderingLabels = {
-  OmadaOrdering.sequential: "Sequential",
-  OmadaOrdering.parallel: "Crossfire",
-  OmadaOrdering.relay: "Relay",
+  OmadaOrdering.sequential: ModelPhrase.sequential,
+  OmadaOrdering.parallel: ModelPhrase.crossfire,
+  OmadaOrdering.relay: ModelPhrase.relay,
 };
 
 /// One line each, under the ordering dropdown: what the round does under
 /// that ordering. The description shown is the effective one — the
 /// project's pick, else the app default, else relay.
 const omadaOrderingDescriptions = {
-  OmadaOrdering.sequential:
-      "Members run one after another, in the order "
-      "the message names them.",
-  OmadaOrdering.parallel:
-      "Members run at the same time, each writes their "
-      "own reply, in whatever order they finish.",
-  OmadaOrdering.relay:
-      "Members start as soon as they are named, without "
-      "waiting for the room to settle.",
+  OmadaOrdering.sequential: ModelPhrase.membersRunOneAfterAnother,
+  OmadaOrdering.parallel: ModelPhrase.membersRunAtTheSame,
+  OmadaOrdering.relay: ModelPhrase.membersStartAsSoonAs,
 };
 
 /// The default when nothing is set anywhere: relay.

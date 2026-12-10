@@ -2,6 +2,7 @@ import "package:flutter/material.dart" show Icons, IconData;
 
 import "bundled_prompt_file.dart" show bundledPromptFileOf;
 import "bundled_project_prompts.dart" show bundledSystemPrompts;
+import "l10n/phrases.dart";
 import "profile.dart";
 import "temp_chat_ttl.dart";
 
@@ -31,7 +32,7 @@ class BuiltinProject {
   final String dir;
 
   /// What the menus and the title bar say.
-  final String label;
+  final Phrase label;
 
   /// The icon shown beside the label where the project is picked as a badge
   /// (the empty-chat row) or a menu row (the sidebar switcher). Null for a
@@ -141,7 +142,7 @@ class BuiltinProject {
   /// The question the empty-chat screen asks when this is the project the next
   /// chat goes to. Null is the default question, shared with every project
   /// that is not a built-in.
-  String? get emptyChatQuestion => null;
+  Phrase? get emptyChatQuestion => null;
 }
 
 /// What a turn's "About the user" is.
@@ -183,17 +184,17 @@ enum AgentCapability {
 /// the label and the tests that assert it name one string, the way
 /// `defaultProjectLabel` does for the default project. The incognito glyph is
 /// the project's [BuiltinProject.icon], not the emoji it once carried.
-const anonProjectLabel = "Anon";
+const anonProjectLabel = ModelPhrase.anon;
 
 /// What the menus and the title bar call the Byte Repair built-in. A const for
 /// the same reason `anonProjectLabel` is one; the shield is its
 /// [BuiltinProject.icon].
-const byteRepairProjectLabel = "Byte-Repair";
+const byteRepairProjectLabel = Verbatim("Byte-Repair");
 
 /// What the menus and the title bar call the My Team built-in. A const for the
 /// same reason the other two labels are ones; the people glyph is its
 /// [BuiltinProject.icon].
-const myTeamProjectLabel = "My Team";
+const myTeamProjectLabel = ModelPhrase.myTeam;
 
 /// The directory the Omada prompt data derives from, the way every project's
 /// derives from the default one: an Omada-on project runs under My Team's
@@ -235,8 +236,8 @@ class AnonymousProject extends BuiltinProject {
   TempChatTtl? get tempChatTtl => TempChatTtl.hours24;
 
   @override
-  String? get emptyChatQuestion =>
-      "What would you like to discuss anonymously?";
+  Phrase? get emptyChatQuestion =>
+      ModelPhrase.whatWouldYouLikeToDiscussAnonymously;
 }
 
 /// A team room: Omada is on, and the project's agents answer the room as
@@ -269,8 +270,7 @@ class MyTeamProject extends BuiltinProject {
   /// What the new-chat screen asks over the badge: the room is the point,
   /// and the `@` is how a member is addressed.
   @override
-  String? get emptyChatQuestion =>
-      "Speak to a team of collaborating agents. Use @ to converse.";
+  Phrase? get emptyChatQuestion => ModelPhrase.speakToATeamOf;
 }
 
 /// A chat for secure coding: the agent writes the spec, the ESBMC contracts
@@ -301,7 +301,7 @@ class ByteRepairProject extends BuiltinProject {
   bool get hasSettingsPage => true;
 
   @override
-  String? get emptyChatQuestion => "What would you like to verify?";
+  Phrase? get emptyChatQuestion => ModelPhrase.whatWouldYouLikeToVerify;
 }
 
 /// The built-in projects, in the order the menus offer them.

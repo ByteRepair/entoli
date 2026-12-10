@@ -39,7 +39,7 @@ void main() {
     testWidgets("picking one persists it", (tester) async {
       await pumpAppearance(tester, app);
 
-      await tester.tap(find.text(AppTheme.dark.label));
+      await tester.tap(find.text(AppTheme.dark.label.english));
       await settleIo(tester);
 
       expect(AppSettings.load(app.config).appTheme, AppTheme.dark);
@@ -106,7 +106,7 @@ void main() {
       await pumpAppearance(tester, app);
 
       for (final theme in AppTheme.values) {
-        expect(find.text(theme.label), findsOneWidget);
+        expect(find.text(theme.label.english), findsOneWidget);
       }
       expect(find.text("Auto"), findsOneWidget);
       expect(find.text("Corners"), findsNothing);

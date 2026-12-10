@@ -1,8 +1,11 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 
+import "../core/l10n/phrases.dart";
+
 /// The heading pinned chats sit under, ahead of every date group.
-const pinnedHeading = "Pinned";
+const pinnedHeading = ShellPhrase.pinned;
 
 /// The chats under one of the sidebar's headings.
 class ChatGroup {
@@ -50,27 +53,27 @@ String _heading(DateTime at, DateTime now, Translation tr) {
   final days = _daysBetween(at, now);
   // A chat dated in the future is a clock that has gone back, and today is the
   // least surprising place for it.
-  if (days <= 0) return tr("Today");
-  if (days == 1) return tr("Yesterday");
-  if (days < 7) return tr("Previous 7 days");
-  if (days < 30) return tr("Previous 30 days");
+  if (days <= 0) return tr(ModelPhrase.today);
+  if (days == 1) return tr(ShellPhrase.yesterday);
+  if (days < 7) return tr(ShellPhrase.previous7Days);
+  if (days < 30) return tr(ShellPhrase.previous30Days);
   final month = tr(_months[at.month - 1]);
   return at.year == now.year ? month : "$month ${at.year}";
 }
 
-const _months = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
+const _months = <Phrase>[
+  ShellPhrase.january,
+  ShellPhrase.february,
+  ShellPhrase.march,
+  ShellPhrase.april,
+  ModelPhrase.may,
+  ShellPhrase.june,
+  ShellPhrase.july,
+  ShellPhrase.august,
+  ShellPhrase.september,
+  ShellPhrase.october,
+  ShellPhrase.november,
+  ShellPhrase.december,
 ];
 
 /// Whole days from one local date to another, counted on a UTC calendar: a

@@ -1,3 +1,4 @@
+import "../../../model/l10n/phrases.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 import "calendar_integration.dart";
@@ -7,10 +8,8 @@ import "calendar_integration.dart";
 /// on Apple it is a permission of its own, and Android keeps no tasks.
 const tasksKind = IntegrationKind(
   id: "tasks",
-  label: "Tasks",
-  description:
-      "Lets the agent read your to-do lists, and add, complete, change or "
-      "delete tasks once you approve.",
+  label: CatalogPhrase.tasks,
+  description: CatalogPhrase.letsTheAgentReadYour,
   parent: calendarKind,
 );
 
@@ -149,7 +148,7 @@ class TasksGetTool extends IntegrationCallTool<TaskQuery> {
   String get name => "tasks_get";
 
   @override
-  String? get runningLabel => "Reading the tasks";
+  Phrase? get runningLabel => TranscriptPhrase.readingTheTasks;
 
   @override
   String get failure => "The tasks could not be read";

@@ -1,6 +1,8 @@
 import "dart:convert";
 
+import "package:agent_chat/core/l10n/phrases.dart";
 import "package:clock/clock.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
@@ -58,7 +60,7 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "Daily requests",
+            label: CatalogPhrase.dailyRequests,
             used: 30,
             max: 14400,
             unit: UsageUnit.requests,
@@ -67,7 +69,7 @@ void main() {
             ),
           ),
           UsageWindow(
-            label: "Tokens per minute",
+            label: CatalogPhrase.tokensPerMinute,
             used: 3,
             max: 18000,
             unit: UsageUnit.tokens,
@@ -92,21 +94,21 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "Requests per minute",
+            label: CatalogPhrase.requestsPerMinute,
             used: 1,
             max: 60,
             unit: UsageUnit.requests,
             resetsAt: now.add(const Duration(seconds: 1)),
           ),
           UsageWindow(
-            label: "Tokens per minute",
+            label: CatalogPhrase.tokensPerMinute,
             used: 16,
             max: 150000,
             unit: UsageUnit.tokens,
             resetsAt: now.add(const Duration(minutes: 6)),
           ),
           UsageWindow(
-            label: "Project tokens per minute",
+            label: CatalogPhrase.projectTokensPerMinute,
             used: 3000,
             max: 60000,
             unit: UsageUnit.tokens,
@@ -164,7 +166,7 @@ void main() {
       );
       List<String> shownAt(Duration later) => withClock(
         Clock.fixed(now.add(later)),
-        () => [for (final window in client.reportedUsage) window.label],
+        () => [for (final window in client.reportedUsage) window.label.english],
       );
 
       expect(client.reportedUsage, isEmpty);
@@ -200,7 +202,7 @@ void main() {
         ),
         [
           UsageWindow(
-            label: "Monthly",
+            label: ModelPhrase.monthly,
             used: 87.5,
             max: 300,
             unit: UsageUnit.usd,
@@ -227,7 +229,7 @@ void main() {
           now,
         ).single,
         const UsageWindow(
-          label: "Credit limit",
+          label: CatalogPhrase.creditLimit,
           used: 40,
           max: 50,
           unit: UsageUnit.usd,
@@ -280,13 +282,13 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "Monthly credits",
+            label: CatalogPhrase.monthlyCredits,
             used: 27.5,
             max: 100,
             unit: UsageUnit.usd,
             resetsAt: DateTime.utc(2026, 11, 15, 9, 30),
           ),
-          const CreditBalance(label: "Purchased credits", usd: 25),
+          const CreditBalance(label: CatalogPhrase.purchasedCredits, usd: 25),
         ],
       );
     });
@@ -299,7 +301,7 @@ void main() {
         }),
         const [
           UsageWindow(
-            label: "Monthly credits",
+            label: CatalogPhrase.monthlyCredits,
             used: 0,
             max: 60,
             unit: UsageUnit.usd,
@@ -325,14 +327,14 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "Session",
+            label: CatalogPhrase.session,
             used: 0.25,
             max: 1,
             unit: UsageUnit.share,
             resetsAt: DateTime.utc(2026, 10, 1, 7),
           ),
           UsageWindow(
-            label: "Weekly",
+            label: ModelPhrase.weekly,
             used: 0.6,
             max: 1,
             unit: UsageUnit.share,
@@ -372,14 +374,14 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "API budget",
+            label: CatalogPhrase.apiBudget,
             used: 127.5,
             max: 300,
             unit: UsageUnit.usd,
             resetsAt: DateTime.utc(2026, 12),
           ),
           UsageWindow(
-            label: "Vibe budget",
+            label: CatalogPhrase.vibeBudget,
             used: 0.1,
             max: 1,
             unit: UsageUnit.share,
@@ -443,14 +445,14 @@ void main() {
         }),
         [
           UsageWindow(
-            label: "5-hour",
+            label: ModelsPhrase.fiveHour,
             used: 0.125,
             max: 1,
             unit: UsageUnit.share,
             resetsAt: DateTime.utc(2026, 11, 16),
           ),
           const UsageWindow(
-            label: "Weekly",
+            label: ModelPhrase.weekly,
             used: 0.4,
             max: 1,
             unit: UsageUnit.share,
@@ -475,7 +477,7 @@ void main() {
       };
       expect(CodexCliProvider.usageOfLimits(capped("50", "usd")), [
         UsageWindow(
-          label: "Monthly spend",
+          label: ModelsPhrase.monthlySpend,
           used: 12.5,
           max: 50,
           unit: UsageUnit.usd,
@@ -490,10 +492,10 @@ void main() {
     });
 
     test("a window's length as the user knows it", () {
-      expect(CodexCliProvider.windowLabel(1440), "Daily");
-      expect(CodexCliProvider.windowLabel(4320), "3-day");
-      expect(CodexCliProvider.windowLabel(90), "90-minute");
-      expect(CodexCliProvider.windowLabel(null), "Usage limit");
+      expect(CodexCliProvider.windowLabel(1440).english, "Daily");
+      expect(CodexCliProvider.windowLabel(4320).english, "3-day");
+      expect(CodexCliProvider.windowLabel(90).english, "90-minute");
+      expect(CodexCliProvider.windowLabel(null).english, "Usage limit");
     });
   });
 
@@ -502,7 +504,7 @@ void main() {
       expect(
         describeUsage(
           UsageWindow(
-            label: "Monthly",
+            label: ModelPhrase.monthly,
             used: 87.5,
             max: 300,
             unit: UsageUnit.usd,
@@ -516,7 +518,7 @@ void main() {
       expect(
         describeUsage(
           const UsageWindow(
-            label: "Weekly",
+            label: ModelPhrase.weekly,
             used: 0.123,
             max: 1,
             unit: UsageUnit.share,
@@ -529,7 +531,7 @@ void main() {
       expect(
         describeUsage(
           const UsageWindow(
-            label: "Tokens",
+            label: ModelsPhrase.tokens,
             used: 1200,
             max: 5000,
             unit: UsageUnit.tokens,
@@ -542,7 +544,7 @@ void main() {
       expect(
         describeUsage(
           UsageWindow(
-            label: "Daily requests",
+            label: CatalogPhrase.dailyRequests,
             used: 30,
             max: 14400,
             unit: UsageUnit.requests,
@@ -555,7 +557,7 @@ void main() {
       );
       expect(
         describeUsage(
-          const CreditBalance(label: "Purchased credits", usd: 25),
+          const CreditBalance(label: CatalogPhrase.purchasedCredits, usd: 25),
           now,
           Translation.english,
         ),

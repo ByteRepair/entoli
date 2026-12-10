@@ -1,8 +1,10 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../app/first_run.dart";
+import "../core/l10n/phrases.dart";
 import "widgets/app_mark.dart";
 
 /// Whether this device's first-launch setup has a step left to run.
@@ -67,19 +69,19 @@ class _Step extends ConsumerWidget {
               const SizedBox(height: 28),
               Text(
                 plan.firstRun
-                    ? context.tr("Initial Setup")
-                    : context.tr("Setup"),
+                    ? context.tr(DevicesPhrase.initialSetup)
+                    : context.tr(DevicesPhrase.setup),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineMedium,
               ),
               const SizedBox(height: 12),
               Text(
                 failure == null
-                    ? context.tr("Installing {name}, so {purpose}", {
+                    ? context.tr(DevicesPhrase.installingNameSoPurpose, {
                         "name": context.tr(step.name),
                         "purpose": context.tr(step.purpose),
                       })
-                    : context.tr("Could not install {name}.", {
+                    : context.tr(DevicesPhrase.couldNotInstallName, {
                         "name": context.tr(step.name),
                       }),
                 textAlign: TextAlign.center,
@@ -104,7 +106,7 @@ class _Step extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   count > 1
-                      ? context.tr("Step {step} of {count} · {status}", {
+                      ? context.tr(DevicesPhrase.stepStepOfCountStatus, {
                           "step": setup.index + 1,
                           "count": count,
                           "status": status,
@@ -127,18 +129,18 @@ class _Step extends ConsumerWidget {
                   children: [
                     TextButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).skip,
-                      child: Text(context.tr("Skip")),
+                      child: Text(context.tr(DevicesPhrase.skip)),
                     ),
                     const SizedBox(width: 12),
                     FilledButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).retry,
-                      child: Text(context.tr("Retry")),
+                      child: Text(context.tr(CommonPhrase.retry)),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  context.tr("Skipped, {whenSkipped}", {
+                  context.tr(DevicesPhrase.skippedWhenSkipped, {
                     "whenSkipped": context.tr(step.whenSkipped),
                   }),
                   textAlign: TextAlign.center,

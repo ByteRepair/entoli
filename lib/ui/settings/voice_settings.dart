@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
@@ -8,6 +9,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/settings/scope.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/catalog.dart";
@@ -44,30 +46,23 @@ class _VoiceSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          context.tr("Voice mode"),
-          description: context.tr(
-            "What listens and what speaks. A model on this device "
-            "keeps what is said here; a provider's is sent the recording, "
-            "or the reply, to turn into the other.",
-          ),
+          context.tr(ChatPhrase.voiceMode),
+          description: context.tr(SettingsPhrase.whatListensAndWhatSpeaks),
         ),
         // Where neither a download nor a provider can listen, the system's
         // engine is the only answer, and a picker of one says nothing.
         if (voice.hasModelCatalog)
           _VoicePicker(
-            label: context.tr("Recognition model"),
+            label: context.tr(SettingsPhrase.recognitionModel),
             role: ModelRole.transcription,
-            off: context.tr(
-              "Nothing to listen with: voice mode stays off. Read-aloud "
-              "needs only a speech model.",
-            ),
+            off: context.tr(SettingsPhrase.nothingToListenWithVoice),
             choice: voiceRecognitionChoice(settings),
             onChanged: notifier.setVoiceRecognition,
           ),
         _VoicePicker(
-          label: context.tr("Speech model"),
+          label: context.tr(SettingsPhrase.speechModel),
           role: ModelRole.speech,
-          off: context.tr("Nothing to speak with: replies are not read out."),
+          off: context.tr(SettingsPhrase.nothingToSpeakWithReplies),
           choice: voiceSpeechChoice(settings),
           onChanged: notifier.setVoiceSpeech,
         ),
@@ -85,12 +80,8 @@ class _VoiceSection extends ConsumerWidget {
           child: ScopedSwitch(
             setting: SettingKeys.voicePushToTalk,
             at: _app,
-            title: context.tr("Touch to speak"),
-            subtitle: context.tr(
-              "Open the microphone only while the Talk button is held, "
-              "instead of listening the whole time. For noisy rooms, where "
-              "anything loud enough is transcribed and answered.",
-            ),
+            title: context.tr(SettingsPhrase.touchToSpeak),
+            subtitle: context.tr(SettingsPhrase.openTheMicrophoneOnlyWhile),
           ),
         ),
         if (voice.hasEngineInstalls) const _MissingEngines(),
@@ -121,7 +112,7 @@ class _VoicePicker extends StatelessWidget {
     label: label,
     child: ModelPicker(
       role: role,
-      nullLabel: context.tr("None"),
+      nullLabel: context.tr(CommonPhrase.none),
       defaultOf: (_) => null,
       helperOffText: off,
       choice: choice,
@@ -146,7 +137,9 @@ class _PreviewButton extends ConsumerWidget {
       icon: Icon(
         playing ? Icons.stop_circle_outlined : Icons.play_circle_outline,
       ),
-      tooltip: playing ? context.tr("Stop") : context.tr("Hear this voice"),
+      tooltip: playing
+          ? context.tr(CommonPhrase.stop)
+          : context.tr(SettingsPhrase.hearThisVoice),
     );
   }
 }
@@ -164,18 +157,15 @@ class _VoiceNameField extends ConsumerWidget {
     final scope = scopeOf(ref, _app);
     final name = scope.resolve(SettingKeys.voiceSpeechVoice);
     return PromptedRow(
-      label: context.tr("Voice"),
-      shown: name ?? context.tr("None sent"),
-      subtitle: context.tr(
-        "The provider's own name for one, such as alloy "
-        "for OpenAI. Some providers refuse a request without one.",
-      ),
+      label: context.tr(ChatPhrase.voice),
+      shown: name ?? context.tr(SettingsPhrase.noneSent),
+      subtitle: context.tr(SettingsPhrase.theProvidersOwnNameFor),
       initial: name ?? "",
-      hint: context.tr("As the provider names it"),
+      hint: context.tr(SettingsPhrase.asTheProviderNamesIt),
       allowBlank: true,
       reset: scope.resetOf(
         SettingKeys.voiceSpeechVoice,
-        title: context.tr("Voice"),
+        title: context.tr(ChatPhrase.voice),
         write: (voice) => guarded(
           context,
           () => scope.write(SettingKeys.voiceSpeechVoice, voice),
@@ -223,33 +213,22 @@ class _MissingEngines extends ConsumerWidget {
           if (!hears)
             mutedParagraph(
               context,
-              context.tr(
-                "This device has nothing to hear with. Android gives a "
-                "recognizer the microphone only where it is the one set as the "
-                "system's voice-input service — set one there "
-                "(Settings → Apps → Default apps → Digital assistant app → "
-                "Voice input), or download a model in Settings > On-device.",
-              ),
+              context.tr(SettingsPhrase.thisDeviceHasNothingToHear),
             ),
           if (!speaks)
             mutedParagraph(
               context,
-              context.tr(
-                "This device has nothing to speak with. Voice mode uses the "
-                "engines the platform provides, and one without the usual "
-                "speech apps may have none installed. Either of these adds one, "
-                "and works for every app rather than only this one:",
-              ),
+              context.tr(SettingsPhrase.thisDeviceHasNothingToSpeak),
             ),
           const SizedBox(height: 8),
           if (!speaks)
             _EngineLink(
-              label: context.tr("RHVoice — speech synthesis"),
+              label: context.tr(SettingsPhrase.rHVoiceSpeechSynthesis),
               url: _rhVoice,
             ),
           if (!hears)
             _EngineLink(
-              label: context.tr("FUTO Voice Input — speech recognition"),
+              label: context.tr(SettingsPhrase.futoVoiceInputSpeechRecognition),
               url: _futo,
             ),
         ],
@@ -294,7 +273,7 @@ class _SpeakerField extends ConsumerWidget {
         .resolve(SettingKeys.voiceSpeaker)!
         .clamp(0, speakers - 1);
     return LabelledField(
-      label: context.tr("Voice"),
+      label: context.tr(ChatPhrase.voice),
       child: Row(
         children: [
           Expanded(
@@ -306,7 +285,9 @@ class _SpeakerField extends ConsumerWidget {
                 for (var i = 0; i < speakers; i++)
                   DropdownMenuItem(
                     value: i,
-                    child: Text(context.tr("Voice {n}", {"n": i + 1})),
+                    child: Text(
+                      context.tr(SettingsPhrase.voiceN, {"n": i + 1}),
+                    ),
                   ),
               ],
               onChanged: (picked) => guarded(
@@ -339,8 +320,8 @@ class _LanguageField extends ConsumerWidget {
     final scope = scopeOf(ref, _app);
     final picked = scope.resolve(SettingKeys.voiceLanguage);
     return InstalledPicker(
-      label: context.tr("Language"),
-      none: context.tr("Device language"),
+      label: context.tr(SettingsPhrase.language),
+      none: context.tr(SettingsPhrase.deviceLanguage),
       value: picked,
       options: {
         for (final language in offered) language.tag: language.name,
@@ -378,11 +359,9 @@ class _AssistantSection extends ConsumerWidget {
       children: [
         const Divider(),
         SectionHeader(
-          context.tr("Assistant"),
+          context.tr(SettingsPhrase.assistant),
           description: context.tr(
-            "Android's assistant gesture opens Entoli on a new chat, "
-            "once Entoli is picked as the assistant in the system's "
-            "settings. Nothing else uses these.",
+            SettingsPhrase.androidsAssistantGestureOpensEntoli,
           ),
         ),
         ProjectDropdown(
@@ -390,14 +369,14 @@ class _AssistantSection extends ConsumerWidget {
           onChanged: setProject,
           reset: scope.resetOf(
             SettingKeys.assistantProject,
-            title: context.tr("Project"),
+            title: context.tr(ShellPhrase.project),
             write: setProject,
           ),
         ),
         ScopedChoice(
           setting: SettingKeys.assistantView,
           at: _app,
-          title: context.tr("Opens"),
+          title: context.tr(SettingsPhrase.opens),
           options: {
             for (final view in AssistantView.values)
               view: context.tr(view.label),

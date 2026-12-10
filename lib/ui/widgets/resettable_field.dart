@@ -1,7 +1,9 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
+import "../../core/l10n/phrases.dart";
 import "enabled_rows.dart";
 import "reset.dart";
 
@@ -10,11 +12,11 @@ export "reset.dart";
 /// Label of the option that stores `null`, meaning "inherit whatever the next
 /// level up decides" — the app default for a chat, the backend default for the
 /// app. Always the first entry in a list of options.
-const defaultOptionLabel = "Default";
+const defaultOptionLabel = CommonPhrase.defaultLabel;
 
 /// Label of the option that stores nothing at all: no provider, no model.
 /// Distinct from [defaultOptionLabel], which resolves to something.
-const noneOptionLabel = "None";
+const noneOptionLabel = CommonPhrase.none;
 
 /// A field with its reset beside it, the slot kept while there is none.
 class ResettableField extends StatelessWidget {
@@ -165,7 +167,7 @@ class ResettableDropdown<T> extends StatelessWidget {
 
   String _unsetLabel(Translation tr) => inherited == null
       ? tr(defaultOptionLabel)
-      : tr("Default ({inherited})", {"inherited": inherited});
+      : tr(SettingsPhrase.defaultInherited, {"inherited": inherited});
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +201,9 @@ class ResettableDropdown<T> extends StatelessWidget {
                 enabled: !disabled.contains(option),
                 child: Text(
                   !offersUnset && option == standard
-                      ? context.tr("{option} · default", {"option": text})
+                      ? context.tr(SettingsPhrase.optionDefault, {
+                          "option": text,
+                        })
                       : text,
                 ),
               ),

@@ -3,6 +3,7 @@ import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:re_editor/re_editor.dart";
 
+import "../../model/l10n/phrases.dart";
 import "../code_grammars.dart" show grammarOfFile;
 import "../../model/formatting.dart";
 import "../../model/l10n/translation.dart";
@@ -134,9 +135,9 @@ class TextFileView extends ConsumerStatefulWidget {
   final CompletionSource? completions;
 
   /// What leaving a file with unsaved edits asks, wherever it is left from.
-  static const discardTitle = "Discard your changes?";
+  static const discardTitle = ViewPhrase.discardYourChanges;
   static String discardMessage(Translation tr, String name) =>
-      tr("{name} has edits that have not been saved.", {"name": name});
+      tr(ViewPhrase.nameHasEditsThatHave, {"name": name});
 
   @override
   ConsumerState<TextFileView> createState() => _TextFileViewState();
@@ -201,7 +202,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       // and stays on screen to say so if that fails.
       if (content == null) {
         if (widget.onNotText case final notText?) return notText();
-        return setState(() => _error = context.tr("It is not a text file."));
+        return setState(() => _error = context.tr(ViewPhrase.itIsNotAText));
       }
       if (content.truncated) return setState(() => _content = content);
       final controller = documentController(content.text)
@@ -257,7 +258,10 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
             _saved = text;
             _markDirty(_controller!.text != text);
           });
-          notify(context, context.tr("Saved {name}", {"name": widget.name}));
+          notify(
+            context,
+            context.tr(ViewPhrase.savedName, {"name": widget.name}),
+          );
         });
       case DraftDocument():
         // Not edited any more, so leaving does not ask.
@@ -281,7 +285,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       await copyToClipboard(
         context,
         text,
-        said: context.tr("Copied {name}", {"name": widget.name}),
+        said: context.tr(ViewPhrase.copiedName, {"name": widget.name}),
       );
     }
   });
@@ -303,7 +307,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
           if (_editing && starters.isNotEmpty)
             PageAction.menu(
               icon: Icons.add,
-              label: context.tr("Insert"),
+              label: context.tr(ViewPhrase.insert),
               items: [
                 for (final starter in starters)
                   PageMenuItem(
@@ -324,13 +328,13 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
                     onSelected: _save,
                   ),
                   PageMenuItem(
-                    label: context.tr("Preview"),
+                    label: context.tr(ViewPhrase.preview),
                     icon: Icons.visibility_outlined,
                     onSelected: () => setState(() => _editing = false),
                   ),
                 ] else if (!widget.readOnly)
                   PageMenuItem(
-                    label: context.tr("Edit"),
+                    label: context.tr(CommonPhrase.edit),
                     icon: Icons.edit_outlined,
                     onSelected: () => setState(() => _editing = true),
                   ),
@@ -353,25 +357,25 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   List<PageMenuItem> _moreItems() => [
     if (_showsEditor)
       PageMenuItem(
-        label: context.tr("Wrap lines"),
+        label: context.tr(ViewPhrase.wrapLines),
         icon: Icons.wrap_text,
         checked: DocumentReading.wrap.value,
         onSelected: () =>
             DocumentReading.wrap.value = !DocumentReading.wrap.value,
       ),
     PageMenuItem(
-      label: context.tr("Text size"),
+      label: context.tr(ViewPhrase.textSize),
       icon: Icons.format_size,
       onSelected: _pickTextSize,
     ),
     PageMenuItem(
-      label: context.tr("Copy"),
+      label: context.tr(CommonPhrase.copy),
       icon: Icons.copy_all_outlined,
       onSelected: _copy,
     ),
     if (widget.document is FileDocument)
       PageMenuItem(
-        label: context.tr("Open in another app"),
+        label: context.tr(ViewPhrase.openInAnotherApp),
         icon: Icons.open_in_new,
         onSelected: _handOff,
       ),
@@ -401,7 +405,7 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
               const Icon(Icons.text_increase),
               TextButton(
                 onPressed: () => DocumentReading.scaleTo(1),
-                child: Text(context.tr("Reset")),
+                child: Text(context.tr(CommonPhrase.reset)),
               ),
             ],
           ),
@@ -414,11 +418,11 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     if (_error != null) {
       return EmptyPane(
         icon: Icons.error_outline,
-        title: context.tr("That file could not be read"),
+        title: context.tr(ViewPhrase.thatFileCouldNotBe),
         detail: "$_error",
         action: TextButton(
           onPressed: _retry,
-          child: Text(context.tr("Try again")),
+          child: Text(context.tr(CommonPhrase.tryAgain)),
         ),
       );
     }
@@ -429,8 +433,8 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     if (content.truncated) {
       return EmptyPane(
         icon: Icons.description_outlined,
-        title: context.tr("Too large to show here"),
-        detail: context.tr("Files over {size} open in another app.", {
+        title: context.tr(ViewPhrase.tooLargeToShowHere),
+        detail: context.tr(ViewPhrase.filesOverSizeOpenIn, {
           "size": formatSize(textViewLimit),
         }),
         action: Wrap(
@@ -441,12 +445,12 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
             FilledButton.icon(
               onPressed: _handOff,
               icon: const Icon(Icons.open_in_new),
-              label: Text(context.tr("Open in another app")),
+              label: Text(context.tr(ViewPhrase.openInAnotherApp)),
             ),
             OutlinedButton.icon(
               onPressed: _copy,
               icon: const Icon(Icons.copy_all_outlined),
-              label: Text(context.tr("Copy text")),
+              label: Text(context.tr(ViewPhrase.copyText)),
             ),
           ],
         ),

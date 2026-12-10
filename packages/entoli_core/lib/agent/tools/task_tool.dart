@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "../../model/agent_backend.dart";
+import "../../model/l10n/phrases.dart";
 import "../../model/shell.dart" show bashToolName;
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
@@ -31,7 +32,7 @@ class TaskTool extends AgentTool {
   bool get offered => offer.caps.task;
 
   @override
-  String get runningLabel => "Working on a sub-task";
+  Phrase get runningLabel => TranscriptPhrase.workingOnASubTask;
 
   @override
   String get fragment => "`$taskToolName` to delegate a task to a sub-agent";

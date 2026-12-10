@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/transcript/reader.dart";
@@ -9,6 +10,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/custom_model.dart";
 import "../../app/model_role.dart";
+import "../../core/l10n/phrases.dart";
 
 /// [draft] as a page: the model's facts, what it is, and what it can do.
 /// Pops true once saved.
@@ -28,20 +30,16 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
 
   static const _caps = {
     ModelCap.toolCall: (
-      "Tool calling",
-      "Required for agentic use: without it, the model is not offered for "
-          "chats",
+      ModelsPhrase.toolCalling,
+      ModelsPhrase.requiredForAgenticUseWithout,
     ),
-    ModelCap.reasoning: ("Reasoning", null),
+    ModelCap.reasoning: (ModelsPhrase.reasoning, null),
     ModelCap.readsImages: (
-      "Sees images",
-      "Images are sent to it rather than named",
+      ModelsPhrase.seesImages,
+      ModelsPhrase.imagesAreSentToIt,
     ),
-    ModelCap.readsPdfs: (
-      "Reads PDFs",
-      "PDFs are sent to it, where the provider takes them",
-    ),
-    ModelCap.makesImages: ("Makes images", null),
+    ModelCap.readsPdfs: (ModelsPhrase.readsPDFs, ModelsPhrase.pDFsAreSentToIt),
+    ModelCap.makesImages: (ModelsPhrase.makesImages, null),
   };
 
   void _edit(void Function() change) => setState(() {
@@ -91,10 +89,12 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
       edited: () => d.edited,
       child: Scaffold(
         appBar: PageBar(
-          title: d.isNew ? context.tr("Add model") : context.tr("Edit model"),
+          title: d.isNew
+              ? context.tr(ModelsPhrase.addModel)
+              : context.tr(ModelsPhrase.editModel),
           actions: [
             PageAction.text(
-              label: context.tr("Save"),
+              label: context.tr(CommonPhrase.save),
               onPressed: d.ready && !_saving ? () => unawaited(_save()) : null,
             ),
           ],
@@ -103,18 +103,16 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              context.tr(
-                "For a model models.dev does not list: a fine-tune, a private "
-                "deployment. Entoli trusts what you enter here, so take it "
-                "from the provider's documentation.",
-              ),
+              context.tr(ModelsPhrase.forAModelModelsDev),
               style: theme.textTheme.bodyMedium,
             ),
             gap,
             DropdownButtonFormField<String>(
               initialValue: d.provider.isEmpty ? null : d.provider,
               isExpanded: true,
-              decoration: InputDecoration(labelText: context.tr("Provider")),
+              decoration: InputDecoration(
+                labelText: context.tr(ModelsPhrase.provider),
+              ),
               items: [
                 for (final (id, name) in d.providers)
                   DropdownMenuItem(value: id, child: Text(name)),
@@ -125,70 +123,73 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             ),
             gap,
             _text(
-              context.tr("Model id"),
+              context.tr(ModelsPhrase.modelId),
               d.id,
               (t) => d.id = t,
-              helper: context.tr("Exactly as the provider's API names it"),
+              helper: context.tr(ModelsPhrase.exactlyAsTheProvidersApi),
               focused: d.isNew,
             ),
             gap,
             _text(
-              context.tr("Display name (optional)"),
+              context.tr(ModelsPhrase.displayNameOptional),
               d.name,
               (t) => d.name = t,
             ),
             gap,
             _text(
-              context.tr("Context window"),
+              context.tr(ModelsPhrase.contextWindow),
               d.context,
               (t) => d.context = t,
-              helper: context.tr("Tokens"),
+              helper: context.tr(ModelsPhrase.tokens),
               error: context.tr.maybe(CustomModelDraft.notNumber(d.context)),
             ),
             gap,
             _text(
-              context.tr("Max output"),
+              context.tr(ModelsPhrase.maxOutput),
               d.output,
               (t) => d.output = t,
-              helper: context.tr("Tokens"),
+              helper: context.tr(ModelsPhrase.tokens),
               error: context.tr.maybe(CustomModelDraft.notNumber(d.output)),
             ),
             gap,
             _text(
-              context.tr("Input price"),
+              context.tr(ModelsPhrase.inputPrice),
               d.inputCost,
               (t) => d.inputCost = t,
-              helper: context.tr("\$ per million tokens"),
+              helper: context.tr(ModelsPhrase.perMillionTokens),
               error: context.tr.maybe(
                 CustomModelDraft.notNumber(d.inputCost, decimal: true),
               ),
             ),
             gap,
             _text(
-              context.tr("Output price"),
+              context.tr(ModelsPhrase.outputPrice),
               d.outputCost,
               (t) => d.outputCost = t,
-              helper: context.tr("\$ per million tokens"),
+              helper: context.tr(ModelsPhrase.perMillionTokens),
               error: context.tr.maybe(
                 CustomModelDraft.notNumber(d.outputCost, decimal: true),
               ),
             ),
             gap,
-            Text(context.tr("It is"), style: theme.textTheme.titleSmall),
+            Text(
+              context.tr(ModelsPhrase.itIs),
+              style: theme.textTheme.titleSmall,
+            ),
             const SizedBox(height: 4),
             SegmentedButton<ModelRole>(
               segments: [
                 ButtonSegment(
                   value: ModelRole.text,
-                  label: Text(context.tr("Chat")),
+                  label: Text(context.tr(ShellPhrase.chat)),
                 ),
                 ButtonSegment(
                   value: ModelRole.transcription,
-                  label: Text(context.tr("Transcribes")),
+                  label: Text(context.tr(ModelsPhrase.transcribes)),
                 ),
                 ButtonSegment(
                   value: ModelRole.speech,
-                  label: Text(context.tr("Speaks")),
+                  label: Text(context.tr(ModelsPhrase.speaks)),
                 ),
               ],
               selected: {d.kind},
@@ -199,18 +200,13 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             if (!d.chat)
               Text(
                 d.kind == ModelRole.transcription
-                    ? context.tr(
-                        "Called at /audio/transcriptions, for voice mode's "
-                        "listening.",
-                      )
-                    : context.tr(
-                        "Called at /audio/speech, for voice mode's speaking.",
-                      ),
+                    ? context.tr(ModelsPhrase.calledAtAudioTranscriptionsFor)
+                    : context.tr(ModelsPhrase.calledAtAudioSpeechFor),
                 style: theme.textTheme.bodyMedium,
               )
             else ...[
               Text(
-                context.tr("What it can do"),
+                context.tr(ModelsPhrase.whatItCanDo),
                 style: theme.textTheme.titleSmall,
               ),
               for (final MapEntry(key: cap, value: (label, help))
@@ -230,20 +226,13 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
                 ),
               if (!d.caps.contains(ModelCap.toolCall))
                 Text(
-                  context.tr(
-                    "Without tool calling it is not offered for chats.",
-                  ),
+                  context.tr(ModelsPhrase.withoutToolCallingItIs),
                   style: error,
                 ),
               if (d.role == ModelRole.image &&
                   !d.caps.contains(ModelCap.makesImages)) ...[
                 gap,
-                Text(
-                  context.tr(
-                    "It will not be offered as an image model unless it makes "
-                    "images.",
-                  ),
-                ),
+                Text(context.tr(ModelsPhrase.itWillNotBeOffered)),
               ],
             ],
             if (_failed case final failed?) ...[

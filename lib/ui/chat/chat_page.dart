@@ -8,6 +8,7 @@ import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/project.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
@@ -144,7 +145,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
           if (at.device == null)
             IconButton(
               icon: const Icon(Icons.tune),
-              tooltip: context.tr("Chat settings"),
+              tooltip: context.tr(ChatPhrase.chatSettings),
               onPressed: _openSettings,
             ),
         ],
@@ -357,7 +358,7 @@ class _CommandHint extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
       child: Text(
-        context.tr("Type / for commands, @ for agents."),
+        context.tr(ChatPhrase.typeForCommandsForAgents),
         textAlign: TextAlign.center,
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.outline,
@@ -623,7 +624,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       // The device is the strip's to say.
       details: const [],
       editing: online && !chat.state.imported ? driver : null,
-      whenEmpty: Center(child: Text(context.tr("No messages yet"))),
+      whenEmpty: Center(child: Text(context.tr(ChatPhrase.noMessagesYet))),
       banner: online
           ? MirrorStrip.remote(deviceName: deviceName)
           : MirrorStrip.offline(deviceName: deviceName),
@@ -814,7 +815,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       else
         ?project,
       if (state.pinned)
-        _TitleLine(icon: Icons.push_pin, text: context.tr("Pinned")),
+        _TitleLine(icon: Icons.push_pin, text: context.tr(ShellPhrase.pinned)),
     ];
   }
 

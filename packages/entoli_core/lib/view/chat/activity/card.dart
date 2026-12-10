@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
+import "../../../model/l10n/phrases.dart";
 import "../../../transcript/reader.dart" show WidgetReader;
 import "../../../transcript/activity.dart";
 import "../../widgets/scrolling.dart" show ScrollFollow;
@@ -112,7 +113,7 @@ class _ActivityCardState extends State<ActivityCard> {
           ),
         for (final action in _detail.actions) _actionButton(action),
         IconButton(
-          tooltip: context.tr("Close"),
+          tooltip: context.tr(CommonPhrase.close),
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),
         ),

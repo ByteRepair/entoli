@@ -1,3 +1,4 @@
+import "../../model/l10n/phrases.dart";
 import "../../model/provider_usage.dart";
 import "rate_limit_client.dart";
 
@@ -20,19 +21,19 @@ class OpenAiPlatformClient extends RateLimitClient {
   List<RateLimitHeader> get rateLimits => const [
     RateLimitHeader(
       "requests",
-      "Requests per minute",
+      CatalogPhrase.requestsPerMinute,
       UsageUnit.requests,
       pace: true,
     ),
     RateLimitHeader(
       "tokens",
-      "Tokens per minute",
+      CatalogPhrase.tokensPerMinute,
       UsageUnit.tokens,
       pace: true,
     ),
     RateLimitHeader(
       "project-tokens",
-      "Project tokens per minute",
+      CatalogPhrase.projectTokensPerMinute,
       UsageUnit.tokens,
       pace: true,
     ),

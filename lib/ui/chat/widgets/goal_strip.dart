@@ -5,6 +5,8 @@ import "package:entoli_core/view/widgets/action_icon.dart";
 import "package:entoli_core/view/chat/activity/glyphs.dart";
 import "package:entoli_core/view/translation.dart";
 
+import "../../../core/l10n/phrases.dart";
+
 /// The chat's goal, one row above the composer while there is one: what it
 /// is, where it stands, and the buttons `/goal pause`, `resume` and `clear`
 /// are — pressed, each is sent as that command, so the composer and the row
@@ -66,18 +68,18 @@ class GoalStrip extends StatelessWidget {
             if (goal.isActive)
               ActionIcon(
                 icon: Icons.pause,
-                tooltip: context.tr("Pause the goal"),
+                tooltip: context.tr(ChatPhrase.pauseTheGoal),
                 onPressed: () => onCommand(const GoalPause().text),
               )
             else if (goal.status != GoalStatus.met)
               ActionIcon(
                 icon: Icons.play_arrow,
-                tooltip: context.tr("Resume the goal"),
+                tooltip: context.tr(ChatPhrase.resumeTheGoal),
                 onPressed: () => onCommand(const GoalResume().text),
               ),
             ActionIcon(
               icon: Icons.close,
-              tooltip: context.tr("Clear the goal"),
+              tooltip: context.tr(ChatPhrase.clearTheGoal),
               onPressed: () => onCommand(const GoalClear().text),
             ),
           ],

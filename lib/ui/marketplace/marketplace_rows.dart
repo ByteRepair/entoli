@@ -13,16 +13,25 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "../../app/marketplace/face.dart";
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../widgets/reading_page.dart";
 
 /// What an entry or a collection of another repository's says it is.
-const externalBadge = "External";
+const externalBadge = LibraryPhrase.external;
 
 /// How many [kind] there are, as a heading or a card says it.
 String countOf(Translation tr, CompletionKind kind, int n) => switch (kind) {
-  CompletionKind.skill => tr.count(n, "{n} skill", "{n} skills"),
-  CompletionKind.agent => tr.count(n, "{n} agent", "{n} agents"),
+  CompletionKind.skill => tr.count(
+    n,
+    LibraryPhrase.nSkill,
+    LibraryPhrase.nSkills,
+  ),
+  CompletionKind.agent => tr.count(
+    n,
+    LibraryPhrase.nAgent,
+    LibraryPhrase.nAgents,
+  ),
 };
 
 /// [text] cut at a word to about two lines of a row.
@@ -42,12 +51,17 @@ List<Fact> entryFacts(
   final authors = entry.authors;
   return [
     if (authors.isNotEmpty)
-      Fact(tr(authors.length == 1 ? "Author" : "Authors"), authors.join(", ")),
-    if (entry.version case final version?) Fact(tr("Version"), version),
-    if (entry.tags.isNotEmpty) Fact(tr("Tags"), entry.tags.join(", ")),
+      Fact(
+        tr(authors.length == 1 ? LibraryPhrase.author : LibraryPhrase.authors),
+        authors.join(", "),
+      ),
+    if (entry.version case final version?)
+      Fact(tr(LibraryPhrase.version), version),
+    if (entry.tags.isNotEmpty)
+      Fact(tr(LibraryPhrase.tags), entry.tags.join(", ")),
     if (entry.location case final location?)
       Fact.link(
-        tr("Source"),
+        tr(LibraryPhrase.source),
         "${location.repo}/${location.dir}",
         (context) => read(linkOpenerProvider).open(context, location.page),
       ),

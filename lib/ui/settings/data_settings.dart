@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show formatSize;
@@ -8,6 +9,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/backup_actions.dart";
 import "../../app/settings/scope.dart" show AppAddress;
+import "../../core/l10n/phrases.dart";
 import "../../data/backup.dart" show Backup, BackupFormatException;
 import "../widgets/add_button_row.dart";
 import "../widgets/live_log.dart";
@@ -27,7 +29,7 @@ class DataSettings extends ConsumerWidget {
     if (size != null && context.mounted) {
       notify(
         context,
-        context.tr("Backup written — {size}.", {"size": formatSize(size)}),
+        context.tr(DevicesPhrase.backupWrittenSize, {"size": formatSize(size)}),
       );
     }
   }
@@ -42,7 +44,7 @@ class DataSettings extends ConsumerWidget {
       if (context.mounted) {
         say(
           context,
-          context.tr("That file cannot be restored: {error}.", {"error": e}),
+          context.tr(DevicesPhrase.thatFileCannotBeRestored, {"error": e}),
         );
       }
       return;
@@ -51,14 +53,11 @@ class DataSettings extends ConsumerWidget {
     if (backup == null || !context.mounted) return;
     final confirmed = await confirm(
       context,
-      title: context.tr("Restore this backup?"),
-      message: context.tr(
-        "{backup}\n\nEverything here now — every chat, project, workspace "
-        "and setting — is replaced by what is in it, and Entoli starts again "
-        "on what was restored.",
-        {"backup": describeBackup(backup, context.tr)},
-      ),
-      confirmLabel: context.tr("Restore"),
+      title: context.tr(DevicesPhrase.restoreThisBackup),
+      message: context.tr(DevicesPhrase.backupEverythingHereNowEvery, {
+        "backup": describeBackup(backup, context.tr),
+      }),
+      confirmLabel: context.tr(DevicesPhrase.restore),
       destructive: true,
     );
     if (!confirmed) return;
@@ -71,10 +70,9 @@ class DataSettings extends ConsumerWidget {
     return ListView(
       children: [
         SectionHeader(
-          context.tr("Backup"),
+          context.tr(DevicesPhrase.backup),
           description: context.tr(
-            "Every chat, project, workspace, prompt and setting as "
-            "one zip. Restoring one replaces what is here.",
+            DevicesPhrase.everyChatProjectWorkspacePrompt,
           ),
         ),
         // The icons the explorer uses for the same two directions: a
@@ -85,14 +83,14 @@ class DataSettings extends ConsumerWidget {
             children: [
               FilledButton.icon(
                 icon: const Icon(Icons.download),
-                label: Text(context.tr("Export")),
+                label: Text(context.tr(CommonPhrase.export)),
                 onPressed: busy
                     ? null
                     : () => guarded(context, () => _export(context, ref)),
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.upload_file),
-                label: Text(context.tr("Import")),
+                label: Text(context.tr(CommonPhrase.import)),
                 onPressed: busy
                     ? null
                     : () => guarded(context, () => _import(context, ref)),
@@ -105,12 +103,8 @@ class DataSettings extends ConsumerWidget {
         ScopedSwitch(
           setting: SettingKeys.backupProviderKeys,
           at: const AppAddress(),
-          title: context.tr("Include provider keys"),
-          subtitle: context.tr(
-            "Exports carry the providers' API keys, so a restore on another "
-            "device needs none typed again. Anyone holding the file can use "
-            "them.",
-          ),
+          title: context.tr(DevicesPhrase.includeProviderKeys),
+          subtitle: context.tr(DevicesPhrase.exportsCarryTheProvidersApi),
           enabled: !busy,
         ),
       ],

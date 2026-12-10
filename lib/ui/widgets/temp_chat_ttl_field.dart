@@ -9,6 +9,7 @@ import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/scope.dart" show ScopeAddress, scopeAt;
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "resettable_field.dart";
 
@@ -50,7 +51,7 @@ class TempChatTtlField extends ConsumerWidget {
             ).inherited(SettingKeys.tempChatTtl)!,
           );
     final held = value;
-    final label = this.label ?? context.tr("Temporary chat");
+    final label = this.label ?? context.tr(ChatPhrase.temporaryChat);
     return ResettableDropdown<TempChatTtl>(
       label: label,
       value: held,

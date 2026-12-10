@@ -1,3 +1,4 @@
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/todo.dart";
 import "../reader.dart" show SettingReader;
@@ -38,10 +39,10 @@ final class TodoActivity extends ToolActivity {
     final list = _listOf(run);
     if (list == null) return super.detail(reader, run);
     return ActivityDetail(
-      title: reader.tr("Task list"),
+      title: reader.tr(TranscriptPhrase.taskList),
       glyph: TranscriptGlyph.plan,
       status: DetailStatus(
-        reader.tr("{done} of {total} done", {
+        reader.tr(TranscriptPhrase.doneOfTotalDone, {
           "done": list.done,
           "total": list.items.length,
         }),
@@ -66,14 +67,14 @@ final class TodoActivity extends ToolActivity {
 extension TodoWords on TodoList {
   /// A `todo` call's label: the task it moved to.
   String label(Translation tr) => switch (current) {
-    _ when isEmpty => tr("Cleared the task list"),
-    _ when allDone => tr("All {n} tasks done", {"n": items.length}),
-    final current? => tr("Task {n} of {total}: {task}", {
+    _ when isEmpty => tr(TranscriptPhrase.clearedTheTaskList),
+    _ when allDone => tr(TranscriptPhrase.allNTasksDone, {"n": items.length}),
+    final current? => tr(TranscriptPhrase.taskNOfTotalTask, {
       "n": items.indexOf(current) + 1,
       "total": items.length,
       "task": current.content,
     }),
-    null => tr("Task list: {done} of {total} done", {
+    null => tr(TranscriptPhrase.taskListDoneOfTotal, {
       "done": done,
       "total": items.length,
     }),
@@ -81,6 +82,7 @@ extension TodoWords on TodoList {
 
   /// The row above the composer: the task under way, or how much is left.
   String headline(Translation tr) => allDone
-      ? tr("All tasks done")
-      : current?.content ?? tr("{n} left", {"n": items.length - done});
+      ? tr(TranscriptPhrase.allTasksDone)
+      : current?.content ??
+            tr(TranscriptPhrase.nLeft, {"n": items.length - done});
 }

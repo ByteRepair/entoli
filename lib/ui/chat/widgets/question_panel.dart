@@ -1,6 +1,9 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/view/translation.dart";
+
+import "../../../core/l10n/phrases.dart";
 
 /// What stands where the composer does while the agent is waiting on an answer.
 /// One question at a time, its options there to be clicked, and a bar of
@@ -100,7 +103,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
           children: [
             if (several) ...[
               Text(
-                context.tr("Question {n} of {total}", {
+                context.tr(ChatPhrase.questionNOfTotal, {
                   "n": _at + 1,
                   "total": _questions.length,
                 }),
@@ -167,7 +170,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
                   TextButton.icon(
                     onPressed: _at > 0 ? () => _goTo(_at - 1) : null,
                     icon: const Icon(Icons.arrow_back, size: 16),
-                    label: Text(context.tr("Back")),
+                    label: Text(context.tr(CommonPhrase.back)),
                     style: _compact,
                   ),
                   TextButton.icon(
@@ -176,7 +179,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
                         : null,
                     iconAlignment: IconAlignment.end,
                     icon: const Icon(Icons.arrow_forward, size: 16),
-                    label: Text(context.tr("Next")),
+                    label: Text(context.tr(CommonPhrase.next)),
                     style: _compact,
                   ),
                 ],
@@ -186,7 +189,11 @@ class _QuestionPanelState extends State<QuestionPanel> {
                 // wording changes with what there is to send.
                 FilledButton(
                   onPressed: () => widget.onAnswered(List.of(_answers)),
-                  child: Text(context.tr(answeredNothing ? "Skip" : "Send")),
+                  child: Text(
+                    context.tr(
+                      answeredNothing ? DevicesPhrase.skip : CommonPhrase.send,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -385,9 +392,7 @@ class _TypedTile extends StatelessWidget {
                   maxLines: 4,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
-                    hintText: context.tr(
-                      "Something else — type your own answer",
-                    ),
+                    hintText: context.tr(ChatPhrase.somethingElseTypeYourOwn),
                     border: InputBorder.none,
                     isDense: true,
                   ),

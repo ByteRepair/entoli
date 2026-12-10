@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
@@ -9,6 +10,7 @@ import "package:entoli_core/view/chat/activity/glyphs.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../../app/approvals.dart" show approvalPurpose;
+import "../../../core/l10n/phrases.dart";
 
 /// What the turn stops on: the agent wants to run something, and nothing moves
 /// until this is answered. It sits above the composer rather than in the
@@ -59,7 +61,7 @@ class ApprovalBanner extends StatelessWidget {
   /// What [approval] asks, and the icon it is asked under.
   static (IconData, String) headingOf(ToolApproval approval, Translation tr) =>
       approval.unsandboxed
-      ? (Icons.shield_outlined, tr("Run without the sandbox?"))
+      ? (Icons.shield_outlined, tr(ChatPhrase.runWithoutTheSandbox))
       : _asked(toolActivityFor(approval.toolName).approval(tr));
 
   static (IconData, String) _asked((TranscriptGlyph, String) asked) =>
@@ -161,22 +163,22 @@ class ApprovalBanner extends StatelessWidget {
               TextButton(
                 onPressed: onDeny,
                 style: TextButton.styleFrom(foregroundColor: scheme.error),
-                child: Text(context.tr("Deny")),
+                child: Text(context.tr(CommonPhrase.deny)),
               ),
               if (onAlwaysAllowChat != null)
                 OutlinedButton(
                   onPressed: onAlwaysAllowChat,
-                  child: Text(context.tr("Always in chat")),
+                  child: Text(context.tr(ChatPhrase.alwaysInChat)),
                 ),
               if (onAlwaysAllowProject != null)
                 OutlinedButton(
                   onPressed: onAlwaysAllowProject,
-                  child: Text(context.tr("Always in project")),
+                  child: Text(context.tr(ChatPhrase.alwaysInProject)),
                 ),
               if (onAllow != null)
                 FilledButton(
                   onPressed: onAllow,
-                  child: Text(context.tr("Allow")),
+                  child: Text(context.tr(CommonPhrase.allow)),
                 ),
             ],
           ),

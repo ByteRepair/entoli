@@ -1,122 +1,88 @@
-import "package:agent_chat/app/app_items.dart";
-import "package:agent_chat/app/l10n/greek/greek.dart";
-import "package:agent_chat/app/l10n/translations.dart";
+import "package:agent_chat/core/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/app_language.dart";
-import "package:entoli_core/model/l10n/greek/greek.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
 
-import "workspace_packages.dart";
+const _phrases = <Phrase>[
+  ...CommonPhrase.values,
+  ...TranscriptPhrase.values,
+  ...ViewPhrase.values,
+  ...ModelPhrase.values,
+  ...CatalogPhrase.values,
+  ...ShellPhrase.values,
+  ...ChatPhrase.values,
+  ...SettingsPhrase.values,
+  ...ModelsPhrase.values,
+  ...DevicesPhrase.values,
+  ...LibraryPhrase.values,
+];
 
-/// A run of adjacent string literals, as the formatter leaves one.
-const _literals = r'((?:"(?:[^"\\\n]|\\.)*"\s*)+)';
+enum _TestPhrase with Phrase {
+  delete("Delete {name}?", greek: "Διαγραφή: {name};"),
+  move("Move {name}"),
+  chat("{n} chat", greek: "{n} συνομιλία"),
+  chats("{n} chats", greek: "{n} συνομιλίες");
 
-final _comment = RegExp(r"^\s*//.*$", multiLine: true);
+  const _TestPhrase(this.english, {this.greek});
 
-/// Every phrase the sources hand a `Translation` as a literal, and the file
-/// it is in. One that comes out of a constant is not seen here.
-Map<String, String> _phrases() {
-  const tr = r"(?:\b_?tr(?:\(\))?|translationProvider\))";
-  final calls = [
-    RegExp("$tr\\(\\s*$_literals"),
-    RegExp("$tr\\.count\\(\\s*[^,]+,\\s*$_literals"),
-    RegExp("$tr\\.count\\(\\s*[^,]+,\\s*$_literals,\\s*$_literals"),
-    // What a running reply says of itself, translated where it is drawn.
-    RegExp("(?:\\brunningLabel =>|\\bStatusEvent\\(|\\bstatus:)\\s*$_literals"),
-  ];
-  return {
-    for (final dir in ["lib", coreLib])
-      for (final file in dartSources(dir))
-        if (file.readAsStringSync().replaceAll(_comment, "") case final text)
-          for (final call in calls)
-            for (final match in call.allMatches(text))
-              _unquoted(match.group(match.groupCount)!): file.path,
-  };
+  @override
+  final String english;
+  @override
+  final String? greek;
 }
 
-String _unquoted(String literals) => RegExp(r'"((?:[^"\\\n]|\\.)*)"')
-    .allMatches(literals)
-    .map((m) => m.group(1)!)
-    .join()
-    .replaceAll(r"\n", "\n")
-    .replaceAllMapped(RegExp(r"\\(.)"), (m) => m.group(1)!);
-
-Set<String> _placeholders(String phrase) => {
-  for (final match in RegExp(r"\{\w+\}").allMatches(phrase)) match[0]!,
+Set<String> _placeholders(String words) => {
+  for (final match in RegExp(r"\{\w+\}").allMatches(words)) match[0]!,
 };
 
 void main() {
-  final phrases = _phrases();
+  test("every phrase has its Greek", () {
+    expect([
+      for (final phrase in _phrases)
+        if (phrase.greek == null) phrase,
+    ], isEmpty);
+  });
 
-  for (final language in AppLanguage.translated) {
-    if (language == AppLanguage.english) continue;
-    final translation = appTranslations.of(language);
-
-    group(language.name, () {
-      test("says every phrase in the sources", () {
-        final missing = {
-          for (final MapEntry(key: phrase, value: file) in phrases.entries)
-            if (!translation.has(phrase)) phrase: file,
-        };
-        expect(missing, isEmpty);
-      });
-
-      test("says every item of the menus", () {
-        final titles = [
-          for (final item in appItems) item.title,
-          for (final menu in appMenus)
-            if (menu.title != "Entoli") menu.title,
-        ];
-        expect([
-          for (final title in titles)
-            if (!translation.has(title)) title,
-        ], isEmpty);
-      });
-
-      test("fills the placeholders the English has", () {
-        final wrong = {
-          for (final phrase in phrases.keys)
-            if (_placeholders(translation(phrase)) case final said
-                when !_placeholders(phrase).containsAll(said) ||
-                    !said.containsAll(
-                      _placeholders(phrase).difference({"{n}"}),
-                    ))
-              phrase: translation(phrase),
-        };
-        expect(wrong, isEmpty);
-      });
-    });
-  }
+  test("the Greek fills the placeholders the English has", () {
+    expect([
+      for (final phrase in _phrases)
+        if (phrase.greek case final greek?)
+          if ((_placeholders(phrase.english), _placeholders(greek))
+              case (final english, final said)
+              // One of something may go without its number.
+              when !english.containsAll(said) ||
+                  !said.containsAll(english.difference({"{n}"})))
+            phrase,
+    ], isEmpty);
+  });
 
   group("a translation", () {
-    const tr = Translation([
-      {
-        "Delete {name}?": "Διαγραφή: {name};",
-        "{n} chat": "{n} συνομιλία",
-        "{n} chats": "{n} συνομιλίες",
-      },
-    ]);
+    const tr = Translation(AppLanguage.greek);
 
-    test("fills values into the translated phrase", () {
-      expect(tr("Delete {name}?", {"name": "x"}), "Διαγραφή: x;");
+    test("fills values into the phrase", () {
+      expect(tr(_TestPhrase.delete, {"name": "x"}), "Διαγραφή: x;");
+    });
+
+    test("says a value that is a phrase in its own language", () {
+      expect(
+        tr(_TestPhrase.delete, {"name": _TestPhrase.chat}),
+        "Διαγραφή: {n} συνομιλία;",
+      );
     });
 
     test("leaves a value that looks like a placeholder alone", () {
-      expect(tr("Delete {name}?", {"name": "{n}", "n": 1}), "Διαγραφή: {n};");
+      expect(tr(_TestPhrase.delete, {"name": "{n}", "n": 1}), "Διαγραφή: {n};");
     });
 
     test("falls back to the English", () {
-      expect(tr("Move {name}", {"name": "x"}), "Move x");
+      expect(tr(_TestPhrase.move, {"name": "x"}), "Move x");
     });
 
     test("counts", () {
-      expect(tr.count(1, "{n} chat", "{n} chats"), "1 συνομιλία");
-      expect(tr.count(0, "{n} chat", "{n} chats"), "0 συνομιλίες");
+      expect(tr.count(1, _TestPhrase.chat, _TestPhrase.chats), "1 συνομιλία");
+      expect(tr.count(0, _TestPhrase.chat, _TestPhrase.chats), "0 συνομιλίες");
     });
-  });
-
-  test("the app repeats nothing the core says", () {
-    expect(appGreek.keys.toSet().intersection(coreGreek.keys.toSet()), isEmpty);
   });
 
   test("the system's language is the first of the device's the app has", () {

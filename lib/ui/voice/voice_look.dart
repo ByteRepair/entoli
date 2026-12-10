@@ -1,7 +1,9 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/view/theme.dart";
 
 import "../../app/voice_controller.dart";
+import "../../core/l10n/phrases.dart";
 
 /// How voice mode's state is said and coloured.
 
@@ -10,17 +12,19 @@ import "../../app/voice_controller.dart";
 /// and they are two because a microphone waiting to be asked was never
 /// paused.
 extension VoiceWord on VoiceViewState {
-  String get word => hushed ? (pushToTalk ? "Ready" : "Paused") : status.word;
+  Phrase get word => hushed
+      ? (pushToTalk ? ChatPhrase.ready : ChatPhrase.paused)
+      : status.word;
 }
 
 extension VoiceStatusWord on VoiceStatus {
-  String get word => switch (this) {
-    VoiceStatus.off => "Off",
-    VoiceStatus.starting => "Starting",
-    VoiceStatus.listening => "Listening",
-    VoiceStatus.thinking => "Thinking",
-    VoiceStatus.speaking => "Speaking",
-    VoiceStatus.failed => "Failed",
+  Phrase get word => switch (this) {
+    VoiceStatus.off => CommonPhrase.off,
+    VoiceStatus.starting => ChatPhrase.starting,
+    VoiceStatus.listening => ChatPhrase.listening,
+    VoiceStatus.thinking => TranscriptPhrase.thinking,
+    VoiceStatus.speaking => ChatPhrase.speaking,
+    VoiceStatus.failed => ChatPhrase.failed,
   };
 }
 

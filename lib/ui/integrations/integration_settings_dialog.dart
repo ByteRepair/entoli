@@ -1,4 +1,5 @@
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/settings/setting.dart"
     show BoolCodec, EnumCodec, IntCodec;
 import "package:entoli_core/view/translation.dart";
@@ -6,6 +7,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
+import "../../core/l10n/phrases.dart";
 import "folder_list_control.dart";
 
 /// Opens [integration]'s settings form, answering whether it saved.
@@ -110,11 +112,15 @@ class _IntegrationSettingsDialogState
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context, false),
-          child: Text(context.tr("Cancel")),
+          child: Text(context.tr(CommonPhrase.cancel)),
         ),
         FilledButton(
           onPressed: _saving || !_draft.ready ? null : _save,
-          child: Text(_saving ? context.tr("Saving…") : context.tr("Save")),
+          child: Text(
+            _saving
+                ? context.tr(DevicesPhrase.saving)
+                : context.tr(CommonPhrase.save),
+          ),
         ),
       ],
     );

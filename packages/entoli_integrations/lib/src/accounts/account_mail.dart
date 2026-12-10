@@ -1,6 +1,7 @@
 import "package:enough_mail/enough_mail.dart" as mail;
 import "package:entoli_core/model/date_words.dart" show shortMonths;
 import "package:entoli_core/model/html_text.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:meta/meta.dart";
 import "package:entoli_core/agent/integrations/compose.dart";
@@ -32,37 +33,41 @@ class AccountMail extends EmailIntegration
   );
 
   @override
-  String get description =>
-      "Lets the agent read your email, put drafts in your Drafts folder, "
-      "and send what you approve, signing in to your account.";
+  Phrase get description => CatalogPhrase.emailAccount;
 
   @override
   List<IntegrationField> get fields => const [
-    IntegrationField(address, label: "Email address"),
+    IntegrationField(address, label: CatalogPhrase.emailAddress),
     IntegrationField(
       password,
-      label: "Password",
-      hint:
-          "An app password where your provider asks for one, as iCloud, "
-          "Gmail and Outlook do.",
+      label: CatalogPhrase.password,
+      hint: CatalogPhrase.mailPasswordHint,
       secret: true,
     ),
-    IntegrationField(imapHost, label: "IMAP server", hint: "imap.example.com"),
+    IntegrationField(
+      imapHost,
+      label: CatalogPhrase.imapServer,
+      hint: Verbatim("imap.example.com"),
+    ),
     IntegrationField(
       imapPort,
-      label: "IMAP port",
-      hint: "993 for TLS, 143 for STARTTLS.",
+      label: CatalogPhrase.imapPort,
+      hint: CatalogPhrase.imapPortHint,
     ),
-    IntegrationField(smtpHost, label: "SMTP server", hint: "smtp.example.com"),
+    IntegrationField(
+      smtpHost,
+      label: CatalogPhrase.smtpServer,
+      hint: Verbatim("smtp.example.com"),
+    ),
     IntegrationField(
       smtpPort,
-      label: "SMTP port",
-      hint: "465 for TLS, 587 for STARTTLS.",
+      label: CatalogPhrase.smtpPort,
+      hint: CatalogPhrase.smtpPortHint,
     ),
     IntegrationField(
       user,
-      label: "User name",
-      hint: "Where it is not the email address.",
+      label: CatalogPhrase.userName,
+      hint: CatalogPhrase.whereItIsNotThe,
       optional: true,
     ),
   ];
@@ -136,7 +141,7 @@ class AccountMail extends EmailIntegration
       if (query.from case final from?) "FROM ${quoted(from)}",
       if (query.subject case final subject?) "SUBJECT ${quoted(subject)}",
       if (since != null)
-        "SINCE ${since.day}-${shortMonths[since.month - 1]}-${since.year}",
+        "SINCE ${since.day}-${shortMonths[since.month - 1].english}-${since.year}",
     ];
     if (words.isEmpty) return "ALL";
     final text = words.join(" ");

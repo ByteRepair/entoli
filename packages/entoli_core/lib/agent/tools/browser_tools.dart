@@ -3,6 +3,7 @@ import "dart:convert";
 
 import "../../model/agent_backend.dart";
 import "../../model/agent_browser.dart";
+import "../../model/l10n/phrases.dart";
 import "../../model/permission.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
@@ -229,7 +230,7 @@ class BrowserGotoTool extends PageTool {
   String get name => browserGotoToolName;
 
   @override
-  String get runningLabel => "Opening a page";
+  Phrase get runningLabel => TranscriptPhrase.openingAPage;
 
   @override
   String get fragment => "`browser_*` to use a web page in the browser";
@@ -271,7 +272,7 @@ class BrowserSearchTool extends PageTool {
   String get name => browserSearchToolName;
 
   @override
-  String get runningLabel => "Opening a page";
+  Phrase get runningLabel => TranscriptPhrase.openingAPage;
 
   @override
   String get description =>
@@ -350,7 +351,7 @@ class BrowserTypeTool extends PageTool {
   String get name => browserTypeToolName;
 
   @override
-  String get runningLabel => "Typing";
+  Phrase get runningLabel => TranscriptPhrase.typing;
 
   @override
   String get description =>
@@ -408,7 +409,7 @@ class BrowserPressTool extends PageTool {
   String get name => browserPressToolName;
 
   @override
-  String get runningLabel => "Typing";
+  Phrase get runningLabel => TranscriptPhrase.typing;
 
   @override
   String get description =>
@@ -572,7 +573,7 @@ class BrowserPageTextTool extends PageTool {
   String get name => browserPageTextToolName;
 
   @override
-  String get runningLabel => "Reading the page";
+  Phrase get runningLabel => TranscriptPhrase.readingThePage;
 
   @override
   String get description =>
@@ -612,7 +613,7 @@ class BrowserScreenshotTool extends BrowserTool {
   bool get offered => super.offered && offer.screenshots;
 
   @override
-  String get runningLabel => "Taking a screenshot";
+  Phrase get runningLabel => TranscriptPhrase.takingAScreenshot;
 
   @override
   String get description =>
@@ -702,7 +703,7 @@ class BrowserCredentialsPromptTool extends _AskingBrowserTool {
   String get name => browserCredentialsPromptToolName;
 
   @override
-  String get runningLabel => "Waiting for you to sign in";
+  Phrase get runningLabel => TranscriptPhrase.waitingForYouToSign;
 
   @override
   String get description =>
@@ -821,7 +822,7 @@ class BrowserCredentialsHideTool extends _AskingBrowserTool {
   String get name => browserCredentialsHideToolName;
 
   @override
-  String get runningLabel => "Waiting for you to hand the browser back";
+  Phrase get runningLabel => TranscriptPhrase.waitingForYouToHand;
 
   @override
   String get description =>
@@ -905,7 +906,7 @@ class BrowserUploadTool extends BrowserTool {
       super.offered && offer.trustedInput && (!_byUser || offer.caps.ask);
 
   @override
-  String get runningLabel => "Uploading";
+  Phrase get runningLabel => TranscriptPhrase.uploading;
 
   @override
   String get description => _byUser

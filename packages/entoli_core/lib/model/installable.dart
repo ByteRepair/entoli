@@ -1,9 +1,10 @@
 import "download.dart";
+import "l10n/phrase.dart";
 
 /// What a catalogue row says of a model, each where it is known.
 typedef ModelFacts = ({
   String? parameters,
-  String? languages,
+  Phrase? languages,
   int? bytes,
   String? quantisation,
   int? context,
@@ -27,7 +28,7 @@ abstract interface class Installable {
   ModelFacts get facts;
 
   /// A line on what it is good for, where the catalogue says one.
-  String? get note;
+  Phrase? get note;
 
   bool get multilingual;
 

@@ -1,16 +1,15 @@
 import "../../../model/cards/countdown.dart";
 import "../../../model/date_words.dart" show timeOfDay;
 import "../../../model/formatting.dart" show plural;
+import "../../../model/l10n/phrases.dart";
 import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
 const clockKind = IntegrationKind(
   id: "clock",
-  label: "Clock",
-  description:
-      "Lets the agent set alarms and timers on this device once you "
-      "approve.",
+  label: CatalogPhrase.clock,
+  description: CatalogPhrase.letsTheAgentSetAlarms,
 );
 
 enum Weekday { monday, tuesday, wednesday, thursday, friday, saturday, sunday }

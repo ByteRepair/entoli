@@ -83,6 +83,6 @@ final class CommandListAction implements IntentAction {
   @override
   Future<Object?> perform(IntentArgs args) async => [
     for (final command in appItems)
-      {"id": command.id, "label": command.title.replaceAll("…", "")},
+      {"id": command.id, "label": command.title.english.replaceAll("…", "")},
   ];
 }

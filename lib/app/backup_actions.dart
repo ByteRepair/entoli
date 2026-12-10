@@ -9,6 +9,7 @@ import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/phrases.dart";
 import "../core/platform/platform.dart" as platform;
 import "../data/backup.dart";
 import "../providers.dart";
@@ -40,7 +41,7 @@ class BackupBusy extends Notifier<bool> {
       return await work();
     } catch (e) {
       log.writeln(
-        ref.read(translationProvider)("Failed: {error}", {"error": e}),
+        ref.read(translationProvider)(DevicesPhrase.failedError, {"error": e}),
       );
       rethrow;
     } finally {
@@ -67,7 +68,7 @@ class BackupBusy extends Notifier<bool> {
           backupFilename(DateTime.now()),
           // Held from the write, not the save dialog before it.
           (path) => _held(BackupWork.writing, () async {
-            log.writeln(tr("Writing the backup"));
+            log.writeln(tr(DevicesPhrase.writingTheBackup));
             await ref.read(chatRepositoryProvider).cards.save();
             await writeBackup(
               config,
@@ -79,17 +80,19 @@ class BackupBusy extends Notifier<bool> {
               log.writeln(
                 tr.count(
                   providerKeys.length,
-                  "With {n} provider key",
-                  "With {n} provider keys",
+                  DevicesPhrase.withNProviderKey,
+                  DevicesPhrase.withNProviderKeys,
                 ),
               );
             }
             size = await File(path).length();
-            log.writeln(tr("Wrote {size}", {"size": formatSize(size)}));
+            log.writeln(
+              tr(DevicesPhrase.wroteSize, {"size": formatSize(size)}),
+            );
           }),
           types: backupFileTypes,
         );
-    if (!saved) log.writeln(tr("Cancelled"));
+    if (!saved) log.writeln(tr(DevicesPhrase.cancelled));
     return saved ? size : null;
   }
 
@@ -98,9 +101,7 @@ class BackupBusy extends Notifier<bool> {
   String? get refusal =>
       ref.read(agentBackendProvider).runningTurns.value.isEmpty
       ? null
-      : ref.read(translationProvider)(
-          "A turn is still running. Stop it first.",
-        );
+      : ref.read(translationProvider)(DevicesPhrase.aTurnIsStillRunning);
 
   /// The backup the user picks, opened to say what is in it; null where they
   /// picked nothing. Throws [BackupFormatException] for a file that is not one.
@@ -116,7 +117,7 @@ class BackupBusy extends Notifier<bool> {
     final config = ref.read(appConfigProvider);
     log.writeln(
       ref.read(translationProvider)(
-        "Restoring {path}; Entoli starts again when it is done",
+        DevicesPhrase.restoringPathEntoliStartsAgain,
         {"path": backup.path},
       ),
     );
@@ -159,15 +160,15 @@ String describeBackup(Backup backup, Translation tr, {DateTime? now}) {
   if (made == null) {
     return tr.count(
       backup.chats,
-      "A backup, holding {n} chat and {size}.",
-      "A backup, holding {n} chats and {size}.",
+      DevicesPhrase.aBackupHoldingNChat,
+      DevicesPhrase.aBackupHoldingNChats,
       {"size": size},
     );
   }
   return tr.count(
     backup.chats,
-    "A backup from {age}, holding {n} chat and {size}.",
-    "A backup from {age}, holding {n} chats and {size}.",
+    DevicesPhrase.aBackupFromAgeHoldingNChat,
+    DevicesPhrase.aBackupFromAgeHoldingNChats,
     {
       "age": formatAge((now ?? DateTime.now()).difference(made), tr),
       "size": size,

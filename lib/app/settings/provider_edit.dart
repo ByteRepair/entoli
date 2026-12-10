@@ -3,6 +3,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/llm_provider.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart" show KeyCheck;
 
@@ -151,14 +152,15 @@ class ProviderEdit extends ChangeNotifier {
   }
 
   String title(Translation tr) => provider != null
-      ? tr("Edit {name}", {"name": provider!.displayName})
+      ? tr(SettingsPhrase.editName, {"name": provider!.displayName})
       : preset != null
-      ? tr("Connect {name}", {"name": preset!.displayName})
-      : tr("Add provider");
+      ? tr(ModelsPhrase.connectName, {"name": preset!.displayName})
+      : tr(ModelsPhrase.addProvider);
 
   /// The preset's own name, which the plain words are about whatever the
   /// entry is called.
-  String service(Translation tr) => preset?.displayName ?? tr("The provider");
+  String service(Translation tr) =>
+      preset?.displayName ?? tr(ModelsPhrase.theProvider);
 
   String get resolvedName {
     final typed = name.trim();
@@ -181,7 +183,7 @@ class ProviderEdit extends ChangeNotifier {
   String? nameError(Translation tr) {
     final name = resolvedName;
     return name.isNotEmpty && nameTaken(name)
-        ? tr("Another provider is called {name}", {"name": name})
+        ? tr(ModelsPhrase.anotherProviderIsCalledName, {"name": name})
         : null;
   }
 
@@ -267,13 +269,10 @@ Future<bool?> checkProviderKey(KeyCheck check, ProviderDraft draft) async {
 /// What a refused key is told.
 String keyRefused(LlmProviderConfig config, Translation tr) =>
     switch (presetOf(config)) {
-      final preset? => tr(
-        "{provider} did not accept this key. Check it was copied whole.",
-        {"provider": preset.displayName},
-      ),
-      null => tr(
-        "The provider did not accept this key. Check it was copied whole.",
-      ),
+      final preset? => tr(ModelsPhrase.providerDidNotAcceptThis, {
+        "provider": preset.displayName,
+      }),
+      null => tr(ModelsPhrase.theProviderDidNotAccept),
     };
 
 /// Whether [config] can answer, in plain words for a preset. An endpoint
@@ -289,10 +288,10 @@ String providerStatus(
       (storedKey != null && storedKey.isNotEmpty) ||
       config.resolveKeyWith(env) != null;
   final status = !provider.needsKey
-      ? tr("On this computer")
+      ? tr(ModelsPhrase.onThisComputer)
       : hasKey
-      ? tr("Connected")
-      : tr("Needs a key");
+      ? tr(ModelsPhrase.connected)
+      : tr(ModelsPhrase.needsAKey);
   if (provider is CliProvider) return "${provider.command} · $status";
   return provider.terms == null ? "${config.baseUrl} · $status" : status;
 }

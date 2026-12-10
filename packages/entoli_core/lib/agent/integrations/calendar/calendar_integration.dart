@@ -1,15 +1,14 @@
 import "../../../model/cards/agenda.dart";
 import "../../../model/date_words.dart" show describeFire, shortDate;
+import "../../../model/l10n/phrases.dart";
 import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
 const calendarKind = IntegrationKind(
   id: "calendar",
-  label: "Calendar",
-  description:
-      "Lets the agent read the events in this device's calendars, and add, "
-      "change or delete them once you approve.",
+  label: CatalogPhrase.calendar,
+  description: CatalogPhrase.letsTheAgentReadTheEvents,
 );
 
 /// One of the device's calendars.
@@ -227,7 +226,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
   String get name => "calendar_events";
 
   @override
-  String? get runningLabel => "Reading the calendar";
+  Phrase? get runningLabel => TranscriptPhrase.readingTheCalendar;
 
   @override
   String get failure => "The calendar could not be read";

@@ -1,6 +1,7 @@
 import "dart:convert";
 
 import "ask.dart";
+import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "models.dart";
 import "tool_arg.dart";
@@ -362,13 +363,10 @@ class PlanApproval extends AskQuestion {
   PlanApproval(this.title, [Translation tr = Translation.english])
     : super(
         question: title == null || title.isEmpty
-            ? tr("Approve this plan?")
-            : tr("Approve the plan \"{title}\"?", {"title": title}),
-        summary: tr(
-          "The plan is in the chat above; tap a task to read its plan. "
-          "Go starts the work; to change it, type what to adjust.",
-        ),
-        options: [AskOption(label: tr("Go"), value: "go")],
+            ? tr(TranscriptPhrase.approveThisPlan)
+            : tr(TranscriptPhrase.approveThePlanTitle, {"title": title}),
+        summary: tr(TranscriptPhrase.thePlanIsInThe),
+        options: [AskOption(label: tr(TranscriptPhrase.go), value: "go")],
       );
 
   final String? title;

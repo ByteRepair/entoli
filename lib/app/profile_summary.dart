@@ -1,6 +1,8 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/profile.dart";
 
+import "../core/l10n/phrases.dart";
+
 /// One line of the profile card: what it says, and whether the field it
 /// reads is set, which is drawn quieter where it is not.
 typedef ProfileLine = ({String text, bool set});
@@ -12,10 +14,16 @@ class ProfileSummary {
     Profile? profile, {
     required DateTime today,
     required Translation tr,
-  }) : name = _line(profile?.name, tr("Your name")),
-       age = _line(_age(profile?.dateOfBirth, today, tr), tr("Age not set")),
-       religion = _line(profile?.religion, tr("Religion not set")),
-       profession = _line(profile?.profession, tr("Profession not set"));
+  }) : name = _line(profile?.name, tr(SettingsPhrase.yourName)),
+       age = _line(
+         _age(profile?.dateOfBirth, today, tr),
+         tr(SettingsPhrase.ageNotSet),
+       ),
+       religion = _line(profile?.religion, tr(SettingsPhrase.religionNotSet)),
+       profession = _line(
+         profile?.profession,
+         tr(SettingsPhrase.professionNotSet),
+       );
 
   final ProfileLine name;
   final ProfileLine age;
@@ -36,6 +44,6 @@ class ProfileSummary {
         today.month > born.month ||
         (today.month == born.month && today.day >= born.day);
     final years = today.year - born.year - (hadBirthday ? 0 : 1);
-    return tr.count(years, "{n} year old", "{n} years old");
+    return tr.count(years, SettingsPhrase.nYearOld, SettingsPhrase.nYearsOld);
   }
 }

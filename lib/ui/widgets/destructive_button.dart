@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/view/translation.dart";
@@ -52,7 +53,7 @@ class DestructiveButton extends StatelessWidget {
             : () async {
                 ConfirmWords words = (
                   message: confirmMessage,
-                  confirmLabel: confirmLabel ?? context.tr("Delete"),
+                  confirmLabel: confirmLabel ?? context.tr(CommonPhrase.delete),
                 );
                 try {
                   words = await confirmOf?.call() ?? words;

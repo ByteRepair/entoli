@@ -7,6 +7,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/settings_sync.dart";
+import "../../core/l10n/phrases.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
 
@@ -58,7 +59,7 @@ class _SettingsSyncChoiceState extends ConsumerState<SettingsSyncChoice> {
             ButtonSegment(value: _Side.here, label: Text(hub.deviceName)),
             ButtonSegment(
               value: _Side.none,
-              label: Text(context.tr("No Sync")),
+              label: Text(context.tr(DevicesPhrase.noSync)),
             ),
             ButtonSegment(value: _Side.there, label: Text(widget.peerName)),
           ],
@@ -79,10 +80,7 @@ class _SettingsSyncChoiceState extends ConsumerState<SettingsSyncChoice> {
 }
 
 /// What the choice means, said under it wherever it is drawn.
-const settingsSyncExplained =
-    "Your profile and providers, keys included, are kept the same on both "
-    "devices. The latest edit wins; where both changed the same thing, the "
-    "device chosen here does.";
+const settingsSyncExplained = DevicesPhrase.yourProfileAndProvidersKeys;
 
 /// Asks, over [child], which device wins for each paired device that has
 /// connected with nothing chosen: the first time two devices meet. Once per
@@ -120,7 +118,7 @@ class _SettingsSyncPromptState extends ConsumerState<SettingsSyncPrompt> {
       if (!_asked.add(peerId)) continue;
       final name =
           ref.read(syncPeersProvider)[peerId]?.name ??
-          context.tr("the other device");
+          context.tr(DevicesPhrase.theOtherDevice);
       unawaited(
         showDialog<void>(
           context: context,
@@ -158,13 +156,13 @@ class _ChoiceDialog extends ConsumerWidget {
         }
         return AlertDialog(
           title: Text(
-            context.tr("Sync with {peerName}?", {"peerName": peerName}),
+            context.tr(DevicesPhrase.syncWithPeerName, {"peerName": peerName}),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(context.tr("Choose whose profile and providers to keep.")),
+              Text(context.tr(DevicesPhrase.chooseWhoseProfileAndProviders)),
               const SizedBox(height: 4),
               Text(context.tr(settingsSyncExplained)),
               const SizedBox(height: 16),
@@ -174,7 +172,7 @@ class _ChoiceDialog extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.tr("Later")),
+              child: Text(context.tr(DevicesPhrase.later)),
             ),
           ],
         );

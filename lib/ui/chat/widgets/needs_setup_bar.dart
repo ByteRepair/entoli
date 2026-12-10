@@ -1,6 +1,7 @@
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
+import "../../../core/l10n/phrases.dart";
 import "../../settings/settings_category.dart";
 import "stand_in_bar.dart";
 
@@ -13,12 +14,12 @@ class NeedsSetupBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => StandInBar(
     icon: Icons.build_outlined,
-    text: context.tr("Setup required before this project can be used."),
+    text: context.tr(ChatPhrase.setupRequiredBeforeThisProject),
     actions: [
       TextButton.icon(
         onPressed: () => _openSetupSettings(context),
         icon: const Icon(Icons.settings_outlined, size: 16),
-        label: Text(context.tr("Open Settings")),
+        label: Text(context.tr(DevicesPhrase.openSettings)),
       ),
     ],
   );

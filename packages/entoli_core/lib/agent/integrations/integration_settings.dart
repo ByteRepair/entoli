@@ -1,3 +1,4 @@
+import "../../model/l10n/phrases.dart";
 import "../../model/settings/setting.dart";
 
 export "../../model/settings/setting.dart"
@@ -17,10 +18,10 @@ class IntegrationField<T extends Object> {
   });
 
   final Setting<T> setting;
-  final String label;
+  final Phrase label;
 
   /// Says what goes in it, under the field.
-  final String? hint;
+  final Phrase? hint;
   final bool secret;
 
   /// Whether the integration works with the field left empty. A field
@@ -36,5 +37,5 @@ class IntegrationField<T extends Object> {
 
 /// A value of a choice field the form shows by name.
 abstract interface class FieldChoice {
-  String get label;
+  Phrase get label;
 }

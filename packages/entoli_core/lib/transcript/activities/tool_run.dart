@@ -1,6 +1,7 @@
 import "dart:convert";
 
 import "../../model/config.dart" show instructionBlockHeader;
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/tool_arg.dart";
@@ -20,11 +21,12 @@ abstract class ToolActivity extends Activity {
   String get tool;
 
   /// What voice mode says the call did, or null to say nothing.
-  String? spoken(Translation tr) => tr("Used {tool}", {"tool": tool});
+  String? spoken(Translation tr) =>
+      tr(TranscriptPhrase.usedTool, {"tool": tool});
 
   /// The approval banner's icon and question for a call of this tool.
   (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.shield, tr("Allow {tool}?", {"tool": tool}));
+      (TranscriptGlyph.shield, tr(TranscriptPhrase.allowTool, {"tool": tool}));
 
   /// The argument set apart as the command the call ran.
   String? get commandArg => null;
@@ -48,10 +50,10 @@ abstract class ToolActivity extends Activity {
     final said =
         summary(run, tr) ??
         switch ((name, result)) {
-          (null, null) => tr("Using tool"),
-          (null, _) => tr("Used tool"),
-          (_, null) => tr("Using tool: {name}", {"name": name}),
-          _ => tr("Used tool: {name}", {"name": name}),
+          (null, null) => tr(TranscriptPhrase.usingTool),
+          (null, _) => tr(TranscriptPhrase.usedToolLabel),
+          (_, null) => tr(TranscriptPhrase.usingToolName, {"name": name}),
+          _ => tr(TranscriptPhrase.usedToolName, {"name": name}),
         };
     return LabelNode(
       this,
@@ -59,7 +61,10 @@ abstract class ToolActivity extends Activity {
       glyph: TranscriptGlyph.terminal,
       text: name == null || outcome == null
           ? said
-          : tr("{said} — {outcome}", {"said": said, "outcome": outcome}),
+          : tr(TranscriptPhrase.saidOutcome, {
+              "said": said,
+              "outcome": outcome,
+            }),
       isError: run.failed || (result?.violations.isNotEmpty ?? false),
       busy: run.going && result == null,
     );
@@ -72,7 +77,7 @@ abstract class ToolActivity extends Activity {
     final result = run.result;
     final arg = commandArg;
     return ActivityDetail(
-      title: title(run, tr) ?? call?.name ?? tr("Tool"),
+      title: title(run, tr) ?? call?.name ?? tr(TranscriptPhrase.tool),
       glyph: TranscriptGlyph.terminal,
       command: arg == null ? null : stringArg(call?.argumentsJson, arg),
       status: status(run, tr),
@@ -81,7 +86,7 @@ abstract class ToolActivity extends Activity {
         ...runSections(tr, call, result, printing: run.printing, besides: arg),
         if (result != null && result.violations.isNotEmpty)
           DetailSection(
-            label: tr("Sandbox"),
+            label: tr(TranscriptPhrase.sandbox),
             body: result.violations.join("\n"),
             isError: true,
           ),
@@ -120,14 +125,20 @@ List<DetailSection> runSections(
     if (at >= 0) shown = output.substring(0, at).trimRight();
   }
   return [
-    DetailSection(label: tr("Arguments"), body: _argsBesides(call, besides)),
-    DetailSection(label: tr("Output"), body: shown),
     DetailSection(
-      label: tr("Error"),
+      label: tr(TranscriptPhrase.arguments),
+      body: _argsBesides(call, besides),
+    ),
+    DetailSection(label: tr(TranscriptPhrase.output), body: shown),
+    DetailSection(
+      label: tr(TranscriptPhrase.error),
       body: result?.exceptionInfo,
       isError: true,
     ),
-    DetailSection(label: tr("Outcome"), body: result?.permissionOutcome(tr)),
+    DetailSection(
+      label: tr(TranscriptPhrase.outcome),
+      body: result?.permissionOutcome(tr),
+    ),
   ];
 }
 
@@ -151,39 +162,49 @@ String? _outcomeText(
   PermissionDecision? decided,
 ) {
   final verdict = decided == PermissionDecision.deny
-      ? tr("denied")
-      : tr("allowed");
+      ? tr(TranscriptPhrase.deniedLower)
+      : tr(TranscriptPhrase.allowed);
   final by = {"verdict": verdict};
   String? where() => switch (tiers) {
     [] => null,
-    [PermissionTier.once] => tr("{verdict} by you", by),
-    [PermissionTier.chat] => tr("{verdict} by this chat's rules", by),
-    [PermissionTier.project] => tr("{verdict} by the project's rules", by),
-    [PermissionTier.defaultProject] => tr("{verdict} by the app's rules", by),
-    [PermissionTier.runtime] => tr("{verdict} by a rule granted this turn", by),
-    _ => tr("{verdict} by the rules of {tiers}", {
+    [PermissionTier.once] => tr(TranscriptPhrase.verdictByYou, by),
+    [PermissionTier.chat] => tr(TranscriptPhrase.verdictByThisChatsRules, by),
+    [PermissionTier.project] => tr(
+      TranscriptPhrase.verdictByTheProjectsRules,
+      by,
+    ),
+    [PermissionTier.defaultProject] => tr(
+      TranscriptPhrase.verdictByTheAppsRules,
+      by,
+    ),
+    [PermissionTier.runtime] => tr(TranscriptPhrase.verdictByARuleGranted, by),
+    _ => tr(TranscriptPhrase.verdictByTheRulesOf, {
       "verdict": verdict,
-      "tiers": tiers.map((t) => _tierName(tr, t)).join(" ${tr("and")} "),
+      "tiers": tiers
+          .map((t) => _tierName(tr, t))
+          .join(" ${tr(TranscriptPhrase.and)} "),
     }),
   };
   return switch (source) {
     PermissionSource.rule => where(),
     PermissionSource.classifier =>
       decided == null
-          ? tr("by the classifier")
-          : tr("{verdict} by the classifier", by),
+          ? tr(TranscriptPhrase.byTheClassifier)
+          : tr(TranscriptPhrase.verdictByTheClassifier, by),
     PermissionSource.human => where() ?? verdict,
-    PermissionSource.mode => tr("{verdict} by the approve mode", by),
-    PermissionSource.parse => tr("{verdict} by the command parse", by),
-    PermissionSource.rerun => tr("rerun unconfined after you approved"),
+    PermissionSource.mode => tr(TranscriptPhrase.verdictByTheApproveMode, by),
+    PermissionSource.parse => tr(TranscriptPhrase.verdictByTheCommandParse, by),
+    PermissionSource.rerun => tr(
+      TranscriptPhrase.rerunUnconfinedAfterYouApproved,
+    ),
     _ => null,
   };
 }
 
 String _tierName(Translation tr, PermissionTier tier) => switch (tier) {
-  PermissionTier.chat => tr("this chat"),
-  PermissionTier.project => tr("the project"),
-  PermissionTier.defaultProject => tr("the app"),
+  PermissionTier.chat => tr(TranscriptPhrase.thisChat),
+  PermissionTier.project => tr(TranscriptPhrase.theProject),
+  PermissionTier.defaultProject => tr(TranscriptPhrase.theApp),
   _ => tier.name,
 };
 

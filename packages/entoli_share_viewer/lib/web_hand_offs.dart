@@ -6,6 +6,7 @@ import "dart:typed_data";
 import "package:entoli_core/model/chat_share.dart" show chatFileExtension;
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/file_handoff.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/link_launcher.dart";
 import "package:entoli_core/model/link_opener.dart";
 import "package:entoli_core/view/translation.dart";
@@ -93,7 +94,7 @@ class WebLinkOpener implements LinkOpener {
     required String entryFile,
     String? title,
   }) async {
-    final untitled = context.tr("Artifact");
+    final untitled = context.tr(TranscriptPhrase.artifact);
     final dir = await store.artifactPath(chatId, artifactId);
     final file = fs.file(p.join(dir, entryFile));
     if (!file.existsSync()) return;

@@ -1,5 +1,6 @@
 import "package:clock/clock.dart";
 
+import "../../model/l10n/phrases.dart";
 import "../../model/provider_usage.dart";
 import "llm_client.dart";
 import "openai_client.dart";
@@ -19,7 +20,7 @@ class RateLimitHeader {
 
   /// Says the period, since the headers' names do not: "Daily requests",
   /// "Tokens per minute".
-  final String label;
+  final Phrase label;
   final UsageUnit unit;
 
   /// A limit counted per minute: a pace rather than an allowance, which is

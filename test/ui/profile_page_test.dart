@@ -73,9 +73,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("Be brief."), findsOneWidget);
 
-    await tester.tap(find.text(Tone.none.label));
+    await tester.tap(find.text(Tone.none.label.english));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(Tone.values.last.label).last);
+    await tester.tap(find.text(Tone.values.last.label.english).last);
     await tester.pumpAndSettle();
 
     await save(tester);
@@ -195,7 +195,7 @@ void main() {
     await open(tester, project: "work");
     expect(find.text("Project instructions"), findsOneWidget);
     expect(find.text("Name"), findsNothing);
-    expect(find.textContaining(Tone.none.label), findsWidgets);
+    expect(find.textContaining(Tone.none.label.english), findsWidgets);
   });
 
   testWidgets(

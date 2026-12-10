@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_theme.dart";
@@ -10,6 +11,7 @@ import "package:entoli_core/view/translation.dart";
 import "../../app/selection.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../widgets/destructive_button.dart";
 import "../widgets/section_header.dart";
@@ -51,13 +53,13 @@ class _AppearanceSection extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SectionHeader(
-        context.tr("Appearance"),
-        description: context.tr("How the app looks."),
+        context.tr(SettingsPhrase.appearance),
+        description: context.tr(SettingsPhrase.howTheAppLooks),
       ),
       ScopedChoice(
         setting: SettingKeys.appTheme,
         at: _app,
-        title: context.tr("Theme"),
+        title: context.tr(SettingsPhrase.theme),
         segmented: true,
         options: {
           for (final theme in AppTheme.values) theme: context.tr(theme.label),
@@ -66,11 +68,13 @@ class _AppearanceSection extends StatelessWidget {
       ScopedChoice(
         setting: SettingKeys.language,
         at: _app,
-        title: context.tr("App Language"),
+        title: context.tr(SettingsPhrase.appLanguage),
         // A language is named in its own words; only "System" is not one.
         options: {
           for (final language in AppLanguage.values)
-            language: context.tr(language.label),
+            language: language == AppLanguage.system
+                ? context.tr(CommonPhrase.system)
+                : language.label,
         },
       ),
       // Discovery rather than decoration: the chips are the one place a
@@ -78,12 +82,8 @@ class _AppearanceSection extends StatelessWidget {
       ScopedSwitch(
         setting: SettingKeys.showCommandChips,
         at: _app,
-        title: context.tr("Show command chips in start page"),
-        subtitle: context.tr(
-          "Names the commands and agents a new chat can start with, "
-          "under its question. Off, typing / or @ in the composer is "
-          "what shows them.",
-        ),
+        title: context.tr(SettingsPhrase.showCommandChipsInStart),
+        subtitle: context.tr(SettingsPhrase.namesTheCommandsAndAgents),
       ),
     ],
   );
@@ -101,20 +101,14 @@ class _OmadaSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          context.tr("Omada"),
-          description: context.tr(
-            "Team chats: several named agents take part in a "
-            "project's replies, alongside the main one.",
-          ),
+          context.tr(SettingsPhrase.omada),
+          description: context.tr(SettingsPhrase.teamChatsSeveralNamedAgents),
         ),
         ScopedSwitch(
           setting: SettingKeys.omadaByDefault,
           at: _app,
-          title: context.tr("On by default for new projects"),
-          subtitle: context.tr(
-            "The new-project dialog starts with team chats switched on. "
-            "Existing projects are untouched.",
-          ),
+          title: context.tr(SettingsPhrase.onByDefaultForNew),
+          subtitle: context.tr(SettingsPhrase.theNewProjectDialogStarts),
         ),
         const OmadaRows(at: _app),
       ],
@@ -138,7 +132,7 @@ class OmadaRows extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AdvancedRow(
-          title: context.tr("Default round order"),
+          title: context.tr(SettingsPhrase.defaultRoundOrder),
           values: const [AdvancedSetting(SettingKeys.omadaOrdering)],
           at: at,
           ownReset: true,
@@ -148,7 +142,7 @@ class OmadaRows extends ConsumerWidget {
               ScopedChoice(
                 setting: SettingKeys.omadaOrdering,
                 at: at,
-                title: context.tr("Default round order"),
+                title: context.tr(SettingsPhrase.defaultRoundOrder),
                 options: context.tr.labels(omadaOrderingLabels),
                 unsetMeans: defaultOmadaOrdering,
               ),
@@ -157,7 +151,7 @@ class OmadaRows extends ConsumerWidget {
           ),
         ),
         AdvancedRow(
-          title: context.tr("Max generations per round"),
+          title: context.tr(SettingsPhrase.maxGenerationsPerRound),
           values: const [AdvancedSetting(SettingKeys.omadaMaxGenerations)],
           at: at,
           ownReset: true,
@@ -167,17 +161,10 @@ class OmadaRows extends ConsumerWidget {
               ScopedCount(
                 setting: SettingKeys.omadaMaxGenerations,
                 at: at,
-                title: context.tr("Max generations per round"),
+                title: context.tr(SettingsPhrase.maxGenerationsPerRound),
                 stops: SettingKeys.omadaGenerationStops,
               ),
-              Footnote(
-                context.tr(
-                  "How many waves of agent-to-agent work one round may run "
-                  "before it stops for you — your message starts the round, "
-                  "and a member handing off to another starts the next wave. "
-                  "A project can set its own.",
-                ),
-              ),
+              Footnote(context.tr(SettingsPhrase.howManyWavesOfAgent)),
             ],
           ),
         ),
@@ -196,17 +183,13 @@ class _TempChatSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          context.tr("Temporary chats"),
-          description: context.tr(
-            "Chats that are hidden and then deleted after a delay "
-            "from when their TTL was enabled. A project or an individual "
-            "chat can override this.",
-          ),
+          context.tr(ShellPhrase.temporaryChats),
+          description: context.tr(SettingsPhrase.chatsThatAreHiddenAnd),
         ),
         ScopedChoice(
           setting: SettingKeys.tempChatTtl,
           at: _app,
-          title: context.tr("Delete chats after"),
+          title: context.tr(ShellPhrase.deleteChatsAfter),
           options: context.tr.labels(tempChatTtlLabels),
           // The setter re-anchors every chat to now, so the badges appear at
           // once.
@@ -224,7 +207,7 @@ class _EnvironmentSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdvancedRow(
-    title: context.tr("Environment"),
+    title: context.tr(SettingsPhrase.environment),
     values: [const AdvancedSetting(SettingKeys.environment)],
     at: _app,
     child: Column(
@@ -232,11 +215,8 @@ class _EnvironmentSection extends StatelessWidget {
       children: [
         const Divider(),
         SectionHeader(
-          context.tr("Environment"),
-          description: context.tr(
-            "Passed to every command the agent runs. A command already "
-            "running keeps what it started with.",
-          ),
+          context.tr(SettingsPhrase.environment),
+          description: context.tr(SettingsPhrase.passedToEveryCommandThe),
         ),
         const ScopedEnvironment(setting: SettingKeys.environment, at: _app),
       ],
@@ -254,16 +234,13 @@ class _AdvancedSection extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SectionHeader(
-        context.tr("Advanced Settings"),
-        description: context.tr(
-          "Settings whose defaults suit almost everyone. Hidden, one you "
-          "changed is still shown until you reset it.",
-        ),
+        context.tr(SettingsPhrase.advancedSettings),
+        description: context.tr(SettingsPhrase.settingsWhoseDefaultsSuitAlmost),
       ),
       ScopedSwitch(
         setting: SettingKeys.showAdvanced,
         at: _app,
-        title: context.tr("Show"),
+        title: context.tr(SettingsPhrase.show),
       ),
     ],
   );
@@ -285,22 +262,14 @@ class _UpdatesSection extends ConsumerWidget {
       children: [
         const Divider(),
         SectionHeader(
-          context.tr("Update"),
-          description: context.tr(
-            "Checked when the app starts: if the latest release is "
-            "newer than this build, that one is downloaded and put in its "
-            "place.",
-          ),
+          context.tr(CommonPhrase.update),
+          description: context.tr(SettingsPhrase.checkedWhenTheAppStarts),
         ),
         ScopedSwitch(
           setting: SettingKeys.autoUpdate,
           at: _app,
-          title: context.tr("Automatically update"),
-          subtitle: context.tr(
-            "Look for a newer release on startup and replace this build. "
-            "Linux and macOS run it on the next launch; Windows installs "
-            "it when the app quits, with the installer's usual prompt.",
-          ),
+          title: context.tr(SettingsPhrase.automaticallyUpdate),
+          subtitle: context.tr(SettingsPhrase.lookForANewerRelease),
         ),
       ],
     );
@@ -316,28 +285,28 @@ class _DeleteAllChats extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(tr("Danger Zone")),
+        SectionHeader(tr(SettingsPhrase.dangerZone)),
         DestructiveButton(
           icon: Icons.delete_forever,
-          label: context.tr("Delete all chats"),
-          confirmTitle: context.tr("Delete all chats?"),
-          confirmMessage: context.tr("This permanently removes every chat."),
+          label: context.tr(SettingsPhrase.deleteAllChats),
+          confirmTitle: context.tr(SettingsPhrase.deleteAllChatsQuestion),
+          confirmMessage: context.tr(
+            SettingsPhrase.thisPermanentlyRemovesEveryChat,
+          ),
           confirmOf: () async {
             final count = (await ref.read(chatListProvider.future)).length;
             return count == 0
                 ? (
-                    message: tr("There are no chats to delete."),
+                    message: tr(SettingsPhrase.thereAreNoChatsTo),
                     confirmLabel: null,
                   )
                 : (
                     message: tr.count(
                       count,
-                      "This permanently removes {n} chat, including their "
-                          "workspaces. It cannot be undone.",
-                      "This permanently removes {n} chats, including their "
-                          "workspaces. It cannot be undone.",
+                      SettingsPhrase.thisPermanentlyRemovesNChat,
+                      SettingsPhrase.thisPermanentlyRemovesNChats,
                     ),
-                    confirmLabel: tr("Delete all"),
+                    confirmLabel: tr(SettingsPhrase.deleteAll),
                   );
           },
           onConfirmed: () async {

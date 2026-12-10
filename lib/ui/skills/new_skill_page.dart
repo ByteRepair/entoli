@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart" show projectName;
@@ -9,6 +10,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart" show LabelledField;
 import "../widgets/section_header.dart";
@@ -68,22 +70,19 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
     final name = _typedName;
     if (name.isEmpty) return null;
     if (!skillNameOk(name)) {
-      return context.tr(
-        "Lowercase letters, digits and single hyphens, up to {n} characters.",
-        {"n": skillNameMax},
-      );
+      return context.tr(LibraryPhrase.lowercaseLettersDigitsAndSingle, {
+        "n": skillNameMax,
+      });
     }
     if (_files.has(name, target: widget.project)) {
-      return context.tr("This project already has a skill called {name}.", {
-        "name": name,
-      });
+      return context.tr(LibraryPhrase.thisProjectAlreadyHasA, {"name": name});
     }
     return null;
   }
 
   String? get _descriptionProblem =>
       _typedDescription.length > skillDescriptionMax
-      ? context.tr("Up to {n} characters.", {"n": skillDescriptionMax})
+      ? context.tr(LibraryPhrase.upToNCharacters, {"n": skillDescriptionMax})
       : null;
 
   bool get _ready =>
@@ -120,7 +119,7 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
       edited: () => _name.text.isNotEmpty || _description.text.isNotEmpty,
       child: Scaffold(
         appBar: PageBar(
-          title: context.tr("New skill"),
+          title: context.tr(SettingsPhrase.newSkill),
           subtitle: projectName(context.tr, widget.project),
         ),
         body: Column(
@@ -131,14 +130,11 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
                   SectionHeader(
-                    context.tr("About it"),
-                    description: context.tr(
-                      "Offered as /name in the composer. The description "
-                      "is what the agent reads to decide when to load it.",
-                    ),
+                    context.tr(LibraryPhrase.aboutIt),
+                    description: context.tr(LibraryPhrase.offeredAsNameInThe),
                   ),
                   LabelledField(
-                    label: context.tr("Name"),
+                    label: context.tr(CommonPhrase.nameLabel),
                     child: TextField(
                       controller: _name,
                       autofocus: true,
@@ -150,15 +146,13 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
                     ),
                   ),
                   LabelledField(
-                    label: context.tr("Description"),
+                    label: context.tr(CommonPhrase.description),
                     child: TextField(
                       controller: _description,
                       minLines: 2,
                       maxLines: null,
                       decoration: InputDecoration(
-                        hintText: context.tr(
-                          "What it does, and when the agent should use it",
-                        ),
+                        hintText: context.tr(LibraryPhrase.whatItDoesAndWhen),
                         errorText: _descriptionProblem,
                       ),
                     ),
@@ -171,7 +165,7 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
                         valueListenable: _busy,
                         builder: (context, busy, _) => FilledButton.icon(
                           icon: const Icon(Icons.edit_outlined),
-                          label: Text(context.tr("Edit skill")),
+                          label: Text(context.tr(LibraryPhrase.editSkill)),
                           onPressed: _ready && !busy ? _edit : null,
                         ),
                       ),

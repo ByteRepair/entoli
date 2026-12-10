@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../model/l10n/phrases.dart";
 import "../translation.dart";
 import "dialogs.dart" show confirm;
 
@@ -10,9 +11,9 @@ Future<bool> confirmDiscard(
   String? message,
 }) => confirm(
   context,
-  title: title ?? context.tr("Discard changes"),
-  message: message ?? context.tr("Throw away these edits?"),
-  confirmLabel: context.tr("Discard"),
+  title: title ?? context.tr(ViewPhrase.discardChanges),
+  message: message ?? context.tr(ViewPhrase.throwAwayTheseEdits),
+  confirmLabel: context.tr(ViewPhrase.discard),
   destructive: true,
 );
 
@@ -61,7 +62,7 @@ class DiscardButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     icon: const Icon(Icons.close),
-    tooltip: context.tr("Discard"),
+    tooltip: context.tr(ViewPhrase.discard),
     onPressed: () => Navigator.of(context).maybePop(),
   );
 }

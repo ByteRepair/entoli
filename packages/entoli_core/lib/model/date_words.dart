@@ -1,3 +1,4 @@
+import "l10n/phrases.dart";
 import "l10n/translation.dart";
 
 /// How a moment is worded where a user reads it — the settings row, the
@@ -5,22 +6,30 @@ import "l10n/translation.dart";
 /// is one edit and the three readers cannot drift; [describeFire] takes
 /// [now] rather than reading the clock, so a test's own idea of today
 /// steers it the way everything else date-shaped here is steered.
-const _weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const _weekdays = [
+  ModelPhrase.mon,
+  ModelPhrase.tue,
+  ModelPhrase.wed,
+  ModelPhrase.thu,
+  ModelPhrase.fri,
+  ModelPhrase.sat,
+  ModelPhrase.sun,
+];
 
 /// The months' three-letter English names, January first.
 const shortMonths = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
+  ModelPhrase.jan,
+  ModelPhrase.feb,
+  ModelPhrase.mar,
+  ModelPhrase.apr,
+  ModelPhrase.may,
+  ModelPhrase.jun,
+  ModelPhrase.jul,
+  ModelPhrase.aug,
+  ModelPhrase.sep,
+  ModelPhrase.oct,
+  ModelPhrase.nov,
+  ModelPhrase.dec,
 ];
 
 /// A moment relative to [now]: today and tomorrow by name, then the date.
@@ -35,8 +44,8 @@ String dayWord(DateTime at, DateTime now, Translation tr) {
   // them sit a whole day off by one hour per DST boundary crossed, which
   // truncation would word as today (a 23-hour day before spring-forward).
   return switch ((day.difference(today).inHours / 24).round()) {
-    0 => tr("Today"),
-    1 => tr("Tomorrow"),
+    0 => tr(ModelPhrase.today),
+    1 => tr(ModelPhrase.tomorrow),
     _ => shortDate(at, tr),
   };
 }
@@ -56,5 +65,5 @@ String wireDate(DateTime date) => date.toIso8601String().split("T").first;
 String timeOfDay(DateTime at, Translation tr) {
   final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
   final minute = at.minute.toString().padLeft(2, "0");
-  return "$hour:$minute ${at.hour < 12 ? tr("AM") : tr("PM")}";
+  return "$hour:$minute ${at.hour < 12 ? tr(ModelPhrase.am) : tr(ModelPhrase.pm)}";
 }

@@ -119,7 +119,7 @@ void main() {
     ModelChoice? inherited,
     bool inherits = false,
     String? Function(LlmProviderConfig)? defaultOf,
-    String nullLabel = noneOptionLabel,
+    String? nullLabel,
     ModelRole role = ModelRole.agent,
     List<LlmProviderConfig> providers = const [testProvider],
     List<ModelOption>? listed,
@@ -132,7 +132,7 @@ void main() {
       Scaffold(
         body: ModelPicker(
           choice: choice,
-          nullLabel: nullLabel,
+          nullLabel: nullLabel ?? noneOptionLabel.english,
           defaultOf: defaultOf ?? (config) => config.defaultModelId,
           inherited: inherited,
           inherits: inherits,
@@ -165,7 +165,7 @@ void main() {
     await openModelCatalog(tester);
     final labels = catalogLabels(tester);
     expect(
-      labels.indexOf(noneOptionLabel),
+      labels.indexOf(noneOptionLabel.english),
       lessThan(labels.indexOf("Test - Default")),
     );
     expect(cards(tester), [
@@ -439,7 +439,7 @@ void main() {
       choice: (providerId: testProviderId, modelId: "claude-sonnet-4"),
     );
 
-    await pickModel(tester, noneOptionLabel);
+    await pickModel(tester, noneOptionLabel.english);
 
     expect(reported, (providerId: null, modelId: null));
   });
@@ -470,7 +470,7 @@ void main() {
         choice: (providerId: "bare", modelId: null),
       );
 
-      expect(fieldText(tester), noneOptionLabel);
+      expect(fieldText(tester), noneOptionLabel.english);
     },
   );
 
@@ -658,7 +658,7 @@ void main() {
       choice: (providerId: testProviderId, modelId: "gone-1"),
     );
 
-    await tester.tap(find.byTooltip("Reset to $noneOptionLabel"));
+    await tester.tap(find.byTooltip("Reset to ${noneOptionLabel.english}"));
     await settleIo(tester);
     expect(reported, (providerId: null, modelId: null));
   });
@@ -668,7 +668,7 @@ void main() {
   ) async {
     await pump(
       tester,
-      nullLabel: defaultOptionLabel,
+      nullLabel: defaultOptionLabel.english,
       inherited: (providerId: testProviderId, modelId: "qwen-2.5"),
       inherits: true,
       choice: (providerId: testProviderId, modelId: "claude-sonnet-4"),
@@ -683,7 +683,7 @@ void main() {
   testWidgets("the chat-level Default names what it inherits", (tester) async {
     await pump(
       tester,
-      nullLabel: defaultOptionLabel,
+      nullLabel: defaultOptionLabel.english,
       inherited: (providerId: testProviderId, modelId: "qwen-2.5"),
     );
 

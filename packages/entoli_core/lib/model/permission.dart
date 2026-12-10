@@ -1,3 +1,4 @@
+import "l10n/phrases.dart";
 import "models.dart"
     show
         Message,
@@ -36,9 +37,9 @@ enum ApproveMode {
 /// just the mechanism: what runs unasked, what waits, and what can be refused
 /// without the user ever seeing it.
 const approveModeLabels = {
-  ApproveMode.ask: "Ask before every command",
-  ApproveMode.auto: "Auto: run what the classifier rates safe, ask on the rest",
-  ApproveMode.never: "Run everything without asking (DANGEROUS)",
+  ApproveMode.ask: ModelPhrase.askBeforeEveryCommand,
+  ApproveMode.auto: ModelPhrase.autoRunWhatTheClassifier,
+  ApproveMode.never: ModelPhrase.runEverythingWithoutAskingDangerous,
 };
 
 /// Classifies a tool call as safe, uncertain, or dangerous. The one

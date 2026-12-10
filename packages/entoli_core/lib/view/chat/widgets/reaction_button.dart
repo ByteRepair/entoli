@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../../model/l10n/phrases.dart";
 import "../../../model/reaction.dart";
 import "../../translation.dart";
 import "../../widgets/action_icon.dart";
@@ -32,7 +33,7 @@ class ReactionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ActionIcon(
     icon: Icons.add_reaction_outlined,
-    tooltip: context.tr("React"),
+    tooltip: context.tr(ViewPhrase.react),
     onPressed: () => _pick(context),
   );
 }

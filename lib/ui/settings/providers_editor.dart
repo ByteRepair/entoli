@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:uuid/uuid.dart";
@@ -16,6 +17,7 @@ import "package:entoli_core/view/widgets/side_panel_frame.dart";
 
 import "../../app/settings/cli_account.dart" show forgetCliEntry;
 import "../../app/settings/provider_edit.dart";
+import "../../core/l10n/phrases.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/provider_mark.dart";
@@ -96,19 +98,15 @@ Future<bool> removeProvider(
   final tr = context.tr;
   final sure = await confirm(
     context,
-    title: tr("Remove {name}?", {"name": provider.displayName}),
+    title: tr(SettingsPhrase.removeNameQuestion, {
+      "name": provider.displayName,
+    }),
     message: provider.api.isCli
-        ? tr(
-            "Its sign-in on this device goes with it, and anything set to its "
-            "models falls back to the default.",
-          )
+        ? tr(ModelsPhrase.itsSignInOnThis)
         : providerOf(provider).needsKey
-        ? tr(
-            "Its saved key goes with it, and anything set to its models falls "
-            "back to the default.",
-          )
-        : tr("Anything set to its models falls back to the default."),
-    confirmLabel: context.tr("Remove"),
+        ? tr(ModelsPhrase.itsSavedKeyGoesWith)
+        : tr(ModelsPhrase.anythingSetToItsModels),
+    confirmLabel: context.tr(CommonPhrase.remove),
     destructive: true,
   );
   if (!sure) return false;
@@ -164,8 +162,8 @@ ProviderEdit _editOf(
 );
 
 String _discardMessage(ProviderEdit edit, Translation tr) => edit.adding
-    ? tr("This provider is not saved yet.")
-    : tr("Throw away these edits?");
+    ? tr(ModelsPhrase.thisProviderIsNotSaved)
+    : tr(ViewPhrase.throwAwayTheseEdits);
 
 /// Every provider in the sidebar, and the one picked open beside it, the
 /// way the workspace explorer has its files. A new entry is a row of its
@@ -307,10 +305,8 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
         child: edit == null
             ? EmptyPane(
                 icon: Icons.cloud_outlined,
-                title: context.tr("No provider open"),
-                detail: context.tr(
-                  "Pick a provider in the sidebar, or add one.",
-                ),
+                title: context.tr(ModelsPhrase.noProviderOpen),
+                detail: context.tr(ModelsPhrase.pickAProviderInThe),
               )
             : Builder(
                 builder: (context) => ProviderPage.of(
@@ -358,12 +354,12 @@ class _ProvidersPanel extends ConsumerWidget {
       child: SafeArea(
         child: Column(
           children: [
-            SidePanelHeader(title: context.tr("Providers")),
+            SidePanelHeader(title: context.tr(SettingsPhrase.providers)),
             SidePanelBar(
               iconButtons: false,
               actions: [
                 PageMenuItem(
-                  label: context.tr("Add provider"),
+                  label: context.tr(ModelsPhrase.addProvider),
                   icon: Icons.add,
                   onSelected: onAdd,
                 ),
@@ -381,7 +377,7 @@ class _ProvidersPanel extends ConsumerWidget {
                       open: provider.id == open?.id,
                       onTap: () => onSelect(provider),
                       remove: PageMenuItem(
-                        label: context.tr("Remove"),
+                        label: context.tr(CommonPhrase.remove),
                         icon: Icons.delete_outline,
                         onSelected: () => onRemove(provider),
                       ),
@@ -391,13 +387,13 @@ class _ProvidersPanel extends ConsumerWidget {
                       listenable: open,
                       builder: (context, _) => _ProviderRow(
                         title: open.resolvedName.isEmpty
-                            ? context.tr("New provider")
+                            ? context.tr(ModelsPhrase.newProvider)
                             : open.resolvedName,
-                        subtitle: context.tr("Not saved"),
+                        subtitle: context.tr(ModelsPhrase.notSaved),
                         mark: open.preset?.maker ?? open.resolvedName,
                         open: true,
                         remove: PageMenuItem(
-                          label: context.tr("Discard"),
+                          label: context.tr(ViewPhrase.discard),
                           icon: Icons.delete_outline,
                           onSelected: onDiscard,
                         ),
@@ -443,7 +439,7 @@ class _ProviderRow extends StatelessWidget {
       title: Text(title, overflow: TextOverflow.ellipsis),
       subtitle: Text(subtitle, overflow: TextOverflow.ellipsis),
       trailing: PageMenuButton(
-        label: context.tr("More"),
+        label: context.tr(ViewPhrase.more),
         items: [remove],
         iconSize: 18,
       ),

@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../../model/l10n/phrases.dart";
 import "../../edition.dart" show Corners;
 import "../../../transcript/activity.dart";
 import "../../fonts.dart";
@@ -164,7 +165,7 @@ class PlanNodeView extends StatelessWidget {
             trailing: sections == null
                 ? null
                 : IconButton(
-                    tooltip: context.tr("Open the plan"),
+                    tooltip: context.tr(ViewPhrase.openThePlan),
                     icon: const Icon(Icons.open_in_full),
                     onPressed: onTap,
                   ),

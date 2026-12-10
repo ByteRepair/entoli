@@ -1,5 +1,6 @@
 import "dart:typed_data";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/project.dart" show projectName;
 import "package:entoli_core/model/log.dart";
@@ -7,6 +8,7 @@ import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/transcript/translation.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../prompts/agent_files.dart";
 import "../prompts/own_prompts.dart";
@@ -17,13 +19,13 @@ typedef ReplaceQuestion = ({String title, String message});
 
 /// How a thing from outside arrived, as the snack bar says it.
 enum InstallVerb {
-  install("Installed {name}.", "Installed {name} to {project}."),
-  import("Imported {name}.", "Imported {name} to {project}.");
+  install(LibraryPhrase.installedName, LibraryPhrase.installedNameToProject),
+  import(SettingsPhrase.importedName, LibraryPhrase.importedNameToProject);
 
   const InstallVerb(this.landed, this.landedIn);
 
-  final String landed;
-  final String landedIn;
+  final Phrase landed;
+  final Phrase landedIn;
 }
 
 /// An install from outside the app's own pages (a marketplace entry, a
@@ -44,10 +46,8 @@ class PromptInstall {
     }
     final tr = read(translationProvider);
     return (
-      title: tr("Replace {name}?", {"name": package.name}),
-      message: tr(
-        "A skill with that name is already installed there. This one replaces it, files included.",
-      ),
+      title: tr(LibraryPhrase.replaceName, {"name": package.name}),
+      message: tr(LibraryPhrase.aSkillWithThatName),
     );
   }
 
@@ -64,9 +64,7 @@ class PromptInstall {
   /// Why an agent cannot be installed as [name], or null where it can.
   String? agentRefusal(String name) => isFolderName(name)
       ? null
-      : read(translationProvider)(
-          "This agent cannot be installed: its name cannot be a file name.",
-        );
+      : read(translationProvider)(LibraryPhrase.thisAgentCannotBeInstalledIts);
 
   ReplaceQuestion? replacingAgent(String name) {
     if (!AgentFiles(read(appConfigProvider), project: target).has(name)) {
@@ -74,10 +72,8 @@ class PromptInstall {
     }
     final tr = read(translationProvider);
     return (
-      title: tr("Replace {name}?", {"name": name}),
-      message: tr(
-        "An agent with that name is already installed. This one replaces it.",
-      ),
+      title: tr(LibraryPhrase.replaceName, {"name": name}),
+      message: tr(LibraryPhrase.anAgentWithThatName),
     );
   }
 

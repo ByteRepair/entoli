@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/log.dart";
@@ -9,6 +10,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "marketplace.dart";
 
@@ -44,7 +46,7 @@ class EntryPreview {
   final SkillPackage? package;
 
   /// Why there is nothing to install, shown where the button would be.
-  final String? packageProblem;
+  final Phrase? packageProblem;
 
   final PromptDocument? prompt;
 
@@ -92,16 +94,16 @@ Future<EntryPreview> loadEntryPreview(
           : fetchMarketplaceEntryFile(client, kind, entry, "profile.png"),
     ]);
     SkillPackage? package;
-    String? problem;
+    Phrase? problem;
     String? source;
     if (kind == CompletionKind.skill) {
       if (body == null) {
-        problem = "No installable package is served for this skill.";
+        problem = LibraryPhrase.noInstallablePackageIsServed;
       } else {
         try {
           package = parseSkillPackage(body);
         } catch (e) {
-          problem = "$e";
+          problem = Verbatim("$e");
         }
       }
     } else if (body != null) {
@@ -119,7 +121,7 @@ Future<EntryPreview> loadEntryPreview(
     );
   } on MarketplacePackageProblem catch (e) {
     logFailure("marketplace", "${entry.slug}'s listing is stale", e);
-    return EntryPreview(packageProblem: "$e");
+    return EntryPreview(packageProblem: Verbatim("$e"));
   } catch (e) {
     logFailure("marketplace", "could not fetch ${entry.slug}'s preview", e);
     rethrow;
@@ -141,11 +143,7 @@ Future<EntryPreview> loadEntryPreview(
   if (bytes == null) {
     return (
       shared,
-      const EntryPreview(
-        packageProblem:
-            "This link is incomplete: it was cut short on its way here, so "
-            "there is nothing to install. Ask for it again, or for the file.",
-      ),
+      const EntryPreview(packageProblem: LibraryPhrase.thisLinkIsIncompleteIt),
     );
   }
   switch (kind) {
@@ -157,7 +155,7 @@ Future<EntryPreview> loadEntryPreview(
           EntryPreview(package: package),
         );
       } catch (e) {
-        return (shared, EntryPreview(packageProblem: "$e"));
+        return (shared, EntryPreview(packageProblem: Verbatim("$e")));
       }
     case CompletionKind.agent:
       final source = utf8.decode(bytes, allowMalformed: true);
@@ -166,7 +164,7 @@ Future<EntryPreview> loadEntryPreview(
       if (name == null) {
         return (
           shared,
-          const EntryPreview(packageProblem: "The link names no agent."),
+          const EntryPreview(packageProblem: LibraryPhrase.theLinkNamesNoAgent),
         );
       }
       return (

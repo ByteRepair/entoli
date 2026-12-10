@@ -2,6 +2,7 @@ import "dart:typed_data";
 
 import "package:freezed_annotation/freezed_annotation.dart";
 
+import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "cards/card_states.dart";
 
@@ -96,12 +97,13 @@ enum InstructionKind {
 
 /// What [InstructionKind] reads as, on a label's drawer and in the model's
 /// prompt. One table so the two cannot disagree — the `outcomeText` pattern.
-String instructionKindPhrase(InstructionKind kind) => switch (kind) {
-  InstructionKind.global => "the user's global instructions, for every project",
-  InstructionKind.project => "project workspace instructions",
-  InstructionKind.imported => "instructions imported by another file",
-  InstructionKind.directory => "instructions for this directory",
-  InstructionKind.bundled => "the app's own note on this kind of chat",
+Phrase instructionKindPhrase(InstructionKind kind) => switch (kind) {
+  InstructionKind.global => TranscriptPhrase.theUsersGlobalInstructionsFor,
+  InstructionKind.project => TranscriptPhrase.projectWorkspaceInstructions,
+  InstructionKind.imported =>
+    TranscriptPhrase.instructionsImportedByAnotherFile,
+  InstructionKind.directory => TranscriptPhrase.instructionsForThisDirectory,
+  InstructionKind.bundled => TranscriptPhrase.theAppsOwnNoteOn,
 };
 
 @freezed
@@ -906,12 +908,12 @@ typedef ModelChoice = ({String? providerId, String? modelId});
 /// `$ENTOLI_CONFIG/`. A skill's directory holds a `SKILL.md` (and whatever
 /// else the skill needs); an agent's holds flat `.md` files.
 enum CompletionKind {
-  skill("/", "Skills", "skills"),
-  agent("@", "Agents", "agents");
+  skill("/", ModelPhrase.skills, "skills"),
+  agent("@", ModelPhrase.agents, "agents");
 
   const CompletionKind(this.trigger, this.label, this.folder);
   final String trigger;
-  final String label;
+  final Phrase label;
 
   /// The directory the files defining them live in — and, being one string
   /// for both, the marketplace site's section path too
@@ -989,8 +991,8 @@ extension MessageParts on Message {
 }
 
 extension ChatTitle on String {
-  String get orUntitled => isEmpty ? "(untitled)" : this;
+  String get orUntitled => isEmpty ? ModelPhrase.untitled.english : this;
 
   /// [orUntitled] as it is drawn.
-  String titled(Translation tr) => isEmpty ? tr(orUntitled) : this;
+  String titled(Translation tr) => isEmpty ? tr(ModelPhrase.untitled) : this;
 }

@@ -3,6 +3,7 @@
 /// met. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
 library;
 
+import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "models.dart";
 import "system_notification.dart";
@@ -221,7 +222,7 @@ String goalNudge(String objective, String reason, String? next) =>
 /// Where a goal stands, in one line: "Goal active: ship it". The one wording
 /// for it, so the strip's tooltip and a row that reports one cannot drift.
 String goalHeadline(Translation tr, ChatGoal goal) => tr(
-  "{status}: {objective}",
+  ModelPhrase.statusObjective,
   {"status": tr(goalStatusLabel(goal.status)), "objective": goal.objective},
 );
 
@@ -235,20 +236,20 @@ String goalAnswer(ChatGoal? goal) =>
     goal == null ? "No goal was set" : goalHeadline(Translation.english, goal);
 
 /// What a goal standing at [status] is called on screen.
-String goalStatusLabel(GoalStatus status) => switch (status) {
-  GoalStatus.active => "Goal active",
-  GoalStatus.paused => "Goal paused",
-  GoalStatus.met => "Goal met",
-  GoalStatus.blocked => "Goal blocked",
+Phrase goalStatusLabel(GoalStatus status) => switch (status) {
+  GoalStatus.active => TranscriptPhrase.goalActive,
+  GoalStatus.paused => TranscriptPhrase.goalPaused,
+  GoalStatus.met => TranscriptPhrase.goalMet,
+  GoalStatus.blocked => TranscriptPhrase.goalBlocked,
 };
 
 /// What a [GoalMark] says happened, as its row in the conversation reads.
-String goalChangeLabel(GoalChange change) => switch (change) {
-  GoalChange.set => "Goal set",
-  GoalChange.resumed => "Goal resumed",
-  GoalChange.paused => "Goal paused",
-  GoalChange.cleared => "Goal cleared",
-  GoalChange.met => "Goal met",
-  GoalChange.blocked => "Goal blocked",
-  GoalChange.answered => "Goal answered",
+Phrase goalChangeLabel(GoalChange change) => switch (change) {
+  GoalChange.set => TranscriptPhrase.goalSet,
+  GoalChange.resumed => TranscriptPhrase.goalResumed,
+  GoalChange.paused => TranscriptPhrase.goalPaused,
+  GoalChange.cleared => TranscriptPhrase.goalCleared,
+  GoalChange.met => TranscriptPhrase.goalMet,
+  GoalChange.blocked => TranscriptPhrase.goalBlocked,
+  GoalChange.answered => TranscriptPhrase.goalAnswered,
 };

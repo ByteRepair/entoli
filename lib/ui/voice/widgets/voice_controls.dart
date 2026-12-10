@@ -1,7 +1,9 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 import "../../../app/voice_controller.dart";
+import "../../../core/l10n/phrases.dart";
 import "../voice_look.dart";
 
 /// The three things there are to do to a voice session: shut the microphone,
@@ -49,25 +51,29 @@ class VoiceControls extends StatelessWidget {
         if (state.pushToTalk)
           _Key(
             icon: state.paused ? Icons.mic_none : Icons.mic,
-            label: context.tr("Talk"),
-            tooltip: context.tr("Hold to talk"),
+            label: context.tr(ChatPhrase.talk),
+            tooltip: context.tr(ChatPhrase.holdToTalk),
             held: !state.paused,
             onHold: state.isOn ? onTalk : null,
           )
         else
           _Key(
             icon: state.paused ? Icons.mic_off_outlined : Icons.mic_none,
-            label: context.tr(state.paused ? "Listen" : "Mute"),
+            label: context.tr(
+              state.paused ? ChatPhrase.listen : ChatPhrase.mute,
+            ),
             tooltip: context.tr(
-              state.paused ? "Open the microphone" : "Shut the microphone",
+              state.paused
+                  ? ChatPhrase.openTheMicrophone
+                  : ChatPhrase.shutTheMicrophone,
             ),
             held: state.paused,
             onPressed: state.isOn ? onMute : null,
           ),
         _Key(
           icon: Icons.stop_rounded,
-          label: context.tr("Stop"),
-          tooltip: context.tr("Stop the reply"),
+          label: context.tr(CommonPhrase.stop),
+          tooltip: context.tr(ChatPhrase.stopTheReply),
           // The reply's own colour, so the one button that comes alive
           // mid-turn is lit in what is doing the talking.
           accent: speaking ? voiceColour(state, Theme.of(context)) : null,
@@ -75,8 +81,8 @@ class VoiceControls extends StatelessWidget {
         ),
         _Key(
           icon: Icons.keyboard_arrow_down_rounded,
-          label: context.tr("Done"),
-          tooltip: context.tr("Back to typing"),
+          label: context.tr(CommonPhrase.done),
+          tooltip: context.tr(ChatPhrase.backToTyping),
           onPressed: onDone,
         ),
       ],

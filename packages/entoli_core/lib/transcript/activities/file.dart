@@ -1,4 +1,5 @@
 import "../../model/file_tools.dart";
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../reader.dart" show SettingReader;
@@ -13,11 +14,11 @@ final class ReadActivity extends ToolActivity {
   String get tool => readToolName;
 
   @override
-  String spoken(Translation tr) => tr("Read a file");
+  String spoken(Translation tr) => tr(TranscriptPhrase.readAFile);
 
   @override
   (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.file, tr("Read this file?"));
+      (TranscriptGlyph.file, tr(TranscriptPhrase.readThisFile));
 }
 
 /// `write` and `edit` show what they changed as red/green lines rather than
@@ -33,7 +34,7 @@ abstract class ChangeActivity extends ToolActivity {
 
   @override
   (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.edit, tr("Change this file?"));
+      (TranscriptGlyph.edit, tr(TranscriptPhrase.changeThisFile));
 
   /// What the label and the detail say the call did.
   @override
@@ -78,11 +79,12 @@ final class WriteActivity extends ChangeActivity {
   String get tool => writeToolName;
 
   @override
-  String spoken(Translation tr) => tr("Wrote a file");
+  String spoken(Translation tr) => tr(TranscriptPhrase.wroteAFile);
 
   @override
-  String title(Run run, Translation tr) =>
-      tr("Wrote {path}", {"path": run.call?.argumentsText ?? ""}).trim();
+  String title(Run run, Translation tr) => tr(TranscriptPhrase.wrotePath, {
+    "path": run.call?.argumentsText ?? "",
+  }).trim();
 
   @override
   (String, String)? beforeAfterOf(ToolCall call) {
@@ -98,11 +100,12 @@ final class EditActivity extends ChangeActivity {
   String get tool => editToolName;
 
   @override
-  String spoken(Translation tr) => tr("Edited a file");
+  String spoken(Translation tr) => tr(TranscriptPhrase.editedAFile);
 
   @override
-  String title(Run run, Translation tr) =>
-      tr("Edited {path}", {"path": run.call?.argumentsText ?? ""}).trim();
+  String title(Run run, Translation tr) => tr(TranscriptPhrase.editedPath, {
+    "path": run.call?.argumentsText ?? "",
+  }).trim();
 
   @override
   (String, String)? beforeAfterOf(ToolCall call) {

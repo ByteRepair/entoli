@@ -1,5 +1,6 @@
 import "dart:math";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -7,6 +8,7 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/provider_filter.dart";
+import "../../core/l10n/phrases.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/catalog.dart" show InfoTag, InfoTone;
@@ -90,7 +92,7 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
 
   Widget _page(BuildContext context, List<LlmProvider> shown) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr("Add provider"))),
+      appBar: AppBar(title: Text(context.tr(ModelsPhrase.addProvider))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
@@ -114,8 +116,8 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
           if (shown.isEmpty)
             EmptyPane(
               icon: Icons.filter_alt_off_outlined,
-              title: context.tr("No provider is all of these."),
-              detail: context.tr("Untick a filter to see more."),
+              title: context.tr(ModelsPhrase.noProviderIsAllOf),
+              detail: context.tr(ModelsPhrase.untickAFilterToSee),
             ),
           _CardGrid(
             children: [
@@ -125,7 +127,7 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
               if (_filter.isEmpty)
                 _OfferCard(
                   leading: const CircleAvatar(child: Icon(Icons.link)),
-                  title: context.tr("Custom endpoint"),
+                  title: context.tr(ModelsPhrase.customEndpoint),
                   onTap: () => _choose(null),
                 ),
             ],
@@ -245,7 +247,7 @@ class ProviderCard extends StatelessWidget {
       if (offer case final CliProvider cli)
         InfoTag(Icons.account_circle_outlined, cli.account(context.tr)),
       if (offer.imageModel != null)
-        InfoTag(Icons.image_outlined, context.tr("Images")),
+        InfoTag(Icons.image_outlined, context.tr(CatalogPhrase.images)),
     ],
     onTap: onTap,
   );
@@ -255,17 +257,17 @@ class ProviderCard extends StatelessWidget {
       switch (use) {
         PromptUse.trainedWhenFree => InfoTag(
           Icons.visibility_outlined,
-          context.tr("Free tier trains on prompts"),
+          context.tr(ModelsPhrase.freeTierTrainsOnPrompts),
           tone: InfoTone.warn,
         ),
         PromptUse.unstated => InfoTag(
           Icons.help_outline,
-          context.tr("Free tier terms unclear"),
+          context.tr(ModelsPhrase.freeTierTermsUnclear),
           tone: InfoTone.warn,
         ),
         PromptUse.dependsOnRoute => InfoTag(
           Icons.alt_route,
-          context.tr("Training depends on the model"),
+          context.tr(ModelsPhrase.trainingDependsOnTheModel),
         ),
         PromptUse.local ||
         PromptUse.notTrained ||
@@ -351,7 +353,7 @@ Future<bool> _acceptFreeTier(
   WidgetRef ref,
   LlmProvider preset,
   PresetTerms terms,
-  String warning,
+  Phrase warning,
 ) async {
   final colors = Theme.of(context).colorScheme;
   final policy = terms.policy;
@@ -360,7 +362,7 @@ Future<bool> _acceptFreeTier(
     builder: (context) => AlertDialog(
       icon: Icon(Icons.privacy_tip_outlined, color: colors.error),
       title: Text(
-        context.tr("{provider}'s free tier is not private", {
+        context.tr(ModelsPhrase.providerSFreeTierIs, {
           "provider": preset.displayName,
         }),
       ),
@@ -373,7 +375,7 @@ Future<bool> _acceptFreeTier(
             const SizedBox(height: 8),
             TextButton.icon(
               icon: const Icon(Icons.open_in_new, size: 18),
-              label: Text(context.tr("Read their terms")),
+              label: Text(context.tr(ModelsPhrase.readTheirTerms)),
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, Uri.parse(policy)),
             ),
@@ -383,12 +385,12 @@ Future<bool> _acceptFreeTier(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: Text(context.tr("Cancel")),
+          child: Text(context.tr(CommonPhrase.cancel)),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
           style: TextButton.styleFrom(foregroundColor: colors.error),
-          child: Text(context.tr("I understand, add it")),
+          child: Text(context.tr(ModelsPhrase.iUnderstandAddIt)),
         ),
       ],
     ),

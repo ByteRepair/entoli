@@ -11,6 +11,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../app/marketplace/install.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/desk.dart";
 import "../widgets/install_bar.dart";
@@ -110,7 +111,7 @@ class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
     return DeskScaffold(
       appBar: PageBar(
         title: widget.entry.name,
-        subtitle: context.tr("Marketplace · {kind}", {
+        subtitle: context.tr(LibraryPhrase.marketplaceKind, {
           "kind": context.tr(CompletionKind.agent.label),
         }),
       ),
@@ -125,7 +126,7 @@ class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
               // agent is: on the paper with the entry.
               ? InstallRow(
                   installing: _installing,
-                  label: context.tr("Install agent"),
+                  label: context.tr(LibraryPhrase.installAgent),
                   onInstall: () => _install(preview),
                   destination: _destination,
                   onDestination: (value) =>
@@ -158,9 +159,7 @@ class _Body extends ConsumerWidget {
         preview.packageProblem ??
         (preview.installable(CompletionKind.agent)
             ? null
-            : context.tr(
-                "This agent cannot be installed: there is no prompt in it.",
-              ));
+            : LibraryPhrase.thisAgentCannotBeInstalledThere);
     final readme = preview.readme;
     final facts = entryFacts(entry, ref.read);
     return ReadingColumn(
@@ -196,7 +195,9 @@ class _Body extends ConsumerWidget {
           ),
         ),
         if (facts.isNotEmpty) ...[
-          SliverToBoxAdapter(child: ReadingHeading(context.tr("Details"))),
+          SliverToBoxAdapter(
+            child: ReadingHeading(context.tr(LibraryPhrase.details)),
+          ),
           SliverToBoxAdapter(child: FactTable(facts: facts)),
         ],
         const SliverToBoxAdapter(child: ReadingHeading("README")),
@@ -205,7 +206,9 @@ class _Body extends ConsumerWidget {
               ? MarkdownText(readme)
               : Align(
                   alignment: Alignment.centerLeft,
-                  child: Nothing(context.tr("This entry ships no README.")),
+                  child: Nothing(
+                    context.tr(LibraryPhrase.thisEntryShipsNoReadme),
+                  ),
                 ),
         ),
       ],

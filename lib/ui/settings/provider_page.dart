@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/l10n/translation.dart";
@@ -8,6 +9,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
 
 import "../../app/settings/provider_edit.dart";
+import "../../core/l10n/phrases.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/environment_section.dart";
@@ -83,8 +85,8 @@ abstract class ProviderPage extends ConsumerWidget {
         actions: [
           PageAction.text(
             label: edit.rejected
-                ? context.tr("Save anyway")
-                : context.tr("Save"),
+                ? context.tr(ModelsPhrase.saveAnyway)
+                : context.tr(CommonPhrase.save),
             prominent: true,
             onPressed: edit.edited && edit.canSave && !edit.saving
                 ? () => guarded(context, () => _save(ref))
@@ -100,10 +102,10 @@ abstract class ProviderPage extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 _Field(
-                  label: context.tr("Name"),
+                  label: context.tr(CommonPhrase.nameLabel),
                   value: edit.name,
                   hint: edit.derivedName,
-                  helper: context.tr("What the model list calls it"),
+                  helper: context.tr(ModelsPhrase.whatTheModelListCalls),
                   error: edit.nameError(context.tr),
                   autofocus: nameFocused,
                   onChanged: (text) => edit.change(() => edit.name = text),
@@ -137,11 +139,8 @@ class KeyedProviderPage extends ProviderPage {
   /// Whether the key is above Advanced, under its plain name.
   bool get keyAhead => true;
 
-  String intro(Translation tr, String service) => tr(
-    "Entoli needs an access key from your {service} account to talk to it. "
-    "Create one on {service}'s website, copy it, and paste it below.",
-    {"service": service},
-  );
+  String intro(Translation tr, String service) =>
+      tr(ModelsPhrase.entoliNeedsAnAccessKey, {"service": service});
 
   void _open(BuildContext context, WidgetRef ref, String url) =>
       ref.read(linkOpenerProvider).open(context, Uri.parse(url));
@@ -161,7 +160,7 @@ class KeyedProviderPage extends ProviderPage {
           child: FilledButton.tonalIcon(
             icon: const Icon(Icons.open_in_new, size: 18),
             label: Text(
-              context.tr("Get a key from {service}", {"service": service}),
+              context.tr(ModelsPhrase.getAKeyFromService, {"service": service}),
             ),
             onPressed: () => _open(context, ref, url),
           ),
@@ -171,10 +170,10 @@ class KeyedProviderPage extends ProviderPage {
         const SizedBox(height: 16),
         _KeyField(
           edit,
-          label: context.tr("Access key"),
+          label: context.tr(ModelsPhrase.accessKey),
           helper: edit.storedKey != null
-              ? context.tr("Leave empty to keep the key you saved")
-              : context.tr("Kept private on this device"),
+              ? context.tr(ModelsPhrase.leaveEmptyToKeepTheKey)
+              : context.tr(ModelsPhrase.keptPrivateOnThisDevice),
           autofocus: true,
         ),
       ],
@@ -185,7 +184,9 @@ class KeyedProviderPage extends ProviderPage {
             style: TextButton.styleFrom(padding: EdgeInsets.zero),
             onPressed: () => _open(context, ref, policy),
             child: Text(
-              context.tr("{service}'s privacy policy", {"service": service}),
+              context.tr(ModelsPhrase.serviceSPrivacyPolicy, {
+                "service": service,
+              }),
             ),
           ),
         ),
@@ -209,11 +210,8 @@ class LocalServerPage extends KeyedProviderPage {
   bool get keyAhead => false;
 
   @override
-  String intro(Translation tr, String service) => tr(
-    "{service} runs on this computer, so there is nothing to type. Start "
-    "{service} before you chat.",
-    {"service": service},
-  );
+  String intro(Translation tr, String service) =>
+      tr(ModelsPhrase.serviceRunsOnThisComputer, {"service": service});
 }
 
 /// A program run here: which program, its sign-in, and what it runs with.
@@ -252,15 +250,15 @@ class CustomProviderPage extends ProviderPage {
     DropdownButtonFormField<LlmApi>(
       initialValue: edit.api,
       isExpanded: true,
-      decoration: InputDecoration(labelText: context.tr("API")),
+      decoration: InputDecoration(labelText: context.tr(ModelsPhrase.api)),
       items: [
         DropdownMenuItem(
           value: LlmApi.openai,
-          child: Text(context.tr("OpenAI-compatible")),
+          child: Text(context.tr(ModelsPhrase.openAICompatible)),
         ),
         DropdownMenuItem(
           value: LlmApi.anthropic,
-          child: Text(context.tr("Anthropic")),
+          child: Text(context.tr(ModelsPhrase.anthropic)),
         ),
         // A program run here, a desktop's own or in Android's Linux, which
         // iOS cannot do; an entry synced onto it still shows what it is.
@@ -377,7 +375,7 @@ class _KeyField extends StatelessWidget {
             edit.key = "";
             edit.removeKey = true;
           }),
-          child: Text(context.tr("Remove saved key")),
+          child: Text(context.tr(ModelsPhrase.removeSavedKey)),
         ),
     ],
   );
@@ -407,7 +405,7 @@ class _AdvancedState extends State<_Advanced> {
           turns: 0.5,
           child: const Icon(Icons.expand_more),
         ),
-        label: Text(context.tr("Advanced")),
+        label: Text(context.tr(ModelsPhrase.advanced)),
         onPressed: () => setState(() => _open = !_open),
       ),
       Unfold(
@@ -435,65 +433,49 @@ class _HttpFields extends ConsumerWidget {
     final stored = edit.storedKey != null;
     final env = (edit.provider ?? edit.preset?.config)?.apiKeyEnv;
     final store = ref.read(appSecretsProvider).encrypted
-        ? context.tr("OS keyring")
-        : context.tr("app secret store");
+        ? context.tr(ModelsPhrase.osKeyring)
+        : context.tr(ModelsPhrase.appSecretStore);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Field(
-          label: context.tr("Base URL"),
+          label: context.tr(ModelsPhrase.baseUrl),
           value: edit.baseUrl,
           hint: edit.preset?.config.baseUrl,
-          helper: context.tr(
-            "The versioned root, e.g. https://api.openai.com/v1",
-          ),
+          helper: context.tr(ModelsPhrase.theVersionedRootEG),
           onChanged: (text) => edit.change(() => edit.baseUrl = text),
         ),
         const SizedBox(height: 16),
         if (withKey) ...[
           _KeyField(
             edit,
-            label: context.tr("API key"),
+            label: context.tr(ModelsPhrase.apiKey),
             helper: stored
-                ? context.tr("Leave empty to keep the stored key")
+                ? context.tr(ModelsPhrase.leaveEmptyToKeepTheStored)
                 : env == null
-                ? context.tr("Stored in the {store}", {"store": store})
-                : context.tr(
-                    "Leave empty to read \${env} from the environment",
-                    {"env": env},
-                  ),
+                ? context.tr(ModelsPhrase.storedInTheStore, {"store": store})
+                : context.tr(ModelsPhrase.leaveEmptyToReadEnv, {"env": env}),
           ),
           const SizedBox(height: 16),
         ] else if (env != null && !stored) ...[
           Text(
-            context.tr(
-              "With the access key left empty, \${env} is read from the "
-              "environment.",
-              {"env": env},
-            ),
+            context.tr(ModelsPhrase.withTheAccessKeyLeft, {"env": env}),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
         ],
         _Field(
-          label: context.tr("Models endpoint"),
+          label: context.tr(ModelsPhrase.modelsEndpoint),
           value: edit.modelsEndpoint,
-          helper: context.tr(
-            "Empty lists the models models.dev has for it. Filled, lists "
-            "this endpoint's instead, e.g. "
-            "http://localhost:11434/v1/models.",
-          ),
+          helper: context.tr(ModelsPhrase.emptyListsTheModelsModels),
           onChanged: (text) => edit.change(() => edit.modelsEndpoint = text),
         ),
         const SizedBox(height: 16),
         _Field(
-          label: context.tr("Provider ID"),
+          label: context.tr(ModelsPhrase.providerId),
           value: edit.catalogId,
           hint: edit.preset?.config.catalogId,
-          helper: context.tr(
-            "Its id on models.dev, which lists its models when the models "
-            "endpoint is empty, e.g. google. Empty matches it by base URL.",
-          ),
+          helper: context.tr(ModelsPhrase.itsIdOnModelsDev),
           onChanged: (text) => edit.change(() => edit.catalogId = text),
         ),
       ],
@@ -510,7 +492,7 @@ class _CliFields extends ConsumerWidget {
   Future<void> _choose(BuildContext context, WidgetRef ref) async {
     final file = await ref
         .read(filePickerProvider)
-        .file(confirmLabel: context.tr("Use this program"));
+        .file(confirmLabel: context.tr(ModelsPhrase.useThisProgram));
     if (file != null) edit.change(() => edit.command = file.path);
   }
 
@@ -530,15 +512,15 @@ class _CliFields extends ConsumerWidget {
         CliAccountSection(key: ValueKey(edit.api), config: edit.draft.config),
         const SizedBox(height: 16),
         _Field(
-          label: context.tr("Executable"),
+          label: context.tr(ModelsPhrase.executable),
           value: edit.command,
           hint: cli.defaultCommand,
-          helper: context.tr("Empty runs {command} from PATH", {
+          helper: context.tr(ModelsPhrase.emptyRunsCommandFromPath, {
             "command": cli.defaultCommand,
           }),
           onChanged: (text) => edit.change(() => edit.command = text),
           suffix: IconButton(
-            tooltip: context.tr("Choose a file"),
+            tooltip: context.tr(ModelsPhrase.chooseAFile),
             icon: const Icon(Icons.folder_open),
             onPressed: () => guarded(context, () => _choose(context, ref)),
           ),
@@ -546,9 +528,7 @@ class _CliFields extends ConsumerWidget {
         const SizedBox(height: 16),
         EnvironmentSection(
           env: edit.env,
-          description: context.tr(
-            "What the program runs with, over the app's own.",
-          ),
+          description: context.tr(ModelsPhrase.whatTheProgramRunsWith),
           onSaved: (next) async => edit.change(() => edit.env = next),
         ),
       ],

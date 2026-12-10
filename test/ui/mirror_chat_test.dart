@@ -163,7 +163,10 @@ void main() {
       await openMirror(tester);
       await tester.tap(find.text("On the desktop"));
       await settleIo(tester);
-      expect(find.text(approveModeLabels[ApproveMode.never]!), findsNothing);
+      expect(
+        find.text(approveModeLabels[ApproveMode.never]!.english),
+        findsNothing,
+      );
 
       // Changed at home while this device was not hearing it.
       await io(
@@ -182,9 +185,15 @@ void main() {
             ),
           ]);
       // The page reads the settings again on the flip: wait for the read.
-      await pumpUntil(tester, find.text(approveModeLabels[ApproveMode.never]!));
+      await pumpUntil(
+        tester,
+        find.text(approveModeLabels[ApproveMode.never]!.english),
+      );
 
-      expect(find.text(approveModeLabels[ApproveMode.never]!), findsOneWidget);
+      expect(
+        find.text(approveModeLabels[ApproveMode.never]!.english),
+        findsOneWidget,
+      );
       // Writable again: Delete is back.
       await tester.scrollUntilVisible(
         find.text("Delete Chat"),

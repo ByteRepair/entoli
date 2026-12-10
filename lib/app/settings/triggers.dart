@@ -8,6 +8,7 @@ import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/trigger.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 
 /// What the system says of the two permissions a trigger leans on. The rows
@@ -34,19 +35,19 @@ String? _triggerRefusal(
   required bool isNew,
   required DateTime now,
 }) => prompt.trim().isEmpty
-    ? tr("Write the prompt first.")
+    ? tr(ModelsPhrase.writeThePromptFirst)
     : switch (source) {
         ScheduleSource(:final at, repeat: ScheduleRepeat.off)
             when isNew && !at.isAfter(now) =>
-          tr("Pick a time in the future."),
+          tr(ModelsPhrase.pickATimeInThe),
         TimerSource(:final duration)
             when duration < const Duration(minutes: 1) =>
-          tr("Set a countdown of at least a minute."),
+          tr(ModelsPhrase.setACountdownOfAt),
         FileSource(:final paths) when paths.isEmpty => tr(
-          "Name at least one path to watch.",
+          ModelsPhrase.nameAtLeastOnePath,
         ),
         FileSource(:final events) when events.isEmpty => tr(
-          "Pick what a change is — with nothing picked it would never fire.",
+          ModelsPhrase.pickWhatAChangeIs,
         ),
         _ => null,
       };
@@ -106,22 +107,24 @@ String triggerSummary(
     if (trigger.enabled && trigger.nextFireAt != null)
       exact
           ? describeFire(trigger.nextFireAt!, now, tr)
-          : tr("approx. {when}", {
+          : tr(ModelsPhrase.approxWhen, {
               "when": describeFire(trigger.nextFireAt!, now, tr),
             }),
     if (trigger.enabled && trigger.nextFireAt == null)
       if (trigger.source case FileSource(:final paths))
-        tr("File: {paths}", {"paths": paths.join(", ")}),
+        tr(ModelsPhrase.filePaths, {"paths": paths.join(", ")}),
     if (trigger.source case ScheduleSource(:final repeat)) tr(repeat.label),
     if (trigger.member != null) "@${trigger.member}",
     if (project != null) projectName(tr, project),
-    if (trigger.byAgent) tr("Set by the agent"),
+    if (trigger.byAgent) tr(ModelsPhrase.setByTheAgent),
   ].join(" · ");
   return said.isNotEmpty
       ? said
       : trigger.lastFiredAt == null
-      ? tr("Never fired")
-      : tr("Last fired {date}", {"date": shortDate(trigger.lastFiredAt!, tr)});
+      ? tr(ModelsPhrase.neverFired)
+      : tr(ModelsPhrase.lastFiredDate, {
+          "date": shortDate(trigger.lastFiredAt!, tr),
+        });
 }
 
 enum TriggerKind { schedule, timer, file }

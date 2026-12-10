@@ -1,8 +1,10 @@
 import "package:path/path.dart" as p;
 
+import "../../agent/integrations/catalog.dart" show integrationLabel;
 import "../../model/config.dart" show instructionFileName;
 import "../../model/artifact.dart";
 import "../../model/integration_request.dart";
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/permission.dart";
@@ -33,8 +35,10 @@ final class InstructionsActivity extends Activity {
       run,
       glyph: TranscriptGlyph.file,
       text: switch (files) {
-        [final only] => tr("Read {name}", {"name": _basenameOf(only.path)}),
-        final several => tr("Read {n} instruction files", {
+        [final only] => tr(TranscriptPhrase.readName, {
+          "name": _basenameOf(only.path),
+        }),
+        final several => tr(TranscriptPhrase.readNInstructionFiles, {
           "n": several.length,
         }),
       },
@@ -43,7 +47,7 @@ final class InstructionsActivity extends Activity {
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: reader.tr("Instructions"),
+    title: reader.tr(TranscriptPhrase.instructions),
     glyph: TranscriptGlyph.file,
     sections: [
       for (final ref in (run.part! as InstructionsPart).files)
@@ -73,11 +77,11 @@ final class ApprovalActivity extends Activity {
   bool important(Run run) => true;
 
   String _answer(Translation tr, ApprovalPart part) => switch (part.answer) {
-    "asked" => tr("asked (never answered)"),
-    "allow" => tr("allowed"),
-    "alwaysAllowChat" => tr("allowed, always in this chat"),
-    "alwaysAllowProject" => tr("allowed, always in this project"),
-    "deny" => tr("denied"),
+    "asked" => tr(TranscriptPhrase.askedNeverAnswered),
+    "allow" => tr(TranscriptPhrase.allowed),
+    "alwaysAllowChat" => tr(TranscriptPhrase.allowedAlwaysInThisChat),
+    "alwaysAllowProject" => tr(TranscriptPhrase.allowedAlwaysInThisProject),
+    "deny" => tr(TranscriptPhrase.deniedLower),
     _ => part.answer,
   };
 
@@ -104,11 +108,11 @@ final class ApprovalActivity extends Activity {
           ? TranscriptGlyph.permissionDenied
           : TranscriptGlyph.permissionGranted,
       text: clause == null
-          ? tr("Permission: {tool} — {answer}", {
+          ? tr(TranscriptPhrase.permissionToolAnswer, {
               "tool": part.toolName,
               "answer": answer,
             })
-          : tr("Permission: {tool} — {answer} ({clause})", {
+          : tr(TranscriptPhrase.permissionToolAnswerClause, {
               "tool": part.toolName,
               "answer": answer,
               "clause": clause,
@@ -124,18 +128,22 @@ final class ApprovalActivity extends Activity {
     final part = run.part! as ApprovalPart;
     final outcome = run.result?.permissionOutcome(tr);
     return ActivityDetail(
-      title: tr("Permission"),
+      title: tr(TranscriptPhrase.permission),
       glyph: TranscriptGlyph.shield,
       mono: true,
       sections: [
         DetailSection(label: part.toolName, body: part.argumentsText),
         if (part.deniedDirs.isNotEmpty)
           DetailSection(
-            label: tr("Sandbox dirs granted"),
+            label: tr(TranscriptPhrase.sandboxDirsGranted),
             body: part.deniedDirs.join("\n"),
           ),
-        DetailSection(label: tr("Answer"), body: _answer(tr, part)),
-        if (outcome != null) DetailSection(label: tr("Outcome"), body: outcome),
+        DetailSection(
+          label: tr(TranscriptPhrase.answer),
+          body: _answer(tr, part),
+        ),
+        if (outcome != null)
+          DetailSection(label: tr(TranscriptPhrase.outcome), body: outcome),
       ],
     );
   }
@@ -158,7 +166,7 @@ final class ArtifactActivity extends Activity {
       this,
       run,
       kind: OutputKind.artifact,
-      label: title.isEmpty ? reader.tr("View artifact") : title,
+      label: title.isEmpty ? reader.tr(TranscriptPhrase.viewArtifact) : title,
       opens: (handOff) => handOff.openArtifact(
         run.chatId,
         artifactId,
@@ -185,7 +193,7 @@ final class SkillInstallActivity extends Activity {
       this,
       run,
       kind: OutputKind.skill,
-      label: title.isEmpty ? reader.tr("Install skill") : title,
+      label: title.isEmpty ? reader.tr(TranscriptPhrase.installSkill) : title,
       opens: (handOff) => handOff.installSkill(run.chatId, installId),
     );
   }
@@ -208,14 +216,16 @@ final class IntegrationRequestActivity extends Activity {
       this,
       run,
       kind: OutputKind.integration,
-      label: tr("Switch on {name}", {"name": request.label}),
+      label: tr(TranscriptPhrase.switchOnName, {
+        "name": tr(integrationLabel(request)),
+      }),
       detail: request.reason,
       isSpent: run.answered,
       outcome: switch (run.answer) {
         null => null,
-        IntegrationAnswer.allowed => tr("Accepted"),
+        IntegrationAnswer.allowed => tr(TranscriptPhrase.accepted),
         IntegrationAnswer.cancelled ||
-        IntegrationAnswer.refused => tr("Denied"),
+        IntegrationAnswer.refused => tr(TranscriptPhrase.denied),
       },
       opens: (handOff) => handOff.enableIntegration(run.chatId, request),
     );
@@ -230,7 +240,7 @@ final class IntegrationEnableToolActivity extends ToolActivity {
   String get tool => integrationEnableName;
 
   @override
-  String spoken(Translation tr) => tr("Asked to switch on an integration");
+  String spoken(Translation tr) => tr(TranscriptPhrase.askedToSwitchOnAn);
 }
 
 /// The `artifact` call itself; its card is the part's.
@@ -241,7 +251,7 @@ final class ArtifactToolActivity extends ToolActivity {
   String get tool => artifactToolName;
 
   @override
-  String spoken(Translation tr) => tr("Made an artifact");
+  String spoken(Translation tr) => tr(TranscriptPhrase.madeAnArtifact);
 }
 
 /// The directory grant: its banner is the whole grant.
@@ -253,5 +263,5 @@ final class AddDirectoryActivity extends ToolActivity {
 
   @override
   (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.folderAdd, tr("Let the agent write here?"));
+      (TranscriptGlyph.folderAdd, tr(TranscriptPhrase.letTheAgentWriteHere));
 }

@@ -1,6 +1,7 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
 
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/shell.dart" show bashToolName;
@@ -15,7 +16,7 @@ import "tool_run.dart";
 
 /// What voice mode says of a command, whoever ran it — the model through
 /// `bash`, or the user through `!`.
-const ranACommand = "Ran a command";
+const ranACommand = TranscriptPhrase.ranACommand;
 
 final class BashActivity extends ToolActivity {
   const BashActivity();
@@ -28,7 +29,7 @@ final class BashActivity extends ToolActivity {
 
   @override
   (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.terminal, tr("Run this command?"));
+      (TranscriptGlyph.terminal, tr(TranscriptPhrase.runThisCommand));
 
   @override
   String get commandArg => "command";
@@ -43,9 +44,9 @@ final class BashActivity extends ToolActivity {
   @override
   DetailStatus status(Run run, Translation tr) {
     final result = run.result;
-    if (result == null) return DetailStatus(tr("Running"));
+    if (result == null) return DetailStatus(tr(TranscriptPhrase.running));
     return DetailStatus(
-      tr("Exit code {code}", {"code": result.returnCode}),
+      tr(TranscriptPhrase.exitCodeCode, {"code": result.returnCode}),
       isError: result.returnCode != 0,
     );
   }
@@ -98,7 +99,7 @@ final class JobActivity extends Activity {
         this,
         run,
         glyph: TranscriptGlyph.terminal,
-        text: tr("Running in the background: {line}", {"line": line}),
+        text: tr(TranscriptPhrase.runningInTheBackgroundLine, {"line": line}),
         busy: true,
       );
     }
@@ -107,7 +108,7 @@ final class JobActivity extends Activity {
       this,
       run,
       glyph: TranscriptGlyph.terminal,
-      text: tr("Background job {status}: {line}", {
+      text: tr(TranscriptPhrase.backgroundJobStatusLine, {
         "status": status.text.toLowerCase(),
         "line": line,
       }),
@@ -119,7 +120,7 @@ final class JobActivity extends Activity {
   ActivityDetail detail(SettingReader reader, Run run) {
     final tr = reader.tr;
     final state = _state(reader, run);
-    final title = tr("Background job {id}", {"id": jobId});
+    final title = tr(TranscriptPhrase.backgroundJobId, {"id": jobId});
     if (state case JobRunning(:final job)) {
       final log = reader
           .watch(reader.read(transcriptHostProvider).jobLog(run.chatId, job))
@@ -130,12 +131,12 @@ final class JobActivity extends Activity {
         command: command,
         status: DetailStatus(
           job.pid == null
-              ? tr("Running")
-              : tr("Running · pid {pid}", {"pid": job.pid}),
+              ? tr(TranscriptPhrase.running)
+              : tr(TranscriptPhrase.runningPidPid, {"pid": job.pid}),
         ),
         actions: [
           DetailAction(
-            label: tr("Stop"),
+            label: tr(CommonPhrase.stop),
             run: (handOff) => handOff.attempt(
               () => reader
                   .read(transcriptHostProvider)
@@ -147,9 +148,9 @@ final class JobActivity extends Activity {
         live: true,
         sections: [
           DetailSection(
-            label: tr("Output"),
+            label: tr(TranscriptPhrase.output),
             body: log == null || log.isEmpty
-                ? tr("(nothing printed yet)")
+                ? tr(TranscriptPhrase.nothingPrintedYet)
                 : log,
           ),
         ],
@@ -173,23 +174,25 @@ final class JobActivity extends Activity {
       // A mirror's workspace, and the log in it, is the other device's.
       actions: [if (!mirrored) _openLog(reader, run.chatId, run.callId!)],
       mono: true,
-      sections: [DetailSection(label: tr("Output"), body: end?.tail)],
+      sections: [
+        DetailSection(label: tr(TranscriptPhrase.output), body: end?.tail),
+      ],
     );
   }
 }
 
 DetailStatus _statusOf(Translation tr, JobState state) => switch (state) {
   JobEnded(:final end) => _jobStatus(tr, end),
-  JobUnheard() => DetailStatus(tr("Not heard from")),
-  _ => DetailStatus(tr("Ended with the app")),
+  JobUnheard() => DetailStatus(tr(TranscriptPhrase.notHeardFrom)),
+  _ => DetailStatus(tr(TranscriptPhrase.endedWithTheApp)),
 };
 
 /// How a job ended, for a status line.
 DetailStatus _jobStatus(Translation tr, JobEnd end) {
   final code = end.exitCode;
-  if (code == null) return DetailStatus(tr("Stopped"));
+  if (code == null) return DetailStatus(tr(TranscriptPhrase.stopped));
   return DetailStatus(
-    tr("Exited with code {code}", {"code": code}),
+    tr(TranscriptPhrase.exitedWithCodeCode, {"code": code}),
     isError: code != 0,
   );
 }
@@ -205,12 +208,12 @@ DetailAction _openLog(SettingReader reader, String chatId, String callId) {
   final path = p.join(workspace, backgroundLog(callId));
   if (!reader.read(fileSystemProvider).file(path).existsSync()) {
     return DetailAction(
-      label: tr("Open log"),
-      why: tr("The log is no longer in the workspace"),
+      label: tr(TranscriptPhrase.openLog),
+      why: tr(TranscriptPhrase.theLogIsNoLonger),
     );
   }
   return DetailAction(
-    label: tr("Open log"),
+    label: tr(TranscriptPhrase.openLog),
     run: (handOff) => handOff.openFile(path),
   );
 }

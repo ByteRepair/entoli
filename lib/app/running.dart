@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/foundation.dart" show Listenable;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/agent_browser.dart";
@@ -13,6 +14,7 @@ import "package:entoli_core/transcript/activity.dart"
     show Opens, OpensDetail, Run, TranscriptHandOff, liveMessageOf;
 import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart";
 import "mirror_controller.dart" show chatViewProvider;
 
@@ -25,13 +27,21 @@ enum RunningKind {
 
   /// "3 sub-agents running": what a group of this kind is called.
   String groupLabel(Translation tr, int n) => switch (this) {
-    browser => tr.count(n, "{n} browser running", "{n} browsers running"),
+    browser => tr.count(
+      n,
+      ChatPhrase.nBrowserRunning,
+      ChatPhrase.nBrowsersRunning,
+    ),
     job => tr.count(
       n,
-      "{n} background task running",
-      "{n} background tasks running",
+      ChatPhrase.nBackgroundTaskRunning,
+      ChatPhrase.nBackgroundTasksRunning,
     ),
-    subAgent => tr.count(n, "{n} sub-agent running", "{n} sub-agents running"),
+    subAgent => tr.count(
+      n,
+      ChatPhrase.nSubAgentRunning,
+      ChatPhrase.nSubAgentsRunning,
+    ),
   };
 }
 
@@ -126,7 +136,7 @@ final _browserTabProvider = Provider.autoDispose
 String _where(BrowserPage page, Translation tr) {
   final host = Uri.tryParse(page.url)?.host ?? "";
   if (host.isNotEmpty) return host;
-  return page.title.isNotEmpty ? page.title : tr("blank page");
+  return page.title.isNotEmpty ? page.title : tr(ChatPhrase.blankPage);
 }
 
 /// The chat's browser tab, while one is open: standing alone, opening a live
@@ -145,9 +155,9 @@ List<RunningThing> browserRunning(
       kind: RunningKind.browser,
       hidden: at.hold != null,
       label: at.hold == null
-          ? tr("Browser · {where}", {"where": where})
-          : tr("Browser · {where} · hidden from the agent", {"where": where}),
-      tooltip: tr("Watch the agent's browser"),
+          ? tr(ChatPhrase.browserWhere, {"where": where})
+          : tr(ChatPhrase.browserWhereHiddenFromThe, {"where": where}),
+      tooltip: tr(ChatPhrase.watchTheAgentsBrowser),
       opens: OpensBrowser(ref.read(agentBrowserProvider), at.tab),
     ),
   ];
@@ -165,7 +175,7 @@ List<RunningThing> jobsRunning(
       group: "background task",
       label: firstLine(job.command),
       mono: true,
-      tooltip: ref.tr("Background job {id}", {"id": job.id}),
+      tooltip: ref.tr(TranscriptPhrase.backgroundJobId, {"id": job.id}),
       opens: OpensDetail(
         JobActivity(command: job.command, jobId: job.id),
         Run(chatId: chatId, callId: job.callId),
@@ -188,7 +198,7 @@ List<RunningThing> subAgentsRunning(
         kind: RunningKind.subAgent,
         group: "sub-agent",
         label: "@${agent.agent}",
-        tooltip: ref.tr("Sub-agent @{agent}", {"agent": agent.agent}),
+        tooltip: ref.tr(TranscriptPhrase.subAgentAgent, {"agent": agent.agent}),
         opens: OpensDetail(
           SubAgentActivity(agent: agent.agent, prompt: agent.prompt),
           Run(chatId: chatId, callId: agent.id),

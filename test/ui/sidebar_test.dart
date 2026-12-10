@@ -328,7 +328,7 @@ void main() {
       await pumpBeside(tester);
       await openProjectMenu(tester);
 
-      expect(find.text(anonProjectLabel), findsOneWidget);
+      expect(find.text(anonProjectLabel.english), findsOneWidget);
       expect(find.text("Delete project…"), findsNothing);
     });
 
@@ -587,7 +587,7 @@ void main() {
       tester,
     ) async {
       await pumpBeside(tester);
-      await switchTo(tester, anonProjectLabel);
+      await switchTo(tester, anonProjectLabel.english);
 
       expect(app.container.read(selectedProjectProvider).project, "anonymous");
       expect(find.byTooltip("Project settings"), findsNothing);
@@ -598,7 +598,7 @@ void main() {
       tester,
     ) async {
       await pumpBeside(tester);
-      await switchTo(tester, byteRepairProjectLabel);
+      await switchTo(tester, byteRepairProjectLabel.english);
 
       expect(
         app.container.read(selectedProjectProvider).project,
@@ -948,7 +948,7 @@ void main() {
       // the clock's, and chat_groups_test's.
       await settleUntil(
         tester,
-        () => headings(tester).join() == pinnedHeading,
+        () => headings(tester).join() == pinnedHeading.english,
         what: "the chat leaving its date group for Pinned",
       );
       expect(find.text("to pin"), findsOneWidget);
@@ -962,7 +962,7 @@ void main() {
       await tester.tap(find.text("Unpin"));
       await settleUntil(tester, () {
         final now = headings(tester);
-        return now.length == 1 && now.single != pinnedHeading;
+        return now.length == 1 && now.single != pinnedHeading.english;
       }, what: "the pinned group going, the chat back under a date");
       expect(find.text("to pin"), findsOneWidget);
       expect(
@@ -980,7 +980,7 @@ void main() {
 
       await openMenu(tester);
       await tester.tap(find.text("Pin"));
-      await pumpUntil(tester, find.text(pinnedHeading));
+      await pumpUntil(tester, find.text(pinnedHeading.english));
       await settleIo(tester);
 
       expect(find.byIcon(Icons.hourglass_empty), findsNothing);
@@ -1008,7 +1008,7 @@ void main() {
 
       await openMenu(tester);
       await tester.tap(find.text("Pin"));
-      await pumpUntil(tester, find.text(pinnedHeading));
+      await pumpUntil(tester, find.text(pinnedHeading.english));
       await settleIo(tester);
 
       expect(

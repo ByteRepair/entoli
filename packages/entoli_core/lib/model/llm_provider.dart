@@ -1,3 +1,4 @@
+import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "model_info.dart";
 
@@ -263,26 +264,26 @@ enum PromptUse {
 enum ProviderTag {
   /// Not trained on, or never leaving the machine, with no setting that
   /// could change it.
-  private("Private", TagGroup.privacy),
+  private(ModelPhrase.private, TagGroup.privacy),
 
   /// Not trained on unless the account turns it on: off by default, but a
   /// setting away.
-  optInCollection("Opt-in data collection", TagGroup.privacy),
+  optInCollection(ModelPhrase.optInDataCollection, TagGroup.privacy),
 
   /// Trained on unless the account turns it off, or pays for a plan that
   /// is not: on by default.
-  optOutCollection("Opt-out data collection", TagGroup.privacy),
+  optOutCollection(ModelPhrase.optOutDataCollection, TagGroup.privacy),
 
   /// A hosted service someone pays for. A model run here is neither this
   /// nor [free]: there is no service to pay or not.
-  paid("Paid", TagGroup.cost),
+  paid(ModelPhrase.paid, TagGroup.cost),
 
   /// A hosted service with a free tier.
-  free("Free", TagGroup.cost);
+  free(ModelPhrase.free, TagGroup.cost);
 
   const ProviderTag(this.label, this.group);
 
-  final String label;
+  final Phrase label;
 
   /// The filters it is one of: what is done with the prompts, or what it
   /// costs. A filter picks at most one of a group.
@@ -311,7 +312,7 @@ class PresetTerms {
 
   /// Non-null where the preset can be used for free and that comes at a cost
   /// to privacy: what the user is told, and must accept, before adding it.
-  final String? freeTier;
+  final Phrase? freeTier;
 
   final String? policy;
 
@@ -326,7 +327,7 @@ String missingProviderMessage(
   Translation tr,
   String? model,
   String providerId,
-) => tr(
-  "The {model} provider (id: '{id}') is not found. Please pick another model.",
-  {"model": model ?? tr("Default"), "id": providerId},
-);
+) => tr(ModelPhrase.theModelProviderIdId, {
+  "model": model ?? tr(CommonPhrase.defaultLabel),
+  "id": providerId,
+});

@@ -4,6 +4,7 @@ import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
 import "package:entoli_core/view/translation.dart";
 
+import "../../../core/l10n/phrases.dart";
 import "../../../data/sync/peers.dart" show PeerStatus;
 import "../../../providers.dart";
 import "../../selection.dart";
@@ -38,7 +39,7 @@ class PairedProjectBadges extends ConsumerWidget {
           ConversationSeparator(
             text: peers[device]?.status == PeerStatus.online
                 ? peers[device]?.name ?? device
-                : context.tr("{device} · offline", {
+                : context.tr(ChatPhrase.deviceOffline, {
                     "device": peers[device]?.name ?? device,
                   }),
           ),

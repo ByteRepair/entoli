@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -7,6 +8,7 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/cli_account.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 
 /// [CliSignInDialog] over an account of [config]'s own, which goes with the
@@ -82,12 +84,14 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _account,
     builder: (context, _) => AlertDialog(
-      title: Text(context.tr("Sign in to {plan}", {"plan": _account.plan})),
+      title: Text(
+        context.tr(ModelsPhrase.signInToPlan, {"plan": _account.plan}),
+      ),
       content: SizedBox(
         width: 420,
         child: switch (_account.stage) {
           CliInstalling(:final progress) => _Busy(
-            context.tr("Installing {name}…", {
+            context.tr(ModelsPhrase.installingName, {
               "name": _account.cli.config.displayName,
             }),
             value: progress?.bar,
@@ -100,23 +104,26 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
                 ref.read(linkOpenerProvider).openSignIn(context, page),
             onCode: () => _account.answer(_code.text),
           ),
-          CliStarting() => _Busy(context.tr("Starting the sign-in…")),
-          CliFinishing() => _Busy(context.tr("Finishing the sign-in…")),
+          CliStarting() => _Busy(context.tr(ModelsPhrase.startingTheSignIn)),
+          CliFinishing() => _Busy(context.tr(ModelsPhrase.finishingTheSignIn)),
           CliFailed(:final reason) => Text(
-            reason ?? context.tr("The sign-in did not finish."),
+            reason ?? context.tr(ModelsPhrase.theSignInDidNot),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
           CliChecking() || CliSignedIn() || CliSignedOut() => _Busy(
-            context.tr("Checking whether you are signed in…"),
+            context.tr(ModelsPhrase.checkingWhetherYouAreSigned),
           ),
         },
       ),
       actions: [
-        TextButton(onPressed: _cancel, child: Text(context.tr("Cancel"))),
+        TextButton(
+          onPressed: _cancel,
+          child: Text(context.tr(CommonPhrase.cancel)),
+        ),
         if (_account.stage is CliFailed)
           FilledButton(
             onPressed: () => unawaited(_run()),
-            child: Text(context.tr("Try again")),
+            child: Text(context.tr(CommonPhrase.tryAgain)),
           ),
       ],
     ),
@@ -165,37 +172,31 @@ class _SignInPage extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          context.tr(
-            "Sign in with your {plan} account in your browser. This window "
-            "carries on by itself once you have.",
-            {"plan": plan},
-          ),
-        ),
+        Text(context.tr(ModelsPhrase.signInWithYourPlan, {"plan": plan})),
         const SizedBox(height: 16),
         FilledButton.icon(
           icon: const Icon(Icons.open_in_new),
-          label: Text(context.tr("Open the sign-in page")),
+          label: Text(context.tr(ModelsPhrase.openTheSignInPage)),
           onPressed: onOpen,
         ),
         const SizedBox(height: 8),
         TextButton.icon(
           icon: const Icon(Icons.copy),
-          label: Text(context.tr("Copy the link")),
+          label: Text(context.tr(ModelsPhrase.copyTheLink)),
           onPressed: () => Clipboard.setData(ClipboardData(text: "$page")),
         ),
         const SizedBox(height: 16),
         Text(
-          context.tr("If the page shows a code instead, paste it here."),
+          context.tr(ModelsPhrase.ifThePageShowsA),
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 8),
         TextField(
           controller: code,
           decoration: InputDecoration(
-            hintText: context.tr("Code"),
+            hintText: context.tr(ModelsPhrase.code),
             suffixIcon: IconButton(
-              tooltip: context.tr("Send the code"),
+              tooltip: context.tr(ModelsPhrase.sendTheCode),
               icon: const Icon(Icons.send),
               onPressed: onCode,
             ),
@@ -258,14 +259,14 @@ class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                context.tr("Signed in to your {plan} account", {
+                context.tr(ModelsPhrase.signedInToYourPlan, {
                   "plan": _account.plan,
                 }),
               ),
             ),
             TextButton(
               onPressed: () => _signIn(again: true),
-              child: Text(context.tr("Sign in again")),
+              child: Text(context.tr(ModelsPhrase.signInAgain)),
             ),
           ],
         ),
@@ -273,10 +274,10 @@ class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
           children: [
             Icon(Icons.account_circle_outlined, color: scheme.onSurfaceVariant),
             const SizedBox(width: 12),
-            Expanded(child: Text(context.tr("Not signed in"))),
+            Expanded(child: Text(context.tr(ModelsPhrase.notSignedIn))),
             FilledButton.tonal(
               onPressed: _signIn,
-              child: Text(context.tr("Sign in")),
+              child: Text(context.tr(ModelsPhrase.signIn)),
             ),
           ],
         ),
@@ -287,7 +288,7 @@ class _CliAccountSectionState extends ConsumerState<CliAccountSection> {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
             const SizedBox(width: 12),
-            Text(context.tr("Checking the sign-in…")),
+            Text(context.tr(ModelsPhrase.checkingTheSignIn)),
           ],
         ),
       },

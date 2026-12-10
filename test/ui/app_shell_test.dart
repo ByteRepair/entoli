@@ -187,13 +187,13 @@ void main() {
       )).state.pinned;
 
       await chord(tester, LogicalKeyboardKey.keyP, shift: true);
-      await pumpUntil(tester, find.text(pinnedHeading));
+      await pumpUntil(tester, find.text(pinnedHeading.english));
       expect(await pinned(), isTrue);
 
       await chord(tester, LogicalKeyboardKey.keyP, shift: true);
       await settleUntil(
         tester,
-        () => find.text(pinnedHeading).evaluate().isEmpty,
+        () => find.text(pinnedHeading.english).evaluate().isEmpty,
         what: "the pinned heading going",
       );
       expect(await pinned(), isFalse);

@@ -1,3 +1,4 @@
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
@@ -15,13 +16,13 @@ abstract class WebActivity extends ToolActivity {
   String get targetArg;
 
   /// "Searching" and "Searched", "Fetching" and "Fetched".
-  (String, String) get verbs;
+  (Phrase, Phrase) get verbs;
 
   TranscriptGlyph get glyph;
 
-  String get detailTitle;
+  Phrase get detailTitle;
 
-  (String, String) get sectionLabels;
+  (Phrase, Phrase) get sectionLabels;
 
   String _target(Run run) =>
       stringArg(run.call?.argumentsJson, targetArg) ?? "";
@@ -52,7 +53,7 @@ abstract class WebActivity extends ToolActivity {
         body: run.result?.output,
       ),
       DetailSection(
-        label: reader.tr("Error"),
+        label: reader.tr(TranscriptPhrase.error),
         body: run.result?.exceptionInfo,
         isError: true,
       ),
@@ -67,22 +68,24 @@ final class WebSearchActivity extends WebActivity {
   String get tool => websearchToolName;
 
   @override
-  String spoken(Translation tr) => tr("Searched the web");
+  String spoken(Translation tr) => tr(TranscriptPhrase.searchedTheWeb);
 
   @override
   String get targetArg => "query";
 
   @override
-  (String, String) get verbs => ("Searching", "Searched");
+  (Phrase, Phrase) get verbs =>
+      (TranscriptPhrase.searching, TranscriptPhrase.searched);
 
   @override
   TranscriptGlyph get glyph => TranscriptGlyph.search;
 
   @override
-  String get detailTitle => "Web search";
+  Phrase get detailTitle => TranscriptPhrase.webSearch;
 
   @override
-  (String, String) get sectionLabels => ("Query", "Results");
+  (Phrase, Phrase) get sectionLabels =>
+      (TranscriptPhrase.query, TranscriptPhrase.results);
 }
 
 final class WebFetchActivity extends WebActivity {
@@ -92,24 +95,26 @@ final class WebFetchActivity extends WebActivity {
   String get tool => webfetchToolName;
 
   @override
-  String spoken(Translation tr) => tr("Read a page");
+  String spoken(Translation tr) => tr(TranscriptPhrase.readAPage);
 
   @override
   (TranscriptGlyph, String) approval(Translation tr) =>
-      (TranscriptGlyph.globe, tr("Fetch this page?"));
+      (TranscriptGlyph.globe, tr(TranscriptPhrase.fetchThisPage));
 
   @override
   String get targetArg => "url";
 
   @override
-  (String, String) get verbs => ("Fetching", "Fetched");
+  (Phrase, Phrase) get verbs =>
+      (TranscriptPhrase.fetching, TranscriptPhrase.fetched);
 
   @override
   TranscriptGlyph get glyph => TranscriptGlyph.web;
 
   @override
-  String get detailTitle => "Web fetch";
+  Phrase get detailTitle => TranscriptPhrase.webFetch;
 
   @override
-  (String, String) get sectionLabels => ("URL", "Content");
+  (Phrase, Phrase) get sectionLabels =>
+      (TranscriptPhrase.url, TranscriptPhrase.content);
 }

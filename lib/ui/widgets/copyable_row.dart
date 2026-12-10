@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -23,7 +24,7 @@ class CopyableRow extends StatelessWidget {
     subtitle: Text(value),
     trailing: IconButton(
       icon: const Icon(Icons.copy),
-      tooltip: context.tr("Copy"),
+      tooltip: context.tr(CommonPhrase.copy),
       onPressed: () => copyToClipboard(context, value, said: said),
     ),
   );

@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/foundation.dart" show LicenseParagraph;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -14,6 +15,7 @@ import "package:entoli_core/view/widgets/scrolling.dart";
 
 import "../../app/first_run.dart";
 import "../../app/settings/cli_account.dart" show connectCli;
+import "../../core/l10n/phrases.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../app_licence.dart";
@@ -125,7 +127,9 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     );
     final gate = _pages[_page] is _ModelPage && !(reachable && chosen);
     return DeskScaffold(
-      appBar: widget.replay ? PageBar(title: context.tr("Welcome")) : null,
+      appBar: widget.replay
+          ? PageBar(title: context.tr(SettingsPhrase.welcome))
+          : null,
       body: PageView.builder(
         controller: _controller,
         physics: gate ? const NeverScrollableScrollPhysics() : null,
@@ -243,17 +247,17 @@ class _TourBar extends StatelessWidget {
               if (page > 0)
                 TextButton(
                   onPressed: onPrevious,
-                  child: Text(context.tr("Back")),
+                  child: Text(context.tr(CommonPhrase.back)),
                 ),
               const Spacer(),
               last
                   ? FilledButton(
                       onPressed: doneEnabled ? onDone : null,
-                      child: Text(context.tr("Done")),
+                      child: Text(context.tr(CommonPhrase.done)),
                     )
                   : FilledButton(
                       onPressed: nextEnabled ? onNext : null,
-                      child: Text(context.tr("Next")),
+                      child: Text(context.tr(CommonPhrase.next)),
                     ),
             ],
           ),
@@ -402,29 +406,27 @@ class _IntroPage extends StatelessWidget {
   const _IntroPage();
 
   /// Each a name and, where it needs one, a line saying what it means.
-  static const _features = <(IconData, String, String?)>[
+  static const _features = <(IconData, Phrase, Phrase?)>[
     (
       Icons.hub_outlined,
-      "Connect and use all your providers",
-      "Ollama Cloud, Mistral, OpenAI, Anthropic, Google, Microsoft, and "
-          "more...",
+      DevicesPhrase.connectAndUseAllYour,
+      DevicesPhrase.ollamaCloudMistralOpenAIAnthropic,
     ),
-    (Icons.memory, "Data and processing on your device", null),
+    (Icons.memory, DevicesPhrase.dataAndProcessingOnYour, null),
     (
       Icons.bolt_outlined,
-      "Automate the boring parts of life",
-      "Automate tasks across your device, including the web",
+      DevicesPhrase.automateTheBoringPartsOf,
+      DevicesPhrase.automateTasksAcrossYourDevice,
     ),
     (
       Icons.sync,
-      "Sync across devices",
-      "Entoli can sync your chats and data privately across devices",
+      DevicesPhrase.syncAcrossDevices,
+      DevicesPhrase.entoliCanSyncYourChats,
     ),
     (
       Icons.lock_outline,
-      "Truly private",
-      "You control who sees your data with a powerful but simple provider "
-          "dashboard",
+      DevicesPhrase.trulyPrivate,
+      DevicesPhrase.youControlWhoSeesYour,
     ),
   ];
 
@@ -439,15 +441,13 @@ class _IntroPage extends StatelessWidget {
         const Center(child: AppMark(size: 76)),
         const SizedBox(height: 20),
         Text(
-          context.tr("Welcome to Entoli"),
+          context.tr(DevicesPhrase.welcomeToEntoli),
           textAlign: TextAlign.center,
           style: theme.textTheme.displaySmall,
         ),
         const SizedBox(height: 12),
         Text(
-          context.tr(
-            "An assistant that runs on your machine and answers to you.",
-          ),
+          context.tr(DevicesPhrase.anAssistantThatRunsOn),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: scheme.onSurfaceVariant,
@@ -491,10 +491,14 @@ class _ModelPage extends ConsumerWidget {
       appSettingsProvider.select((s) => s.defaultProviderId == null),
     );
     return _Slide(
-      title: context.tr("Connect a Model"),
+      title: context.tr(DevicesPhrase.connectAModel),
       standfirst: count == 0
-          ? context.tr("Set one up to continue.")
-          : context.tr.count(count, "{n} model ready", "{n} models ready"),
+          ? context.tr(DevicesPhrase.setOneUpToContinue)
+          : context.tr.count(
+              count,
+              DevicesPhrase.nModelReady,
+              DevicesPhrase.nModelsReady,
+            ),
       // Green only once nothing is left to pick before Next.
       done: count > 0 && !unanswered,
       children: [
@@ -508,13 +512,13 @@ class _ModelPage extends ConsumerWidget {
                 open: (context) => _connect(context, ref, service),
               ),
           _SetupRow.category(
-            title: context.tr("Local Model"),
-            detail: context.tr("Download a model. No key, no network."),
+            title: context.tr(DevicesPhrase.localModel),
+            detail: context.tr(DevicesPhrase.downloadAModelNoKey),
             category: SettingsCategory.onDevice,
           ),
           _SetupRow.category(
-            title: context.tr("Advanced"),
-            detail: context.tr("Other providers, and endpoints by URL."),
+            title: context.tr(ModelsPhrase.advanced),
+            detail: context.tr(DevicesPhrase.otherProvidersAndEndpointsBy),
             category: SettingsCategory.providers,
           ),
         ]),
@@ -581,9 +585,9 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
     final restart = ref.read(appRestartProvider);
     final ok = await confirm(
       context,
-      title: context.tr("Untick the licence?"),
-      message: context.tr("By unticking, the app will restart."),
-      confirmLabel: context.tr("Restart"),
+      title: context.tr(DevicesPhrase.untickTheLicence),
+      message: context.tr(DevicesPhrase.byUntickingTheAppWill),
+      confirmLabel: context.tr(DevicesPhrase.restart),
       destructive: true,
     );
     if (!ok) return;
@@ -599,12 +603,7 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
       valueListenable: widget.accepted,
       builder: (context, accepted, _) {
         final checkbox = CheckboxListTile(
-          title: Text(
-            context.tr(
-              "I have read the licence, and I take full responsibility for "
-              "how I use Entoli and what I let it do.",
-            ),
-          ),
+          title: Text(context.tr(DevicesPhrase.iHaveReadTheLicence)),
           value: accepted,
           onChanged: (v) => _set(v ?? false),
         );
@@ -617,10 +616,8 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _Head(
-                    title: context.tr("Check Its Work"),
-                    standfirst: context.tr(
-                      "Scroll to the bottom to agree and continue",
-                    ),
+                    title: context.tr(DevicesPhrase.checkItsWork),
+                    standfirst: context.tr(DevicesPhrase.scrollToTheBottomTo),
                   ),
                   const SizedBox(height: 16),
                   // Only the head and the box are outside the scroll, so a
@@ -646,10 +643,7 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                             children: [
                               Text(
                                 context.tr(
-                                  "AI can make mistakes. Review what it does, "
-                                  "and the commands you approve, before you "
-                                  "rely on them. Entoli comes under the "
-                                  "licence below, with no warranty.",
+                                  DevicesPhrase.aiCanMakeMistakesReview,
                                 ),
                                 style: theme.textTheme.bodyLarge?.copyWith(
                                   color: muted,
@@ -723,7 +717,7 @@ class _ScrollHint extends StatelessWidget {
                 Icon(Icons.keyboard_double_arrow_down, size: 18, color: muted),
                 const SizedBox(width: 6),
                 Text(
-                  context.tr("Scroll to the end to agree"),
+                  context.tr(DevicesPhrase.scrollToTheEndTo),
                   style: TextStyle(color: muted),
                 ),
               ],

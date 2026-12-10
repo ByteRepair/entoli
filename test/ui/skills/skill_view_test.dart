@@ -1,5 +1,7 @@
 import "dart:io";
 
+import "package:agent_chat/core/l10n/phrases.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
 import "package:agent_chat/ui/skills/skill_view.dart";
@@ -15,7 +17,7 @@ void main() {
     WidgetTester tester,
     String name, {
     String? project,
-    String? origin = "Bundled",
+    Phrase? origin = SettingsPhrase.bundled,
   }) async {
     await app.pump(
       tester,
@@ -122,7 +124,7 @@ void main() {
       await dir.writeAsString("---\nname: Bad-Name\n---\n\nBody.\n");
     });
 
-    await openSkill(tester, "Bad-Name", origin: "Not loaded");
+    await openSkill(tester, "Bad-Name", origin: SettingsPhrase.notLoaded);
 
     expect(find.text("Not loaded"), findsWidgets);
     expect(find.text("Does not conform"), findsOneWidget);
@@ -134,7 +136,7 @@ void main() {
   testWidgets("a folder with no SKILL.md is said, not rendered as empty", (
     tester,
   ) async {
-    await openSkill(tester, "nowhere-at-all", origin: "Not loaded");
+    await openSkill(tester, "nowhere-at-all", origin: SettingsPhrase.notLoaded);
 
     expect(find.textContaining("could not be read"), findsOneWidget);
   });

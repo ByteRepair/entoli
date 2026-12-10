@@ -3,6 +3,7 @@ import "dart:convert";
 import "dart:ffi" show Abi;
 import "dart:io";
 
+import "package:agent_chat/core/l10n/phrases.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:agent_chat/data/builtin/llm/mcp_tool_bridge.dart";
 import "package:agent_chat/data/builtin/llm/providers/cli_sign_in.dart";
@@ -996,7 +997,7 @@ void main() {
       });
       expect(await usage, [
         UsageWindow(
-          label: "5-hour",
+          label: ModelsPhrase.fiveHour,
           used: 0.3,
           max: 1,
           unit: UsageUnit.share,

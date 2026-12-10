@@ -1,3 +1,4 @@
+import "l10n/phrases.dart";
 import "settings/keys.dart";
 import "settings/setting.dart";
 
@@ -10,33 +11,30 @@ import "settings/setting.dart";
 enum SandboxGrant {
   systemTemps(
     SettingKeys.sandboxTemps,
-    "System temp folders",
-    "/tmp and your user's temp folder, for tools that ignore TMPDIR.",
+    ModelPhrase.systemTempFolders,
+    ModelPhrase.tmpAndYourUsersTemp,
   ),
   caches(
     SettingKeys.sandboxCaches,
-    "Package and build caches",
-    "~/.cache, ~/.npm, ~/.pub-cache, Cargo, Gradle, Xcode's DerivedData and "
-        "the like.",
+    ModelPhrase.packageAndBuildCaches,
+    ModelPhrase.cacheNpmPubCacheCargo,
   ),
   toolchains(
     SettingKeys.sandboxToolchains,
-    "Language toolchains",
-    "Where uv keeps the Pythons it downloads and rustup its toolchains. "
-        "Nothing on your PATH.",
+    ModelPhrase.languageToolchains,
+    ModelPhrase.whereUvKeepsThePythons,
   ),
   git(
     SettingKeys.sandboxGit,
-    "Git repositories",
-    "The .git folder of a repository a command works in, so a commit lands. "
-        "Auto mode asks before a command changes its hooks or config.",
+    ModelPhrase.gitRepositories,
+    ModelPhrase.theGitFolderOfA,
   );
 
   const SandboxGrant(this.setting, this.title, this.description);
 
   final Setting<bool> setting;
-  final String title;
-  final String description;
+  final Phrase title;
+  final Phrase description;
 
   /// The settings page's id for this grant's toggle.
   String get settingId => "sandbox.$name";

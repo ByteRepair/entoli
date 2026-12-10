@@ -10,6 +10,7 @@ import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart";
 import "chat_controller.dart";
 import "selection.dart";
@@ -243,7 +244,7 @@ class VoiceController extends Notifier<VoiceViewState> {
       return _show(
         VoiceStatus.failed,
         error: ref.read(translationProvider)(
-          "Pick a recognition model and a speech model in Settings first.",
+          ChatPhrase.pickARecognitionModelAnd,
         ),
       );
     }
@@ -437,7 +438,7 @@ class VoiceController extends Notifier<VoiceViewState> {
     if (id == null) {
       _show(
         VoiceStatus.failed,
-        error: ref.read(translationProvider)("Could not start a chat."),
+        error: ref.read(translationProvider)(ShellPhrase.couldNotStartAChat),
       );
       return false;
     }

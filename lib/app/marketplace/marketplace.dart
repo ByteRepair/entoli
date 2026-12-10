@@ -7,6 +7,8 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/prompts/skill_import.dart" show SkillPackage;
 import "package:entoli_core/store/prompts/skill_package.dart";
 
+import "../../core/l10n/phrases.dart";
+
 /// What the marketplace site lives at. A const until there is a reason to
 /// move it; the section path is [CompletionKind.folder], the site's own.
 const marketplaceBaseUrl = "https://byterepair.github.io/entoli-marketplace";
@@ -110,8 +112,8 @@ class MarketplaceEntry {
   /// more.
   String? byline(Translation tr) => switch (authors) {
     [] => null,
-    [final one] => tr("by {name}", {"name": one}),
-    [final first, ...final rest] => tr("by {name} and {n} more", {
+    [final one] => tr(LibraryPhrase.byName, {"name": one}),
+    [final first, ...final rest] => tr(LibraryPhrase.byNameAndNMore, {
       "name": first,
       "n": rest.length,
     }),

@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -135,8 +136,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onBack: held ? null : _showList,
             actions: _actions,
           ),
-          SidePanelMode.panelPage => PageBar(title: context.tr("Settings")),
-          _ => _Bar(title: context.tr("Settings"), actions: _actions),
+          SidePanelMode.panelPage => PageBar(
+            title: context.tr(CommonPhrase.settings),
+          ),
+          _ => _Bar(
+            title: context.tr(CommonPhrase.settings),
+            actions: _actions,
+          ),
         },
         panel: _Categories(
           selected: category,

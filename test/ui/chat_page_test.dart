@@ -237,7 +237,10 @@ void main() {
       expect(find.byType(Composer), findsOneWidget);
       expect(find.byTooltip("Chat settings"), findsNothing);
       // This device's badges stay, none ticked, as the way back.
-      expect(find.widgetWithText(ChoiceChip, anonProjectLabel), findsWidgets);
+      expect(
+        find.widgetWithText(ChoiceChip, anonProjectLabel.english),
+        findsWidgets,
+      );
       expect(
         tester
             .widgetList<ChoiceChip>(find.byType(ChoiceChip))
@@ -291,7 +294,7 @@ void main() {
       await openWithProject(tester);
 
       expect(find.widgetWithText(ChoiceChip, "work"), findsOneWidget);
-      expect(find.text(defaultProjectLabel), findsNothing);
+      expect(find.text(defaultProjectLabel.english), findsNothing);
       expect(selectedOf(tester, "work"), isFalse);
     });
 
@@ -302,13 +305,16 @@ void main() {
     ) async {
       await openEmpty(tester);
 
-      expect(find.widgetWithText(ChoiceChip, anonProjectLabel), findsOneWidget);
       expect(
-        find.widgetWithText(ChoiceChip, myTeamProjectLabel),
+        find.widgetWithText(ChoiceChip, anonProjectLabel.english),
         findsOneWidget,
       );
       expect(
-        find.widgetWithText(ChoiceChip, byteRepairProjectLabel),
+        find.widgetWithText(ChoiceChip, myTeamProjectLabel.english),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(ChoiceChip, byteRepairProjectLabel.english),
         findsOneWidget,
       );
       expect(find.byType(ChoiceChip), findsNWidgets(3));
@@ -323,7 +329,7 @@ void main() {
     ) async {
       await openEmpty(tester);
 
-      await pick(tester, anonProjectLabel);
+      await pick(tester, anonProjectLabel.english);
 
       expect(app.container.read(selectedProjectProvider).project, "anonymous");
 
@@ -340,7 +346,7 @@ void main() {
     ) async {
       await openEmpty(tester);
 
-      await pick(tester, byteRepairProjectLabel);
+      await pick(tester, byteRepairProjectLabel.english);
 
       expect(find.byType(NeedsSetupBar), findsOneWidget);
       expect(find.byType(Composer), findsNothing);
@@ -398,7 +404,7 @@ void main() {
         );
         await openEmpty(tester);
 
-        await pick(tester, byteRepairProjectLabel);
+        await pick(tester, byteRepairProjectLabel.english);
 
         expect(find.byType(Composer), findsOneWidget);
         expect(find.byType(NeedsSetupBar), findsNothing);
@@ -425,7 +431,7 @@ void main() {
 
       expect(find.text("What would you like to discuss?"), findsOneWidget);
 
-      await pick(tester, anonProjectLabel);
+      await pick(tester, anonProjectLabel.english);
 
       expect(
         find.text("What would you like to discuss anonymously?"),
@@ -441,7 +447,9 @@ void main() {
     ) async {
       await openEmpty(tester);
 
-      await tester.tap(find.widgetWithText(ChoiceChip, anonProjectLabel));
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, anonProjectLabel.english),
+      );
       await tester.pump(const Duration(milliseconds: 1));
       // The sweep mounted on that frame; this one runs 350 of the 400ms it
       // takes. The two questions share their first thirty characters, so the
@@ -467,14 +475,16 @@ void main() {
     testWidgets("deselecting sweeps the old tail away", (tester) async {
       await openEmpty(tester);
 
-      await pick(tester, anonProjectLabel);
+      await pick(tester, anonProjectLabel.english);
       await tester.pumpAndSettle();
       expect(
         find.text("What would you like to discuss anonymously?"),
         findsOneWidget,
       );
 
-      await tester.tap(find.widgetWithText(ChoiceChip, anonProjectLabel));
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, anonProjectLabel.english),
+      );
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump(const Duration(milliseconds: 350));
 
@@ -749,7 +759,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AppBar),
-        matching: find.text(anonProjectLabel),
+        matching: find.text(anonProjectLabel.english),
       ),
       findsOneWidget,
     );
@@ -1570,7 +1580,9 @@ void main() {
       // And from a device's project, this device's own badge brings it back.
       await tester.tap(deviceChip("work"));
       await tester.pumpAndSettle();
-      final local = find.widgetWithText(ChoiceChip, anonProjectLabel).first;
+      final local = find
+          .widgetWithText(ChoiceChip, anonProjectLabel.english)
+          .first;
       expect(tester.widget<ChoiceChip>(local).selected, isFalse);
       await tester.tap(local);
       await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -8,6 +9,7 @@ import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart" show appSettingsProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/environment_section.dart";
@@ -125,7 +127,8 @@ class ScopedSwitch extends ConsumerWidget {
           setting,
           title: title,
           write: set,
-          describe: (on) => on ? context.tr("on") : context.tr("off"),
+          describe: (on) =>
+              on ? context.tr(ShellPhrase.on) : context.tr(ShellPhrase.off),
         ),
       ),
     );
@@ -206,7 +209,9 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
                 ButtonSegment(
                   value: v,
                   label: Text(label),
-                  tooltip: v == inherited ? context.tr("Default") : null,
+                  tooltip: v == inherited
+                      ? context.tr(CommonPhrase.defaultLabel)
+                      : null,
                   enabled: !disabled.contains(v),
                 ),
             ],

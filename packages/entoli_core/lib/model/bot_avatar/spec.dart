@@ -3,22 +3,23 @@
 // an agent and what a preset is.
 import "dart:convert";
 
+import "../l10n/phrases.dart";
 import "definition.dart";
 import "pose.dart" show hashString;
 
 /// The body colours the reference picker offers, in its order.
 abstract final class BotPalette {
-  static const white = BotSwatch(0xf4f4f4, "White");
-  static const brown = BotSwatch(0xa8693f, "Brown");
-  static const red = BotSwatch(0xf2384b, "Red");
-  static const orange = BotSwatch(0xff6a1a, "Orange");
-  static const amber = BotSwatch(0xf8a01c, "Amber");
-  static const green = BotSwatch(0x1fbf68, "Green");
-  static const teal = BotSwatch(0x14b3a5, "Teal");
-  static const blue = BotSwatch(0x1f7cf2, "Blue");
-  static const purple = BotSwatch(0x8b5cf6, "Purple");
-  static const pink = BotSwatch(0xec4899, "Pink");
-  static const gray = BotSwatch(0x7a7a7a, "Gray");
+  static const white = BotSwatch(0xf4f4f4, ModelPhrase.white);
+  static const brown = BotSwatch(0xa8693f, ModelPhrase.brown);
+  static const red = BotSwatch(0xf2384b, ModelPhrase.red);
+  static const orange = BotSwatch(0xff6a1a, ModelPhrase.orange);
+  static const amber = BotSwatch(0xf8a01c, ModelPhrase.amber);
+  static const green = BotSwatch(0x1fbf68, ModelPhrase.green);
+  static const teal = BotSwatch(0x14b3a5, ModelPhrase.teal);
+  static const blue = BotSwatch(0x1f7cf2, ModelPhrase.blue);
+  static const purple = BotSwatch(0x8b5cf6, ModelPhrase.purple);
+  static const pink = BotSwatch(0xec4899, ModelPhrase.pink);
+  static const gray = BotSwatch(0x7a7a7a, ModelPhrase.gray);
 
   static const all = [
     white,
@@ -48,7 +49,7 @@ abstract final class BotPalette {
   }
 
   /// The name of [rgb] where it is on the palette.
-  static String? nameOf(int rgb) {
+  static Phrase? nameOf(int rgb) {
     for (final s in all) {
       if (s.rgb == rgb) return s.name;
     }
@@ -61,7 +62,7 @@ class BotSwatch {
 
   /// 0xRRGGBB.
   final int rgb;
-  final String name;
+  final Phrase name;
 }
 
 /// `#rrggbb` (or `#rgb`) as 0xRRGGBB, or null where it is neither.

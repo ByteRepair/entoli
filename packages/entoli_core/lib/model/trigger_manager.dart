@@ -3,6 +3,7 @@ import "dart:async";
 import "package:clock/clock.dart";
 import "package:flutter/foundation.dart" show debugPrintStack, kDebugMode;
 
+import "l10n/phrases.dart";
 import "l10n/translation.dart";
 import "log.dart" show logFailure;
 import "reminder_alarms.dart";
@@ -311,13 +312,15 @@ class TriggerManager {
         body: switch (result.outcome) {
           TurnOutcome.done when result.snippet.isNotEmpty =>
             late
-                ? tr("Ran late.\n\n{snippet}", {"snippet": result.snippet})
+                ? tr(ModelPhrase.ranLateSnippet, {"snippet": result.snippet})
                 : result.snippet,
           TurnOutcome.done =>
-            late ? tr("Ran late. Finished.") : tr("Finished."),
+            late ? tr(ModelPhrase.ranLateFinished) : tr(ModelPhrase.finished),
           TurnOutcome.error =>
-            late ? tr("Ran late. The task failed.") : tr("The task failed."),
-          TurnOutcome.aborted => tr("The task was stopped."),
+            late
+                ? tr(ModelPhrase.ranLateTheTaskFailed)
+                : tr(ModelPhrase.theTaskFailed),
+          TurnOutcome.aborted => tr(ModelPhrase.theTaskWasStopped),
         },
         chatId: result.chatId,
       );

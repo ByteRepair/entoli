@@ -1,13 +1,12 @@
+import "../../../model/l10n/phrases.dart";
 import "../../tools/agent_tool.dart";
 import "../compose.dart";
 import "../integration.dart";
 
 const emailKind = IntegrationKind(
   id: "email",
-  label: "Email",
-  description:
-      "Lets the agent write drafts for you to send and, where the mail app "
-      "allows it, read your email and send what you approve.",
+  label: CatalogPhrase.email,
+  description: CatalogPhrase.letsTheAgentWriteDrafts,
 );
 
 class Mailbox {
@@ -233,7 +232,7 @@ class EmailSearchTool extends IntegrationCallTool<EmailQuery> {
   String get name => "email_search";
 
   @override
-  String? get runningLabel => "Searching the mail";
+  Phrase? get runningLabel => TranscriptPhrase.searchingTheMail;
 
   @override
   String get failure => "The mail could not be searched";

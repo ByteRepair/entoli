@@ -1,5 +1,6 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/plan.dart";
 import "../../model/tool_arg.dart";
@@ -31,7 +32,7 @@ final class PresentPlanActivity extends ToolActivity {
   String get tool => presentPlanToolName;
 
   @override
-  String spoken(Translation tr) => tr("Presented the plan");
+  String spoken(Translation tr) => tr(TranscriptPhrase.presentedThePlan);
 
   @override
   bool important(Run run) => !run.failed;
@@ -48,7 +49,9 @@ final class PresentPlanActivity extends ToolActivity {
     return PlanNode(
       this,
       run,
-      title: stringArg(call.argumentsJson, "title") ?? reader.tr("Plan"),
+      title:
+          stringArg(call.argumentsJson, "title") ??
+          reader.tr(TranscriptPhrase.plan),
       sections: plan.value,
       progress: planProgressLine(
         reader.tr,
@@ -67,8 +70,13 @@ String planProgressLine(
 }) {
   if (sections != null) {
     final (done, total) = sectionsProgress(sections);
-    return tr("{done} of {total} tasks done", {"done": done, "total": total});
+    return tr(TranscriptPhrase.doneOfTotalTasksDone, {
+      "done": done,
+      "total": total,
+    });
   }
   // A mirror's first read is a round trip to the home device.
-  return loading ? tr("Reading the plan…") : tr("The plan could not be read.");
+  return loading
+      ? tr(TranscriptPhrase.readingThePlan)
+      : tr(TranscriptPhrase.thePlanCouldNotBe);
 }

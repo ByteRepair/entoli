@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:http/http.dart" as http;
 
+import "../../../model/l10n/phrases.dart";
 import "../integration.dart";
 import "location_integration.dart";
 
@@ -23,10 +24,7 @@ class IpLocation extends LocationIntegration with NeedsNoPermission {
   Duration get freshFor => const Duration(minutes: 10);
 
   @override
-  String get description =>
-      "Lets the agent read roughly where you are, for questions like the "
-      "weather. This device has no location service, so it is guessed from "
-      "your IP address by ipinfo.io and is good to a city at best.";
+  Phrase get description => CatalogPhrase.approximateLocation;
 
   @override
   Future<DeviceLocation> read() async {

@@ -1,7 +1,9 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
+import "../../core/l10n/phrases.dart";
 import "add_button_row.dart";
 import "editable_row.dart";
 import "section_header.dart";
@@ -26,7 +28,10 @@ class EnvironmentSection extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SectionHeader(context.tr("Environment"), description: description),
+      SectionHeader(
+        context.tr(SettingsPhrase.environment),
+        description: description,
+      ),
       EnvironmentRows(env: env, onSaved: onSaved),
     ],
   );
@@ -54,10 +59,10 @@ class _EnvironmentRowsState extends State<EnvironmentRows> {
     final pair = await promptForPair(
       context,
       title: name == null
-          ? context.tr("Add variable")
-          : context.tr("Edit {name}", {"name": name}),
-      nameLabel: context.tr("Name"),
-      valueLabel: context.tr("Value"),
+          ? context.tr(SettingsPhrase.addVariable)
+          : context.tr(SettingsPhrase.editName, {"name": name}),
+      nameLabel: context.tr(CommonPhrase.nameLabel),
+      valueLabel: context.tr(SettingsPhrase.value),
       name: name ?? "",
       value: name == null ? "" : env[name] ?? "",
     );
@@ -85,14 +90,14 @@ class _EnvironmentRowsState extends State<EnvironmentRows> {
             // These are mostly API keys, and settings is a page people show
             // people.
             subtitle: "•" * widget.env[name]!.length.clamp(0, 24),
-            removeLabel: context.tr("Remove {name}", {"name": name}),
+            removeLabel: context.tr(SettingsPhrase.removeName, {"name": name}),
             onTap: () => _edit(name: name),
             onRemove: () => _remove(name),
           ),
         AddButtonRow(
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add),
-            label: Text(context.tr("Add variable")),
+            label: Text(context.tr(SettingsPhrase.addVariable)),
             onPressed: () => _edit(),
           ),
         ),

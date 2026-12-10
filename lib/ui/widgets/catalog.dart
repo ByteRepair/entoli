@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/installable.dart" show ModelFacts;
@@ -6,6 +7,7 @@ import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/translation.dart";
 
+import "../../core/l10n/phrases.dart";
 import "enabled_rows.dart";
 import "resettable_field.dart";
 
@@ -88,13 +90,13 @@ class CatalogTile extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               progress!.unpacking
-                  ? context.tr("Unpacking…")
+                  ? context.tr(ModelsPhrase.unpacking)
                   : progress!.total > 0
-                  ? context.tr("{received} of {total}", {
+                  ? context.tr(ModelsPhrase.receivedOfTotal, {
                       "received": formatSize(progress!.received),
                       "total": formatSize(progress!.total),
                     })
-                  : context.tr("Downloading…"),
+                  : context.tr(ModelsPhrase.downloading),
               style: small,
             ),
           ],
@@ -141,14 +143,14 @@ class CatalogAction extends StatelessWidget {
     if (downloading) {
       return IconButton(
         icon: const Icon(Icons.close),
-        tooltip: context.tr("Cancel"),
+        tooltip: context.tr(CommonPhrase.cancel),
         onPressed: onCancel,
       );
     }
     if (installed) {
       final delete = IconButton(
         icon: const Icon(Icons.delete_outline),
-        tooltip: context.tr("Delete"),
+        tooltip: context.tr(CommonPhrase.delete),
         onPressed: () => _confirmDelete(context),
       );
       final update = onUpdate;
@@ -158,7 +160,7 @@ class CatalogAction extends StatelessWidget {
         children: [
           IconButton(
             icon: const Icon(Icons.update),
-            tooltip: context.tr("Update"),
+            tooltip: context.tr(CommonPhrase.update),
             onPressed: update,
           ),
           delete,
@@ -167,7 +169,7 @@ class CatalogAction extends StatelessWidget {
     }
     return IconButton(
       icon: const Icon(Icons.download_outlined),
-      tooltip: context.tr("Download"),
+      tooltip: context.tr(CommonPhrase.download),
       onPressed: onDownload,
     );
   }
@@ -177,7 +179,7 @@ class CatalogAction extends StatelessWidget {
       context,
       title: deleteTitle,
       message: deleteMessage,
-      confirmLabel: context.tr("Delete"),
+      confirmLabel: context.tr(CommonPhrase.delete),
       destructive: true,
     );
     if (ok) onDelete();
@@ -226,7 +228,7 @@ class InstalledPicker extends StatelessWidget {
       return LabelledField(
         label: label,
         child: Text(
-          context.tr("Nothing downloaded yet."),
+          context.tr(ModelsPhrase.nothingDownloadedYet),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       );
@@ -240,7 +242,7 @@ class InstalledPicker extends StatelessWidget {
         // which `DropdownButton` asserts on. One place answers that for both
         // catalogs.
         initialValue: options.containsKey(value) ? value : null,
-        hint: Text(context.tr("None")),
+        hint: Text(context.tr(CommonPhrase.none)),
         items: [
           if (none != null)
             DropdownMenuItem<String?>(value: null, child: Text(none!)),
@@ -260,17 +262,17 @@ class InstalledPicker extends StatelessWidget {
 /// catalog.
 List<Widget> modelTags(ModelFacts facts, Translation tr) => [
   if (facts.parameters case final p?)
-    InfoTag(Icons.memory, tr("{n} params", {"n": p})),
+    InfoTag(Icons.memory, tr(ModelsPhrase.nParams, {"n": p})),
   if (facts.languages case final l?) InfoTag(Icons.translate, tr(l)),
   if (facts.bytes case final b?)
     InfoTag(Icons.download_outlined, formatSize(b)),
   if (facts.quantisation case final q?) InfoTag(Icons.compress, q),
   if (facts.context case final n?)
-    InfoTag(Icons.data_usage, tr("{n} context", {"n": tokenCount(n)})),
+    InfoTag(Icons.data_usage, tr(ModelsPhrase.nContext, {"n": tokenCount(n)})),
   if (facts.voices case final v?)
     InfoTag(
       Icons.record_voice_over_outlined,
-      tr.count(v, "{n} voice", "{n} voices"),
+      tr.count(v, ModelsPhrase.nVoice, ModelsPhrase.nVoices),
     ),
   if (facts.licence case final l?) InfoTag(Icons.gavel_outlined, l),
 ];

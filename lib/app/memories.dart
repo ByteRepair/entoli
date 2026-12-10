@@ -6,6 +6,7 @@ import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart";
 
 /// What the memories page shows: the store's entries for [query], null
@@ -28,8 +29,8 @@ String memoryWhen(DateTime at, Translation tr) {
 String memoryByline(MemoryEntry entry, Translation tr) {
   final when = {"when": memoryWhen(entry.at, tr)};
   return entry.chat == null
-      ? tr("{when} · added by you", when)
-      : tr("{when} · kept by the agent", when);
+      ? tr(LibraryPhrase.whenAddedByYou, when)
+      : tr(LibraryPhrase.whenKeptByTheAgent, when);
 }
 
 /// A project's memories as the page browses them: a search that matches the
@@ -88,7 +89,9 @@ class MemoryListController extends Notifier<MemoryList> {
       await _store.add(text.trim());
     } catch (e) {
       logFailure("memory", "could not add a memory", e);
-      return ref.read(translationProvider)("The memory could not be saved.");
+      return ref.read(translationProvider)(
+        LibraryPhrase.theMemoryCouldNotBeSaved,
+      );
     }
     await _reload();
     return null;
@@ -106,15 +109,13 @@ class MemoryListController extends Notifier<MemoryList> {
         final all = shown ?? await store.entries();
         final pinned = all.where((e) => e.pinned).length;
         if (pinned >= pinnedLimit) {
-          return ref.read(translationProvider)(
-            "Four is the most that can be pinned.",
-          );
+          return ref.read(translationProvider)(LibraryPhrase.fourIsTheMostThat);
         }
         await store.pin(entry.id);
       }
     } catch (e) {
       logFailure("memory", "could not change a pin", e);
-      return ref.read(translationProvider)("The pin could not be changed.");
+      return ref.read(translationProvider)(LibraryPhrase.thePinCouldNotBe);
     }
     await _reload();
     return null;
@@ -125,7 +126,9 @@ class MemoryListController extends Notifier<MemoryList> {
       await _store.delete(entry.id);
     } catch (e) {
       logFailure("memory", "could not delete a memory", e);
-      return ref.read(translationProvider)("The memory could not be deleted.");
+      return ref.read(translationProvider)(
+        LibraryPhrase.theMemoryCouldNotBeDeleted,
+      );
     }
     await _reload();
     return null;

@@ -747,7 +747,7 @@ exit 0""");
   test("a phone with no Linux is gated, an installed Alpine is not", () async {
     withTarget(TargetPlatform.iOS, () {
       expect(
-        storeAt(guestEsbmcInstallDir).capabilityBanner,
+        storeAt(guestEsbmcInstallDir).capabilityBanner?.english,
         "Byte Repair needs a Linux to run in, and this device has none "
         "installed. Please install one from the Terminal settings.",
       );
@@ -764,14 +764,14 @@ exit 0""");
       "destination they were built with", () {
     withTarget(TargetPlatform.android, () {
       expect(
-        storeAt(guestEsbmcInstallDir).capabilityBanner,
+        storeAt(guestEsbmcInstallDir).capabilityBanner?.english,
         contains("needs a Linux to run in"),
       );
     });
     withTarget(TargetPlatform.macOS, () {
       expect(storeAt(bin).capabilityBanner, isNull);
       expect(
-        storeAt(null).capabilityBanner,
+        storeAt(null).capabilityBanner?.english,
         contains("nowhere to install the tools it sets up"),
       );
     });
@@ -823,7 +823,10 @@ exit 0""");
         final env = macStore(bin, brew: true).installEnvironment();
         expect(env, containsPair("ENV_PACKAGE_MANAGER", "brew"));
         expect(env, containsPair("ENV_BREW", p.join(config.dataDir, "brew")));
-        expect(macStore(bin, brew: true).setupNotice, contains("Homebrew"));
+        expect(
+          macStore(bin, brew: true).setupNotice?.english,
+          contains("Homebrew"),
+        );
         expect(macStore(bin, brew: true).prerequisite, isNull);
       });
     });
@@ -855,7 +858,7 @@ exit 0""");
       Directory(bin).createSync(recursive: true);
       withTarget(TargetPlatform.macOS, () {
         expect(
-          macStore(bin, brew: true).environmentDeletion,
+          macStore(bin, brew: true).environmentDeletion?.english,
           contains("Homebrew keeps what it installed"),
         );
       });
@@ -870,7 +873,7 @@ exit 0""");
     test("a host install dir names the tools the setup fetched", () {
       Directory(bin).createSync(recursive: true);
       expect(
-        storeAt(bin).environmentDeletion,
+        storeAt(bin).environmentDeletion?.english,
         "the tools the setup fetched into the app's cache directory",
       );
     });

@@ -88,7 +88,7 @@ class IntegrationEnableTool extends AgentTool {
         // number from 0 every turn: two requests would share an answer.
         requestId: const Uuid().v4(),
         integration: kind.id,
-        label: kind.label,
+        label: kind.label.english,
         reason: firstLine(reason, max: _reasonLimit),
       ),
     );

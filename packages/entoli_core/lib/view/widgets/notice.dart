@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:flutter/material.dart";
 
+import "../../model/l10n/phrases.dart";
 import "../rich_clipboard.dart";
 import "../translation.dart";
 
@@ -220,7 +221,7 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
         ),
       if (widget.error)
         IconButton(
-          tooltip: context.tr("Copy"),
+          tooltip: context.tr(CommonPhrase.copy),
           color: ink,
           icon: const Icon(Icons.copy, size: 18),
           onPressed: () =>

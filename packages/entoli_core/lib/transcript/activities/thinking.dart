@@ -1,3 +1,4 @@
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../reader.dart" show SettingReader;
@@ -27,12 +28,14 @@ final class ThinkingActivity extends Activity {
       run,
       glyph: TranscriptGlyph.thinking,
       text: run.going
-          ? tr("Thinking…")
+          ? tr(TranscriptPhrase.thinkingNow)
           // Neither streamed nor timed: an older conversation, or an aborted
           // turn.
           : ms == null
-          ? tr("View thinking")
-          : tr("Thought for {time}", {"time": formatThinkingTime(tr, ms)}),
+          ? tr(TranscriptPhrase.viewThinking)
+          : tr(TranscriptPhrase.thoughtForTime, {
+              "time": formatThinkingTime(tr, ms),
+            }),
       tail: run.going && text.isNotEmpty
           ? (text.length > tailChars
                 ? text.substring(text.length - tailChars)
@@ -43,7 +46,9 @@ final class ThinkingActivity extends Activity {
 
   @override
   ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: run.going ? reader.tr("Thinking…") : reader.tr("Thinking"),
+    title: run.going
+        ? reader.tr(TranscriptPhrase.thinkingNow)
+        : reader.tr(TranscriptPhrase.thinking),
     glyph: TranscriptGlyph.thinking,
     sections: [DetailSection(body: (run.part! as ReasoningPart).text)],
   );
@@ -68,14 +73,28 @@ final class ThinkingActivity extends Activity {
 /// "12 seconds", "2 minutes 5 seconds" — what a label reads after "Thought for".
 String formatThinkingTime(Translation tr, int milliseconds) {
   final seconds = milliseconds ~/ 1000;
-  if (seconds < 1) return tr("a moment");
-  if (seconds < 60) return tr.count(seconds, "{n} second", "{n} seconds");
+  if (seconds < 1) return tr(TranscriptPhrase.aMoment);
+  if (seconds < 60) {
+    return tr.count(
+      seconds,
+      TranscriptPhrase.nSecond,
+      TranscriptPhrase.nSeconds,
+    );
+  }
   final minutes = seconds ~/ 60;
   final rest = seconds % 60;
-  final head = tr.count(minutes, "{n} minute", "{n} minutes");
+  final head = tr.count(
+    minutes,
+    TranscriptPhrase.nMinute,
+    TranscriptPhrase.nMinutes,
+  );
   if (rest == 0) return head;
-  return tr("{minutes} {seconds}", {
+  return tr(TranscriptPhrase.minutesSeconds, {
     "minutes": head,
-    "seconds": tr.count(rest, "{n} second", "{n} seconds"),
+    "seconds": tr.count(
+      rest,
+      TranscriptPhrase.nSecond,
+      TranscriptPhrase.nSeconds,
+    ),
   });
 }

@@ -8,6 +8,7 @@ import "package:entoli_core/model/room/roster.dart" show isCommand;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/phrases.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
 import "chat_controller.dart" show TurnDriver, chatControllerProvider;
@@ -78,7 +79,7 @@ class MirrorChatController extends Notifier<ChatViewState>
       status: online
           ? mirror.status
           : ref.read(translationProvider)(
-              "Offline — showing what this device last had",
+              ChatPhrase.offlineShowingWhatThisDevice,
             ),
     );
   }
@@ -102,9 +103,7 @@ class MirrorChatController extends Notifier<ChatViewState>
     );
     if (reply == null || !reply.ok) {
       throw Undelivered(
-        ref.read(translationProvider)(
-          "The message did not reach the other device.",
-        ),
+        ref.read(translationProvider)(ChatPhrase.theMessageDidNotReach),
       );
     }
   }

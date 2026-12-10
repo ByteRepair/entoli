@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart" show projectLabel;
 import "package:entoli_core/view/translation.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 
 /// Where a skill being installed goes: the default project's directory, or a
@@ -26,11 +27,13 @@ class InstallDestination extends ConsumerWidget {
     final projects = ref.watch(projectListProvider).value ?? const <String>[];
     return DropdownButtonFormField<String?>(
       initialValue: value,
-      decoration: InputDecoration(labelText: context.tr("Install to")),
+      decoration: InputDecoration(
+        labelText: context.tr(ModelsPhrase.installTo),
+      ),
       items: [
         DropdownMenuItem<String?>(
           value: null,
-          child: Text(context.tr("Global")),
+          child: Text(context.tr(ModelsPhrase.global)),
         ),
         for (final project in projects)
           DropdownMenuItem<String?>(

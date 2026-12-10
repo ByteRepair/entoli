@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../../model/l10n/phrases.dart";
 import "../../../model/models.dart";
 import "../../translation.dart";
 import "code_block.dart";
@@ -134,12 +135,12 @@ class ShellRunBubble extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            context.tr("Exit code: {code}", {"code": run.returnCode}),
+            context.tr(ViewPhrase.exitCodeCode, {"code": run.returnCode}),
             style: label,
           ),
           if (silent) ...[
             const Spacer(),
-            Text(context.tr("no output"), style: muted),
+            Text(context.tr(ViewPhrase.noOutput), style: muted),
           ],
         ],
       ),

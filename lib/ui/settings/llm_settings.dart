@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show inK;
@@ -15,6 +16,7 @@ import "../../app/model_role.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show classifierRole;
 import "../../app/settings/scope.dart";
+import "../../core/l10n/phrases.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
@@ -33,7 +35,7 @@ ScopedModel newChatModelField(Translation tr) => ScopedModel(
     model: SettingKeys.defaultModelId,
   ),
   at: _app,
-  title: tr("LLM"),
+  title: tr(ChatPhrase.llm),
   nullLabel: tr(noneOptionLabel),
 );
 
@@ -44,14 +46,11 @@ ScopedModel titleModelField(Translation tr) => ScopedModel(
     model: SettingKeys.titleModelId,
   ),
   at: _app,
-  title: tr("Title LLM"),
-  nullLabel: tr("Off"),
+  title: tr(SettingsPhrase.titleLlm),
+  nullLabel: tr(CommonPhrase.off),
   defaultOf: LlmProviderConfig.lightDefaultOf,
   role: ModelRole.shortAsk,
-  description: tr(
-    "Names a chat from its first message. Off, chats "
-    "stay \"New chat\" until you rename them.",
-  ),
+  description: tr(SettingsPhrase.namesAChatFromIts),
 );
 
 /// Settings > LLMs: what a new chat is answered by and what names it, how
@@ -62,19 +61,15 @@ class LlmSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     children: [
-      SectionHeader(context.tr("New chats")),
+      SectionHeader(context.tr(SettingsPhrase.newChats)),
       newChatModelField(context.tr),
       titleModelField(context.tr),
       ScopedLevels(
         setting: SettingKeys.reasoningEffort,
         at: _app,
-        title: context.tr("Thinking"),
+        title: context.tr(TranscriptPhrase.thinking),
         stops: context.tr.labels(reasoningEffortLabels),
-        help: context.tr(
-          "How long a model that reasons thinks before it answers; longer "
-          "is slower and costs more. Models that do not reason are sent "
-          "nothing.",
-        ),
+        help: context.tr(SettingsPhrase.howLongAModelThat),
       ),
       const _AgentSection(),
       const _TurnsSection(),
@@ -93,34 +88,27 @@ class ImageSettings extends ConsumerWidget {
         scopeOf(ref, _app).resolve(SettingKeys.imageProviderId) != null;
     return ListView(
       children: [
-        SectionHeader(context.tr("Image generation")),
+        SectionHeader(context.tr(SettingsPhrase.imageGeneration)),
         ScopedModel(
           keys: (
             provider: SettingKeys.imageProviderId,
             model: SettingKeys.imageModelId,
           ),
           at: _app,
-          title: context.tr("Image LLM"),
-          nullLabel: context.tr("Off"),
+          title: context.tr(SettingsPhrase.imageLlm),
+          nullLabel: context.tr(CommonPhrase.off),
           defaultOf: (config) => providerOf(config).imageModel,
           role: ModelRole.image,
-          description: context.tr(
-            "Lets the agent make images, shown in the chat. "
-            "Each one is a paid request to the image model. OpenAI, "
-            "Google and OpenRouter have defaults.",
-          ),
+          description: context.tr(SettingsPhrase.letsTheAgentMakeImages),
         ),
         EnabledRows(
           enabled: picked,
           child: ScopedLevels(
             setting: SettingKeys.imageQuality,
             at: _app,
-            title: context.tr("Quality"),
+            title: context.tr(SettingsPhrase.quality),
             stops: context.tr.labels(imageQualityLabels),
-            help: context.tr(
-              "Higher costs more and takes longer. Some providers may not "
-              "accept a quality setting, and it may have no effect.",
-            ),
+            help: context.tr(SettingsPhrase.higherCostsMoreAndTakes),
           ),
         ),
       ],
@@ -148,12 +136,8 @@ class _AgentSection extends ConsumerWidget {
           children: [
             const Divider(),
             SectionHeader(
-              context.tr("Agent"),
-              description: context.tr(
-                "The built-in agent, running inside Entoli. It calls the "
-                "model itself and runs its commands in the chat's "
-                "workspace.",
-              ),
+              context.tr(ChatPhrase.agent),
+              description: context.tr(SettingsPhrase.theBuiltInAgentRunning),
             ),
           ],
         ),
@@ -162,13 +146,12 @@ class _AgentSection extends ConsumerWidget {
       ScopedModel(
         keys: classifierRole,
         at: _app,
-        title: context.tr("Classifier LLM"),
-        nullLabel: context.tr("Off"),
+        title: context.tr(SettingsPhrase.classifierLlm),
+        nullLabel: context.tr(CommonPhrase.off),
         defaultOf: LlmProviderConfig.lightDefaultOf,
         role: ModelRole.shortAsk,
         description: context.tr(
-          "Classifies commands as safe, dangerous, or "
-          "uncertain. Off, auto mode asks for every command.",
+          SettingsPhrase.classifiesCommandsAsSafeDangerous,
         ),
       ),
     ],
@@ -191,21 +174,14 @@ class ApproveModeChoice extends ConsumerWidget {
     return ScopedChoice(
       setting: SettingKeys.approveMode,
       at: at,
-      title: context.tr("Running commands"),
+      title: context.tr(SettingsPhrase.runningCommands),
       options: context.tr.labels(approveModeLabels),
       disabled: {if (noClassifier) ApproveMode.auto},
       description: !auto
           ? null
           : noClassifier
-          ? context.tr(
-              "No classifier model set — auto mode will ask for every command.",
-            )
-          : context.tr(
-              "The classifier can also refuse a command outright, without "
-              "asking you. Reads and writes inside the chat's workspace "
-              "pass; anything past it waits for you. After several "
-              "escalations in a turn, the rest of the turn asks.",
-            ),
+          ? context.tr(SettingsPhrase.noClassifierModelSetAuto)
+          : context.tr(SettingsPhrase.theClassifierCanAlsoRefuse),
     );
   }
 }
@@ -245,22 +221,25 @@ class _TurnsSection extends ConsumerWidget {
           at: _app,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [const Divider(), SectionHeader(context.tr("Turns"))],
+            children: [
+              const Divider(),
+              SectionHeader(context.tr(SettingsPhrase.turns)),
+            ],
           ),
         ),
         // Off is the switch; the slider is the count.
         AdvancedRow(
-          title: context.tr("Retry failed turns"),
+          title: context.tr(SettingsPhrase.retryFailedTurns),
           values: const [AdvancedSetting(SettingKeys.turnRetries)],
           at: _app,
           child: LabelledField(
-            label: context.tr("Retry failed turns"),
+            label: context.tr(SettingsPhrase.retryFailedTurns),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  title: Text(context.tr("Automatic retry")),
+                  title: Text(context.tr(SettingsPhrase.automaticRetry)),
                   value: retrying,
                   onChanged: (on) => write(
                     SettingKeys.turnRetries,
@@ -284,14 +263,10 @@ class _TurnsSection extends ConsumerWidget {
                   retrying
                       ? context.tr.count(
                           retries,
-                          "Carried on automatically up to {n} time when a "
-                              "connection drops or the provider fails.",
-                          "Carried on automatically up to {n} times when a "
-                              "connection drops or the provider fails.",
+                          SettingsPhrase.carriedOnAutomaticallyUpToNTime,
+                          SettingsPhrase.carriedOnAutomaticallyUpToNTimes,
                         )
-                      : context.tr(
-                          "Off, a failed turn waits for you to press Continue.",
-                        ),
+                      : context.tr(SettingsPhrase.offAFailedTurnWaits),
                 ),
               ],
             ),
@@ -302,29 +277,26 @@ class _TurnsSection extends ConsumerWidget {
         ScopedCount(
           setting: SettingKeys.turnMaxSteps,
           at: _app,
-          title: context.tr("Max steps per turn"),
+          title: context.tr(ShellPhrase.maxStepsPerTurn),
           stops: SettingKeys.turnStepStops,
           unsetMeans: SettingKeys.defaultTurnMaxSteps,
         ),
         AdvancedRow(
-          title: context.tr("Total Context"),
+          title: context.tr(SettingsPhrase.totalContext),
           values: const [AdvancedSetting(SettingKeys.totalContext)],
           at: _app,
           ownReset: true,
           child: _TokenCountTile(
             setting: SettingKeys.totalContext,
-            title: context.tr("Total Context"),
-            hint: context.tr(
-              "The most context a chat grows to before it compacts, in "
-              "tokens",
-            ),
+            title: context.tr(SettingsPhrase.totalContext),
+            hint: context.tr(SettingsPhrase.theMostContextAChat),
             min: SettingKeys.minTotalContext,
             max: SettingKeys.maxTotalContext,
           ),
         ),
         // Off, a long chat grows until the provider refuses it.
         AdvancedRow(
-          title: context.tr("Auto-compact"),
+          title: context.tr(SettingsPhrase.autoCompact),
           values: const [
             AdvancedSetting(SettingKeys.autoCompact),
             AdvancedSetting(SettingKeys.autoCompactPercent),
@@ -332,39 +304,32 @@ class _TurnsSection extends ConsumerWidget {
           at: _app,
           ownReset: true,
           child: LabelledField(
-            label: context.tr("Auto-compact"),
+            label: context.tr(SettingsPhrase.autoCompact),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ScopedSwitch(
                   setting: SettingKeys.autoCompact,
                   at: _app,
-                  title: context.tr("Summarize long conversations"),
+                  title: context.tr(SettingsPhrase.summarizeLongConversations),
                 ),
                 EnabledRows(
                   enabled: compacting,
                   child: ScopedCount(
                     setting: SettingKeys.autoCompactPercent,
                     at: _app,
-                    title: context.tr("Compact at"),
+                    title: context.tr(SettingsPhrase.compactAt),
                     stops: SettingKeys.autoCompactPercentStops,
                   ),
                 ),
                 mutedParagraph(
                   context,
                   compacting
-                      ? context.tr(
-                          "When a chat's context reaches {percent}% of "
-                          "{total} tokens — the Total Context above "
-                          "— the earlier part of it is summarized for the "
-                          "model; the conversation you read is unchanged. "
-                          "/compact does it by hand.",
-                          {"percent": percent, "total": inK(total)},
-                        )
-                      : context.tr(
-                          "Off, a long chat grows until the provider refuses "
-                          "it. /compact still summarizes it by hand.",
-                        ),
+                      ? context.tr(SettingsPhrase.whenAChatsContextReaches, {
+                          "percent": percent,
+                          "total": inK(total),
+                        })
+                      : context.tr(SettingsPhrase.offALongChatGrows),
                 ),
               ],
             ),
@@ -375,7 +340,7 @@ class _TurnsSection extends ConsumerWidget {
         // Codex builds its own requests and offers no setting for their
         // length.
         AdvancedRow(
-          title: context.tr("Maximum response length"),
+          title: context.tr(SettingsPhrase.maximumResponseLength),
           values: const [
             AdvancedSetting(SettingKeys.capResponseLength),
             AdvancedSetting(SettingKeys.responseLength),
@@ -383,19 +348,19 @@ class _TurnsSection extends ConsumerWidget {
           at: _app,
           ownReset: true,
           child: LabelledField(
-            label: context.tr("Maximum response length"),
+            label: context.tr(SettingsPhrase.maximumResponseLength),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ScopedSwitch(
                   setting: SettingKeys.capResponseLength,
                   at: _app,
-                  title: context.tr("Apply a maximum response length"),
+                  title: context.tr(SettingsPhrase.applyAMaximumResponseLength),
                 ),
                 _TokenCountTile(
                   setting: SettingKeys.responseLength,
-                  title: context.tr("Maximum response length"),
-                  hint: context.tr("Tokens, at least {min}", {
+                  title: context.tr(SettingsPhrase.maximumResponseLength),
+                  hint: context.tr(SettingsPhrase.tokensAtLeastMin, {
                     "min": SettingKeys.minResponseLength,
                   }),
                   min: SettingKeys.minResponseLength,
@@ -405,18 +370,12 @@ class _TurnsSection extends ConsumerWidget {
                 mutedParagraph(
                   context,
                   capped
-                      ? context.tr(
-                          "Every reply is cut off at {length} tokens, "
-                          "whatever the model could write. Not applied to "
-                          "Codex CLI, which sets its own.",
-                          {"length": inK(length)},
-                        )
-                      : context.tr(
-                          "Each model writes up to its own limit. {length} "
-                          "tokens is used for a model whose limit isn't "
-                          "known.",
-                          {"length": inK(length)},
-                        ),
+                      ? context.tr(SettingsPhrase.everyReplyIsCutOff, {
+                          "length": inK(length),
+                        })
+                      : context.tr(SettingsPhrase.eachModelWritesUpTo, {
+                          "length": inK(length),
+                        }),
                 ),
               ],
             ),
@@ -454,8 +413,8 @@ class _TokenCountTile extends ConsumerWidget {
     return PromptedRow(
       label: title,
       captioned: captioned,
-      shown: context.tr("{count} tokens", {"count": inK(value)}),
-      subtitle: context.tr("Tap to change"),
+      shown: context.tr(SettingsPhrase.countTokens, {"count": inK(value)}),
+      subtitle: context.tr(SettingsPhrase.tapToChange),
       initial: "$value",
       hint: hint,
       reset: scope.resetOf(
@@ -469,7 +428,7 @@ class _TokenCountTile extends ConsumerWidget {
         if (parsed == null) {
           return say(
             context,
-            context.tr("\"{text}\" is not a number.", {"text": text}),
+            context.tr(SettingsPhrase.textIsNotANumber, {"text": text}),
           );
         }
         await scope.write(setting, parsed.clamp(min, max));

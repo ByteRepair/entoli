@@ -4,6 +4,7 @@ import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/settings/settings_category.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/l10n/app_language.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
@@ -30,8 +31,8 @@ void main() {
 
   /// "Settings" as a page reads it and as what has no context does.
   (String, String) said(WidgetTester tester) => (
-    tester.element(find.byType(Scaffold).first).tr("Settings"),
-    app.container.read(translationProvider)("Settings"),
+    tester.element(find.byType(Scaffold).first).tr(CommonPhrase.settings),
+    app.container.read(translationProvider)(CommonPhrase.settings),
   );
 
   testWidgets("App Language is System until one is picked", (tester) async {

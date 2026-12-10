@@ -1,5 +1,6 @@
 import "download.dart";
 import "installable.dart";
+import "l10n/phrase.dart";
 import "voice_model.dart";
 
 /// A voice model as a catalogue row, kept in [store].
@@ -33,7 +34,7 @@ class InstallableVoiceModel implements Installable {
   );
 
   @override
-  String? get note => model.note;
+  Phrase? get note => model.note;
 
   @override
   bool get multilingual => model.multilingual;

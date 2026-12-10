@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:uuid/uuid.dart";
@@ -14,6 +15,7 @@ import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart";
 import "selection.dart";
 import "downloads/browser_downloads.dart";
@@ -75,13 +77,13 @@ abstract class SetupStep {
   const SetupStep();
 
   /// What is installed, as the page names it.
-  String get name;
+  Phrase get name;
 
   /// What it is for, after "Installing [name], so".
-  String get purpose;
+  Phrase get purpose;
 
   /// What becomes of it when skipped, after "Skipped, ".
-  String get whenSkipped;
+  Phrase get whenSkipped;
 
   /// Whether it runs again on a later launch where it is not [done], rather
   /// than on the first alone.
@@ -101,7 +103,7 @@ abstract class SetupStep {
   DownloadProgress? progressOf(Ref ref);
 
   /// Why it stopped, or null while it has not failed.
-  String? failureOf(Ref ref);
+  Phrase? failureOf(Ref ref);
 
   /// Picks it where it is already on disk, otherwise starts the download.
   void start(Ref ref);
@@ -114,17 +116,17 @@ abstract class SetupStep {
   String status(DownloadProgress? progress, Translation tr) {
     final named = tr(name);
     return switch (progress) {
-      null => tr("Starting…"),
-      DownloadProgress(unpacking: true) => tr("Unpacking {name}…", {
+      null => tr(DevicesPhrase.starting),
+      DownloadProgress(unpacking: true) => tr(DevicesPhrase.unpackingName, {
         "name": named,
       }),
       DownloadProgress(total: > 0) =>
-        tr("Downloading {name} · {received} of {total}", {
+        tr(DevicesPhrase.downloadingNameReceivedOfTotal, {
           "name": named,
           "received": formatSize(progress.received),
           "total": formatSize(progress.total),
         }),
-      _ => tr("Downloading {name}…", {"name": named}),
+      _ => tr(DevicesPhrase.downloadingName, {"name": named}),
     };
   }
 }
@@ -203,7 +205,11 @@ abstract class DownloadSetupStep extends SetupStep {
       ref.read(downloads).active[downloadId];
 
   @override
-  String? failureOf(Ref ref) => ref.read(downloads).failures[downloadId];
+  Phrase? failureOf(Ref ref) =>
+      switch (ref.read(downloads).failures[downloadId]) {
+        final failure? => Verbatim(failure),
+        null => null,
+      };
 }
 
 /// models.dev's catalog, which names every model a picker lists and says
@@ -214,13 +220,13 @@ class ModelCatalogSetup extends SetupStep {
   const ModelCatalogSetup();
 
   @override
-  String get name => "the model catalog";
+  Phrase get name => DevicesPhrase.theModelCatalog;
 
   @override
-  String get purpose => "the pickers can say what each model costs and does.";
+  Phrase get purpose => DevicesPhrase.thePickersCanSayWhat;
 
   @override
-  String get whenSkipped => "it is fetched again on the next launch.";
+  Phrase get whenSkipped => DevicesPhrase.itIsFetchedAgainOn;
 
   @override
   bool get repeats => true;
@@ -238,8 +244,9 @@ class ModelCatalogSetup extends SetupStep {
   DownloadProgress? progressOf(Ref ref) => null;
 
   @override
-  String? failureOf(Ref ref) =>
-      ref.read(_catalogFetchProvider) ? "models.dev did not send it." : null;
+  Phrase? failureOf(Ref ref) => ref.read(_catalogFetchProvider)
+      ? DevicesPhrase.modelsDevDidNotSend
+      : null;
 
   @override
   void start(Ref ref) =>
@@ -247,7 +254,7 @@ class ModelCatalogSetup extends SetupStep {
 
   @override
   String status(DownloadProgress? progress, Translation tr) =>
-      tr("Downloading {name}…", {"name": tr(name)});
+      tr(DevicesPhrase.downloadingName, {"name": tr(name)});
 }
 
 final _catalogFetchProvider = NotifierProvider.autoDispose<_CatalogFetch, bool>(
@@ -273,14 +280,13 @@ class AlpineSetup extends DownloadSetupStep {
   final Rootfs _default;
 
   @override
-  String get name => _default.name;
+  Phrase get name => Verbatim(_default.name);
 
   @override
-  String get purpose => "the agent has a terminal to work in.";
+  Phrase get purpose => DevicesPhrase.theAgentHasATerminal;
 
   @override
-  String get whenSkipped =>
-      "it can be installed later under Settings > Terminal.";
+  Phrase get whenSkipped => DevicesPhrase.installLaterInTerminal;
 
   @override
   ProviderListenable<DownloadState> get downloads => rootfsDownloadsProvider;
@@ -316,14 +322,13 @@ class HeliumSetup extends DownloadSetupStep {
   const HeliumSetup();
 
   @override
-  String get name => "Helium";
+  Phrase get name => const Verbatim("Helium");
 
   @override
-  String get purpose => "the agent has a browser to open pages in.";
+  Phrase get purpose => DevicesPhrase.theAgentHasABrowser;
 
   @override
-  String get whenSkipped =>
-      "it can be installed later under Settings > Agent Browser.";
+  Phrase get whenSkipped => DevicesPhrase.installLaterInAgentBrowser;
 
   @override
   ProviderListenable<DownloadState> get downloads =>
@@ -354,7 +359,7 @@ typedef SetupState = ({
   SetupStep? step,
   int index,
   DownloadProgress? progress,
-  String? failure,
+  Phrase? failure,
 });
 
 /// The first launch's setup, run over this device's plan: each step started
@@ -422,7 +427,9 @@ Future<void> finishWelcomeTour(ProviderContainer app) async {
   final repo = app.read(chatRepositoryProvider);
   try {
     final tr = app.read(translationProvider);
-    final chat = await repo.createChat(title: tr("Welcome to Entoli"));
+    final chat = await repo.createChat(
+      title: tr(DevicesPhrase.welcomeToEntoli),
+    );
     final greeting = Message(
       id: const Uuid().v4(),
       role: MessageRole.assistant,
@@ -442,9 +449,4 @@ Future<void> finishWelcomeTour(ProviderContainer app) async {
   await app.read(appSettingsProvider.notifier).setLicenceAccepted(true);
 }
 
-const _greeting =
-    "Hello! Welcome to Entoli. I'm here to welcome you "
-    "and help you customize the experience.\n\n"
-    "By the way, if you ever want to talk to me again, just type "
-    "/entoli-welcome-party and I'll respond.\n\n"
-    "I have a few brief questions for you. What's your name?";
+const _greeting = DevicesPhrase.helloWelcomeToEntoliIm;

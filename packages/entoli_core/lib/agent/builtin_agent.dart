@@ -6,6 +6,7 @@ import "package:flutter/foundation.dart" show visibleForTesting;
 import "package:file/file.dart";
 import "package:uuid/uuid.dart";
 
+import "../model/l10n/phrases.dart";
 import "../model/log.dart" show logFailure;
 import "../model/agent_backend.dart";
 import "../model/agent_definition.dart";
@@ -61,7 +62,7 @@ import "system_prompt.dart";
 String readingPrompt(LlmPromptProgress progress) {
   final fraction = progress.fraction;
   return fraction == null
-      ? "Reading the prompt"
+      ? TranscriptPhrase.readingThePrompt.english
       : "Reading the prompt · ${(fraction * 100).round()}%";
 }
 
@@ -1106,7 +1107,7 @@ class BuiltinAgent implements Turn {
           // The reply that stopped is in the session before the reviewer
           // reads it.
           _sayWhatWasSaid();
-          yield const StatusEvent("Checking the goal");
+          yield StatusEvent(TranscriptPhrase.checkingTheGoal.english);
           final review = await _reviewGoal(asked);
           yield const StatusEvent(null);
           if (review != null) yield review.event;
@@ -1357,7 +1358,9 @@ class BuiltinAgent implements Turn {
         yield* toolRejected(call, notExecuted);
         continue;
       }
-      if (tool?.runningLabel case final label?) yield StatusEvent(label);
+      if (tool?.runningLabel case final label?) {
+        yield StatusEvent(label.english);
+      }
       final ran = tool == null
           ? toolRejected(call, unknownTool(call.name, tools.keys))
           : tool.run(call, this);
@@ -1374,7 +1377,7 @@ class BuiltinAgent implements Turn {
       }
     }
     for (final MapEntry(key: tool, value: batch) in batches.entries) {
-      if (tool.runningLabel case final label?) yield StatusEvent(label);
+      if (tool.runningLabel case final label?) yield StatusEvent(label.english);
       yield* _savingLarge(tool.inlineLimit, {
         for (final call in batch) call.id,
       }, tool.runAll(batch, this));
@@ -1515,7 +1518,7 @@ class BuiltinAgent implements Turn {
       // starts. On a hosted provider it is the whole of what can be known until
       // the first token; on a local one it is replaced by real progress within
       // a second.
-      yield const StatusEvent("Thinking");
+      yield StatusEvent(TranscriptPhrase.thinking.english);
 
       try {
         await for (final chunk in _untilStoppedStream(

@@ -1,6 +1,7 @@
 import "package:clock/clock.dart";
 
 import "chat_repository.dart";
+import "l10n/phrases.dart";
 import "models.dart" show Chat, CompletionKind;
 import "project.dart";
 import "reminder_alarms.dart";
@@ -151,10 +152,7 @@ class TriggerRunner implements TriggerRuns {
       logFailure("triggers", "target chat is gone; disarming", chatId);
       await alarms.notify(
         title: trigger.title(tr()),
-        body: tr()(
-          "The chat this trigger runs in no longer exists, so it was "
-          "switched off.",
-        ),
+        body: tr()(ModelPhrase.theChatThisTriggerRuns),
       );
       return (
         chatId: chatId,

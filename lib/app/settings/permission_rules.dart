@@ -1,72 +1,67 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/shell.dart" show bashToolName;
 import "package:entoli_core/model/web_search.dart" show webfetchToolName;
 
+import "../../core/l10n/phrases.dart";
+
 /// Per tool: what it is called, with its own name beside it, and what the
 /// pattern field matches for it — a command, a path or a host.
-typedef RuleTool = ({String name, String field, String hint});
+typedef RuleTool = ({Phrase name, Phrase field, Phrase hint});
 
 const Map<String, RuleTool> ruleTools = {
   bashToolName: (
-    name: "Shell commands (bash)",
-    field: "Command",
-    hint: "{podman,toolbox} *   (* any arguments, {a,b} either)",
+    name: SettingsPhrase.shellCommandsBash,
+    field: SettingsPhrase.command,
+    hint: SettingsPhrase.podmanToolboxAnyArgumentsA,
   ),
   "read": (
-    name: "Reading files (read)",
-    field: "File or folder",
-    hint: "~/Projects/x",
+    name: SettingsPhrase.readingFilesRead,
+    field: SettingsPhrase.fileOrFolder,
+    hint: SettingsPhrase.projectsX,
   ),
   "write": (
-    name: "Writing files (write)",
-    field: "File or folder",
-    hint: "~/Projects/x",
+    name: SettingsPhrase.writingFilesWrite,
+    field: SettingsPhrase.fileOrFolder,
+    hint: SettingsPhrase.projectsX,
   ),
   "edit": (
-    name: "Editing files (edit)",
-    field: "File or folder",
-    hint: "~/Projects/x",
+    name: SettingsPhrase.editingFilesEdit,
+    field: SettingsPhrase.fileOrFolder,
+    hint: SettingsPhrase.projectsX,
   ),
   webfetchToolName: (
-    name: "Web fetches (webfetch)",
-    field: "Domain",
-    hint: "example.com   (subdomains included)",
+    name: SettingsPhrase.webFetchesWebfetch,
+    field: SettingsPhrase.domain,
+    hint: SettingsPhrase.exampleComSubdomainsIncluded,
   ),
   "*": (
-    name: "Every tool (*)",
-    field: "Pattern",
-    hint: "a command, a path or a domain",
+    name: SettingsPhrase.everyTool,
+    field: SettingsPhrase.pattern,
+    hint: SettingsPhrase.aCommandAPathOr,
   ),
 };
 
-typedef RuleOption = ({String label, String help});
+typedef RuleOption = ({Phrase label, Phrase help});
 
 /// Null is the rule saying nothing, so the approval mode decides.
 const Map<PermissionDecision?, RuleOption> ruleDecisions = {
   null: (
-    label: "Default (the approval mode decides)",
-    help:
-        "This rule doesn't change it: the approval mode in Settings "
-        "decides, as for any other command (ask every time, let the "
-        "classifier decide, or run everything). Pick this when the rule is "
-        "only about what the command can write to.",
+    label: SettingsPhrase.defaultTheApprovalModeDecides,
+    help: SettingsPhrase.thisRuleDoesntChangeItTheApproval,
   ),
   PermissionDecision.allow: (
-    label: "Run without asking",
-    help:
-        "Runs straight away, without the approval banner or the "
-        "classifier.",
+    label: SettingsPhrase.runWithoutAsking,
+    help: SettingsPhrase.runsStraightAwayWithoutThe,
   ),
   PermissionDecision.ask: (
-    label: "Ask me first",
-    help:
-        "Always shows the approval banner, even where the classifier or "
-        "another rule would have let it through.",
+    label: SettingsPhrase.askMeFirst,
+    help: SettingsPhrase.alwaysShowsTheApprovalBanner,
   ),
   PermissionDecision.deny: (
-    label: "Block it",
-    help: "Never runs. The agent is told the call was blocked by a rule.",
+    label: SettingsPhrase.blockIt,
+    help: SettingsPhrase.neverRunsTheAgentIs,
   ),
 };
 
@@ -82,25 +77,16 @@ RuleScope ruleScopeOf(PermissionRule rule) => rule.unconfined
 
 const Map<RuleScope, RuleOption> ruleScopes = {
   RuleScope.workspaces: (
-    label: "Default (workspaces only)",
-    help:
-        "This rule doesn't change it: the command can write inside the "
-        "chat and project workspaces and the project's writable "
-        "directories. Everywhere else is read-only. Reading is never "
-        "blocked.",
+    label: SettingsPhrase.defaultWorkspacesOnly,
+    help: SettingsPhrase.thisRuleDoesntChangeItTheCommand,
   ),
   RuleScope.folders: (
-    label: "Workspaces and these folders",
-    help:
-        "The default, plus the folders below, for the commands this rule "
-        "matches only.",
+    label: SettingsPhrase.workspacesAndTheseFolders,
+    help: SettingsPhrase.theDefaultPlusTheFolders,
   ),
   RuleScope.anywhere: (
-    label: "Anywhere (no sandbox)",
-    help:
-        "Runs with your full user permissions, as in your own terminal. "
-        "For tools like podman or toolbox that write to system or runtime "
-        "folders.",
+    label: SettingsPhrase.anywhereNoSandbox,
+    help: SettingsPhrase.runsWithYourFullUser,
   ),
 };
 
@@ -120,10 +106,10 @@ String ruleSubtitle(
   if (sandboxed && rule.setsSandbox)
     switch (ruleScopeOf(rule)) {
       RuleScope.workspaces => null,
-      RuleScope.folders => tr("Also writes to: {folders}", {
+      RuleScope.folders => tr(SettingsPhrase.alsoWritesToFolders, {
         "folders": rule.writes.join(", "),
       }),
-      RuleScope.anywhere => tr("No sandbox"),
+      RuleScope.anywhere => tr(SettingsPhrase.noSandbox),
     },
 ].nonNulls.join(" · ");
 
@@ -182,14 +168,14 @@ class PermissionRuleDraft {
 
   /// Why it cannot be saved, or null where it can. Empty where a field
   /// already says so, or where there is nothing to say yet.
-  String? get problem {
+  Phrase? get problem {
     final made = rule;
-    if (made.pattern.isEmpty || foldersMissing) return "";
+    if (made.pattern.isEmpty || foldersMissing) return const Verbatim("");
     // Folders kept for a sandboxed device do nothing on this one.
     if (made.saysNothing || (!sandboxed && made.decision == null)) {
       return asksScope
-          ? "With both on Default, this rule would change nothing."
-          : "On Default, this rule would change nothing.";
+          ? SettingsPhrase.withBothOnDefaultThis
+          : SettingsPhrase.onDefaultThisRuleWould;
     }
     return null;
   }

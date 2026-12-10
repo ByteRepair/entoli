@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
@@ -6,6 +7,7 @@ import "package:entoli_core/view/chat/widgets/markdown_text.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart" show completionsProvider;
 import "prompt_completions.dart";
 import "resettable_field.dart";
@@ -80,7 +82,9 @@ class PromptField extends StatelessWidget {
       child: Semantics(
         button: editable,
         label: editable
-            ? context.tr("Edit {label}", {"label": label.toLowerCase()})
+            ? context.tr(SettingsPhrase.editLabel, {
+                "label": label.toLowerCase(),
+              })
             : null,
         child: InkWell(
           onTap: editable ? () => _edit(context) : null,
@@ -154,7 +158,7 @@ class PromptEditor extends ConsumerWidget {
 
   /// Save where the text is written back, Send where it goes on to the model
   /// at once (a message edited).
-  final String? saveLabel;
+  final Phrase? saveLabel;
 
   static Future<String?> open(
     BuildContext context, {
@@ -164,7 +168,7 @@ class PromptEditor extends ConsumerWidget {
     String? project,
     String? device,
     bool completions = true,
-    String? saveLabel,
+    Phrase? saveLabel,
   }) => Navigator.of(context).push<String>(
     MaterialPageRoute(
       builder: (_) => PromptEditor(
@@ -186,7 +190,7 @@ class PromptEditor extends ConsumerWidget {
       document: DraftDocument(
         text: text,
         hint: hint,
-        saveLabel: saveLabel ?? context.tr("Save"),
+        saveLabel: saveLabel ?? CommonPhrase.save,
       ),
       name: title,
       completions: completions

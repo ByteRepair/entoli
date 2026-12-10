@@ -5,6 +5,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/provider_usage_words.dart";
+import "../../core/l10n/phrases.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "../widgets/add_button_row.dart";
@@ -30,21 +31,16 @@ class ProvidersSection extends ConsumerWidget {
       children: [
         if (providers.isEmpty) const _RecommendedProvider(),
         SectionHeader(
-          context.tr("Providers"),
+          context.tr(SettingsPhrase.providers),
           description: providers.isEmpty
-              ? context.tr(
-                  "None yet. The agent cannot answer until one is added.",
-                )
-              : context.tr(
-                  "Where the models come from. Each is an endpoint, a key, and "
-                  "the models it offers.",
-                ),
+              ? context.tr(ModelsPhrase.noneYetTheAgentCannot)
+              : context.tr(ModelsPhrase.whereTheModelsComeFrom),
         ),
         for (final provider in providers)
           EditableRow(
             title: provider.displayName,
             subtitle: providerStatusOf(ref, provider, context.tr),
-            removeLabel: context.tr("Remove {name}", {
+            removeLabel: context.tr(SettingsPhrase.removeName, {
               "name": provider.displayName,
             }),
             onTap: () =>
@@ -56,7 +52,7 @@ class ProvidersSection extends ConsumerWidget {
         AddButtonRow(
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add),
-            label: Text(context.tr("Add provider")),
+            label: Text(context.tr(ModelsPhrase.addProvider)),
             onPressed: () => guarded(context, () => _add(context)),
           ),
         ),
@@ -109,27 +105,21 @@ class _RecommendedProviderState extends ConsumerState<_RecommendedProvider> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              context.tr(
-                "Entoli works with both privacy-respecting and other providers. "
-                "We recommend Ollama Cloud: it does not keep or train on your "
-                "prompts and outputs.",
-              ),
-            ),
+            Text(context.tr(ModelsPhrase.entoliWorksWithBothPrivacy)),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, _signUp),
-              child: Text(context.tr("Sign up")),
+              child: Text(context.tr(ModelsPhrase.signUp)),
             ),
             const SizedBox(height: 4),
             TextButton(
               onPressed: () =>
                   ref.read(linkOpenerProvider).open(context, _privacy),
-              child: Text(context.tr("Ollama Cloud privacy policy")),
+              child: Text(context.tr(ModelsPhrase.ollamaCloudPrivacyPolicy)),
             ),
             const Divider(height: 32),
-            Text(context.tr("Already have a key?")),
+            Text(context.tr(ModelsPhrase.alreadyHaveAKey)),
             const SizedBox(height: 8),
             TextField(
               controller: _apiKey,
@@ -137,13 +127,13 @@ class _RecommendedProviderState extends ConsumerState<_RecommendedProvider> {
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => guarded(context, _addWithKey),
               decoration: InputDecoration(
-                labelText: context.tr("Ollama API key"),
+                labelText: context.tr(ModelsPhrase.ollamaApiKey),
               ),
             ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: hasKey ? () => guarded(context, _addWithKey) : null,
-              child: Text(context.tr("Add Ollama Cloud")),
+              child: Text(context.tr(ModelsPhrase.addOllamaCloud)),
             ),
           ],
         ),
@@ -183,7 +173,7 @@ class ProviderUsageView extends ConsumerWidget {
                     const SizedBox(height: 2),
                     LinearProgressIndicator(
                       value: usage.fraction,
-                      semanticsLabel: usage.label,
+                      semanticsLabel: context.tr(usage.label),
                     ),
                   ],
                 ],

@@ -7,6 +7,7 @@ import "package:flutter_svg/flutter_svg.dart";
 import "../../../model/cards/card_script.dart";
 import "../../../model/cards/forecast.dart" show Sky;
 import "../../../model/cards/layout.dart";
+import "../../../model/l10n/phrases.dart";
 import "../../../model/log.dart";
 import "../../../model/models.dart" show ToolCard;
 import "../../../transcript/activity.dart" show CardWrite;
@@ -119,7 +120,7 @@ class _LayoutCardViewState extends State<LayoutCardView> {
   void _press(BuildContext context, LayoutButton button, Scope scope) {
     final script = widget.script;
     if (script == null) {
-      notify(context, context.tr("This button isn't hooked up to anything"));
+      notify(context, context.tr(ViewPhrase.thisButtonIsntHookedUp));
       return;
     }
     try {
@@ -151,7 +152,7 @@ class _LayoutCardViewState extends State<LayoutCardView> {
             right: -6,
             child: ActionIcon(
               icon: Icons.restart_alt,
-              tooltip: context.tr("Reset"),
+              tooltip: context.tr(CommonPhrase.reset),
               onPressed: _state == null ? null : () => unawaited(_write(null)),
             ),
           ),
@@ -361,7 +362,7 @@ class _FoldState extends State<_Fold> {
       ...widget.children.take(widget.after),
       TextButton(
         onPressed: () => setState(() => _open = true),
-        child: Text(context.tr("Show {hidden} more", {"hidden": hidden})),
+        child: Text(context.tr(ViewPhrase.showHiddenMore, {"hidden": hidden})),
       ),
     ]);
   }

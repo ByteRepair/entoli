@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -13,6 +14,7 @@ import "package:entoli_core/view/chat/widgets/code_block.dart";
 import "package:entoli_core/model/mime.dart" show pastedAttachment;
 import "package:entoli_core/view/translation.dart";
 
+import "../../../core/l10n/phrases.dart";
 import "../../../providers.dart";
 import "../../widgets/completion_field.dart";
 import "../../../app/composer.dart";
@@ -34,7 +36,7 @@ class _Button extends _Place {
 class _Plus extends _Place {
   const _Plus(this.label, {this.icon, this.hint, required this.group});
 
-  final String label;
+  final Phrase label;
   final IconData? icon;
   final String? hint;
   final int group;
@@ -48,17 +50,17 @@ _Place _place(ComposerAction action) => switch (action) {
   ComposerAction.stop ||
   ComposerAction.voice => const _Button(),
   ComposerAction.attachImage => const _Plus(
-    "Image",
+    ChatPhrase.image,
     icon: Icons.image_outlined,
     group: 0,
   ),
   ComposerAction.takePhoto => const _Plus(
-    "Camera",
+    ChatPhrase.camera,
     icon: Icons.photo_camera_outlined,
     group: 0,
   ),
   ComposerAction.attachFile => const _Plus(
-    "File",
+    ShellPhrase.file,
     icon: Icons.attach_file,
     group: 0,
   ),
@@ -73,7 +75,7 @@ _Place _place(ComposerAction action) => switch (action) {
     group: 1,
   ),
   ComposerAction.newGoal => const _Plus(
-    "New Goal",
+    ChatPhrase.newGoal,
     icon: Icons.track_changes,
     group: 2,
   ),
@@ -314,7 +316,9 @@ class ComposerState extends ConsumerState<Composer> {
                 ? _shellField(theme)
                 : wired
                 ? _wiredField(theme)
-                : _messageField.copyWith(hintText: context.tr("Message...")),
+                : _messageField.copyWith(
+                    hintText: context.tr(ChatPhrase.messageSentence),
+                  ),
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.enter, control: true):
                   _SendIntent(),
@@ -360,7 +364,7 @@ class ComposerState extends ConsumerState<Composer> {
                       // the menu has closed rather than under it.
                       PopupMenuButton<ComposerAction>(
                         icon: const Icon(Icons.add),
-                        tooltip: context.tr("Attach or insert"),
+                        tooltip: context.tr(ChatPhrase.attachOrInsert),
                         onSelected: _run,
                         itemBuilder: _plusMenu,
                       ),
@@ -380,7 +384,7 @@ class ComposerState extends ConsumerState<Composer> {
                             IconButton(
                               onPressed: () => _run(ComposerAction.voice),
                               icon: const Icon(Icons.circle_outlined),
-                              tooltip: context.tr("Voice mode"),
+                              tooltip: context.tr(ChatPhrase.voiceMode),
                             ),
                           ],
                         ),
@@ -410,7 +414,7 @@ class ComposerState extends ConsumerState<Composer> {
                                     onPressed: () => _run(ComposerAction.queue),
                                     icon: const Icon(Icons.schedule_send),
                                     tooltip: context.tr(
-                                      "Send after this turn (Alt+Enter)",
+                                      ChatPhrase.sendAfterThisTurnAlt,
                                     ),
                                   ),
                                 )
@@ -430,7 +434,7 @@ class ComposerState extends ConsumerState<Composer> {
                             ? IconButton.filled(
                                 onPressed: () => _run(ComposerAction.stop),
                                 icon: const Icon(Icons.stop),
-                                tooltip: context.tr("Stop"),
+                                tooltip: context.tr(CommonPhrase.stop),
                               )
                             : IconButton.filled(
                                 onPressed: _model.canSend.value
@@ -492,7 +496,7 @@ class ComposerState extends ConsumerState<Composer> {
   /// callback is not sent to a model and runs nothing on the machine — the
   /// command's dressing would say more than is true.
   InputDecoration _wiredField(ThemeData theme) => _messageField.copyWith(
-    hintText: ComposerMode.callback.hint,
+    hintText: context.tr.maybe(ComposerMode.callback.hint),
     prefixIcon: Icon(
       Icons.auto_awesome,
       size: 18,
@@ -534,7 +538,7 @@ class ComposerState extends ConsumerState<Composer> {
         onTap: () => copyToClipboard(
           context,
           live ?? fallback,
-          said: context.tr("Copied working directory"),
+          said: context.tr(ChatPhrase.copiedWorkingDirectory),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),

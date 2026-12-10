@@ -6,16 +6,14 @@ import "../model/l10n/translation.dart";
 
 extension TranslatedContext on BuildContext {
   /// The interface's words here, rebuilding the widget when the language
-  /// changes: `Text(context.tr("Settings"))`.
+  /// changes: `Text(context.tr(CommonPhrase.settings))`.
   Translation get tr =>
       Localizations.of<Translation>(this, Translation) ?? Translation.english;
 }
 
-/// Puts [translations] under a `MaterialApp`, beside Flutter's own.
+/// Puts the interface's words under a `MaterialApp`, beside Flutter's own.
 class TranslationDelegate extends LocalizationsDelegate<Translation> {
-  const TranslationDelegate(this.translations);
-
-  final Translations translations;
+  const TranslationDelegate();
 
   /// What the `MaterialApp` is to say it supports.
   static final locales = [
@@ -29,10 +27,9 @@ class TranslationDelegate extends LocalizationsDelegate<Translation> {
   /// Synchronous, so there is no first frame without words.
   @override
   Future<Translation> load(Locale locale) => SynchronousFuture(
-    translations.of(AppLanguage.system.resolve([locale.languageCode])),
+    Translation(AppLanguage.system.resolve([locale.languageCode])),
   );
 
   @override
-  bool shouldReload(TranslationDelegate old) =>
-      old.translations != translations;
+  bool shouldReload(TranslationDelegate old) => false;
 }

@@ -9,6 +9,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../app/marketplace/groups.dart";
 import "../../app/marketplace/marketplace.dart";
 import "../../app/marketplace/preview.dart";
+import "../../core/l10n/phrases.dart";
 import "../widgets/nothing.dart";
 import "marketplace_entry_preview.dart";
 import "marketplace_layout.dart";
@@ -77,7 +78,7 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage>
         : tagsOf(grouped(listing).$1);
     return DeskScaffold(
       appBar: PageBar(
-        title: context.tr("Marketplace"),
+        title: context.tr(ShellPhrase.marketplace),
         // Sections of the paper, as a newspaper's are: set to the left.
         bottom: TabBar(
           controller: _tabController,
@@ -165,8 +166,8 @@ class _FrontPage extends StatelessWidget {
     if (listing.entries.isEmpty) {
       return Nothing(
         context.tr(switch (kind) {
-          CompletionKind.skill => "The marketplace lists no skills yet.",
-          CompletionKind.agent => "The marketplace lists no agents yet.",
+          CompletionKind.skill => LibraryPhrase.theMarketplaceListsNoSkills,
+          CompletionKind.agent => LibraryPhrase.theMarketplaceListsNoAgents,
         }),
       );
     }
@@ -194,7 +195,7 @@ class _FrontPage extends StatelessWidget {
     ];
     if (shownFront.isEmpty && matched.isEmpty && members.isEmpty) {
       return Nothing(
-        context.tr("Nothing matches \"{query}\".", {"query": query.trim()}),
+        context.tr(LibraryPhrase.nothingMatchesQuery, {"query": query.trim()}),
       );
     }
     return ReadingColumn(
@@ -217,7 +218,7 @@ class _FrontPage extends StatelessWidget {
     BuildContext context,
     List<MarketplaceCollection> shown,
   ) => [
-    _heading(context.tr("Collections"), shown.length),
+    _heading(context.tr(LibraryPhrase.collections), shown.length),
     SliverToBoxAdapter(
       child: CollectionCards(
         kind: kind,
@@ -247,7 +248,7 @@ class EntryRows extends StatelessWidget {
       return SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Nothing(context.tr("Nothing matches here.")),
+          child: Nothing(context.tr(LibraryPhrase.nothingMatchesHere)),
         ),
       );
     }
@@ -304,7 +305,7 @@ class _MarketplaceCollectionPageState extends State<MarketplaceCollectionPage> {
     return DeskScaffold(
       appBar: PageBar(
         title: collection.name,
-        subtitle: context.tr("Marketplace · {kind}", {
+        subtitle: context.tr(LibraryPhrase.marketplaceKind, {
           "kind": context.tr(kind.label),
         }),
       ),

@@ -1,5 +1,6 @@
 import "dart:io";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
@@ -11,6 +12,7 @@ import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/shell.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../core/platform/form_factor.dart";
 import "package:entoli_shell/entoli_shell.dart" show removeTree;
 
@@ -198,21 +200,14 @@ class ByteRepairStore {
     final environment = environmentDeletion;
     return [
       environment == null
-          ? tr(
-              "This deletes the Byte Repair workspace (cloned repos, scratch "
-              "files) and all chats in the project.",
-            )
-          : tr(
-              "This deletes {environment}, the Byte Repair workspace (cloned "
-              "repos, scratch files), and all chats in the project.",
-              {"environment": tr(environment)},
-            ),
+          ? tr(SettingsPhrase.thisDeletesTheByteRepair)
+          : tr(SettingsPhrase.thisDeletesEnvironmentTheByte, {
+              "environment": tr(environment),
+            }),
       // Why the tool rows stand after a delete on a phone.
       if (installDir == guestEsbmcInstallDir)
-        tr(
-          "The tools stay installed in the Linux, which other projects share.",
-        ),
-      if (capabilityBanner == null) tr("Run Setup to use Byte Repair again."),
+        tr(SettingsPhrase.theToolsStayInstalledIn),
+      if (capabilityBanner == null) tr(SettingsPhrase.runSetupToUseByte),
     ].join(" ");
   }
 
@@ -260,48 +255,40 @@ class ByteRepairStore {
 
   /// What a setup does to the machine beyond the app's own directories, for
   /// the line above Run Setup: null where it installs nowhere else.
-  String? get setupNotice => _usesHomebrew
-      ? "On this Mac, Run Setup uses Homebrew to install whichever of make, "
-            "GitHub CLI, Python and ESBMC are missing. They are installed into the "
-            "system, not the app, so deleting the Byte Repair data leaves them "
-            "installed."
-      : null;
+  Phrase? get setupNotice =>
+      _usesHomebrew ? SettingsPhrase.onThisMacRunSetup : null;
 
   /// What the user has to install before a setup can work — a line saying
   /// so and the command to paste into a terminal, shown under the notice with
   /// a copy button — or null where nothing is missing. The setup cannot run
   /// it itself: Homebrew's installer asks for a password through sudo.
-  ({String why, String command})? get prerequisite =>
+  ({Phrase why, String command})? get prerequisite =>
       _usesHomebrew && _brew == null
       ? (
-          why:
-              "Homebrew is not installed. Paste this into a terminal and "
-              "run it, then press Run Setup:",
+          why: SettingsPhrase.homebrewIsNotInstalledPaste,
           command: homebrewInstallCommand,
         )
       : null;
 
   /// Why this environment cannot run a setup, or null where it can.
-  String? get capabilityBanner {
+  Phrase? get capabilityBanner {
     // On a phone the rootfs pick is the gate: with no Linux there is no
     // shell to run anything in, on Android as on iOS. The target, not
     // `Platform`, so the section's fixtures can name their platform.
     if (isPhone) {
       if (AppSettings.load(config).rootfsId != null) return null;
-      return "Byte Repair needs a Linux to run in, and this device has none "
-          "installed. Please install one from the Terminal settings.";
+      return SettingsPhrase.byteRepairNeedsALinux;
     }
     return installDir == null ? noInstallDestination : null;
   }
 
   /// What [deleteEnvironment] clears beyond the workspace, for the confirm
   /// dialog, read off the disk: null where the setup left no host tree.
-  String? get environmentDeletion {
+  Phrase? get environmentDeletion {
     if (_hostInstallDir != null && Directory(_hostInstallDir!).existsSync()) {
       return _usesHomebrew
-          ? "the links the setup made to Homebrew's tools (Homebrew keeps "
-                "what it installed)"
-          : "the tools the setup fetched into the app's cache directory";
+          ? SettingsPhrase.theLinksTheSetupMade
+          : SettingsPhrase.theToolsTheSetupFetched;
     }
     return null;
   }
@@ -338,9 +325,7 @@ const hostInstallTimeout = Duration(minutes: 30);
 const guestEsbmcInstallDir = "/usr/local/bin";
 
 /// The banner where there is nowhere to install the tools.
-const noInstallDestination =
-    "Byte Repair does not work on this platform: "
-    "there is nowhere to install the tools it sets up.";
+const noInstallDestination = SettingsPhrase.byteRepairDoesNotWork;
 
 /// The name ESBMC lands under in a bin directory. The setup script installs
 /// under it and the setup gate checks for it, so both agree by asking here.

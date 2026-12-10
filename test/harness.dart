@@ -1072,7 +1072,7 @@ Future<void> openCategory(
   if (find.widgetWithText(AppBar, "Settings").evaluate().isEmpty) {
     await pressBack(tester);
   }
-  final categoryTile = tile(category.label);
+  final categoryTile = tile(category.label.english);
   // Coming back from a far-down category, the one wanted can be above the
   // viewport, off the top of the list's extent. A drag down finds the top,
   // where [scrollTo]'s drag-up cannot.

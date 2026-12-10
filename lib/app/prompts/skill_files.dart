@@ -10,6 +10,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/prompts/skill_import.dart";
 import "package:entoli_core/store/prompts/skill_validate.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../core/platform/platform.dart" as platform;
 import "../../data/prompts/prompt_export.dart" show skillSourceEntries;
 
@@ -102,8 +103,7 @@ String _newSkillMd(String name, String description) =>
     "# $name\n\nWhat the agent does when this skill is loaded, step by step.\n";
 
 /// What a skill's page says where its files could not be read.
-const skillUnreadable =
-    "The skill's files could not be read. It may have been removed.";
+const skillUnreadable = LibraryPhrase.theSkillsFilesCouldNot;
 
 /// A skill as its view page shows it: its SKILL.md read, what its
 /// frontmatter is wrong about, its other files, and its cards drawn.

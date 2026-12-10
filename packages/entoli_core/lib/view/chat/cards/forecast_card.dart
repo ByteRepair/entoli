@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 
 import "../../../model/cards/forecast.dart";
 import "../../../model/date_words.dart" show shortDate, shortWeekday;
+import "../../../model/l10n/phrases.dart";
 import "../../translation.dart";
 import "card_frame.dart";
 import "card_renderer.dart";
@@ -51,15 +52,12 @@ class ForecastCard extends StatelessWidget {
                       style: theme.textTheme.bodyMedium,
                     ),
                     Text(
-                      context.tr(
-                        "Feels {feels} · Wind {wind} {unit} · Humidity {humidity}%",
-                        {
-                          "feels": _degrees(now.feelsLike),
-                          "wind": now.wind.round(),
-                          "unit": unit.windUnit,
-                          "humidity": now.humidity,
-                        },
-                      ),
+                      context.tr(ViewPhrase.feelsFeelsWindWindUnit, {
+                        "feels": _degrees(now.feelsLike),
+                        "wind": now.wind.round(),
+                        "unit": unit.windUnit,
+                        "humidity": now.humidity,
+                      }),
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
                   ],
@@ -99,12 +97,14 @@ class _Day extends StatelessWidget {
         shortDate(day.date, context.tr),
         context.tr(day.sky.label),
         if (rain != null && rain > 0)
-          context.tr("{rain}% chance of rain", {"rain": rain}),
+          context.tr(ViewPhrase.rainChanceOfRain, {"rain": rain}),
       ].join(" · "),
       child: Column(
         children: [
           Text(
-            isToday ? context.tr("Today") : shortWeekday(day.date, context.tr),
+            isToday
+                ? context.tr(ModelPhrase.today)
+                : shortWeekday(day.date, context.tr),
             style: small,
           ),
           const SizedBox(height: 4),

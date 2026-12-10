@@ -5,12 +5,14 @@
 /// home device's.
 library;
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart";
 import "app_command.dart";
 import "../app/chat_edits.dart";
@@ -83,10 +85,10 @@ Future<void> renameChat(
 ) async {
   final title = await promptForText(
     context,
-    title: context.tr("Rename chat"),
+    title: context.tr(ChatPhrase.renameChat),
     initial: chat.title,
-    hint: context.tr("Chat title"),
-    confirmLabel: context.tr("Rename"),
+    hint: context.tr(ChatPhrase.chatTitle),
+    confirmLabel: context.tr(CommonPhrase.rename),
   );
   if (title == null) return;
   await ref.read(chatEditsProvider).retitle(chat, title);
@@ -121,11 +123,11 @@ Future<void> deleteChat(
 ) async {
   final confirmed = await confirm(
     context,
-    title: context.tr("Delete chat?"),
-    message: context.tr("Delete \"{title}\"? This cannot be undone.", {
+    title: context.tr(ChatPhrase.deleteChatQuestion),
+    message: context.tr(ChatPhrase.deleteTitleThisCannotBe, {
       "title": chat.title.titled(context.tr),
     }),
-    confirmLabel: context.tr("Delete"),
+    confirmLabel: context.tr(CommonPhrase.delete),
     destructive: true,
   );
   if (!confirmed) return;

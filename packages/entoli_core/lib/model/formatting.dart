@@ -1,4 +1,5 @@
 import "package:path/path.dart" as p;
+import "l10n/phrases.dart";
 import "l10n/translation.dart";
 
 /// [name] the [n]th time it is taken: `notes (2).md`. The browser's
@@ -42,13 +43,13 @@ String tokenCount(int n) {
 /// it; null where nothing is known.
 String? modelPrice(double? input, double? output, Translation tr) {
   if (input == null && output == null) return null;
-  if ((input ?? 0) == 0 && (output ?? 0) == 0) return tr("Free");
+  if ((input ?? 0) == 0 && (output ?? 0) == 0) return tr(ModelPhrase.free);
   String dollars(double v) {
     final text = v.toStringAsFixed(v < 0.1 ? 3 : 2);
     return text.contains(".") ? text.replaceFirst(RegExp(r"\.?0+$"), "") : text;
   }
 
-  return tr("{input} in · {output} out /M", {
+  return tr(ModelPhrase.inputInOutputOutM, {
     "input": "\$${dollars(input ?? 0)}",
     "output": "\$${dollars(output ?? 0)}",
   });
@@ -85,39 +86,63 @@ String plural(int count, String unit) => "$count $unit${count == 1 ? "" : "s"}";
 /// happened. Coarse on purpose: it is read to decide whether carrying on still
 /// makes sense, not to know exactly when.
 String formatAge(Duration age, Translation tr) {
-  if (age.inMinutes < 1) return tr("a moment ago");
+  if (age.inMinutes < 1) return tr(ModelPhrase.aMomentAgo);
   if (age.inHours < 1) {
-    return tr.count(age.inMinutes, "{n} minute ago", "{n} minutes ago");
+    return tr.count(
+      age.inMinutes,
+      ModelPhrase.nMinuteAgo,
+      ModelPhrase.nMinutesAgo,
+    );
   }
   if (age.inDays < 1) {
-    return tr.count(age.inHours, "{n} hour ago", "{n} hours ago");
+    return tr.count(age.inHours, ModelPhrase.nHourAgo, ModelPhrase.nHoursAgo);
   }
-  return tr.count(age.inDays, "{n} day ago", "{n} days ago");
+  return tr.count(age.inDays, ModelPhrase.nDayAgo, ModelPhrase.nDaysAgo);
 }
 
 /// "23m left", "5h left", "3d left" — how long before a temporary chat expires.
 /// Coarse like [formatAge]: the shortest TTL is 24 hours, so minute precision
 /// is enough. "expiring" is the brief edge state before the sweep hides it.
 String formatRemaining(Duration remaining, Translation tr) {
-  if (remaining.inMinutes <= 0) return tr("expiring");
+  if (remaining.inMinutes <= 0) return tr(ModelPhrase.expiring);
   if (remaining.inHours < 1) {
-    return tr.count(remaining.inMinutes, "{n} minute left", "{n} minutes left");
+    return tr.count(
+      remaining.inMinutes,
+      ModelPhrase.nMinuteLeft,
+      ModelPhrase.nMinutesLeft,
+    );
   }
   if (remaining.inDays < 1) {
-    return tr.count(remaining.inHours, "{n} hour left", "{n} hours left");
+    return tr.count(
+      remaining.inHours,
+      ModelPhrase.nHourLeft,
+      ModelPhrase.nHoursLeft,
+    );
   }
-  return tr.count(remaining.inDays, "{n} day left", "{n} days left");
+  return tr.count(
+    remaining.inDays,
+    ModelPhrase.nDayLeft,
+    ModelPhrase.nDaysLeft,
+  );
 }
 
 /// "in 23 minutes", "in 5 hours", "in 3 days" — how long before something
 /// starts again. Coarse like [formatAge]; "now" under a minute.
 String formatUntil(Duration left, Translation tr) {
-  if (left.inMinutes < 1) return tr("now");
+  if (left.inMinutes < 1) return tr(ModelPhrase.now);
   if (left.inHours < 1) {
-    return tr.count(left.inMinutes, "in {n} minute", "in {n} minutes");
+    return tr.count(
+      left.inMinutes,
+      ModelPhrase.inNMinute,
+      ModelPhrase.inNMinutesWord,
+    );
   }
   if (left.inDays < 1) {
-    return tr.count(left.inHours, "in {n} hour", "in {n} hours");
+    return tr.count(
+      left.inHours,
+      ModelPhrase.inNHour,
+      ModelPhrase.inNHoursWord,
+    );
   }
-  return tr.count(left.inDays, "in {n} day", "in {n} days");
+  return tr.count(left.inDays, ModelPhrase.inNDay, ModelPhrase.inNDays);
 }

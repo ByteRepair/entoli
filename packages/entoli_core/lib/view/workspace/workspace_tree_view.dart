@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 
 import "../../model/formatting.dart";
+import "../../model/l10n/phrases.dart";
 import "../translation.dart";
 import "../widgets/busy.dart";
 import "../widgets/empty_pane.dart";
@@ -95,11 +96,11 @@ class WorkspaceTreePanel extends StatelessWidget {
     if ((root.error, children) case (final error?, null)) {
       return EmptyPane(
         icon: Icons.error_outline,
-        title: context.tr("That folder could not be read"),
+        title: context.tr(ViewPhrase.thatFolderCouldNotBe),
         detail: "$error",
         action: TextButton(
           onPressed: () => tree.read(root),
-          child: Text(context.tr("Try again")),
+          child: Text(context.tr(CommonPhrase.tryAgain)),
         ),
       );
     }
@@ -108,14 +109,12 @@ class WorkspaceTreePanel extends StatelessWidget {
     if (children.isEmpty) {
       return EmptyPane(
         icon: Icons.folder_open,
-        title: whenEmpty?.title ?? context.tr("Nothing here yet"),
+        title: whenEmpty?.title ?? context.tr(ViewPhrase.nothingHereYet),
         detail:
             whenEmpty?.detail ??
             (actions.canShare
-                ? context.tr(
-                    "The agent's files land here. Share files to Entoli to add your own.",
-                  )
-                : context.tr("The agent's files land here.")),
+                ? context.tr(ViewPhrase.theAgentsFilesLandHereShare)
+                : context.tr(ViewPhrase.theAgentsFilesLandHere)),
       );
     }
     return ListView(
@@ -147,17 +146,17 @@ class _RootBar extends StatelessWidget {
       actions: [
         if (actions.canChange) ...[
           PageMenuItem(
-            label: context.tr("New folder"),
+            label: context.tr(ViewPhrase.newFolder),
             icon: Icons.create_new_folder_outlined,
             onSelected: () => actions.newFolder(root),
           ),
           PageMenuItem(
-            label: context.tr("New file"),
+            label: context.tr(ViewPhrase.newFile),
             icon: Icons.note_add_outlined,
             onSelected: () => actions.newFile(root),
           ),
           PageMenuItem(
-            label: context.tr("Select"),
+            label: context.tr(ViewPhrase.select),
             icon: Icons.checklist,
             onSelected: tree.startSelecting,
           ),
@@ -187,15 +186,15 @@ class _SelectionBar extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.close),
           iconSize: 18,
-          tooltip: context.tr("Cancel selection"),
+          tooltip: context.tr(ViewPhrase.cancelSelection),
           onPressed: tree.clearSelection,
         ),
         Padding(
           padding: const EdgeInsetsDirectional.only(start: 4),
           child: Text(
             selected.isEmpty
-                ? context.tr("Pick entries")
-                : context.tr("{n} selected", {"n": selected.length}),
+                ? context.tr(ViewPhrase.pickEntries)
+                : context.tr(ViewPhrase.nSelected, {"n": selected.length}),
             style: Theme.of(context).textTheme.labelLarge,
           ),
         ),
@@ -203,12 +202,12 @@ class _SelectionBar extends StatelessWidget {
         if (actions.canShare)
           IconButton(
             icon: const Icon(Icons.ios_share),
-            tooltip: context.tr("Share"),
+            tooltip: context.tr(CommonPhrase.share),
             onPressed: selected.isEmpty ? null : () => actions.share(selected),
           ),
         IconButton(
           icon: const Icon(Icons.delete_outline),
-          tooltip: context.tr("Delete"),
+          tooltip: context.tr(CommonPhrase.delete),
           onPressed: selected.isEmpty ? null : () => actions.delete(selected),
         ),
       ],
@@ -400,25 +399,25 @@ class _EntryMenu extends StatelessWidget {
     final items = [
       if (!node.isDirectory)
         PageMenuItem(
-          label: context.tr("Open in another app"),
+          label: context.tr(ViewPhrase.openInAnotherApp),
           icon: Icons.open_in_new,
           onSelected: () => actions.openElsewhere(node.path),
         ),
       if (node.isDirectory && actions.canChange) ...[
         PageMenuItem(
-          label: context.tr("New folder…"),
+          label: context.tr(ViewPhrase.newFolderItem),
           icon: Icons.create_new_folder_outlined,
           onSelected: () => actions.newFolder(node.path),
         ),
         PageMenuItem(
-          label: context.tr("New file…"),
+          label: context.tr(ViewPhrase.newFileItem),
           icon: Icons.note_add_outlined,
           onSelected: () => actions.newFile(node.path),
         ),
       ],
       if (node.isDirectory && fileManager != null)
         PageMenuItem(
-          label: context.tr("Show in {fileManager}", {
+          label: context.tr(ViewPhrase.showInFileManager, {
             "fileManager": fileManager,
           }),
           icon: Icons.folder_open_outlined,
@@ -426,19 +425,19 @@ class _EntryMenu extends StatelessWidget {
         ),
       if (actions.canChange)
         PageMenuItem(
-          label: context.tr("Rename…"),
+          label: context.tr(ViewPhrase.rename),
           icon: Icons.drive_file_rename_outline,
           onSelected: () => actions.rename(node),
         ),
       if (actions.canShare)
         PageMenuItem(
-          label: context.tr("Share…"),
+          label: context.tr(ViewPhrase.share),
           icon: Icons.ios_share,
           onSelected: () => actions.share([node.path]),
         ),
       if (actions.canChange)
         PageMenuItem(
-          label: context.tr("Delete"),
+          label: context.tr(CommonPhrase.delete),
           icon: Icons.delete_outline,
           onSelected: () =>
               actions.delete([node.path], folder: node.isDirectory),
@@ -446,7 +445,7 @@ class _EntryMenu extends StatelessWidget {
     ];
     if (items.isEmpty) return const SizedBox(width: 8);
     return PageMenuButton(
-      label: context.tr("More"),
+      label: context.tr(ViewPhrase.more),
       items: items,
       iconSize: 18,
     );
@@ -471,7 +470,9 @@ class _RevealButton extends StatelessWidget {
     icon: const Icon(Icons.folder_open_outlined),
     iconSize: 18,
     visualDensity: VisualDensity.compact,
-    tooltip: context.tr("Show in {fileManager}", {"fileManager": fileManager}),
+    tooltip: context.tr(ViewPhrase.showInFileManager, {
+      "fileManager": fileManager,
+    }),
     onPressed: () => actions.showInFileManager(dir),
   );
 }
@@ -495,7 +496,7 @@ class _FolderFailed extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              context.tr("Could not be read"),
+              context.tr(ViewPhrase.couldNotBeRead),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.error,
               ),
@@ -503,7 +504,7 @@ class _FolderFailed extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => tree.read(folder),
-            child: Text(context.tr("Try again")),
+            child: Text(context.tr(CommonPhrase.tryAgain)),
           ),
         ],
       ),

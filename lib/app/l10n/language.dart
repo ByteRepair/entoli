@@ -1,11 +1,11 @@
 import "dart:ui" show Locale, PlatformDispatcher;
 
 import "package:entoli_core/model/l10n/app_language.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
-import "translations.dart";
 
 /// The device's languages by preference.
 class DeviceLanguages extends Notifier<List<String>> {
@@ -32,5 +32,5 @@ final languageProvider = Provider<AppLanguage>(
 
 /// The core's [translationProvider], in the app's language.
 final appTranslationOverride = translationProvider.overrideWith(
-  (ref) => appTranslations.of(ref.watch(languageProvider)),
+  (ref) => Translation(ref.watch(languageProvider)),
 );

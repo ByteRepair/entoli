@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:typed_data";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
@@ -8,6 +9,7 @@ import "package:entoli_core/model/app_link.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart";
 import "../app/chat_shares.dart";
 import "../app/marketplace/preview.dart";
@@ -79,14 +81,11 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
       case SharedChatLink(:final zip):
         if (zip == null) {
           logFailure("links", "a shared chat link arrived cut short");
-          say(
-            context,
-            context.tr("This shared chat's link arrived cut short."),
-          );
+          say(context, context.tr(DevicesPhrase.thisSharedChatsLinkArrived));
           return;
         }
         navigator.popUntil((r) => r.isFirst);
-        await _importChat(zip, empty: "This link does not hold a shared chat.");
+        await _importChat(zip, empty: DevicesPhrase.thisLinkDoesNotHold);
       case ChatFileLink(:final file):
         navigator.popUntil((r) => r.isFirst);
         final Uint8List bytes;
@@ -97,15 +96,12 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
           if (mounted) {
             say(
               context,
-              context.tr("Could not open this file: {error}", {"error": e}),
+              context.tr(DevicesPhrase.couldNotOpenThisFile, {"error": e}),
             );
           }
           return;
         }
-        await _importChat(
-          bytes,
-          empty: "This file does not hold a shared chat.",
-        );
+        await _importChat(bytes, empty: DevicesPhrase.thisFileDoesNotHold);
       case InstallLink(:final kind, :final slug):
         // The provider logs a failed fetch; a missing slug is this one's.
         final entries = await ref
@@ -118,9 +114,7 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
           logFailure("links", "no marketplace ${kind.name}", slug);
           say(
             context,
-            context.tr("Could not find {slug} in the marketplace.", {
-              "slug": slug,
-            }),
+            context.tr(DevicesPhrase.couldNotFindSlugIn, {"slug": slug}),
           );
           return;
         }
@@ -129,7 +123,7 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
   }
 
   /// [zip] as a new chat, opened; [empty] is said where it holds none.
-  Future<void> _importChat(Uint8List zip, {required String empty}) async {
+  Future<void> _importChat(Uint8List zip, {required Phrase empty}) async {
     final String? id;
     try {
       id = await ref.read(chatSharesProvider).import(zip);
@@ -138,7 +132,7 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
       if (mounted) {
         say(
           context,
-          context.tr("Could not import this chat: {error}", {"error": e}),
+          context.tr(DevicesPhrase.couldNotImportThisChat, {"error": e}),
         );
       }
       return;

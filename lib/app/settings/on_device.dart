@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
@@ -11,6 +12,7 @@ import "package:entoli_core/model/local_llm.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/local_model_store.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../data/local/local_engine.dart" show DeviceMemory, LocalEngine;
 import "../../data/local/local_instance.dart" show LocalUsage;
 import "../../providers.dart";
@@ -113,9 +115,9 @@ const _usageRefresh = Duration(seconds: 3);
 /// say: Auto is resolved when the model loads, and a phone whose accelerator
 /// this build cannot reach answers on the CPU whatever was picked.
 String answeringOn(String? device, Translation tr) => switch (device) {
-  null => tr("Answering"),
-  LocalDevice.cpu => tr("Answering on the CPU"),
-  final name => tr("Answering on the {device} ({name})", {
+  null => tr(ModelsPhrase.answering),
+  LocalDevice.cpu => tr(ModelsPhrase.answeringOnTheCpu),
+  final name => tr(ModelsPhrase.answeringOnTheDeviceName, {
     "device": LocalDevice.computeOf(name).label,
     "name": name,
   }),
@@ -129,34 +131,31 @@ String textModelDeleteMessage(
   required bool again,
 }) => [
   if (loaded.any((each) => each.modelId == model.id))
-    tr(
-      "It is loaded right now. It stops answering, and chats pinned to it "
-      "have nothing to run until another model is picked.",
-    )
+    tr(ModelsPhrase.itIsLoadedRightNow)
   else
-    tr("Chats pinned to it have nothing to run until another model is picked."),
-  if (again) tr("It can be downloaded again."),
+    tr(ModelsPhrase.chatsPinnedToItHave),
+  if (again) tr(ModelsPhrase.itCanBeDownloadedAgain),
 ].join(" ");
 
 /// Why [url] is not a link a model can be fetched from, or null where it is
 /// or nothing is typed yet.
-String? modelLinkProblem(String url) {
+Phrase? modelLinkProblem(String url) {
   final text = url.trim();
   if (text.isEmpty) return null;
   final uri = Uri.tryParse(text);
   return uri == null ||
           !uri.isScheme("https") && !uri.isScheme("http") ||
           uri.host.isEmpty
-      ? "A link starting with https://"
+      ? ModelsPhrase.aLinkStartingWithHttps
       : null;
 }
 
 /// Why [sha256] is not a checksum, or null where it is or is left empty.
-String? modelHashProblem(String sha256) {
+Phrase? modelHashProblem(String sha256) {
   final text = sha256.trim();
   return text.isEmpty || RegExp(r"^[0-9a-fA-F]{64}$").hasMatch(text)
       ? null
-      : "64 hexadecimal characters";
+      : ModelsPhrase.sha256Hint;
 }
 
 /// A model from any link to a GGUF, added to the list and its download

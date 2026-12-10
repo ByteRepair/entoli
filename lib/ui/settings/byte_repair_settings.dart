@@ -6,6 +6,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/byte_repair.dart";
+import "../../core/l10n/phrases.dart";
 import "../../data/local/byte_repair_store.dart";
 import "../../providers.dart";
 import "../widgets/destructive_button.dart";
@@ -26,7 +27,7 @@ class ByteRepairSettings extends ConsumerWidget {
   Future<void> _import(BuildContext context, WidgetRef ref) async {
     final file = await ref
         .read(filePickerProvider)
-        .file(types: FileTypes(label: context.tr("ESBMC binary")));
+        .file(types: FileTypes(label: context.tr(SettingsPhrase.esbmcBinary)));
     if (file == null) return;
     await ref.read(byteRepairRunProvider.notifier).importEsbmc(file);
   }
@@ -42,11 +43,9 @@ class ByteRepairSettings extends ConsumerWidget {
     return ListView(
       children: [
         SectionHeader(
-          context.tr("Byte Repair"),
+          context.tr(SettingsPhrase.byteRepair),
           description: context.tr(
-            "Installs ESBMC and supporting tooling for formal "
-            "verification of C code. Runs through the configured terminal "
-            "environment, so it needs one with a package manager.",
+            SettingsPhrase.installsEsbmcAndSupportingTooling,
           ),
         ),
         if (blocked != null)
@@ -96,14 +95,14 @@ class ByteRepairSettings extends ConsumerWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.download_outlined),
-                  label: Text(context.tr("Run Setup")),
+                  label: Text(context.tr(SettingsPhrase.runSetup)),
                 ),
                 OutlinedButton.icon(
                   onPressed: run.running
                       ? null
                       : () => guarded(context, () => _import(context, ref)),
                   icon: const Icon(Icons.file_upload_outlined),
-                  label: Text(context.tr("Import ESBMC")),
+                  label: Text(context.tr(SettingsPhrase.importEsbmc)),
                 ),
               ],
             ),
@@ -133,8 +132,8 @@ class ByteRepairSettings extends ConsumerWidget {
         const SizedBox(height: 8),
         DestructiveButton(
           icon: Icons.delete_outline,
-          label: context.tr("Delete Byte Repair Data"),
-          confirmTitle: context.tr("Delete Byte Repair environment?"),
+          label: context.tr(SettingsPhrase.deleteByteRepairData),
+          confirmTitle: context.tr(SettingsPhrase.deleteByteRepairEnvironment),
           confirmMessage: store.deleteConfirmMessage(context.tr),
           onConfirmed: runner.delete,
           enabled: !run.running,
@@ -176,8 +175,9 @@ class _ToolStatusList extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       checking
-                          ? context.tr("Checking…")
-                          : found[tool] ?? context.tr("Not installed"),
+                          ? context.tr(SettingsPhrase.checking)
+                          : found[tool] ??
+                                context.tr(SettingsPhrase.notInstalled),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: checking || found[tool] != null
                             ? theme.colorScheme.onSurfaceVariant

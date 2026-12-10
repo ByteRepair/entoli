@@ -1,3 +1,5 @@
+import "../../model/l10n/phrases.dart";
+
 /// What an integration is, whether or not this device runs one: the id an
 /// agent's `tools:` list grants it by, and how it is named to the user. Held
 /// apart from `Integration` because an agent's file reaches devices with no
@@ -15,8 +17,8 @@ class IntegrationKind {
   });
 
   final String id;
-  final String label;
-  final String description;
+  final Phrase label;
+  final Phrase description;
   final IntegrationKind? parent;
 
   /// This kind and the kinds above it, the topmost first.

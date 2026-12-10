@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/l10n/translation.dart";
@@ -53,11 +54,11 @@ void main() {
       () {
         expect(
           emptyChatQuestionFor(Translation.english, null, description: null),
-          defaultEmptyChatQuestion,
+          defaultEmptyChatQuestion.english,
         );
         expect(
           emptyChatQuestionFor(Translation.english, "work", description: null),
-          defaultEmptyChatQuestion,
+          defaultEmptyChatQuestion.english,
         );
         expect(
           emptyChatQuestionFor(
@@ -138,9 +139,9 @@ void main() {
     // They are read as labels rather than paths, and are always there to
     // resolve to, since they cannot be deleted.
     test("are labelled and always resolve to themselves", () {
-      expect(projectLabel(anonDir), anon.label);
-      expect(projectLabel(myTeamDir), myTeam.label);
-      expect(projectLabel(byteRepairDir), byteRepair.label);
+      expect(projectLabel(anonDir), anon.label.english);
+      expect(projectLabel(myTeamDir), myTeam.label.english);
+      expect(projectLabel(byteRepairDir), byteRepair.label.english);
       expect(projectOrDefault(anonDir, const []), anonDir);
       expect(projectOrDefault(myTeamDir, const []), myTeamDir);
       expect(projectOrDefault(byteRepairDir, const []), byteRepairDir);
@@ -153,13 +154,16 @@ void main() {
       expect(
         const BuiltinProject(
           dir: "work",
-          label: "work",
+          label: Verbatim("work"),
           omada: true,
         ).bundledInstructions,
         myTeam.bundledInstructions,
       );
       expect(
-        const BuiltinProject(dir: "work", label: "work").bundledInstructions,
+        const BuiltinProject(
+          dir: "work",
+          label: Verbatim("work"),
+        ).bundledInstructions,
         isNull,
       );
     });

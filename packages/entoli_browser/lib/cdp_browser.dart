@@ -3,6 +3,7 @@ import "dart:convert";
 import "dart:io";
 import "dart:math";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:flutter/services.dart" show MethodChannel;
 import "package:path/path.dart" as p;
@@ -2014,7 +2015,7 @@ class _CdpTab implements BrowserTab {
     final page = await _snapshot(all: false);
     _shown.value = _shown.value?.copyWith(url: page.url, title: page.title);
     final out = StringBuffer()
-      ..writeln(page.title.isEmpty ? "(untitled)" : page.title)
+      ..writeln(page.title.isEmpty ? ModelPhrase.untitled : page.title)
       ..writeln(page.url)
       ..writeln(
         "Showing ${page.scrollY}–${page.scrollY + page.view.round()} "

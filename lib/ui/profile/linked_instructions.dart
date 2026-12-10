@@ -1,6 +1,8 @@
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
+import "../../core/l10n/phrases.dart";
+
 /// The profile page's linked files, in the order a turn reads them. Held
 /// down to drag, since a handle on every row would be a second control beside
 /// the remove button for something done rarely.
@@ -46,7 +48,7 @@ class LinkedFileList extends StatelessWidget {
               onTap: () => onOpen(path),
               trailing: IconButton(
                 icon: const Icon(Icons.close),
-                tooltip: context.tr("Unlink"),
+                tooltip: context.tr(LibraryPhrase.unlink),
                 onPressed: () => onRemove(path),
               ),
             ),
@@ -58,7 +60,7 @@ class LinkedFileList extends StatelessWidget {
         child: TextButton.icon(
           onPressed: onAdd,
           icon: const Icon(Icons.add),
-          label: Text(context.tr("Link files…")),
+          label: Text(context.tr(LibraryPhrase.linkFiles)),
         ),
       ),
     ],
@@ -90,7 +92,7 @@ class InstructionFileTile extends StatelessWidget {
       leading: const Icon(Icons.description_outlined),
       title: Text(name, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        missing ? context.tr("Not found: {path}", {"path": path}) : path,
+        missing ? context.tr(LibraryPhrase.notFoundPath, {"path": path}) : path,
         overflow: TextOverflow.ellipsis,
         style: missing ? TextStyle(color: scheme.error) : null,
       ),

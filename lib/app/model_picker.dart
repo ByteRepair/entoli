@@ -12,6 +12,7 @@ import "package:entoli_core/agent/llm/providers/provider.dart"
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart"
     show
         appSettingsProvider,
@@ -137,7 +138,7 @@ String modelFieldLabel({
     final model = provider == null ? null : defaultOf(provider);
     return model == null
         ? nullLabel
-        : tr("{provider} - Default ({model})", {
+        : tr(ModelsPhrase.providerDefaultModel, {
             "provider": provider!.displayName,
             "model": model,
           });
@@ -161,7 +162,7 @@ String modelName(
   final model =
       choice.modelId ??
       (provider == null ? null : LlmProviderConfig.chatDefaultOf(provider));
-  if (model == null) return tr("the app default");
+  if (model == null) return tr(ModelsPhrase.theAppDefault);
   return modelInfoOf(provider, model)?.name ??
       listed
           // A model stored without its provider, as an older chat's was.
@@ -222,7 +223,9 @@ pickerView({
         if (defaultOf(p) case final model?)
           (
             providerId: p.id,
-            title: tr("{provider} - Default", {"provider": p.displayName}),
+            title: tr(ModelsPhrase.providerDefault, {
+              "provider": p.displayName,
+            }),
             subtitle: modelInfoOf(p, model)?.displayName ?? model,
             selected: picked(p.id, null),
           ),
@@ -232,14 +235,10 @@ pickerView({
       for (final p in providers) p.id: p.displayName,
       for (final e in entries) e.providerId: e.providerName,
     }..removeWhere((id, _) => !entries.any((e) => e.providerId == id)),
-    noneTitle: media?.title ?? tr("No model matches"),
+    noneTitle: media?.title ?? tr(ModelsPhrase.noModelMatches),
     emptyNote: providers.isEmpty && !role.voice
-        ? tr("Add a provider in Settings > Providers to see its models.")
-        : media?.note ??
-              tr(
-                "Not every model is in the catalog. A fine-tune or a private "
-                "deployment can be added by hand.",
-              ),
+        ? tr(ModelsPhrase.addAProviderInSettings)
+        : media?.note ?? tr(ModelsPhrase.notEveryModelIsIn),
   );
 }
 
@@ -266,7 +265,7 @@ String? modelFieldError({
 
 /// What a field whose [modelFieldError] says its provider is gone reads as,
 /// translated where it is drawn.
-const missingModelLabel = "Select New Model";
+const missingModelLabel = ModelsPhrase.selectNewModel;
 
 /// A model pick as its field reads: what it says, what is wrong with it,
 /// what its entry storing nothing is called, and the line naming what that
@@ -325,9 +324,12 @@ class ModelField {
       error: error,
       nullEntry: standsFor == null
           ? nullLabel
-          : tr("{name} ({default})", {"name": nullLabel, "default": standsFor}),
+          : tr(ModelsPhrase.nameDefault, {
+              "name": nullLabel,
+              "default": standsFor,
+            }),
       using: unset && standsFor != null
-          ? tr("Using {name}", {"name": standsFor})
+          ? tr(ModelsPhrase.usingName, {"name": standsFor})
           : null,
     );
   }

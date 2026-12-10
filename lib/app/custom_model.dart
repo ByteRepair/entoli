@@ -1,8 +1,10 @@
 import "package:entoli_core/model/formatting.dart" show nonBlank;
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/transcript/reader.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart";
 import "model_role.dart";
 
@@ -92,11 +94,11 @@ class CustomModelDraft {
   }
 
   /// "Not a number" where [text] is something other than one.
-  static String? notNumber(String text, {bool decimal = false}) {
+  static Phrase? notNumber(String text, {bool decimal = false}) {
     final t = text.trim();
     if (t.isEmpty) return null;
     final ok = decimal ? double.tryParse(t) != null : int.tryParse(t) != null;
-    return ok ? null : "Not a number";
+    return ok ? null : ModelsPhrase.notANumber;
   }
 
   /// Whether Save may go: a provider and an id, and numbers where numbers

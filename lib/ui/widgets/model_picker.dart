@@ -1,4 +1,5 @@
 import "package:collection/collection.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -6,6 +7,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/view/translation.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../../app/model_picker.dart" show ModelField;
 import "enabled_rows.dart";
@@ -98,11 +100,14 @@ class ModelPicker extends ConsumerWidget {
     // Default, else nothing.
     final ({String label, ModelChoice Function() target}) reset =
         switch (resetTo) {
-          final to? => (label: context.tr("Default"), target: to),
+          final to? => (
+            label: context.tr(CommonPhrase.defaultLabel),
+            target: to,
+          ),
           _ when inherits => (label: field.nullEntry, target: () => _nothing),
           _ => switch (_defaultEntry(providers, defaultOf)) {
             final entry? => (
-              label: context.tr("{provider} - Default ({model})", {
+              label: context.tr(ModelsPhrase.providerDefaultModel, {
                 "provider": entry.displayName,
                 "model": defaultOf(entry),
               }),

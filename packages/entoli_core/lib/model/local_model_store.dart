@@ -1,5 +1,6 @@
 import "download.dart";
 import "installable.dart";
+import "l10n/phrase.dart";
 import "local_model.dart";
 
 /// Where a downloaded model is kept, and what fetching one costs.
@@ -85,7 +86,7 @@ class InstallableLocalModel implements Installable {
   };
 
   @override
-  String? get note => null;
+  Phrase? get note => null;
 
   @override
   bool get multilingual => false;

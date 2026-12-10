@@ -4,6 +4,8 @@ import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/view/chat/widgets/plan_view.dart" show taskLook;
 import "package:entoli_core/view/translation.dart";
 
+import "../../../core/l10n/phrases.dart";
+
 /// The latest turn's task list, one row above the composer while it has one:
 /// how far it is and the task under way, opening to every task. See "The
 /// task list, on screen" in `lib/ui/chat/AGENTS.md`.
@@ -69,7 +71,7 @@ class _TodoStripState extends State<TodoStrip> {
                     _open ? Icons.expand_more : Icons.expand_less,
                     size: 18,
                     semanticLabel: context.tr(
-                      _open ? "Hide the tasks" : "Show the tasks",
+                      _open ? ChatPhrase.hideTheTasks : ChatPhrase.showTheTasks,
                     ),
                   ),
                 ],

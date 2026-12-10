@@ -2,6 +2,7 @@ import "package:flutter/material.dart" show FontStyle, IconData, TextStyle;
 import "package:path/path.dart" as p;
 
 import "builtin_project.dart";
+import "l10n/phrases.dart";
 import "l10n/translation.dart";
 
 /// A project is a directory holding its own chats and a workspace they share.
@@ -16,7 +17,7 @@ import "l10n/translation.dart";
 /// A built-in project (`builtin_project.dart`) is a directory the same way,
 /// except the app names it: [isProjectName] refuses its name so one cannot be
 /// created, renamed or deleted, and [everyProject] is where it is offered.
-const defaultProjectLabel = "Default";
+const defaultProjectLabel = CommonPhrase.defaultLabel;
 
 /// The default project's directory, and so a name no other project may have.
 const defaultProjectDir = "default";
@@ -32,16 +33,14 @@ typedef ProjectRef = ({String? device, String? project});
 /// This device's [project].
 ProjectRef localProject(String? project) => (device: null, project: project);
 
-String projectLabel(String? project) => project == null
-    ? defaultProjectLabel
-    : builtinProjectOf(project)?.label ?? project;
+String projectLabel(String? project) =>
+    projectName(Translation.english, project);
 
 /// [projectLabel] as it is drawn: the default's and a built-in's translated,
 /// a user's own name as typed.
-String projectName(Translation tr, String? project) =>
-    project == null || isBuiltinProject(project)
-    ? tr(projectLabel(project))
-    : project;
+String projectName(Translation tr, String? project) => project == null
+    ? tr(defaultProjectLabel)
+    : tr.maybe(builtinProjectOf(project)?.label) ?? project;
 
 /// The style an Omada project's label is drawn in, wherever a project name is
 /// shown. Null is the label's own style.
@@ -56,11 +55,11 @@ IconData? projectIcon(String? project) => builtinProjectOf(project)?.icon;
 /// The empty-chat screen's question when no built-in ships its own. A const
 /// the way [defaultProjectLabel] is, so the screen and its tests name one
 /// string.
-const defaultEmptyChatQuestion = "What would you like to discuss?";
+const defaultEmptyChatQuestion = ModelPhrase.whatWouldYouLikeToDiscuss;
 
 /// What a project's description is for, said under the field wherever one is
 /// written — the new-project palette and the project's settings.
-const projectDescriptionHelp = "What a new chat in this project asks.";
+const projectDescriptionHelp = ModelPhrase.whatANewChatIn;
 
 /// The question the empty-chat screen asks for a project: a built-in's own,
 /// else the project's description where it set one — empty included, which

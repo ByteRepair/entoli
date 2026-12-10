@@ -1,3 +1,5 @@
+import "l10n/phrases.dart";
+
 /// Whether something the app can be told to do can be done now, and if not,
 /// why not. A menu greys an item on [Unavailable] and needs no more; a
 /// caller with somewhere to put words — Shortcuts, which shows an action's
@@ -16,5 +18,5 @@ final class Unavailable extends Availability {
   const Unavailable(this.reason);
 
   /// A sentence for the user: "No chat is open."
-  final String reason;
+  final Phrase reason;
 }

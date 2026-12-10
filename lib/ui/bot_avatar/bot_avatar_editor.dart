@@ -1,4 +1,5 @@
 import "package:collection/collection.dart";
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
@@ -15,6 +16,7 @@ import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/bot_avatar/library.dart";
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../widgets/choice.dart";
 import "colour_dialog.dart";
@@ -115,7 +117,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     });
     say(
       context,
-      context.tr("Deleted {name}.", {"name": entry.definition.name}),
+      context.tr(LibraryPhrase.deletedName, {"name": entry.definition.name}),
     );
   }
 
@@ -135,8 +137,8 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     say(
       context,
       result.definitions.length == 1
-          ? context.tr("Imported {name}.", {"name": last.name})
-          : context.tr("Imported {n} avatars.", {
+          ? context.tr(SettingsPhrase.importedName, {"name": last.name})
+          : context.tr(LibraryPhrase.importedNAvatars, {
               "n": result.definitions.length,
             }),
     );
@@ -148,12 +150,14 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final current = _current(entries);
     return Scaffold(
       appBar: PageBar(
-        title: context.tr(widget.choosing ? "Bot Avatar" : "Bot Avatars"),
+        title: context.tr(
+          widget.choosing ? LibraryPhrase.botAvatar : LibraryPhrase.botAvatars,
+        ),
         leading: widget.choosing ? PageLeading.close : PageLeading.back,
         actions: [
           if (widget.choosing)
             PageAction.text(
-              label: context.tr("Use"),
+              label: context.tr(LibraryPhrase.use),
               prominent: true,
               onPressed: current == null
                   ? null
@@ -233,8 +237,8 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
         TabBar(
           controller: _tabs,
           tabs: [
-            Tab(text: context.tr("Bots")),
-            Tab(text: context.tr("Import")),
+            Tab(text: context.tr(LibraryPhrase.bots)),
+            Tab(text: context.tr(CommonPhrase.import)),
           ],
         ),
         Expanded(
@@ -273,7 +277,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final removable = entry.source == BotAvatarSource.imported;
     return Tooltip(
       message: removable
-          ? context.tr("{name} — yours", {"name": entry.definition.name})
+          ? context.tr(LibraryPhrase.nameYours, {"name": entry.definition.name})
           : entry.definition.name,
       waitDuration: const Duration(milliseconds: 500),
       child: ContextMenuRegion<String>(
@@ -284,7 +288,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
                   child: ListTile(
                     leading: const Icon(Icons.delete_outline),
                     title: Text(
-                      context.tr("Delete {name}", {
+                      context.tr(LibraryPhrase.deleteName, {
                         "name": entry.definition.name,
                       }),
                     ),
@@ -339,7 +343,9 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           for (final s in BotPalette.all)
             Choice(
               tooltip: s.rgb == own
-                  ? context.tr("{name} (default)", {"name": context.tr(s.name)})
+                  ? context.tr(LibraryPhrase.nameDefault, {
+                      "name": context.tr(s.name),
+                    })
                   : context.tr(s.name),
               label: context.tr(s.name),
               selected: colour == s.rgb,
@@ -348,9 +354,11 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
             ),
           Choice(
             tooltip: custom
-                ? context.tr("Custom {colour}", {"colour": hexColour(colour)})
-                : context.tr("Custom colour"),
-            label: context.tr("Custom colour"),
+                ? context.tr(LibraryPhrase.customColour, {
+                    "colour": hexColour(colour),
+                  })
+                : context.tr(LibraryPhrase.customColourLabel),
+            label: context.tr(LibraryPhrase.customColourLabel),
             selected: custom,
             fill: custom ? Color(0xff000000 | colour) : null,
             gradient: custom
@@ -370,7 +378,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           ),
           IconButton(
             icon: const Icon(Icons.replay),
-            tooltip: context.tr("Reset to its own colour, {ownName}", {
+            tooltip: context.tr(LibraryPhrase.resetToItsOwnColour, {
               "ownName": ownName,
             }),
             onPressed: colour == own
@@ -387,10 +395,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
     final result = _import;
     // The link stands where the phrase says {spec}.
     final around = context
-        .tr(
-          "Import new looks using the {spec} spec. Add the bot-avatar-creator "
-          "skill from the Entoli marketplace to let Entoli make one for you.",
-        )
+        .tr(LibraryPhrase.importNewLooksUsingThe)
         .split("{spec}");
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -438,12 +443,12 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
           children: [
             FilledButton.icon(
               icon: const Icon(Icons.download_done),
-              label: Text(context.tr("Import")),
+              label: Text(context.tr(CommonPhrase.import)),
               onPressed: _runImport,
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.content_paste),
-              label: Text(context.tr("Paste")),
+              label: Text(context.tr(CommonPhrase.paste)),
               onPressed: () async {
                 final data = await Clipboard.getData(Clipboard.kTextPlain);
                 final text = data?.text;

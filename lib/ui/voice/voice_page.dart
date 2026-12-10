@@ -5,6 +5,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../../app/chat_controller.dart";
 import "../../app/mirror_controller.dart" show chatViewProvider;
@@ -28,10 +29,7 @@ Future<void> openVoice(
   String chatId,
 ) async {
   if (ref.read(chatViewProvider(chatId)).chat?.state.imported ?? false) {
-    say(
-      context,
-      context.tr("An imported chat runs nothing until it is enabled."),
-    );
+    say(context, context.tr(ChatPhrase.anImportedChatRunsNothing));
     return;
   }
   if (!await _haveModels(context, ref) || !context.mounted) return;
@@ -58,12 +56,9 @@ Future<bool> _haveModels(BuildContext context, WidgetRef ref) async {
   if (ref.read(voiceReadyProvider)) return true;
   final go = await confirm(
     context,
-    title: context.tr("Voice mode needs two models"),
-    message: context.tr(
-      "One to hear you and one to answer, downloaded to this device. "
-      "Settings has the list.",
-    ),
-    confirmLabel: context.tr("Open settings"),
+    title: context.tr(ChatPhrase.voiceModeNeedsTwoModels),
+    message: context.tr(ChatPhrase.oneToHearYouAnd),
+    confirmLabel: context.tr(ChatPhrase.openSettings),
   );
   if (go && context.mounted) {
     await openSettings(context);
@@ -182,7 +177,9 @@ class _Title extends ConsumerWidget {
               chatId!,
             ).select((view) => view.chat?.state.title),
           );
-    return Text(title == null ? context.tr("Voice") : title.titled(context.tr));
+    return Text(
+      title == null ? context.tr(ChatPhrase.voice) : title.titled(context.tr),
+    );
   }
 }
 

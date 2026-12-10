@@ -1,3 +1,4 @@
+import "../../../model/l10n/phrases.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 import "messages_integration.dart";
@@ -7,9 +8,8 @@ import "messages_integration.dart";
 /// platform that has it, it is Full Disk Access.
 const messageHistoryKind = IntegrationKind(
   id: "message-history",
-  label: "Read Message History",
-  description:
-      "Lets the agent read what was said in your conversations in Messages.",
+  label: CatalogPhrase.readMessageHistory,
+  description: CatalogPhrase.letsTheAgentReadWhat,
   parent: messagesKind,
 );
 
@@ -69,7 +69,7 @@ class MessagesHistoryTool extends IntegrationCallTool<MessageQuery> {
   String get name => "messages_history";
 
   @override
-  String? get runningLabel => "Reading the messages";
+  Phrase? get runningLabel => TranscriptPhrase.readingTheMessages;
 
   @override
   String get failure => "The messages could not be read";

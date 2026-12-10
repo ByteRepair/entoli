@@ -1,5 +1,6 @@
 import "package:http/http.dart" as http;
 
+import "../../../model/l10n/phrases.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/provider_usage.dart";
 import "../groq_client.dart";
@@ -56,10 +57,7 @@ class ZaiProvider extends OpenAiCompatibleProvider with ChecksKeyByCompletion {
   static const _terms = PresetTerms(
     maker: "Z.ai",
     prompts: PromptUse.unstated,
-    freeTier:
-        "The GLM Flash models are free. Z.ai's terms do not say how "
-        "prompts sent to the free models are handled, so treat them as not "
-        "private.",
+    freeTier: CatalogPhrase.theGlmFlashModelsAre,
     policy: "https://docs.z.ai/legal-agreement/privacy-policy",
     keyUrl: "https://z.ai/manage-apikey/apikey-list",
   );
@@ -93,7 +91,7 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
   String get serviceName => "Ollama Cloud";
 
   @override
-  String get connectHint => "Hosted open models, connected with an Ollama key.";
+  Phrase get connectHint => CatalogPhrase.hostedOpenModelsConnectedWith;
 
   /// `/api/balance`, documented: the plan's monthly credits and what was
   /// bought on top of them, both in dollars. A plan from before credits
@@ -122,16 +120,16 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
         "allowance_usd": final num allowance,
       })
         UsageWindow(
-          label: "Monthly credits",
+          label: CatalogPhrase.monthlyCredits,
           used: (allowance - left).toDouble(),
           max: allowance.toDouble(),
           unit: UsageUnit.usd,
           resetsAt: isoTimeOf((included["period"] as Map?)?["until"]),
         )
       else if (included is Map<String, dynamic>)
-        for (final (key, label) in const [
-          ("session", "Session"),
-          ("weekly", "Weekly"),
+        for (final (key, label) in const <(String, Phrase)>[
+          ("session", CatalogPhrase.session),
+          ("weekly", ModelPhrase.weekly),
         ])
           if (included[key]
               case {"remaining_percent": final num remaining} && final limit)
@@ -143,7 +141,10 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
               resetsAt: isoTimeOf(limit["resets_at"]),
             ),
       if (purchased case {"balance_usd": final num left} when left > 0)
-        CreditBalance(label: "Purchased credits", usd: left.toDouble()),
+        CreditBalance(
+          label: CatalogPhrase.purchasedCredits,
+          usd: left.toDouble(),
+        ),
     ];
   }
 }

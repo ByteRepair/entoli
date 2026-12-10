@@ -852,7 +852,7 @@ class BuiltinBackend implements AgentBackend {
       readOnly: await _readOnlyFor(chatId, project),
     );
     unawaited(stopped.then((_) => run.kill()));
-    controller.add(StatusEvent(runningCommand));
+    controller.add(StatusEvent(runningCommand.english));
     _reportOutput(controller, run);
 
     // The session does not feed the command and the command does not feed it:

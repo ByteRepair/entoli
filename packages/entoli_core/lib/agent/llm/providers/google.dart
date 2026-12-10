@@ -1,3 +1,4 @@
+import "../../../model/l10n/phrases.dart";
 import "../../../model/llm_provider.dart";
 import "../../../model/model_info.dart";
 import "../gemini_client.dart";
@@ -23,11 +24,7 @@ class GoogleProvider extends OpenAiCompatibleProvider {
   static const _terms = PresetTerms(
     maker: "Google",
     prompts: PromptUse.trainedWhenFree,
-    freeTier:
-        "On Google's free tier, your prompts and the replies are used "
-        "to improve Google's products, and people at Google may read them. "
-        "Do not send anything private, confidential or personal. A key with "
-        "billing turned on is not used this way.",
+    freeTier: CatalogPhrase.onGooglesFreeTierYour,
     policy: "https://ai.google.dev/gemini-api/terms",
     keyUrl: "https://aistudio.google.com/apikey",
   );

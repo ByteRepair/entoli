@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../../model/l10n/phrases.dart";
 import "../../../model/plan.dart";
 import "../../translation.dart";
 import "message_text.dart" show MessageText;
@@ -76,17 +77,21 @@ class _PlanTaskTile extends StatelessWidget {
 
 /// How a task's state is drawn, a plan's or a task list's: its icon, colour
 /// and the word for it.
-(IconData, Color, String) taskLook(PlanTaskStatus status, ColorScheme scheme) =>
+(IconData, Color, Phrase) taskLook(PlanTaskStatus status, ColorScheme scheme) =>
     switch (status) {
-      PlanTaskStatus.done => (Icons.check_circle, scheme.primary, "Done"),
+      PlanTaskStatus.done => (
+        Icons.check_circle,
+        scheme.primary,
+        CommonPhrase.done,
+      ),
       PlanTaskStatus.inProgress => (
         Icons.timelapse,
         scheme.tertiary,
-        "In progress",
+        TranscriptPhrase.inProgress,
       ),
       PlanTaskStatus.pending => (
         Icons.radio_button_unchecked,
         scheme.outline,
-        "To do",
+        TranscriptPhrase.toDo,
       ),
     };

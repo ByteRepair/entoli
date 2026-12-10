@@ -1,68 +1,47 @@
 import "app_language.dart";
+import "phrase.dart";
 
-/// English to another language's words, by the English.
-typedef Catalogue = Map<String, String>;
-
-/// The interface's words in one language. The English written in the source
-/// is the key, so the code reads as what it shows and a phrase with no
-/// translation is shown in English rather than not at all.
+/// The interface's words in one language.
 class Translation {
-  const Translation(this._catalogues);
+  const Translation(this.language);
 
-  static const english = Translation([]);
+  static const english = Translation(AppLanguage.english);
 
-  final List<Catalogue> _catalogues;
+  final AppLanguage language;
 
-  /// [phrase] in this language, each `{name}` in it filled from [values].
+  /// [phrase] in this language, each `{name}` in it filled from [values],
+  /// where a value may be a phrase itself.
   ///
-  ///     tr("Delete {name}?", {"name": chat.title})
-  String call(String phrase, [Map<String, Object?> values = const {}]) {
-    final said = _find(phrase) ?? phrase;
+  ///     tr(CommonPhrase.deleteName, {"name": chat.title})
+  String call(Phrase phrase, [Map<String, Object?> values = const {}]) {
+    final said = phrase.said(language);
     if (values.isEmpty) return said;
     // One pass, so a value that itself holds a `{name}` is left alone.
     return said.replaceAllMapped(
       _placeholder,
-      (match) => "${values[match[1]] ?? match[0]}",
+      (match) => switch (values[match[1]]) {
+        null => match[0]!,
+        final Phrase value => value.said(language),
+        final value => "$value",
+      },
     );
   }
 
   /// [one] or [other] by [n], which fills `{n}`.
-  ///
-  ///     tr.count(3, "{n} chat", "{n} chats")
   String count(
     int n,
-    String one,
-    String other, [
+    Phrase one,
+    Phrase other, [
     Map<String, Object?> values = const {},
   ]) => call(n == 1 ? one : other, {"n": n, ...values});
 
   /// [phrase] where there is one.
-  String? maybe(String? phrase) => phrase == null ? null : call(phrase);
+  String? maybe(Phrase? phrase) => phrase == null ? null : call(phrase);
 
   /// The labels of a map of options, each in this language.
-  Map<T, String> labels<T>(Map<T, String> english) => {
-    for (final MapEntry(:key, :value) in english.entries) key: call(value),
+  Map<T, String> labels<T>(Map<T, Phrase> phrases) => {
+    for (final MapEntry(:key, :value) in phrases.entries) key: call(value),
   };
 
-  bool has(String phrase) => _find(phrase) != null;
-
-  String? _find(String phrase) {
-    for (final catalogue in _catalogues) {
-      if (catalogue[phrase] case final said?) return said;
-    }
-    return null;
-  }
-
   static final _placeholder = RegExp(r"\{(\w+)\}");
-}
-
-/// Every translation a front end has, out of the catalogues of the packages
-/// it is made of.
-class Translations {
-  const Translations(this._catalogues);
-
-  final Map<AppLanguage, List<Catalogue>> _catalogues;
-
-  Translation of(AppLanguage language) =>
-      Translation(_catalogues[language] ?? const []);
 }

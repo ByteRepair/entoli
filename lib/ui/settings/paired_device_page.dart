@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/date_words.dart";
@@ -9,6 +10,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
 import "../widgets/section_header.dart";
@@ -36,11 +38,11 @@ Color peerStatusColor(PeerStatus status, ThemeData theme) => switch (status) {
   PeerStatus.error => theme.colorScheme.error,
 };
 
-String _peerStatusWord(PeerStatus status) => switch (status) {
-  PeerStatus.online => "Connected",
-  PeerStatus.connecting => "Connecting…",
-  PeerStatus.offline => "Not connected",
-  PeerStatus.error => "Not connected",
+Phrase _peerStatusWord(PeerStatus status) => switch (status) {
+  PeerStatus.online => ModelsPhrase.connected,
+  PeerStatus.connecting => DevicesPhrase.connecting,
+  PeerStatus.offline => DevicesPhrase.notConnected,
+  PeerStatus.error => DevicesPhrase.notConnected,
 };
 
 /// A paired device's own page, reached by clicking its row on the Sync page:
@@ -96,9 +98,9 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
   Future<void> _rename(String current) async {
     final next = await promptForText(
       context,
-      title: context.tr("Rename {current}", {"current": current}),
+      title: context.tr(DevicesPhrase.renameCurrent, {"current": current}),
       initial: current,
-      confirmLabel: context.tr("Rename"),
+      confirmLabel: context.tr(CommonPhrase.rename),
     );
     if (!mounted || next == null || next == current) return;
     try {
@@ -135,7 +137,7 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
     // repeated sits one line down, and a title saying who this is a page
     // about would show it twice on a screen this short.
     return Scaffold(
-      appBar: PageBar(title: context.tr("Paired device")),
+      appBar: PageBar(title: context.tr(DevicesPhrase.pairedDevice)),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : device == null
@@ -147,10 +149,10 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
                 padding: const EdgeInsets.all(24),
                 child: SelectableText(
                   _readError != null
-                      ? context.tr("The record could not be read: {error}", {
+                      ? context.tr(DevicesPhrase.theRecordCouldNotBe, {
                           "error": _readError,
                         })
-                      : context.tr("No longer paired."),
+                      : context.tr(DevicesPhrase.noLongerPaired),
                 ),
               ),
             )
@@ -184,7 +186,7 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
             TextButton.icon(
               onPressed: () => _rename(name),
               icon: const Icon(Icons.edit_outlined, size: 18),
-              label: Text(context.tr("Rename")),
+              label: Text(context.tr(CommonPhrase.rename)),
             ),
           ],
         ),
@@ -205,34 +207,34 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
             ? TextButton(
                 onPressed: () =>
                     catchAndSay(context, () => hub.disconnect(widget.deviceId)),
-                child: Text(context.tr("Disconnect")),
+                child: Text(context.tr(DevicesPhrase.disconnect)),
               )
             : TextButton(
                 onPressed: () =>
                     catchAndSay(context, () => hub.connect(widget.deviceId)),
-                child: Text(context.tr("Connect")),
+                child: Text(context.tr(DevicesPhrase.connect)),
               ),
       ),
       ListTile(
-        title: Text(context.tr("Last connected")),
+        title: Text(context.tr(DevicesPhrase.lastConnected)),
         subtitle: Text(
           describeFire(device.lastSeenAt, DateTime.now(), context.tr),
         ),
       ),
       if (device.addresses.isNotEmpty)
         ListTile(
-          title: Text(context.tr("Last addresses")),
+          title: Text(context.tr(DevicesPhrase.lastAddresses)),
           subtitle: Text(device.addresses.join("\n"), style: _monoStyle),
         ),
       ListTile(
-        title: Text(context.tr("Paired")),
+        title: Text(context.tr(DevicesPhrase.paired)),
         subtitle: Text(
           describeFire(device.addedAt, DateTime.now(), context.tr),
         ),
       ),
       const Divider(),
       SectionHeader(
-        context.tr("Profile and providers"),
+        context.tr(DevicesPhrase.profileAndProviders),
         description: context.tr(settingsSyncExplained),
       ),
       Padding(
@@ -242,37 +244,25 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
       const Divider(),
       // The peer's key, as this device stores it.
       SectionHeader(
-        context.tr("Device fingerprint"),
-        description: context.tr(
-          "The code over {name}'s sync key, as this device "
-          "received it at the pair.",
-          {"name": name},
-        ),
+        context.tr(DevicesPhrase.deviceFingerprint),
+        description: context.tr(DevicesPhrase.theCodeOverNameS, {"name": name}),
       ),
       if (peerFingerprint case final fingerprint?)
         _FingerprintLine(fingerprint)
       else
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Text(context.tr("The stored key is not a decodable key.")),
+          child: Text(context.tr(DevicesPhrase.theStoredKeyIsNot)),
         ),
       const Divider(),
       // This device's own — the other side of the same comparison.
-      SectionHeader(context.tr("This device")),
+      SectionHeader(context.tr(DevicesPhrase.thisDevice)),
       _FingerprintLine(hub.identity.fingerprint),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: mutedParagraph(
           context,
-          context.tr(
-            "A fingerprint is a code derived from a device's sync key. It is "
-            "not a secret: it identifies a key and grants nothing. "
-            "Connecting still requires a pairing code. To verify the pair, "
-            "compare the Device fingerprint above with the code {name} shows "
-            "under This device on its own Sync page. Matching codes mean the "
-            "two devices are still the ones that completed the pairing.",
-            {"name": name},
-          ),
+          context.tr(DevicesPhrase.aFingerprintIsACode, {"name": name}),
         ),
       ),
       // The row's destructive action, at the end of the page the way a
@@ -295,7 +285,7 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
             style: TextButton.styleFrom(
               foregroundColor: theme.colorScheme.error,
             ),
-            label: Text(context.tr("Revoke")),
+            label: Text(context.tr(DevicesPhrase.revoke)),
           ),
         ),
       ),
@@ -316,13 +306,9 @@ Future<bool> confirmRevokeDevice(
 ) async {
   final ok = await confirm(
     context,
-    title: context.tr("Revoke device?"),
-    message: context.tr(
-      "Unpair from {name}? They will keep this device until someone "
-      "revokes there too.",
-      {"name": name},
-    ),
-    confirmLabel: context.tr("Revoke"),
+    title: context.tr(DevicesPhrase.revokeDevice),
+    message: context.tr(DevicesPhrase.unpairFromNameTheyWill, {"name": name}),
+    confirmLabel: context.tr(DevicesPhrase.revoke),
     destructive: true,
   );
   if (!ok) return false;
@@ -357,12 +343,12 @@ class _FingerprintLine extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(child: Text(value, style: _monoStyle)),
           IconButton(
-            tooltip: context.tr("Copy fingerprint"),
+            tooltip: context.tr(DevicesPhrase.copyFingerprint),
             icon: const Icon(Icons.copy_outlined, size: 18),
             onPressed: () => copyToClipboard(
               context,
               value,
-              said: context.tr("Fingerprint copied"),
+              said: context.tr(DevicesPhrase.fingerprintCopied),
             ),
           ),
         ],

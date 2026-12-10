@@ -1,5 +1,6 @@
 import "dart:typed_data";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:entoli_core/transcript/handoff.dart";
 import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/transcript/host.dart";
@@ -15,12 +16,12 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:flutter_web_plugins/url_strategy.dart";
 
+import "phrases.dart";
 import "home_page.dart";
 import "opened_chat.dart";
 import "shared_chat_hand_off.dart";
 import "shared_chat_host.dart";
 import "shared_chat_page.dart";
-import "translations.dart";
 import "web_hand_offs.dart";
 
 Future<void> main() async {
@@ -38,9 +39,7 @@ Future<void> main() async {
       : await OpenedChat.open(zip, payload: payload);
   runApp(
     opened == null
-        ? const ViewerApp(
-            problem: "This link is incomplete or not a shared chat.",
-          )
+        ? const ViewerApp(problem: ViewerPhrase.thisLinkIsIncompleteOr)
         : ViewerApp(opened: opened),
   );
 }
@@ -54,7 +53,7 @@ class ViewerApp extends StatefulWidget {
   final OpenedChat? opened;
 
   /// Why the link opened no chat, where it did not.
-  final String? problem;
+  final Phrase? problem;
 
   @override
   State<ViewerApp> createState() => _ViewerAppState();
@@ -67,7 +66,7 @@ class _ViewerAppState extends State<ViewerApp> {
   static const _launcher = PluginLinkLauncher();
 
   late OpenedChat? _opened = widget.opened;
-  late String? _problem = widget.problem;
+  late Phrase? _problem = widget.problem;
 
   @override
   void initState() {
@@ -83,9 +82,7 @@ class _ViewerAppState extends State<ViewerApp> {
     if (!mounted) return;
     setState(() {
       _opened = opened;
-      _problem = opened == null
-          ? "That file is incomplete or not a chat exported from Entoli."
-          : null;
+      _problem = opened == null ? ViewerPhrase.thatFileIsIncompleteOr : null;
     });
   }
 
@@ -103,7 +100,7 @@ class _ViewerAppState extends State<ViewerApp> {
         darkTheme: entoliTheme(Brightness.dark),
         supportedLocales: TranslationDelegate.locales,
         localizationsDelegates: [
-          TranslationDelegate(viewerTranslations),
+          const TranslationDelegate(),
           ...GlobalMaterialLocalizations.delegates,
         ],
         home: opened == null

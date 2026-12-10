@@ -1,10 +1,12 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/transcript/translation.dart";
 
+import "../core/l10n/phrases.dart";
 import "../providers.dart";
 import "live_log.dart";
 
@@ -69,12 +71,12 @@ class ByteRepairRun extends Notifier<SetupRun> {
     log.writeln(
       tr.count(
         chats.length,
-        "Deleting {n} chat in the project",
-        "Deleting {n} chats in the project",
+        SettingsPhrase.deletingNChatInThe,
+        SettingsPhrase.deletingNChatsInThe,
       ),
     );
     await Future.wait(chats.map((chat) => repo.deleteChat(chat.id)));
-    log.writeln(tr("Done"));
+    log.writeln(tr(CommonPhrase.done));
     if (ref.mounted) _refresh();
     return null;
   });

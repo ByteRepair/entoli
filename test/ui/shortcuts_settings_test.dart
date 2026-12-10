@@ -17,7 +17,7 @@ void main() {
 
     final keyed = appItems.where((c) => c.key != null);
     for (final command in keyed) {
-      expect(find.text(command.title), findsOneWidget);
+      expect(find.text(command.title.english), findsOneWidget);
     }
     expect(find.text("Ctrl"), findsNWidgets(keyed.length));
     expect(find.text("Shift"), findsNWidgets(2));

@@ -8,6 +8,8 @@
 /// settings page can say what a row will cost before anything is fetched.
 library;
 
+import "l10n/phrases.dart";
+
 /// One thing to fetch on the way to an installed model.
 sealed class VoiceDownload {
   const VoiceDownload({required this.url, required this.bytes});
@@ -84,7 +86,7 @@ sealed class VoiceModel {
   final VoiceEngine engine;
 
   /// What it can handle, as the settings row says it.
-  final String languages;
+  final Phrase languages;
 
   /// Whether the row wears the multilingual badge. Read off the model rather
   /// than off [languages], which is prose.
@@ -93,7 +95,7 @@ sealed class VoiceModel {
   /// Anything else worth knowing before downloading it — that it is really a
   /// desktop model, that it is the fastest. Null where the name and the
   /// languages say enough.
-  final String? note;
+  final Phrase? note;
 
   /// As the model card writes them, for the row's tags. Null where the card
   /// does not say.
@@ -224,9 +226,9 @@ const recognitionModels = <RecognitionModel>[
     id: "whisper-tiny",
     name: "Whisper tiny",
     engine: VoiceEngine.whisper,
-    languages: "99 languages",
+    languages: CatalogPhrase.languages99,
     multilingual: true,
-    note: "The smallest and fastest multilingual model.",
+    note: CatalogPhrase.theSmallestAndFastestMultilingual,
     parameters: "39M",
     licence: "MIT",
     encoder: "tiny-encoder.int8.onnx",
@@ -242,11 +244,9 @@ const recognitionModels = <RecognitionModel>[
     id: "moonshine-tiny-en",
     name: "Moonshine tiny",
     engine: VoiceEngine.moonshine,
-    languages: "English",
+    languages: CatalogPhrase.englishLanguage,
     multilingual: false,
-    note:
-        "Lowest latency. Transcribes only the audio spoken, without "
-        "Whisper's 30-second padding.",
+    note: CatalogPhrase.lowestLatencyTranscribesOnlyThe,
     parameters: "27M",
     licence: "MIT",
     preprocessor: "preprocess.onnx",
@@ -272,9 +272,9 @@ const recognitionModels = <RecognitionModel>[
     id: "whisper-base",
     name: "Whisper base",
     engine: VoiceEngine.whisper,
-    languages: "99 languages",
+    languages: CatalogPhrase.languages99,
     multilingual: true,
-    note: "More accurate than Whisper tiny, and still fast on a phone.",
+    note: CatalogPhrase.moreAccurateThanWhisperTiny,
     parameters: "74M",
     licence: "MIT",
     encoder: "base-encoder.int8.onnx",
@@ -290,11 +290,9 @@ const recognitionModels = <RecognitionModel>[
     id: "sense-voice",
     name: "SenseVoice small",
     engine: VoiceEngine.senseVoice,
-    languages: "Chinese, English, Japanese, Korean, Cantonese",
+    languages: CatalogPhrase.chineseEnglishJapaneseKoreanCantonese,
     multilingual: true,
-    note:
-        "Several times faster than Whisper at similar accuracy, in its "
-        "five languages.",
+    note: CatalogPhrase.severalTimesFasterThanWhisper,
     model: "model.int8.onnx",
     tokens: "tokens.txt",
     downloads: [
@@ -306,9 +304,9 @@ const recognitionModels = <RecognitionModel>[
     id: "whisper-small",
     name: "Whisper small",
     engine: VoiceEngine.whisper,
-    languages: "99 languages",
+    languages: CatalogPhrase.languages99,
     multilingual: true,
-    note: "The most accurate. Best suited to desktops; slow on a phone.",
+    note: CatalogPhrase.theMostAccurateBestSuited,
     parameters: "244M",
     licence: "MIT",
     encoder: "small-encoder.int8.onnx",
@@ -336,9 +334,9 @@ const speechModels = <SpeechModel>[
     id: "piper-en_US-amy",
     name: "Piper (Amy)",
     engine: VoiceEngine.vits,
-    languages: "English",
+    languages: CatalogPhrase.englishLanguage,
     multilingual: false,
-    note: "A single lightweight voice.",
+    note: CatalogPhrase.aSingleLightweightVoice,
     model: "en_US-amy-low.onnx",
     tokens: "tokens.txt",
     dataDir: "espeak-ng-data",
@@ -353,9 +351,9 @@ const speechModels = <SpeechModel>[
     id: "kitten-nano-en",
     name: "Kitten nano",
     engine: VoiceEngine.kitten,
-    languages: "English",
+    languages: CatalogPhrase.englishLanguage,
     multilingual: false,
-    note: "Eight voices in a small download.",
+    note: CatalogPhrase.eightVoicesInASmall,
     parameters: "15M",
     licence: "Apache-2.0",
     model: "model.int8.onnx",
@@ -374,11 +372,9 @@ const speechModels = <SpeechModel>[
     id: "kokoro-multi-lang",
     name: "Kokoro",
     engine: VoiceEngine.kokoro,
-    languages: "English, Chinese",
+    languages: CatalogPhrase.englishChinese,
     multilingual: true,
-    note:
-        "The highest quality, and the only multilingual voice. 103 voices, "
-        "three of them English.",
+    note: CatalogPhrase.theHighestQualityAndThe,
     parameters: "82M",
     licence: "Apache-2.0",
     model: "model.int8.onnx",
@@ -407,7 +403,7 @@ const nativeRecognition = RecognitionModel(
   id: "android-recognition",
   name: "Android system",
   engine: VoiceEngine.androidRecognition,
-  languages: "System languages",
+  languages: CatalogPhrase.systemLanguages,
   multilingual: false,
   tokens: "",
   downloads: [],
@@ -417,7 +413,7 @@ const nativeSpeech = SpeechModel(
   id: "android-speech",
   name: "Android system",
   engine: VoiceEngine.androidSpeech,
-  languages: "System languages",
+  languages: CatalogPhrase.systemLanguages,
   multilingual: false,
   model: "",
   tokens: "",
@@ -432,7 +428,7 @@ const iosRecognition = RecognitionModel(
   id: "ios-recognition",
   name: "iOS system",
   engine: VoiceEngine.iosRecognition,
-  languages: "System languages",
+  languages: CatalogPhrase.systemLanguages,
   multilingual: false,
   tokens: "",
   downloads: [],
@@ -442,7 +438,7 @@ const iosSpeech = SpeechModel(
   id: "ios-speech",
   name: "iOS system",
   engine: VoiceEngine.iosSpeech,
-  languages: "System languages",
+  languages: CatalogPhrase.systemLanguages,
   multilingual: false,
   model: "",
   tokens: "",
@@ -456,7 +452,7 @@ const macosRecognition = RecognitionModel(
   id: "macos-recognition",
   name: "macOS system",
   engine: VoiceEngine.macosRecognition,
-  languages: "System languages",
+  languages: CatalogPhrase.systemLanguages,
   multilingual: false,
   tokens: "",
   downloads: [],
@@ -466,7 +462,7 @@ const macosSpeech = SpeechModel(
   id: "macos-speech",
   name: "macOS system",
   engine: VoiceEngine.macosSpeech,
-  languages: "System languages",
+  languages: CatalogPhrase.systemLanguages,
   multilingual: false,
   model: "",
   tokens: "",

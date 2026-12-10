@@ -1,7 +1,10 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/translation.dart";
+
+import "../../../core/l10n/phrases.dart";
 
 /// Offered under a turn that never finished. Above the composer rather than in
 /// the list, like the approval banner: scrolling back through the turn should
@@ -19,13 +22,13 @@ class ResumeBar extends StatelessWidget {
 
   /// An optional notice replacing the default "Unfinished turn" text — e.g.
   /// "Step limit reached" when the turn ended that way.
-  final String? notice;
+  final Phrase? notice;
 
   /// What the bar says: [notice], else how long ago the turn was started.
-  static String lineOf(DateTime startedAt, Translation tr, {String? notice}) =>
+  static String lineOf(DateTime startedAt, Translation tr, {Phrase? notice}) =>
       notice != null
       ? tr(notice)
-      : tr("Unfinished turn from {age}", {
+      : tr(ChatPhrase.unfinishedTurnFromAge, {
           "age": formatAge(DateTime.now().difference(startedAt), tr),
         });
 
@@ -56,7 +59,7 @@ class ResumeBar extends StatelessWidget {
           FilledButton.tonalIcon(
             onPressed: onContinue,
             icon: const Icon(Icons.play_arrow, size: 16),
-            label: Text(context.tr("Continue")),
+            label: Text(context.tr(CommonPhrase.continueLabel)),
           ),
         ],
       ),

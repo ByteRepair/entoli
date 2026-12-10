@@ -1,4 +1,5 @@
 import "../../model/cards/forecast.dart" show weatherToolName;
+import "../../model/l10n/phrases.dart";
 import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
@@ -14,13 +15,15 @@ final class WeatherActivity extends ToolActivity {
   String get tool => weatherToolName;
 
   @override
-  String spoken(Translation tr) => tr("Checked the weather");
+  String spoken(Translation tr) => tr(TranscriptPhrase.checkedTheWeather);
 
   @override
   ActivityNode node(SettingReader reader, Run run) {
     final result = run.result;
     final tr = reader.tr;
-    final verb = result == null ? tr("Checking the weather") : tr("Weather");
+    final verb = result == null
+        ? tr(TranscriptPhrase.checkingTheWeather)
+        : tr(TranscriptPhrase.weather);
     final place = run.call?.argumentsText;
     return LabelNode(
       this,

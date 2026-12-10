@@ -1,4 +1,5 @@
 import "../model/bot_avatar/pose.dart" show BotMood;
+import "../model/l10n/phrases.dart";
 import "../model/l10n/translation.dart";
 import "../model/models.dart";
 import "../model/shell.dart" show shellBypassCommand;
@@ -18,12 +19,12 @@ enum BubbleTint { none, prompt, command, notice, tool, system }
 class Speaker {
   const Speaker(this.name, this.tint);
 
-  final String? name;
+  final Phrase? name;
   final BubbleTint tint;
 }
 
 /// Who said a system notification, where the user's name would be.
-const noticeSpeaker = "System";
+const noticeSpeaker = CommonPhrase.system;
 
 /// One stretch of a message, in the order it happened. A sealed set the
 /// bubble switches over.
@@ -87,8 +88,9 @@ final class SteerBlock extends MessageBlock {
   final Message message;
   final bool notice;
 
-  String heading(Translation tr) =>
-      notice ? tr("System, while it worked") : tr("You, while it worked");
+  String heading(Translation tr) => notice
+      ? tr(TranscriptPhrase.systemWhileItWorked)
+      : tr(TranscriptPhrase.youWhileItWorked);
 
   BubbleBlock get bubble => BubbleBlock(
     tint: notice ? BubbleTint.notice : BubbleTint.prompt,
@@ -128,7 +130,8 @@ final class ErrorSaid extends Said {
 
   final String message;
 
-  String text(Translation tr) => tr("Error: {message}", {"message": message});
+  String text(Translation tr) =>
+      tr(TranscriptPhrase.errorMessage, {"message": message});
 }
 
 /// A `!` message, set apart as the command it runs.
@@ -154,7 +157,17 @@ final class WaitingTrailing extends Trailing {
 
   /// A status is a phrase and what varies: "Reading the prompt · 43%".
   String? line(Translation tr) =>
-      notice ?? status?.split(" · ").map((part) => tr(part)).join(" · ");
+      notice ??
+      status?.split(" · ").map((part) => _statusPart(tr, part)).join(" · ");
+
+  static final _phrases = {
+    for (final phrase in TranscriptPhrase.values) phrase.english: phrase,
+  };
+
+  /// A status is kept and mirrored in English, whatever language it is read
+  /// in.
+  static String _statusPart(Translation tr, String part) =>
+      tr.maybe(_phrases[part]) ?? part;
 }
 
 /// What a running command has printed so far.
@@ -232,6 +245,11 @@ class MessageLayout {
   /// Whether this prompt is the app's notification rather than the user's.
   late final bool notice = _isUser && isSystemNotification(_text);
 
+  Phrase? get _author => switch (message.author) {
+    final author? => Verbatim(author),
+    null => null,
+  };
+
   Speaker get speaker => switch (message.role) {
     MessageRole.user when notice => const Speaker(
       noticeSpeaker,
@@ -240,12 +258,12 @@ class MessageLayout {
     // A command the user ran is not something they said, so it is not in
     // the colour the things they said are in.
     MessageRole.user => Speaker(
-      "You",
+      TranscriptPhrase.you,
       command == null && !wired ? BubbleTint.prompt : BubbleTint.command,
     ),
-    MessageRole.assistant => Speaker(message.author, BubbleTint.none),
-    MessageRole.tool => const Speaker("Tool", BubbleTint.tool),
-    MessageRole.system => const Speaker("System", BubbleTint.system),
+    MessageRole.assistant => Speaker(_author, BubbleTint.none),
+    MessageRole.tool => const Speaker(TranscriptPhrase.tool, BubbleTint.tool),
+    MessageRole.system => const Speaker(CommonPhrase.system, BubbleTint.system),
   };
 
   /// The turn's last round failed: within a round nothing follows an error,

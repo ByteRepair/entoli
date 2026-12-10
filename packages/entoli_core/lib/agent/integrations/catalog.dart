@@ -1,3 +1,5 @@
+import "../../model/l10n/phrases.dart";
+import "../../model/models.dart" show IntegrationRequestPart;
 import "calendar/calendar_integration.dart";
 import "calendar/tasks_integration.dart";
 import "clock/clock_integration.dart";
@@ -24,3 +26,12 @@ const List<IntegrationKind> integrationKinds = [
   messageHistoryKind,
   externalFilesKind,
 ];
+
+/// What the user reads for the integration [request] names: its kind's, or
+/// the name the request was made with where this build has no such kind.
+Phrase integrationLabel(IntegrationRequestPart request) =>
+    integrationKinds
+        .where((kind) => kind.id == request.integration)
+        .firstOrNull
+        ?.label ??
+    Verbatim(request.label);

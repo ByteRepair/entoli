@@ -1,14 +1,13 @@
 import "dart:async";
 
+import "../../../model/l10n/phrases.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
 
 const locationKind = IntegrationKind(
   id: "location",
-  label: "Location",
-  description:
-      "Lets the agent read where this device is, for questions like the "
-      "weather or what is nearby.",
+  label: CatalogPhrase.location,
+  description: CatalogPhrase.letsTheAgentReadWhere,
 );
 
 const locationGetName = "location_get";
@@ -119,7 +118,7 @@ class LocationGetTool extends IntegrationReadTool {
   String get name => locationGetName;
 
   @override
-  String get runningLabel => "Finding the location";
+  Phrase get runningLabel => TranscriptPhrase.findingTheLocation;
 
   @override
   String get fragment =>

@@ -9,6 +9,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../../core/l10n/phrases.dart";
 import "../../providers.dart";
 import "../widgets/section_header.dart";
 
@@ -38,19 +39,19 @@ class ShareTargetPage extends ConsumerWidget {
       appBar: PageBar(
         title: context.tr.count(
           files.length,
-          "Share {n} File To",
-          "Share {n} Files To",
+          ChatPhrase.shareNFileTo,
+          ChatPhrase.shareNFilesTo,
         ),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          SectionHeader(context.tr("Projects")),
+          SectionHeader(context.tr(ShellPhrase.projects)),
           for (final project in projects)
             _Target(
               icon: Icons.folder_outlined,
               title: projectName(context.tr, project),
-              subtitle: context.tr("Shared workspace"),
+              subtitle: context.tr(ChatPhrase.sharedWorkspace),
               onTap: () => _save(
                 ref,
                 context,
@@ -60,7 +61,7 @@ class ShareTargetPage extends ConsumerWidget {
             ),
           if (chats.isNotEmpty) ...[
             const Divider(),
-            SectionHeader(context.tr("Chats")),
+            SectionHeader(context.tr(ShellPhrase.chats)),
             for (final chat in chats)
               _Target(
                 icon: Icons.chat_bubble_outline,
@@ -93,7 +94,7 @@ class ShareTargetPage extends ConsumerWidget {
       // rest.
       logFailure("share", "could not save the share to $title", e);
       if (context.mounted) {
-        say(context, context.tr("Could not save: {error}", {"error": e}));
+        say(context, context.tr(ChatPhrase.couldNotSaveError, {"error": e}));
       }
       return;
     }
@@ -102,11 +103,11 @@ class ShareTargetPage extends ConsumerWidget {
     notify(
       context,
       files.length == 1
-          ? context.tr("Saved {name} to {title}", {
+          ? context.tr(ChatPhrase.savedNameToTitle, {
               "name": files.single.path,
               "title": title,
             })
-          : context.tr("Saved {n} files to {title}", {
+          : context.tr(ChatPhrase.savedNFilesToTitle, {
               "n": files.length,
               "title": title,
             }),
