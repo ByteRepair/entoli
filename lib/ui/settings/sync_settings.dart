@@ -13,6 +13,7 @@ import "../../core/platform/form_factor.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
+import "../widgets/peer_status.dart";
 import "../widgets/section_header.dart";
 import "../widgets/opener_row.dart";
 import "advanced_row.dart";
@@ -326,11 +327,7 @@ class _PairedDeviceRow extends ConsumerWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  peerStatusIcon(status),
-                  size: 16,
-                  color: peerStatusColor(status, theme),
-                ),
+                Icon(status.icon, size: 16, color: status.color(theme)),
                 const SizedBox(width: 8),
                 Expanded(child: Text(peer.name)),
                 PeerConnectButton(

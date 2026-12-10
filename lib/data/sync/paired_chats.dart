@@ -85,6 +85,9 @@ class RemoteChatEntry {
   /// Whether it can be written to now.
   bool get usable => online || local;
 
+  /// Whether it can be opened now.
+  bool get openable => online || kept;
+
   ProjectRef get project => (device: deviceId, project: state.project);
 
   /// By value, so a rebuild that produced the same rows is not a change. The

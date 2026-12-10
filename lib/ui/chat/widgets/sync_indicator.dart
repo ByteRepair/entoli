@@ -1,13 +1,12 @@
+import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "package:entoli_core/view/translation.dart";
 import "../../../core/l10n/translation.dart";
 import "../../../data/sync/peers.dart" show PeerStatus;
 import "../../../providers.dart";
-import "../../settings/paired_device_page.dart"
-    show peerStatusColor, peerStatusIcon, peerStatusWord;
 import "../../settings/settings_category.dart";
+import "../../widgets/peer_status.dart";
 
 /// How the paired devices are reached, as the nearest to connected of them
 /// is; null with none paired.
@@ -37,13 +36,13 @@ class SyncIndicator extends ConsumerWidget {
         backgroundColor: Colors.transparent,
         padding: EdgeInsets.zero,
         label: Icon(
-          peerStatusIcon(status),
+          status.icon,
           size: 10,
-          color: peerStatusColor(status, Theme.of(context)),
+          color: status.color(Theme.of(context)),
         ),
         child: const Icon(Icons.devices_outlined),
       ),
-      tooltip: "${tr.settings.sync} · ${peerStatusWord(status).said(tr)}",
+      tooltip: "${tr.settings.sync} · ${status.word.said(tr)}",
       onPressed: () => openSettings(context, category: SettingsCategory.sync),
     );
   }

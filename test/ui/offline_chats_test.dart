@@ -80,14 +80,12 @@ void main() {
 
   testWidgets("a chat not kept goes with its device, once it is not the one "
       "being read", (tester) async {
-    app = TestApp.create(remotes: [entry(online: false, kept: false)]);
+    await openSidebar(tester, entry(online: false, kept: false));
+    expect(find.text("offline"), findsNothing);
+
     final reading = app.container.read(selectedChatIdProvider.notifier);
-    app.container.read(selectedProjectProvider.notifier).select((
-      device: "desk",
-      project: null,
-    ));
     reading.select("c");
-    await app.pump(tester, const Scaffold(body: Sidebar()));
+    await tester.pump();
     expect(find.text("offline"), findsOneWidget);
 
     reading.select(null);

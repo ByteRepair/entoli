@@ -1,6 +1,5 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/date_words.dart";
@@ -13,6 +12,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
+import "../widgets/peer_status.dart";
 import "../widgets/section_header.dart";
 import "settings_sync_choice.dart";
 
@@ -20,23 +20,6 @@ import "settings_sync_choice.dart";
 /// render in the bundled mono, not the platform alias the rest of the sync
 /// screens' older literals spell.
 const _monoStyle = TextStyle(fontFamily: monoFamily, fontSize: 13);
-
-/// How a connection reads on screen, wherever it is said: one home, so no two
-/// places drift.
-IconData peerStatusIcon(PeerStatus status) => switch (status) {
-  PeerStatus.online => Icons.circle,
-  PeerStatus.connecting => Icons.circle_outlined,
-  PeerStatus.offline || PeerStatus.disconnected => Icons.circle_outlined,
-  PeerStatus.error => Icons.error_outline,
-};
-
-Color peerStatusColor(PeerStatus status, ThemeData theme) => switch (status) {
-  PeerStatus.online => Colors.green,
-  PeerStatus.connecting => theme.colorScheme.primary,
-  PeerStatus.offline ||
-  PeerStatus.disconnected => theme.colorScheme.onSurfaceVariant,
-  PeerStatus.error => theme.colorScheme.error,
-};
 
 /// Connects a paired device, or disconnects one that is connected.
 class PeerConnectButton extends StatelessWidget {
@@ -65,14 +48,6 @@ class PeerConnectButton extends StatelessWidget {
     );
   }
 }
-
-Phrase peerStatusWord(PeerStatus status) => switch (status) {
-  PeerStatus.online => Phrase((tr) => tr.models.connected),
-  PeerStatus.connecting => Phrase((tr) => tr.devices.connecting),
-  PeerStatus.offline ||
-  PeerStatus.error => Phrase((tr) => tr.devices.notConnected),
-  PeerStatus.disconnected => Phrase((tr) => tr.devices.disconnected),
-};
 
 /// A paired device's own page, reached by clicking its row on the Sync page:
 /// the record as this device holds it — the name, the connection, when it
@@ -221,12 +196,8 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         ),
       ),
       ListTile(
-        leading: Icon(
-          peerStatusIcon(status),
-          size: 20,
-          color: peerStatusColor(status, theme),
-        ),
-        title: Text(peerStatusWord(status).said(context.tr)),
+        leading: Icon(status.icon, size: 20, color: status.color(theme)),
+        title: Text(status.word.said(context.tr)),
         subtitle: peer?.error == null ? null : SelectableText(peer!.error!),
         // The row's action, beside the status it acts on.
         trailing: PeerConnectButton(
