@@ -9,7 +9,8 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/agent/memory/store.dart";
 
 import "../../app/memories.dart";
-import "../../providers.dart";
+import "../../app/devices/device.dart";
+import "../../app/devices/project.dart";
 import "../chat/widgets/view_only_bar.dart" show MirrorStrip;
 import "../widgets/search_field.dart";
 
@@ -115,7 +116,8 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
     final list = ref.watch(memoryListProvider(widget.project));
     final query = list.query;
     final entries = list.entries;
-    final frozen = ref.watch(projectFrozenProvider(widget.project));
+    final device = ref.watch(projectProvider(widget.project)).device;
+    final frozen = !ref.watch(device.online);
     return Scaffold(
       appBar: PageBar(
         title: widget.title,
@@ -131,10 +133,8 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
       // writes it is off.
       body: Column(
         children: [
-          if (widget.project.device case final device?)
-            if (ref.watch(syncPeersProvider.select((p) => p[device]?.name)) ??
-                    "The device"
-                case final name)
+          if (device is PeerDevice)
+            if (ref.watch(device.name) ?? "The device" case final name)
               frozen
                   ? MirrorStrip.offline(deviceName: name)
                   : MirrorStrip.remote(deviceName: name),

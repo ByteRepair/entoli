@@ -7,6 +7,7 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/downloads/rootfs_downloads.dart";
+import "../../app/devices/project.dart";
 import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
@@ -166,7 +167,7 @@ class SandboxSettings extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(sandboxSupportedOn(at.ref))) {
+    if (!ref.watch(ref.watch(projectProvider(at.ref)).sandboxed)) {
       return const SizedBox.shrink();
     }
     final scope = scopeOf(ref, at);

@@ -4,8 +4,6 @@ library;
 
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/chat_meta.dart";
-import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 
 import "../app/selection.dart";
@@ -36,13 +34,3 @@ void openNewChatIn(BuildContext context, WidgetRef ref, String? project) {
   selectProject(ref, localProject(project));
   closeNavDrawer(context);
 }
-
-/// Start a chat and say the first thing in it: see [SelectedChatId.start].
-Future<bool> startChatWith(
-  WidgetRef ref,
-  String text, {
-  List<Attachment> attachments = const [],
-  ChatMeta? meta,
-}) => ref
-    .read(selectedChatIdProvider.notifier)
-    .start(text, attachments: attachments, meta: meta);

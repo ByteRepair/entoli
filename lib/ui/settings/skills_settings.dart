@@ -10,6 +10,7 @@ import "package:entoli_core/store/prompts/skill_import.dart";
 import "../../app/prompts/own_prompts.dart";
 import "../../app/prompts/skill_files.dart";
 import "../../app/settings/scope.dart";
+import "../../app/devices/project.dart";
 import "../../providers.dart";
 import "../skills/new_skill_page.dart";
 import "../skills/skill_view.dart";
@@ -52,7 +53,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
 
   String? get _project => _address.project;
 
-  bool get _local => _address.device == null;
+  bool get _local => ref.read(projectProvider(_address.ref)).filesHere;
 
   bool get _writable => _local && promptsDirUserWritable(_project);
 
@@ -132,7 +133,7 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
   @override
   Widget build(BuildContext context) {
     final skills = ref
-        .watch(promptLibraryOf(_address.ref))
+        .watch(ref.watch(projectProvider(_address.ref)).library)
         .entries(CompletionKind.skill);
     // Null while the scan is out.
     final own = _local ? ref.watch(ownSkillsProvider(_project)).value : null;

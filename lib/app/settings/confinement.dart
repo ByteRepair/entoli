@@ -1,7 +1,5 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/confinement.dart";
-import "package:entoli_core/model/project.dart" show ProjectRef;
 
 import "../../providers.dart";
 
@@ -20,12 +18,3 @@ final pickedConfinementProvider = Provider<Confinement>((ref) {
 final sandboxSupportedProvider = Provider<bool>(
   (ref) => ref.watch(pickedConfinementProvider).enforcesSandbox,
 );
-
-/// Whether [project]'s device enforces the sandbox, so its settings offer
-/// the sandbox's controls, which elsewhere would change nothing. A paired
-/// device says so with the project; one that has not said, a build from
-/// before it did, keeps them.
-ProviderListenable<bool> sandboxSupportedOn(ProjectRef project) =>
-    project.device == null
-    ? sandboxSupportedProvider
-    : remoteProjectProvider(project).select((p) => p?.sandboxed ?? true);

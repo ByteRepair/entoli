@@ -8,6 +8,7 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 
 import "../providers.dart";
 import "composer.dart";
+import "devices/project.dart";
 import "selection.dart";
 
 /// The new-chat screen apart from how it is drawn: its composer, the
@@ -53,8 +54,8 @@ class NewChatSession {
   }) async {
     starting.value = true;
     final made = await _ref
-        .read(selectedChatIdProvider.notifier)
-        .start(said, attachments: attachments, meta: meta.value);
+        .read(projectProvider(_ref.read(selectedProjectProvider)))
+        .startChat(said, attachments: attachments, meta: meta.value);
     starting.value = false;
     if (!made) {
       text.edit(said, said.length);
@@ -75,28 +76,16 @@ class NewChatSession {
   }) {
     if (starting.value) return const ComposerStarting();
     void go(String said, List<Attachment> files) => send(said, files, say: say);
-    if (at.device != null) {
-      if (reader.watch(projectFrozenProvider(at))) {
-        return const ComposerViewOnly();
-      }
-      return ComposerReady(
-        ComposerBinding(
-          agentSpeaking: false,
-          onSend: go,
-          project: at.project,
-          device: at.device,
-        ),
-      );
-    }
-    if (!reader.watch(setupCompleteProvider(at.project))) {
-      return const ComposerNeedsSetup();
-    }
+    final project = reader.watch(projectProvider(at));
+    if (!reader.watch(project.device.online)) return const ComposerViewOnly();
+    if (!reader.watch(project.setUp)) return const ComposerNeedsSetup();
     return ComposerReady(
       ComposerBinding(
         agentSpeaking: false,
         onSend: go,
         project: at.project,
-        onVoice: () => startVoice(meta.value),
+        device: at.device,
+        onVoice: project.startsHere ? () => startVoice(meta.value) : null,
       ),
     );
   }

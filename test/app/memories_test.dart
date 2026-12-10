@@ -1,20 +1,37 @@
 import "dart:async";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:flutter_test/flutter_test.dart";
+import "package:agent_chat/app/devices/device.dart";
+import "package:agent_chat/app/devices/project.dart";
 import "package:agent_chat/app/memories.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
-import "package:agent_chat/providers.dart";
 
-class _Frozen extends Notifier<bool> {
+class _Online extends Notifier<bool> {
   @override
-  bool build() => true;
+  bool build() => false;
 
-  void thaw() => state = false;
+  void comeBack() => state = true;
 }
 
-final _frozen = NotifierProvider<_Frozen, bool>(_Frozen.new);
+final _online = NotifierProvider<_Online, bool>(_Online.new);
+
+class _Device extends Fake implements Device {
+  @override
+  ProviderListenable<bool> get online => _online;
+}
+
+class _Project extends Fake implements Project {
+  _Project(this.memories);
+
+  @override
+  final Memories memories;
+
+  @override
+  Device get device => _Device();
+}
 
 /// A store whose searches are answered by hand, so two can be in flight.
 class _Store implements Memories {
@@ -52,10 +69,7 @@ void main() {
   setUp(() {
     store = _Store();
     container = ProviderContainer(
-      overrides: [
-        memoriesProvider.overrideWith((ref, _) => store),
-        projectFrozenProvider.overrideWith((ref, _) => ref.watch(_frozen)),
-      ],
+      overrides: [projectProvider.overrideWith((ref, _) => _Project(store))],
     );
     container.listen(memoryListProvider(project), (_, _) {});
   });
@@ -66,7 +80,7 @@ void main() {
   test("a device coming back is read again", () async {
     await drain();
     expect(store.reads, 1);
-    container.read(_frozen.notifier).thaw();
+    container.read(_online.notifier).comeBack();
     await drain();
     expect(store.reads, 2);
   });

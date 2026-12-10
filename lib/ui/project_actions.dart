@@ -1,9 +1,6 @@
-/// The pages a project has beside its chats, and whether it has each: the
-/// buttons beside the sidebar's switcher and the app's Project menu. The
-/// default project has no settings page, so its workspace and its memories; a
-/// built-in the halves its spec says it has, plus a settings page where its
-/// spec says it has one worth opening; a user's project its settings page. A
-/// paired device's has no workspace here.
+/// The pages a project has beside its chats, opened by the buttons beside the
+/// sidebar's switcher and by the app's Project menu. Which it has is
+/// `Project`'s.
 library;
 
 import "package:flutter/material.dart";
@@ -13,7 +10,6 @@ import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../providers.dart";
-export "../app/projects.dart";
 import "memory/memory_page.dart";
 import "sidebar/project_settings_page.dart";
 
