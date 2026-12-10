@@ -7,6 +7,7 @@ import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
+import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -78,9 +79,25 @@ void main() {
     app.container.read(selectedChatIdProvider.notifier).select("c");
     await app.pump(tester, const ChatPage(), settle: false);
     await pumpUntil(tester, find.byType(Composer));
+    await pumpUntil(tester, find.byType(MirrorStrip));
     expect(find.byType(MirrorStrip), findsOneWidget);
     expect(find.textContaining("Desktop"), findsOneWidget);
   });
+
+  /// Saves the settings page, which has nothing unsaved once that has landed.
+  Future<void> save(WidgetTester tester) async {
+    await tester.tap(find.widgetWithText(FilledButton, "Save"));
+    final page = tester.widget<DiscardGuard>(find.byType(DiscardGuard));
+    final end = DateTime.now().add(const Duration(seconds: 20));
+    while (page.edited()) {
+      if (DateTime.now().isAfter(end)) fail("it was never saved");
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
+    await settleIo(tester);
+  }
 
   testWidgets("keeping a chat offline is off, on or left to the device", (
     tester,
@@ -101,8 +118,7 @@ void main() {
       );
       await tester.tap(choice.first);
       await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, "Save"));
-      await settleIo(tester);
+      await save(tester);
       return (await io(tester, () => app.savedMeta(id))).keepOffline;
     }
 
@@ -130,8 +146,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text("Off").last);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, "Save"));
-    await settleIo(tester);
+    await save(tester);
 
     await io(tester, () => app.repo.moveChat(id, null));
     final meta = await io(tester, () => app.savedMeta(id));
