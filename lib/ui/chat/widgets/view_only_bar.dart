@@ -55,7 +55,7 @@ class MirrorStrip extends StatelessWidget {
         scheme.onErrorContainer,
       ),
       _Standing.copy => (
-        Icons.offline_pin_outlined,
+        Icons.sync,
         context.tr.chat.offlineCopyOfDevice(device: deviceName),
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,

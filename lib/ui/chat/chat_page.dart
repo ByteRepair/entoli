@@ -50,6 +50,7 @@ import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/translation.dart";
 import "widgets/imported_bar.dart";
 import "widgets/needs_setup_bar.dart";
+import "widgets/sync_indicator.dart";
 import "widgets/view_only_bar.dart";
 import "../voice/voice_page.dart" show openVoice, startVoiceChat;
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
@@ -142,6 +143,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
         leading: SidePanelButton.leadingOf(context),
         title: const _AppBrand(),
         actions: [
+          const SyncIndicator(),
           // A paired device's chat takes its settings once it is there:
           // these name this device's models.
           if (ref.watch(projectProvider(at)).startsHere)

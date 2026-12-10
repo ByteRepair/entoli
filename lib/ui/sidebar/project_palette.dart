@@ -163,12 +163,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
     final chats = (ref.watch(chatListProvider).value ?? const <ChatState>[])
         .where((c) => !c.isExpired())
         .toList();
-    final remotes = remoteEntries(
-      context.tr,
-      ref.watch(remoteChatsProvider),
-      ref.watch(deviceProjectsProvider),
-      ref.watch(syncPeersProvider),
-    );
+    final remotes = ref.watch(remoteEntriesProvider);
     final running = ref.watch(busyChatsProvider);
 
     return ValueListenableBuilder<Set<String>>(

@@ -34,6 +34,8 @@ import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/message_text.dart";
 import "package:agent_chat/ui/chat/widgets/needs_setup_bar.dart";
 import "package:agent_chat/ui/chat/widgets/paired_project_badges.dart";
+import "package:agent_chat/ui/chat/widgets/sync_indicator.dart";
+import "package:agent_chat/ui/settings/sync_settings.dart";
 import "package:agent_chat/ui/selection.dart";
 import "package:entoli_core/view/theme.dart";
 import "package:entoli_core/model/rootfs.dart";
@@ -1551,10 +1553,37 @@ void main() {
       expect(find.text("Desktop"), findsNothing);
     });
 
-    testWidgets("with no device paired there is no line", (tester) async {
+    testWidgets("the sync button says whether any of them is connected", (
+      tester,
+    ) async {
+      final hub = await testSyncHub();
+      addTearDown(hub.dispose);
+      void peers(Map<String, PeerStatus> statuses) => hub.peers.value = {
+        for (final MapEntry(key: id, value: status) in statuses.entries)
+          id: PeerState(deviceId: id, name: id, status: status),
+      };
+      app.dispose();
+      app = TestApp.create(hub: hub);
+
+      peers({"Desktop": PeerStatus.offline});
+      await openNew(tester);
+      expect(find.byTooltip("Sync · Not connected"), findsOneWidget);
+
+      peers({"Desktop": PeerStatus.offline, "Phone": PeerStatus.online});
+      await tester.pump();
+      await tester.tap(find.byTooltip("Sync · Connected"));
+      await settleIo(tester);
+      expect(find.byType(SyncSettings), findsOneWidget);
+    });
+
+    testWidgets("with no device paired there is no line, nor a sync button", (
+      tester,
+    ) async {
       await openEmpty(tester, []);
 
       expect(find.byType(ConversationSeparator), findsNothing);
+      expect(find.byType(SyncIndicator), findsOneWidget);
+      expect(find.byIcon(Icons.devices_outlined), findsNothing);
     });
 
     testWidgets("ticking a device's project picks it, and this device's badges "

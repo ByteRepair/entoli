@@ -1,9 +1,14 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart";
+import "package:entoli_core/transcript/translation.dart"
+    show translationProvider;
+import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../data/sync/peers.dart" show PeerState, PeerStatus;
 import "../data/sync/sync_hub.dart" show RemoteChatEntry;
+import "../providers.dart";
+import "selection.dart";
 
 /// How a project on a paired device is read out. Its default project is the
 /// device's name alone — the local default has no name either, and inventing
@@ -14,8 +19,28 @@ String remoteLabel(Translations tr, String deviceName, String? project) =>
 /// A project on a paired device, as the switcher lists it.
 typedef RemoteEntry = ({ProjectRef scope, String label, bool omada, int count});
 
+/// The paired devices' chats there are to open: all of a device connected,
+/// and of one away those kept here and the one being read.
+final openableRemotesProvider = Provider<List<RemoteChatEntry>>((ref) {
+  final reading = ref.watch(selectedChatIdProvider);
+  return [
+    for (final entry in ref.watch(remoteChatsProvider))
+      if (entry.online || entry.kept || entry.chatId == reading) entry,
+  ];
+});
+
+/// The paired devices' projects there are to open.
+final remoteEntriesProvider = Provider<List<RemoteEntry>>(
+  (ref) => remoteEntries(
+    ref.watch(translationProvider),
+    ref.watch(openableRemotesProvider),
+    ref.watch(deviceProjectsProvider),
+    ref.watch(syncPeersProvider),
+  ),
+);
+
 /// The paired devices' projects, one entry each, device first: all that one
-/// connected lists, and of one away those with a chat kept here.
+/// connected lists, and those [remotes] are in.
 List<RemoteEntry> remoteEntries(
   Translations tr,
   List<RemoteChatEntry> remotes,
@@ -35,8 +60,7 @@ List<RemoteEntry> remoteEntries(
       if (online(device))
         for (final project in everyProject(named))
           (device: device, project: project),
-    for (final entry in remotes)
-      if (entry.kept) entry.project,
+    for (final entry in remotes) entry.project,
   };
   final entries = [
     for (final scope in scopes)

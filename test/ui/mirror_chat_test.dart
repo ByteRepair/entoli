@@ -280,13 +280,14 @@ void main() {
       await settleIo(tester);
     }
 
-    /// That project as it was left open when its device went away.
+    /// That project, and its chat being read, when its device went away.
     Future<void> leftOpen(WidgetTester tester) async {
       app = appWith(online: false);
       app.container.read(selectedProjectProvider.notifier).select((
         device: "device-1",
         project: null,
       ));
+      app.container.read(selectedChatIdProvider.notifier).select(chatId);
       await app.pump(tester, const Sidebar());
       await settleIo(tester);
     }

@@ -54,7 +54,7 @@ void main() {
     await app.pump(tester, const Scaffold(body: Sidebar()));
   }
 
-  final badge = find.byIcon(Icons.offline_pin_outlined);
+  final badge = find.byIcon(Icons.sync);
   final hourglass = find.byIcon(Icons.hourglass_empty);
 
   testWidgets("a kept chat has a badge, ahead of the hourglass", (
@@ -72,15 +72,27 @@ void main() {
     expect(badge, findsNothing);
   });
 
-  testWidgets("a copy in use is not called offline, and one not kept is", (
-    tester,
-  ) async {
+  testWidgets("a copy in use is not called offline", (tester) async {
     await openSidebar(tester, entry(online: false, local: true));
+    expect(find.text("Test chat c"), findsOneWidget);
     expect(find.text("offline"), findsNothing);
-    app.dispose();
+  });
 
-    await openSidebar(tester, entry(online: false, kept: false));
+  testWidgets("a chat not kept goes with its device, once it is not the one "
+      "being read", (tester) async {
+    app = TestApp.create(remotes: [entry(online: false, kept: false)]);
+    final reading = app.container.read(selectedChatIdProvider.notifier);
+    app.container.read(selectedProjectProvider.notifier).select((
+      device: "desk",
+      project: null,
+    ));
+    reading.select("c");
+    await app.pump(tester, const Scaffold(body: Sidebar()));
     expect(find.text("offline"), findsOneWidget);
+
+    reading.select(null);
+    await tester.pump();
+    expect(find.text("offline"), findsNothing);
   });
 
   testWidgets("a copy in use is typed into like a chat of this device's", (

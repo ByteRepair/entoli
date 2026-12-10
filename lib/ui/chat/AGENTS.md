@@ -512,14 +512,18 @@ devices' badges** (`paired_project_badges.dart`): for each device that has
 any, a `ConversationSeparator` line naming it (with "· offline" while it is
 away), then its projects as `ProjectBadge`s, the default included, a project
 there rather than nothing selected: all it listed while it is connected, and
-while it is away those with a chat kept here. They come from `remoteEntries`,
-the sidebar switcher's own list. Ticking one is `selectProject`; unticking it is this device's default. This device's badges
+while it is away those with a chat kept here, or the one being read. They come
+from `remoteEntriesProvider`, the sidebar switcher's own list. Ticking one is `selectProject`; unticking it is this device's default. This device's badges
 stay on screen whichever device is picked, unticked, so there is always a way
 back. All of the projects sit above the `/`-`@` chips, so a pick changes only
 what is below it and nothing above moves. They are `_EmptyChat`'s only under
 `showSyncedCards`, which `_NewChat` alone passes: a chat that exists with
 nothing said in it yet has no business listing other devices under its
 question.
+
+In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
+paired device is connected, and opens Settings > Sync; with none paired it is
+not there.
 
 What the headline says is `emptyChatQuestionProvider`: a built-in's shipped
 question, else the project's `description` (the settings page's Description

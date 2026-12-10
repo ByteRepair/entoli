@@ -14,6 +14,7 @@ import "../chat_actions.dart";
 import "../marketplace/marketplace_page.dart";
 import "../project_actions.dart";
 import "../settings/settings_category.dart";
+import "../../app/remote_projects.dart";
 import "../selection.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
@@ -245,8 +246,8 @@ class _LocalChatList extends ConsumerWidget {
 /// not have. Nor any date grouping: a mirror answers to no date this sidebar
 /// could place it under.
 ///
-/// A gone connection keeps the rows. The snapshot is still readable, and each
-/// one says the device is offline.
+/// With the device away, only what is kept of it here stays, and the chat
+/// being read, whose row says it is offline.
 class _RemoteChatList extends ConsumerWidget {
   const _RemoteChatList({
     required this.scope,
@@ -263,7 +264,7 @@ class _RemoteChatList extends ConsumerWidget {
     final theme = Theme.of(context);
     final chats =
         ref
-            .watch(remoteChatsProvider)
+            .watch(openableRemotesProvider)
             .where((entry) => entry.project == scope)
             .toList()
           ..sort((a, b) => b.state.updatedAt.compareTo(a.state.updatedAt));
@@ -439,10 +440,7 @@ class _ChatTile extends ConsumerWidget {
         Tooltip(
           message: context.tr.shell.keptOffline,
           excludeFromSemantics: true,
-          child: icon(
-            Icons.offline_pin_outlined,
-            label: context.tr.shell.keptOffline,
-          ),
+          child: icon(Icons.sync, label: context.tr.shell.keptOffline),
         ),
       if (mutable && chat.tempTtlExpiresAt != null) icon(Icons.hourglass_empty),
     ];

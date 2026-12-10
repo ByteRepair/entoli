@@ -21,9 +21,8 @@ import "settings_sync_choice.dart";
 /// screens' older literals spell.
 const _monoStyle = TextStyle(fontFamily: monoFamily, fontSize: 13);
 
-/// How a connection reads on screen. The paired-device row on the Sync page
-/// and the device's own page below share the icon and the colour — one home
-/// so the two cannot drift; the word is the page's alone, private for it.
+/// How a connection reads on screen, wherever it is said: one home, so no two
+/// places drift.
 IconData peerStatusIcon(PeerStatus status) => switch (status) {
   PeerStatus.online => Icons.circle,
   PeerStatus.connecting => Icons.circle_outlined,
@@ -67,7 +66,7 @@ class PeerConnectButton extends StatelessWidget {
   }
 }
 
-Phrase _peerStatusWord(PeerStatus status) => switch (status) {
+Phrase peerStatusWord(PeerStatus status) => switch (status) {
   PeerStatus.online => Phrase((tr) => tr.models.connected),
   PeerStatus.connecting => Phrase((tr) => tr.devices.connecting),
   PeerStatus.offline ||
@@ -227,7 +226,7 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
           size: 20,
           color: peerStatusColor(status, theme),
         ),
-        title: Text(_peerStatusWord(status).said(context.tr)),
+        title: Text(peerStatusWord(status).said(context.tr)),
         subtitle: peer?.error == null ? null : SelectableText(peer!.error!),
         // The row's action, beside the status it acts on.
         trailing: PeerConnectButton(

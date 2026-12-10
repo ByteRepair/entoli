@@ -273,8 +273,9 @@ void main() {
     },
   );
 
-  test("a device away lists only the projects with a chat kept here", () {
-    RemoteChatEntry chat(String id, String project, {required bool kept}) =>
+  test("a device away lists only the projects with a chat kept here, and the "
+      "one being read", () {
+    RemoteChatEntry chat(String id, String project, {bool kept = false}) =>
         RemoteChatEntry(
           chatId: id,
           deviceId: "device-1",
@@ -284,31 +285,20 @@ void main() {
           kept: kept,
           local: kept,
         );
-    final chats = [
-      chat("a", "work", kept: true),
-      chat("b", "other", kept: false),
+    app = TestApp.create(
+      remotes: [
+        chat("a", "kept", kept: true),
+        chat("b", "read"),
+        chat("c", "other"),
+      ],
+    );
+    List<String?> listed() => [
+      for (final entry in app.container.read(remoteEntriesProvider))
+        entry.scope.project,
     ];
-    final peers = {
-      "device-1": PeerState(
-        deviceId: "device-1",
-        name: "Desktop",
-        status: PeerStatus.offline,
-      ),
-    };
-    // What it listed while connected, and nothing since the app started.
-    for (final listed in [
-      {
-        "device-1": ["work", "other"],
-      },
-      <String, List<String>>{},
-    ]) {
-      final entries = remoteEntries(
-        AppLanguage.english.translations,
-        chats,
-        listed,
-        peers,
-      );
-      expect([for (final e in entries) e.scope], [work]);
-    }
+    expect(listed(), ["kept"]);
+
+    app.container.read(selectedChatIdProvider.notifier).select("b");
+    expect(listed(), ["kept", "read"]);
   });
 }
