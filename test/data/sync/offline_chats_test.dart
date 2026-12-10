@@ -6,12 +6,15 @@ import "package:agent_chat/data/sync/offline_copies.dart";
 import "package:agent_chat/data/sync/offline_home.dart";
 import "package:agent_chat/data/sync/offline_link.dart";
 import "package:agent_chat/data/sync/sync_hub.dart";
+import "package:clock/clock.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/offline_project.dart";
+import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/store/file_chat_store.dart";
@@ -348,6 +351,125 @@ void main() {
     );
   });
 
+  /// A chat in a project of [home]'s that [away] has a copy of.
+  Future<void> keptInProject(ProjectSettings settings) async {
+    await home.repo.createProject("work");
+    await home.repo.saveProjectSettings("work", settings);
+    await home.start(project: "work");
+    await connect();
+    await until(() => away.keeps);
+  }
+
+  ProjectSettings kept() =>
+      away.repo.projectSettings(OfflineProject(home.id, "work").name);
+
+  test("a copy runs under its project's settings, less the grants", () async {
+    await keptInProject(
+      ProjectSettings(
+        omada: true,
+        turnMaxSteps: 40,
+        writableDirs: ["/srv"],
+        environment: {"TOKEN": "secret"},
+      ),
+    );
+    expect(await away.repo.projectOf(_chat), "work", reason: "its mirror's");
+    await disconnect();
+    expect(
+      await away.repo.projectOf(_chat),
+      OfflineProject(home.id, "work").name,
+    );
+    expect(kept().omada, isTrue);
+    expect(kept().turnMaxSteps, 40);
+    expect(kept().writableDirs, isEmpty);
+    expect(kept().environment, isNull);
+  });
+
+  test("a project's settings changed at home reach the copy", () async {
+    await keptInProject(ProjectSettings(omada: true));
+    await home.repo.saveProjectSettings(
+      "work",
+      home.repo.projectSettings("work")..omada = false,
+    );
+    await until(() => !kept().omada);
+  });
+
+  test("a project's settings changed on both sides are joined", () async {
+    await keptInProject(ProjectSettings());
+    await disconnect();
+    final at = (device: home.id, project: "work");
+    final there = away.hub.remoteProject(at)!.settings;
+    expect(
+      await away.hub.writeRemoteProject(at, there..turnMaxSteps = 60),
+      isTrue,
+    );
+    await home.repo.saveProjectSettings(
+      "work",
+      home.repo.projectSettings("work")..omada = true,
+    );
+    await connect(again: true);
+    await until(() => home.repo.projectSettings("work").turnMaxSteps == 60);
+    await until(() => kept().omada);
+    expect(home.repo.projectSettings("work").omada, isTrue);
+    expect(kept().turnMaxSteps, 60);
+  });
+
+  test("two projects of a device keep their settings apart", () async {
+    await home.repo.createProject("other");
+    await home.repo.saveProjectSettings(
+      "other",
+      ProjectSettings(turnMaxSteps: 20),
+    );
+    await home.start(id: "there", project: "other");
+    await keptInProject(ProjectSettings(turnMaxSteps: 40));
+    await until(() => away.hub.remotes.value.where((e) => e.kept).length == 2);
+    expect(kept().turnMaxSteps, 40);
+    expect(
+      away.repo
+          .projectSettings(OfflineProject(home.id, "other").name)
+          .turnMaxSteps,
+      20,
+    );
+  });
+
+  test("a chat moved to another project is kept there", () async {
+    await keptInProject(ProjectSettings());
+    await home.repo.createProject("other");
+    await home.repo.moveChat(_chat, "other");
+    final there = File(
+      away.config.convFile(
+        _chat,
+        project: OfflineProject(home.id, "other").name,
+      ),
+    );
+    await until(() => away.keeps && there.existsSync());
+    await disconnect();
+    expect(await away.said(), ["m1", "m2"]);
+  });
+
+  test("the later of two changes to a setting is kept", () async {
+    await keptAndApart();
+    Future<void> set(_Device device, int hour, ReasoningEffort effort) async {
+      final meta = await device.repo.loadMeta(_chat);
+      withClock(
+        Clock.fixed(DateTime.utc(2026, 1, 1, hour)),
+        () => meta.reasoningEffort = effort,
+      );
+      await device.repo.saveMeta(_chat, meta);
+    }
+
+    await set(away, 1, ReasoningEffort.low);
+    await set(home, 2, ReasoningEffort.high);
+    await connect(again: true);
+    // The file, since online the copy's are read from its mirror.
+    await until(
+      () =>
+          ChatMeta.parse(away.meta.readAsStringSync()).reasoningEffort ==
+          ReasoningEffort.high,
+    );
+    final meta = await home.repo.loadMeta(_chat);
+    expect(meta.reasoningEffort, ReasoningEffort.high);
+  });
+
   test("version control's directories stay where they are", () async {
     await home.start();
     await home.write("repo/.git/HEAD", "ref");
@@ -422,6 +544,13 @@ class _Turns extends Fake implements RemoteTurns {
   Future<void> reload(String chatId) async {}
 
   @override
+  AppSettings get appSettings => AppSettings();
+
+  @override
+  Future<void> writeProject(String? project, ProjectSettings settings) =>
+      _repo.saveProjectSettings(project, settings);
+
+  @override
   Future<void> delete(String chatId) => _repo.deleteChat(chatId);
 
   @override
@@ -481,8 +610,11 @@ class _Device {
   String get _project {
     final offline = Directory(config.offlineDir);
     if (!offline.existsSync()) return config.projectDir();
-    return offline.listSync().first.path;
+    final device = offline.listSync().first.path;
+    return Directory(p.join(device, "projects")).listSync().first.path;
   }
+
+  File get meta => File(p.join(_project, "chats", _chat, "meta.json"));
 
   File get log => File(p.join(_project, "chats", _chat, "conv.jsonl"));
 

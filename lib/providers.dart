@@ -1328,6 +1328,21 @@ final projectFrozenProvider = Provider.family<bool, ProjectRef>(
           PeerStatus.online,
 );
 
+/// Whether any chat of a paired device's project is kept here, and so the
+/// settings the two share, which can be changed while it is away.
+final projectKeptProvider = Provider.family<bool, ProjectRef>(
+  (ref, project) => ref.watch(
+    remoteChatsProvider.select(
+      (chats) => chats.any(
+        (c) =>
+            c.kept &&
+            c.deviceId == project.device &&
+            c.state.project == project.project,
+      ),
+    ),
+  ),
+);
+
 /// Where a mirrored chat lives: its home device, and whether that device is
 /// online now. A value, so a change elsewhere in the list is not one here.
 typedef MirrorHome = ({String? deviceId, String name, bool online});
@@ -1954,7 +1969,12 @@ final omadaOnProvider = Provider.family<bool, String?>((ref, project) {
   final spec = builtinProjectOf(project);
   if (spec != null) return spec.omada;
   if (project == null) return false;
-  return ref.watch(projectSettingsProvider(project).select((s) => s.omada));
+  return omadaFor(
+    project,
+    projectOmada: ref.watch(
+      projectSettingsProvider(project).select((s) => s.omada),
+    ),
+  );
 });
 
 /// What the new-chat screen asks over [project]'s badge: the project's own
@@ -2078,9 +2098,10 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   Future<void> replace(ProjectSettings next) async {
     final ttlChanged = next.tempChatTtl != state.tempChatTtl;
     state = next.copy();
-    await state.save(_config, project: project);
+    final repo = ref.read(chatRepositoryProvider);
+    await repo.saveProjectSettings(project, state);
     if (ttlChanged) {
-      await ref.read(chatRepositoryProvider).reanchorProjectTtl(project);
+      await repo.reanchorProjectTtl(project);
       ref.invalidate(chatListProvider);
     }
   }
@@ -2089,7 +2110,7 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
     final next = state.copy();
     change(next);
     state = next;
-    await next.save(_config, project: project);
+    await ref.read(chatRepositoryProvider).saveProjectSettings(project, next);
   }
 }
 

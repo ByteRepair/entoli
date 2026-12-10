@@ -99,7 +99,7 @@ class FileChatStore implements ChatStore {
     if (_projects.containsKey(chatId)) return (project: _projects[chatId]);
     for (final project in [
       ...everyProject(await config.projectNames()),
-      ...await config.offlineProjects(),
+      for (final offline in await config.offlineProjects()) offline.name,
     ]) {
       if (_fs.file(config.stateFile(chatId, project: project)).existsSync()) {
         _projects[chatId] = project;

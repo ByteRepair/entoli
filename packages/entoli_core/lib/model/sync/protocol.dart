@@ -271,7 +271,8 @@ sealed class SyncMessage with _$SyncMessage {
   /// for the home device to merge: the [records] after the first [fromLine]
   /// of its log, which the two share and [sharedHash] proves; the [changes]
   /// to its files, which it asks for as resources; and the title, the pin and
-  /// the settings where they moved.
+  /// the settings where they moved. The [settings] are the copy's of the
+  /// [project] it is in, where there is one, for their later changes.
   /// Answered by a [SyncCopyIndex]. [byDefault] is whether the asker keeps a
   /// chat that does not say.
   const factory SyncMessage.copyRequest({
@@ -285,10 +286,13 @@ sealed class SyncMessage with _$SyncMessage {
     String? title,
     bool? pinned,
     ChatMeta? meta,
+    String? project,
+    ProjectSettings? settings,
   }) = SyncCopyRequest;
 
-  /// The chat as its home device now has it: its head, its settings, its
-  /// [records] from the line asked from, and its files by their hashes. No [state] is a chat not to be kept. Not [ok] is
+  /// The chat as its home device now has it: its head, its settings and its
+  /// project's [settings], its [records] from the line asked from, and its
+  /// files by their hashes. No [state] is a chat not to be kept. Not [ok] is
   /// a home device that could not do it now, which a [SyncCopyStale] follows
   /// where it will be able to; with [resend], one whose log does not begin
   /// as the copy's, to be asked again from the first line.
@@ -298,6 +302,7 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(false) bool resend,
     ChatState? state,
     ChatMeta? meta,
+    ProjectSettings? settings,
     @Default(<ChatRecord>[]) List<ChatRecord> records,
     @Default(<String, String>{}) Map<String, String> files,
   }) = SyncCopyIndex;

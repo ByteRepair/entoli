@@ -11,6 +11,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:agent_chat/app/remote_projects.dart";
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
+import "package:agent_chat/ui/widgets/resettable_field.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
 import "package:agent_chat/ui/selection.dart";
 
@@ -24,6 +25,7 @@ void main() {
   TestApp appWith({
     required bool online,
     bool answered = true,
+    bool kept = false,
     bool? sandboxed,
     Confinement hostConfinement = Confinement.none,
   }) => TestApp.create(
@@ -41,6 +43,7 @@ void main() {
           updatedAt: DateTime.utc(2026, 1, 2),
         ),
         online: online,
+        kept: kept,
       ),
     ],
     remoteProjects: {
@@ -182,6 +185,28 @@ void main() {
         isTrue,
         reason: row,
       );
+    }
+  });
+
+  testWidgets("with the device away and a chat of it kept, what the two share "
+      "can be changed", (tester) async {
+    app = appWith(online: false, kept: true);
+    await open(tester, "work");
+    expect(
+      find.text("Desktop is offline. It gets your changes once it is back."),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<ResettableSwitch>(
+            find.widgetWithText(ResettableSwitch, "Omada"),
+          )
+          .enabled,
+      isTrue,
+    );
+    expect(find.text("Omada").hitTestable(), findsOneWidget);
+    for (final row in ["Skills", "Commands", "Memories", "Delete Project"]) {
+      expect(find.text(row), findsNothing, reason: row);
     }
   });
 

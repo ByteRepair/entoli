@@ -2,6 +2,7 @@ import "package:flutter/material.dart" show FontStyle, IconData, TextStyle;
 import "package:path/path.dart" as p;
 
 import "builtin_project.dart";
+import "offline_project.dart";
 
 /// A project is a directory holding its own chats and a workspace they share.
 /// It is named by that directory, so the name is what the agent sees in a path
@@ -105,19 +106,6 @@ bool isProjectName(String name) =>
     name.toLowerCase() != defaultProjectDir &&
     !isOfflineProject(name) &&
     !isBuiltinProject(name);
-
-/// The project the copies kept of a paired device's chats are in: one no
-/// list names, which `AppConfig.projectDir` places outside `projects/`.
-String offlineProject(String deviceId) => "$_offlinePrefix$deviceId";
-
-bool isOfflineProject(String name) => name.startsWith(_offlinePrefix);
-
-/// The paired device an [offlineProject] keeps chats of.
-String deviceOfOffline(String project) =>
-    project.substring(_offlinePrefix.length);
-
-// Not a character `projectNameFrom` lets a user type.
-const _offlinePrefix = "offline~";
 
 /// Whether [project] has a project settings page worth opening. The default
 /// project (`null`) has none; a built-in answers from its spec; a user's

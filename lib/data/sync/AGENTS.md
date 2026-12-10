@@ -321,9 +321,9 @@ memories, as `MirrorStrip.remote` ("On <device>") or offline while it is away.
 ### A chat kept offline
 
 **A chat has one home device, and only that device merges.** A kept chat's
-copy is an ordinary chat on disk, in a project of its own
-(`offlineProject(deviceId)`, which `AppConfig.projectDir` places at
-`sync/offline/<device>`), so the store, the room and the tools run it like any
+copy is an ordinary chat on disk, in an `OfflineProject`: one for each of the
+home device's projects, which `AppConfig.projectDir` places at
+`sync/offline/<device>/projects/<project>`, so the store, the room and the tools run it like any
 other, while no list names it and no backup carries it. `OfflineCopies`
 (`offline_copies.dart`) is the keeping device's half and `OfflineHome`
 (`offline_home.dart`) the home's; both reach the hub through `OfflineLink`.
@@ -352,8 +352,14 @@ out has it made again.
 - **The files** are `ChatFiles`: the chat's own, and its workspace less
   version control's directories. One changed on both sides is kept both ways,
   the copy's as `name (conflict <hash>)`. An execute bit does not cross.
-- **The settings** are `ChatMeta.sharing`: what a chat may touch stays each
-  device's own.
+- **The settings**, the chat's and its project's, are each the later change's
+  (`SettingsDocument.takeNewer`), by the two devices' own clocks; with neither
+  changed, the home's stand. What commands may touch, and their environment,
+  stays each device's own, and a project's crosses without it. The project's
+  settings page writes the copy's while that device is away.
+- **What else a project has** does not cross: its instructions, its skills and
+  agents, and its memories, which a copy keeping its own starts empty.
+- **A chat moved to another project** there is kept anew in that one's.
 - **A deletion** on either side is the chat's, whatever the other added; one
   made here while the home was away is kept in the ledger until it has heard.
 

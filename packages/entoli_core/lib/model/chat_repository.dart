@@ -101,6 +101,13 @@ class ProjectsChanged extends RepoEvent {
   const ProjectsChanged();
 }
 
+/// A project's own settings were saved.
+class ProjectSettingsChanged extends RepoEvent {
+  const ProjectSettingsChanged(this.project);
+
+  final String? project;
+}
+
 /// The UI's door to storage and the agent. Resolves which model a chat runs
 /// on, and owns which thread of a conversation is being read. The turn itself
 /// is accumulated and saved by `ChatController` as events arrive.
@@ -394,12 +401,31 @@ class ChatRepository {
   Future<void> saveCopy(ChatState state, ChatMeta meta) async {
     await _store.saveState(state);
     final local = await _store.loadMeta(state.id);
-    await _store.saveMeta(state.id, local.sharing(meta));
+    local.takeNewer(meta, yielding: true);
+    await _store.saveMeta(state.id, local);
   }
 
   /// Everything this device kept of [deviceId]'s chats.
-  Future<void> deleteCopies(String deviceId) =>
-      _store.deleteProject(offlineProject(deviceId));
+  Future<void> deleteCopies(String deviceId) async {
+    for (final project in await _config.offlineProjects()) {
+      if (project.deviceId == deviceId) {
+        await _store.deleteProject(project.name);
+      }
+    }
+    final rest = _config.fs.directory(_config.offlineDeviceDir(deviceId));
+    if (rest.existsSync()) await rest.delete(recursive: true);
+  }
+
+  ProjectSettings projectSettings(String? project) =>
+      ProjectSettings.load(_config, project: project);
+
+  Future<void> saveProjectSettings(
+    String? project,
+    ProjectSettings settings,
+  ) async {
+    await settings.save(_config, project: project);
+    _changes.add(ProjectSettingsChanged(project));
+  }
 
   Future<ChatState?> loadState(String chatId) => _store.loadState(chatId);
 

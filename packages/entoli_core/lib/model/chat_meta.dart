@@ -86,17 +86,23 @@ class ChatMeta {
   bool? get keepOffline => doc.read(SettingKeys.keepOffline);
   set keepOffline(bool? value) => doc.set(SettingKeys.keepOffline, value);
 
-  /// These overrides with [other]'s in place of every one that means the same
-  /// on another device. What the chat may do on this one, its permissions,
-  /// folders and sandbox, is left as it is.
-  ChatMeta sharing(ChatMeta other) => copy()
-    ..model = other.model
-    ..provider = other.provider
-    ..reasoningEffort = other.reasoningEffort
-    ..tempChatTtl = other.tempChatTtl
-    ..memoryOff = other.memoryOff
-    ..headless = other.headless
-    ..keepOffline = other.keepOffline;
+  /// What means the same on another device. What the chat may do on this
+  /// one, its permissions, folders and sandbox, does not.
+  static const _shared = <List<Setting>>[
+    [SettingKeys.model, SettingKeys.provider],
+    [SettingKeys.reasoningEffort],
+    [SettingKeys.tempChatTtl],
+    [SettingKeys.memoryOff],
+    [SettingKeys.headless],
+    [SettingKeys.keepOffline],
+  ];
+
+  /// These less what is this device's own.
+  ChatMeta get shared => ChatMeta.of(doc.only(_shared));
+
+  /// See [SettingsDocument.takeNewer].
+  bool takeNewer(ChatMeta other, {bool yielding = false}) =>
+      doc.takeNewer(other.doc, _shared, yielding: yielding);
 
   factory ChatMeta.fromJson(Map<String, dynamic> json) =>
       ChatMeta.of(SettingsDocument(json: json));

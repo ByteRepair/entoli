@@ -10,8 +10,10 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/documents.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
+import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project.dart"
-    show isProjectDirName, offlineProject;
+    show ProjectRef, defaultProjectDir, isProjectDirName;
+import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart";
@@ -21,7 +23,7 @@ import "offline_link.dart";
 
 /// A paired device's chat kept on this one: what the two last agreed it was,
 /// and what has happened to it here since. Its files are an ordinary chat's,
-/// in that device's [offlineProject].
+/// in an [OfflineProject].
 class OfflineCopy {
   OfflineCopy({
     required this.deviceId,
@@ -39,6 +41,10 @@ class OfflineCopy {
   /// project included.
   ChatState state;
   ChatMeta meta;
+
+  /// The project it is in here.
+  String get project =>
+      OfflineProject(deviceId, state.project ?? defaultProjectDir).name;
 
   /// Each file's hash as this device last took it.
   final Map<String, String> files;
@@ -123,7 +129,7 @@ class OfflineCopyLedger {
   final RenameWriter _write;
 
   String _dir(String deviceId) =>
-      p.join(_config.projectDir(project: offlineProject(deviceId)), "copies");
+      p.join(_config.offlineDeviceDir(deviceId), "copies");
 
   String _file(OfflineCopy copy) =>
       p.join(_dir(copy.deviceId), "${copy.state.id}.json");
@@ -287,6 +293,13 @@ class OfflineCopies {
 
   /// Whether [event] is about a copy, rather than a chat of this device's.
   bool heard(RepoEvent event) {
+    if (event case ProjectSettingsChanged(:final project)) {
+      final copy = kept.where((c) => c.project == project).firstOrNull;
+      if (copy != null && _link.online.contains(copy.deviceId)) {
+        refresh(copy.deviceId, copy.state.id);
+      }
+      return OfflineProject.parse(project) != null;
+    }
     final chatId = switch (event) {
       Appended(:final chatId) ||
       MetaChanged(:final chatId) ||
@@ -294,7 +307,7 @@ class OfflineCopies {
       Deleted(:final chatId) ||
       Moved(:final chatId) => chatId,
       StateChanged(:final state) => state.id,
-      ProjectsChanged() => null,
+      ProjectSettingsChanged() || ProjectsChanged() => null,
     };
     if (_dropping.contains(chatId)) return true;
     final copy = _copies[chatId];
@@ -330,12 +343,40 @@ class OfflineCopies {
 
   /// A file of a copy, for the device whose chat it is.
   Future<Uint8List?> read(String peerId, String chatId, String path) async =>
-      this[chatId]?.deviceId == peerId
-      ? _folder(peerId, chatId).read(path)
-      : null;
+      switch (this[chatId]) {
+        final copy? when copy.deviceId == peerId => _folder(copy).read(path),
+        _ => null,
+      };
 
-  ChatFolder _folder(String peerId, String chatId) =>
-      _files.of(chatId, project: offlineProject(peerId));
+  ChatFolder _folder(OfflineCopy copy) =>
+      _files.of(copy.state.id, project: copy.project);
+
+  /// The settings a paired device's project has here, where any chat of it
+  /// is kept.
+  ProjectSettings? settingsOf(ProjectRef at) => switch (_anyIn(at)) {
+    final copy? => _repo.projectSettings(copy.project),
+    null => null,
+  };
+
+  /// Changes them until that device is back to hear of it: whether there were
+  /// any to change.
+  Future<bool> writeSettings(ProjectRef at, ProjectSettings to) async {
+    final copy = _anyIn(at);
+    if (copy == null) return false;
+    await _takeSettings(copy.project, to);
+    return true;
+  }
+
+  OfflineCopy? _anyIn(ProjectRef at) => kept
+      .where((c) => c.deviceId == at.device && c.state.project == at.project)
+      .firstOrNull;
+
+  Future<void> _takeSettings(String project, ProjectSettings theirs) async {
+    final settings = _repo.projectSettings(project);
+    if (settings.takeNewer(theirs, yielding: true)) {
+      await _link.writeProject(project, settings);
+    }
+  }
 
   Future<void> _sync(String peerId, String chatId) async {
     final copy = _copies[chatId];
@@ -348,7 +389,7 @@ class OfflineCopies {
     final sent = copy == null
         ? null
         : _Sent(
-            await _folder(peerId, chatId).index(),
+            await _folder(copy).index(),
             await _repo.readRecords(chatId),
             copy.lines,
           );
@@ -365,6 +406,11 @@ class OfflineCopies {
     final SyncCopyIndex(:state, :meta) = answer;
     if (state == null || meta == null) return dropped(chatId);
     if (state.id != chatId) return;
+    if (copy != null && state.project != copy.state.project) {
+      // Merged, and in another place here from now on.
+      await dropped(chatId);
+      return refresh(peerId, chatId);
+    }
     final kept =
         copy ?? OfflineCopy(deviceId: peerId, state: state, meta: meta);
     if (kept.changed) {
@@ -404,10 +450,10 @@ class OfflineCopies {
         byDefault: byDefault(),
       );
     }
-    final folder = _folder(peerId, chatId);
+    final folder = _folder(copy);
     final head = copy.changed ? await _repo.loadState(chatId) : null;
     final meta = copy.changed ? await _repo.loadMeta(chatId) : null;
-    String shared(ChatMeta meta) => ChatMeta().sharing(meta).encode();
+    final settings = _repo.projectSettings(copy.project).shared;
     return (id) => SyncMessage.copyRequest(
       requestId: id,
       chatId: chatId,
@@ -422,7 +468,9 @@ class OfflineCopies {
       ],
       title: head?.title == copy.state.title ? null : head?.title,
       pinned: head?.pinned == copy.state.pinned ? null : head?.pinned,
-      meta: meta == null || shared(meta) == shared(copy.meta) ? null : meta,
+      meta: meta?.shared,
+      project: copy.state.project,
+      settings: settings,
     );
   }
 
@@ -439,11 +487,14 @@ class OfflineCopies {
     final files = answer.files;
     final chatId = state.id;
     final peerId = copy.deviceId;
-    final folder = _folder(peerId, chatId);
+    final folder = _folder(copy);
     bool isOver() =>
         !_link.online.contains(peerId) || isDeleted(chatId) || copy.changed;
-    await _repo.saveCopy(state.copyWith(project: offlineProject(peerId)), meta);
+    await _repo.saveCopy(state.copyWith(project: copy.project), meta);
     copy.agree(state, meta);
+    if (answer.settings case final settings?) {
+      await _takeSettings(copy.project, settings);
+    }
     if (isOver()) return false;
     final log = [...?sent?.shared, ...answer.records];
     await folder.writeLog(log);

@@ -40,8 +40,9 @@ import "../widgets/opener_row.dart";
 
 /// A project's settings: what it is, what its turns are told and may do,
 /// its memory, its rounds and how long its chats live, and deleting it. A
-/// paired device's project is read from there and written there, and is
-/// read only while the device is away.
+/// paired device's project is read from there and written there. While the
+/// device is away it is read only, or where chats of it are kept here, the
+/// settings the two share alone.
 class ProjectSettingsPage extends ConsumerWidget {
   const ProjectSettingsPage({super.key, required this.project, this.device});
 
@@ -71,7 +72,9 @@ class ProjectSettingsPage extends ConsumerWidget {
     if (!ref.watch(projectLoadedProvider(at))) {
       return page(const Center(child: CircularProgressIndicator()));
     }
-    final frozen = ref.watch(projectFrozenProvider(at));
+    final away = ref.watch(projectFrozenProvider(at));
+    final kept = away && ref.watch(projectKeptProvider(at));
+    final frozen = away && !kept;
     final address = ProjectAddress(project, device: device);
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
@@ -112,12 +115,13 @@ class ProjectSettingsPage extends ConsumerWidget {
         subtitle: Text("$count"),
       ),
       const Divider(),
-      const SectionHeader("What its turns are told"),
+      if (!kept) const SectionHeader("What its turns are told"),
       if (!_remote &&
           (builtIn?.bundledInstructions == null ||
               builtIn?.includesUserInstructions == true))
         _InstructionsRow(project: project),
-      for (final kind in CompletionKind.values)
+      for (final kind
+          in kept ? const <CompletionKind>[] : CompletionKind.values)
         OpenerRow(
           icon: kind == CompletionKind.skill
               ? Icons.extension_outlined
@@ -129,11 +133,13 @@ class ProjectSettingsPage extends ConsumerWidget {
           },
           onTap: () => openProjectPrompts(context, kind, address),
         ),
-      const Divider(),
-      const SectionHeader("Commands"),
-      ScopedEnvironment(setting: SettingKeys.environment, at: address),
-      PermissionRulesSection(at: address),
-      SandboxSettings(at: address),
+      if (!kept) ...[
+        const Divider(),
+        const SectionHeader("Commands"),
+        ScopedEnvironment(setting: SettingKeys.environment, at: address),
+        PermissionRulesSection(at: address),
+        SandboxSettings(at: address),
+      ],
       // A path on this machine, offered where its commands reach one: what
       // it tells the turn holds where nothing is confined, Windows included.
       if (!_remote &&
@@ -161,15 +167,16 @@ class ProjectSettingsPage extends ConsumerWidget {
               ref.watch(appSettingsProvider.select((s) => s.autoMemory)),
           child: _MemoryChoice(at: at),
         ),
-        OpenerRow(
-          icon: Icons.psychology_outlined,
-          title: "Memories",
-          subtitle: "Browse, add, pin, delete",
-          onTap: () =>
-              openMemories(context, project: at, title: "Project memories"),
-        ),
+        if (!kept)
+          OpenerRow(
+            icon: Icons.psychology_outlined,
+            title: "Memories",
+            subtitle: "Browse, add, pin, delete",
+            onTap: () =>
+                openMemories(context, project: at, title: "Project memories"),
+          ),
       ],
-      const Divider(),
+      if (!kept || builtIn == null) const Divider(),
       const SectionHeader("Rounds"),
       // A built-in's answer is its spec: the state shown, not offered. Off
       // stores nothing.
@@ -215,7 +222,7 @@ class ProjectSettingsPage extends ConsumerWidget {
           () => ref.read(projectSettingsOf(at).notifier).setTempChatTtl(ttl),
         ),
       ),
-      if (builtIn == null) ...[
+      if (builtIn == null && !kept) ...[
         const Divider(),
         DestructiveButton(
           icon: Icons.delete,
@@ -243,7 +250,8 @@ class ProjectSettingsPage extends ConsumerWidget {
               deviceName:
                   ref.watch(syncPeersProvider.select((p) => p[device]?.name)) ??
                   "The device",
-              online: !frozen,
+              online: !away,
+              kept: kept,
             ),
           // What the device last said, readable and not written until it is
           // back. Row by row, so the list still scrolls.

@@ -8,8 +8,9 @@ import "package:http/http.dart" as http;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/agent/memory/store.dart" show Memories, MemoryEntry;
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project.dart"
-    show ProjectRef, everyProject, isOfflineProject, isProjectName;
+    show ProjectRef, everyProject, isProjectName;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/chat_log.dart"
     show ChatRecord, PartRecord, chatFrom;
@@ -428,7 +429,16 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   ValueNotifier<Set<String?>> get servedProjects => _peers.servedProjects;
 
   /// [project] as its device last said, or null until it has.
-  RemoteProject? remoteProject(ProjectRef project) => _projects[project];
+  RemoteProject? remoteProject(ProjectRef project) {
+    if (_keptSettings(project) case final settings?) {
+      return RemoteProject(settings, remoteTurns?.appSettings ?? AppSettings());
+    }
+    return _projects[project];
+  }
+
+  /// A project's settings as they are kept here, where its device is away.
+  ProjectSettings? _keptSettings(ProjectRef project) =>
+      _peers.hasLive(project.device!) ? null : _copies?.settingsOf(project);
 
   bool isDeviceOnline(String deviceId) => _peers.hasLive(deviceId);
 
@@ -478,17 +488,23 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   Future<bool> writeRemoteProject(
     ProjectRef project,
     ProjectSettings settings,
-  ) async =>
-      (await _request(
-        _peers[project.device!],
-        "${project.project}",
-        (id) => SyncMessage.projectWrite(
-          requestId: id,
-          project: project.project,
-          settings: settings,
-        ),
-      ))?.ok ??
-      false;
+  ) async {
+    if (!_peers.hasLive(project.device!) &&
+        (await _copies?.writeSettings(project, settings) ?? false)) {
+      _projectUpdates.add(project);
+      return true;
+    }
+    final reply = await _request(
+      _peers[project.device!],
+      "${project.project}",
+      (id) => SyncMessage.projectWrite(
+        requestId: id,
+        project: project.project,
+        settings: settings,
+      ),
+    );
+    return reply?.ok ?? false;
+  }
 
   /// Whether [name] was made, with [settings] where given. Its listing has
   /// arrived by the time this answers.
@@ -1574,6 +1590,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         }
         _announced.remove(chatId);
         _peers.refreshServed();
+      case ProjectSettingsChanged():
+        break;
       case ProjectsChanged():
         unawaited(_announceChats());
     }
@@ -2092,6 +2110,10 @@ class _OfflineLink implements OfflineLink {
 
   @override
   void reload(String chatId) => unawaited(_hub.remoteTurns?.reload(chatId));
+
+  @override
+  Future<void> writeProject(String? project, ProjectSettings settings) async =>
+      _hub.remoteTurns?.writeProject(project, settings);
 
   @override
   void copiesChanged() => _hub._copiesChanged();

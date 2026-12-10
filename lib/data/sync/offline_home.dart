@@ -5,7 +5,8 @@ import "package:entoli_core/model/builtin_project.dart" show builtinProjectOf;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/project.dart" show isOfflineProject;
+import "package:entoli_core/model/offline_project.dart";
+import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 
@@ -72,8 +73,21 @@ class OfflineHome {
         for (final kept in _kept.values) {
           kept.remove(chatId);
         }
+      case ProjectSettingsChanged(:final project):
+        unawaited(_projectStale(project));
       case ProjectsChanged():
         break;
+    }
+  }
+
+  /// Any one of a project's chats brings its settings along.
+  Future<void> _projectStale(String? project) async {
+    for (final MapEntry(key: peerId, value: chats) in [..._kept.entries]) {
+      for (final chatId in [...chats]) {
+        if (await _repo.projectOf(chatId) != project) continue;
+        _tell(peerId, chatId);
+        break;
+      }
     }
   }
 
@@ -119,6 +133,9 @@ class OfflineHome {
     }
     final none = SyncMessage.copyIndex(requestId: request.requestId);
     if (await _repo.loadState(chatId) == null) return none;
+    if (request.settings case final settings?) {
+      await _mergeSettings(request.project, settings);
+    }
     if (!request.begins(await _repo.readRecords(chatId))) {
       return SyncMessage.copyIndex(
         requestId: request.requestId,
@@ -145,11 +162,19 @@ class OfflineHome {
       requestId: request.requestId,
       state: await _repo.loadState(chatId),
       meta: meta,
+      settings: _repo.projectSettings(folder.project).shared,
       records: (await _repo.readRecords(
         chatId,
       )).skip(request.fromLine).toList(),
       files: await folder.index(),
     );
+  }
+
+  /// The project may be gone, or no longer the chat's.
+  Future<void> _mergeSettings(String? project, ProjectSettings theirs) async {
+    if (!await _repo.isProject(project)) return;
+    final ours = _repo.projectSettings(project);
+    if (ours.takeNewer(theirs)) await _link.writeProject(project, ours);
   }
 
   /// False where a turn is running, which is over before the conversation
@@ -176,10 +201,8 @@ class OfflineHome {
       ]);
     }
     if (request.meta case final meta?) {
-      await _repo.saveMeta(
-        chatId,
-        (await _repo.loadMeta(chatId)).sharing(meta),
-      );
+      final ours = await _repo.loadMeta(chatId);
+      if (ours.takeNewer(meta)) await _repo.saveMeta(chatId, ours);
     }
     final state = await _repo.loadState(chatId);
     if (state == null) return true;

@@ -3,6 +3,7 @@ import "package:path/path.dart" as p;
 
 import "documents.dart";
 import "models.dart";
+import "offline_project.dart";
 import "project.dart";
 import "migrations.dart";
 
@@ -85,22 +86,38 @@ class AppConfig {
     if (!isProjectDirName(project)) {
       throw ArgumentError.value(project, "project", "not a project name");
     }
-    return isOfflineProject(project)
-        ? p.join(offlineDir, deviceOfOffline(project))
-        : p.join(projectsDir, project);
+    if (!isOfflineProject(project)) return p.join(projectsDir, project);
+    final offline = OfflineProject.parse(project);
+    if (offline == null ||
+        !isProjectDirName(offline.deviceId) ||
+        !isProjectDirName(offline.directory)) {
+      throw ArgumentError.value(project, "project", "not a project name");
+    }
+    return p.join(offlineDir, offline.path);
   }
 
-  /// Other devices' chats, one project to a device: see [offlineProject]. In
-  /// [syncDir], so out of every backup.
+  /// Other devices' chats: see [OfflineProject]. In [syncDir], so out of
+  /// every backup.
   String get offlineDir => p.join(syncDir, "offline");
 
+  /// Everything kept of one device's chats.
+  String offlineDeviceDir(String deviceId) => p.join(offlineDir, deviceId);
+
   /// The projects in [offlineDir].
-  Future<List<String>> offlineProjects() async {
-    final dir = fs.directory(offlineDir);
+  Future<List<OfflineProject>> offlineProjects() async => [
+    for (final deviceId in await _dirsIn(offlineDir))
+      for (final project in await _dirsIn(
+        p.join(offlineDeviceDir(deviceId), "projects"),
+      ))
+        OfflineProject(deviceId, project),
+  ];
+
+  Future<List<String>> _dirsIn(String path) async {
+    final dir = fs.directory(path);
     if (!dir.existsSync()) return const [];
     return [
       await for (final entity in dir.list())
-        if (entity is Directory) offlineProject(p.basename(entity.path)),
+        if (entity is Directory) p.basename(entity.path),
     ];
   }
 
@@ -108,12 +125,7 @@ class AppConfig {
   /// been created as a project is not one, so a stray `.git` beside them is not
   /// listed.
   Future<List<String>> projectNames() async {
-    final dir = fs.directory(projectsDir);
-    if (!dir.existsSync()) return const [];
-    final names = <String>[
-      await for (final entity in dir.list())
-        if (entity is Directory) p.basename(entity.path),
-    ];
+    final names = await _dirsIn(projectsDir);
     return names.where(isProjectName).toList()..sort();
   }
 

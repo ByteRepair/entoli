@@ -23,6 +23,8 @@ Every settings page is a plain widget. The layers under them:
   at the app's level, so a file that predates a default gets it; a key this
   build does not know is kept through a save; a key that once had another name
   was moved by `migrations.dart`, so the reader knows only today's.
+  Below the app's level, `modified` in it is when each key last changed, for
+  two devices' copies to be joined by.
   `AppSettings`, `ProjectSettings` and `ChatMeta` are typed views over their
   documents, a getter and a setter a key.
 - **Scopes** (`lib/app/settings/scope.dart`). `AppScope`, `ProjectScope` and

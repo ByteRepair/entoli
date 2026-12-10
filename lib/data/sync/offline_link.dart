@@ -1,5 +1,6 @@
 import "dart:typed_data";
 
+import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
 /// What keeping chats offline needs of the hub: the connected devices, by
@@ -29,6 +30,9 @@ abstract interface class OfflineLink {
 
   /// [chatId] was rewritten on disk: what has it open reads it again.
   void reload(String chatId);
+
+  /// Make [settings] this device's [project]'s, wherever they are shown.
+  Future<void> writeProject(String? project, ProjectSettings settings);
 
   /// Which chats are kept here, or which of those are in use, changed.
   void copiesChanged();

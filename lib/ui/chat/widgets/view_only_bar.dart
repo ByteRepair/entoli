@@ -93,12 +93,16 @@ class DeviceNotice extends StatelessWidget {
     required this.what,
     required this.deviceName,
     required this.online,
+    this.kept = false,
   });
 
   /// What lives there: "chat", "project".
   final String what;
   final String deviceName;
   final bool online;
+
+  /// Whether what is changed here meanwhile reaches it later.
+  final bool kept;
 
   @override
   Widget build(BuildContext context) {
@@ -108,10 +112,12 @@ class DeviceNotice extends StatelessWidget {
       child: Text(
         online
             ? "This $what lives on $deviceName."
+            : kept
+            ? "$deviceName is offline. It gets your changes once it is back."
             : "$deviceName is offline. These settings can be changed once it "
                   "is back.",
         style: theme.textTheme.bodySmall?.copyWith(
-          color: online
+          color: online || kept
               ? theme.colorScheme.onSurfaceVariant
               : theme.colorScheme.error,
         ),

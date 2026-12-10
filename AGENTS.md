@@ -325,7 +325,7 @@ linked by path and which projects switched each off — out of backups and sync,
 being this machine's paths; see "Workspace instructions" in
 `packages/entoli_core/lib/agent/AGENTS.md`.
 `<dataDir>/sync/offline/<device>/` is the chats kept of a paired device, laid
-out as a project with a `copies/` ledger beside its `chats/`; see "A chat kept
+out as `projects/` with a `copies/` ledger beside it; see "A chat kept
 offline" in `lib/data/sync/AGENTS.md`.
 `<dataDir>/integrations.json` is which of this device's integrations the user
 switched on, and what was filled in for those that sign in to an account, its

@@ -103,6 +103,27 @@ class ProjectSettings {
   bool? get sandbox => doc.read(SettingKeys.sandbox);
   set sandbox(bool? value) => doc.set(SettingKeys.sandbox, value);
 
+  /// What means the same on another device. What commands may touch, and the
+  /// environment they run in, does not.
+  static const _shared = <List<Setting>>[
+    [SettingKeys.tempChatTtl],
+    [SettingKeys.memory],
+    [SettingKeys.omada],
+    [SettingKeys.omadaOrdering],
+    [SettingKeys.omadaMaxGenerations],
+    [SettingKeys.turnMaxSteps],
+    [SettingKeys.tone],
+    [SettingKeys.citations],
+    [SettingKeys.description],
+  ];
+
+  /// These less what is this device's own.
+  ProjectSettings get shared => ProjectSettings.of(doc.only(_shared));
+
+  /// See [SettingsDocument.takeNewer].
+  bool takeNewer(ProjectSettings other, {bool yielding = false}) =>
+      doc.takeNewer(other.doc, _shared, yielding: yielding);
+
   static ProjectSettings load(AppConfig config, {String? project}) {
     final text = config.documents.read(
       config.projectSettingsFile(project: project),
