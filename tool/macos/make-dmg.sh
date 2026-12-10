@@ -39,13 +39,14 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 
 identity=""
 profile=""
-while [ "$#" -gt 2 ]; do
-  case "$3" in
-    --sign) identity="${4:?"$usage"}" ;;
-    --profile) profile="${4:?"$usage"}" ;;
+shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --sign) identity="${2:?"$usage"}" ;;
+    --profile) profile="${2:?"$usage"}" ;;
     *) echo "$usage" >&2; exit 1 ;;
   esac
-  set -- "$1" "$2" "${@:5}"
+  shift 2
 done
 
 if [ -n "$identity" ]; then
