@@ -33,7 +33,7 @@ class AutoConnect {
     final wanted = _enabled()
         ? {
             for (final peer in _peers.value.values)
-              if (_outOfReach(peer.status)) peer.deviceId,
+              if (SyncPeers.outOfReach(peer.status)) peer.deviceId,
           }
         : const <String>{};
     _redials.removeWhere((deviceId, redial) {
@@ -42,10 +42,7 @@ class AutoConnect {
       return true;
     });
     for (final deviceId in wanted) {
-      _redials.putIfAbsent(
-        deviceId,
-        () => _Redial(() => _dial(deviceId))..schedule(),
-      );
+      _redials.putIfAbsent(deviceId, () => _Redial(() => _dial(deviceId)));
     }
   }
 
@@ -56,13 +53,6 @@ class AutoConnect {
       redial.now();
     }
   }
-
-  static bool _outOfReach(PeerStatus status) => switch (status) {
-    PeerStatus.offline || PeerStatus.error => true,
-    PeerStatus.online ||
-    PeerStatus.connecting ||
-    PeerStatus.disconnected => false,
-  };
 
   void dispose() {
     _peers.removeListener(refresh);
@@ -75,45 +65,43 @@ class AutoConnect {
 
 /// One device's dials, spaced further apart each time one fails.
 class _Redial {
-  _Redial(this._dial);
+  _Redial(this._dial) {
+    _schedule();
+  }
 
   static const _first = Duration(seconds: 2);
   static const _longest = Duration(minutes: 5);
 
   final Future<void> Function() _dial;
+  late Timer _timer;
   Duration _delay = _first;
-  Timer? _timer;
-  bool _dialling = false;
   bool _cancelled = false;
 
-  void schedule() {
-    _timer?.cancel();
+  void _schedule() {
     _timer = Timer(_delay, _try);
     _delay = _delay * 2 < _longest ? _delay * 2 : _longest;
   }
 
+  /// Dials without waiting, where it is not dialling already.
   void now() {
-    _delay = _first;
-    _timer?.cancel();
+    if (!_timer.isActive) return;
+    _timer.cancel();
     unawaited(_try());
   }
 
   void cancel() {
     _cancelled = true;
-    _timer?.cancel();
+    _timer.cancel();
   }
 
   Future<void> _try() async {
-    if (_dialling) return;
-    _dialling = true;
     try {
       await _dial();
     } on AttemptCancelled {
-      // The user's, or a newer attempt's: the status says what to do next.
+      // The user disconnected it, so there is nothing to report.
     } catch (error) {
       logFailure("sync", "automatic connection failed", error);
     }
-    _dialling = false;
-    if (!_cancelled) schedule();
+    if (!_cancelled) _schedule();
   }
 }

@@ -690,8 +690,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       case SyncPong():
         break; // its frame was counted on arrival, in [SecureChannel.lastFrame]
       case SyncDisconnect():
-        _peers.markDisconnected(peer.deviceId);
         await peer.close();
+        _peers.setStatus(peer.deviceId, PeerStatus.disconnected);
       case SyncReply():
         break; // the asker's echo, matched below
       case SyncSettingsOffer():
@@ -1760,7 +1760,13 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     for (final chatId in {...?live?.subscriptions, ..._mirrorsOf(deviceId)}) {
       _touch(chatId);
     }
-    _peers.markGone(deviceId, name: live?.deviceName ?? deviceId);
+    _peers.setStatus(
+      deviceId,
+      PeerStatus.offline,
+      // The book's name — a rename landed in the status already; the
+      // connection's snapshot is the fallback for what has gone missing.
+      name: _peers.states.value[deviceId]?.name ?? live?.deviceName ?? deviceId,
+    );
     _peers.refreshServed();
     _rebuildRemotes();
   }

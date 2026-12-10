@@ -2,104 +2,110 @@ import "dart:async";
 
 import "package:entoli_core/model/log.dart";
 
-/// The connections being made to paired devices, at most one per device, so
-/// a second wish to reach one joins or replaces the first and a disconnect
-/// has something to stop.
+/// The connections being made to paired devices: at most one per device, so
+/// that two ways of reaching it settle on one, and a disconnect has
+/// something to stop.
 class Attempts {
   final _inFlight = <String, Attempt>{};
 
-  Attempt? operator [](String deviceId) => _inFlight[deviceId];
+  /// Dials [deviceId] by [work], or joins the attempt already in flight.
+  Future<void> dial(
+    String deviceId,
+    Future<void> Function(Attempt attempt) work,
+  ) => (_inFlight[deviceId] ?? _start(deviceId, work))._outcome.future;
 
-  /// Runs [work] as the attempt to reach [deviceId]. One already in flight
-  /// is stopped, and whoever waits on it waits on this one instead.
-  Future<void> start(
+  /// Answers a dial from [deviceId] by [work]. An attempt in flight gives
+  /// way, unless it has reached the device and [ourDialStands]: then this
+  /// waits for it, and answers only if it fails.
+  ///
+  /// Two devices dialling each other must disagree on [ourDialStands], or
+  /// each closes the connection the other keeps.
+  Future<void> answer(
     String deviceId,
     Future<void> Function(Attempt attempt) work, {
-    required bool dialled,
-  }) {
-    final attempt = Attempt._(dialled: dialled);
-    _inFlight[deviceId]?._replacedBy(attempt);
-    _inFlight[deviceId] = attempt;
-    unawaited(_run(deviceId, attempt, work));
-    return attempt.outcome;
-  }
-
-  Future<void> _run(
-    String deviceId,
-    Attempt attempt,
-    Future<void> Function(Attempt attempt) work,
-  ) async {
-    try {
-      await work(attempt);
-      attempt._succeed();
-    } catch (error, stack) {
-      attempt._fail(error, stack);
-    } finally {
-      if (identical(_inFlight[deviceId], attempt)) _inFlight.remove(deviceId);
+    required bool ourDialStands,
+  }) async {
+    final ours = _inFlight[deviceId];
+    if (ours != null && ours._reached && ourDialStands) {
+      try {
+        return await ours._outcome.future;
+      } on AttemptCancelled {
+        rethrow;
+      } catch (_) {
+        // Ours came to nothing, so theirs is the one to take.
+      }
     }
+    await _start(deviceId, work)._outcome.future;
   }
 
   void cancel(String deviceId) => _inFlight.remove(deviceId)?._cancel();
 
   void cancelAll() => _inFlight.keys.toList().forEach(cancel);
+
+  Attempt _start(String deviceId, Future<void> Function(Attempt attempt) work) {
+    final attempt = Attempt._(deviceId);
+    final replaced = _inFlight[deviceId];
+    _inFlight[deviceId] = attempt;
+    replaced?._replacedBy(attempt);
+    unawaited(
+      attempt._run(work).whenComplete(() {
+        if (identical(_inFlight[deviceId], attempt)) _inFlight.remove(deviceId);
+      }),
+    );
+    return attempt;
+  }
 }
 
 /// One try at connecting to a paired device.
 class Attempt {
-  Attempt._({required this.dialled}) {
+  Attempt._(this.deviceId) {
     // An attempt nobody is waiting on may still fail.
     _outcome.future.ignore();
   }
 
-  /// Whether this device dialled, rather than answered the other's dial.
-  final bool dialled;
-
+  final String deviceId;
   final _outcome = Completer<void>();
-  final _routes = <Future<void> Function()>[];
-  bool _stopped = false;
+  final _closers = <Future<void> Function()>[];
+  bool _reached = false;
 
-  /// Completes once connected. Throws [AttemptCancelled] where it was called
-  /// off, and what went wrong where it failed.
-  Future<void> get outcome => _outcome.future;
+  /// The device was found, and is about to hear from this attempt.
+  void reached() => _reached = true;
 
-  /// Throws where this attempt was stopped: its work may have reached the
-  /// other device anyway, and must not go on to connect it.
+  /// Throws where this attempt was stopped: its work may have got through
+  /// to the other device anyway, and must not go on to connect it.
   void check() {
-    if (_stopped) throw const AttemptCancelled();
+    if (_outcome.isCompleted) throw const AttemptCancelled();
   }
 
   /// Has stopping this attempt [close] what it is connecting over.
   void closeOnStop(Future<void> Function() close) {
-    _routes.add(close);
-    if (_stopped) _closeRoutes();
+    _closers.add(close);
+    if (_outcome.isCompleted) _closeAll();
     check();
   }
 
-  void _succeed() {
-    if (!_outcome.isCompleted) _outcome.complete();
+  Future<void> _run(Future<void> Function(Attempt attempt) work) async {
+    try {
+      await work(this);
+      if (!_outcome.isCompleted) _outcome.complete();
+    } catch (error, stack) {
+      if (!_outcome.isCompleted) _outcome.completeError(error, stack);
+    }
   }
 
-  void _fail(Object error, [StackTrace? stack]) {
-    if (!_outcome.isCompleted) _outcome.completeError(error, stack);
+  void _cancel() => _stop(Future.error(const AttemptCancelled()));
+
+  void _replacedBy(Attempt next) => _stop(next._outcome.future);
+
+  /// Ends this attempt early, with [outcome] for whoever waits on it.
+  void _stop(Future<void> outcome) {
+    if (_outcome.isCompleted) return outcome.ignore();
+    _outcome.complete(outcome);
+    _closeAll();
   }
 
-  void _cancel() {
-    _fail(const AttemptCancelled());
-    _stop();
-  }
-
-  void _replacedBy(Attempt next) {
-    if (!_outcome.isCompleted) _outcome.complete(next.outcome);
-    _stop();
-  }
-
-  void _stop() {
-    _stopped = true;
-    _closeRoutes();
-  }
-
-  void _closeRoutes() {
-    for (final close in _routes) {
+  void _closeAll() {
+    for (final close in _closers) {
       unawaited(
         close().catchError(
           (Object error) =>
@@ -107,7 +113,7 @@ class Attempt {
         ),
       );
     }
-    _routes.clear();
+    _closers.clear();
   }
 }
 

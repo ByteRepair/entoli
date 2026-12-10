@@ -738,9 +738,16 @@ unreachable device neither flickers on the page nor holds the keep-alive.
 **One attempt per device** (`Attempts`, `attempts.dart`), a dial or an
 answer. A press of Connect joins the one under way. Two devices dialling each
 other would each close the connection the other kept, so the larger id's dial
-stands: that device answers the other's only if its own fails, and the other
-drops its dial to answer. A stopped attempt closes its routes, and one that
-got through anyway is refused by the `check` before the peer is adopted.
+stands once it has reached the other device: that one drops its own to answer,
+and the larger answers back only if its dial then fails. A stopped attempt
+closes what it opened, and one that got through anyway is refused by the
+`check` before the peer is adopted. What a connection is for, a first pairing
+or a reconnect, is a `Meeting`, which every route is handed.
+
+**A dial that reaches nobody opens no peer connection.** Dials now repeat for
+as long as a device is away, so every route goes through `_connect`, which
+creates the link only once the route asks for it: on the LAN, when an address
+has answered its probe.
 
 **A disconnect stays one.** `PeerStatus.disconnected` is offline by the user's
 choice, which `AutoConnect` leaves alone until a Connect or a restart. The

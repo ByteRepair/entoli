@@ -16,6 +16,7 @@ import "package:entoli_core/model/sync/channel.dart";
 import "attempts.dart";
 import "framing.dart";
 import "handshake.dart";
+import "meeting.dart";
 import "peers.dart";
 import "signaling/lan_signaler.dart";
 import "signaling/pairing_payload.dart";
@@ -358,8 +359,7 @@ class SyncPairing {
       _establish(
         link: await link.open(),
         weOffered: false,
-        psk: invite.psk,
-        knownDeviceId: null,
+        meeting: FirstPairing(invite.psk),
       ).catchError((Object _) => link.close()),
     );
     return PairingOffer(
@@ -389,8 +389,7 @@ class SyncPairing {
       await _establish(
         link: await pending.link.open(),
         weOffered: true,
-        psk: pending.psk,
-        knownDeviceId: null,
+        meeting: FirstPairing(pending.psk),
       );
     } catch (_) {
       unawaited(pending.link.close());
@@ -411,8 +410,7 @@ class SyncPairing {
   /// The user's Connect: [dial], said on the device's row as it goes.
   Future<void> connect(String deviceId) async {
     if (_peers.hasLive(deviceId)) return;
-    final name = (await registry.byId(deviceId))?.name ?? deviceId;
-    _peers.setStatus(deviceId, name: name, status: PeerStatus.connecting);
+    _peers.setStatus(deviceId, PeerStatus.connecting);
     try {
       await dial(deviceId);
     } on AttemptCancelled {
@@ -420,12 +418,8 @@ class SyncPairing {
     } catch (error) {
       // One sentence, said twice: the row keeps the reason and the caller
       // throws it with the device's name on the front.
-      _peers.setStatus(
-        deviceId,
-        name: name,
-        status: PeerStatus.error,
-        error: "$error",
-      );
+      _peers.setStatus(deviceId, PeerStatus.error, error: "$error");
+      final name = _peers.states.value[deviceId]?.name ?? deviceId;
       throw SignalingException("could not reach $name: $error");
     }
   }
@@ -434,24 +428,21 @@ class SyncPairing {
   /// status moves only once it is online.
   Future<void> dial(String deviceId) async {
     if (_peers.hasLive(deviceId)) return;
-    await (_attempts[deviceId]?.outcome ??
-        _attempts.start(
-          deviceId,
-          (attempt) => _dialRoutes(deviceId, attempt),
-          dialled: true,
-        ));
+    await _attempts.dial(deviceId, _dialRoutes);
   }
 
   /// The device's last known address first, then the relay setting if one is
   /// configured. Over the relay both ends must be dialling around the same
   /// moment — the room exists while both are in it.
-  Future<void> _dialRoutes(String deviceId, Attempt attempt) async {
+  Future<void> _dialRoutes(Attempt attempt) async {
+    final deviceId = attempt.deviceId;
     final device = await registry.byId(deviceId);
     final secret = await registry.pairingSecret(deviceId);
     if (device == null || secret == null) {
       throw SignalingException("$deviceId was never paired here");
     }
     final token = RelaySignaler.roomFor(secret);
+    final meeting = Reconnect(attempt, secret);
 
     Object? failure;
     final server = _server;
@@ -476,9 +467,8 @@ class SyncPairing {
         await _dialOverLan(
           addresses: addresses,
           token: token,
-          psk: secret,
-          knownDeviceId: deviceId,
-          attempt: attempt,
+          meeting: meeting,
+          onReached: attempt.reached,
         );
         return;
       } catch (error) {
@@ -489,7 +479,7 @@ class SyncPairing {
     final relayUrl = _settings().syncRelayUrl ?? "";
     if (relayUrl.isNotEmpty) {
       try {
-        await _dialViaRelay(relayUrl, secret, deviceId, attempt: attempt);
+        await _dialViaRelay(relayUrl, meeting, weOffer: _leads(deviceId));
         return;
       } catch (error) {
         failure = error;
@@ -502,8 +492,8 @@ class SyncPairing {
   /// device's user asks for it again.
   Future<void> disconnect(String deviceId) async {
     _attempts.cancel(deviceId);
-    _peers.markDisconnected(deviceId);
     await _peers[deviceId]?.hangUp();
+    _peers.setStatus(deviceId, PeerStatus.disconnected);
   }
 
   /// What the other device files this one under.
@@ -571,71 +561,64 @@ class SyncPairing {
       final known = incoming.token == null ? null : _reconnects[incoming.token];
       final psk = known?.psk ?? _windowPsk;
       if (psk == null) return;
+      void reply(String sdp) => server.postAnswer(incoming.id, sdp);
+      final answered = known == null
+          ? _answerOffer(incoming.sdp, FirstPairing(psk), reply)
+          : _attempts.answer(
+              known.deviceId,
+              (attempt) =>
+                  _answerOffer(incoming.sdp, Reconnect(attempt, psk), reply),
+              ourDialStands: _leads(known.deviceId),
+            );
       unawaited(
-        (known == null
-                ? _answerOffer(server, incoming, psk: psk)
-                : _answerReconnect(server, incoming, known))
-            .catchError((Object error) {
-              logFailure("sync", "answering an offer failed", error);
-              if (known == null) _fail(error);
-            }),
+        answered.catchError((Object error) {
+          logFailure("sync", "answering an offer failed", error);
+          if (known == null) _fail(error);
+        }),
       );
     });
   }
 
-  /// Answers a paired device's dial. Where this one is dialling it too, the
-  /// larger id's dial stands and the other gives way, so the two settle on
-  /// one connection rather than each closing the one the other kept.
-  Future<void> _answerReconnect(
-    LanSignaling server,
-    IncomingOffer incoming,
-    ({String deviceId, String psk}) known,
-  ) async {
-    final ours = _attempts[known.deviceId];
-    if (ours != null &&
-        ours.dialled &&
-        identity.id.compareTo(known.deviceId) > 0) {
-      try {
-        return await ours.outcome;
-      } on AttemptCancelled {
-        return;
-      } catch (_) {
-        // Ours came to nothing, so theirs is the one to take.
-      }
-    }
-    await _attempts.start(
-      known.deviceId,
-      (attempt) => _answerOffer(
-        server,
-        incoming,
-        psk: known.psk,
-        knownDeviceId: known.deviceId,
-        attempt: attempt,
-      ),
-      dialled: false,
-    );
-  }
+  /// Which of two paired devices goes first where both could: the same one
+  /// seen from either end.
+  bool _leads(String deviceId) => identity.id.compareTo(deviceId) > 0;
 
   Future<void> _answerOffer(
-    LanSignaling server,
-    IncomingOffer incoming, {
-    required String psk,
-    String? knownDeviceId,
-    Attempt? attempt,
-  }) async {
-    final link = await _createLink(iceServers: iceServers());
+    String sdp,
+    Meeting meeting,
+    FutureOr<void> Function(String answer) reply,
+  ) => _connect(meeting, (createLink) async {
+    final link = await createLink();
+    await reply(await link.answer(sdp));
+    return (weOffered: false, address: null);
+  });
+
+  /// Opens the connection [negotiate] swaps the SDP for, over the link it
+  /// asks to be created once it has somebody to swap it with.
+  Future<void> _connect(
+    Meeting meeting,
+    Future<({bool weOffered, String? address})> Function(
+      Future<PeerLink> Function() createLink,
+    )
+    negotiate,
+  ) async {
+    PeerLink? link;
+    Future<PeerLink> createLink() async {
+      final created = link = await _createLink(iceServers: iceServers());
+      meeting.closeOnStop(created.close);
+      return created;
+    }
+
     try {
-      attempt?.closeOnStop(link.close);
-      server.postAnswer(incoming.id, await link.answer(incoming.sdp));
+      final (:weOffered, :address) = await negotiate(createLink);
       await _establish(
-        link: await link.open(),
-        weOffered: false,
-        psk: psk,
-        knownDeviceId: knownDeviceId,
-        attempt: attempt,
+        link: await link!.open(),
+        weOffered: weOffered,
+        meeting: meeting,
+        address: address,
       );
     } catch (_) {
-      await link.close();
+      await link?.close();
       rethrow;
     }
   }
@@ -700,23 +683,11 @@ class SyncPairing {
       final messages = closer.messages;
       _relayWindow = messages.listen((message) {
         if (!message.containsKey("offer")) return;
-        () async {
-          PeerLink? link;
-          try {
-            link = await _createLink(iceServers: iceServers());
-            final answerSdp = await link.answer(message["offer"] as String);
-            await closer.send({"answer": answerSdp});
-            await _establish(
-              link: await link.open(),
-              weOffered: false,
-              psk: psk,
-              knownDeviceId: null,
-            );
-          } catch (error) {
-            await link?.close();
-            _fail(error);
-          }
-        }();
+        _answerOffer(
+          message["offer"] as String,
+          FirstPairing(psk),
+          (answer) => closer.send({"answer": answer}),
+        ).catchError(_fail);
       }, onError: (Object error) => _fail(error));
     } catch (error) {
       _fail(error);
@@ -729,7 +700,7 @@ class SyncPairing {
       await _dialOverLan(
         addresses: [for (final host in payload.hosts) "$host:${payload.port}"],
         code: payload.code,
-        psk: payload.psk,
+        meeting: FirstPairing(payload.psk),
       );
     } catch (error) {
       _fail(error);
@@ -737,48 +708,38 @@ class SyncPairing {
     }
   }
 
-  /// Offer, exchange, establish — the whole of a dial over a local network.
-  /// Both callers are the same seven steps; written out twice they had
-  /// already diverged, with only one of them learning to try more than the
-  /// port it was told about.
+  /// A dial over a local network. [onReached] is told of the first address
+  /// that answers, before it is sent the offer.
   Future<void> _dialOverLan({
     required List<String> addresses,
-    required String psk,
+    required Meeting meeting,
     String code = "",
     String token = "",
-    String? knownDeviceId,
-    Attempt? attempt,
-  }) async {
-    final link = await _createLink(iceServers: iceServers());
-    try {
-      attempt?.closeOnStop(link.close);
-      final sdp = await link.offer();
-      final signaler = LanSignaler(client: _client);
-      final (:answer, :address) = await signaler.exchange(
-        addresses: addresses,
-        code: code,
-        token: token,
-        offerSdp: sdp,
-      );
-      await link.acceptAnswer(answer);
-      await _establish(
-        link: await link.open(),
-        weOffered: true,
-        psk: psk,
-        knownDeviceId: knownDeviceId,
-        address: address,
-        attempt: attempt,
-      );
-    } catch (_) {
-      await link.close();
-      rethrow;
-    }
-  }
+    void Function()? onReached,
+  }) => _connect(meeting, (createLink) async {
+    late final PeerLink link;
+    final (:answer, :address) = await LanSignaler(client: _client).exchange(
+      addresses: addresses,
+      code: code,
+      token: token,
+      offer: () async {
+        onReached?.call();
+        link = await createLink();
+        return link.offer();
+      },
+    );
+    await link.acceptAnswer(answer);
+    return (weOffered: true, address: address);
+  });
 
   Future<void> _joinOverRelay(PairingOffer payload) async {
     activity.value = const PairingActivity();
     try {
-      await _dialViaRelay(payload.relayUrl, payload.psk, null);
+      await _dialViaRelay(
+        payload.relayUrl,
+        FirstPairing(payload.psk),
+        weOffer: true,
+      );
     } catch (error) {
       _fail(error);
       rethrow;
@@ -789,43 +750,31 @@ class SyncPairing {
   /// Reconnects: the larger id offers, deterministically on both ends.
   Future<void> _dialViaRelay(
     String relayUrl,
-    String psk,
-    String? knownId, {
-    Attempt? attempt,
+    Meeting meeting, {
+    required bool weOffer,
   }) async {
-    final room = RelaySignaler.roomFor(psk);
-    final weOffer = knownId == null || identity.id.compareTo(knownId) > 0;
     final closer = await _relayDial(
       relayUrl: relayUrl,
-      room: room,
+      room: RelaySignaler.roomFor(meeting.psk),
       role: weOffer ? "i" : "j",
     );
     try {
-      attempt?.closeOnStop(closer.close);
-      final link = await _createLink(iceServers: iceServers());
-      try {
-        attempt?.closeOnStop(link.close);
+      meeting.closeOnStop(closer.close);
+      await _connect(meeting, (createLink) async {
         if (weOffer) {
+          final link = await createLink();
           await closer.send({"offer": await link.offer()});
           final message = await closer.waitFor("answer");
           await link.acceptAnswer(message["answer"] as String);
         } else {
           final message = await closer.waitFor("offer");
+          final link = await createLink();
           await closer.send({
             "answer": await link.answer(message["offer"] as String),
           });
         }
-        await _establish(
-          link: await link.open(),
-          weOffered: weOffer,
-          psk: psk,
-          knownDeviceId: knownId,
-          attempt: attempt,
-        );
-      } catch (_) {
-        await link.close();
-        rethrow;
-      }
+        return (weOffered: weOffer, address: null);
+      });
     } finally {
       unawaited(closer.close());
       if (identical(_relaySocket, closer)) _relaySocket = null;
@@ -841,14 +790,23 @@ class SyncPairing {
     required String psk,
     String? knownDeviceId,
   }) {
+    if (knownDeviceId != null) {
+      return _attempts.dial(
+        knownDeviceId,
+        (attempt) => _establish(
+          link: link,
+          weOffered: weOffered,
+          meeting: Reconnect(attempt, psk),
+        ),
+      );
+    }
     // Every real route opens the pairing card before the handshake; without
     // one the codes-matched gate has nowhere to ask and never resolves.
-    if (knownDeviceId == null) activity.value = const PairingActivity();
+    activity.value = const PairingActivity();
     return _establish(
       link: link,
       weOffered: weOffered,
-      psk: psk,
-      knownDeviceId: knownDeviceId,
+      meeting: FirstPairing(psk),
     );
   }
 
@@ -857,11 +815,11 @@ class SyncPairing {
   Future<void> _establish({
     required ByteChannel link,
     required bool weOffered,
-    required String psk,
-    required String? knownDeviceId,
+    required Meeting meeting,
     String? address,
-    Attempt? attempt,
   }) async {
+    final psk = meeting.psk;
+    final isNew = meeting is FirstPairing;
     final handshake = Handshake(identity, pairingSecret: psk, name: deviceName);
     SecureChannel? channel;
     try {
@@ -872,18 +830,16 @@ class SyncPairing {
       );
       channel.listen();
       final peer = handshake.peer!;
-      if (knownDeviceId != null) handshake.requirePeerId(knownDeviceId);
+      if (meeting case Reconnect(:final deviceId)) {
+        handshake.requirePeerId(deviceId);
+      }
 
       // The codes are compared before anything is read or sent. The other
       // side answers the moment *its* human has confirmed, which may be well
       // before ours has — and what it sends is held by the channel until the
       // reader below attaches, so there is nothing to be careful about here.
       // It cost four bugs to stop needing that care; see the framing.
-      if (!await _sasGate(
-        handshake.sas!,
-        peer.name,
-        isNew: knownDeviceId == null,
-      )) {
+      if (!await _sasGate(handshake.sas!, peer.name, isNew: isNew)) {
         throw const HandshakeException("the codes did not match");
       }
 
@@ -961,7 +917,7 @@ class SyncPairing {
       // A first pairing's secret is the pair's, over a record this side kept
       // too: keeping the old one admitted the old token after a restart,
       // which the other side, having forgotten it, no longer sends.
-      if (knownDeviceId == null) {
+      if (isNew) {
         final old = await registry.pairingSecret(deviceId);
         if (old != null && old != psk) _forgetReconnect(old);
         await registry.setPairingSecret(deviceId, psk);
@@ -979,9 +935,9 @@ class SyncPairing {
         }.toList(),
       );
 
-      attempt?.check();
+      meeting.check();
       _peers.adopt(live);
-      _peers.setStatus(deviceId, name: device.name, status: PeerStatus.online);
+      _peers.setStatus(deviceId, PeerStatus.online, name: device.name);
 
       // What this device serves. The mirror side answers this with
       // chatOpens for whatever it follows.
@@ -993,13 +949,13 @@ class SyncPairing {
       _allowReconnect(deviceId, psk);
       unawaited(ensureReady());
       // A reconnect is not the pairing a window on screen is about.
-      if (knownDeviceId == null) {
+      if (isNew) {
         _note(PairingStage.done, peerName: live.deviceName);
       }
     } catch (error) {
       logFailure("sync", "could not establish a channel", error);
       await channel?.close();
-      if (knownDeviceId == null) _fail(error);
+      if (isNew) _fail(error);
       rethrow;
     }
   }

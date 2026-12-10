@@ -66,6 +66,7 @@ class LivePeer {
   final void Function() _onClose;
   final _gone = Completer<void>();
   bool get _closed => _gone.isCompleted;
+  Future<void>? _closing;
 
   /// Replaced by a newer connection to the same device: closing this one must
   /// not report the device gone, or it takes the new one down with it.
@@ -122,13 +123,16 @@ class LivePeer {
   /// straight back, and closes. The other end closes on reading it; closing
   /// this one at once would lose a message still on its way out.
   Future<void> hangUp() async {
-    await send(const SyncMessage.disconnect());
-    await _gone.future.timeout(const Duration(seconds: 1), onTimeout: () {});
+    await send(const SyncMessage.disconnect())
+        .then((_) => _gone.future)
+        .timeout(const Duration(seconds: 1), onTimeout: () {});
     await close();
   }
 
-  Future<void> close() async {
-    if (_closed) return;
+  /// Completes once the peer is reported gone, whoever closed it first.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     _gone.complete();
     await pump?.cancel();
     await channel.close();
@@ -174,6 +178,11 @@ class SyncPeers {
   static bool connected(PeerStatus status) =>
       status == PeerStatus.online || status == PeerStatus.connecting;
 
+  /// Whether a device with [status] is one to go and find: not connected,
+  /// and not so by the user's choice.
+  static bool outOfReach(PeerStatus status) =>
+      status == PeerStatus.offline || status == PeerStatus.error;
+
   void adopt(LivePeer peer) {
     final old = _live[peer.deviceId];
     if (old != null) unawaited((old.._superseded = true).close());
@@ -191,39 +200,26 @@ class SyncPeers {
     }
   }
 
+  /// Moves [deviceId]'s status, keeping the name it is listed under where
+  /// none is given. A device neither listed nor named is left out.
   void setStatus(
-    String deviceId, {
-    required String name,
-    required PeerStatus status,
+    String deviceId,
+    PeerStatus status, {
+    String? name,
     String? error,
   }) {
+    final called = name ?? states.value[deviceId]?.name;
+    if (called == null) return;
     final next = {
       ...states.value,
       deviceId: PeerState(
         deviceId: deviceId,
-        name: name,
+        name: called,
         status: status,
         error: error,
       ),
     };
     if (!mapEquals(next, states.value)) states.value = next;
-  }
-
-  void markDisconnected(String deviceId) {
-    final existing = states.value[deviceId];
-    if (existing == null) return;
-    setStatus(deviceId, name: existing.name, status: PeerStatus.disconnected);
-  }
-
-  /// [deviceId]'s connection ended, or [name]'s where the book has lost it.
-  void markGone(String deviceId, {required String name}) {
-    final existing = states.value[deviceId];
-    if (existing?.status == PeerStatus.disconnected) return;
-    setStatus(
-      deviceId,
-      name: existing?.name ?? name,
-      status: PeerStatus.offline,
-    );
   }
 
   /// What [deviceId] is filed under from now on. Only the name moves: a
@@ -234,12 +230,7 @@ class SyncPeers {
   void renamed(String deviceId, String name) {
     final existing = states.value[deviceId];
     if (existing == null) return;
-    setStatus(
-      deviceId,
-      name: name,
-      status: existing.status,
-      error: existing.error,
-    );
+    setStatus(deviceId, existing.status, name: name, error: existing.error);
   }
 
   void forget(String deviceId) =>
