@@ -7,6 +7,15 @@ import "../model_capability.dart" show ModelRef;
 /// app's `settings.json`, a project's `project.json`, a chat's `meta.json`.
 enum SettingScope { app, project, chat }
 
+/// Whether what a project or a chat says means the same on the user's other
+/// devices.
+enum SettingReach {
+  everyDevice,
+
+  /// What may be done on this machine, or a path on it.
+  thisDevice,
+}
+
 /// How a value is kept in a JSON document. [decode] answers null for
 /// anything it cannot read, which a document treats as unset: a value a
 /// later build wrote, or a file edited by hand, falls back rather than
@@ -175,12 +184,16 @@ class Setting<T extends Object> {
     this.key,
     this.codec, {
     this.scopes = const {SettingScope.app},
+    this.reach,
     this.advancedAt = const {},
   });
 
   final String key;
   final SettingCodec<T> codec;
   final Set<SettingScope> scopes;
+
+  /// Null for the app's own, which are its device's.
+  final SettingReach? reach;
 
   /// The levels where Settings draws this only while Advanced Settings is
   /// shown, or while the level holds a value of its own.
@@ -203,6 +216,7 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
     super.codec, {
     required this.fallback,
     super.scopes,
+    super.reach,
     super.advancedAt,
   });
 

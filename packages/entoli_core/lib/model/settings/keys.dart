@@ -123,6 +123,34 @@ abstract final class SettingKeys {
   /// number.
   static const defaultKvCachePrompts = 10;
 
+  /// What a project or a chat can say for itself.
+  static const overrides = <Setting>[
+    reasoningEffort,
+    environment,
+    approveMode,
+    tone,
+    citations,
+    tempChatTtl,
+    omadaMaxGenerations,
+    omadaOrdering,
+    turnMaxSteps,
+    memory,
+    omada,
+    description,
+    permissions,
+    writableDirs,
+    projectFolder,
+    sandbox,
+    sandboxTemps,
+    sandboxCaches,
+    sandboxToolchains,
+    sandboxGit,
+    model,
+    provider,
+    memoryOff,
+    headless,
+  ];
+
   static const defaultModelId = Setting<String>(
     "defaultModelId",
     StringCodec(),
@@ -185,6 +213,7 @@ abstract final class SettingKeys {
     "reasoningEffort",
     EnumCodec(ReasoningEffort.values),
     scopes: {SettingScope.app, SettingScope.chat},
+    reach: SettingReach.everyDevice,
     fallback: ReasoningEffort.auto,
     advancedAt: _advancedInApp,
   );
@@ -307,6 +336,7 @@ abstract final class SettingKeys {
     "environment",
     StringMapCodec(),
     scopes: {SettingScope.app, SettingScope.project},
+    reach: SettingReach.thisDevice,
     fallback: <String, String>{},
     advancedAt: _advancedInApp,
   );
@@ -317,6 +347,7 @@ abstract final class SettingKeys {
     "approveMode",
     _approveModeCodec,
     scopes: {SettingScope.app, SettingScope.chat},
+    reach: SettingReach.thisDevice,
     fallback: ApproveMode.auto,
     advancedAt: _advancedInApp,
   );
@@ -339,6 +370,7 @@ abstract final class SettingKeys {
     "tone",
     EnumCodec(Tone.values),
     scopes: {SettingScope.app, SettingScope.project},
+    reach: SettingReach.everyDevice,
     fallback: Tone.none,
   );
 
@@ -349,6 +381,7 @@ abstract final class SettingKeys {
     "citations",
     BoolCodec(),
     scopes: {SettingScope.app, SettingScope.project},
+    reach: SettingReach.everyDevice,
     fallback: false,
   );
 
@@ -377,6 +410,7 @@ abstract final class SettingKeys {
     "tempChatTtl",
     EnumCodec(TempChatTtl.values),
     scopes: {SettingScope.app, SettingScope.project, SettingScope.chat},
+    reach: SettingReach.everyDevice,
     fallback: TempChatTtl.off,
   );
 
@@ -626,6 +660,7 @@ abstract final class SettingKeys {
     "omadaMaxGenerations",
     IntCodec(),
     scopes: {SettingScope.app, SettingScope.project},
+    reach: SettingReach.everyDevice,
     fallback: defaultOmadaMaxGenerations,
     advancedAt: _advancedInApp,
   );
@@ -642,6 +677,7 @@ abstract final class SettingKeys {
     "omadaOrdering",
     EnumCodec(OmadaOrdering.values),
     scopes: {SettingScope.app, SettingScope.project},
+    reach: SettingReach.everyDevice,
     advancedAt: _advancedInAppAndProject,
   );
 
@@ -653,6 +689,7 @@ abstract final class SettingKeys {
     "turnMaxSteps",
     IntCodec(),
     scopes: {SettingScope.app, SettingScope.project},
+    reach: SettingReach.everyDevice,
     advancedAt: _advancedInAppAndProject,
   );
 
@@ -791,6 +828,7 @@ abstract final class SettingKeys {
     "memory",
     EnumCodec(Tristate.values),
     scopes: {SettingScope.project},
+    reach: SettingReach.everyDevice,
   );
 
   /// Whether this project's chats can carry several agents in one round. A
@@ -800,6 +838,7 @@ abstract final class SettingKeys {
     "omada",
     BoolCodec(),
     scopes: {SettingScope.project},
+    reach: SettingReach.everyDevice,
   );
 
   /// What the new-chat screen asks over the project's badge. Empty is a
@@ -808,6 +847,7 @@ abstract final class SettingKeys {
     "description",
     StringCodec(keepEmpty: true),
     scopes: {SettingScope.project},
+    reach: SettingReach.everyDevice,
   );
 
   /// The command rules a project or a chat adds to the app's.
@@ -815,6 +855,7 @@ abstract final class SettingKeys {
     "permissions",
     _rulesCodec,
     scopes: {SettingScope.project, SettingScope.chat},
+    reach: SettingReach.thisDevice,
   );
 
   /// The machine paths every turn may write to. See "Work folders" in
@@ -823,6 +864,7 @@ abstract final class SettingKeys {
     "writableDirs",
     StringListCodec(),
     scopes: {SettingScope.project, SettingScope.chat},
+    reach: SettingReach.thisDevice,
   );
 
   /// The machine folder a project's work is in. See "Project folder" in
@@ -831,6 +873,7 @@ abstract final class SettingKeys {
     "projectFolder",
     StringCodec(),
     scopes: {SettingScope.project},
+    reach: SettingReach.thisDevice,
   );
 
   /// Whether commands on the machine run under Landlock at all. Unset
@@ -841,6 +884,7 @@ abstract final class SettingKeys {
     BoolCodec(),
     fallback: true,
     scopes: {SettingScope.project, SettingScope.chat},
+    reach: SettingReach.thisDevice,
   );
 
   /// Whether each `SandboxGrant` is granted. Unset inherits, and the
@@ -850,24 +894,28 @@ abstract final class SettingKeys {
     BoolCodec(),
     fallback: true,
     scopes: {SettingScope.project},
+    reach: SettingReach.thisDevice,
   );
   static const sandboxCaches = DefaultedSetting<bool>(
     "sandboxCaches",
     BoolCodec(),
     fallback: true,
     scopes: {SettingScope.project},
+    reach: SettingReach.thisDevice,
   );
   static const sandboxToolchains = DefaultedSetting<bool>(
     "sandboxToolchains",
     BoolCodec(),
     fallback: true,
     scopes: {SettingScope.project},
+    reach: SettingReach.thisDevice,
   );
   static const sandboxGit = DefaultedSetting<bool>(
     "sandboxGit",
     BoolCodec(),
     fallback: true,
     scopes: {SettingScope.project},
+    reach: SettingReach.thisDevice,
   );
 
   /// The chat's own model and the provider it is reached through: both or
@@ -876,11 +924,13 @@ abstract final class SettingKeys {
     "model",
     StringCodec(),
     scopes: {SettingScope.chat},
+    reach: SettingReach.everyDevice,
   );
   static const provider = Setting<String>(
     "provider",
     StringCodec(),
     scopes: {SettingScope.chat},
+    reach: SettingReach.everyDevice,
   );
 
   /// Whether this chat keeps out of the auto-memory: the recall, the
@@ -891,6 +941,7 @@ abstract final class SettingKeys {
     "memoryOff",
     BoolCodec(),
     scopes: {SettingScope.chat},
+    reach: SettingReach.everyDevice,
   );
 
   /// Whether paired devices keep this chat for when its device is away.
@@ -909,5 +960,6 @@ abstract final class SettingKeys {
     "headless",
     BoolCodec(),
     scopes: {SettingScope.chat},
+    reach: SettingReach.everyDevice,
   );
 }

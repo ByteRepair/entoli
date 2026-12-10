@@ -76,11 +76,11 @@ void main() {
       send: pair.sendOf("B"),
     );
     onA = _Settings({
-      profileItem: {"name": "Ann"},
+      SyncedProfile.item: {"name": "Ann"},
       "provider:x": {"name": "X", "key": "kx"},
     });
     onB = _Settings({
-      profileItem: {"name": "Bob"},
+      SyncedProfile.item: {"name": "Bob"},
       "provider:y": {"name": "Y", "key": "ky"},
     });
     a.settings = onA;
@@ -118,7 +118,7 @@ void main() {
       await settle();
       expect(a.undecided.value, isEmpty);
       expect(b.undecided.value, isEmpty);
-      expect(onA.items[profileItem], {"name": "Bob"});
+      expect(onA.items[SyncedProfile.item], {"name": "Bob"});
       expect(sameItems(onA.items, onB.items), isTrue);
       expect(onA.items.keys, containsAll(["provider:x", "provider:y"]));
     },
@@ -145,16 +145,16 @@ void main() {
     // Both edit the same field before either hears of the other's.
     onA.items = {
       ...onA.items,
-      profileItem: {"name": "Ann A"},
+      SyncedProfile.item: {"name": "Ann A"},
     };
     onB.items = {
       ...onB.items,
-      profileItem: {"name": "Ann B"},
+      SyncedProfile.item: {"name": "Ann B"},
     };
     a.changed();
     b.changed();
     await settle();
-    expect(onA.items[profileItem], {"name": "Ann A"});
+    expect(onA.items[SyncedProfile.item], {"name": "Ann A"});
     expect(sameItems(onA.items, onB.items), isTrue);
   });
 
@@ -164,14 +164,14 @@ void main() {
     await settle();
     expect(b.undecided.value, isEmpty);
     expect(b.precedences.value["A"]?.syncs, isFalse);
-    expect(onA.items[profileItem], {"name": "Ann"});
-    expect(onB.items[profileItem], {"name": "Bob"});
+    expect(onA.items[SyncedProfile.item], {"name": "Ann"});
+    expect(onB.items[SyncedProfile.item], {"name": "Bob"});
     onA.items = {
-      profileItem: {"name": "Changed"},
+      SyncedProfile.item: {"name": "Changed"},
     };
     a.changed();
     await settle();
-    expect(onB.items[profileItem], {"name": "Bob"});
+    expect(onB.items[SyncedProfile.item], {"name": "Bob"});
   });
 
   test("the ledger keeps hashes, not keys", () async {
@@ -194,18 +194,18 @@ void main() {
     await settle();
     onA.items = {
       ...onA.items,
-      profileItem: {"name": "first"},
+      SyncedProfile.item: {"name": "first"},
     };
     a.changed();
     // Before the reply to the first offer has come back.
     onA.items = {
       ...onA.items,
-      profileItem: {"name": "second"},
+      SyncedProfile.item: {"name": "second"},
     };
     a.changed();
     await settle();
-    expect(onA.items[profileItem], {"name": "second"});
-    expect(onB.items[profileItem], {"name": "second"});
+    expect(onA.items[SyncedProfile.item], {"name": "second"});
+    expect(onB.items[SyncedProfile.item], {"name": "second"});
   });
 
   test("a choice the peer kept from before the pairing is not taken", () async {
@@ -228,7 +228,7 @@ void main() {
     );
     await settle();
     expect(a.undecided.value, {"B"});
-    expect(onA.items[profileItem], {"name": "Ann"});
+    expect(onA.items[SyncedProfile.item], {"name": "Ann"});
     // Answered, if only with its own precedence: B's offer is not left
     // waiting, which would hold B's edits back for the connection.
     expect(pair.sent["A"]!.last.reply, isTrue);
