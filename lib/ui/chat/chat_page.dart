@@ -548,7 +548,14 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         .where((note) => note.chatId == widget.chatId)
         .listen((note) {
           if (!mounted) return;
-          notify(context, note.text);
+          notify(
+            context,
+            context.tr.count(
+              note.kept,
+              ChatPhrase.keptNMemory,
+              ChatPhrase.keptNMemories,
+            ),
+          );
         });
   }
 

@@ -46,10 +46,7 @@ enum DevicesPhrase with Phrase {
   ),
   restore("Restore", greek: "Επαναφορά"),
   failedError("Failed: {error}", greek: "Αποτυχία: {error}"),
-  writingTheBackup(
-    "Writing the backup",
-    greek: "Εγγραφή του αντιγράφου ασφαλείας",
-  ),
+  writingTheBackup("Writing the backup"),
   withNProviderKey("With {n} provider key", greek: "Με {n} κλειδί παρόχου"),
   withNProviderKeys("With {n} provider keys", greek: "Με {n} κλειδιά παρόχων"),
   wroteSize("Wrote {size}", greek: "Γράφτηκαν {size}"),
@@ -158,10 +155,7 @@ enum DevicesPhrase with Phrase {
         "ότι θα ενεργοποιηθεί το εξής: {description}\n\nΟ πράκτορας λέει: "
         "«{reason}»\n\nΕπιτρέψτε το μόνο αν το έχετε ζητήσει εσείς.",
   ),
-  allowLabelInSettings(
-    "Allow {label} in Settings",
-    greek: "Να επιτραπεί το «{label}» στις Ρυθμίσεις",
-  ),
+  allowLabelInSettings("Allow {label} in Settings"),
   labelIsGivenToEntoli(
     "{label} is given to Entoli in the system's settings rather than "
     "by a prompt. Allow it for Entoli there, then switch it on in "
@@ -172,10 +166,7 @@ enum DevicesPhrase with Phrase {
         "Entoli και μετά ενεργοποιήστε την στις Ρυθμίσεις > Ενσωματώσεις.",
   ),
   openSettings("Open Settings", greek: "Άνοιγμα Ρυθμίσεων"),
-  labelIsOffForEntoli(
-    "{label} is off for Entoli",
-    greek: "Το «{label}» είναι απενεργοποιημένο για το Entoli",
-  ),
+  labelIsOffForEntoli("{label} is off for Entoli"),
   theSystemWillNotAsk(
     "The system will not ask again. Turn on {label} for Entoli in the "
     "system's settings, then switch it on in Settings > Integrations.",
@@ -415,10 +406,7 @@ enum DevicesPhrase with Phrase {
         "επικολλάτε εδώ. Η επιστροφή ακυρώνει την πρόσκληση.",
   ),
   copyInvite("Copy invite", greek: "Αντιγραφή πρόσκλησης"),
-  inviteCodeCopied(
-    "Invite code copied",
-    greek: "Ο κωδικός πρόσκλησης αντιγράφηκε",
-  ),
+  inviteCodeCopied("Invite code copied"),
   pasteTheOtherDevicesReply(
     "Paste the other device's reply here:",
     greek: "Επικολλήστε εδώ την απάντηση της άλλης συσκευής:",
@@ -662,10 +650,7 @@ enum DevicesPhrase with Phrase {
         "τις εντολές που εγκρίνετε προτού βασιστείτε σε αυτά. Το Entoli "
         "διέπεται από την παρακάτω άδεια χρήσης, χωρίς εγγύηση.",
   ),
-  scrollToTheEndTo(
-    "Scroll to the end to agree",
-    greek: "Κάντε κύλιση μέχρι το τέλος για να συμφωνήσετε",
-  ),
+  scrollToTheEndTo("Scroll to the end to agree"),
   copyPairingCode("Copy pairing code", greek: "Αντιγραφή κωδικού σύζευξης");
 
   const DevicesPhrase(this.english, {this.greek});

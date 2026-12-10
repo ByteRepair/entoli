@@ -38,7 +38,7 @@ class WebFileHandoff implements FileHandoff {
   }
 
   @override
-  String? get fileManager => null;
+  Phrase? get fileManager => null;
 
   @override
   Future<void> reveal(String dir) async {}

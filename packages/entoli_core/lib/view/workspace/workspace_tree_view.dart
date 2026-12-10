@@ -39,7 +39,7 @@ abstract interface class WorkspaceActions {
   bool get canShare;
 
   /// The desktop's file manager by name, or null where there is none.
-  String? get fileManager;
+  Phrase? get fileManager;
 }
 
 /// What an empty workspace says, in place of the explorer's own words.
@@ -462,7 +462,7 @@ class _RevealButton extends StatelessWidget {
   });
 
   final String dir;
-  final String fileManager;
+  final Phrase fileManager;
   final WorkspaceActions actions;
 
   @override

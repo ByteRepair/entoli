@@ -1596,9 +1596,7 @@ void main() {
       final chat = await io(tester, () => app.seedChat(title: "noted"));
       await open(tester, chat.state.id);
 
-      app.backend.memoryNoteHolder.add(
-        MemoryNote(chat.state.id, "Kept 1 memory."),
-      );
+      app.backend.memoryNoteHolder.add(MemoryNote(chat.state.id, 1));
       // Two frames: the messenger rebuilds, and the snackbar attaches on the
       // frame after.
       await tester.pump();
@@ -1613,9 +1611,7 @@ void main() {
       final chat = await io(tester, () => app.seedChat(title: "noted"));
       await open(tester, chat.state.id);
 
-      app.backend.memoryNoteHolder.add(
-        MemoryNote("some-other-chat", "Kept 1 memory."),
-      );
+      app.backend.memoryNoteHolder.add(MemoryNote("some-other-chat", 1));
       await tester.pump();
       await tester.pump();
 

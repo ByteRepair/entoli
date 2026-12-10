@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "dart:async";
 import "dart:io";
 
@@ -90,7 +91,7 @@ class BackupBusy extends Notifier<bool> {
               tr(DevicesPhrase.wroteSize, {"size": formatSize(size)}),
             );
           }),
-          types: backupFileTypes,
+          types: backupFileTypes.named(tr(ModelPhrase.entoliBackup)),
         );
     if (!saved) log.writeln(tr(DevicesPhrase.cancelled));
     return saved ? size : null;

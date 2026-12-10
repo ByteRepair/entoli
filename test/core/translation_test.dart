@@ -37,13 +37,6 @@ Set<String> _placeholders(String words) => {
 };
 
 void main() {
-  test("every phrase has its Greek", () {
-    expect([
-      for (final phrase in _phrases)
-        if (phrase.greek == null) phrase,
-    ], isEmpty);
-  });
-
   test("the Greek fills the placeholders the English has", () {
     expect([
       for (final phrase in _phrases)

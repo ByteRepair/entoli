@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "dart:async";
 import "dart:io";
 import "dart:isolate";
@@ -38,7 +39,7 @@ class AndroidFileHandoff implements FileHandoff {
   );
 
   @override
-  String? get fileManager => null;
+  Phrase? get fileManager => null;
 
   @override
   bool get canShare => true;

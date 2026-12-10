@@ -64,7 +64,7 @@ class _IncomingLinksState extends ConsumerState<IncomingLinks> {
         navigator.popUntil((r) => r.isFirst);
         openNewChat(context, ref, prompt: prompt);
       case SharedEntryLink(:final kind):
-        final (entry, preview) = sharedEntry(link);
+        final (entry, preview) = sharedEntry(link, context.tr);
         if (link.bytes == null) {
           logFailure("links", "a shared ${kind.name} link arrived cut short");
         }

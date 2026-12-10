@@ -72,13 +72,14 @@ Future<void> _shareLink(
 Future<void> _saveFile(BuildContext context, SharedFile file) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final fs = container.read(fileSystemProvider);
+  final tr = context.tr;
   try {
     final saved = await container
         .read(backupHandoffProvider)
         .save(
           file.name,
           (path) => fs.file(path).writeAsBytes(file.bytes),
-          types: chatFileTypes,
+          types: chatFileTypes.named(tr(ModelPhrase.entoliChat)),
         );
     if (saved && context.mounted) {
       say(context, context.tr(ChatPhrase.exportedName, {"name": file.name}));

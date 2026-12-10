@@ -1,3 +1,5 @@
+import "package:entoli_core/model/l10n/phrases.dart";
+import "../../core/l10n/phrases.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../data/builtin/llm/providers/presets.dart" show CliProvider;
@@ -19,6 +21,9 @@ class CliDownloads extends Downloads<CliProvider> {
 
   @override
   String get plural => "programs";
+
+  @override
+  Phrase get several => ModelsPhrase.nPrograms;
 
   /// Nothing to read again: whether a copy is there is [CliProvider.installed],
   /// asked of the disk each time.

@@ -16,6 +16,14 @@ class FileTypes {
   final List<String> extensions;
   final List<String> mimeTypes;
   final List<String> uniformTypeIdentifiers;
+
+  /// These, called [label].
+  FileTypes named(String label) => FileTypes(
+    label: label,
+    extensions: extensions,
+    mimeTypes: mimeTypes,
+    uniformTypeIdentifiers: uniformTypeIdentifiers,
+  );
 }
 
 /// A file the user chose. [path] is a real file on every platform the app

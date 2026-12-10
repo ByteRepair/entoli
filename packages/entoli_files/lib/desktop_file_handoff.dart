@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/phrases.dart";
 import "dart:io";
 import "dart:typed_data";
 
@@ -27,7 +28,7 @@ class DesktopFileHandoff implements FileHandoff {
   final LaunchFile _launch;
 
   @override
-  String get fileManager => "File Manager";
+  Phrase get fileManager => ModelPhrase.fileManager;
 
   @override
   bool get canShare => false;

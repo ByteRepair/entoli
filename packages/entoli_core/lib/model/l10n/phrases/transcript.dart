@@ -110,10 +110,7 @@ enum TranscriptPhrase with Phrase {
     greek: "Άδεια: {tool} — {answer} ({clause})",
   ),
   permission("Permission", greek: "Άδεια"),
-  sandboxDirsGranted(
-    "Sandbox dirs granted",
-    greek: "Φάκελοι sandbox που παραχωρήθηκαν",
-  ),
+  sandboxDirsGranted("Sandbox dirs granted"),
   answer("Answer", greek: "Απάντηση"),
   outcome("Outcome", greek: "Αποτέλεσμα"),
   artifact("Artifact", greek: "Artifact"),
@@ -145,22 +142,13 @@ enum TranscriptPhrase with Phrase {
   output("Output", greek: "Έξοδος"),
   error("Error", greek: "Σφάλμα"),
   verdictByYou("{verdict} by you", greek: "{verdict} από εσάς"),
-  verdictByThisChatsRules(
-    "{verdict} by this chat's rules",
-    greek: "{verdict} βάσει των κανόνων αυτής της συνομιλίας",
-  ),
+  verdictByThisChatsRules("{verdict} by this chat's rules"),
   verdictByTheProjectsRules(
     "{verdict} by the project's rules",
     greek: "{verdict} βάσει των κανόνων του έργου",
   ),
-  verdictByTheAppsRules(
-    "{verdict} by the app's rules",
-    greek: "{verdict} βάσει των κανόνων της εφαρμογής",
-  ),
-  verdictByARuleGranted(
-    "{verdict} by a rule granted this turn",
-    greek: "{verdict} βάσει κανόνα που παραχωρήθηκε σε αυτόν τον γύρο",
-  ),
+  verdictByTheAppsRules("{verdict} by the app's rules"),
+  verdictByARuleGranted("{verdict} by a rule granted this turn"),
   verdictByTheRulesOf(
     "{verdict} by the rules of {tiers}",
     greek: "{verdict} βάσει των κανόνων: {tiers}",
@@ -266,19 +254,13 @@ enum TranscriptPhrase with Phrase {
     "Cleared the task list",
     greek: "Η λίστα εργασιών καθαρίστηκε",
   ),
-  allNTasksDone(
-    "All {n} tasks done",
-    greek: "Ολοκληρώθηκαν και οι {n} εργασίες",
-  ),
+  allNTasksDone("All {n} tasks done"),
   taskNOfTotalTask(
     "Task {n} of {total}: {task}",
     greek: "Εργασία {n} από {total}: {task}",
   ),
-  taskListDoneOfTotal(
-    "Task list: {done} of {total} done",
-    greek: "Λίστα εργασιών: {done} από {total} ολοκληρώθηκαν",
-  ),
-  allTasksDone("All tasks done", greek: "Όλες οι εργασίες ολοκληρώθηκαν"),
+  taskListDoneOfTotal("Task list: {done} of {total} done"),
+  allTasksDone("All tasks done"),
   nLeft("{n} left", greek: "{n} ακόμη"),
   inProgress("In progress", greek: "Σε εξέλιξη"),
   toDo("To do", greek: "Εκκρεμεί"),

@@ -61,6 +61,7 @@ class PromptRowActions extends ConsumerWidget {
               ref.read(backupHandoffProvider),
               kind,
               name,
+              tr: context.tr,
               project: project,
             ),
           ),

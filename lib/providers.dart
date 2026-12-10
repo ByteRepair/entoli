@@ -1363,7 +1363,10 @@ final isMirroredChatProvider = Provider.family<bool, String>(
 /// The single owner of the platform's download slot — see [DownloadHold]. Every
 /// catalog's notifier reports through it rather than to [BackgroundWork].
 final downloadHoldProvider = Provider<DownloadHold>(
-  (ref) => DownloadHold(ref.watch(backgroundWorkProvider)),
+  (ref) => DownloadHold(
+    ref.watch(backgroundWorkProvider),
+    () => ref.read(translationProvider),
+  ),
 );
 
 /// Read once in `main` for its effect: it listens to the backend from the

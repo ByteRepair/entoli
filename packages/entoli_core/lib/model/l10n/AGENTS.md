@@ -7,8 +7,9 @@ is the system's unless one is picked. `AppLanguage` lists them; a
 **What the interface says is a member of a phrase enum**, holding its words
 in every language: `deleteName("Delete {name}?", greek: "…")`. English is
 required and is what a language with no words of its own for a phrase falls
-back to. `test/core/translation_test.dart` fails on a phrase with no Greek,
-and on one whose placeholders differ.
+back to; one whose words there are too long for where it is drawn is left
+without them. `test/core/translation_test.dart` fails on a phrase whose
+placeholders differ.
 
 - The core's enums are in `phrases/` here, one file to a subject, the app's
   in `lib/core/l10n/phrases/` and the viewer's in its `phrases.dart`.

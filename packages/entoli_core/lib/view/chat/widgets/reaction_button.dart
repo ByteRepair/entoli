@@ -58,7 +58,7 @@ class _Strip extends StatelessWidget {
           children: [
             for (final reaction in Reaction.values)
               IconButton(
-                tooltip: reaction.name,
+                tooltip: context.tr(reaction.label),
                 isSelected: chosen.contains(reaction.emoji),
                 onPressed: () => Navigator.pop(context, reaction),
                 style:

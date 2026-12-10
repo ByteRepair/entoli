@@ -1,3 +1,5 @@
+import "package:entoli_core/model/l10n/phrases.dart";
+import "../../core/l10n/phrases.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/rootfs.dart";
 
@@ -27,6 +29,9 @@ class RootfsDownloads extends Downloads<Rootfs> {
 
   @override
   String get plural => "systems";
+
+  @override
+  Phrase get several => ModelsPhrase.nSystems;
 
   @override
   Future<void> rescan() => ref.read(installedRootfsProvider.notifier).refresh();

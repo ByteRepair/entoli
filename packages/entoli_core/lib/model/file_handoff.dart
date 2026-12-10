@@ -1,3 +1,4 @@
+import "l10n/phrase.dart";
 import "dart:typed_data";
 
 import "package:file/file.dart";
@@ -75,7 +76,7 @@ abstract interface class FileHandoff {
 
   /// Show [dir] in the platform's file manager, called [fileManager] there;
   /// null is a platform with none to show it in.
-  String? get fileManager;
+  Phrase? get fileManager;
   Future<void> reveal(String dir);
 
   /// Hand [paths] to the rest of the device through the share sheet. It does

@@ -157,7 +157,7 @@ enum SettingsPhrase with Phrase {
         "ενσωμάτωση δεν φτάνει σε τίποτα σε συσκευή όπου δεν είναι "
         "ενεργοποιημένη από τις Ρυθμίσεις > Ενσωματώσεις.",
   ),
-  agentBrowser("Agent browser", greek: "Πρόγραμμα περιήγησης του πράκτορα"),
+  agentBrowser("Agent browser"),
   aBrowserWindowTheAgent(
     "A browser window the agent opens pages in, clicks and types into, for "
     "pages that need JavaScript or a login. It runs with a profile of its "
@@ -170,10 +170,7 @@ enum SettingsPhrase with Phrase {
         "παραμένουν και το προφίλ του δικού σας προγράμματος περιήγησης δεν "
         "αγγίζεται ποτέ.",
   ),
-  letTheAgentUseA(
-    "Let the agent use a browser",
-    greek: "Να χρησιμοποιεί ο πράκτορας πρόγραμμα περιήγησης",
-  ),
+  letTheAgentUseA("Let the agent use a browser"),
   aWebViewKeptOffScreen(
     "A WebView kept off screen. The chat's browser card shows its page.",
     greek:
@@ -218,7 +215,7 @@ enum SettingsPhrase with Phrase {
   ),
   askEveryTime("Ask every time", greek: "Ερώτηση κάθε φορά"),
   iChooseTheFile("I choose the file", greek: "Επιλέγω εγώ το αρχείο"),
-  browserData("Browser data", greek: "Δεδομένα προγράμματος περιήγησης"),
+  browserData("Browser data"),
   theCookiesLoginsAndHistory(
     "The cookies, logins and history of the browser's own profile, whichever "
     "browser is picked.",
@@ -226,10 +223,7 @@ enum SettingsPhrase with Phrase {
         "Τα cookies, οι συνδέσεις και το ιστορικό του προφίλ του "
         "προγράμματος περιήγησης, όποιο κι αν έχει επιλεγεί.",
   ),
-  embeddedBrowser(
-    "Embedded browser",
-    greek: "Ενσωματωμένο πρόγραμμα περιήγησης",
-  ),
+  embeddedBrowser("Embedded browser"),
   heliumAChromiumBrowserThat(
     "Helium, a Chromium browser that ships with uBlock Origin: the pages the "
     "agent opens come without ads or trackers, and with fewer scripts that "
@@ -278,15 +272,9 @@ enum SettingsPhrase with Phrase {
     "Embedded (Helium {installed})",
     greek: "Ενσωματωμένο (Helium {installed})",
   ),
-  chooseABrowser(
-    "Choose a browser…",
-    greek: "Επιλογή προγράμματος περιήγησης…",
-  ),
-  useThisBrowser(
-    "Use this browser",
-    greek: "Χρήση αυτού του προγράμματος περιήγησης",
-  ),
-  browserProcess("Browser process", greek: "Διεργασία προγράμματος περιήγησης"),
+  chooseABrowser("Choose a browser…"),
+  useThisBrowser("Use this browser"),
+  browserProcess("Browser process"),
   runningItQuitsByItself(
     "Running. It quits by itself after ten idle minutes.",
     greek: "Σε λειτουργία. Κλείνει μόνο του μετά από δέκα λεπτά αδράνειας.",
@@ -364,10 +352,7 @@ enum SettingsPhrase with Phrase {
         "τερματικό και εκτελέστε το, και μετά πατήστε «Εκτέλεση "
         "εγκατάστασης»:",
   ),
-  copyInstallLinkForName(
-    "Copy install link for {name}",
-    greek: "Αντιγραφή συνδέσμου εγκατάστασης για το «{name}»",
-  ),
+  copyInstallLinkForName("Copy install link for {name}"),
   exportName("Export {name}", greek: "Εξαγωγή του «{name}»"),
   nameIsTooBigFor(
     "{name} is too big for a link. Export it as a file instead.",

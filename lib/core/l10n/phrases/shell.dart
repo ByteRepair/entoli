@@ -17,7 +17,7 @@ enum ShellPhrase with Phrase {
   aboutEntoli("About Entoli", greek: "Σχετικά με το Entoli"),
   settings("Settings…", greek: "Ρυθμίσεις…"),
   marketplaceItem("Marketplace…", greek: "Κατάλογος…"),
-  backUp("Back Up…", greek: "Δημιουργία αντιγράφου ασφαλείας…"),
+  backUp("Back Up…"),
   welcomeTour("Welcome Tour", greek: "Ξενάγηση καλωσορίσματος"),
   keyboardShortcuts("Keyboard Shortcuts", greek: "Συντομεύσεις πληκτρολογίου"),
   switchProjectItem("Switch Project…", greek: "Αλλαγή έργου…"),
@@ -145,10 +145,7 @@ enum ShellPhrase with Phrase {
     greek: "Το όνομα του έργου αντιγράφηκε",
   ),
   path("Path", greek: "Διαδρομή"),
-  copiedProjectPath(
-    "Copied project path",
-    greek: "Η διαδρομή του έργου αντιγράφηκε",
-  ),
+  copiedProjectPath("Copied project path"),
   browseFiles("Browse files", greek: "Περιήγηση αρχείων"),
   projectWorkspaceLabel("Project workspace", greek: "Χώρος εργασίας του έργου"),
   chats("Chats", greek: "Συνομιλίες"),
@@ -157,10 +154,7 @@ enum ShellPhrase with Phrase {
     greek: "Τι λέγεται στους γύρους του",
   ),
   commands("Commands", greek: "Εντολές"),
-  browseAddPinDelete(
-    "Browse, add, pin, delete",
-    greek: "Περιήγηση, προσθήκη, καρφίτσωμα, διαγραφή",
-  ),
+  browseAddPinDelete("Browse, add, pin, delete"),
   projectMemories("Project memories", greek: "Μνήμες του έργου"),
   rounds("Rounds", greek: "Γύροι"),
   severalNamedAgentsTakePartInA(

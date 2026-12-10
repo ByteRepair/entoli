@@ -36,10 +36,7 @@ enum ViewPhrase with Phrase {
   previousThread("Previous thread", greek: "Προηγούμενο νήμα"),
   nextThread("Next thread", greek: "Επόμενο νήμα"),
   copyMessage("Copy message", greek: "Αντιγραφή μηνύματος"),
-  copyRawMarkdown(
-    "Copy raw markdown",
-    greek: "Αντιγραφή ακατέργαστου Markdown",
-  ),
+  copyRawMarkdown("Copy raw markdown"),
   reply("Reply", greek: "Απάντηση"),
   stopReading("Stop reading", greek: "Διακοπή ανάγνωσης"),
   readAloud("Read aloud", greek: "Ανάγνωση φωναχτά"),
@@ -92,10 +89,7 @@ enum ViewPhrase with Phrase {
   openInAnotherApp("Open in another app", greek: "Άνοιγμα σε άλλη εφαρμογή"),
   newFolderItem("New folder…", greek: "Νέος φάκελος…"),
   newFileItem("New file…", greek: "Νέο αρχείο…"),
-  showInFileManager(
-    "Show in {fileManager}",
-    greek: "Εμφάνιση στο {fileManager}",
-  ),
+  showInFileManager("Show in {fileManager}", greek: "Εμφάνιση: {fileManager}"),
   rename("Rename…", greek: "Μετονομασία…"),
   share("Share…", greek: "Κοινοποίηση…"),
   more("More", greek: "Περισσότερα"),
@@ -119,10 +113,7 @@ enum ViewPhrase with Phrase {
   preview("Preview", greek: "Προεπισκόπηση"),
   wrapLines("Wrap lines", greek: "Αναδίπλωση γραμμών"),
   textSize("Text size", greek: "Μέγεθος κειμένου"),
-  thatFileCouldNotBe(
-    "That file could not be read",
-    greek: "Δεν ήταν δυνατή η ανάγνωση αυτού του αρχείου",
-  ),
+  thatFileCouldNotBe("That file could not be read"),
   tooLargeToShowHere(
     "Too large to show here",
     greek: "Πολύ μεγάλο για εμφάνιση εδώ",

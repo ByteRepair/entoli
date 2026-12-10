@@ -291,7 +291,9 @@ enum LibraryPhrase with Phrase {
   importedNameToProject(
     "Imported {name} to {project}.",
     greek: "Εισήχθη: {name} στο έργο {project}.",
-  );
+  ),
+  sharedSkill("Shared skill", greek: "Κοινόχρηστη δεξιότητα"),
+  sharedAgent("Shared agent", greek: "Κοινόχρηστος πράκτορας");
 
   const LibraryPhrase(this.english, {this.greek});
 

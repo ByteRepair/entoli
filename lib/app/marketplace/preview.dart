@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "dart:convert";
 import "dart:typed_data";
 
@@ -130,7 +131,10 @@ Future<EntryPreview> loadEntryPreview(
 
 /// A link carrying an entry whole: the entry it names and its preview, with
 /// nothing fetched. A link cut short on its way is said, with no Install.
-(MarketplaceEntry, EntryPreview) sharedEntry(SharedEntryLink link) {
+(MarketplaceEntry, EntryPreview) sharedEntry(
+  SharedEntryLink link,
+  Translation tr,
+) {
   final kind = link.kind;
   MarketplaceEntry entry(String name, String? description) => MarketplaceEntry(
     slug: name,
@@ -138,7 +142,14 @@ Future<EntryPreview> loadEntryPreview(
     description: description ?? "",
     author: "",
   );
-  final shared = entry(link.name ?? "Shared ${kind.name}", null);
+  final shared = entry(
+    link.name ??
+        tr(switch (kind) {
+          CompletionKind.skill => LibraryPhrase.sharedSkill,
+          CompletionKind.agent => LibraryPhrase.sharedAgent,
+        }),
+    null,
+  );
   final bytes = link.bytes;
   if (bytes == null) {
     return (

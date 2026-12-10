@@ -22,18 +22,9 @@ enum ChatPhrase with Phrase {
     "Browser · {where} · hidden from the agent",
     greek: "Πρόγραμμα περιήγησης · {where} · κρυφό από τον πράκτορα",
   ),
-  watchTheAgentsBrowser(
-    "Watch the agent's browser",
-    greek: "Παρακολούθηση του προγράμματος περιήγησης του πράκτορα",
-  ),
-  nBrowserRunning(
-    "{n} browser running",
-    greek: "{n} πρόγραμμα περιήγησης σε λειτουργία",
-  ),
-  nBrowsersRunning(
-    "{n} browsers running",
-    greek: "{n} προγράμματα περιήγησης σε λειτουργία",
-  ),
+  watchTheAgentsBrowser("Watch the agent's browser"),
+  nBrowserRunning("{n} browser running"),
+  nBrowsersRunning("{n} browsers running"),
   nBackgroundTaskRunning(
     "{n} background task running",
     greek: "{n} εργασία παρασκηνίου σε εκτέλεση",
@@ -111,10 +102,7 @@ enum ChatPhrase with Phrase {
     "What fills the model's window",
     greek: "Τι γεμίζει το παράθυρο του μοντέλου",
   ),
-  aLinkAnyoneCanRead(
-    "A link anyone can read it from",
-    greek: "Σύνδεσμος από τον οποίο μπορεί να τη διαβάσει οποιοσδήποτε",
-  ),
+  aLinkAnyoneCanRead("A link anyone can read it from"),
   deleteChat("Delete Chat", greek: "Διαγραφή συνομιλίας"),
   deleteChatQuestion("Delete chat?", greek: "Διαγραφή συνομιλίας;"),
   deleteThisChatAndAll(
@@ -164,10 +152,7 @@ enum ChatPhrase with Phrase {
   systemPrompt("System prompt", greek: "Προτροπή συστήματος"),
   toolDefinitions("Tool definitions", greek: "Ορισμοί εργαλείων"),
   profile("Profile", greek: "Προφίλ"),
-  shareLinkCopied(
-    "Share link copied",
-    greek: "Ο σύνδεσμος κοινοποίησης αντιγράφηκε",
-  ),
+  shareLinkCopied("Share link copied"),
   exportedName("Exported {name}", greek: "Εξήχθη το {name}"),
   couldNotExportThisChat(
     "Could not export this chat: {error}",
@@ -191,10 +176,7 @@ enum ChatPhrase with Phrase {
   nFilesSize("{n} files, {size}", greek: "{n} αρχεία, {size}"),
   hideAttachments("Hide attachments", greek: "Απόκρυψη συνημμένων"),
   showAttachments("Show attachments", greek: "Εμφάνιση συνημμένων"),
-  searchFilesToShare(
-    "Search files to share",
-    greek: "Αναζήτηση αρχείων προς κοινοποίηση",
-  ),
+  searchFilesToShare("Search files to share"),
   noFileMatches("No file matches", greek: "Κανένα αρχείο δεν ταιριάζει"),
   runWithoutTheSandbox(
     "Run without the sandbox?",
@@ -240,10 +222,7 @@ enum ChatPhrase with Phrase {
   openInAWindow("Open in a window", greek: "Άνοιγμα σε παράθυρο"),
   hideFromAgent("Hide from agent", greek: "Απόκρυψη από τον πράκτορα"),
   giveBackToAgent("Give back to agent", greek: "Επιστροφή στον πράκτορα"),
-  quitTheBrowser(
-    "Quit the browser",
-    greek: "Έξοδος από το πρόγραμμα περιήγησης",
-  ),
+  quitTheBrowser("Quit the browser"),
   reasonTheAgentCanDo(
     "{reason}. The agent can do nothing in the browser until you give it back.",
     greek:
@@ -327,10 +306,7 @@ enum ChatPhrase with Phrase {
     greek:
         "Εκτός σύνδεσης — εμφανίζονται τα τελευταία δεδομένα αυτής της συσκευής",
   ),
-  deviceIsOffline(
-    "{device} is offline",
-    greek: "Η συσκευή {device} είναι εκτός σύνδεσης",
-  ),
+  deviceIsOffline("{device} is offline"),
   onDevice("On {device}", greek: "Στη συσκευή {device}"),
   deviceIsOfflineTheseSettings(
     "{device} is offline. These settings can be changed once it is back.",
@@ -358,7 +334,7 @@ enum ChatPhrase with Phrase {
   ),
   copyLink("Copy link", greek: "Αντιγραφή συνδέσμου"),
   copiedLink("Copied link", greek: "Ο σύνδεσμος αντιγράφηκε"),
-  openInBrowser("Open in browser", greek: "Άνοιγμα στο πρόγραμμα περιήγησης"),
+  openInBrowser("Open in browser"),
   failedToOpenTheArtifact(
     "Failed to open the artifact: {error}",
     greek: "Αποτυχία ανοίγματος του artifact: {error}",
@@ -382,10 +358,7 @@ enum ChatPhrase with Phrase {
     "An imported chat runs nothing until it is enabled.",
     greek: "Μια εισαγμένη συνομιλία δεν εκτελεί τίποτα μέχρι να ενεργοποιηθεί.",
   ),
-  voiceModeNeedsTwoModels(
-    "Voice mode needs two models",
-    greek: "Η φωνητική λειτουργία χρειάζεται δύο μοντέλα",
-  ),
+  voiceModeNeedsTwoModels("Voice mode needs two models"),
   oneToHearYouAnd(
     "One to hear you and one to answer, downloaded to this device. Settings has the list.",
     greek:
@@ -427,7 +400,9 @@ enum ChatPhrase with Phrase {
   couldNotReadThisChat(
     "Could not read this chat: {error}",
     greek: "Δεν ήταν δυνατή η ανάγνωση της συνομιλίας: {error}",
-  );
+  ),
+  keptNMemory("Kept {n} memory.", greek: "Κρατήθηκε {n} μνήμη."),
+  keptNMemories("Kept {n} memories.", greek: "Κρατήθηκαν {n} μνήμες.");
 
   const ChatPhrase(this.english, {this.greek});
 

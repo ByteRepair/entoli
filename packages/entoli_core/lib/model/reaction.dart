@@ -1,3 +1,4 @@
+import "l10n/phrases.dart";
 import "models.dart";
 import "shell_job.dart" show firstLine;
 
@@ -7,21 +8,21 @@ import "shell_job.dart" show firstLine;
 /// the message, as it would a message mentioning them.
 /// See "Reactions" in `packages/entoli_core/lib/model/AGENTS.md`.
 enum Reaction {
-  thumbsUp("👍", "thumbs up"),
-  thumbsDown("👎", "thumbs down"),
-  fire("🔥", "fire"),
-  angry("😠", "anger"),
-  sad("😢", "sadness"),
-  thinking("🤔", "thinking");
+  thumbsUp("👍", ModelPhrase.thumbsUp),
+  thumbsDown("👎", ModelPhrase.thumbsDown),
+  fire("🔥", ModelPhrase.fire),
+  angry("😠", ModelPhrase.anger),
+  sad("😢", ModelPhrase.sadness),
+  thinking("🤔", ModelPhrase.thoughtful);
 
-  const Reaction(this.emoji, this.name);
+  const Reaction(this.emoji, this.label);
 
   /// What the log keeps and the page draws.
   final String emoji;
 
-  /// What the model is told beside the emoji: a small model reading 😠 alone
-  /// is guessing.
-  final String name;
+  /// The emoji in words, the user's, and in English what the model is told
+  /// beside it: a small model reading 😠 alone is guessing.
+  final Phrase label;
 
   /// The reaction [emoji] is, or null for one this build does not offer — a
   /// log a newer build wrote.

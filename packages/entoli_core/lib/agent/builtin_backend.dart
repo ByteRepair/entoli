@@ -1435,14 +1435,7 @@ class BuiltinBackend implements AgentBackend {
         chat: chatId,
       );
       if (result.added > 0) {
-        _memoryNotes.add(
-          MemoryNote(
-            chatId,
-            result.added == 1
-                ? "Kept 1 memory."
-                : "Kept ${result.added} memories.",
-          ),
-        );
+        _memoryNotes.add(MemoryNote(chatId, result.added));
       }
     } catch (e) {
       logFailure("memory", "extraction failed: $e");

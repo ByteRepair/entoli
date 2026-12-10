@@ -66,10 +66,7 @@ enum ModelsPhrase with Phrase {
     greek: "{size} για να το κατεβάσετε ξανά αν το θελήσετε πίσω.",
   ),
   multilingual("Multilingual", greek: "Πολύγλωσσο"),
-  maxLLMsRunning(
-    "Max LLMs running",
-    greek: "Μέγιστος αριθμός LLM σε λειτουργία",
-  ),
+  maxLLMsRunning("Max LLMs running"),
   oneAtATime("One at a time", greek: "Ένα κάθε φορά"),
   twoASmallModelNaming(
     "Two — a small model naming chats beside a large one answering them",
@@ -160,10 +157,10 @@ enum ModelsPhrase with Phrase {
   api("API", greek: "API"),
   openAICompatible("OpenAI-compatible", greek: "Συμβατό με OpenAI"),
   anthropic("Anthropic", greek: "Anthropic"),
-  removeSavedKey("Remove saved key", greek: "Αφαίρεση αποθηκευμένου κλειδιού"),
+  removeSavedKey("Remove saved key"),
   advanced("Advanced", greek: "Για προχωρημένους"),
   osKeyring("OS keyring", greek: "Κλειδοθήκη του λειτουργικού"),
-  appSecretStore("app secret store", greek: "αποθήκη μυστικών της εφαρμογής"),
+  appSecretStore("app secret store"),
   baseUrl("Base URL", greek: "Βασική διεύθυνση URL"),
   theVersionedRootEG(
     "The versioned root, e.g. https://api.openai.com/v1",
@@ -198,10 +195,7 @@ enum ModelsPhrase with Phrase {
   ),
   useThisProgram("Use this program", greek: "Χρήση αυτού του προγράμματος"),
   executable("Executable", greek: "Εκτελέσιμο"),
-  emptyRunsCommandFromPath(
-    "Empty runs {command} from PATH",
-    greek: "Αν μείνει κενό, εκτελείται το {command} από το PATH",
-  ),
+  emptyRunsCommandFromPath("Empty runs {command} from PATH"),
   chooseAFile("Choose a file", greek: "Επιλογή αρχείου"),
   whatTheProgramRunsWith(
     "What the program runs with, over the app's own.",
@@ -217,15 +211,9 @@ enum ModelsPhrase with Phrase {
     "Untick a filter to see more.",
     greek: "Αποεπιλέξτε ένα φίλτρο για να δείτε περισσότερα.",
   ),
-  customEndpoint("Custom endpoint", greek: "Προσαρμοσμένο σημείο πρόσβασης"),
-  freeTierTrainsOnPrompts(
-    "Free tier trains on prompts",
-    greek: "Η δωρεάν βαθμίδα εκπαιδεύεται με τις προτροπές",
-  ),
-  freeTierTermsUnclear(
-    "Free tier terms unclear",
-    greek: "Οι όροι της δωρεάν βαθμίδας είναι ασαφείς",
-  ),
+  customEndpoint("Custom endpoint"),
+  freeTierTrainsOnPrompts("Free tier trains on prompts"),
+  freeTierTermsUnclear("Free tier terms unclear"),
   trainingDependsOnTheModel(
     "Training depends on the model",
     greek: "Η εκπαίδευση εξαρτάται από το μοντέλο",
@@ -297,10 +285,7 @@ enum ModelsPhrase with Phrase {
     greek:
         "Ένα έναυσμα στέλνει την προτροπή του σε μια συνομιλία: τη στιγμή που θα επιλέξετε, μετά από αντίστροφη μέτρηση ή όταν αλλάξει ένα αρχείο. Η εφαρμογή πρέπει να εκτελείται για να ενεργοποιηθεί ένα· όποιο χάθηκε ενώ ήταν κλειστή εκτελείται στην επόμενη εκκίνηση.",
   ),
-  notificationsAreOff(
-    "Notifications are off",
-    greek: "Οι ειδοποιήσεις είναι απενεργοποιημένες",
-  ),
+  notificationsAreOff("Notifications are off"),
   allowThemToSeeWhen(
     "Allow them to see when a trigger finishes.",
     greek: "Επιτρέψτε τες για να βλέπετε πότε ολοκληρώνεται ένα έναυσμα.",
@@ -615,10 +600,7 @@ enum ModelsPhrase with Phrase {
     greek:
         "Εκτελεί το {name} σε αυτόν τον υπολογιστή, με τη σύνδεση που έχει ήδη. Τα δικά του εργαλεία είναι απενεργοποιημένα· χρησιμοποιεί αυτά του Entoli.",
   ),
-  usesYourPlanAccount(
-    "Uses your {plan} account",
-    greek: "Χρησιμοποιεί τον λογαριασμό σας στο {plan}",
-  ),
+  usesYourPlanAccount("Uses your {plan} account"),
   speechRecognition("Speech recognition", greek: "Αναγνώριση ομιλίας"),
   transcribeSpeechInVoiceMode(
     "Transcribe speech in voice mode, on this device. Larger models are more accurate but slower.",
@@ -648,7 +630,10 @@ enum ModelsPhrase with Phrase {
   ),
   monthlySpend("Monthly spend", greek: "Μηνιαία δαπάνη"),
   usageLimit("Usage limit", greek: "Όριο χρήσης"),
-  fiveHour("5-hour", greek: "5ωρη");
+  fiveHour("5-hour", greek: "5ωρη"),
+  nSystems("{n} systems", greek: "{n} συστήματα"),
+  nBrowsers("{n} browsers", greek: "{n} προγράμματα περιήγησης"),
+  nPrograms("{n} programs", greek: "{n} προγράμματα");
 
   const ModelsPhrase(this.english, {this.greek});
 

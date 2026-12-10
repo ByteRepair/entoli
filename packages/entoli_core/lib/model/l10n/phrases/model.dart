@@ -135,10 +135,7 @@ enum ModelPhrase with Phrase {
     "Opt-in data collection",
     greek: "Συλλογή δεδομένων με συγκατάθεση",
   ),
-  optOutDataCollection(
-    "Opt-out data collection",
-    greek: "Συλλογή δεδομένων με δυνατότητα εξαίρεσης",
-  ),
+  optOutDataCollection("Opt-out data collection"),
   paid("Paid", greek: "Επί πληρωμή"),
   idle("Idle", greek: "Αδράνεια"),
   happy("Happy", greek: "Χαρά"),
@@ -166,10 +163,7 @@ enum ModelPhrase with Phrase {
     greek:
         "Ο /tmp και ο προσωρινός φάκελος του χρήστη σας, για εργαλεία που αγνοούν το TMPDIR.",
   ),
-  packageAndBuildCaches(
-    "Package and build caches",
-    greek: "Κρυφές μνήμες πακέτων και μεταγλώττισης",
-  ),
+  packageAndBuildCaches("Package and build caches"),
   cacheNpmPubCacheCargo(
     "~/.cache, ~/.npm, ~/.pub-cache, Cargo, Gradle, Xcode's DerivedData and the like.",
     greek:
@@ -329,7 +323,18 @@ enum ModelPhrase with Phrase {
   whatANewChatIn(
     "What a new chat in this project asks.",
     greek: "Αυτό που ρωτά μια νέα συνομιλία σε αυτό το έργο.",
-  );
+  ),
+  thumbsUp("thumbs up", greek: "μου αρέσει"),
+  thumbsDown("thumbs down", greek: "δεν μου αρέσει"),
+  fire("fire", greek: "φωτιά"),
+  anger("anger", greek: "θυμός"),
+  sadness("sadness", greek: "λύπη"),
+  thoughtful("thinking", greek: "σκέψη"),
+  entoliBackup("Entoli backup", greek: "Αντίγραφο Entoli"),
+  entoliChat("Entoli chat", greek: "Συνομιλία Entoli"),
+  nDownloads("{n} downloads", greek: "{n} λήψεις"),
+  fileManager("File Manager", greek: "Διαχείριση αρχείων"),
+  filesApp("Files", greek: "Αρχεία");
 
   const ModelPhrase(this.english, {this.greek});
 

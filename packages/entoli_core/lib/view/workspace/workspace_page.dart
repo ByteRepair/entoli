@@ -145,7 +145,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   bool get canShare => _handoff.canShare;
 
   @override
-  String? get fileManager => _handoff.fileManager;
+  Phrase? get fileManager => _handoff.fileManager;
 
   /// A text file is read here and everything else is another app's; the
   /// name is all this can decide on, and the view hands back what is not.
