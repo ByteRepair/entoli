@@ -1086,6 +1086,9 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setLicenceAccepted(bool accepted) =>
       _update((s) => s.licenceAccepted = accepted);
 
+  /// Written by the tour's Done and the model page's.
+  Future<void> setProviderSet() => _update((s) => s.providerSet = true);
+
   /// Sets [setting] to [value], or clears it: what a settings controller
   /// writes, where no setter of its own has more to do.
   Future<void> put<T extends Object>(Setting<T> setting, T? value) =>

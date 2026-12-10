@@ -25,7 +25,9 @@ void main() {
     useWindow(tester, size);
     await io(
       tester,
-      () => app.seedSettings(AppSettings(licenceAccepted: true)),
+      () => app.seedSettings(
+        AppSettings(licenceAccepted: true, providerSet: true),
+      ),
     );
     await app.pump(tester, const AppShell());
     await tester.pump();
@@ -61,7 +63,9 @@ void main() {
     // Settings first: the chat's create reads the settings, which builds the
     // notifier against whatever is on disk at that moment.
     await io(tester, () async {
-      await app.seedSettings(AppSettings(licenceAccepted: true));
+      await app.seedSettings(
+        AppSettings(licenceAccepted: true, providerSet: true),
+      );
       await app.seedChat(title: "old chat");
     });
     await pumpAt(tester, const Size(500, 900));

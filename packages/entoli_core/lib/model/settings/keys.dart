@@ -696,6 +696,15 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
+  /// Whether the user has been asked for a provider: past the tour, a launch
+  /// where this is off asks again. A migration that takes providers away
+  /// turns it off.
+  static const providerSet = DefaultedSetting<bool>(
+    "providerSet",
+    BoolCodec(),
+    fallback: false,
+  );
+
   /// Whether the app checks the latest release at startup and puts the newer
   /// build in place of this one, where the platform can do that — the three
   /// desktops are, and each sees the row. Default on, and written only when

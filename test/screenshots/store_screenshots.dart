@@ -625,7 +625,9 @@ void main() {
           addTearDown(app.dispose);
 
           await io(tester, () async {
-            await app.seedSettings(AppSettings(licenceAccepted: true));
+            await app.seedSettings(
+              AppSettings(licenceAccepted: true, providerSet: true),
+            );
             await app.pickVoiceModels();
             for (final title in _pastChats) {
               await app.seedChat(title: title);

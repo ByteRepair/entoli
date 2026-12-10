@@ -30,8 +30,12 @@ void main() {
 
   T read<T>(File file) => jsonDecode(file.readAsStringSync()) as T;
 
-  Future<void> migrate() =>
-      runMigrations(const LocalFileSystem(), dataDir, fresh: false);
+  Future<void> migrate() => runMigrations(
+    const LocalFileSystem(),
+    dataDir,
+    fresh: false,
+    chain: migrations.where((m) => m.version == "8.4.0").toList(),
+  );
 
   test("settings under the names they had before move under today's", () async {
     final app = seed("settings.json", {

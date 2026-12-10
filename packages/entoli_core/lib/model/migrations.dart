@@ -33,6 +33,7 @@ const List<Migration> migrations = [
   Migration("8.4.0", _todaysShapes),
   Migration("8.9.0", _ownNames),
   Migration("8.10.0", _onePalette),
+  Migration("9.5.0", _providersAgain),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -250,6 +251,51 @@ bool _triggerShapes(List<dynamic> triggers) {
     }
   }
   return changed;
+}
+
+/// 9.5.0: iOS's Linux became an arm64 one, which runs nothing installed for
+/// the x86 one. Every CLI provider goes, with whatever was answered by one,
+/// and the next launch asks for a provider again.
+Future<void> _providersAgain(FileSystem fs, String dataDir) async {
+  await _rewriteJson<Map<String, dynamic>>(
+    fs,
+    p.join(dataDir, "settings.json"),
+    _withoutCliProviders,
+  );
+  // Only iOS keeps the programs, and the accounts signed in to them, here.
+  final programs = fs.directory(p.join(dataDir, "cli-cache"));
+  if (!programs.existsSync()) return;
+  try {
+    await programs.delete(recursive: true);
+  } on FileSystemException catch (e) {
+    logFailure("migrations", "deleting the CLI programs failed", e);
+  }
+}
+
+bool _withoutCliProviders(Map<String, dynamic> json) {
+  const clis = {"claudeCli", "codexCli", "copilotCli", "antigravityCli"};
+  final gone = <String>{};
+  if (json["llmProviders"] case final List<dynamic> entries) {
+    entries.removeWhere((entry) {
+      if (entry is! Map || !clis.contains(entry["api"])) return false;
+      if (entry["id"] case final String id) gone.add(id);
+      return true;
+    });
+  }
+  for (final role in const [
+    "default",
+    "title",
+    "classifier",
+    "image",
+    "memory",
+  ]) {
+    if (!gone.contains(json["${role}ProviderId"])) continue;
+    json
+      ..remove("${role}ProviderId")
+      ..remove("${role}ModelId");
+  }
+  json["providerSet"] = false;
+  return true;
 }
 
 /// Bring [dataDir] to the end of [chain]. Called at launch and
