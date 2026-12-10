@@ -4,6 +4,7 @@ import "config.dart";
 import "agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "app_theme.dart";
 import "assistant_view.dart";
+import "editor_preferences.dart";
 import "l10n/app_language.dart";
 import "llm_provider.dart";
 import "model_capability.dart" show ModelRef;
@@ -52,6 +53,7 @@ class AppSettings {
     AppTheme? appTheme,
     AppLanguage? language,
     bool? showCommandChips,
+    EditorPreferences? editor,
     TempChatTtl? tempChatTtl,
     String? voiceRecognitionModelId,
     String? voiceSpeechModelId,
@@ -127,6 +129,7 @@ class AppSettings {
       ..set(SettingKeys.appTheme, appTheme)
       ..set(SettingKeys.language, language)
       ..set(SettingKeys.showCommandChips, showCommandChips)
+      ..set(SettingKeys.editor, editor)
       ..set(SettingKeys.tempChatTtl, tempChatTtl)
       ..set(SettingKeys.voiceRecognitionModelId, voiceRecognitionModelId)
       ..set(SettingKeys.voiceSpeechModelId, voiceSpeechModelId)
@@ -301,6 +304,9 @@ class AppSettings {
   bool get showCommandChips => doc.of(SettingKeys.showCommandChips);
   set showCommandChips(bool value) =>
       doc.set(SettingKeys.showCommandChips, value);
+
+  EditorPreferences get editor => doc.of(SettingKeys.editor);
+  set editor(EditorPreferences value) => doc.set(SettingKeys.editor, value);
 
   TempChatTtl get tempChatTtl => doc.of(SettingKeys.tempChatTtl);
   set tempChatTtl(TempChatTtl value) => doc.set(SettingKeys.tempChatTtl, value);

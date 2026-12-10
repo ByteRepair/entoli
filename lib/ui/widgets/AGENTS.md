@@ -29,7 +29,8 @@ scrolled, for text that is written once, read many times, and often long.
 editor's completion source over the composer's rules, where they mean
 something (a prompt, which is dispatched through the library), and nothing
 completes where they do not (instructions, where `@` pulls in a file). A
-message edited in the chat opens the same editor, its Save called Send.
+message edited in the chat opens the same editor as an
+`EditorKind.message`.
 
 `SearchField` is the rounded search box over a list — the sidebar's, the
 marketplace's and the project palette's — and `ListHeading` the caption a list's

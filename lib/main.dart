@@ -64,6 +64,7 @@ import "ui/bot_avatar/licence.dart";
 import "app/remote_turns.dart";
 import "app/settings_sync.dart";
 import "core/app_transcript_bindings.dart";
+import "core/binding.dart";
 import "ui/app_licence.dart" show registerAppLicence;
 import "app/chat_edits.dart" show chatEditsProvider;
 import "ui/command_intents.dart";
@@ -98,7 +99,7 @@ void modelHostMain(List<String> arguments) => ModelHostServer.run(
 void main() => http.runWithClient(_main, tlsClient);
 
 Future<void> _main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  EntoliBinding();
   registerBundledFontLicences();
   registerBotAvatarLicence();
   registerBundledSkillLicences();

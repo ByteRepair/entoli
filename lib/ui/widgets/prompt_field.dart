@@ -1,4 +1,3 @@
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
@@ -137,7 +136,7 @@ class PromptEditor extends ConsumerWidget {
     this.project,
     this.device,
     this.completions = true,
-    this.saveLabel,
+    this.kind = EditorKind.file,
   });
 
   final String title;
@@ -154,9 +153,7 @@ class PromptEditor extends ConsumerWidget {
 
   final bool completions;
 
-  /// Save where the text is written back, Send where it goes on to the model
-  /// at once (a message edited).
-  final Phrase? saveLabel;
+  final EditorKind kind;
 
   static Future<String?> open(
     BuildContext context, {
@@ -166,7 +163,7 @@ class PromptEditor extends ConsumerWidget {
     String? project,
     String? device,
     bool completions = true,
-    Phrase? saveLabel,
+    EditorKind kind = EditorKind.file,
   }) => Navigator.of(context).push<String>(
     MaterialPageRoute(
       builder: (_) => PromptEditor(
@@ -176,7 +173,7 @@ class PromptEditor extends ConsumerWidget {
         project: project,
         device: device,
         completions: completions,
-        saveLabel: saveLabel,
+        kind: kind,
       ),
     ),
   );
@@ -185,8 +182,9 @@ class PromptEditor extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ProjectRef library = (device: device, project: project);
     return TextFilePage(
-      document: DraftDocument(text: text, hint: hint, saveLabel: saveLabel),
+      document: DraftDocument(text: text, hint: hint),
       name: title,
+      kind: kind,
       completions: completions
           ? PromptCompletions(
               tr: context.tr,
