@@ -367,8 +367,12 @@ out has it made again.
   changed, the home's stand. What commands may touch, and their environment,
   stays each device's own, and a project's crosses without it. The project's
   settings page writes the copy's while that device is away.
-- **What else a project has** does not cross: its instructions, its skills and
-  agents, and its memories, which a copy keeping its own starts empty.
+- **A project's instructions** are its home's, taken whole with each
+  `copyIndex`: what a copy does to them is gone at the next.
+- **What else a project has** does not cross: its skills and agents, and its
+  memories, which a copy keeping its own starts empty. A copy's turns are told
+  so, and what else is missing, by `offline-copy.md` (`offlineCopyNote`), and
+  are not offered the trigger tools, whose triggers would fire here.
 - **A file home cannot write** (`copyIndex.refused`) stays the copy's alone
   until it changes, and holds nothing else up. A copy with one is not dropped
   where the chat is no longer to be kept, or has moved.

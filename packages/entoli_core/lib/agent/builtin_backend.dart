@@ -26,6 +26,7 @@ import "../model/models.dart";
 import "../model/model_registry.dart";
 import "../model/provider_usage.dart";
 import "../model/permission.dart";
+import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/sub_agent_log.dart";
@@ -542,7 +543,7 @@ class BuiltinBackend implements AgentBackend {
           ? loaded
           : [
               InstructionFile(
-                path: settings.project ?? "the built-in project",
+                path: homeProject(settings.project) ?? defaultProjectDir,
                 kind: InstructionKind.bundled,
                 content: bundled,
               ),

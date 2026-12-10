@@ -2,6 +2,7 @@ import "dart:io";
 import "dart:async";
 import "dart:typed_data";
 
+import "package:agent_chat/data/sync/sync_hub.dart" show RemoteChatEntry;
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/end_turn.dart";
@@ -10,6 +11,7 @@ import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/turn_sender.dart" show TurnOutcome;
 import "package:entoli_core/model/room/chat_room.dart" show retryWait;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -2525,6 +2527,28 @@ void main() {
       await waitIdle(id, limit: const Duration(seconds: 5));
       return id;
     }
+
+    test("a trigger fire says nothing in a paired device's chat", () async {
+      app.dispose();
+      app = TestApp.create(
+        remotes: [
+          RemoteChatEntry(
+            chatId: "away",
+            deviceId: "d1",
+            deviceName: "Desktop",
+            state: makeState("away"),
+            online: true,
+            kept: true,
+          ),
+        ],
+      );
+      final driver = app.container.read(
+        Provider<ChatControllerTurnSender>(ChatControllerTurnSender.new),
+      );
+      final result = await driver.send("away", "check the builds");
+      expect(result.outcome, TurnOutcome.error);
+      expect(app.backend.prompts, isEmpty);
+    });
 
     test(
       "a trigger fire naming a member is a say the room routes to them",

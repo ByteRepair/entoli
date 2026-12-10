@@ -179,6 +179,7 @@ class OfflineHome {
       state: await _repo.loadState(chatId),
       meta: await _repo.loadMeta(chatId),
       settings: _repo.projectSettings(folder.project).shared,
+      instructions: await _repo.projectInstructions(folder.project),
       records: log.skip(request.fromLine).toList(),
       files: await folder.index(),
       refused: refused,

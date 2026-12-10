@@ -266,6 +266,21 @@ class OfflineCopies {
     }
   }
 
+  /// What [answer] says of the chat's project: its settings, and its
+  /// instructions, which are that device's alone to change.
+  Future<void> _takeProject(String project, SyncCopyIndex answer) async {
+    if (answer.settings case final settings?) {
+      await _takeSettings(project, settings);
+    }
+    if (answer.instructions case final instructions?) {
+      try {
+        await _repo.saveProjectInstructions(project, instructions);
+      } on FileSystemException catch (e) {
+        logFailure("sync", "a project's instructions could not be kept", e);
+      }
+    }
+  }
+
   Future<void> _sync(String peerId, String chatId) async {
     final copy = _copies[chatId];
     if (copy != null && (copy.deleted || copy.deviceId != peerId)) return;
@@ -306,10 +321,7 @@ class OfflineCopies {
       return;
     }
     if (copy != null && (sent?.matches(answer) ?? false)) {
-      if (answer.settings case final settings?) {
-        await _takeSettings(copy.project, settings);
-      }
-      return;
+      return _takeProject(copy.project, answer);
     }
     final kept =
         copy ?? OfflineCopy(deviceId: peerId, state: state, meta: meta);
@@ -401,9 +413,7 @@ class OfflineCopies {
         copy.changed;
     await _repo.saveCopy(state.copyWith(project: copy.project), meta);
     copy.agree(state, meta);
-    if (answer.settings case final settings?) {
-      await _takeSettings(copy.project, settings);
-    }
+    await _takeProject(copy.project, answer);
     if (isOver()) return false;
     final log = [...?sent?.shared, ...answer.records];
     await folder.writeLog(log);

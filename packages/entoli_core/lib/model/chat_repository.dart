@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:typed_data";
 
+import "package:file/file.dart" show FileSystemException;
 import "package:uuid/uuid.dart";
 
 import "config.dart";
@@ -13,6 +14,7 @@ import "chat_log.dart";
 import "chat_meta.dart";
 import "chat_store.dart";
 import "chat_title.dart";
+import "documents.dart";
 import "goal.dart";
 import "models.dart";
 import "permission.dart";
@@ -138,6 +140,8 @@ class ChatRepository {
   /// Resolves the library a message's references are composed against, by
   /// project. See [composeUserPrompt].
   final PromptLibrary Function(String? project) _libraryFor;
+
+  late final _write = RenameWriter(_config.fs);
 
   final _changes = StreamController<RepoEvent>.broadcast();
 
@@ -340,6 +344,32 @@ class ChatRepository {
   /// Whether [chatId] is here as a copy of another device's chat.
   Future<bool> isCopy(String chatId) async =>
       isOfflineProject(await _store.projectOf(chatId));
+
+  /// [project]'s instructions, empty where it has none; null where they
+  /// cannot be read.
+  Future<String?> projectInstructions(String? project) async {
+    final file = _config.fs.file(
+      _config.projectInstructionsFile(project: project),
+    );
+    try {
+      return file.existsSync() ? await file.readAsString() : "";
+    } on FileSystemException catch (e) {
+      logFailure("projects", "instructions could not be read", e);
+      return null;
+    }
+  }
+
+  Future<void> saveProjectInstructions(String? project, String text) async {
+    if (await projectInstructions(project) == text) return;
+    final path = _config.projectInstructionsFile(project: project);
+    final file = _config.fs.file(path);
+    if (text.isEmpty) {
+      await file.delete();
+      return;
+    }
+    await file.parent.create(recursive: true);
+    await _write.write(path, text);
+  }
 
   /// Whether [chatId] is a chat of this device's own, rather than a copy of
   /// another's: a device restored from another's backup has its chats' ids.
@@ -611,6 +641,10 @@ class ChatRepository {
     final instructions = builtIn != null
         ? builtIn.turnInstructions(omada: omada)
         : BuiltinProject.turnInstructionsForUserProject(omada: omada);
+    // Of a paired device's chat, a trigger set here would fire here, in what
+    // is by then that device's again.
+    final copy = isOfflineProject(project);
+    if (copy) disabled.add(AgentCapability.trigger);
     final model = chatModelOf(meta, settings);
     return TurnSettings(
       model: model.modelId,
@@ -629,8 +663,10 @@ class ChatRepository {
           : await _resolveMemory(settings, project),
       sharedWorkspace: builtIn?.sharedWorkspace ?? true,
       disabled: disabled,
-      bundledInstructions: instructions.note,
-      includesUserInstructions: instructions.includesUser,
+      bundledInstructions: copy
+          ? [?instructions.note, offlineCopyNote].join("\n\n")
+          : instructions.note,
+      includesUserInstructions: copy || instructions.includesUser,
       // The room fact beside the note it words — also what puts the roster
       // tool on the turn's list, [bundledInstructions] being wording, not a
       // gate.

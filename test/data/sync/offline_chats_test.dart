@@ -490,6 +490,32 @@ void main() {
     expect(kept().environment, isNull);
   });
 
+  test("a copy has its project's instructions, as they are at home", () async {
+    String instructions() => p.join(
+      away.config.projectWorkspaceDir(
+        project: OfflineProject(home.id, "work").name,
+      ),
+      instructionFileName,
+    );
+    await home.repo.createProject("work");
+    await home.repo.saveProjectInstructions("work", "Be terse.");
+    await keptInProject(ProjectSettings());
+    expect(File(instructions()).readAsStringSync(), "Be terse.");
+    await disconnect();
+
+    // Changed here they stay here, and only until home is back.
+    await File(instructions()).writeAsString("Be verbose.");
+    await home.repo.saveProjectInstructions("work", "Be kind.");
+    await connect(again: true);
+    await until(() => File(instructions()).readAsStringSync() == "Be kind.");
+    expect(await home.repo.projectInstructions("work"), "Be kind.");
+    await disconnect();
+
+    await home.repo.saveProjectInstructions("work", "");
+    await connect(again: true);
+    await until(() => !File(instructions()).existsSync());
+  });
+
   test("a project's settings changed at home reach the copy", () async {
     await keptInProject(ProjectSettings(omada: true));
     await home.repo.saveProjectSettings(
