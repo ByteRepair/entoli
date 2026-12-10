@@ -26,7 +26,7 @@ class ChapterRail extends StatefulWidget {
     required this.chapters,
     required this.current,
     required this.onSelect,
-    this.labelled = false,
+    this.inDrawer = false,
   });
 
   /// The width it needs beside the column.
@@ -42,9 +42,9 @@ class ChapterRail extends StatefulWidget {
   /// the press itself, which wants to land at once rather than animate.
   final void Function(int index, {required bool scrubbing}) onSelect;
 
-  /// Whether a press says which prompt it is on, as a hover does: for a
-  /// finger, which hovers over nothing.
-  final bool labelled;
+  /// Whether it is in a drawer, under a finger: a sideways swipe is the
+  /// drawer's, and a press says which prompt it is on, as a hover would.
+  final bool inDrawer;
 
   @override
   State<ChapterRail> createState() => _ChapterRailState();
@@ -58,26 +58,57 @@ class _ChapterRailState extends State<ChapterRail> {
   /// The tick the press is on, so a move within it selects nothing again.
   int? _pressed;
 
+  /// The ticks' tooltips, in a drawer.
   final _labels = <int, GlobalKey<TooltipState>>{};
 
   int _at(double y, double pitch) =>
       (y / pitch).floor().clamp(0, widget.chapters.length - 1);
 
-  void _press(PointerEvent event, double pitch, {required bool scrubbing}) {
-    if (event.buttons & kPrimaryButton == 0) return;
-    final i = _at(event.localPosition.dy, pitch);
+  void _press(Offset at, double pitch, {required bool scrubbing}) {
+    final i = _at(at.dy, pitch);
     if (scrubbing && i == _pressed) return;
     _pressed = i;
-    if (widget.labelled) {
+    if (widget.inDrawer) {
       Tooltip.dismissAllToolTips();
       _labels[i]?.currentState?.ensureTooltipVisible();
     }
     widget.onSelect(i, scrubbing: scrubbing);
   }
 
-  void _release(PointerEvent _) {
+  void _release() {
     _pressed = null;
-    if (widget.labelled) Tooltip.dismissAllToolTips();
+    if (widget.inDrawer) Tooltip.dismissAllToolTips();
+  }
+
+  /// [ticks], selected as they are pressed: at once, or in a drawer once the
+  /// press is not a swipe.
+  Widget _pressable(Widget ticks, double pitch) {
+    void press(Offset at) => _press(at, pitch, scrubbing: false);
+    void scrub(Offset at) => _press(at, pitch, scrubbing: true);
+    if (widget.inDrawer) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (details) => press(details.localPosition),
+        onTapUp: (_) => _release(),
+        onTapCancel: _release,
+        onVerticalDragStart: (details) => scrub(details.localPosition),
+        onVerticalDragUpdate: (details) => scrub(details.localPosition),
+        onVerticalDragEnd: (_) => _release(),
+        child: ticks,
+      );
+    }
+    void primary(PointerEvent event, void Function(Offset at) act) {
+      if (event.buttons & kPrimaryButton != 0) act(event.localPosition);
+    }
+
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (event) => primary(event, press),
+      onPointerMove: (event) => primary(event, scrub),
+      onPointerUp: (_) => _release(),
+      onPointerCancel: (_) => _release(),
+      child: ticks,
+    );
   }
 
   @override
@@ -91,18 +122,15 @@ class _ChapterRailState extends State<ChapterRail> {
           final room = constraints.maxHeight - _pad * 2;
           final pitch = (room / chapters.length).clamp(_minPitch, _pitch);
           return Center(
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (e) => _press(e, pitch, scrubbing: false),
-              onPointerMove: (e) => _press(e, pitch, scrubbing: true),
-              onPointerUp: _release,
-              onPointerCancel: _release,
-              child: Column(
+            child: _pressable(
+              Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final (i, chapter) in chapters.indexed)
                     _Tick(
-                      label: _labels.putIfAbsent(i, GlobalKey.new),
+                      label: widget.inDrawer
+                          ? _labels.putIfAbsent(i, GlobalKey.new)
+                          : null,
                       chapter: chapter,
                       index: i,
                       current: widget.current,
@@ -110,6 +138,7 @@ class _ChapterRailState extends State<ChapterRail> {
                     ),
                 ],
               ),
+              pitch,
             ),
           );
         },
@@ -127,7 +156,9 @@ class _Tick extends StatefulWidget {
     required this.height,
   });
 
-  final GlobalKey<TooltipState> label;
+  /// Its tooltip's key where the rail shows and hides that; null where a
+  /// hover does.
+  final GlobalKey<TooltipState>? label;
   final Chapter chapter;
   final int index;
 
@@ -186,6 +217,7 @@ class _TickState extends State<_Tick> {
         : scheme.onSurfaceVariant.withValues(alpha: _hovered ? 0.9 : 0.45);
     return Tooltip(
       key: widget.label,
+      triggerMode: widget.label == null ? null : TooltipTriggerMode.manual,
       message: branched
           ? context.tr.view.previewNThreadsBranchHere(
               n: chapter.threads,

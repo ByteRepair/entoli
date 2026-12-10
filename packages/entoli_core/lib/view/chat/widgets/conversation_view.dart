@@ -468,7 +468,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
       bottom: widget.bottom,
       side: _rail((rail) => rail),
       sideWidth: ChapterRail.width,
-      narrowSide: _rail((rail) => EdgeDrawer(child: rail), labelled: true),
+      narrowSide: _rail((rail) => EdgeDrawer(child: rail), inDrawer: true),
       child: chat == null || chat.messages.isEmpty
           ? widget.whenEmpty
           : _conversation(
@@ -484,7 +484,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
   /// The chapter rail as [placed], once there is a chapter to go to.
   Widget _rail(
     Widget Function(ChapterRail rail) placed, {
-    bool labelled = false,
+    bool inDrawer = false,
   }) => ValueListenableBuilder<_Outline>(
     valueListenable: _outline,
     builder: (context, outline, _) => outline.chapters.isEmpty
@@ -494,7 +494,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
               chapters: outline.chapters,
               current: _chapter,
               onSelect: _goToChapter,
-              labelled: labelled,
+              inDrawer: inDrawer,
             ),
           ),
   );
