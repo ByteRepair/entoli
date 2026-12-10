@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:convert";
 import "dart:typed_data";
 
 import "package:entoli_core/model/builtin_project.dart" show builtinProjectOf;
@@ -120,6 +119,13 @@ class OfflineHome {
     }
     final none = SyncMessage.copyIndex(requestId: request.requestId);
     if (await _repo.loadState(chatId) == null) return none;
+    if (!request.begins(await _repo.readRecords(chatId))) {
+      return SyncMessage.copyIndex(
+        requestId: request.requestId,
+        ok: false,
+        resend: true,
+      );
+    }
     final folder = await _folder(chatId);
     if (request.addsSomething && !await _merge(peerId, request, folder)) {
       _tell(peerId, chatId);
@@ -139,6 +145,9 @@ class OfflineHome {
       requestId: request.requestId,
       state: await _repo.loadState(chatId),
       meta: meta,
+      records: (await _repo.readRecords(
+        chatId,
+      )).skip(request.fromLine).toList(),
       files: await folder.index(),
     );
   }
@@ -152,21 +161,19 @@ class OfflineHome {
   ) async {
     final chatId = request.chatId;
     if (_link.isBusy(chatId)) return false;
-    Uint8List? log;
     for (final change in request.changes) {
-      if (change.path == ChatFiles.log) {
-        if (change.now != null) log = await _fetch(peerId, chatId, change);
-      } else if (!ChatFiles.isHomeOwned(change.path)) {
+      if (!ChatFiles.isHomeOwned(change.path)) {
         await _take(peerId, chatId, change, folder);
       }
     }
     // One may have started while the files came.
     if (_link.isBusy(chatId)) return false;
-    if (log != null) {
-      await _repo.merge(
-        chatId,
-        decodeLog(utf8.decode(log, allowMalformed: true)),
-      );
+    if (request.records.isNotEmpty) {
+      final ours = await _repo.readRecords(chatId);
+      await _repo.merge(chatId, [
+        ...ours.take(request.fromLine),
+        ...request.records,
+      ]);
     }
     if (request.meta case final meta?) {
       await _repo.saveMeta(
@@ -226,5 +233,15 @@ class OfflineHome {
 
 extension on SyncCopyRequest {
   bool get addsSomething =>
-      changes.isNotEmpty || title != null || pinned != null || meta != null;
+      records.isNotEmpty ||
+      changes.isNotEmpty ||
+      title != null ||
+      pinned != null ||
+      meta != null;
+
+  /// Whether [log] begins with what the copy says the two share.
+  bool begins(List<ChatRecord> log) =>
+      fromLine == 0 ||
+      fromLine <= log.length &&
+          ChatFiles.hashOfLog(log.take(fromLine)) == sharedHash;
 }

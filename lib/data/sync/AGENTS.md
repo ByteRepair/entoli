@@ -344,6 +344,9 @@ for again, so every step is safe to repeat. Neither message is awaited in
 turn on either end is let finish first, and one that starts while a request is
 out has it made again.
 
+- **The log** crosses as the records past the line the two agree to, as a
+  mirror's does; the hash of those before it goes along, and one that does not
+  match has all of it sent.
 - **The conversation** is `ChatMerge`; see "Merging two logs" in
   `packages/entoli_core/lib/model/AGENTS.md`.
 - **The files** are `ChatFiles`: the chat's own, and its workspace less

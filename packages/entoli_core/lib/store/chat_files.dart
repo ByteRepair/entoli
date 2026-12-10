@@ -1,9 +1,11 @@
+import "dart:convert";
 import "dart:typed_data";
 
 import "package:crypto/crypto.dart";
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
+import "../model/chat_log.dart";
 import "../model/config.dart";
 import "../model/documents.dart" show writeThroughRename, writingSuffix;
 import "../model/file_errors.dart";
@@ -15,21 +17,24 @@ import "../model/read_only_dirs.dart";
 /// commands made, always with forward slashes.
 ///
 /// Left out are its `state.json` and `meta.json`, which are each device's
-/// own; links; version control's directories, two histories of which cannot
+/// own; its log, which crosses as records; links; version control's directories, two histories of which cannot
 /// be joined file by file; and any file over [maxFileBytes], since one
 /// crosses whole.
 class ChatFiles {
   ChatFiles(this._config, {ReadOnlyDirs? readOnlyDirs})
     : _readOnly = readOnlyDirs ?? ReadOnlyDirs.none();
 
-  static const log = "chat/conv.jsonl";
   static const maxFileBytes = 256 * 1024 * 1024;
 
   static const _versionControl = {
     ".svn", "_svn", ".hg", ".bzr", ".jj", ".sl", ".pijul", //
     "_darcs", "cvs", "rcs", "sccs",
   };
-  static const _deviceOwn = {"chat/state.json", "chat/meta.json"};
+  static const _notAsFiles = {
+    "chat/state.json",
+    "chat/meta.json",
+    "chat/conv.jsonl",
+  };
 
   /// The hash of a file with nothing in it.
   static final emptyHash = hashOf(const []);
@@ -55,7 +60,7 @@ class ChatFiles {
         segments.last != ".git" &&
         !segments.take(segments.length - 1).any(_isVersionControl) &&
         !(segments.first == "chat" && path.endsWith(writingSuffix)) &&
-        !_deviceOwn.contains(path);
+        !_notAsFiles.contains(path);
   }
 
   /// Whether only the chat's own device writes [path]: it has the cards open
@@ -68,6 +73,10 @@ class ChatFiles {
   }
 
   static String hashOf(List<int> bytes) => sha256.convert(bytes).toString();
+
+  /// What two devices' logs are told to begin alike by.
+  static String hashOfLog(Iterable<ChatRecord> records) =>
+      hashOf(utf8.encode(encodeLog(records)));
 }
 
 /// One chat's [ChatFiles].
@@ -99,9 +108,15 @@ class ChatFolder {
         FileSystemEntityType.notFound;
   }
 
-  /// Whether the files come to more than [bytes].
+  File get _log => _fs.file(_files._config.convFile(chatId, project: project));
+
+  Future<void> writeLog(Iterable<ChatRecord> records) =>
+      writeThroughRename(_fs, _log.path, utf8.encode(encodeLog(records)));
+
+  /// Whether the files and the log come to more than [bytes].
   Future<bool> exceeds(int bytes) async {
-    var total = 0;
+    var total = _log.existsSync() ? _log.statSync().size : 0;
+    if (total > bytes) return true;
     await for (final (_, file) in _walk()) {
       if ((total += file.statSync().size) > bytes) return true;
     }

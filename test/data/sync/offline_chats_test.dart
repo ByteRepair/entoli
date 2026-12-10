@@ -3,6 +3,8 @@ import "dart:convert";
 import "dart:io";
 
 import "package:agent_chat/data/sync/offline_copies.dart";
+import "package:agent_chat/data/sync/offline_home.dart";
+import "package:agent_chat/data/sync/offline_link.dart";
 import "package:agent_chat/data/sync/sync_hub.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -10,6 +12,7 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:file/local.dart";
@@ -308,6 +311,43 @@ void main() {
     await until(() => away.keeps);
   });
 
+  test("only what is new of a log is sent", () async {
+    await home.start();
+    await home.say("m3");
+    final link = _Link();
+    final serving = OfflineHome(
+      home.repo,
+      ChatFiles(home.config),
+      link,
+      maxByDefault: _Device.maxByDefault,
+    );
+    final log = await home.repo.readRecords(_chat);
+    await serving.serve(
+      "phone",
+      SyncCopyRequest(
+        requestId: "q",
+        chatId: _chat,
+        fromLine: 2,
+        sharedHash: ChatFiles.hashOfLog(log.take(2)),
+      ),
+    );
+    final answer = link.sent.single as SyncCopyIndex;
+    expect(answer.records, log.skip(2));
+    expect(answer.files.keys, isNot(contains(endsWith("conv.jsonl"))));
+  });
+
+  test("a log rewritten at home is taken whole", () async {
+    await keptAndApart();
+    await away.say("theirs");
+    final lines = await home.log.readAsLines();
+    await home.log.writeAsString("${lines.skip(1).join("\n")}\n");
+    await connect(again: true);
+    await until(() async => (await home.said()).contains("theirs"));
+    await until(
+      () => away.log.readAsStringSync() == home.log.readAsStringSync(),
+    );
+  });
+
   test("version control's directories stay where they are", () async {
     await home.start();
     await home.write("repo/.git/HEAD", "ref");
@@ -343,6 +383,18 @@ const _chat = "chat-1";
 
 Future<void> until(FutureOr<bool> Function() done) =>
     waitFor(done, limit: const Duration(seconds: 10));
+
+/// The way to a peer, keeping what went.
+class _Link extends Fake implements OfflineLink {
+  final sent = <SyncMessage>[];
+
+  @override
+  bool isBusy(String chatId) => false;
+
+  @override
+  Future<void> send(String peerId, SyncMessage message) async =>
+      sent.add(message);
+}
 
 /// A device's running turns, as the app's driver answers for them.
 class _Turns extends Fake implements RemoteTurns {

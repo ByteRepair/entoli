@@ -1,7 +1,9 @@
 import "dart:async";
 import "dart:convert";
+import "dart:math";
 import "dart:typed_data";
 
+import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/config.dart";
@@ -26,6 +28,7 @@ class OfflineCopy {
     required this.state,
     required this.meta,
     Map<String, String>? files,
+    this.lines = 0,
     this.edits = 0,
     this.deleted = false,
   }) : files = files ?? {};
@@ -39,6 +42,9 @@ class OfflineCopy {
 
   /// Each file's hash as this device last took it.
   final Map<String, String> files;
+
+  /// How many records its log and its home device's begin alike with.
+  int lines;
 
   /// How many times it was written here since, for its home device to hear,
   /// and for a sync to notice one that came while it was under way.
@@ -77,6 +83,7 @@ class OfflineCopy {
     "state": state.toJson(),
     "meta": meta.toJson(),
     "files": files,
+    "lines": lines,
     "changed": changed,
     "deleted": deleted,
   };
@@ -87,9 +94,24 @@ class OfflineCopy {
         state: ChatState.fromJson(json["state"] as Map<String, dynamic>),
         meta: ChatMeta.fromJson(json["meta"] as Map<String, dynamic>),
         files: Map<String, String>.from(json["files"] as Map),
+        lines: json["lines"] as int? ?? 0,
         edits: json["changed"] == true ? 1 : 0,
         deleted: json["deleted"] == true,
       );
+}
+
+/// What a copy held as it was sent to its home device.
+class _Sent {
+  _Sent(this.files, this.log, int lines) : lines = min(lines, log.length);
+
+  final Map<String, String> files;
+  final List<ChatRecord> log;
+
+  /// How much of [log] the home device has already.
+  final int lines;
+
+  Iterable<ChatRecord> get shared => log.take(lines);
+  Iterable<ChatRecord> get added => log.skip(lines);
 }
 
 /// Where the copies are written down: `copies/<chat>.json` in each device's
@@ -323,12 +345,21 @@ class OfflineCopies {
       return;
     }
     final edits = copy?.edits;
-    final sent = copy == null ? null : await _folder(peerId, chatId).index();
+    final sent = copy == null
+        ? null
+        : _Sent(
+            await _folder(peerId, chatId).index(),
+            await _repo.readRecords(chatId),
+            copy.lines,
+          );
     final request = await _request(peerId, chatId, copy, sent);
     final answer = await _link.ask(peerId, request);
-    if (answer == null || !answer.ok || !identical(_copies[chatId], copy)) {
-      return;
+    if (answer == null || !identical(_copies[chatId], copy)) return;
+    if (answer.resend) {
+      copy?.lines = 0;
+      return refresh(peerId, chatId);
     }
+    if (!answer.ok) return;
     // Used meanwhile: what came of it has yet to go.
     if (copy?.edits != edits) return refresh(peerId, chatId);
     final SyncCopyIndex(:state, :meta) = answer;
@@ -341,7 +372,7 @@ class OfflineCopies {
       kept.edits = 0;
       _link.copiesChanged();
     }
-    if (!await _take(kept, state, meta, answer.files, sent)) {
+    if (!await _take(kept, state, meta, answer, sent)) {
       // As far as it got, or what it took would look added here.
       if (copy != null && identical(_copies[chatId], copy)) {
         await _ledger.write(copy);
@@ -364,9 +395,9 @@ class OfflineCopies {
     String peerId,
     String chatId,
     OfflineCopy? copy,
-    Map<String, String>? here,
+    _Sent? sent,
   ) async {
-    if (copy == null || here == null) {
+    if (copy == null || sent == null) {
       return (id) => SyncMessage.copyRequest(
         requestId: id,
         chatId: chatId,
@@ -381,8 +412,11 @@ class OfflineCopies {
       requestId: id,
       chatId: chatId,
       byDefault: byDefault(),
+      fromLine: sent.lines,
+      sharedHash: sent.lines == 0 ? null : ChatFiles.hashOfLog(sent.shared),
+      records: sent.added.toList(),
       changes: [
-        for (final change in copy.changesTo(here))
+        for (final change in copy.changesTo(sent.files))
           // Still there, if not as a file to send, is not deleted.
           if (change.now != null || !folder.holds(change.path)) change,
       ],
@@ -399,9 +433,10 @@ class OfflineCopies {
     OfflineCopy copy,
     ChatState state,
     ChatMeta meta,
-    Map<String, String> files,
-    Map<String, String>? sent,
+    SyncCopyIndex answer,
+    _Sent? sent,
   ) async {
+    final files = answer.files;
     final chatId = state.id;
     final peerId = copy.deviceId;
     final folder = _folder(peerId, chatId);
@@ -409,11 +444,15 @@ class OfflineCopies {
         !_link.online.contains(peerId) || isDeleted(chatId) || copy.changed;
     await _repo.saveCopy(state.copyWith(project: offlineProject(peerId)), meta);
     copy.agree(state, meta);
+    if (isOver()) return false;
+    final log = [...?sent?.shared, ...answer.records];
+    await folder.writeLog(log);
+    copy.lines = log.length;
     final here = await folder.index();
     // Changed since it was sent, or nothing that could be: the next sync's.
     bool isUnsent(String path) =>
         sent != null &&
-        (here[path] != sent[path] ||
+        (here[path] != sent.files[path] ||
             !here.containsKey(path) && folder.holds(path));
     for (final path in {...copy.files.keys, ...here.keys}) {
       if (files.containsKey(path) || isUnsent(path)) continue;
@@ -423,7 +462,7 @@ class OfflineCopies {
     for (final MapEntry(key: path, value: hash) in files.entries) {
       if (!ChatFiles.isNameable(path)) continue;
       if (isUnsent(path)) {
-        if (sent![path] == hash) copy.files[path] = hash;
+        if (sent!.files[path] == hash) copy.files[path] = hash;
       } else if (here[path] != hash) {
         final bytes = hash == ChatFiles.emptyHash
             ? Uint8List(0)
@@ -431,9 +470,8 @@ class OfflineCopies {
         if (isOver()) return false;
         // Gone since it was listed; the next listing says so.
         if (bytes == null) continue;
-        final whole = path == ChatFiles.log ? _wholeLines(bytes) : bytes;
         try {
-          await folder.write(path, whole);
+          await folder.write(path, bytes);
           copy.files[path] = await folder.hash(path) ?? hash;
         } on FileSystemException catch (e) {
           // A name this system has no way to write, say.
@@ -445,9 +483,4 @@ class OfflineCopies {
     }
     return !isOver();
   }
-
-  /// A log read as it was appended to may end in part of a line, which
-  /// would hide whatever was appended here after it.
-  static Uint8List _wholeLines(Uint8List log) =>
-      Uint8List.sublistView(log, 0, log.lastIndexOf(0x0a) + 1);
 }
