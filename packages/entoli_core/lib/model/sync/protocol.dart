@@ -299,7 +299,8 @@ sealed class SyncMessage with _$SyncMessage {
   /// files by their hashes. No [state] is a chat not to be kept. Not [ok] is
   /// a home device that could not do it now, which a [SyncCopyStale] follows
   /// where it will be able to; with [resend], one whose log does not begin
-  /// as the copy's, to be asked again from the first line.
+  /// as the copy's, to be asked again from the first line. [refused] are the
+  /// copy's files it could not write, which stay the copy's own.
   const factory SyncMessage.copyIndex({
     required String requestId,
     @Default(true) bool ok,
@@ -309,6 +310,7 @@ sealed class SyncMessage with _$SyncMessage {
     ProjectSettings? settings,
     @Default(<ChatRecord>[]) List<ChatRecord> records,
     @Default(<String, String>{}) Map<String, String> files,
+    @Default(<String>[]) List<String> refused,
   }) = SyncCopyIndex;
 
   /// The home device's chat has moved on from the peer's copy of it.

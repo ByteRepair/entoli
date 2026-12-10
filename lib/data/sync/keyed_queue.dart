@@ -2,6 +2,9 @@
 class KeyedQueue {
   final _tails = <String, Future<void>>{};
 
+  /// Once everything asked for so far is done.
+  Future<void> get done => Future.wait([..._tails.values]);
+
   /// [work] after [key]'s earlier work, however that ended.
   Future<void> run(String key, Future<void> Function() work) {
     final next = (_tails[key] ?? Future.value()).then((_) => work());

@@ -295,6 +295,36 @@ void main() {
     expect(home.read("a.txt"), "a");
   });
 
+  test("a file home cannot write holds nothing else up", () async {
+    await home.start();
+    await home.write("real/a.txt", "a");
+    await Link(p.join(home.workspace, "linked")).create(root.path);
+    await connect();
+    await until(() => away.keeps);
+    await disconnect();
+
+    await away.write("linked/mine.txt", "mine");
+    await away.say("theirs");
+    await connect(again: true);
+    await until(() => !away.entry.local);
+    expect(await home.said(), contains("theirs"));
+    expect(away.read("linked/mine.txt"), "mine");
+  });
+
+  test("a chat this device has of its own is not kept", () async {
+    await away.start(keepOffline: null);
+    await away.say("my own");
+    await home.start();
+    await home.start(id: "other");
+    await connect();
+    await until(
+      () => away.hub.remotes.value.any((e) => e.chatId == "other" && e.kept),
+    );
+    expect(away.keeps, isFalse);
+    await away.hub.revoke(home.id);
+    expect(await away.said(), ["m1", "m2", "my own"]);
+  });
+
   test("a card moved here goes back to as it is at home", () async {
     await keptAndApart();
     final cards = File(p.join(p.dirname(away.log.path), "sm.json"));

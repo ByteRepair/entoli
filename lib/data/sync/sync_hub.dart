@@ -780,7 +780,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       await peer.send(
         SyncMessage.resourceRequest(id: id, chatId: chatId, resource: resource),
       );
-      final bytes = transfer.completer.future;
+      final bytes = Future.any([
+        transfer.completer.future,
+        peer.gone.then((_) => null),
+      ]);
       return timeout == null
           ? await bytes
           : await bytes.timeout(timeout, onTimeout: () => null);
@@ -1248,7 +1251,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     _echoes.add(waiter);
     try {
       await peer.send(message);
-      final answer = waiter.done.future;
+      final answer = Future.any([
+        waiter.done.future,
+        peer.gone.then((_) => null),
+      ]);
       if (timeout == null) return await answer;
       return await answer.timeout(
         timeout,
@@ -1645,6 +1651,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         projects: await repo.listProjects(),
       ),
     );
+    unawaited(_home?.greet(peer.deviceId, chats));
   }
 
   Future<void> _announceChats() async {
@@ -1950,11 +1957,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         echo.done.complete(null);
       }
     }
-    for (final transfer in _pendingResources.values) {
-      if (transfer.deviceId == deviceId && !transfer.completer.isCompleted) {
-        transfer.completer.complete(null);
-      }
-    }
     // Both directions: the chats this device served them, and the ones it
     // mirrors from them — a mirror's page has a banner to raise, and nothing
     // else tells it the snapshot has stopped moving.
@@ -2010,6 +2012,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     // reads it. [_mirrorUpdates] closes after both, and [_touch]'s microtask
     // is why that one is guarded rather than ordered.
     await _peers.dispose();
+    await _copies?.settled();
+    await _home?.settled();
     _mirrors.clear();
     byteCache.dispose();
     _desired.clear();

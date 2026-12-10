@@ -364,6 +364,10 @@ out has it made again.
   settings page writes the copy's while that device is away.
 - **What else a project has** does not cross: its instructions, its skills and
   agents, and its memories, which a copy keeping its own starts empty.
+- **A file home cannot write** (`copyIndex.refused`) stays the copy's alone
+  until it changes, and holds nothing else up.
+- **A chat with the id of one of this device's own**, as after restoring the
+  other's backup, is not kept.
 - **A chat moved to another project** there is kept anew in that one's.
 - **A deletion** on either side is the chat's, whatever the other added; one
   made here while the home was away is kept in the ledger until it has heard.

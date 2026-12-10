@@ -67,6 +67,9 @@ class LivePeer {
   final _gone = Completer<void>();
   bool get _closed => _gone.isCompleted;
 
+  /// Once this connection is over, replaced by a newer one included.
+  Future<void> get gone => _gone.future;
+
   /// Replaced by a newer connection to the same device: closing this one must
   /// not report the device gone, or it takes the new one down with it.
   bool _superseded = false;

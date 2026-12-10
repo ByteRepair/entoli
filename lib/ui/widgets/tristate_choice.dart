@@ -13,7 +13,6 @@ class TristateChoice extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unset,
-    this.off = "Off",
     this.on = "On",
     required this.note,
     required this.onChanged,
@@ -22,9 +21,8 @@ class TristateChoice extends StatelessWidget {
   final String label;
   final Tristate value;
 
-  /// What [Tristate.inherit] reads as, and the other two.
+  /// What [Tristate.inherit] and [Tristate.on] read as.
   final String unset;
-  final String off;
   final String on;
 
   /// What it does as it stands.
@@ -49,7 +47,7 @@ class TristateChoice extends StatelessWidget {
                   ),
             child: SegmentedButton<Tristate>(
               segments: [
-                ButtonSegment(value: Tristate.off, label: Text(off)),
+                const ButtonSegment(value: Tristate.off, label: Text("Off")),
                 ButtonSegment(
                   value: Tristate.inherit,
                   label: Text(unset),

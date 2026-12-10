@@ -17,6 +17,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart";
+import "package:flutter/foundation.dart" show mapEquals;
 import "package:path/path.dart" as p;
 
 import "offline_link.dart";
@@ -30,10 +31,12 @@ class OfflineCopy {
     required this.state,
     required this.meta,
     Map<String, String>? files,
+    Map<String, String>? refused,
     this.lines = 0,
     this.edits = 0,
     this.deleted = false,
-  }) : files = files ?? {};
+  }) : files = files ?? {},
+       refused = refused ?? {};
 
   final String deviceId;
 
@@ -48,6 +51,10 @@ class OfflineCopy {
 
   /// Each file's hash as this device last took it.
   final Map<String, String> files;
+
+  /// The files its home device could not write, as they were then: this
+  /// device's alone until they change.
+  final Map<String, String> refused;
 
   /// How many records its log and its home device's begin alike with.
   int lines;
@@ -81,14 +88,35 @@ class OfflineCopy {
   /// to take.
   List<SyncFileChange> changesTo(Map<String, String> here) => [
     for (final path in {...files.keys, ...here.keys})
-      if (files[path] != here[path] && !ChatFiles.isHomeOwned(path))
+      if (files[path] != here[path] &&
+          !ChatFiles.isHomeOwned(path) &&
+          (here[path] == null || here[path] != refused[path]))
         SyncFileChange(path: path, was: files[path], now: here[path]),
   ];
+
+  /// Whether it is what [answer] says already, having been [sent].
+  bool _is(SyncCopyIndex answer, _Sent sent) =>
+      !changed &&
+      answer.records.isEmpty &&
+      lines == sent.log.length &&
+      mapEquals(files, sent.files) &&
+      mapEquals(files, answer.files) &&
+      state == answer.state &&
+      jsonEncode(meta.toJson()) == jsonEncode(answer.meta?.toJson());
+
+  /// Its home device could not write [paths], as it was [sent] them.
+  void _keepTo(List<String> paths, _Sent sent) {
+    refused.removeWhere((path, hash) => sent.files[path] != hash);
+    for (final path in paths) {
+      if (sent.files[path] case final hash?) refused[path] = hash;
+    }
+  }
 
   Map<String, Object?> toJson() => {
     "state": state.toJson(),
     "meta": meta.toJson(),
     "files": files,
+    "refused": refused,
     "lines": lines,
     "changed": changed,
     "deleted": deleted,
@@ -100,6 +128,7 @@ class OfflineCopy {
         state: ChatState.fromJson(json["state"] as Map<String, dynamic>),
         meta: ChatMeta.fromJson(json["meta"] as Map<String, dynamic>),
         files: Map<String, String>.from(json["files"] as Map),
+        refused: Map<String, String>.from(json["refused"] as Map? ?? {}),
         lines: json["lines"] as int? ?? 0,
         edits: json["changed"] == true ? 1 : 0,
         deleted: json["deleted"] == true,
@@ -197,9 +226,28 @@ class OfflineCopies {
   /// Per peer, the chats to bring up to date, where any are.
   final _waiting = <String, Set<String>>{};
 
+  /// What is being written now.
+  final _writing = <Future<void>>{};
+
+  Future<void> _start(Future<void> work) {
+    _writing.add(work);
+    return work.whenComplete(() => _writing.remove(work));
+  }
+
+  /// Every peer is gone: once nothing of theirs is still being written.
+  Future<void> settled() async {
+    while (_writing.isNotEmpty) {
+      await Future.wait([..._writing]);
+    }
+  }
+
   Future<void> load() async {
     for (final copy in await _ledger.read()) {
-      _copies[copy.state.id] = copy;
+      if (await _repo.isOwn(copy.state.id)) {
+        await _ledger.remove(copy);
+      } else {
+        _copies[copy.state.id] = copy;
+      }
     }
     _link.copiesChanged();
   }
@@ -230,8 +278,12 @@ class OfflineCopies {
         unawaited(dropped(copy.state.id));
       }
     }
-    // Those kept already first, which may have something to give.
-    for (final chatId in {..._copies.keys.where(listed.contains), ...listed}) {
+    // Those kept already first, which may have something to give. Any other
+    // told to be kept, its device says.
+    for (final chatId in {
+      ..._copies.keys.where(listed.contains),
+      if (byDefault()) ...listed,
+    }) {
       refresh(peerId, chatId);
     }
   }
@@ -244,7 +296,7 @@ class OfflineCopies {
       waiting.add(chatId);
     } else {
       _waiting[peerId] = {chatId};
-      unawaited(_drain(peerId));
+      _start(_drain(peerId));
     }
   }
 
@@ -265,8 +317,7 @@ class OfflineCopies {
   /// The chat is gone from its device, or is not to be kept: so is the copy.
   Future<void> dropped(String chatId) async {
     final copy = _copies.remove(chatId);
-    if (copy == null) return;
-    await _remove(copy);
+    if (copy != null) await _start(_remove(copy));
   }
 
   /// [peerId] is unpaired, and everything kept of it goes.
@@ -320,6 +371,8 @@ class OfflineCopies {
       copy.edit(event is StateChanged ? event.state : null);
       // Written down once: which edit it was is nothing to a restart.
       if (copy.edits == 1) _save(copy);
+      // What is listed of it is its head, and that it is in use.
+      if (copy.edits > 1 && event is! StateChanged) return true;
     }
     _link.copiesChanged();
     return true;
@@ -332,7 +385,7 @@ class OfflineCopies {
     );
   }
 
-  void _save(OfflineCopy copy) => unawaited(
+  void _save(OfflineCopy copy) => _start(
     _ledger
         .write(copy)
         .catchError(
@@ -385,6 +438,7 @@ class OfflineCopies {
       unawaited(_link.idle(chatId).then((_) => refresh(peerId, chatId)));
       return;
     }
+    if (copy == null && await _repo.isOwn(chatId)) return;
     final edits = copy?.edits;
     final sent = copy == null
         ? null
@@ -410,6 +464,15 @@ class OfflineCopies {
       // Merged, and in another place here from now on.
       await dropped(chatId);
       return refresh(peerId, chatId);
+    }
+    if (copy != null && sent != null) {
+      copy._keepTo(answer.refused, sent);
+      if (copy._is(answer, sent)) {
+        if (answer.settings case final settings?) {
+          await _takeSettings(copy.project, settings);
+        }
+        return;
+      }
     }
     final kept =
         copy ?? OfflineCopy(deviceId: peerId, state: state, meta: meta);
@@ -501,10 +564,14 @@ class OfflineCopies {
     copy.lines = log.length;
     final here = await folder.index();
     // Changed since it was sent, or nothing that could be: the next sync's.
-    bool isUnsent(String path) =>
+    // Held but not listed is also the other of two names this disk takes for
+    // one.
+    bool isUnsent(String path) => switch (here[path]) {
+      null => folder.holds(path) || sent?.files[path] != null,
+      final hash =>
         sent != null &&
-        (here[path] != sent.files[path] ||
-            !here.containsKey(path) && folder.holds(path));
+            (hash != sent.files[path] || hash == copy.refused[path]),
+    };
     for (final path in {...copy.files.keys, ...here.keys}) {
       if (files.containsKey(path) || isUnsent(path)) continue;
       if (here.containsKey(path)) await folder.delete(path);
@@ -513,7 +580,7 @@ class OfflineCopies {
     for (final MapEntry(key: path, value: hash) in files.entries) {
       if (!ChatFiles.isNameable(path)) continue;
       if (isUnsent(path)) {
-        if (sent!.files[path] == hash) copy.files[path] = hash;
+        if (sent?.files[path] == hash) copy.files[path] = hash;
       } else if (here[path] != hash) {
         final bytes = hash == ChatFiles.emptyHash
             ? Uint8List(0)

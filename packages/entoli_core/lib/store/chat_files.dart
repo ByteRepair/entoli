@@ -162,7 +162,7 @@ class ChatFolder {
   ) async {
     final file = _file(path);
     if (file == null) {
-      throw ArgumentError.value(path, "path", "not one of a chat's files");
+      throw FileSystemException("not one of a chat's files", path);
     }
     final resources = _files._config.resourcesDir(chatId, project: project);
     if (!p.isWithin(resources, file.path)) return change(file);

@@ -43,6 +43,10 @@ class FileChatStore implements ChatStore {
   /// never seen is looked for on the filesystem.
   final Map<String, String?> _projects = {};
 
+  /// The moves under way, and how many there have been.
+  Future<void> _moving = Future.value();
+  int _moves = 0;
+
   /// For the documents beside the log, so a read never lands between a
   /// truncate and a write. The log itself is appended to.
   final RenameWriter _write;
@@ -54,6 +58,16 @@ class FileChatStore implements ChatStore {
 
   @override
   Future<List<ChatState>> list() async {
+    while (true) {
+      final moves = _moves;
+      await _moving;
+      final chats = await _listAll();
+      // One moved meanwhile may have been missed in both its projects.
+      if (moves == _moves) return chats;
+    }
+  }
+
+  Future<List<ChatState>> _listAll() async {
     final chats = <ChatState>[];
     for (final project in everyProject(await config.projectNames())) {
       chats.addAll(await _listIn(project));
@@ -131,7 +145,15 @@ class FileChatStore implements ChatStore {
   }
 
   @override
-  Future<void> moveChat(String chatId, String? project) async {
+  Future<void> moveChat(String chatId, String? project) {
+    _moves++;
+    final move = _moveChat(chatId, project);
+    // Its failure is the caller's.
+    _moving = Future.wait([_moving, move.catchError((_) {})]);
+    return move;
+  }
+
+  Future<void> _moveChat(String chatId, String? project) async {
     final was = await projectOf(chatId);
     final to = config.chatDir(chatId, project: project);
     final from = config.chatDir(chatId, project: was);

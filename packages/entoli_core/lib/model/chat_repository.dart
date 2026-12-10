@@ -23,6 +23,7 @@ import "project_settings.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
 import "shell.dart";
+import "offline_project.dart";
 import "sync/chat_merge.dart";
 import "shell_job.dart" show ChatShellJobs;
 import "temp_chat_ttl.dart";
@@ -324,6 +325,13 @@ class ChatRepository {
   Future<void> append(String chatId, List<ChatRecord> records) async {
     await _store.append(chatId, records);
     _changes.add(Appended(chatId, records));
+  }
+
+  /// Whether [chatId] is a chat of this device's own, rather than a copy of
+  /// another's: a device restored from another's backup has its chats' ids.
+  Future<bool> isOwn(String chatId) async {
+    final state = await _store.loadState(chatId);
+    return state != null && !isOfflineProject(state.project ?? "");
   }
 
   /// Join [theirs], another device's log of the chat, into this one's.
