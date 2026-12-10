@@ -471,7 +471,7 @@ character that opens one has been typed, so a user who does not know they exist
 never finds out. Everything the library holds is offered: everything the user
 has written is a menu and `/` is what opens the menu, and the screen scrolls, so
 nothing is held back to keep the page short. A paired device's project offers
-that device's library, through `promptLibraryOf` like its menus; its badges are
+that device's library, through `Project.library` like its menus; its badges are
 left off, since they name this device's projects.
 
 **The row is off until it is asked for**, by the switch in Settings > General >

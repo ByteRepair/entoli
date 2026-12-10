@@ -34,8 +34,9 @@ class SelectedChatId extends Notifier<String?> {
     state = chat.id;
   }
 
-  /// Make a chat in [at] and select it. **The one place a chat is created from the UI** — a method here rather than a function
-  /// beside the widgets because not every caller has a `WidgetRef`.
+  /// Make a chat in [at] and select it. **The one place a chat is created
+  /// from the UI** — a method here rather than a function beside the widgets
+  /// because not every caller has a `WidgetRef`.
   ///
   /// [meta] is the settings it should run its first turn under, for a screen
   /// that offered them before there was a chat to write them on. Null is a

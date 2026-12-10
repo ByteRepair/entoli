@@ -97,8 +97,8 @@ level is a `ChatAddress`: its draft's `meta.json` (`ChatSettingsDraft` in
 `lib/app/chat_settings_draft.dart`), written as the page changes it and saved
 whole by Save. What a project's page does beyond its settings is `Project`'s
 (`lib/app/devices/project.dart`), counting and deleting it on whichever
-device, and `ProjectEdits`' (`lib/app/project_edits.dart`), its work folders. Every row that holds a value
-carries its reset, and a choice shows where it stands unset — the thinking
+device, and `ProjectEdits`' (`lib/app/project_edits.dart`), its work folders.
+Every row that holds a value carries its reset, and a choice shows where it stands unset — the thinking
 slider at the level above's answer. While a paired device is away,
 its project's rows are drawn and do nothing.
 
