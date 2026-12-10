@@ -110,8 +110,8 @@ A paired device's chat with a copy here has a badge at the end of its row,
 before the hourglass of a temporary one. While that copy is in use the row is
 not called offline, and its menu works. With the device away, its chats not
 kept here leave the list, and its projects with none kept the switcher
-(`openableRemotesProvider`): all but the chat being read, until it is left. See "A chat kept offline" in
-`lib/data/sync/AGENTS.md`.
+(`openableRemotesProvider`): all but the chat being read, until it is left. See
+"A chat kept offline" in `lib/data/sync/AGENTS.md`.
 
 ## The project palette
 

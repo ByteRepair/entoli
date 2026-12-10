@@ -22,10 +22,18 @@ typedef RemoteEntry = ({ProjectRef scope, String label, bool omada, int count});
 /// The paired devices' chats there are to open: all of a device connected,
 /// and of one away those kept here and the one being read.
 final openableRemotesProvider = Provider<List<RemoteChatEntry>>((ref) {
-  final reading = ref.watch(selectedChatIdProvider);
+  final chats = ref.watch(remoteChatsProvider);
+  final gone = {
+    for (final entry in chats)
+      if (!entry.online && !entry.kept) entry.chatId,
+  };
+  // Only one that would be gone, or opening any chat would list them anew.
+  final reading = ref.watch(
+    selectedChatIdProvider.select((id) => gone.contains(id) ? id : null),
+  );
   return [
-    for (final entry in ref.watch(remoteChatsProvider))
-      if (entry.online || entry.kept || entry.chatId == reading) entry,
+    for (final entry in chats)
+      if (!gone.contains(entry.chatId) || entry.chatId == reading) entry,
   ];
 });
 
