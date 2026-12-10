@@ -330,8 +330,8 @@ class ChatRepository {
   /// Whether [chatId] is a chat of this device's own, rather than a copy of
   /// another's: a device restored from another's backup has its chats' ids.
   Future<bool> isOwn(String chatId) async {
-    final state = await _store.loadState(chatId);
-    return state != null && !isOfflineProject(state.project ?? "");
+    if (isOfflineProject(await _store.projectOf(chatId) ?? "")) return false;
+    return await _store.loadState(chatId) != null;
   }
 
   /// Join [theirs], another device's log of the chat, into this one's.

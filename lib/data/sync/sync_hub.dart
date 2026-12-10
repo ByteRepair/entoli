@@ -2004,10 +2004,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     remotes.value = const [];
     await _mirrorUpdates.close();
     await _subAgentUpdates.close();
-    for (final transfer in _pendingResources.values) {
-      if (!transfer.completer.isCompleted) transfer.completer.complete(null);
-    }
-    _pendingResources.clear();
     await _signaling.dispose();
   }
 
