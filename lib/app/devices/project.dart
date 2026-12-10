@@ -28,6 +28,9 @@ abstract class Project {
   final Ref _ref;
   final ProjectRef at;
 
+  /// Null is its device's default project.
+  String? get name => at.project;
+
   Device get device => _ref.read(deviceProvider(at.device));
 
   /// Whether its files are on this machine, to open and to edit.
@@ -40,12 +43,11 @@ abstract class Project {
   /// The pages it has beside its chats. The default project has no settings
   /// page; a built-in has what its spec says.
   bool get hasWorkspace =>
-      filesHere && (builtinProjectOf(at.project)?.sharedWorkspace ?? true);
+      filesHere && (builtinProjectOf(name)?.sharedWorkspace ?? true);
 
-  bool get hasMemories =>
-      builtinProjectOf(at.project)?.memory != MemoryPolicy.off;
+  bool get hasMemories => builtinProjectOf(name)?.memory != MemoryPolicy.off;
 
-  bool get hasSettings => projectHasSettingsPage(at.project);
+  bool get hasSettings => projectHasSettingsPage(name);
 
   ProviderListenable<String> get label;
 
@@ -109,10 +111,7 @@ abstract class Project {
 }
 
 class LocalProject extends Project {
-  LocalProject(Ref ref, this.name) : super(ref, localProject(name));
-
-  /// Null is the default project.
-  final String? name;
+  LocalProject(super.ref, super.at);
 
   @override
   bool get filesHere => true;
@@ -213,16 +212,9 @@ class LocalProject extends Project {
 
 /// A project on a paired device: read from there and written there.
 class PeerProject extends Project {
-  PeerProject(Ref ref, this.deviceId, this.name)
-    : super(ref, (device: deviceId, project: name));
+  PeerProject(super.ref, super.at);
 
-  final String deviceId;
-
-  /// Null is that device's default project.
-  final String? name;
-
-  @override
-  PeerDevice get device => super.device as PeerDevice;
+  String get deviceId => at.device!;
 
   @override
   bool get filesHere => false;
@@ -237,9 +229,7 @@ class PeerProject extends Project {
 
   @override
   ProviderListenable<bool> get omada => remoteChatsProvider.select(
-    (chats) => chats.any(
-      (e) => e.deviceId == deviceId && e.state.project == name && e.omada,
-    ),
+    (chats) => chats.any((chat) => chat.project == at && chat.omada),
   );
 
   @override
@@ -291,9 +281,7 @@ class PeerProject extends Project {
 
   @override
   ProviderListenable<int> get chatCount => remoteChatsProvider.select(
-    (chats) => chats
-        .where((c) => c.deviceId == deviceId && c.state.project == name)
-        .length,
+    (chats) => chats.where((chat) => chat.project == at).length,
   );
 
   @override
@@ -328,10 +316,7 @@ class PeerProject extends Project {
 Provider<T> _constant<T>(T value) => Provider((_) => value);
 
 final projectProvider = Provider.family<Project, ProjectRef>(
-  (ref, at) => switch (at.device) {
-    null => LocalProject(ref, at.project),
-    final device => PeerProject(ref, device, at.project),
-  },
+  (ref, at) => at.device == null ? LocalProject(ref, at) : PeerProject(ref, at),
 );
 
 /// What a menu offers in a project, its own overrides included. Auto-disposed,

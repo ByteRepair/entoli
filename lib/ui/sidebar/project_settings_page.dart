@@ -14,10 +14,8 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
-import "../../app/devices/device.dart";
 import "../../app/devices/project.dart";
 import "../../app/project_edits.dart";
-import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
 import "../../providers.dart";
 import "../chat/widgets/view_only_bar.dart" show DeviceNotice;
@@ -145,7 +143,7 @@ class ProjectSettingsPage extends ConsumerWidget {
       ],
       // Folders on this machine, granted to the host's sandbox: not a paired
       // device's, and not where nothing is confined.
-      if (on.filesHere && ref.watch(sandboxSupportedProvider)) ...[
+      if (on.filesHere && ref.watch(on.sandboxed)) ...[
         const Divider(),
         _WorkFolders(project: project),
       ],
@@ -229,12 +227,8 @@ class ProjectSettingsPage extends ConsumerWidget {
       ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          if (on.device case final PeerDevice device)
-            DeviceNotice(
-              what: "project",
-              deviceName: ref.watch(device.name) ?? "The device",
-              online: !frozen,
-            ),
+          if (ref.watch(on.device.name) case final name?)
+            DeviceNotice(what: "project", deviceName: name, online: !frozen),
           // What the device last said, readable and not written until it is
           // back. Row by row, so the list still scrolls.
           for (final row in rows) frozen ? AbsorbPointer(child: row) : row,

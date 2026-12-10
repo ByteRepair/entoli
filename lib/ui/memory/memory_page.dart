@@ -9,7 +9,6 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/agent/memory/store.dart";
 
 import "../../app/memories.dart";
-import "../../app/devices/device.dart";
 import "../../app/devices/project.dart";
 import "../chat/widgets/view_only_bar.dart" show MirrorStrip;
 import "../widgets/search_field.dart";
@@ -133,11 +132,10 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
       // writes it is off.
       body: Column(
         children: [
-          if (device is PeerDevice)
-            if (ref.watch(device.name) ?? "The device" case final name)
-              frozen
-                  ? MirrorStrip.offline(deviceName: name)
-                  : MirrorStrip.remote(deviceName: name),
+          if (ref.watch(device.name) case final name?)
+            frozen
+                ? MirrorStrip.offline(deviceName: name)
+                : MirrorStrip.remote(deviceName: name),
           SearchField(
             controller: _search,
             hint: "Search memories",

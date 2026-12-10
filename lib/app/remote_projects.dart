@@ -23,10 +23,7 @@ List<RemoteEntry> remoteEntries(
   final counts = <ProjectRef, int>{};
   final omada = <ProjectRef>{};
   for (final entry in remotes) {
-    final ProjectRef scope = (
-      device: entry.deviceId,
-      project: entry.state.project,
-    );
+    final scope = entry.project;
     counts[scope] = (counts[scope] ?? 0) + 1;
     if (entry.omada) omada.add(scope);
   }

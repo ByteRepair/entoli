@@ -61,26 +61,25 @@ class _SidebarState extends ConsumerState<Sidebar> {
   List<Widget> _projectButtons(
     BuildContext context,
     WidgetRef ref,
-    ProjectRef at,
     Project project,
   ) => [
     if (project.hasWorkspace)
       IconButton(
         icon: const Icon(Icons.folder_outlined),
-        tooltip: "${projectLabel(at.project)} workspace",
-        onPressed: () => openProjectWorkspace(context, ref, at),
+        tooltip: "${projectLabel(project.name)} workspace",
+        onPressed: () => openProjectWorkspace(context, ref, project.at),
       ),
     if (project.hasMemories)
       IconButton(
         icon: const Icon(Icons.psychology_outlined),
         tooltip: "Memories",
-        onPressed: () => openProjectMemories(context, at),
+        onPressed: () => openProjectMemories(context, project.at),
       ),
     if (project.hasSettings)
       IconButton(
         icon: const Icon(Icons.settings),
         tooltip: "Project settings",
-        onPressed: () => openProjectSettings(context, at),
+        onPressed: () => openProjectSettings(context, project.at),
       ),
   ];
 
@@ -119,7 +118,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               child: Row(
                 children: [
                   const Expanded(child: _ProjectMenu()),
-                  ..._projectButtons(context, ref, selected, project),
+                  ..._projectButtons(context, ref, project),
                 ],
               ),
             ),
@@ -260,11 +259,7 @@ class _RemoteChatList extends ConsumerWidget {
     final chats =
         ref
             .watch(remoteChatsProvider)
-            .where(
-              (entry) =>
-                  entry.deviceId == scope.device &&
-                  entry.state.project == scope.project,
-            )
+            .where((entry) => entry.project == scope)
             .toList()
           ..sort((a, b) => b.state.updatedAt.compareTo(a.state.updatedAt));
     return _Searchable(

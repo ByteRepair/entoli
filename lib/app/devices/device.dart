@@ -11,6 +11,9 @@ abstract class Device {
 
   final Ref _ref;
 
+  /// What a page says of whose device it is showing, null for this one.
+  ProviderListenable<String?> get name;
+
   /// Whether what is on it can be changed now.
   ProviderListenable<bool> get online;
 
@@ -24,6 +27,9 @@ abstract class Device {
 
 class ThisDevice extends Device {
   ThisDevice(super.ref);
+
+  @override
+  final ProviderListenable<String?> name = Provider((_) => null);
 
   @override
   final ProviderListenable<bool> online = Provider((_) => true);
@@ -47,9 +53,9 @@ class PeerDevice extends Device {
 
   final String id;
 
-  /// What the user calls it, null once it is no longer paired.
+  @override
   ProviderListenable<String?> get name =>
-      syncPeersProvider.select((peers) => peers[id]?.name);
+      syncPeersProvider.select((peers) => peers[id]?.name ?? "The device");
 
   @override
   ProviderListenable<bool> get online => syncPeersProvider.select(
