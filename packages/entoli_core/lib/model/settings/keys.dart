@@ -1,6 +1,7 @@
 import "../agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "../app_theme.dart";
 import "../assistant_view.dart";
+import "../editor_preferences.dart";
 import "../l10n/app_language.dart";
 import "../llm_provider.dart";
 import "../local_llm.dart" show maxLocalModelsAllowed;
@@ -61,6 +62,11 @@ const _rulesCodec = JsonCodec<List<PermissionRule>>(
   _encodeRules,
   empty: _noRules,
 );
+
+EditorPreferences? _decodeEditor(Object? raw) =>
+    raw is Map<String, Object?> ? EditorPreferences.fromJson(raw) : null;
+
+Object? _encodeEditor(EditorPreferences value) => value.toJson();
 
 /// The levels an advanced setting is hidden at: see [Setting.advancedAt].
 const _advancedInApp = {SettingScope.app};
@@ -427,6 +433,13 @@ abstract final class SettingKeys {
     "showChapterRailButton",
     BoolCodec(),
     fallback: true,
+  );
+
+  /// How the user reads and types in the document editor. App-level only.
+  static const editor = DefaultedSetting<EditorPreferences>(
+    "editor",
+    JsonCodec(_decodeEditor, _encodeEditor),
+    fallback: EditorPreferences(),
   );
 
   /// How long a temporary chat lives once its TTL is enabled. App-level

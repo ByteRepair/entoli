@@ -4,6 +4,7 @@ import "config.dart";
 import "agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "app_theme.dart";
 import "assistant_view.dart";
+import "editor_preferences.dart";
 import "l10n/app_language.dart";
 import "llm_provider.dart";
 import "model_capability.dart" show ModelRef;
@@ -53,6 +54,7 @@ class AppSettings {
     AppLanguage? language,
     bool? showCommandChips,
     bool? showChapterRailButton,
+    EditorPreferences? editor,
     TempChatTtl? tempChatTtl,
     String? voiceRecognitionModelId,
     String? voiceSpeechModelId,
@@ -129,6 +131,7 @@ class AppSettings {
       ..set(SettingKeys.language, language)
       ..set(SettingKeys.showCommandChips, showCommandChips)
       ..set(SettingKeys.showChapterRailButton, showChapterRailButton)
+      ..set(SettingKeys.editor, editor)
       ..set(SettingKeys.tempChatTtl, tempChatTtl)
       ..set(SettingKeys.voiceRecognitionModelId, voiceRecognitionModelId)
       ..set(SettingKeys.voiceSpeechModelId, voiceSpeechModelId)
@@ -305,6 +308,9 @@ class AppSettings {
       doc.set(SettingKeys.showCommandChips, value);
 
   bool get showChapterRailButton => doc.of(SettingKeys.showChapterRailButton);
+
+  EditorPreferences get editor => doc.of(SettingKeys.editor);
+  set editor(EditorPreferences value) => doc.set(SettingKeys.editor, value);
 
   TempChatTtl get tempChatTtl => doc.of(SettingKeys.tempChatTtl);
   set tempChatTtl(TempChatTtl value) => doc.set(SettingKeys.tempChatTtl, value);

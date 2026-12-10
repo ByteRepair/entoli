@@ -1,12 +1,12 @@
 import "dart:async";
 
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:path/path.dart" as p;
 
 import "package:entoli_core/model/agent_browser.dart"
     show AgentBrowser, BrowserTab;
 import "package:entoli_core/view/chat/activity/page_hand_off.dart";
-import "package:entoli_core/view/widgets/text_file_page.dart" show openTextFile;
+import "package:entoli_core/view/widgets/text_file_page.dart"
+    show EditorKind, openTextFile;
 import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
 import "package:entoli_core/view/translation.dart";
 import "../../../core/l10n/translation.dart";
@@ -54,7 +54,7 @@ class ContextHandOff extends PageHandOff {
       hint: context.tr.chat.message,
       project: at.project,
       device: at.device,
-      saveLabel: Phrase((tr) => tr.common.send),
+      kind: EditorKind.message,
     );
   }
 }

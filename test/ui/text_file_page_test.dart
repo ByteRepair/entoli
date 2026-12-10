@@ -1,11 +1,15 @@
 import "dart:io";
 
+import "package:agent_chat/core/platform/form_factor.dart" show isPhone;
+import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:re_editor/re_editor.dart";
+import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/editor_preferences.dart";
 import "package:entoli_core/model/workspace.dart";
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
-import "package:entoli_core/view/widgets/document_view.dart";
+import "package:entoli_core/view/widgets/editor_completion.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
@@ -22,11 +26,7 @@ void main() {
     Directory(root).createSync(recursive: true);
   }
 
-  tearDown(() {
-    app.dispose();
-    DocumentReading.wrap.value = false;
-    DocumentReading.textScale.value = 1;
-  });
+  tearDown(() => app.dispose());
 
   File seed(String name, [String? text]) =>
       File("$root/$name")..writeAsStringSync(text ?? "contents of $name");
@@ -133,15 +133,17 @@ void main() {
     expect(find.text("mixed.txt •"), findsNothing);
   });
 
-  testWidgets("the More menu wraps lines and copies the text", (tester) async {
+  testWidgets("the More menu unwraps lines and copies the text", (
+    tester,
+  ) async {
     start();
     seed("notes.txt");
     final copied = clipboard(tester);
     await view(tester, "notes.txt");
 
-    await more(tester, "Wrap lines");
-    expect(DocumentReading.wrap.value, isTrue);
     expect(editor(tester).wordWrap, isTrue);
+    await more(tester, "Wrap lines");
+    expect(editor(tester).wordWrap, isFalse);
 
     await more(tester, "Copy");
     expect(copied, ["contents of notes.txt"]);
@@ -193,4 +195,118 @@ void main() {
     expect(find.text("It is not a text file."), findsOneWidget);
     expect(find.text("Try again"), findsOneWidget);
   });
+
+  testWidgets("what was picked is what the next file opens with", (
+    tester,
+  ) async {
+    start();
+    app.seedSettings(
+      AppSettings(editor: const EditorPreferences(wrap: false, textScale: 2)),
+    );
+    seed("one.txt");
+    seed("two.txt");
+    await view(tester, "one.txt");
+    expect(editor(tester).wordWrap, isFalse);
+    final enlarged = editor(tester).style!.fontSize!;
+
+    await more(tester, "Wrap lines");
+    await tester.tap(find.byTooltip("Edit"));
+    await tester.pump();
+    await tester.tap(find.byTooltip("Auto-correct"));
+    await settleIo(tester);
+    expect(
+      AppSettings.load(app.config).editor,
+      const EditorPreferences(textScale: 2, autocorrect: true),
+    );
+
+    await view(tester, "two.txt");
+    expect(editor(tester).wordWrap, isTrue);
+    expect(editor(tester).style!.fontSize, enlarged);
+  });
+
+  testWidgets("auto-correct is a phone's, while editing", (tester) async {
+    start();
+    seed("notes.txt");
+    await view(tester, "notes.txt");
+    expect(find.byTooltip("Auto-correct"), findsNothing);
+    await tester.tap(find.byTooltip("Edit"));
+    await tester.pump();
+    expect(
+      find.byTooltip("Auto-correct"),
+      isPhone ? findsOneWidget : findsNothing,
+    );
+  }, variant: TargetPlatformVariant.all());
+
+  testWidgets("Alt+W in a message leaves how files wrap alone", (tester) async {
+    start();
+    await app.pump(
+      tester,
+      const TextFilePage(
+        document: DraftDocument(text: "Hello"),
+        name: "Edit message",
+        kind: EditorKind.message,
+      ),
+    );
+    await settleIo(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await settleIo(tester);
+    expect(AppSettings.load(app.config).editor.wrap, isTrue);
+    expect(editor(tester).wordWrap, isTrue);
+  });
+
+  testWidgets("a message has only Insert, Copy and Send, in its own font", (
+    tester,
+  ) async {
+    start();
+    await app.pump(
+      tester,
+      const TextFilePage(
+        document: DraftDocument(text: "Hello"),
+        name: "Edit message",
+        kind: EditorKind(
+          toolbar: EditorToolbar.message,
+          style: ProseStyle(family: "Georgia"),
+        ),
+        completions: _Starters(),
+      ),
+    );
+    await settleIo(tester);
+
+    expect(
+      [
+        for (final button in tester.widgetList<IconButton>(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(IconButton),
+          ),
+        ))
+          button.tooltip,
+      ],
+      ["Insert", "Copy", "Send"],
+    );
+    expect(find.byIcon(Icons.send), findsOneWidget);
+    expect(editor(tester).style!.fontFamily, "Georgia");
+  });
+}
+
+class _Starters extends CompletionSource {
+  const _Starters();
+
+  @override
+  List<CompletionItem> complete(CompletionRequest request) => const [];
+
+  @override
+  List<CompletionStarter> get starters => [
+    CompletionStarter(
+      label: "Skill",
+      edit: (request) => TextEdit(
+        start: request.caret,
+        end: request.caret,
+        replacement: "/",
+        caret: request.caret + 1,
+      ),
+    ),
+  ];
 }

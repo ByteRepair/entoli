@@ -125,11 +125,15 @@ before a key was pressed.
 
 The bar is icons — Save and Preview while editing, Edit while reading — and a
 More menu holding Wrap lines, Text size (a slider sheet, since a menu closes
-on every step), Copy and Open in another app, so it fits a phone's width. The
-title carries "•" while there is something unsaved, and leaving then asks.
+on every step), Copy and Open in another app, so it fits a phone's width. On a
+phone, while editing, it has Auto-correct too. It is an `EditorToolbar`: see
+"The editor's toolbar" in `packages/entoli_core/lib/view/widgets/AGENTS.md`.
+The title carries "•" while there is something unsaved, and leaving then asks.
 Ctrl+S (Cmd+S on a Mac) saves, Ctrl +/-/0 size the text and Alt+W wraps.
-Wrapping and text size belong to the reader rather than the file, so they are
-`DocumentReading`'s, held for the session rather than per page.
+Wrapping, text size and auto-correct belong to the user rather than the file,
+so they are `EditorPreferences`, which `editorPreferencesProvider` holds and
+the app keeps in `settings.json` (`SavedEditorPreferences`). Lines wrap by
+default.
 
 Not Monaco, which was asked for: its Flutter wrapper is a webview, and
 `webview_flutter` has no Linux backend, so the one desktop this is developed on
