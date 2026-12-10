@@ -8,7 +8,7 @@ import "../data/sync/sync_hub.dart";
 
 /// One sub-agent's records for as long as it is followed, from its chat's
 /// device.
-abstract class SubAgentFeed {
+abstract class SubAgentRecords {
   /// What is held of them now.
   List<ChatRecord> get records;
 
@@ -19,8 +19,8 @@ abstract class SubAgentFeed {
 }
 
 /// Read whole, then grown by each append.
-class LocalSubAgentFeed implements SubAgentFeed {
-  LocalSubAgentFeed(this._repo, this._chatId, this._callId);
+class LocalSubAgentRecords implements SubAgentRecords {
+  LocalSubAgentRecords(this._repo, this._chatId, this._callId);
 
   final ChatRepository _repo;
   final String _chatId;
@@ -62,8 +62,8 @@ class LocalSubAgentFeed implements SubAgentFeed {
 }
 
 /// Off the hub, which keeps them.
-class MirroredSubAgentFeed implements SubAgentFeed {
-  MirroredSubAgentFeed(this._hub, this._chatId, this._callId);
+class MirroredSubAgentRecords implements SubAgentRecords {
+  MirroredSubAgentRecords(this._hub, this._chatId, this._callId);
 
   final SyncHub _hub;
   final String _chatId;

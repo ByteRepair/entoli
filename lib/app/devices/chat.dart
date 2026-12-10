@@ -10,7 +10,7 @@ import "../../providers.dart";
 import "../app_items.dart";
 import "../chat_controller.dart";
 import "../mirror_controller.dart";
-import "../sub_agent_feed.dart";
+import "../sub_agent_records.dart";
 import "device.dart";
 
 /// A chat, the same to everything that shows or changes one wherever it lives
@@ -57,7 +57,7 @@ abstract class DeviceChat {
   ({String own, String home})? workspace({required String? project});
 
   /// What the sub-agent of one of its calls wrote.
-  SubAgentFeed subAgent(String callId);
+  SubAgentRecords subAgent(String callId);
 
   /// An attachment's bytes.
   Future<Uint8List?> readResource(String name);
@@ -102,8 +102,8 @@ class LocalChat extends DeviceChat {
   }
 
   @override
-  SubAgentFeed subAgent(String callId) =>
-      LocalSubAgentFeed(_ref.read(chatRepositoryProvider), id, callId);
+  SubAgentRecords subAgent(String callId) =>
+      LocalSubAgentRecords(_ref.read(chatRepositoryProvider), id, callId);
 
   @override
   Future<Uint8List?> readResource(String name) =>
@@ -160,8 +160,8 @@ class MirroredChat extends DeviceChat {
   Null workspace({required String? project}) => null;
 
   @override
-  SubAgentFeed subAgent(String callId) =>
-      MirroredSubAgentFeed(_ref.read(syncHubProvider), id, callId);
+  SubAgentRecords subAgent(String callId) =>
+      MirroredSubAgentRecords(_ref.read(syncHubProvider), id, callId);
 
   @override
   Future<Uint8List?> readResource(String name) =>

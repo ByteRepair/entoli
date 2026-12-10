@@ -112,7 +112,7 @@ class BuiltinBackend implements AgentBackend {
   void setLibrary(String? project, PromptLibrary library) =>
       _libraries[project] = library;
   PromptLibrary? libraryFor(String? project) =>
-      _libraries[project] ?? _libraries[runsAs(project)] ?? _libraries[null];
+      _libraries[runsAs(project)] ?? _libraries[null];
 
   /// Web search and fetch: `DuckDuckGoSearch`, or a test's fake.
   final WebSearch webSearch;
