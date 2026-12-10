@@ -157,6 +157,28 @@ route owns everything else — the barrier, stacking, the page below
 `compactWidth` — so an anchor is only a layout and a transition, and a third
 is one more case.
 
+## The editor's toolbar
+
+A `TextFileView` is given an `EditorKind` — its `EditorToolbar` and its
+`EditorStyle` — and a `CompletionSource` (below). `EditorKind.file` is the
+default, and `EditorKind.message` a chat message's.
+
+`EditorToolbar` (`editor_toolbar.dart`) lists its buttons, each an
+`EditorTool` that says what it looks like now, or null for nothing, and acts
+through `EditorControls`, which the view implements. A new button is a new
+tool; an editor with fewer is a shorter list, as a message's Insert, Copy and
+Send are.
+
+`EditorStyle` (`editor_style.dart`) is the font and how the text is typed:
+`CodeStyle` follows `EditorPreferences`, and `ProseStyle`, a message's, is in
+the composer's font and always wraps and corrects, having no button for either.
+
+`re_editor` asks for its keyboard with auto-correct off and has no parameter
+for it, so `KeyboardAutocorrect` marks a field that wants it and
+`AutocorrectMessenger`, installed by the app's `EntoliBinding`, changes the
+request on its way to the platform. It holds from the next time the keyboard
+opens, which a tap on the button, being outside the field, closes.
+
 ## Autocomplete in the editor
 
 `editor_completion.dart` gives `DocumentEditor` a completion menu the way a

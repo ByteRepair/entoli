@@ -15,10 +15,15 @@ import "discard_guard.dart";
 import "document_view.dart";
 import "editor_completion.dart";
 import "editor_document.dart";
+import "editor_kind.dart";
+import "editor_toolbar.dart";
 import "empty_pane.dart";
 import "page_bar.dart";
 
 export "editor_document.dart";
+export "editor_kind.dart";
+export "editor_style.dart";
+export "editor_toolbar.dart";
 
 /// Opens [path] in [TextFilePage] where no caller is left to hand a file
 /// whose bytes are not text to another app.
@@ -43,6 +48,7 @@ class TextFilePage extends StatefulWidget {
     this.popsBinary = true,
     this.readOnly = false,
     this.completions,
+    this.kind = EditorKind.file,
   });
 
   final EditorDocument document;
@@ -54,6 +60,7 @@ class TextFilePage extends StatefulWidget {
 
   final bool readOnly;
   final CompletionSource? completions;
+  final EditorKind kind;
 
   @override
   State<TextFilePage> createState() => _TextFilePageState();
@@ -78,6 +85,7 @@ class _TextFilePageState extends State<TextFilePage> {
       name: widget.name,
       readOnly: widget.readOnly,
       completions: widget.completions,
+      kind: widget.kind,
       edited: _edited,
       onNotText: widget.popsBinary
           ? () => Navigator.of(context).pop(true)
@@ -104,6 +112,7 @@ class TextFileView extends ConsumerStatefulWidget {
     this.onBack,
     this.spreadMenu = false,
     this.completions,
+    this.kind = EditorKind.file,
   });
 
   final EditorDocument document;
@@ -133,6 +142,8 @@ class TextFileView extends ConsumerStatefulWidget {
   /// What the editor offers as it is typed in: see `editor_completion.dart`.
   final CompletionSource? completions;
 
+  final EditorKind kind;
+
   /// What leaving a file with unsaved edits asks, wherever it is left from.
   static final discardTitle = Phrase((tr) => tr.view.discardYourChanges);
   static String discardMessage(Translations tr, String name) =>
@@ -142,7 +153,8 @@ class TextFileView extends ConsumerStatefulWidget {
   ConsumerState<TextFileView> createState() => _TextFileViewState();
 }
 
-class _TextFileViewState extends ConsumerState<TextFileView> {
+class _TextFileViewState extends ConsumerState<TextFileView>
+    implements EditorControls {
   WorkspaceText? _content;
   Object? _error;
   final _busy = ValueNotifier(false);
@@ -171,12 +183,8 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   @override
   void initState() {
     super.initState();
-    DocumentReading.wrap.addListener(_rewrap);
     _load();
   }
-
-  /// Alt+W flips it in the editor, and the menu's tick follows.
-  void _rewrap() => setState(() {});
 
   @override
   void didUpdateWidget(TextFileView old) {
@@ -186,7 +194,6 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
 
   @override
   void dispose() {
-    DocumentReading.wrap.removeListener(_rewrap);
     _busy.dispose();
     _completion?.dispose();
     _controller?.dispose();
@@ -235,7 +242,8 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   }
 
   /// Only a file has somewhere else to open.
-  Future<void> _handOff() async {
+  @override
+  Future<void> openElsewhere() async {
     if (widget.document case final FileDocument file) {
       await whileBusy(
         context,
@@ -246,7 +254,8 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
   }
 
   /// A file is written and stays open; a draft goes back to its page.
-  Future<void> _save() async {
+  @override
+  Future<void> save() async {
     final text = _controller!.text;
     switch (widget.document) {
       case FileDocument file:
@@ -272,7 +281,8 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
 
   /// The whole file, read now for the clipboard alone when it is too large to
   /// have been read for the page.
-  Future<void> _copy() => whileBusy(context, _busy, () async {
+  @override
+  Future<void> copy() => whileBusy(context, _busy, () async {
     final text = switch (widget.document) {
       FileDocument file when _tooLarge => await file.readWhole(ref),
       _ => _controller!.text,
@@ -286,59 +296,46 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
     }
   });
 
+  // What the toolbar sees of the editor, beside save, copy and openElsewhere.
+
+  @override
+  EditorDocument get document => widget.document;
+
+  @override
+  EditorCompletion? get completion => _completion;
+
+  @override
+  bool get editable => !widget.readOnly;
+
+  @override
+  bool get canSave => _dirty || document.savableUnchanged;
+
   /// Markdown previews rendered; everything else is the editor, read-only
   /// until Edit.
-  bool get _showsEditor => _editing || !_markdown;
+  @override
+  bool get showsSource => _editing || !_markdown;
+
+  @override
+  bool get editing => _editing;
+
+  @override
+  set editing(bool editing) => setState(() => _editing = editing);
 
   @override
   Widget build(BuildContext context) {
-    final controller = _controller;
-    final starters = _completion?.starters ?? const [];
     return Scaffold(
       appBar: PageBar(
         leading: widget.leading,
         onBack: widget.onBack,
         title: _dirty ? "${widget.name} •" : widget.name,
-        actions: [
-          if (_editing && starters.isNotEmpty)
-            PageAction.menu(
-              icon: Icons.add,
-              label: context.tr.view.insert,
-              items: [
-                for (final starter in starters)
-                  PageMenuItem(
-                    label: starter.label,
-                    hint: starter.hint,
-                    onSelected: () => _completion!.start(starter),
-                  ),
-              ],
-            ),
-          if (controller != null)
-            PageAction.overflow(
-              pinned: [
-                if (_editing) ...[
-                  PageMenuItem(
-                    label: widget.document.saveLabel.said(context.tr),
-                    icon: Icons.save_outlined,
-                    enabled: _dirty || widget.document.savableUnchanged,
-                    onSelected: _save,
-                  ),
-                  PageMenuItem(
-                    label: context.tr.view.preview,
-                    icon: Icons.visibility_outlined,
-                    onSelected: () => setState(() => _editing = false),
-                  ),
-                ] else if (!widget.readOnly)
-                  PageMenuItem(
-                    label: context.tr.common.edit,
-                    icon: Icons.edit_outlined,
-                    onSelected: () => setState(() => _editing = true),
-                  ),
-              ],
-              items: _moreItems(),
-              spread: widget.spreadMenu,
-            ),
-        ],
+        actions: _controller == null
+            ? const []
+            : widget.kind.toolbar.actions(
+                context,
+                ref,
+                this,
+                spread: widget.spreadMenu,
+              ),
       ),
       body: Column(
         children: [
@@ -348,67 +345,6 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       ),
     );
   }
-
-  /// Each with an icon, for when they are spread over the bar.
-  List<PageMenuItem> _moreItems() => [
-    if (_showsEditor)
-      PageMenuItem(
-        label: context.tr.view.wrapLines,
-        icon: Icons.wrap_text,
-        checked: DocumentReading.wrap.value,
-        onSelected: () =>
-            DocumentReading.wrap.value = !DocumentReading.wrap.value,
-      ),
-    PageMenuItem(
-      label: context.tr.view.textSize,
-      icon: Icons.format_size,
-      onSelected: _pickTextSize,
-    ),
-    PageMenuItem(
-      label: context.tr.common.copy,
-      icon: Icons.copy_all_outlined,
-      onSelected: _copy,
-    ),
-    if (widget.document is FileDocument)
-      PageMenuItem(
-        label: context.tr.view.openInAnotherApp,
-        icon: Icons.open_in_new,
-        onSelected: _handOff,
-      ),
-  ];
-
-  /// A slider rather than two menu entries, since a menu closes on every step.
-  void _pickTextSize() => showModalBottomSheet<void>(
-    context: context,
-    builder: (sheet) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-        child: ValueListenableBuilder(
-          valueListenable: DocumentReading.textScale,
-          builder: (context, scale, _) => Row(
-            children: [
-              const Icon(Icons.text_decrease),
-              Expanded(
-                child: Slider(
-                  value: scale,
-                  min: DocumentReading.minScale,
-                  max: DocumentReading.maxScale,
-                  divisions: 18,
-                  label: "${(scale * 100).round()}%",
-                  onChanged: DocumentReading.scaleTo,
-                ),
-              ),
-              const Icon(Icons.text_increase),
-              TextButton(
-                onPressed: () => DocumentReading.scaleTo(1),
-                child: Text(context.tr.common.reset),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 
   Widget _body() {
     if (_error != null) {
@@ -439,12 +375,12 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
           alignment: WrapAlignment.center,
           children: [
             FilledButton.icon(
-              onPressed: _handOff,
+              onPressed: openElsewhere,
               icon: const Icon(Icons.open_in_new),
               label: Text(context.tr.view.openInAnotherApp),
             ),
             OutlinedButton.icon(
-              onPressed: _copy,
+              onPressed: copy,
               icon: const Icon(Icons.copy_all_outlined),
               label: Text(context.tr.view.copyText),
             ),
@@ -459,10 +395,11 @@ class _TextFileViewState extends ConsumerState<TextFileView> {
       markdown: _markdown,
       editing: _editing,
       completion: _completion,
+      style: widget.kind.style,
       placeholder: widget.document.hint,
       shortcuts: {
         SingleActivator(LogicalKeyboardKey.keyS, control: !mod, meta: mod): () {
-          if (_editing && _dirty) _save();
+          if (_editing && _dirty) save();
         },
       },
     );

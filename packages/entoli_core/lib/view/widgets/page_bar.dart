@@ -101,12 +101,13 @@ sealed class PageAction {
     required List<PageMenuItem> items,
   }) = PageMenuAction;
 
-  /// [items] as buttons of their own where the bar has the room ([spread]),
-  /// and folded into a menu where it does not; [pinned] are
-  /// buttons either way. Every item spread or pinned needs an icon, and a
+  /// [item] out of its menu, as a button. It needs an icon, and a
   /// [PageMenuItem.checked] one is drawn selected or not.
+  const factory PageAction.item(PageMenuItem item) = PageItemAction;
+
+  /// [items] as buttons of their own where the bar has the room ([spread]),
+  /// each as [PageAction.item], and folded into a menu where it does not.
   const factory PageAction.overflow({
-    List<PageMenuItem> pinned,
     required List<PageMenuItem> items,
     required bool spread,
   }) = PageOverflowAction;
@@ -232,14 +233,18 @@ class PageMenuButton extends StatelessWidget {
   );
 }
 
-class PageOverflowAction extends PageAction {
-  const PageOverflowAction({
-    this.pinned = const [],
-    required this.items,
-    required this.spread,
-  });
+class PageItemAction extends PageAction {
+  const PageItemAction(this.item);
 
-  final List<PageMenuItem> pinned;
+  final PageMenuItem item;
+
+  @override
+  Widget _button(BuildContext context) => _ItemButton(item);
+}
+
+class PageOverflowAction extends PageAction {
+  const PageOverflowAction({required this.items, required this.spread});
+
   final List<PageMenuItem> items;
   final bool spread;
 
@@ -247,7 +252,6 @@ class PageOverflowAction extends PageAction {
   Widget _button(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      for (final item in pinned) _ItemButton(item),
       if (spread)
         for (final item in items) _ItemButton(item)
       else if (items.isNotEmpty)

@@ -1,6 +1,5 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../model/l10n/translation.dart";
 import "../../model/workspace.dart";
 import "../../transcript/storage.dart";
 
@@ -23,9 +22,6 @@ sealed class EditorDocument {
 
   /// Opened for writing rather than to be read first.
   bool get opensEditing;
-
-  /// What the bar's save is called.
-  Phrase get saveLabel;
 
   /// Whether save is offered with nothing changed.
   bool get savableUnchanged;
@@ -54,9 +50,6 @@ final class FileDocument extends EditorDocument {
   bool get opensEditing => false;
 
   @override
-  Phrase get saveLabel => Phrase((tr) => tr.common.save);
-
-  @override
   bool get savableUnchanged => false;
 
   @override
@@ -73,19 +66,14 @@ final class FileDocument extends EditorDocument {
 }
 
 /// Markdown a page is editing, such as a prompt: opened for editing, and on
-/// [saveLabel] popped back to whoever opened it rather than written.
+/// save popped back to whoever opened it rather than written.
 final class DraftDocument extends EditorDocument {
-  DraftDocument({required this.text, this.hint, Phrase? saveLabel})
-    : saveLabel = saveLabel ?? Phrase((tr) => tr.common.save);
+  const DraftDocument({required this.text, this.hint});
 
   final String text;
 
   @override
   final String? hint;
-
-  /// Save where the text is kept, Send where it goes on to the model.
-  @override
-  final Phrase saveLabel;
 
   @override
   String grammarName(String title) => "draft.md";
