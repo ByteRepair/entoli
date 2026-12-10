@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:entoli_core/model/builtin_project.dart" show builtinProjectOf;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
@@ -9,6 +10,7 @@ import "package:entoli_core/model/project.dart" show isOfflineProject;
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 
+import "keyed_queue.dart";
 import "offline_link.dart";
 
 /// This device's chats, as its peers keep copies of them: what each copy
@@ -33,32 +35,23 @@ class OfflineHome {
   /// The chats each peer keeps.
   final _kept = <String, Set<String>>{};
 
-  /// The last request about each chat: two devices' are merged one at a time.
-  final _last = <String, Future<void>>{};
+  /// The peers to tell of each chat once the turn running in it is over.
+  final _untold = <String, Set<String>>{};
 
-  Future<void> serve(String peerId, SyncCopyRequest request) {
-    final work = (_last[request.chatId] ?? Future.value()).then((_) async {
-      SyncMessage answer;
-      try {
-        answer = await _answer(peerId, request);
-      } catch (e) {
-        logFailure("sync", "merging $peerId's copy of ${request.chatId}", e);
-        answer = _refusal(request);
-      }
-      await _link.send(peerId, answer);
-    });
-    late final Future<void> last;
-    last = work
-        .catchError((Object e) {
-          logFailure("sync", "answering $peerId on ${request.chatId}", e);
-        })
-        .whenComplete(() {
-          if (identical(_last[request.chatId], last)) {
-            _last.remove(request.chatId);
-          }
-        });
-    return _last[request.chatId] = last;
-  }
+  /// Two devices' copies of a chat are merged one at a time.
+  final _merges = KeyedQueue();
+
+  Future<void> serve(String peerId, SyncCopyRequest request) =>
+      _merges.run(request.chatId, () async {
+        SyncMessage answer;
+        try {
+          answer = await _answer(peerId, request);
+        } catch (e) {
+          logFailure("sync", "merging $peerId's copy of ${request.chatId}", e);
+          answer = _refusal(request);
+        }
+        await _link.send(peerId, answer);
+      });
 
   /// A file of a chat [peerId] keeps.
   Future<Uint8List?> read(String peerId, String chatId, String path) async =>
@@ -69,17 +62,12 @@ class OfflineHome {
   /// Tells whoever keeps a chat that it changed.
   void heard(RepoEvent event) {
     switch (event) {
-      case Appended(:final chatId, :final records):
-        // A reply as it streams is not worth a copy; its end is.
-        if (!records.every(
-          (r) => r is PartRecord || r is AppendRecord || r is UsageRecord,
-        )) {
-          _stale(chatId);
-        }
+      case Appended(:final chatId) ||
+          CardStatesChanged(:final chatId) ||
+          Moved(:final chatId):
+        _stale(chatId);
       case StateChanged(:final state):
         _stale(state.id);
-      case CardStatesChanged(:final chatId):
-        _stale(chatId);
       // It may be the setting that says whether to keep it.
       case MetaChanged(:final chatId):
         _stale(chatId, everyone: true);
@@ -87,7 +75,7 @@ class OfflineHome {
         for (final kept in _kept.values) {
           kept.remove(chatId);
         }
-      case Moved() || ProjectsChanged():
+      case ProjectsChanged():
         break;
     }
   }
@@ -97,8 +85,26 @@ class OfflineHome {
   void _stale(String chatId, {bool everyone = false}) {
     for (final peerId in _link.online) {
       if (everyone || (_kept[peerId]?.contains(chatId) ?? false)) {
-        unawaited(_link.send(peerId, SyncMessage.copyStale(chatId: chatId)));
+        _tell(peerId, chatId);
       }
+    }
+  }
+
+  /// Has [peerId] ask for [chatId], once no turn is running in it.
+  void _tell(String peerId, String chatId) {
+    if (!_link.isBusy(chatId)) {
+      unawaited(_link.send(peerId, SyncMessage.copyStale(chatId: chatId)));
+    } else if (_untold[chatId] case final peers?) {
+      peers.add(peerId);
+    } else {
+      _untold[chatId] = {peerId};
+      unawaited(_link.idle(chatId).then((_) => _tellAll(chatId)));
+    }
+  }
+
+  void _tellAll(String chatId) {
+    for (final peerId in _untold.remove(chatId) ?? const <String>{}) {
+      _tell(peerId, chatId);
     }
   }
 
@@ -117,25 +123,15 @@ class OfflineHome {
     final none = SyncMessage.copyIndex(requestId: request.requestId);
     if (await _repo.loadState(chatId) == null) return none;
     final folder = await _folder(chatId);
-    if (request.addsSomething) {
-      if (_link.isBusy(chatId)) {
-        unawaited(
-          _link
-              .idle(chatId)
-              .then(
-                (_) =>
-                    _link.send(peerId, SyncMessage.copyStale(chatId: chatId)),
-              ),
-        );
-        return _refusal(request);
-      }
-      await _merge(peerId, request, folder);
-      _link.reload(chatId);
+    if (request.addsSomething && !await _merge(peerId, request, folder)) {
+      _tell(peerId, chatId);
+      return _refusal(request);
     }
     final meta = await _repo.loadMeta(chatId);
     final keep =
-        meta.keepOffline ??
-        (request.byDefault && !await folder.exceeds(maxByDefault));
+        (builtinProjectOf(folder.project)?.keepsOffline ?? true) &&
+        (meta.keepOffline ??
+            (request.byDefault && !await folder.exceeds(maxByDefault)));
     if (!keep) {
       _kept[peerId]?.remove(chatId);
       return none;
@@ -149,22 +145,30 @@ class OfflineHome {
     );
   }
 
-  Future<void> _merge(
+  /// False where a turn is running, which is over before the conversation
+  /// is merged.
+  Future<bool> _merge(
     String peerId,
     SyncCopyRequest request,
     ChatFolder folder,
   ) async {
     final chatId = request.chatId;
+    if (_link.isBusy(chatId)) return false;
+    Uint8List? log;
     for (final change in request.changes) {
       if (change.path == ChatFiles.log) {
-        final theirs = await _fetch(peerId, chatId, change);
-        await _repo.merge(
-          chatId,
-          decodeLog(utf8.decode(theirs, allowMalformed: true)),
-        );
+        if (change.now != null) log = await _fetch(peerId, chatId, change);
       } else if (!ChatFiles.isHomeOwned(change.path)) {
         await _take(peerId, chatId, change, folder);
       }
+    }
+    // One may have started while the files came.
+    if (_link.isBusy(chatId)) return false;
+    if (log != null) {
+      await _repo.merge(
+        chatId,
+        decodeLog(utf8.decode(log, allowMalformed: true)),
+      );
     }
     if (request.meta case final meta?) {
       await _repo.saveMeta(
@@ -173,14 +177,16 @@ class OfflineHome {
       );
     }
     final state = await _repo.loadState(chatId);
-    if (state == null) return;
-    await _link.saveState(
+    if (state == null) return true;
+    await _repo.saveState(
       state.copyWith(
         title: request.title ?? state.title,
         pinned: request.pinned ?? state.pinned,
         updatedAt: DateTime.now(),
       ),
     );
+    _link.reload(chatId);
+    return true;
   }
 
   /// One file's change, where this device's is what the copy's was made

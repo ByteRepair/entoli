@@ -9,7 +9,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/agent/memory/store.dart" show Memories, MemoryEntry;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/project.dart"
-    show ProjectRef, everyProject, isProjectName;
+    show ProjectRef, everyProject, isOfflineProject, isProjectName;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/chat_log.dart"
     show ChatRecord, PartRecord, chatFrom;
@@ -119,8 +119,9 @@ abstract interface class RemoteTurns {
   bool isBusy(String chatId);
   Future<void> idle(String chatId);
 
-  /// The chat was rewritten under whatever has it open.
-  void reload(String chatId);
+  /// The chat was rewritten under whatever has it open, which reads it again
+  /// once no turn is running in it.
+  Future<void> reload(String chatId);
 
   /// A chat made in [project] for a paired device to say the first thing in.
   Future<String> startChat(String? project);
@@ -461,7 +462,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String text, {
     List<Attachment> attachments = const [],
   }) async {
-    return _ask(
+    return _request(
       _peers[project.device!],
       "a chat in ${project.project}",
       (id) => SyncMessage.chatStart(
@@ -478,7 +479,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     ProjectRef project,
     ProjectSettings settings,
   ) async =>
-      (await _ask(
+      (await _request(
         _peers[project.device!],
         "${project.project}",
         (id) => SyncMessage.projectWrite(
@@ -496,7 +497,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String name, {
     ProjectSettings? settings,
   }) async =>
-      (await _ask(
+      (await _request(
         _peers[deviceId],
         name,
         (id) => SyncMessage.projectCreate(
@@ -508,7 +509,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       false;
 
   Future<bool> deleteRemoteProject(String deviceId, String name) async =>
-      (await _ask(
+      (await _request(
         _peers[deviceId],
         name,
         (id) => SyncMessage.projectDelete(requestId: id, name: name),
@@ -540,7 +541,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String? id,
     String? text,
   }) async {
-    final reply = await _ask(
+    final reply = await _request(
       _peers[project.device!],
       "memory $op in ${project.project}",
       (requestId) => SyncMessage.memoryCall(
@@ -659,13 +660,12 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// mirror all the same, so that it is listed here.
   void _copiesChanged() {
     for (final copy in _copies?.kept ?? const <OfflineCopy>[]) {
-      final mirror = _mirrors[copy.state.id] ??= MirrorChat(
+      _mirrors[copy.state.id] ??= MirrorChat(
         peerId: copy.deviceId,
         deviceName: copy.deviceId,
         state: copy.head,
         meta: copy.meta,
       );
-      if (_isLocal(copy.state.id)) mirror.state = copy.head;
     }
     for (final chatId in _mirrors.keys.toList()) {
       if (_copies?.isDeleted(chatId) ?? false) _mirrors.remove(chatId);
@@ -737,19 +737,15 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     return bytes;
   }
 
-  Future<Uint8List?> fetchResource(String chatId, String resource) => _fetch(
-    _peerHosting(chatId),
-    chatId,
-    resource,
-    timeout: const Duration(seconds: 30),
-  );
+  Future<Uint8List?> fetchResource(String chatId, String resource) =>
+      _fetch(_peerHosting(chatId), chatId, resource);
 
   /// With no [timeout], for as long as the peer is up.
   Future<Uint8List?> _fetch(
     LivePeer? peer,
     String chatId,
     String resource, {
-    Duration? timeout,
+    Duration? timeout = _answerTime,
   }) async {
     if (peer == null) return null;
     final id = "r${_resourceSeq++}";
@@ -869,8 +865,15 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         if (_mirrors[chatId]?.peerId == peer.deviceId) {
           _copies?.refresh(peer.deviceId, chatId);
         }
+      // The asker's echo too, matched below.
+      case SyncCopyIndex(:final state?, :final meta?):
+        _onMirror(peer, state.id, (mirror) {
+          mirror
+            ..state = state
+            ..meta = meta;
+        });
       case SyncCopyIndex():
-        break; // the asker's echo, matched below
+        break;
       case SyncChatMoved(:final chatId, :final project):
         _onMirror(
           peer,
@@ -878,7 +881,13 @@ class SyncHub implements ArtifactBytes, RemoteChats {
           (mirror) => mirror.state = mirror.state.copyWith(project: project),
         );
       case SyncResourceRequest(:final id, :final chatId, :final resource):
-        await _serveResource(peer, id, chatId, resource);
+        final served = _serveResource(peer, id, chatId, resource);
+        // A file of a kept chat may be large, and nothing waits behind it.
+        if (resource.startsWith(_copyPrefix)) {
+          unawaited(served);
+        } else {
+          await served;
+        }
       case SyncResourceChunk(:final id, :final bytesB64, :final done):
         _collectResourceChunk(peer, id, bytesB64, done);
       case final SyncMemoryCall call:
@@ -1143,8 +1152,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// any other id would otherwise create one.
   Future<ChatState?> _ours(String chatId) async {
     final state = await _repo?.loadState(chatId);
-    if (state == null) {
+    // A copy kept of another device's chat is that device's.
+    if (state == null || isOfflineProject(state.project ?? "")) {
       logFailure("sync", "a peer wrote to $chatId, not on this device");
+      return null;
     }
     return state;
   }
@@ -1182,13 +1193,16 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     bool Function(SyncMessage) echo,
   ) => _send(_peerHosting(chatId), chatId, message, echo);
 
-  /// The message [echo] matched, or null where none came.
+  static const _answerTime = Duration(seconds: 30);
+
+  /// The message [echo] matched, or null where none came. With no [timeout],
+  /// it is waited for as long as the peer is up.
   Future<SyncMessage?> _send(
     LivePeer? peer,
     String about,
     SyncMessage message,
     bool Function(SyncMessage) echo, {
-    bool patiently = false,
+    Duration? timeout = _answerTime,
   }) async {
     if (peer == null) {
       logFailure(
@@ -1205,9 +1219,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     _echoes.add(waiter);
     try {
       await peer.send(message);
-      if (patiently) return await waiter.done.future;
-      return await waiter.done.future.timeout(
-        const Duration(seconds: 30),
+      final answer = waiter.done.future;
+      if (timeout == null) return await answer;
+      return await answer.timeout(
+        timeout,
         onTimeout: () {
           logFailure("sync", "${message.runtimeType} for $about: no answer");
           return null;
@@ -1219,20 +1234,39 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   }
 
   /// A request built with its id, and the [SyncReply] that answers it.
-  Future<SyncReply?> _ask(
+  Future<SyncReply?> _request(
     LivePeer? peer,
     String about,
     SyncMessage Function(String requestId) request,
   ) async {
+    final reply = await _ask<SyncReply>(
+      peer,
+      about,
+      request,
+      (m) => m is SyncReply ? m.requestId : null,
+    );
+    if (reply case SyncReply(ok: false)) logFailure("sync", "$about: refused");
+    return reply;
+  }
+
+  /// A request built with its id, and the answer to it, whose id is
+  /// [answers]'.
+  Future<T?> _ask<T extends SyncMessage>(
+    LivePeer? peer,
+    String about,
+    SyncMessage Function(String requestId) request,
+    String? Function(SyncMessage) answers, {
+    Duration? timeout = _answerTime,
+  }) async {
     final id = "q${_resourceSeq++}";
-    final reply = await _send(
+    final answer = await _send(
       peer,
       about,
       request(id),
-      (m) => m is SyncReply && m.requestId == id,
+      (m) => answers(m) == id,
+      timeout: timeout,
     );
-    if (reply case SyncReply(ok: false)) logFailure("sync", "$about: refused");
-    return reply as SyncReply?;
+    return answer as T?;
   }
 
   @override
@@ -1629,7 +1663,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     List<Attachment> attachments = const [],
     bool queue = false,
   }) async {
-    return _ask(
+    return _request(
       _peerHosting(chatId),
       "a prompt in $chatId",
       (id) => SyncMessage.promptSend(
@@ -1924,7 +1958,9 @@ class SyncHub implements ArtifactBytes, RemoteChats {
           // for a device that is not in the book.
           deviceName:
               _peers.states.value[mirror.peerId]?.name ?? mirror.deviceName,
-          state: mirror.state,
+          state: _isLocal(mirror.state.id)
+              ? _copies![mirror.state.id]!.head
+              : mirror.state,
           online: _peers.hasLive(mirror.peerId),
           omada:
               _omadaProjects[mirror.peerId]?.contains(mirror.state.project) ??
@@ -2027,21 +2063,22 @@ class _OfflineLink implements OfflineLink {
   Future<SyncCopyIndex?> ask(
     String peerId,
     SyncMessage Function(String requestId) request,
-  ) async {
-    final id = "q${_hub._resourceSeq++}";
-    return await _hub._send(
-          _hub._peers[peerId],
-          "a chat kept of $peerId",
-          request(id),
-          (m) => m is SyncCopyIndex && m.requestId == id,
-          patiently: true,
-        )
-        as SyncCopyIndex?;
-  }
+  ) => _hub._ask(
+    _hub._peers[peerId],
+    "a chat kept of $peerId",
+    request,
+    (m) => m is SyncCopyIndex ? m.requestId : null,
+    timeout: null,
+  );
 
   @override
   Future<Uint8List?> fetch(String peerId, String chatId, String path) =>
-      _hub._fetch(_hub._peers[peerId], chatId, "${SyncHub._copyPrefix}$path");
+      _hub._fetch(
+        _hub._peers[peerId],
+        chatId,
+        "${SyncHub._copyPrefix}$path",
+        timeout: null,
+      );
 
   @override
   bool isHome(String peerId, String chatId) =>
@@ -2054,15 +2091,7 @@ class _OfflineLink implements OfflineLink {
   Future<void> idle(String chatId) async => _hub.remoteTurns?.idle(chatId);
 
   @override
-  void reload(String chatId) => _hub.remoteTurns?.reload(chatId);
-
-  @override
-  Future<void> saveState(ChatState state) async {
-    final turns = _hub.remoteTurns;
-    turns == null
-        ? await _hub._repo?.saveState(state)
-        : await turns.saveState(state.id, state, reanchor: false);
-  }
+  void reload(String chatId) => unawaited(_hub.remoteTurns?.reload(chatId));
 
   @override
   void copiesChanged() => _hub._copiesChanged();

@@ -26,7 +26,7 @@ class OfflineCopy {
     required this.state,
     required this.meta,
     Map<String, String>? files,
-    this.changed = false,
+    this.edits = 0,
     this.deleted = false,
   }) : files = files ?? {};
 
@@ -40,15 +40,14 @@ class OfflineCopy {
   /// Each file's hash as this device last took it.
   final Map<String, String> files;
 
-  /// Whether it was used here since, and its home device has not heard.
-  bool changed;
+  /// How many times it was written here since, for its home device to hear,
+  /// and for a sync to notice one that came while it was under way.
+  int edits;
+
+  bool get changed => edits > 0;
 
   /// Deleted here, and its home device has not heard.
   bool deleted;
-
-  /// How many times it has been written here, for a sync to notice one that
-  /// came while it was under way.
-  int edits = 0;
 
   ChatState? _edited;
 
@@ -66,10 +65,11 @@ class OfflineCopy {
     _edited = null;
   }
 
-  /// What differs of [here], the files as they are now.
+  /// What differs of [here], the files as they are now, for its home device
+  /// to take.
   List<SyncFileChange> changesTo(Map<String, String> here) => [
     for (final path in {...files.keys, ...here.keys})
-      if (files[path] != here[path])
+      if (files[path] != here[path] && !ChatFiles.isHomeOwned(path))
         SyncFileChange(path: path, was: files[path], now: here[path]),
   ];
 
@@ -87,7 +87,7 @@ class OfflineCopy {
         state: ChatState.fromJson(json["state"] as Map<String, dynamic>),
         meta: ChatMeta.fromJson(json["meta"] as Map<String, dynamic>),
         files: Map<String, String>.from(json["files"] as Map),
-        changed: json["changed"] == true,
+        edits: json["changed"] == true ? 1 : 0,
         deleted: json["deleted"] == true,
       );
 }
@@ -202,7 +202,8 @@ class OfflineCopies {
         unawaited(dropped(copy.state.id));
       }
     }
-    for (final chatId in listed) {
+    // Those kept already first, which may have something to give.
+    for (final chatId in {..._copies.keys.where(listed.contains), ...listed}) {
       refresh(peerId, chatId);
     }
   }
@@ -282,10 +283,8 @@ class OfflineCopies {
       _tellDeleted(copy);
     } else {
       copy.edit(event is StateChanged ? event.state : null);
-      if (!copy.changed) {
-        copy.changed = true;
-        _save(copy);
-      }
+      // Written down once: which edit it was is nothing to a restart.
+      if (copy.edits == 1) _save(copy);
     }
     _link.copiesChanged();
     return true;
@@ -324,7 +323,8 @@ class OfflineCopies {
       return;
     }
     final edits = copy?.edits;
-    final request = await _request(peerId, chatId, copy);
+    final sent = copy == null ? null : await _folder(peerId, chatId).index();
+    final request = await _request(peerId, chatId, copy, sent);
     final answer = await _link.ask(peerId, request);
     if (answer == null || !answer.ok || !identical(_copies[chatId], copy)) {
       return;
@@ -338,10 +338,16 @@ class OfflineCopies {
         copy ?? OfflineCopy(deviceId: peerId, state: state, meta: meta);
     if (kept.changed) {
       // The mirror's again from here, so nothing is written under the files.
-      kept.changed = false;
+      kept.edits = 0;
       _link.copiesChanged();
     }
-    if (!await _take(kept, state, meta, answer.files)) return;
+    if (!await _take(kept, state, meta, answer.files, sent)) {
+      // As far as it got, or what it took would look added here.
+      if (copy != null && identical(_copies[chatId], copy)) {
+        await _ledger.write(copy);
+      }
+      return;
+    }
     // Deleted or unpaired while it was being made.
     if (!_link.isHome(peerId, chatId) || !identical(_copies[chatId], copy)) {
       return _remove(kept);
@@ -349,6 +355,7 @@ class OfflineCopies {
     if (isDeleted(chatId)) return;
     _copies[chatId] = kept;
     await _ledger.write(kept);
+    await _repo.rewritten(chatId);
     _link.reload(chatId);
     _link.copiesChanged();
   }
@@ -357,15 +364,16 @@ class OfflineCopies {
     String peerId,
     String chatId,
     OfflineCopy? copy,
+    Map<String, String>? here,
   ) async {
-    if (copy == null) {
+    if (copy == null || here == null) {
       return (id) => SyncMessage.copyRequest(
         requestId: id,
         chatId: chatId,
         byDefault: byDefault(),
       );
     }
-    final here = await _folder(peerId, chatId).index();
+    final folder = _folder(peerId, chatId);
     final head = copy.changed ? await _repo.loadState(chatId) : null;
     final meta = copy.changed ? await _repo.loadMeta(chatId) : null;
     String shared(ChatMeta meta) => ChatMeta().sharing(meta).encode();
@@ -373,20 +381,26 @@ class OfflineCopies {
       requestId: id,
       chatId: chatId,
       byDefault: byDefault(),
-      changes: copy.changesTo(here),
+      changes: [
+        for (final change in copy.changesTo(here))
+          // Still there, if not as a file to send, is not deleted.
+          if (change.now != null || !folder.holds(change.path)) change,
+      ],
       title: head?.title == copy.state.title ? null : head?.title,
       pinned: head?.pinned == copy.state.pinned ? null : head?.pinned,
       meta: meta == null || shared(meta) == shared(copy.meta) ? null : meta,
     );
   }
 
-  /// Make [copy] what its home device says it is. False where that device
+  /// Make [copy] what its home device says it is, having been [sent] what
+  /// was here; null where there was no copy yet. False where that device
   /// went, or the copy was taken up, before it was done.
   Future<bool> _take(
     OfflineCopy copy,
     ChatState state,
     ChatMeta meta,
     Map<String, String> files,
+    Map<String, String>? sent,
   ) async {
     final chatId = state.id;
     final peerId = copy.deviceId;
@@ -396,14 +410,21 @@ class OfflineCopies {
     await _repo.saveCopy(state.copyWith(project: offlineProject(peerId)), meta);
     copy.agree(state, meta);
     final here = await folder.index();
-    for (final path in copy.files.keys.toList()) {
-      if (files.containsKey(path)) continue;
+    // Changed since it was sent, or nothing that could be: the next sync's.
+    bool isUnsent(String path) =>
+        sent != null &&
+        (here[path] != sent[path] ||
+            !here.containsKey(path) && folder.holds(path));
+    for (final path in {...copy.files.keys, ...here.keys}) {
+      if (files.containsKey(path) || isUnsent(path)) continue;
       if (here.containsKey(path)) await folder.delete(path);
       copy.files.remove(path);
     }
     for (final MapEntry(key: path, value: hash) in files.entries) {
       if (!ChatFiles.isNameable(path)) continue;
-      if (here[path] != hash) {
+      if (isUnsent(path)) {
+        if (sent![path] == hash) copy.files[path] = hash;
+      } else if (here[path] != hash) {
         final bytes = hash == ChatFiles.emptyHash
             ? Uint8List(0)
             : await _link.fetch(peerId, chatId, path);
@@ -411,8 +432,13 @@ class OfflineCopies {
         // Gone since it was listed; the next listing says so.
         if (bytes == null) continue;
         final whole = path == ChatFiles.log ? _wholeLines(bytes) : bytes;
-        await folder.write(path, whole);
-        copy.files[path] = ChatFiles.hashOf(whole);
+        try {
+          await folder.write(path, whole);
+          copy.files[path] = await folder.hash(path) ?? hash;
+        } on FileSystemException catch (e) {
+          // A name this system has no way to write, say.
+          logFailure("sync", "a file of $chatId could not be kept", e);
+        }
       } else {
         copy.files[path] = hash;
       }

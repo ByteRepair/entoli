@@ -5,6 +5,9 @@ import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
 import "../model/config.dart";
+import "../model/documents.dart" show writeThroughRename, writingSuffix;
+import "../model/file_errors.dart";
+import "../model/log.dart";
 import "../model/read_only_dirs.dart";
 
 /// The files a chat is made of, as two devices keeping it in step name them:
@@ -51,6 +54,7 @@ class ChatFiles {
         // A worktree's, a file that leads to its repository.
         segments.last != ".git" &&
         !segments.take(segments.length - 1).any(_isVersionControl) &&
+        !(segments.first == "chat" && path.endsWith(writingSuffix)) &&
         !_deviceOwn.contains(path);
   }
 
@@ -81,10 +85,19 @@ class ChatFolder {
     "workspace": _files._config.workspaceDir(chatId, project: project),
   };
 
-  /// Every file's hash, by its path.
+  /// Every file's hash, by its path, less any that cannot be read.
   Future<Map<String, String>> index() async => {
-    await for (final (path, file) in _walk()) path: await _hash(file),
+    await for (final (path, file) in _walk())
+      path: ?await _unlessUnreadable(() => _hash(file)),
   };
+
+  /// Whether anything is at [path], even what [index] leaves out.
+  bool holds(String path) {
+    final [root, ...rest] = path.split("/");
+    final at = p.joinAll([_roots[root]!, ...rest]);
+    return _fs.typeSync(at, followLinks: false) !=
+        FileSystemEntityType.notFound;
+  }
 
   /// Whether the files come to more than [bytes].
   Future<bool> exceeds(int bytes) async {
@@ -97,7 +110,8 @@ class ChatFolder {
 
   Future<Uint8List?> read(String path) async {
     final file = _file(path);
-    return file != null && file.existsSync() ? file.readAsBytes() : null;
+    if (file == null || !file.existsSync()) return null;
+    return _unlessUnreadable(file.readAsBytes);
   }
 
   /// [path]'s hash, or null where there is no such file.
@@ -109,7 +123,10 @@ class ChatFolder {
   Future<void> write(String path, List<int> bytes) =>
       _change(path, (file) async {
         await file.parent.create(recursive: true);
-        await file.writeAsBytes(bytes);
+        // A rename would cost a workspace's script its execute bit.
+        await (path.startsWith("chat/")
+            ? writeThroughRename(_fs, file.path, bytes)
+            : file.writeAsBytes(bytes));
       });
 
   Future<void> delete(String path) => _change(path, (file) async {
@@ -158,7 +175,10 @@ class ChatFolder {
 
   Stream<(String, File)> _walkIn(Directory dir, String at) async* {
     if (!dir.existsSync()) return;
-    await for (final entity in dir.list(followLinks: false)) {
+    final entities = dir
+        .list(followLinks: false)
+        .handleError(_unreadable, test: (e) => e is FileSystemException);
+    await for (final entity in entities) {
       final path = "$at/${p.basename(entity.path)}";
       if (entity is Directory) {
         if (!ChatFiles._isVersionControl(p.basename(path))) {
@@ -170,6 +190,21 @@ class ChatFolder {
         yield (path, entity);
       }
     }
+  }
+
+  Future<T?> _unlessUnreadable<T>(Future<T> Function() read) async {
+    try {
+      return await read();
+    } on FileSystemException catch (e) {
+      _unreadable(e);
+      return null;
+    }
+  }
+
+  void _unreadable(Object error) {
+    // One deleted as it was listed is no failure.
+    if (error is FileSystemException && error.isNotFound) return;
+    logFailure("sync", "a file of $chatId could not be read", error);
   }
 
   Future<String> _hash(File file) async {

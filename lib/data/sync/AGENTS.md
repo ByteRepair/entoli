@@ -358,6 +358,10 @@ A chat is kept where its `keepOffline` says so; unset, where the keeping
 device's `keepChatsOffline` does and it comes to 50 MB or less, which the home
 device, having the files, is the one to check.
 
+A copy runs under no built-in project's spec, so an anonymous chat is never
+kept. A data channel holding 16 MB unsent is closed by libwebrtc, which is why
+`ByteRtcChannel` waits for it to drain.
+
 ### Writing to a mirrored chat
 
 **The repository routes by chat id.** `ChatRepository.remote` is the hub, set

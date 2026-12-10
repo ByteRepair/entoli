@@ -27,8 +27,9 @@ class ChatMerge {
   /// Where one of their messages landed under another id: see [_grow].
   final _moved = <String, String>{};
 
-  /// The messages of theirs added here.
+  /// The messages of theirs added here, and what they were added after.
   final _added = <String>{};
+  final _forked = <String?>{};
 
   late final List<ChatRecord> records = [
     ..._messages(),
@@ -68,6 +69,7 @@ class ChatMerge {
       );
       yield* _theirs.bodyOf(id);
       _added.add(id);
+      _forked.add(follows);
       if (follows == null) opening ??= id;
     }
   }
@@ -90,6 +92,7 @@ class ChatMerge {
       _moved[id] = beside;
       if (_ours.openings.containsKey(beside)) return;
       _added.add(beside);
+      _forked.add(_ours.tree.parent[id]);
       yield _theirs.openings[id]!.copyWith(
         id: beside,
         siblingOf: id,
@@ -128,20 +131,11 @@ class ChatMerge {
   /// off a thread of their own, or onto one the other device was not
   /// reading, it is turned back.
   Iterable<ChatRecord> _selections() sync* {
-    for (final at in _ours.tree.children.keys) {
+    for (final at in _forked) {
       final reading = _ours.tree.through(at);
-      if (reading == null) continue;
-      final forked = _added.any(
-        (id) => _theirs.tree.nodes.containsKey(id)
-            ? _parent(id) == at
-            : _moved.entries.any(
-                (e) => e.value == id && _ours.tree.parent[e.key] == at,
-              ),
-      );
-      if (forked) yield ChatRecord.select(messageId: reading);
+      if (reading != null) yield ChatRecord.select(messageId: reading);
     }
-    for (final at in [null, ..._added]) {
-      if (at == null && _ours.tree.nodes.isNotEmpty) continue;
+    for (final at in [if (_ours.tree.nodes.isEmpty) null, ..._added]) {
       final reading = _theirs.tree.through(at);
       if (reading != null && _added.contains(reading)) {
         yield ChatRecord.select(messageId: reading);

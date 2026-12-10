@@ -1619,7 +1619,7 @@ class _Turns implements RemoteTurns {
   Future<void> idle(String chatId) async {}
 
   @override
-  void reload(String chatId) {}
+  Future<void> reload(String chatId) async {}
 
   @override
   Future<String> startChat(String? project) async =>

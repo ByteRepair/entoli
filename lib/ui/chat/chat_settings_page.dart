@@ -24,6 +24,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/temp_chat_ttl_field.dart";
+import "../widgets/tristate_choice.dart";
 import "../widgets/copyable_row.dart";
 import "../widgets/opener_row.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
@@ -399,9 +400,11 @@ class ChatSettingsFields extends ConsumerWidget {
             onChanged: (ttl) => scope.write(SettingKeys.tempChatTtl, ttl),
           ),
         ),
-        const Divider(),
-        const SectionHeader("Sync"),
-        _KeepOfflineChoice(scope: scope),
+        if (builtinProjectOf(draft.project)?.keepsOffline ?? true) ...[
+          const Divider(),
+          const SectionHeader("Sync"),
+          _KeepOfflineChoice(scope: scope),
+        ],
       ],
     );
   }
@@ -420,39 +423,28 @@ class _KeepOfflineChoice extends StatelessWidget {
       true => Tristate.on,
       false => Tristate.off,
     };
-    return LabelledField(
+    return TristateChoice(
       label: "Keep Chat Offline",
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SegmentedButton<Tristate>(
-            segments: const [
-              ButtonSegment(value: Tristate.off, label: Text("Off")),
-              ButtonSegment(value: Tristate.inherit, label: Text("Default")),
-              ButtonSegment(value: Tristate.on, label: Text("On")),
-            ],
-            selected: {value},
-            onSelectionChanged: (picked) => guarded(
-              context,
-              () => scope.write(SettingKeys.keepOffline, switch (picked.first) {
-                Tristate.off => false,
-                Tristate.inherit => null,
-                Tristate.on => true,
-              }),
-            ),
-          ),
-          Footnote(padding: const EdgeInsets.only(top: 8), switch (value) {
-            Tristate.off =>
-              "Paired devices can't open this chat while the "
-                  "device it's on is away.",
-            Tristate.inherit =>
-              "Each paired device goes by Settings > Sync > Keep Chats "
-                  "Offline, for chats up to 50 MB.",
-            Tristate.on =>
-              "Paired devices keep this chat and its files, whatever their "
-                  "size, and can carry it on while the device it's on is away.",
-          }),
-        ],
+      value: value,
+      unset: "Default",
+      note: switch (value) {
+        Tristate.off =>
+          "Paired devices can't open this chat while the device it's on is "
+              "away.",
+        Tristate.inherit =>
+          "Each paired device goes by Settings > Sync > Keep Chats Offline, "
+              "for chats up to 50 MB.",
+        Tristate.on =>
+          "Paired devices keep this chat and its files, whatever their size, "
+              "and can carry it on while the device it's on is away.",
+      },
+      onChanged: (picked) => guarded(
+        context,
+        () => scope.write(SettingKeys.keepOffline, switch (picked) {
+          Tristate.off => false,
+          Tristate.inherit => null,
+          Tristate.on => true,
+        }),
       ),
     );
   }

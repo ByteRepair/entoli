@@ -269,7 +269,10 @@ class RemoteTurnDriver implements RemoteTurns {
   }
 
   @override
-  void reload(String chatId) {
+  Future<void> reload(String chatId) async {
+    _ref.invalidate(chatListProvider);
+    // A room disposed of in the middle of a turn loses it.
+    await idle(chatId);
     if (_ref.exists(chatControllerProvider(chatId))) {
       _ref.invalidate(chatControllerProvider(chatId));
     }

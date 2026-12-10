@@ -263,6 +263,48 @@ void main() {
     expect(home.read(beside), "and away");
   });
 
+  test("a file that cannot be read keeps no other from being kept", () async {
+    await home.start();
+    await home.write("locked.txt", "locked");
+    await home.write("open.txt", "open");
+    Process.runSync("chmod", ["000", p.join(home.workspace, "locked.txt")]);
+    await connect();
+    await until(() => away.keeps);
+    expect(away.read("open.txt"), "open");
+    expect(away.read("locked.txt"), isNull);
+  });
+
+  test("a file become a link here is not deleted at home", () async {
+    await home.start();
+    await home.write("a.txt", "a");
+    await connect();
+    await until(() => away.keeps);
+    await disconnect();
+
+    await File(p.join(away.workspace, "a.txt")).delete();
+    await Link(p.join(away.workspace, "a.txt")).create(root.path);
+    await away.say("theirs");
+    await connect(again: true);
+    await until(() => !away.entry.local);
+    expect(home.read("a.txt"), "a");
+  });
+
+  test("a card moved here goes back to as it is at home", () async {
+    await keptAndApart();
+    final cards = File(p.join(p.dirname(away.log.path), "sm.json"));
+    await cards.writeAsString("{}");
+    await connect(again: true);
+    await until(() => !cards.existsSync());
+  });
+
+  test("an anonymous chat is not kept", () async {
+    await home.start(project: "anonymous");
+    await home.start(id: "other");
+    await connect();
+    await until(() => away.hub.remotes.value.any((e) => e.kept));
+    expect(away.keeps, isFalse);
+  });
+
   test("version control's directories stay where they are", () async {
     await home.start();
     await home.write("repo/.git/HEAD", "ref");
@@ -322,7 +364,7 @@ class _Turns extends Fake implements RemoteTurns {
   }
 
   @override
-  void reload(String chatId) {}
+  Future<void> reload(String chatId) async {}
 
   @override
   Future<void> delete(String chatId) => _repo.deleteChat(chatId);
@@ -391,11 +433,21 @@ class _Device {
 
   String get workspace => p.join(_project, "workspace", "chats", _chat);
 
-  Future<void> start({String id = _chat, bool? keepOffline = true}) async {
+  Future<void> start({
+    String id = _chat,
+    String? project,
+    bool? keepOffline = true,
+  }) async {
     // Any other is the older, so listed and asked for after it.
     final now = DateTime.utc(id == _chat ? 2026 : 2025);
     await repo.saveState(
-      ChatState(id: id, title: "Chat", createdAt: now, updatedAt: now),
+      ChatState(
+        id: id,
+        title: "Chat",
+        project: project,
+        createdAt: now,
+        updatedAt: now,
+      ),
     );
     await repo.saveMeta(id, ChatMeta(keepOffline: keepOffline));
     await say("m1", id: id);

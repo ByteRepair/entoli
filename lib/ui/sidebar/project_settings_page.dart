@@ -34,6 +34,7 @@ import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/temp_chat_ttl_field.dart";
+import "../widgets/tristate_choice.dart";
 import "../widgets/copyable_row.dart";
 import "../widgets/opener_row.dart";
 
@@ -362,49 +363,22 @@ class _MemoryChoice extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(projectSettingsOf(at).select((s) => s.memory));
     final enabled = EnabledRows.of(context);
-    // Shared stores nothing.
-    void set(Tristate memory) => guarded(
-      context,
-      () => ref.read(projectSettingsOf(at).notifier).setMemory(memory),
-    );
-    return LabelledField(
+    return TristateChoice(
       label: "Project memory",
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ResettableField(
-            reset: value == Tristate.inherit
-                ? null
-                : Reset(
-                    title: "Project memory",
-                    to: const NamedTarget("Shared"),
-                    restore: () => set(Tristate.inherit),
-                    undo: () => set(value),
-                  ),
-            child: SegmentedButton<Tristate>(
-              segments: const [
-                ButtonSegment(value: Tristate.off, label: Text("Off")),
-                ButtonSegment(
-                  value: Tristate.inherit,
-                  label: Text("Shared"),
-                  tooltip: "Default",
-                ),
-                ButtonSegment(value: Tristate.on, label: Text("Own")),
-              ],
-              selected: {value},
-              onSelectionChanged: enabled
-                  ? (picked) => set(picked.first)
-                  : null,
-            ),
-          ),
-          Footnote(padding: const EdgeInsets.only(top: 8), switch (value) {
-            _ when !enabled => "Keep memories is off in Settings > Memory.",
-            Tristate.off => "This project's chats have no memory.",
-            Tristate.inherit =>
-              "This project's chats share the default project's memories.",
-            Tristate.on => "This project keeps memories of its own.",
-          }),
-        ],
+      value: value,
+      unset: "Shared",
+      on: "Own",
+      note: switch (value) {
+        _ when !enabled => "Keep memories is off in Settings > Memory.",
+        Tristate.off => "This project's chats have no memory.",
+        Tristate.inherit =>
+          "This project's chats share the default project's memories.",
+        Tristate.on => "This project keeps memories of its own.",
+      },
+      // Shared stores nothing.
+      onChanged: (memory) => guarded(
+        context,
+        () => ref.read(projectSettingsOf(at).notifier).setMemory(memory),
       ),
     );
   }

@@ -327,6 +327,12 @@ class ChatRepository {
     await _backend.resetSession(chatId);
   }
 
+  /// A copy's files were written anew: nothing read of them before is held.
+  Future<void> rewritten(String chatId) async {
+    cards.forget(chatId);
+    await _backend.resetSession(chatId);
+  }
+
   /// A title change on its own — the title and nothing else. The conversation
   /// is deliberately not written: a turn may still be adding to it.
   Future<void> retitle(String chatId, String title) async {
