@@ -1826,12 +1826,27 @@ class FakeSecretStore implements SecretStore {
   bool get encrypted => false;
 }
 
-/// A [DeviceRegistry] in memory: paired devices with no `devices.json` under
-/// them, for the tests about what the Sync page draws.
-/// A cloud account's notes in memory, which every device handed one shares.
+/// A cloud account's notes in memory. A phone's is made over the account's,
+/// and says the system sleeps it.
 class FakeCloudBoard implements CloudBoard {
-  final notes = <String, String>{};
-  final _listeners = <Future<void> Function()>[];
+  FakeCloudBoard() : notes = {}, _listeners = [], wakesApp = false;
+
+  FakeCloudBoard.onPhone(FakeCloudBoard account)
+    : notes = account.notes,
+      _listeners = account._listeners,
+      wakesApp = true;
+
+  final Map<String, String> notes;
+  final List<Future<void> Function()> _listeners;
+
+  @override
+  final bool wakesApp;
+
+  int posts = 0;
+  final _cleared = Completer<void>();
+
+  /// Completes once this device has taken a note down.
+  Future<void> get cleared => _cleared.future;
 
   @override
   Future<Map<String, String>> read() async => {...notes};
@@ -1845,24 +1860,19 @@ class FakeCloudBoard implements CloudBoard {
     }
   }
 
-  int posts = 0;
-
   @override
-  Future<void> takeDown(String name) async {
-    notes.remove(name);
+  Future<void> takeDown(List<String> names) async {
+    names.forEach(notes.remove);
     if (!_cleared.isCompleted) _cleared.complete();
   }
-
-  final _cleared = Completer<void>();
-
-  /// Completes once a note has been taken down.
-  Future<void> get cleared => _cleared.future;
 
   @override
   Future<void> listen(Future<void> Function() onChanged) async =>
       _listeners.add(onChanged);
 }
 
+/// A [DeviceRegistry] in memory: paired devices with no `devices.json` under
+/// them, for the tests about what the Sync page draws.
 class FakeDeviceRegistry implements DeviceRegistry {
   FakeDeviceRegistry([List<PairedDevice> devices = const []]) {
     for (final device in devices) {

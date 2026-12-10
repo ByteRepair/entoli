@@ -28,9 +28,9 @@ void main() {
     expect(dials, 1);
   });
 
-  test("a dial afresh takes the place of the one under way", () async {
+  test("a dial that wakes takes the place of one that does not", () async {
     final first = attempts.dial("phone", never);
-    final second = attempts.dial("phone", (_) async {}, afresh: true);
+    final second = attempts.dial("phone", (_) async {}, wakes: true);
 
     await Future.wait([first, second]);
   });

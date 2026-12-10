@@ -2,11 +2,10 @@ import "dart:convert";
 import "dart:io";
 
 import "package:agent_chat/data/sync/cloud/cloud_signal.dart";
+import "package:agent_chat/data/sync/cloud/cloud_dialer.dart";
 import "package:agent_chat/data/sync/cloud/cloud_sync.dart";
 import "package:agent_chat/data/sync/cloud/device_card.dart";
 import "package:agent_chat/data/sync/file_devices.dart";
-import "package:agent_chat/data/sync/signaling/lan_signaler.dart"
-    show SignalingException;
 import "package:entoli_core/model/sync/identity.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -21,7 +20,7 @@ void main() {
   setUp(() async {
     board = FakeCloudBoard();
     mac = await _Device.create(board, "Mac");
-    phone = await _Device.create(board, "iPhone", sleeps: true);
+    phone = await _Device.create(FakeCloudBoard.onPhone(board), "iPhone");
   });
 
   Future<void> meet() async {
@@ -118,17 +117,8 @@ void main() {
   });
 
   group("dialling", () {
-    Future<String> dial(
-      _Device from,
-      _Device to, {
-      bool wake = false,
-      void Function()? check,
-    }) => from.cloud.exchange(
-      to.id,
-      offer: () async => "offer",
-      wake: wake,
-      check: check ?? () {},
-    );
+    Future<String> dial(_Device from, _Device to) =>
+        from.cloud.exchange(to.id, "offer", check: () {});
 
     test("an offer is answered", () async {
       await meet();
@@ -137,26 +127,41 @@ void main() {
       expect(mac.offers, [phone.id]);
     });
 
-    test("a device asleep is left so, unless it is to be woken", () async {
+    test("a device that sleeps is left so, unless it is to be woken", () async {
       await meet();
 
-      await expectLater(dial(mac, phone), throwsA(isA<SignalingException>()));
-      expect(phone.offers, isEmpty);
+      expect(await phone.cloud.canReach(mac.id, wake: false), isTrue);
+      expect(await mac.cloud.canReach(phone.id, wake: false), isFalse);
+      expect(await mac.cloud.canReach(phone.id, wake: true), isTrue);
+    });
 
-      expect(await dial(mac, phone, wake: true), "answer to offer");
+    test("a device with no card, or with it switched off, is not", () async {
+      await meet();
+      expect(await mac.cloud.canReach("another", wake: true), isFalse);
+
+      mac.enabled = false;
+      expect(await mac.cloud.canReach(phone.id, wake: true), isFalse);
     });
 
     test("a dial called off leaves nothing on the board", () async {
-      await meet();
-      mac.enabled = false;
+      final dialer = CloudDialer(
+        board: board,
+        selfId: "mac",
+        onOffer: (_) async {},
+        poll: Duration.zero,
+      );
 
       await expectLater(
-        dial(phone, mac, check: () => throw StateError("called off")),
+        dialer.exchange(
+          "phone",
+          "offer",
+          check: () => throw StateError("called off"),
+        ),
         throwsStateError,
       );
       await board.cleared;
 
-      expect(board.notes.keys, isNot(contains(startsWith("offer/"))));
+      expect(board.notes, isEmpty);
     });
 
     test("an offer left behind is cleared, not answered", () async {
@@ -194,29 +199,23 @@ void main() {
 
 /// A device on the board, which answers every offer.
 class _Device {
-  _Device(FakeCloudBoard board, this.identity, String name, bool sleeps) {
+  _Device(FakeCloudBoard board, this.identity, String name) {
     cloud = CloudSync(
       board: board,
       identity: identity,
       registry: registry,
       enabled: () => enabled,
       deviceName: () => name,
-      sleeps: sleeps,
       onPaired: () async => pairings++,
       onOffer: (offer) async {
         offers.add(offer.deviceId);
         await offer.reply("answer to ${offer.sdp}");
       },
-      poll: Duration.zero,
     );
   }
 
-  static Future<_Device> create(
-    FakeCloudBoard board,
-    String name, {
-    bool sleeps = false,
-  }) async =>
-      _Device(board, await SyncIdentity.load(FakeSecretStore()), name, sleeps);
+  static Future<_Device> create(FakeCloudBoard board, String name) async =>
+      _Device(board, await SyncIdentity.load(FakeSecretStore()), name);
 
   final SyncIdentity identity;
   final registry = FakeDeviceRegistry();

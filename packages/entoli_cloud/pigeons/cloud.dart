@@ -29,7 +29,7 @@ abstract class NativeCloudBoard {
   void post(String name, String text);
 
   @async
-  void takeDown(String name);
+  void takeDown(List<String> names);
 }
 
 @FlutterApi()

@@ -246,21 +246,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     http.Client? client,
     RelayDial? relayDial,
     CloudBoard? cloudBoard,
-    bool sleeps = false,
     required SettingsLedger settingsLedger,
   }) {
-    cloud = cloudBoard == null
-        ? null
-        : CloudSync(
-            board: cloudBoard,
-            identity: identity,
-            registry: registry,
-            enabled: () => settings().icloudSync,
-            deviceName: () => deviceName,
-            sleeps: sleeps,
-            onPaired: ensureReady,
-            onOffer: (offer) => _signaling.answerFromCloud(offer),
-          );
     settingsSync = SettingsSync(
       selfId: identity.id,
       ledger: settingsLedger,
@@ -278,7 +265,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       onMessage: _dispatch,
       onPeerGone: _peerGone,
       onReady: _greet,
-      cloud: cloud,
+      cloudBoard: cloudBoard,
       hostname: hostname,
       client: client,
       relayDial: relayDial,
@@ -289,7 +276,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   final DeviceRegistry registry;
 
   /// The user's own devices meeting through iCloud, where this build can.
-  late final CloudSync? cloud;
+  CloudSync? get cloud => _signaling.cloud;
 
   /// The profile and providers kept in step with each peer that syncs them.
   late final SettingsSync settingsSync;

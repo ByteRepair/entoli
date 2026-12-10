@@ -328,7 +328,6 @@ class AppSession {
       lanSignaling: platform.createLanSignaling,
       createLink: RtcLink.create,
       cloudBoard: await cloudBoard,
-      sleeps: isPhone,
       hostname: await hostname,
       settingsLedger: FileSettingsLedger(
         config.fs,

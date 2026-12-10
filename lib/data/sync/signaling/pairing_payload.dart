@@ -113,8 +113,12 @@ String generatePsk() {
   for (var i = 0; i < bytes.length; i++) {
     bytes[i] = _random.nextInt(256);
   }
-  return base64UrlEncode(bytes).replaceAll("=", "");
+  return encodePsk(bytes);
 }
+
+/// A pairing secret as it is kept and shown: unpadded, so it fits in a QR
+/// without an `=` in it.
+String encodePsk(List<int> bytes) => base64UrlEncode(bytes).replaceAll("=", "");
 
 /// Six characters from an unambiguous set, grouped — typed into the other
 /// device when scanning a QR is not convenient.

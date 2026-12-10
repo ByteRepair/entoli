@@ -3,10 +3,11 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:cryptography/cryptography.dart";
-import "package:cryptography/dart.dart";
 import "package:entoli_core/model/sync/identity.dart";
 
 import "package:entoli_core/model/sync/channel.dart";
+
+import "key_derivation.dart";
 
 /// The authenticated key exchange two devices run over a fresh [ByteChannel]
 /// before any application message moves.
@@ -196,17 +197,9 @@ class Handshake {
       ...base64Url.decode(base64Url.normalize(pairingSecret)),
     ]);
 
-    // `Hmac` on Android is `javax.crypto`, which refuses the empty-salt key
-    // HKDF's extract step builds ("Empty key"); `DartHmac` keeps it in Dart.
-    Future<SecretKey> derive(String suffix) => Hkdf(
-      hmac: DartHmac.sha256(),
-      outputLength: 32,
-    ).deriveKey(secretKey: SecretKey(ikm), info: utf8.encode("$info/$suffix"));
+    Future<SecretKey> derive(String suffix) => deriveKey(ikm, "$info/$suffix");
 
-    final sasSeed = await Hkdf(
-      hmac: DartHmac.sha256(),
-      outputLength: 5,
-    ).deriveKey(secretKey: SecretKey(ikm), info: utf8.encode(_sasInfo));
+    final sasSeed = await deriveKey(ikm, _sasInfo, length: 5);
     _sasText = formatSas(await sasSeed.extractBytes());
 
     // Labels are fixed to roles, not sides: a2b is always the initiator's

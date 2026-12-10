@@ -4,6 +4,9 @@ library;
 
 import "package:entoli_core/model/sync/cloud_board.dart";
 
+import "package:flutter/foundation.dart"
+    show TargetPlatform, defaultTargetPlatform;
+
 import "src/cloud_contract.g.dart";
 
 /// The board, or null where this build is not signed for one.
@@ -35,5 +38,8 @@ class _CloudKitBoard implements CloudBoard, NativeCloudBoardEvents {
   Future<void> post(String name, String text) => _native.post(name, text);
 
   @override
-  Future<void> takeDown(String name) => _native.takeDown(name);
+  Future<void> takeDown(List<String> names) => _native.takeDown(names);
+
+  @override
+  bool get wakesApp => defaultTargetPlatform == TargetPlatform.iOS;
 }

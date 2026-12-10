@@ -66,10 +66,12 @@ final class CloudBoard: NSObject, NativeCloudBoard {
     }
   }
 
-  func takeDown(name: String, completion: @escaping (Result<Void, Error>) -> Void) {
+  func takeDown(names: [String], completion: @escaping (Result<Void, Error>) -> Void) {
     answer(completion) {
       do {
-        try await self.database.deleteRecord(withID: self.id(of: name))
+        let taken = try await self.database.modifyRecords(
+          saving: [], deleting: names.map(self.id(of:)))
+        for result in taken.deleteResults.values { try result.get() }
       } catch let error as CKError where error.hasNoZone || error.code == .unknownItem {}
     }
   }

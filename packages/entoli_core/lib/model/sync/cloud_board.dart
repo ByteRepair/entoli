@@ -8,7 +8,10 @@ abstract interface class CloudBoard {
   /// Puts up [text] as [name], over what was there.
   Future<void> post(String name, String text);
 
-  Future<void> takeDown(String name);
+  Future<void> takeDown(List<String> names);
+
+  /// Whether the system suspends the app, and wakes it for a change here.
+  bool get wakesApp;
 
   /// Calls [onChanged] whenever another device changed the board. A system
   /// that woke the app for it lets it sleep again once that completes.

@@ -5,6 +5,9 @@ import "package:cryptography/dart.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 
+import "../key_derivation.dart";
+import "../signaling/pairing_payload.dart" show encodePsk;
+
 /// What a device leaves on the cloud board for the user's others to pair with
 /// it by: its public keys and its name, signed.
 ///
@@ -15,7 +18,7 @@ class DeviceCard {
   DeviceCard._({
     required this.device,
     required this.sleeps,
-    required this.postedOn,
+    required this._postedOn,
     required this._exchangeKey,
   });
 
@@ -31,7 +34,12 @@ class DeviceCard {
   final bool sleeps;
 
   /// The day the device last put its card up.
-  final DateTime postedOn;
+  final DateTime _postedOn;
+
+  /// Whether the device, or the install of Entoli on it, is gone.
+  bool get isStale => DateTime.now().difference(_postedOn) > _life;
+
+  static const _life = Duration(days: 30);
 
   final List<int> _exchangeKey;
 
@@ -64,8 +72,8 @@ class DeviceCard {
 
   /// The card in a note, or null where the note is not one or does not prove
   /// itself the device's it names.
-  static Future<DeviceCard?> read(String note, String text) async {
-    if (!note.startsWith(_prefix)) return null;
+  static Future<DeviceCard?> read(String note, String? text) async {
+    if (text == null || !note.startsWith(_prefix)) return null;
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
       final publicKey = base64Decode(json["publicKey"] as String);
@@ -79,7 +87,6 @@ class DeviceCard {
         ),
       );
       if (!isTheirs || note != noteOf(id)) return null;
-      final day = DateTime.parse(json["day"] as String);
       return DeviceCard._(
         device: PairedDevice(
           id: id,
@@ -88,7 +95,7 @@ class DeviceCard {
           addedAt: DateTime.now(),
         ),
         sleeps: json["sleeps"] as bool,
-        postedOn: day,
+        postedOn: DateTime.parse(json["day"] as String),
         exchangeKey: exchangeKey,
       );
     } catch (_) {
@@ -103,30 +110,22 @@ class DeviceCard {
       remotePublicKey: SimplePublicKey(_exchangeKey, type: KeyPairType.x25519),
     );
     final ids = [identity.id, device.id]..sort();
-    final secret = await _derive(
+    final secret = await deriveKey(
       await shared.extractBytes(),
       "$_secretInfo/${ids.join("/")}",
     );
-    return base64UrlEncode(secret).replaceAll("=", "");
+    return encodePsk(await secret.extractBytes());
   }
 
   /// Derived from the identity rather than kept beside it, so the device
   /// has one key to hold.
   static Future<SimpleKeyPair> _exchangeKeys(SyncIdentity identity) async =>
       X25519().newKeyPairFromSeed(
-        await _derive(
+        await (await deriveKey(
           await identity.keyPair.extractPrivateKeyBytes(),
           _exchangeInfo,
-        ),
+        )).extractBytes(),
       );
-
-  // `DartHmac`, as a derivation with no salt has to name one; see "The
-  // handshake" in AGENTS.md.
-  static Future<List<int>> _derive(List<int> from, String info) async =>
-      (await Hkdf(hmac: DartHmac.sha256(), outputLength: 32).deriveKey(
-        secretKey: SecretKey(from),
-        info: utf8.encode(info),
-      )).extractBytes();
 
   static List<int> _toSign(List<int> exchangeKey) => [
     ...utf8.encode(_signed),
