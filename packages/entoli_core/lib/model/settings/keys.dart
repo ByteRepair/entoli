@@ -75,6 +75,10 @@ abstract final class SettingKeys {
   /// the default — and the load and save answers are one number.
   static const defaultTurnRetries = 5;
 
+  /// The most megabytes a chat may come to, files and all, and still be kept
+  /// by a device it does not tell to. Nothing a user sets.
+  static const keepOfflineMaxMegabytes = 50;
+
   /// The most the setting may say, and the slider's top.
   static const maxTurnRetries = 10;
 

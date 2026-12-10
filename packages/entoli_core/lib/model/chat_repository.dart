@@ -573,7 +573,7 @@ class ChatRepository {
     }
     final meta = await loadMeta(chatId);
     final project = await projectOf(chatId);
-    final builtIn = builtinProjectOf(project);
+    final builtIn = builtinProjectOf(homeProject(project));
     final disabled = {...builtIn?.disabled ?? const <AgentCapability>{}};
     if (meta.headless == true) {
       disabled

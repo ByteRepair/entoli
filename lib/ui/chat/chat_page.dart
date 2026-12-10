@@ -803,7 +803,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   List<Widget> _details(ChatState state) {
     // Every chat is in a project, so naming the default one says nothing.
     // A built-in's directory name is read as its label, not its path.
-    final project = state.project != null
+    final project = homeProject(state.project) != null
         ? _TitleLine(text: projectName(context.tr, state.project))
         : null;
     final expiresAt = state.tempTtlExpiresAt;

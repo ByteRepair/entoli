@@ -8,9 +8,9 @@ import "../../model/config.dart";
 import "../../model/log.dart";
 import "../../model/bundled_prompt_file.dart";
 import "../../model/cards/skill_card.dart";
-import "../../model/builtin_project.dart" show omadaBaseProject, omadaFor;
+import "../../model/builtin_project.dart" show isBuiltinProject, omadaBaseProject;
 import "../../model/models.dart";
-import "../../model/project.dart" show defaultProjectDir;
+import "../../model/project.dart" show defaultProjectDir, homeProject, omadaFor;
 import "../../model/project_settings.dart";
 import "../../model/prompt_library.dart";
 import "../../model/bundled_skill_data.dart";
@@ -61,6 +61,12 @@ List<({String path, bool executable})> promptDirsOf(
 List<String> tiersFor(String? project, {required bool omada}) => [
   defaultProjectDir,
   if (omada && omadaBaseProject != project) omadaBaseProject,
+  // A built-in's chat kept of another device runs under the built-in's here.
+  if (homeProject(project) case final home?
+      when home != project &&
+          home != omadaBaseProject &&
+          isBuiltinProject(home))
+    home,
   if (project != null && project != defaultProjectDir) project,
 ];
 

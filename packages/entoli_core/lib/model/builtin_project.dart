@@ -3,7 +3,6 @@ import "package:flutter/material.dart" show Icons, IconData;
 import "bundled_prompt_file.dart" show bundledPromptFileOf;
 import "bundled_project_prompts.dart" show bundledSystemPrompts;
 import "l10n/translation.dart";
-import "offline_project.dart";
 import "profile.dart";
 import "temp_chat_ttl.dart";
 
@@ -332,22 +331,6 @@ TempChatTtl inheritedTempTtl(
 
 /// Whether [dir] names a built-in project, whatever its case.
 bool isBuiltinProject(String? dir) => builtinProjectOf(dir) != null;
-
-/// Whether [project] runs Omada. One rule, three readers: a built-in's answer
-/// is its spec, a user project's is the toggle in its `project.json`
-/// ([projectOmada], the answer the caller has already read), and the default
-/// project — which has no settings page for one — is false whatever a
-/// hand-written `projects/default/project.json` says. The UI's
-/// `omadaOnProvider`, the turn resolution in `ChatRepository._turnSettings`,
-/// and the prompt library's inheritance rung all ask this, so they cannot
-/// answer different questions.
-///
-/// A paired device's project, kept here, answers as it does there.
-bool omadaFor(String? project, {required bool projectOmada}) =>
-    builtinProjectOf(
-      OfflineProject.parse(project)?.directory ?? project,
-    )?.omada ??
-    (project == null ? false : projectOmada);
 
 /// What [spec]'s policy makes of the app's profile. Null is no spec — a
 /// user's project, or the default one — and the policy is

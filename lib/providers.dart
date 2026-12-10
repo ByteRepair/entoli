@@ -48,7 +48,7 @@ import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_core/model/project.dart"
-    show ProjectRef, emptyChatQuestionFor, everyProject;
+    show ProjectRef, emptyChatQuestionFor, everyProject, omadaFor;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
@@ -1931,9 +1931,6 @@ final remoteProjectSettingsProvider = NotifierProvider.autoDispose
 /// read the way the UI reads it, so a toggle landing re-renders each of
 /// these surfaces.
 final omadaOnProvider = Provider.family<bool, String?>((ref, project) {
-  final spec = builtinProjectOf(project);
-  if (spec != null) return spec.omada;
-  if (project == null) return false;
   return omadaFor(
     project,
     projectOmada: ref.watch(
