@@ -400,7 +400,7 @@ Open Chat is the drawer the bar already opens.
 
 **And it is only a screen.** Nothing is created to stand behind it: no chat, no
 `ChatController`, nothing on disk. The project is `selectedProjectProvider`'s
-and the settings are `_NewChat`'s own, and `startChatWith` spends both on a
+and the settings are `_NewChat`'s own, and `Project.startChat` spends both on a
 `createChat` at the moment the first message is sent — or, for a paired
 device's project, asks that device to make it (see "A paired device's project,
 while it is open" in `lib/data/sync/AGENTS.md`). So a screen
@@ -430,7 +430,7 @@ either. What that cost is written up in "Taking turns" — the session had to
 stop being keyed on the chat to be able to exist without one.
 
 The two places that create, then, are the two that have something to put in a
-chat: `startChatWith`, holding a message, and the voice controller, holding an
+chat: `Project.startChat`, holding a message, and the voice controller, holding an
 utterance. Both go through `SelectedChatId.create`, which is a method on the
 notifier rather than a function beside the widgets for a plain reason — a
 `Notifier` has a `Ref` and no `WidgetRef`, and the voice controller is one.
