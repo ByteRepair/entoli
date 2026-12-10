@@ -271,6 +271,10 @@ whole called workflow, so one failed build job skips the publish matrix,
 store until every build passes. The fix is the failed job's, then *Re-run
 failed jobs*, which rebuilds only those and runs the publishers after.
 
+**A job no runner took is re-run by `release-retry.yml`.** GitHub runs short of
+macOS runners and cancels a job it could not place in 15 minutes, before any of
+its steps; three in a row stopped v9.6.0's ipa, and every channel with it.
+
 **A dispatch can leave platforms out.** Both workflows' dispatches take a
 boolean per platform (`linux`, `ios`, `windows`, `android`, `macos`), on by
 default; a release event has no inputs and builds all five. An unticked
