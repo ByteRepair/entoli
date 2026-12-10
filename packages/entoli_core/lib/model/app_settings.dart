@@ -53,6 +53,7 @@ class AppSettings {
     AppTheme? appTheme,
     AppLanguage? language,
     bool? showCommandChips,
+    bool? showChapterRailButton,
     EditorPreferences? editor,
     TempChatTtl? tempChatTtl,
     String? voiceRecognitionModelId,
@@ -129,6 +130,7 @@ class AppSettings {
       ..set(SettingKeys.appTheme, appTheme)
       ..set(SettingKeys.language, language)
       ..set(SettingKeys.showCommandChips, showCommandChips)
+      ..set(SettingKeys.showChapterRailButton, showChapterRailButton)
       ..set(SettingKeys.editor, editor)
       ..set(SettingKeys.tempChatTtl, tempChatTtl)
       ..set(SettingKeys.voiceRecognitionModelId, voiceRecognitionModelId)
@@ -304,6 +306,8 @@ class AppSettings {
   bool get showCommandChips => doc.of(SettingKeys.showCommandChips);
   set showCommandChips(bool value) =>
       doc.set(SettingKeys.showCommandChips, value);
+
+  bool get showChapterRailButton => doc.of(SettingKeys.showChapterRailButton);
 
   EditorPreferences get editor => doc.of(SettingKeys.editor);
   set editor(EditorPreferences value) => doc.set(SettingKeys.editor, value);

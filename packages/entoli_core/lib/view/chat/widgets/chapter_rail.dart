@@ -10,14 +10,14 @@ import "../../translation.dart";
 
 /// The conversation's table of contents: a tick per prompt beside the column,
 /// the one being read picked out, a fork where the turn has other threads.
-/// It only exists where the margin beside the column has room for it, so it
-/// never moves the conversation over.
+/// It is beside the column only where the margin has room for it, so it never
+/// moves the conversation over, and in an [EdgeDrawer] elsewhere.
 ///
 /// A press selects, not a tap, and so does every move while pressed: dragging
 /// a mouse or a finger along the rail scrubs the conversation from prompt to
-/// prompt. One [Listener] over the whole rail rather than one per tick,
-/// because a pointer stays with the widget it went down on, and a tick's own
-/// handler would never hear the drag reach the next one. The rail does not
+/// prompt. One handler over the whole rail ([_Handling]) rather than one per
+/// tick, because a pointer stays with the widget it went down on, and a tick's
+/// own would never hear the drag reach the next one. The rail does not
 /// scroll — a drag on it is a scrub — so ticks close up to fit when there are
 /// more than its height holds at their usual pitch.
 class ChapterRail extends StatefulWidget {
@@ -26,7 +26,16 @@ class ChapterRail extends StatefulWidget {
     required this.chapters,
     required this.current,
     required this.onSelect,
-  });
+  }) : _inDrawer = false;
+
+  /// In an [EdgeDrawer], under a finger: a sideways swipe is the drawer's, and
+  /// a press says which prompt it is on, as a hover would.
+  const ChapterRail.inDrawer({
+    super.key,
+    required this.chapters,
+    required this.current,
+    required this.onSelect,
+  }) : _inDrawer = true;
 
   /// The width it needs beside the column.
   static const double width = 56;
@@ -41,6 +50,8 @@ class ChapterRail extends StatefulWidget {
   /// the press itself, which wants to land at once rather than animate.
   final void Function(int index, {required bool scrubbing}) onSelect;
 
+  final bool _inDrawer;
+
   @override
   State<ChapterRail> createState() => _ChapterRailState();
 }
@@ -53,21 +64,28 @@ class _ChapterRailState extends State<ChapterRail> {
   /// The tick the press is on, so a move within it selects nothing again.
   int? _pressed;
 
+  late final _Handling _handling = widget._inDrawer
+      ? _DrawerHandling()
+      : _MarginHandling();
+
   int _at(double y, double pitch) =>
       (y / pitch).floor().clamp(0, widget.chapters.length - 1);
 
-  void _press(PointerEvent event, double pitch, {required bool scrubbing}) {
-    if (event.buttons & kPrimaryButton == 0) return;
-    final i = _at(event.localPosition.dy, pitch);
-    if (scrubbing && i == _pressed) return;
-    _pressed = i;
-    widget.onSelect(i, scrubbing: scrubbing);
+  void _press(int index, {required bool scrubbing}) {
+    if (scrubbing && index == _pressed) return;
+    _pressed = index;
+    _handling.pressed(index);
+    widget.onSelect(index, scrubbing: scrubbing);
+  }
+
+  void _release() {
+    _pressed = null;
+    _handling.released();
   }
 
   @override
   Widget build(BuildContext context) {
     final chapters = widget.chapters;
-    if (chapters.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       width: ChapterRail.width,
       child: LayoutBuilder(
@@ -75,17 +93,16 @@ class _ChapterRailState extends State<ChapterRail> {
           final room = constraints.maxHeight - _pad * 2;
           final pitch = (room / chapters.length).clamp(_minPitch, _pitch);
           return Center(
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (e) => _press(e, pitch, scrubbing: false),
-              onPointerMove: (e) => _press(e, pitch, scrubbing: true),
-              onPointerUp: (_) => _pressed = null,
-              onPointerCancel: (_) => _pressed = null,
-              child: Column(
+            child: _handling.over(
+              press: (y) => _press(_at(y, pitch), scrubbing: false),
+              scrub: (y) => _press(_at(y, pitch), scrubbing: true),
+              release: _release,
+              ticks: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final (i, chapter) in chapters.indexed)
                     _Tick(
+                      tooltip: _handling.tooltip(i),
                       chapter: chapter,
                       index: i,
                       current: widget.current,
@@ -101,14 +118,106 @@ class _ChapterRailState extends State<ChapterRail> {
   }
 }
 
+/// How the rail is pressed, and what says which prompt a press is on.
+abstract class _Handling {
+  /// [ticks], pressed, scrubbed along and let go of at a height down them.
+  Widget over({
+    required Widget ticks,
+    required ValueChanged<double> press,
+    required ValueChanged<double> scrub,
+    required VoidCallback release,
+  });
+
+  void pressed(int index);
+
+  void released();
+
+  /// The key of a tick's tooltip, where this shows it.
+  GlobalKey<TooltipState>? tooltip(int index);
+}
+
+/// Beside the column: a press selects on the way down, and a hover says what
+/// it would select.
+class _MarginHandling implements _Handling {
+  @override
+  Widget over({
+    required Widget ticks,
+    required ValueChanged<double> press,
+    required ValueChanged<double> scrub,
+    required VoidCallback release,
+  }) {
+    void primary(PointerEvent event, ValueChanged<double> act) {
+      if (event.buttons & kPrimaryButton != 0) act(event.localPosition.dy);
+    }
+
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (event) => primary(event, press),
+      onPointerMove: (event) => primary(event, scrub),
+      onPointerUp: (_) => release(),
+      onPointerCancel: (_) => release(),
+      child: ticks,
+    );
+  }
+
+  @override
+  void pressed(int index) {}
+
+  @override
+  void released() {}
+
+  @override
+  Null tooltip(int index) => null;
+}
+
+/// In a drawer: a press selects once it is not the swipe that closes it, and
+/// shows the tooltip a finger has no hover to show.
+class _DrawerHandling implements _Handling {
+  final _tooltips = <int, GlobalKey<TooltipState>>{};
+
+  @override
+  Widget over({
+    required Widget ticks,
+    required ValueChanged<double> press,
+    required ValueChanged<double> scrub,
+    required VoidCallback release,
+  }) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapDown: (details) => press(details.localPosition.dy),
+    onTapUp: (_) => release(),
+    onTapCancel: release,
+    onVerticalDragStart: (details) => scrub(details.localPosition.dy),
+    onVerticalDragUpdate: (details) => scrub(details.localPosition.dy),
+    onVerticalDragEnd: (_) => release(),
+    child: ticks,
+  );
+
+  @override
+  void pressed(int index) {
+    Tooltip.dismissAllToolTips();
+    _tooltips[index]?.currentState?.ensureTooltipVisible();
+  }
+
+  @override
+  void released() => Tooltip.dismissAllToolTips();
+
+  @override
+  GlobalKey<TooltipState> tooltip(int index) =>
+      _tooltips.putIfAbsent(index, GlobalKey.new);
+}
+
 class _Tick extends StatefulWidget {
   const _Tick({
+    required this.tooltip,
     required this.chapter,
     required this.index,
     required this.current,
     required this.height,
   });
 
+  /// Its tooltip's key where the rail shows and hides that; null where a
+  /// hover does.
+  final GlobalKey<TooltipState>? tooltip;
   final Chapter chapter;
   final int index;
 
@@ -166,6 +275,8 @@ class _TickState extends State<_Tick> {
         ? scheme.primary
         : scheme.onSurfaceVariant.withValues(alpha: _hovered ? 0.9 : 0.45);
     return Tooltip(
+      key: widget.tooltip,
+      triggerMode: widget.tooltip == null ? null : TooltipTriggerMode.manual,
       message: branched
           ? context.tr.view.previewNThreadsBranchHere(
               n: chapter.threads,

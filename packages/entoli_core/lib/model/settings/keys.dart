@@ -427,6 +427,14 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
+  /// Whether a chat's title bar has a button for the chapter rail where the
+  /// rail does not fit beside the conversation.
+  static const showChapterRailButton = DefaultedSetting<bool>(
+    "showChapterRailButton",
+    BoolCodec(),
+    fallback: true,
+  );
+
   /// How the user reads and types in the document editor. App-level only.
   static const editor = DefaultedSetting<EditorPreferences>(
     "editor",

@@ -569,8 +569,12 @@ the column, the one being read picked out, the first line of each on hover. It
 is laid over the margin rather than beside the column, so the column stays
 centred whether it is there or not, and it is drawn only where the margin has
 room for it — `ReadableColumn`'s `side` — from the first prompt on: a lone tick
-still says where the conversation starts. A command the user ran is a chapter as
-well, its tooltip the `!` line as typed, since it is something they did there. A
+still says where the conversation starts. Where there is no room it is in an
+`EdgeDrawer`, a strip swiped in from the right edge, or brought by the chat
+page's Chapters button (`EdgeDrawerButton`), that stays while its ticks
+are pressed, each saying its prompt's first line as a hover would; a press there
+waits to be told from the swipe that closes it. A command the user ran is a
+chapter as well, its tooltip the `!` line as typed, since it is something they did there. A
 chapter is a prompt and the turn under it, so a branch anywhere in that turn —
 an edit at the prompt, a regenerate under it — puts a fork beside its tick
 (`chaptersOf`, off `Chat.branches`). A steer is a chapter too, with a tick of

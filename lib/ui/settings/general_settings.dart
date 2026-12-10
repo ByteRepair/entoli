@@ -82,6 +82,12 @@ class _AppearanceSection extends StatelessWidget {
         title: context.tr.settings.showCommandChipsInStart,
         subtitle: context.tr.settings.namesTheCommandsAndAgents,
       ),
+      ScopedSwitch(
+        setting: SettingKeys.showChapterRailButton,
+        at: _app,
+        title: context.tr.settings.showChapterRailButton,
+        subtitle: context.tr.settings.opensTheChapterRail,
+      ),
     ],
   );
 }

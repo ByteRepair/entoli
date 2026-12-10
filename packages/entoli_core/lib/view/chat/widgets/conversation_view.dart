@@ -12,6 +12,7 @@ import "../../../transcript/transcript.dart";
 import "../../../model/models.dart";
 import "../../../model/room/room_state.dart";
 import "../../translation.dart";
+import "../../widgets/edge_drawer.dart";
 import "../../widgets/scrolling.dart";
 import "../activity/card.dart" show ActivitySource, liveMessageOf;
 import "chapter_rail.dart";
@@ -27,7 +28,7 @@ import "transcript_row.dart";
 /// [side] goes in the margin to the right of the column, [sideWidth] wide, and
 /// only where the margin has that much room: it is laid over the margin rather
 /// than beside the column, so the column stays centred whether it is there or
-/// not.
+/// not. Where it has less, [narrowSide] is laid over the column instead.
 class ReadableColumn extends StatelessWidget {
   const ReadableColumn({
     super.key,
@@ -36,6 +37,7 @@ class ReadableColumn extends StatelessWidget {
     this.banner,
     this.side,
     this.sideWidth = 0,
+    this.narrowSide,
   });
 
   final Widget child;
@@ -43,6 +45,7 @@ class ReadableColumn extends StatelessWidget {
   final Widget? banner;
   final Widget? side;
   final double sideWidth;
+  final Widget? narrowSide;
 
   /// Between the column's edge and [side].
   static const _sideGap = 16.0;
@@ -81,7 +84,9 @@ class ReadableColumn extends StatelessWidget {
                     left: constraints.maxWidth - margin + _sideGap,
                     width: sideWidth,
                     child: side!,
-                  ),
+                  )
+                else if (narrowSide case final narrow?)
+                  Positioned.fill(child: narrow),
               ],
             );
           },
@@ -134,7 +139,8 @@ class _MeasureAll extends ExtentPrecalculationPolicy {
 final _measureAll = _MeasureAll();
 
 /// A conversation as it is read: its rows in a list that opens at the latest
-/// and follows a turn while the reader is there, the chapter rail beside it,
+/// and follows a turn while the reader is there, the chapter rail beside it
+/// or, where that has no room, in a drawer at the right edge,
 /// and the way back to the end once the reader has left it. Fed by the
 /// host's view of the chat (`TranscriptHost.view`) — the app's controller or
 /// mirror, the share viewer's unpacked chat.
@@ -150,6 +156,7 @@ class ConversationView extends ConsumerStatefulWidget {
     required this.bottom,
     this.whenEmpty = const SizedBox.shrink(),
     this.banner,
+    this.railDrawer,
   });
 
   final String chatId;
@@ -164,6 +171,9 @@ class ConversationView extends ConsumerStatefulWidget {
 
   /// Above the conversation, full width; see [ReadableColumn.banner].
   final Widget? banner;
+
+  /// Opens the chapter rail where it is in a drawer.
+  final EdgeDrawerController? railDrawer;
 
   @override
   ConsumerState<ConversationView> createState() => ConversationViewState();
@@ -460,15 +470,9 @@ class ConversationViewState extends ConsumerState<ConversationView>
     return ReadableColumn(
       banner: widget.banner,
       bottom: widget.bottom,
-      side: ValueListenableBuilder<_Outline>(
-        valueListenable: _outline,
-        builder: (context, outline, _) => ChapterRail(
-          chapters: outline.chapters,
-          current: _chapter,
-          onSelect: _goToChapter,
-        ),
-      ),
+      side: _rail,
       sideWidth: ChapterRail.width,
+      narrowSide: _railDrawer,
       child: chat == null || chat.messages.isEmpty
           ? widget.whenEmpty
           : _conversation(
@@ -480,6 +484,35 @@ class ConversationViewState extends ConsumerState<ConversationView>
             ),
     );
   }
+
+  // Held, so that a streamed delta leaves them as they are.
+  late final Widget _rail = _withChapters(
+    (chapters) => ChapterRail(
+      chapters: chapters,
+      current: _chapter,
+      onSelect: _goToChapter,
+    ),
+  );
+
+  late final Widget _railDrawer = _withChapters(
+    (chapters) => EdgeDrawer(
+      controller: widget.railDrawer,
+      child: ChapterRail.inDrawer(
+        chapters: chapters,
+        current: _chapter,
+        onSelect: _goToChapter,
+      ),
+    ),
+  );
+
+  /// What [build] makes of the chapters, once there are any.
+  Widget _withChapters(Widget Function(List<Chapter> chapters) build) =>
+      ValueListenableBuilder<_Outline>(
+        valueListenable: _outline,
+        builder: (context, outline, _) => outline.chapters.isEmpty
+            ? const SizedBox.shrink()
+            : build(outline.chapters),
+      );
 
   GlobalKey _keyOf(String id) => _chapterKeys.putIfAbsent(id, GlobalKey.new);
 

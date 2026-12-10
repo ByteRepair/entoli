@@ -229,6 +229,7 @@ view.thisChatHasNoPlan,"Αυτή η συνομιλία δεν έχει πλάν�
 view.planDoneOfTotalDone,"Πλάνο, {done} από {total} ολοκληρώθηκαν"
 view.expandActivities,"Ανάπτυξη δραστηριοτήτων"
 view.collapseActivities,"Σύμπτυξη δραστηριοτήτων"
+view.chapters,"Κεφάλαια"
 view.openThePlan,"Άνοιγμα πλάνου"
 view.feelsFeelsWindWindUnit,"Αίσθηση {feels} · Άνεμος {wind} {unit} · Υγρασία {humidity}%"
 view.rainChanceOfRain,"{rain}% πιθανότητα βροχής"

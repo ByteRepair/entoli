@@ -1121,6 +1121,181 @@ void main() {
       expect(find.byType(ChapterRail), findsNothing);
     });
 
+    group("where the margin has no room for it", () {
+      final rail = find.byType(ChapterRail);
+      final labels = find.descendant(of: rail, matching: find.byType(Text));
+      String label(WidgetTester tester) =>
+          tester.widget<Text>(labels).textSpan!.toPlainText();
+
+      Future<void> swipeFromEdge(WidgetTester tester, {double at = 1}) async {
+        await tester.dragFrom(Offset(400 - at, 400), const Offset(-200, 0));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openNarrow(WidgetTester tester) async {
+        useWindow(tester, const Size(400, 800));
+        final chat = await seedLongChat(tester);
+        await open(tester, chat.state.id);
+        expect(rail, findsNothing);
+      }
+
+      testWidgets("a swipe from the right edge brings it, and a tick goes to "
+          "its prompt and leaves it there", (tester) async {
+        await openNarrow(tester);
+        await swipeFromEdge(tester);
+        expect(tester.getRect(rail).right, 400);
+
+        await tester.tap(find.byTooltip("line 0"));
+        await tester.pumpAndSettle();
+        expect(position(tester).pixels, 0);
+        expect(rail, findsOneWidget);
+      });
+
+      testWidgets("a tap beside it, a swipe or the back key closes it", (
+        tester,
+      ) async {
+        await openNarrow(tester);
+        for (final close in [
+          () => tester.tapAt(const Offset(100, 400)),
+          () => tester.dragFrom(const Offset(100, 400), const Offset(200, 0)),
+          () => pressBack(tester),
+        ]) {
+          await swipeFromEdge(tester);
+          expect(rail, findsOneWidget);
+          await close();
+          await tester.pumpAndSettle();
+          expect(rail, findsNothing);
+        }
+        expect(find.byType(ChatPage), findsOneWidget);
+      });
+
+      for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+        testWidgets("a button opens and closes it on ${platform.name}", (
+          tester,
+        ) async {
+          debugDefaultTargetPlatformOverride = platform;
+          await openNarrow(tester);
+          final button = find.byTooltip("Chapters");
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(rail, findsOneWidget);
+
+          await tester.tapAt(const Offset(100, 400));
+          await tester.pumpAndSettle();
+          expect(rail, findsNothing);
+
+          for (final shown in [findsOneWidget, findsNothing]) {
+            await tester.tap(button);
+            await tester.pumpAndSettle();
+            expect(rail, shown);
+          }
+
+          useWindow(tester, const Size(1400, 800));
+          await tester.pumpAndSettle();
+          expect(button, findsNothing);
+          debugDefaultTargetPlatformOverride = null;
+        });
+      }
+
+      testWidgets("the button is hidden where the setting says, the swipe "
+          "still there", (tester) async {
+        app.seedSettings(AppSettings(showChapterRailButton: false));
+        await openNarrow(tester);
+        expect(find.byTooltip("Chapters"), findsNothing);
+        await swipeFromEdge(tester);
+        expect(rail, findsOneWidget);
+      });
+
+      testWidgets("a swipe starts inside the one the system takes", (
+        tester,
+      ) async {
+        tester.view.systemGestureInsets = const FakeViewPadding(right: 30);
+        await openNarrow(tester);
+        await swipeFromEdge(tester, at: 45);
+        expect(rail, findsOneWidget);
+      });
+
+      testWidgets("a finger on a tick reads its prompt", (tester) async {
+        await openNarrow(tester);
+        await swipeFromEdge(tester);
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byTooltip("line 38")),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(label(tester), "line 38");
+
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(labels, findsNothing);
+      });
+
+      testWidgets("a finger held on a tick still scrubs", (tester) async {
+        await openNarrow(tester);
+        await swipeFromEdge(tester);
+        final first = tester.getCenter(find.byTooltip("line 0"));
+        final from = tester.getCenter(find.byTooltip("line 8"));
+        final finger = await tester.startGesture(from);
+        await tester.pump(const Duration(seconds: 1));
+        expect(label(tester), "line 8");
+
+        await finger.moveTo(first);
+        await finger.moveTo(first);
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(position(tester).pixels, 0);
+        expect(label(tester), "line 0");
+        await finger.up();
+      });
+
+      testWidgets("a swipe along the strip closes it and goes nowhere", (
+        tester,
+      ) async {
+        await openNarrow(tester);
+        final was = position(tester).pixels;
+        await swipeFromEdge(tester);
+        await tester.drag(find.byTooltip("line 0"), const Offset(200, 0));
+        await tester.pumpAndSettle();
+        expect(rail, findsNothing);
+        expect(position(tester).pixels, was);
+      });
+
+      testWidgets("a drag along the strip scrubs", (tester) async {
+        await openNarrow(tester);
+        await swipeFromEdge(tester);
+        final top = tester.getCenter(find.byTooltip("line 0"));
+        await tester.dragFrom(
+          tester.getCenter(find.byTooltip("line 8")),
+          Offset(0, top.dy - 400),
+        );
+        await tester.pumpAndSettle();
+        expect(position(tester).pixels, 0);
+        expect(rail, findsOneWidget);
+      });
+
+      testWidgets("widening the window while it is open puts it beside the "
+          "column", (tester) async {
+        await openNarrow(tester);
+        await swipeFromEdge(tester);
+        useWindow(tester, const Size(1400, 800));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(rail).left,
+          greaterThan(tester.getRect(find.byType(Composer)).right),
+        );
+        expect(find.byType(DrawerController), findsNothing);
+      });
+
+      testWidgets("with nothing said there is nothing to swipe in", (
+        tester,
+      ) async {
+        useWindow(tester, const Size(400, 800));
+        final chat = await io(tester, () => app.repo.createChat());
+        await open(tester, chat.state.id);
+        await swipeFromEdge(tester);
+        expect(rail, findsNothing);
+        expect(find.byTooltip("Chapters"), findsNothing);
+      });
+    });
+
     testWidgets(
       "follows the conversation: a turn adds a tick, a deletion takes it",
       (tester) async {
