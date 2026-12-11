@@ -178,7 +178,7 @@ class MirroredChat extends DeviceChat {
       mirrorChatControllerProvider(id);
 
   @override
-  late final ProviderListenable<TurnDriver?> driver = Provider(
+  late final ProviderListenable<TurnDriver?> driver = Provider.autoDispose(
     (ref) => ref.watch(access) == Access.full
         ? ref.watch(mirrorChatControllerProvider(id).notifier)
         : null,
