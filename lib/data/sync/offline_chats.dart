@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:typed_data";
 
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
@@ -13,6 +14,8 @@ import "offline_copies.dart";
 import "offline_copy.dart";
 import "offline_home.dart";
 import "offline_link.dart";
+import "peers.dart";
+import "sync_feature.dart";
 
 /// Where chats kept offline go, and whether one that does not say is kept.
 class OfflineStorage {
@@ -35,9 +38,10 @@ class OfflineStorage {
 /// Chats kept for when their device is away, both ways: this device's as
 /// others keep them, and others' as it does. With none kept, nothing here
 /// does anything.
-class OfflineChats {
+class OfflineChats implements SyncFeature {
   OfflineChats(ChatRepository repo, OfflineStorage storage, OfflineLink link)
-    : _home = OfflineHome(
+    : _link = link,
+      _home = OfflineHome(
         repo,
         storage.files,
         link,
@@ -51,8 +55,9 @@ class OfflineChats {
         byDefault: storage.byDefault,
       );
 
-  OfflineChats.none() : _home = null, _copies = null;
+  OfflineChats.none() : _link = null, _home = null, _copies = null;
 
+  final OfflineLink? _link;
   final OfflineHome? _home;
   final OfflineCopies? _copies;
 
@@ -86,7 +91,23 @@ class OfflineChats {
   void refresh(String peerId, String chatId) =>
       _copies?.refresh(peerId, chatId);
 
-  Future<void> serve(String peerId, SyncCopyRequest request) async =>
+  /// Neither request is waited for: both take the peer's answers, which are
+  /// behind them in its queue.
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) async {
+    switch (message) {
+      case final SyncCopyRequest request:
+        unawaited(_serve(peer.deviceId, request));
+      case SyncCopyStale(:final chatId):
+        if (_link?.isHome(peer.deviceId, chatId) ?? false) {
+          refresh(peer.deviceId, chatId);
+        }
+      default:
+        throw ArgumentError.value(message, "message", "not a kept chat's");
+    }
+  }
+
+  Future<void> _serve(String peerId, SyncCopyRequest request) async =>
       _home?.serve(peerId, request);
 
   /// A file of a chat kept by either of the two devices.

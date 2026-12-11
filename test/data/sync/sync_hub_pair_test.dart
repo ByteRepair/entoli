@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io" show Directory;
+import "dart:math" show max;
 import "dart:typed_data";
 
 import "package:file/file.dart" show File;
@@ -1269,6 +1270,51 @@ void main() {
     expect(away.hub.remotes.value.single.state.title, "Home chat");
   });
 
+  test(
+    "chats there were none of at connecting are listed once there are",
+    () async {
+      await home.hub.dispose();
+      home = await _Device.create("${tempDir.path}/late", attached: false);
+      final state = _seedChat(home);
+      await home.store.saveState(state);
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      expect(away.hub.remotes.value, isEmpty);
+
+      home.hub.attach(home.repo);
+      await waitForSync(
+        () => away.hub.remotes.value.any((e) => e.chatId == state.id),
+      );
+    },
+  );
+
+  test("a listing read late does not take back a newer chat", () async {
+    final store = _HoldableStore();
+    await home.hub.dispose();
+    home = await _Device.create("${tempDir.path}/held", store: store);
+    final links = loopbackPair();
+    await pair(links.$1, links.$2);
+    await waitForSync(
+      () => away.hub.deviceProjects.value.containsKey(home.identity.id),
+    );
+    var listings = 0;
+    away.hub.deviceProjects.addListener(() => listings++);
+
+    final release = store.holdNextList();
+    await home.repo.createProject("work");
+    await waitForSync(() => store.reading == 1);
+    final state = _seedChat(home);
+    final heard = home.repo.changes.firstWhere((e) => e is StateChanged);
+    await home.repo.saveState(state);
+    await heard;
+    release();
+
+    await waitForSync(() => listings == 2);
+    // Read beside the held one, the newer listing could go out first.
+    expect(store.mostReadAtOnce, 1);
+    expect(away.hub.remotes.value.map((e) => e.chatId), [state.id]);
+  });
+
   test("mirrored bytes are dropped with the mirror they belong to", () async {
     final state = _seedChat(home);
     final links = loopbackPair();
@@ -1666,7 +1712,7 @@ void main() {
     test("a project's memories are read and changed there", () async {
       await home.repo.createProject("work");
       await mirrored();
-      final memories = RemoteMemories(away.hub, (
+      final memories = away.hub.memoriesOf((
         device: home.identity.id,
         project: "work",
       ));
@@ -1985,6 +2031,7 @@ class _Device {
     ChatStore? store,
     CloudBoard? cloudBoard,
     PeerLinkFactory? createLink,
+    bool attached = true,
   }) async {
     final config = await AppConfig.load(const LocalFileSystem(), dir);
     final registry = FakeDeviceRegistry();
@@ -1996,7 +2043,7 @@ class _Device {
       cloudBoard: cloudBoard,
       createLink: createLink,
     );
-    hub.attach(repo);
+    if (attached) hub.attach(repo);
     return _Device(hub.identity, hub, registry, chats, repo, config, backend);
   }
 
@@ -2030,6 +2077,38 @@ class _HoldableStore extends FakeChatStore {
     _held = null;
     await held?.future;
     return super.loadState(id);
+  }
+
+  Completer<void>? _heldList;
+
+  /// Holds the next listing once it has been read, so that it answers with
+  /// the chats there were before whatever happens meanwhile.
+  void Function() holdNextList() {
+    final held = _heldList = Completer();
+    void release() {
+      if (!held.isCompleted) held.complete();
+    }
+
+    addTearDown(release);
+    return release;
+  }
+
+  /// Listings being read now, and the most there were at once.
+  int reading = 0;
+  int mostReadAtOnce = 0;
+
+  @override
+  Future<List<ChatState>> list() async {
+    final held = _heldList;
+    _heldList = null;
+    mostReadAtOnce = max(mostReadAtOnce, ++reading);
+    try {
+      final chats = await super.list();
+      await held?.future;
+      return chats;
+    } finally {
+      reading--;
+    }
   }
 }
 

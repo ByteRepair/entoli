@@ -89,7 +89,7 @@ Every route ends in the same two calls: a `PeerLink`
 reliably, that everything here is written over. The hub never names WebRTC:
 `SyncHub` takes a `PeerLinkFactory`, `main` binds `RtcLink.create` from
 `entoli_sync_transport` (see its `lib/AGENTS.md`), and `testSyncHub` binds
-one that throws. The ICE config is built here, in `SyncPairing.iceServers`:
+one that throws. The ICE config is built here, in `PeerConnections.iceServers`:
 the public STUN servers in `defaultStun`, then the TURN server from settings
 with its password read from the secret store per dial, so an edit reaches the
 next connection.
@@ -143,20 +143,31 @@ exposes `sendJson` / `jsonIncoming` for the NDJSON control protocol and
 Two devices that are paired have a fourth, the cloud account they share; see
 "Meeting through iCloud".
 
-`startPairingWindow` throws `SyncPairing.noRoute` where neither the LAN nor
+`startPairingWindow` throws `FirstContact.noRoute` where neither the LAN nor
 the relay route is available.
 
 ## The pieces
 
-Sync is one object to everything outside it. Inside it are these, split where
-the code has a seam rather than by subject:
+Sync is one object to everything outside it. Under it are the connection's
+pieces and then the features, each one thing two devices do:
 
 - **`SyncPeers`** (`peers.dart`) — who is connected, the status the Sync page
   draws, and the liveness ping.
 - **`SyncPairing`** (`pairing.dart`) — finding a device, proving who it is,
-  keeping a way back. It is the one part of sync with no idea what a chat is,
-  which is why it is its own file: it hands back a `LivePeer` through
-  `onReady`, and what that peer then says goes to `onMessage`.
+  keeping a way back. It is the one part of sync with no idea what a chat is:
+  it hands back a `LivePeer` through `onReady`, and what that peer then says
+  goes to `onMessage`. It puts three pieces together and hands an offer the
+  signaling server let in to the one it is for — under a reconnect token to
+  `Redial`, under a window's code to `FirstContact`:
+  - **`PeerConnections`** (`connections.dart`) — what every route ends in:
+    the link, the routes' SDP swaps, the handshake, the hello and filing the
+    peer, and the signaling server with its reconnect tokens.
+  - **`FirstContact`** (`first_contact.dart`) — the pairing card, the window,
+    a code joined and a manual invite. It is the `PairingCard` a
+    `FirstPairing` meeting carries, which is how the handshake asks its users
+    to compare codes without knowing who shows them.
+  - **`Redial`** (`redial.dart`) — a paired device: one attempt at a time,
+    its routes in turn, Connect, disconnect and unpairing.
 - **`PairedChats`** (`paired_chats.dart`) — the paired devices' chats as this
   device has them: the mirrors, the sidebar's entries, and whether a chat is
   its mirror or the copy kept of it. It sends nothing.
@@ -164,15 +175,47 @@ the code has a seam rather than by subject:
   of chunks, whatever they are of.
 - **`SharedWorkspaces`** (`shared_workspaces.dart`) — a chat's files worked on
   from another device, both ends of it.
-- **`SyncHub`** (`sync_hub.dart`) — everything two devices do with a channel
-  once there is one. Serving this device's chats and mirroring a peer's live
-  here together, on purpose: they are two ends of one conversation, every
-  message the serving side sends is one the mirror side receives, and a
-  protocol change is never one without the other. Separating them by which
-  end you are looking from would put driving, resource transfer and
-  chat-following each in two files.
+- **`SyncHub`** (`sync_hub.dart`) — the composition: it builds the features
+  below, routes every message a peer sends to the one it is about, and is the
+  one object the app is handed, forwarding to them.
 
-`pairing.dart` owns the three decisions above the wire:
+**A feature is a class holding both of its ends.** Serving this device's
+chats and mirroring a peer's are two ends of one conversation: every message
+one end sends is one the other receives, and a protocol change is never one
+without the other. So the split is by what the devices are doing, never by
+which end you are looking from, and each file reads top to bottom as the
+mirror's half, then the home device's. Inside, `_serve…` is the home device
+answering a message and `_on…` the mirror taking one.
+
+- **`ChatMirroring`** (`chat_mirroring.dart`) — a chat followed: the open
+  from where the mirror got to, the snapshot and the paged log, and every
+  change written at home sent on.
+- **`ChatWrites`** (`chat_writes.dart`) — a mirrored chat written to: it is
+  the repository's `RemoteChats`, and the home device's checks on each write.
+- **`DrivenTurns`** (`driven_turns.dart`) — a turn driven from a mirror: the
+  prompt, a chat started there, the verbs, and the turn's state coming back.
+- **`SubAgentTranscripts`** (`sub_agent_transcripts.dart`), **`PairedProjects`**
+  (`paired_projects.dart`), **`ProjectMemories`** (`project_memories.dart`),
+  **`ChatResources`** (`chat_resources.dart`: attachments, artifacts, the plan
+  and a kept chat's files), `SharedWorkspaces`, `OfflineChats` and
+  `SettingsSync`, each the same way.
+
+What they share is `SyncHost` (`sync_host.dart`): the peers, this device's
+repository and turns once attached, `PeerRequests` (`peer_requests.dart`,
+below), and `ChatListing`, what the peers were last told this device has.
+Following anything across reconnects is `Follows` (`follows.dart`): a chat, a
+sub-agent's transcript and a project are each a set of keys asked for again
+whenever the peer holding them is back, and the feature says how to ask.
+
+**A feature takes its own messages.** Each is a `SyncFeature`, whose
+`handle` switches over the arms it is given and decides which of them hold up
+what that peer sent next: one it leaves running is a deliberate exception,
+said beside it. `SyncHub._featureFor` is the table of which arm goes to
+which feature, and is exhaustive, so a new arm still stops the build until it
+is given to one. The connection's own arms — ping, a reply, a chunk, the
+listing that three features read — `_dispatch` answers itself.
+
+`PeerConnections` owns the three decisions above the wire:
 
 - **Who speaks first.** Handshake initiator = `!weOffered`, per route.
 - **Who may dial again.** A pairing window arms its one-time code; every
@@ -205,7 +248,7 @@ any application traffic and stay hand-rolled JSON beside it.
 The serving side is driven by `ChatRepository.changes`, a broadcast stream of
 `RepoEvent` — `Appended`, `StateChanged`, `MetaChanged`, `Moved`, `Deleted`.
 The repository knows nothing about who listens, and nobody listening is the
-ordinary case for every test that predates sync. `SyncHub._onRepoEvent` fans
+ordinary case for every test that predates sync. `ChatMirroring.heard` fans
 each one out to the peers subscribed to that chat. Deletions reach every peer
 rather than only subscribers: one holding a mirror of something gone has to be
 told even if it never opened the records.
@@ -216,13 +259,17 @@ that did its own lookup could forget either. `SyncPeers.toSubscribers` is the
 same consolidation the other way, for serving-side messages that go to
 whoever follows a chat. Three arms loop `peers.live` themselves instead: a
 deletion and the chat list, because both reach every peer rather than only
-subscribers, and an append, because it pages through `_sendRecords` rather
+subscribers, and an append, because it pages through its records rather
 than sending one message.
 
 A chat created after the mirrors were told about the list would otherwise not
-appear until a reconnect, so `_announced` holds the ids last sent and a
+appear until a reconnect, so `ChatListing` holds the ids last sent and a
 `StateChanged` naming one that is not in it re-sends the list. Ids rather than
-a re-read per event: `saveState` runs several times a turn.
+a re-read per event: `saveState` runs several times a turn. **One listing is
+read at a time**, each once the last has gone: two read at once could go out
+oldest last, and the chat made between them would then be gone from the
+peers' lists with nothing left to bring it back, its id already among those
+sent.
 
 The mirroring side keeps `MirrorChat`s **in RAM only** (a chat kept offline
 has a copy on disk beside its mirror, below) — never under
@@ -241,7 +288,7 @@ asked, since it would splice a whole log onto what it holds. The snapshot also
 carries the chat's `sm.json`, and every move after it arrives whole as
 `cardStatesPatch`; it is under 64 KB, so no diff.
 
-A peer that goes away keeps its mirrors, marked stale. `_peerGone` notifies in
+A peer that goes away keeps its mirrors, marked stale. `ChatMirroring.peerGone` notifies in
 both directions — the chats this device served them, and the ones it mirrors
 from them — because a mirror's page has a banner to raise and nothing else
 tells it the snapshot has stopped moving. `revoke` is the other end of that:
@@ -427,7 +474,7 @@ sidebar's menu are the local ones, unchanged, and a mirror is never a branch in
 them. The home device runs each write through its own repository, which is the
 one place TTLs are anchored and files written.
 
-**A write waits for its echo.** `_write` sends it and returns when the
+**A write waits for its echo.** `ChatWrites` sends it and returns when the
 `stateDiff`, `metaPatch` or `chatDeleted` it causes comes back, so a caller
 awaiting a save draws what the home device wrote rather than what was asked
 for — and the save button's spinner is the loading state. The home device
@@ -547,7 +594,7 @@ reads them.
 bodies included, follows the first snapshot as one `projectPrompts`, and is
 sent again only when the library changes: a settings write is a few hundred
 bytes, not the default project's hundred-odd kilobytes of skills. A peer's
-project sends go through one queue (`_inOrder`), so a write's reply goes out
+project sends go through one queue (`PairedProjects._inOrder`), so a write's reply goes out
 behind the snapshot it set off.
 `Project.library` is
 `promptLibraryProvider` here and the followed project's library there, so the
@@ -559,7 +606,7 @@ the view page and Export read the files, and importing or editing one is not
 routed.
 
 **Its memories are asked for, not held.** `Project.memories` is a
-`MemoryStore` here and a `RemoteMemories` there, which sends each read or
+`MemoryStore` here and `SyncHub.memoriesOf` there, which sends each read or
 change as a `memoryCall` and returns the entries of the `reply` that answers
 it — the list after a change, the matches for a search. Nothing is kept between calls; the
 page keeps what it last drew while the device is away, frozen, and reads again
@@ -606,7 +653,7 @@ protocol 5.
 `promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`
 and `projectDelete` carry a `requestId` and are answered by one `reply`: `ok`,
 the chat a start made, and the entries a memory call read. The asker waits through the same echo list the chat writes use
-(`_ask` over `_send`), so a device away or silent is a null after 30s and a
+(`PeerRequests.reply` over `send`), so a device away or silent is a null after 30s and a
 refusal is an answer at once rather than that wait. A home device's create
 and delete list the projects again before replying, so the asker can select
 what it made. A prompt that did not land says so in a snack bar
@@ -874,7 +921,7 @@ closes what it opened, and one that got through anyway is refused by the
 or a reconnect, is a `Meeting`, which every route is handed.
 
 **A dial that reaches nobody opens no peer connection.** Dials now repeat for
-as long as a device is away, so every route goes through `_connect`, which
+as long as a device is away, so every route goes through `PeerConnections.open`, which
 creates the link only once the route asks for it: on the LAN, when an address
 has answered its probe.
 
@@ -1043,8 +1090,8 @@ per-screen verb its argument: `cancelPairing` on the joiner,
 other two push a fresh `PairingWindowPage` over themselves
 (`PairingWindowPage.openAnother`, the same verb the Sync page's button is).
 
-**Both manual routes open the pairing card.** `createManualInvite` never did,
-nor `_acceptManualInvite` — the inviter completing a reply, and the invited
+**Both manual routes open the pairing card.** Creating an invite never did,
+nor accepting one — the inviter completing a reply, and the invited
 device answering one, each ran their handshake with `activity == null`, and
 `_note` no-ops into a null activity: the codes-matched gate paused, rendered
 nothing anywhere, and a *fresh* manual pairing hung on both ends at the same

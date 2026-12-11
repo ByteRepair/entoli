@@ -13,18 +13,26 @@ import "keyed_queue.dart";
 import "peers.dart";
 import "remote_workspace.dart";
 import "resource_transfers.dart";
+import "sync_feature.dart";
 
 /// Chats' files worked on from another device, both ends of it: the calls
 /// this device makes, and the ones it serves. A file's text crosses apart
 /// from its call, in chunks.
-class SharedWorkspaces {
-  SharedWorkspaces(this._transfers, {required this._hostOf});
+class SharedWorkspaces implements SyncFeature {
+  SharedWorkspaces(
+    this._transfers, {
+    required this._hostOf,
+    required this._repo,
+  });
 
   /// The resource a home device asks for a save's text as, by the call's id.
   static const resourcePrefix = ".workspace/";
 
   final ResourceTransfers _transfers;
   final LivePeer? Function(String chatId) _hostOf;
+
+  /// This device's chats, once there are any to serve.
+  final ChatRepository? Function() _repo;
 
   final _made = <String, _MadeCall>{};
   int _ids = 0;
@@ -71,7 +79,22 @@ class SharedWorkspaces {
     }
   }
 
-  void answered(LivePeer peer, SyncWorkspaceAnswer answer) {
+  /// Nothing waits behind a file, which may be large.
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) async {
+    switch (message) {
+      case final SyncWorkspaceCall call:
+        unawaited(_serveCall(peer, call));
+      case final SyncWorkspaceAnswer answer:
+        _answered(peer, answer);
+      case SyncResourceRequest(:final id, :final resource):
+        unawaited(_sendText(peer, id, resource));
+      default:
+        throw ArgumentError.value(message, "message", "not a workspace's");
+    }
+  }
+
+  void _answered(LivePeer peer, SyncWorkspaceAnswer answer) {
     final made = _made[answer.requestId];
     if (made == null || made.deviceId != peer.deviceId) return;
     if (!made.reply.isCompleted) made.reply.complete(answer);
@@ -79,7 +102,7 @@ class SharedWorkspaces {
 
   /// Sends [peer] the text of the save it was asked for, which it names by
   /// [resource], under [id].
-  Future<void> sendText(LivePeer peer, String id, String resource) {
+  Future<void> _sendText(LivePeer peer, String id, String resource) {
     final made = _made[resource.substring(resourcePrefix.length)];
     return _transfers.send(
       peer,
@@ -88,18 +111,17 @@ class SharedWorkspaces {
     );
   }
 
-  /// Runs [call] on [repo]'s files and tells [peer] what came of it.
-  Future<void> serve(
-    LivePeer peer,
-    SyncWorkspaceCall call,
-    ChatRepository? repo,
-  ) => switch (call.request.turn) {
-    null => _serve(peer, call, repo),
-    final turn => _turns.run(
-      "${peer.deviceId}/$turn",
-      () => _serve(peer, call, repo),
-    ),
-  };
+  /// Runs [call] on this device's files and tells [peer] what came of it.
+  Future<void> _serveCall(LivePeer peer, SyncWorkspaceCall call) {
+    final repo = _repo();
+    return switch (call.request.turn) {
+      null => _serve(peer, call, repo),
+      final turn => _turns.run(
+        "${peer.deviceId}/$turn",
+        () => _serve(peer, call, repo),
+      ),
+    };
+  }
 
   Future<void> _serve(
     LivePeer peer,
