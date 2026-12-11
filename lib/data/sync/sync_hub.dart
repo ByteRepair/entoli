@@ -1,6 +1,5 @@
 import "dart:async";
 import "dart:convert";
-import "dart:typed_data";
 
 import "package:flutter/foundation.dart";
 import "package:http/http.dart" as http;
@@ -27,7 +26,6 @@ import "package:entoli_core/model/sync/lan_signaling.dart";
 import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
-import "package:entoli_core/model/sync/workspace_call.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 import "artifact_bytes.dart" show ArtifactBytes;
 import "package:entoli_core/model/sync/channel.dart";
@@ -38,8 +36,9 @@ import "offline_link.dart";
 import "paired_chats.dart";
 import "pairing.dart";
 import "peers.dart";
-import "remote_workspace.dart";
+import "resource_transfers.dart";
 import "settings_sync.dart";
+import "shared_workspaces.dart";
 import "sync_byte_cache.dart";
 
 // The extracted pieces' types are part of what a `SyncHub` hands out.
@@ -285,6 +284,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// The paired devices' chats here.
   late final _chats = PairedChats(_peers);
 
+  final _transfers = ResourceTransfers();
+
+  late final _workspaces = SharedWorkspaces(_transfers, hostOf: _chats.hostOf);
+
   OfflineChats get _offline => _chats.offline;
 
   // What it hands out, forwarded as the pairing side's is.
@@ -520,54 +523,14 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   }
 
   /// A mirrored chat's files.
-  Workspace workspaceOf(String chatId) => RemoteWorkspace((call) async {
-    // No timeout: a save nobody heard the end of may still have landed.
-    final reply = await _ask<SyncWorkspaceAnswer>(
-      _chats.hostOf(chatId),
-      chatId,
-      (requestId) => SyncMessage.workspaceCall(
-        requestId: requestId,
-        chatId: chatId,
-        request: call,
-      ),
-      (m) => m is SyncWorkspaceAnswer ? m.requestId : null,
-      timeout: null,
-    );
-    return reply?.answer ??
-        (throw RemoteWorkspaceFailure(
-          reply?.error ?? "The device is out of reach.",
-        ));
-  });
-
-  Future<void> _serveWorkspace(LivePeer peer, SyncWorkspaceCall asked) async {
-    WorkspaceAnswer? answer;
-    String? error;
-    try {
-      final repo = _repo;
-      if (repo == null || !await repo.isOwn(asked.chatId)) {
-        throw const RemoteWorkspaceFailure("The chat is not on that device.");
-      }
-      answer = await asked.request.on(await repo.sharedWorkspace(asked.chatId));
-    } catch (e) {
-      // Said on the device that asked.
-      error = "$e";
-    }
-    await peer.send(
-      SyncMessage.workspaceAnswer(
-        requestId: asked.requestId,
-        answer: answer,
-        error: error,
-      ),
-    );
-  }
+  Workspace workspaceOf(String chatId) => _workspaces.of(chatId);
 
   Future<bool> _isProject(String? project) async {
     final repo = _repo;
     return repo != null && await repo.isProject(project);
   }
 
-  int _resourceSeq = 0;
-  final _pendingResources = <String, _ResourceTransfer>{};
+  int _requestSeq = 0;
 
   /// Whether the hub has been given the repository the serving side is built
   /// on. False is a device that pairs, and then serves nothing at all — which
@@ -669,32 +632,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     return bytes;
   }
 
-  Future<Uint8List?> fetchResource(String chatId, String resource) =>
-      _fetch(_chats.hostOf(chatId), chatId, resource);
-
-  /// With no [timeout], for as long as the peer is up.
-  Future<Uint8List?> _fetch(
-    LivePeer? peer,
-    String chatId,
-    String resource, {
-    Duration? timeout = _answerTime,
-    void Function(int bytes)? onProgress,
-  }) async {
-    if (peer == null) return null;
-    final id = "r${_resourceSeq++}";
-    final transfer = _pendingResources[id] = _ResourceTransfer(
-      peer.deviceId,
-      onProgress,
-    );
-    try {
-      await peer.send(
-        SyncMessage.resourceRequest(id: id, chatId: chatId, resource: resource),
-      );
-      return await peer.wait(transfer.completer, timeout: timeout);
-    } finally {
-      _pendingResources.remove(id);
-    }
-  }
+  Future<Uint8List?> fetchResource(String chatId, String resource) => _transfers
+      .fetch(_chats.hostOf(chatId), chatId, resource, timeout: _answerTime);
 
   // ------------------------------------------------------------ dispatch
 
@@ -710,7 +649,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       case SyncDisconnect():
         await peer.close();
         _peers.setStatus(peer.deviceId, PeerStatus.disconnected);
-      case SyncReply() || SyncWorkspaceAnswer():
+      case SyncReply():
         break; // the asker's echo, matched below
       case SyncSettingsOffer():
         await settingsSync.received(peer.deviceId, message);
@@ -820,19 +759,22 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         );
       case SyncResourceRequest(:final id, :final chatId, :final resource):
         final served = _serveResource(peer, id, chatId, resource);
-        // A file of a kept chat may be large, and nothing waits behind it.
-        if (resource.startsWith(_copyPrefix)) {
+        // A file may be large, and nothing waits behind it.
+        if (resource.startsWith(_copyPrefix) ||
+            resource.startsWith(SharedWorkspaces.resourcePrefix)) {
           unawaited(served);
         } else {
           await served;
         }
-      case SyncResourceChunk(:final id, :final bytesB64, :final done):
-        _collectResourceChunk(peer, id, bytesB64, done);
+      case final SyncResourceChunk chunk:
+        _transfers.received(peer, chunk);
       case final SyncMemoryCall call:
         await _serveMemories(peer, call);
       // A file may be large, and nothing waits behind it.
       case final SyncWorkspaceCall call:
-        unawaited(_serveWorkspace(peer, call));
+        unawaited(_workspaces.serve(peer, call, _repo));
+      case final SyncWorkspaceAnswer answer:
+        _workspaces.answered(peer, answer);
 
       // -- serving: a paired device driving one of this device's chats
       case SyncPromptSend(
@@ -1196,7 +1138,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String? Function(SyncMessage) answers, {
     Duration? timeout = _answerTime,
   }) async {
-    final id = "q${_resourceSeq++}";
+    final id = "q${_requestSeq++}";
     final answer = await _send(
       peer,
       about,
@@ -1653,10 +1595,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   Future<void> sendForTest(String chatId, SyncMessage message) async =>
       _chats.hostOf(chatId)?.send(message);
 
-  /// An attachment's chunk, in source bytes: the framing would carry it
-  /// whole, but a file is not held as one base64 string at either end.
-  static const _chunkBytes = 32 * 1024;
-
   Future<void> _sendRecords(
     LivePeer peer,
     String chatId,
@@ -1715,6 +1653,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       final path = resource.substring(_copyPrefix.length);
       onProgress = (sent) => _chats.transfers.crossed(chatId, path, sent);
       bytes = await _offline.read(peer.deviceId, chatId, path);
+    } else if (resource.startsWith(SharedWorkspaces.resourcePrefix)) {
+      bytes = _workspaces.textFor(peer, resource);
     } else if (peer.subscriptions.contains(chatId)) {
       bytes = switch (resource) {
         _planResource => switch (await _repo?.readPlan(chatId)) {
@@ -1729,61 +1669,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         _ => await _repo?.readResource(chatId, resource),
       };
     }
-    await _sendChunks(peer, id, bytes, onProgress: onProgress);
-  }
-
-  /// [bytes] as a run of chunks under [id]; none is one empty final chunk.
-  /// [onProgress] hears how many are sent so far.
-  Future<void> _sendChunks(
-    LivePeer peer,
-    String id,
-    Uint8List? bytes, {
-    void Function(int bytes)? onProgress,
-  }) async {
-    if (bytes == null || bytes.isEmpty) {
-      await peer.send(
-        SyncMessage.resourceChunk(id: id, bytesB64: "", done: true),
-      );
-      return;
-    }
-    for (var at = 0; at < bytes.length; at += _chunkBytes) {
-      final end = at + _chunkBytes > bytes.length
-          ? bytes.length
-          : at + _chunkBytes;
-      final last = end >= bytes.length;
-      await peer.send(
-        SyncMessage.resourceChunk(
-          id: id,
-          // A view rather than a copy: the chunk is encoded straight out of it.
-          bytesB64: base64Encode(Uint8List.sublistView(bytes, at, end)),
-          done: last,
-        ),
-      );
-      onProgress?.call(end);
-    }
-  }
-
-  void _collectResourceChunk(
-    LivePeer peer,
-    String id,
-    String bytesB64,
-    bool done,
-  ) {
-    final transfer = _pendingResources[id];
-    if (transfer == null || transfer.completer.isCompleted) return;
-    if (transfer.deviceId != peer.deviceId) {
-      logFailure(
-        "sync",
-        "resource chunk $id from ${peer.deviceId}, not the peer asked",
-      );
-      return;
-    }
-    transfer.buffer.add(base64Decode(bytesB64));
-    transfer.onProgress?.call(transfer.buffer.length);
-    if (!done) return;
-    final bytes = transfer.buffer.takeBytes();
-    transfer.completer.complete(bytes.isEmpty ? null : bytes);
-    _pendingResources.remove(id);
+    await _transfers.send(peer, id, bytes, onProgress: onProgress);
   }
 
   // --------------------------------------------- a connection ending
@@ -1903,11 +1789,10 @@ class _OfflineLink implements OfflineLink {
 
   @override
   Future<Uint8List?> fetch(String peerId, String chatId, String path) =>
-      _hub._fetch(
+      _hub._transfers.fetch(
         _hub._peers[peerId],
         chatId,
         "${SyncHub._copyPrefix}$path",
-        timeout: null,
         onProgress: (received) => transfers.crossed(chatId, path, received),
       );
 
@@ -1929,17 +1814,4 @@ class _OfflineLink implements OfflineLink {
 
   @override
   void copiesChanged() => _hub._chats.copiesChanged();
-}
-
-/// One resource transfer in flight: chunks accumulate until `done`.
-class _ResourceTransfer {
-  _ResourceTransfer(this.deviceId, this.onProgress);
-
-  /// The peer asked: ids are a counter, so any other peer could name one.
-  final String deviceId;
-
-  /// Hears how many bytes have arrived so far.
-  final void Function(int bytes)? onProgress;
-  final completer = Completer<Uint8List?>();
-  final buffer = BytesBuilder(copy: false);
 }

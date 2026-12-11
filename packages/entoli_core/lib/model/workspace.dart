@@ -258,9 +258,6 @@ const textViewLimit = 256 * 1024;
 abstract class WorkspaceText with _$WorkspaceText {
   const factory WorkspaceText(String text, {required bool truncated}) =
       _WorkspaceText;
-
-  factory WorkspaceText.fromJson(Map<String, dynamic> json) =>
-      _$WorkspaceTextFromJson(json);
 }
 
 /// Whether the viewer should try [name] at all — the half of the rule that

@@ -1,6 +1,7 @@
 import "dart:io";
 
 import "package:entoli_core/model/confined_workspace.dart";
+import "package:entoli_core/model/sync/workspace_call.dart";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -68,5 +69,25 @@ void main() {
       refused,
     );
     expect(File("$root/a.txt").existsSync(), isFalse);
+  });
+
+  test("a write's text is asked for only where it may be written", () async {
+    var asked = 0;
+    Future<void> write(String path, int bytes) =>
+        WorkspaceCall.write(path, bytes).on(
+          workspace,
+          text: (_) async {
+            asked++;
+            return "text";
+          },
+        );
+
+    await expectLater(() => write("/a.txt", 9), refused);
+    await expectLater(() => write("/../../../outside/a.txt", 4), refused);
+    expect(asked, 0);
+
+    await write("/a.txt", 4);
+    expect(asked, 1);
+    expect(File("$root/a.txt").readAsStringSync(), "text");
   });
 }

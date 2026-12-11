@@ -46,7 +46,7 @@ class ConfinedWorkspace implements Workspace {
 
   @override
   Future<void> writeText(String path, String text) {
-    _checkSize(utf8.encode(text).length, path);
+    checkWrite(path, utf8.encode(text).length);
     return _inner.writeText(_locate(path), text);
   }
 
@@ -69,6 +69,12 @@ class ConfinedWorkspace implements Workspace {
   @override
   Future<void> deleteEntries(List<String> paths) =>
       _inner.deleteEntries(paths.map(_locateEntry).toList());
+
+  /// Throws where a file of [bytes] may not be written at [path].
+  void checkWrite(String path, int bytes) {
+    _locate(path);
+    _checkSize(bytes, path);
+  }
 
   /// Where [path] is on the disk.
   String _locate(String path) {
