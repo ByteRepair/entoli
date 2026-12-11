@@ -67,11 +67,16 @@ class ChatListing {
     if (repo == null) return null;
     return _inTurn(() async {
       final chats = await _list(repo);
-      await peer.send(
-        SyncMessage.welcome(
-          chats: chats,
-          omadaProjects: repo.omadaProjects(chats),
-          projects: await repo.listProjects(),
+      final projects = await repo.listProjects();
+      // Queued, which keeps its place among the listings, rather than sent:
+      // a slow link would hold every other peer's next listing behind it.
+      unawaited(
+        peer.send(
+          SyncMessage.welcome(
+            chats: chats,
+            omadaProjects: repo.omadaProjects(chats),
+            projects: projects,
+          ),
         ),
       );
       return chats;
