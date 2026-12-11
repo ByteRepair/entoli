@@ -1,5 +1,6 @@
 import "dart:typed_data";
 
+import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart" show ProjectRef;
@@ -61,6 +62,11 @@ class OfflineChats {
   Iterable<OfflineCopy> get kept => _copies?.kept ?? const [];
 
   OfflineCopy? copyOf(String chatId) => _copies?[chatId];
+
+  /// What the copy of [chatId] kept here and its home device's log begin
+  /// alike with; empty where none is kept.
+  Future<List<ChatRecord>> sharedLog(String chatId) async =>
+      await _copies?.sharedLog(chatId) ?? const [];
 
   /// Whether [chatId] is its copy here for now, rather than its mirror.
   bool inUse(String chatId) => _copies?.inUse(chatId) ?? false;

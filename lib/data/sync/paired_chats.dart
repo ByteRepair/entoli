@@ -5,7 +5,8 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart"
     show CardStates, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
-import "package:entoli_core/model/sync/protocol.dart" show SyncAsk;
+import "package:entoli_core/model/sync/protocol.dart"
+    show SyncAsk, SyncChatSnapshot;
 import "package:flutter/foundation.dart";
 
 import "copy_transfers.dart";
@@ -36,6 +37,27 @@ class MirrorChat {
   CardStates cardStates = CardStates.none;
   final List<ChatRecord> records = [];
 
+  /// Its records on their way here, from an open until the last has come.
+  MirrorLoad? load;
+
+  /// The home device answered an open: its records follow from [fromLine],
+  /// any held past it being what they replace, up to [totalLines].
+  void answered({int? fromLine, int? totalLines}) {
+    final from = fromLine ?? records.length;
+    if (from < records.length) records.removeRange(from, records.length);
+    load?.answered(from, totalLines);
+    _settle();
+  }
+
+  void appended(List<ChatRecord> more) {
+    records.addAll(more);
+    _settle();
+  }
+
+  void _settle() {
+    if (load?.isDoneAt(records.length) ?? false) load = null;
+  }
+
   Chat get chat => chatFrom(state, records).copyWith(cardStates: cardStates);
 
   /// The turn, as the home device last reported it. None of this is in the
@@ -52,6 +74,28 @@ class MirrorChat {
 
   @override
   String toString() => "MirrorChat(${state.id}, ${records.length} records)";
+}
+
+/// A mirror's records on their way from its home device: asked for, and
+/// once it answers, from which line to which.
+class MirrorLoad {
+  ({int from, int to})? _span;
+
+  /// A build before [SyncChatSnapshot.totalLines] says nothing of how many
+  /// follow, so what it sent is all there is.
+  void answered(int from, int? to) => _span = (from: from, to: to ?? from);
+
+  bool isDoneAt(int held) => switch (_span) {
+    (:final to, from: _)? => held >= to,
+    null => false,
+  };
+
+  /// How far it has got, of 100.
+  int percentAt(int held) => switch (_span) {
+    (:final from, :final to) when to > from =>
+      ((held - from) * 100 ~/ (to - from)).clamp(0, 100),
+    _ => 0,
+  };
 }
 
 /// What the sidebar's Remotes section draws: one remote chat with who owns
@@ -129,6 +173,10 @@ class PairedChats {
   OfflineChats offline = OfflineChats.none();
 
   final transfers = CopyTransfers();
+
+  /// The mirrors whose records are on their way, each with how far it has
+  /// got of 100.
+  final loads = ValueNotifier<Map<String, int>>(const {});
 
   /// By chat id. Survives a disconnect as a stale snapshot; a reconnect
   /// replaces it wholesale with fresh data.
@@ -279,6 +327,7 @@ class PairedChats {
   /// a turn's records land in bursts too. Collapsed on a microtask, the pages
   /// of one snapshot are one projection.
   void touch(String chatId) {
+    _showLoad(chatId);
     if (!_touched.add(chatId)) return;
     scheduleMicrotask(() {
       _touched.remove(chatId);
@@ -286,8 +335,24 @@ class PairedChats {
     });
   }
 
+  void _showLoad(String chatId) {
+    final percent = switch (_mirrors[chatId]) {
+      MirrorChat(:final load?, :final records) => load.percentAt(
+        records.length,
+      ),
+      _ => null,
+    };
+    if (loads.value[chatId] == percent) return;
+    loads.value = {
+      for (final MapEntry(:key, :value) in loads.value.entries)
+        if (key != chatId) key: value,
+      chatId: ?percent,
+    };
+  }
+
   Future<void> dispose() async {
     _mirrors.clear();
+    loads.value = const {};
     byteCache.dispose();
     entries.value = const [];
     await _updates.close();

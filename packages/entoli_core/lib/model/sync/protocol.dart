@@ -44,21 +44,25 @@ sealed class SyncMessage with _$SyncMessage {
 
   /// Subscribe to one of the peer's chats from record [fromLine] on — the
   /// count of records the asking side already holds. Zero is a fresh open.
+  /// [lastHash] is the hash of the last of those, so that a log rewritten
+  /// since is sent whole rather than spliced onto.
   const factory SyncMessage.chatOpen({
     required String chatId,
     @Default(0) int fromLine,
+    String? lastHash,
   }) = SyncChatOpen;
 
   /// The reply to [SyncChatOpen]: the chat's head, and nothing else. The
-  /// records follow as one [SyncRecordAppend]. What a mirror holds is what it
-  /// has been sent, so
-  /// a resume counts from its own record count and needs no total to compare
-  /// against.
+  /// records follow in [SyncRecordAppend]s from [fromLine], which is below
+  /// the line asked from where those held no longer match, up to
+  /// [totalLines]. Both are null from a build before them.
   const factory SyncMessage.chatSnapshot({
     required String chatId,
     required ChatState state,
     required ChatMeta meta,
     @Default(CardStates.none) CardStates cardStates,
+    int? fromLine,
+    int? totalLines,
   }) = SyncChatSnapshot;
 
   /// Records for a subscribed chat, in order: the rest of a snapshot, and

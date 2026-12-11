@@ -1,5 +1,6 @@
 import "dart:async";
 import "dart:convert";
+import "dart:math" show min;
 
 import "package:flutter/foundation.dart";
 import "package:http/http.dart" as http;
@@ -27,6 +28,7 @@ import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
+import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 import "artifact_bytes.dart" show ArtifactBytes;
 import "package:entoli_core/model/sync/channel.dart";
 import "cloud/cloud_sync.dart";
@@ -295,6 +297,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   ValueNotifier<List<RemoteChatEntry>> get remotes => _chats.entries;
   ValueListenable<Map<String, CopyProgress>> get copyProgress =>
       _chats.transfers.progress;
+  ValueListenable<Map<String, int>> get mirrorLoads => _chats.loads;
   Stream<String> get mirrorUpdates => _chats.updates;
   SyncByteCache get byteCache => _chats.byteCache;
 
@@ -680,29 +683,33 @@ class SyncHub implements ArtifactBytes, RemoteChats {
             );
           }
         }
-      case SyncChatOpen(:final chatId, :final fromLine):
-        await _serveOpen(peer, chatId, fromLine);
+      case SyncChatOpen(:final chatId, :final fromLine, :final lastHash):
+        await _serveOpen(peer, chatId, fromLine, lastHash);
       case SyncChatSnapshot(
         :final chatId,
         :final state,
         :final meta,
         :final cardStates,
+        :final fromLine,
+        :final totalLines,
       ):
-        // The head only. Records already held are kept: a resume asks from
-        // the line this mirror got to, so what follows is the tail.
+        // Records already held are kept up to where the home device says
+        // its own follow from: a resume asks from the line this mirror got
+        // to, so what follows is the tail.
         _chats.change(
           peer.deviceId,
           chatId,
           (mirror) => mirror
             ..state = state
             ..meta = meta
-            ..cardStates = cardStates,
+            ..cardStates = cardStates
+            ..answered(fromLine: fromLine, totalLines: totalLines),
         );
       case SyncRecordAppend(:final chatId, :final records):
         _chats.change(
           peer.deviceId,
           chatId,
-          (mirror) => mirror.records.addAll(records),
+          (mirror) => mirror.appended(records),
         );
         // A re-publish names its artifact again; a zip fetched before that
         // is stale, and this is where a mirror can tell.
@@ -1265,13 +1272,27 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     }
   }
 
-  void _openOnPeer(LivePeer peer, String chatId) {
-    unawaited(
-      peer.send(
-        SyncMessage.chatOpen(
-          chatId: chatId,
-          fromLine: _chats[chatId]?.records.length ?? 0,
-        ),
+  void _openOnPeer(LivePeer peer, String chatId) =>
+      unawaited(_open(peer, chatId));
+
+  /// Follow [chatId] on [peer] from what is held of it: where that is
+  /// nothing, from what a copy kept here shares with it.
+  Future<void> _open(LivePeer peer, String chatId) async {
+    final mirror = _chats[chatId];
+    if (mirror == null) return;
+    mirror.load = MirrorLoad();
+    _chats.touch(chatId);
+    if (mirror.records.isEmpty) {
+      final kept = await _offline.sharedLog(chatId);
+      if (mirror.records.isEmpty) mirror.records.addAll(kept);
+      _chats.touch(chatId);
+    }
+    final held = mirror.records;
+    await peer.send(
+      SyncMessage.chatOpen(
+        chatId: chatId,
+        fromLine: held.length,
+        lastHash: held.isEmpty ? null : _hashOfLast(held),
       ),
     );
   }
@@ -1281,7 +1302,12 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// A peer wants to follow one of this device's chats. Unknown ids get an
   /// explicit deletion rather than silence — a mirror that opened a chat
   /// deleted moments ago must hear that it is gone.
-  Future<void> _serveOpen(LivePeer peer, String chatId, int fromLine) async {
+  Future<void> _serveOpen(
+    LivePeer peer,
+    String chatId,
+    int fromLine,
+    String? lastHash,
+  ) async {
     final repo = _repo;
     if (repo == null) return;
     // Three independent reads, and the state one rather than `openChat`:
@@ -1293,27 +1319,35 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       repo.readRecords(chatId),
       repo.cards.of(chatId),
     ).wait;
-    try {
-      if (state == null) throw StateError("no chat $chatId");
-      peer.subscriptions.add(chatId);
-      await peer.send(
+    if (state == null) {
+      logFailure("sync", "asked for chat $chatId, which is not here");
+      peer.subscriptions.remove(chatId);
+      await peer.send(SyncMessage.chatDeleted(chatId: chatId));
+      _peers.refreshServed();
+      return;
+    }
+    final from = _matches(records, fromLine, lastHash) ? fromLine : 0;
+    peer.subscriptions.add(chatId);
+    // Queued in one go, so that nothing a turn appends meanwhile lands
+    // between them; in pieces, so that the far end can say how far it is.
+    await Future.wait([
+      peer.send(
         SyncMessage.chatSnapshot(
           chatId: chatId,
           state: state,
           meta: meta,
           cardStates: cardStates,
+          fromLine: from,
+          totalLines: records.length,
         ),
-      );
-      await _sendRecords(
-        peer,
-        chatId,
-        fromLine < records.length ? records.sublist(fromLine) : const [],
-      );
-    } on StateError {
-      logFailure("sync", "asked for chat $chatId, which is not here");
-      peer.subscriptions.remove(chatId);
-      await peer.send(SyncMessage.chatDeleted(chatId: chatId));
-    }
+      ),
+      for (var at = from; at < records.length; at += _recordsPerAppend)
+        _sendRecords(
+          peer,
+          chatId,
+          records.sublist(at, min(at + _recordsPerAppend, records.length)),
+        ),
+    ]);
     _peers.refreshServed();
   }
 
@@ -1597,6 +1631,22 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   Future<void> sendForTest(String chatId, SyncMessage message) async =>
       _chats.hostOf(chatId)?.send(message);
 
+  /// A long log goes in pieces this long, each one further along for the
+  /// mirror to say.
+  static const _recordsPerAppend = 64;
+
+  /// Whether [records] begins with the [fromLine] a mirror holds, as far as
+  /// the last of them says.
+  static bool _matches(List<ChatRecord> records, int fromLine, String? last) =>
+      fromLine <= records.length &&
+      (fromLine == 0 ||
+          last == null ||
+          _hashOfLast(records.take(fromLine)) == last);
+
+  /// The hash an open names the records it holds by.
+  static String _hashOfLast(Iterable<ChatRecord> held) =>
+      ChatFiles.hashOfLog([held.last]);
+
   Future<void> _sendRecords(
     LivePeer peer,
     String chatId,
@@ -1685,6 +1735,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     // mirrors from them — a mirror's page has a banner to raise, and nothing
     // else tells it the snapshot has stopped moving.
     for (final chatId in {...?live?.subscriptions, ..._chats.of(deviceId)}) {
+      // What was on its way is not coming.
+      _chats[chatId]?.load = null;
       _chats.touch(chatId);
     }
     _peers.setStatus(deviceId, PeerStatus.offline);

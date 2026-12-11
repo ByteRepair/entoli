@@ -216,6 +216,44 @@ void main() {
     expect(sent.reduce((a, b) => a > b ? a : b), lessThan(64 * 1024));
   });
 
+  test("a long log says how far it has got as it comes", () async {
+    final now = DateTime.now();
+    final state = ChatState(
+      id: "long",
+      title: "Long chat",
+      createdAt: now,
+      updatedAt: now,
+    );
+    await home.store.saveState(state);
+    await home.store.append(state.id, [
+      for (var i = 0; i < 200; i++)
+        ChatRecord.part(
+          messageId: "m$i",
+          index: 0,
+          part: TextPart(text: "x"),
+        ),
+    ]);
+    final seen = <int>[];
+    away.hub.mirrorLoads.addListener(() {
+      if (away.hub.mirrorLoads.value[state.id] case final percent?) {
+        seen.add(percent);
+      }
+    });
+
+    final links = loopbackPair();
+    await pair(links.$1, links.$2);
+    away.hub.followChat(state.id);
+    await waitForSync(
+      () =>
+          away.hub.mirror(state.id)?.records.length == 200 &&
+          away.hub.mirrorLoads.value.isEmpty,
+    );
+
+    expect(seen.first, 0);
+    expect(seen, orderedEquals([...seen]..sort()));
+    expect(seen.where((p) => p > 0 && p < 100), isNotEmpty);
+  });
+
   /// Everything above runs on a `FakeChatStore`, which answers from memory.
   /// The app runs on `FileChatStore`, and `_serveOpen` reads a chat's head,
   /// its meta and its log through three separate store calls — a path no test
