@@ -17,9 +17,23 @@ sealed class Meeting {
   void closeOnStop(Future<void> Function() close) {}
 }
 
-/// Two devices that do not know each other yet, whose users compare codes.
+/// Two devices that do not know each other yet, whose users compare codes on
+/// [card].
 final class FirstPairing extends Meeting {
-  const FirstPairing(super.psk);
+  const FirstPairing(super.psk, this.card);
+
+  final PairingCard card;
+}
+
+/// Where a first pairing is shown: the codes compared on it, and how it
+/// ended.
+abstract interface class PairingCard {
+  /// Whether the users said the codes match.
+  Future<bool> confirm(String sas, String peerName);
+
+  void paired(String peerName);
+
+  void failed(Object error);
 }
 
 /// Two that are paired, each held to the key the other paired with.

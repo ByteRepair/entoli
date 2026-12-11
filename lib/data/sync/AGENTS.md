@@ -89,7 +89,7 @@ Every route ends in the same two calls: a `PeerLink`
 reliably, that everything here is written over. The hub never names WebRTC:
 `SyncHub` takes a `PeerLinkFactory`, `main` binds `RtcLink.create` from
 `entoli_sync_transport` (see its `lib/AGENTS.md`), and `testSyncHub` binds
-one that throws. The ICE config is built here, in `SyncPairing.iceServers`:
+one that throws. The ICE config is built here, in `PeerConnections.iceServers`:
 the public STUN servers in `defaultStun`, then the TURN server from settings
 with its password read from the secret store per dial, so an edit reaches the
 next connection.
@@ -143,7 +143,7 @@ exposes `sendJson` / `jsonIncoming` for the NDJSON control protocol and
 Two devices that are paired have a fourth, the cloud account they share; see
 "Meeting through iCloud".
 
-`startPairingWindow` throws `SyncPairing.noRoute` where neither the LAN nor
+`startPairingWindow` throws `FirstContact.noRoute` where neither the LAN nor
 the relay route is available.
 
 ## The pieces
@@ -154,12 +154,20 @@ pieces and then the features, each one thing two devices do:
 - **`SyncPeers`** (`peers.dart`) — who is connected, the status the Sync page
   draws, and the liveness ping.
 - **`SyncPairing`** (`pairing.dart`) — finding a device, proving who it is,
-  keeping a way back. It is the one part of sync with no idea what a chat is,
-  which is why it is its own file: it hands back a `LivePeer` through
-  `onReady`, and what that peer then says goes to `onMessage`. First contact
-  and redialling a known device stay in it together: both answer offers off
-  the one signaling server, both arm the reconnect tokens, and both end in
-  the one `_establish` whose codes gate is the pairing card's.
+  keeping a way back. It is the one part of sync with no idea what a chat is:
+  it hands back a `LivePeer` through `onReady`, and what that peer then says
+  goes to `onMessage`. It puts three pieces together and hands an offer the
+  signaling server let in to the one it is for — under a reconnect token to
+  `Redial`, under a window's code to `FirstContact`:
+  - **`PeerConnections`** (`connections.dart`) — what every route ends in:
+    the link, the routes' SDP swaps, the handshake, the hello and filing the
+    peer, and the signaling server with its reconnect tokens.
+  - **`FirstContact`** (`first_contact.dart`) — the pairing card, the window,
+    a code joined and a manual invite. It is the `PairingCard` a
+    `FirstPairing` meeting carries, which is how the handshake asks its users
+    to compare codes without knowing who shows them.
+  - **`Redial`** (`redial.dart`) — a paired device: one attempt at a time,
+    its routes in turn, Connect, disconnect and unpairing.
 - **`PairedChats`** (`paired_chats.dart`) — the paired devices' chats as this
   device has them: the mirrors, the sidebar's entries, and whether a chat is
   its mirror or the copy kept of it. It sends nothing.
@@ -205,7 +213,7 @@ compiling until it is routed. An arm awaited there holds up what that peer
 sent after it; one passed to `unawaited` is a deliberate exception, said
 beside it.
 
-`pairing.dart` owns the three decisions above the wire:
+`PeerConnections` owns the three decisions above the wire:
 
 - **Who speaks first.** Handshake initiator = `!weOffered`, per route.
 - **Who may dial again.** A pairing window arms its one-time code; every
@@ -907,7 +915,7 @@ closes what it opened, and one that got through anyway is refused by the
 or a reconnect, is a `Meeting`, which every route is handed.
 
 **A dial that reaches nobody opens no peer connection.** Dials now repeat for
-as long as a device is away, so every route goes through `_connect`, which
+as long as a device is away, so every route goes through `PeerConnections.open`, which
 creates the link only once the route asks for it: on the LAN, when an address
 has answered its probe.
 
@@ -1076,8 +1084,8 @@ per-screen verb its argument: `cancelPairing` on the joiner,
 other two push a fresh `PairingWindowPage` over themselves
 (`PairingWindowPage.openAnother`, the same verb the Sync page's button is).
 
-**Both manual routes open the pairing card.** `createManualInvite` never did,
-nor `_acceptManualInvite` — the inviter completing a reply, and the invited
+**Both manual routes open the pairing card.** Creating an invite never did,
+nor accepting one — the inviter completing a reply, and the invited
 device answering one, each ran their handshake with `activity == null`, and
 `_note` no-ops into a null activity: the codes-matched gate paused, rendered
 nothing anywhere, and a *fresh* manual pairing hung on both ends at the same
