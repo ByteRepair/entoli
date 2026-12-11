@@ -42,6 +42,11 @@ class ChatListing {
   /// would not be cheap.
   var _told = <String>{};
 
+  /// The listing last read and sent. The next is read only once it has gone:
+  /// two read at once could go out oldest last, and a chat made between the
+  /// reads would leave the peers' lists with nothing to bring it back.
+  Future<void> _last = Future.value();
+
   /// A chat nobody was told of is a new one, at its first save, and goes out
   /// now rather than at the next reconnect.
   void heard(RepoEvent event) {
@@ -60,30 +65,40 @@ class ChatListing {
   Future<List<ChatState>?> welcome(LivePeer peer) async {
     final repo = _host.repo;
     if (repo == null) return null;
-    final chats = await _list(repo);
-    await peer.send(
-      SyncMessage.welcome(
-        chats: chats,
-        omadaProjects: repo.omadaProjects(chats),
-        projects: await repo.listProjects(),
-      ),
-    );
-    return chats;
+    return _inTurn(() async {
+      final chats = await _list(repo);
+      await peer.send(
+        SyncMessage.welcome(
+          chats: chats,
+          omadaProjects: repo.omadaProjects(chats),
+          projects: await repo.listProjects(),
+        ),
+      );
+      return chats;
+    });
   }
 
   /// Every peer, told again.
   Future<void> announce() async {
     final repo = _host.repo;
     if (repo == null || _host.peers.isEmpty) return;
-    final chats = await _list(repo);
-    final message = SyncMessage.chatsChanged(
-      chats: chats,
-      omadaProjects: repo.omadaProjects(chats),
-      projects: await repo.listProjects(),
-    );
-    for (final peer in _host.peers.live) {
-      unawaited(peer.send(message));
-    }
+    await _inTurn(() async {
+      final chats = await _list(repo);
+      final message = SyncMessage.chatsChanged(
+        chats: chats,
+        omadaProjects: repo.omadaProjects(chats),
+        projects: await repo.listProjects(),
+      );
+      for (final peer in _host.peers.live) {
+        unawaited(peer.send(message));
+      }
+    });
+  }
+
+  Future<T> _inTurn<T>(Future<T> Function() send) {
+    final turn = _last.then((_) => send());
+    _last = turn.then<void>((_) {}, onError: (Object _) {});
+    return turn;
   }
 
   Future<List<ChatState>> _list(ChatRepository repo) async {

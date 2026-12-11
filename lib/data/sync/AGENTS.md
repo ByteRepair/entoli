@@ -263,7 +263,11 @@ than sending one message.
 A chat created after the mirrors were told about the list would otherwise not
 appear until a reconnect, so `ChatListing` holds the ids last sent and a
 `StateChanged` naming one that is not in it re-sends the list. Ids rather than
-a re-read per event: `saveState` runs several times a turn.
+a re-read per event: `saveState` runs several times a turn. **One listing is
+read at a time**, each once the last has gone: two read at once could go out
+oldest last, and the chat made between them would then be gone from the
+peers' lists with nothing left to bring it back, its id already among those
+sent.
 
 The mirroring side keeps `MirrorChat`s **in RAM only** (a chat kept offline
 has a copy on disk beside its mirror, below) — never under
