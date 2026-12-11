@@ -22,7 +22,7 @@ import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
-import "../fakes.dart" show FakeRemoteChats;
+import "../fakes.dart" show FakeCopiesInProgress, FakeRemoteChats;
 import "../harness.dart";
 
 /// A paired device's chat kept here, as it is drawn.
@@ -106,6 +106,38 @@ void main() {
     expect(find.textContaining("Desktop"), findsOneWidget);
   });
 
+  testWidgets("a chat becoming a kept one says how far it has got", (
+    tester,
+  ) async {
+    final mirror = entry(online: true, kept: false);
+    app = TestApp.create(
+      remotes: [mirror],
+      mirrors: {"c": ChatViewState(chat: Chat(state: mirror.state))},
+    );
+    final remotes =
+        app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats;
+    final copies =
+        app.container.read(copyProgressProvider.notifier)
+            as FakeCopiesInProgress;
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.text("On Desktop"));
+
+    for (final (direction, said) in [
+      (TransferDirection.download, "Downloading"),
+      (TransferDirection.upload, "Uploading"),
+    ]) {
+      copies.set({"c": (direction: direction, percent: 42)});
+      await tester.pump();
+      expect(find.text("Syncing chat: $said 42%"), findsOneWidget);
+    }
+
+    remotes.set([entry(online: true)]);
+    copies.set(const {});
+    await tester.pump();
+    expect(find.text("On Desktop, available offline"), findsOneWidget);
+  });
+
   testWidgets("a message half typed outlives its chat's device coming back", (
     tester,
   ) async {
@@ -130,7 +162,7 @@ void main() {
     for (final now in [mirror, copy]) {
       remotes.set([now]);
       final strip = find.textContaining(
-        now.local ? "Offline copy" : "On Desktop",
+        now.local ? "Available offline" : "On Desktop",
       );
       await pumpUntil(tester, strip);
       expect(strip, findsOneWidget);

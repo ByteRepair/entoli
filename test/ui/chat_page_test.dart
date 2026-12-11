@@ -34,7 +34,9 @@ import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/message_text.dart";
 import "package:agent_chat/ui/chat/widgets/needs_setup_bar.dart";
 import "package:agent_chat/ui/chat/widgets/paired_project_badges.dart";
+import "package:agent_chat/ui/chat/widgets/devices_drawer.dart";
 import "package:agent_chat/ui/chat/widgets/sync_indicator.dart";
+import "package:agent_chat/ui/widgets/paired_device_row.dart";
 import "package:agent_chat/ui/settings/sync_settings.dart";
 import "package:agent_chat/ui/selection.dart";
 import "package:entoli_core/view/theme.dart";
@@ -1728,6 +1730,9 @@ void main() {
       expect(find.text("Desktop"), findsNothing);
     });
 
+    PeerState device(String name, PeerStatus status) =>
+        PeerState(deviceId: name, name: name, status: status);
+
     testWidgets("the sync button says whether any of them is connected", (
       tester,
     ) async {
@@ -1735,20 +1740,93 @@ void main() {
       addTearDown(hub.dispose);
       void peers(Map<String, PeerStatus> statuses) => hub.peers.value = {
         for (final MapEntry(key: id, value: status) in statuses.entries)
-          id: PeerState(deviceId: id, name: id, status: status),
+          id: device(id, status),
       };
       app.dispose();
       app = TestApp.create(hub: hub);
 
       peers({"Desktop": PeerStatus.offline});
       await openNew(tester);
-      expect(find.byTooltip("Sync · Not connected"), findsOneWidget);
+      expect(find.byTooltip("Devices · Not connected"), findsOneWidget);
 
       peers({"Desktop": PeerStatus.offline, "Phone": PeerStatus.online});
       await tester.pump();
-      await tester.tap(find.byTooltip("Sync · Connected"));
-      await settleIo(tester);
-      expect(find.byType(SyncSettings), findsOneWidget);
+      await tester.tap(find.byTooltip("Devices · Connected"));
+      await tester.pumpAndSettle();
+      expect(find.byType(DevicesDrawer), findsOneWidget);
+    });
+
+    group("the devices drawer", () {
+      late SyncHub hub;
+
+      Future<void> openDrawer(
+        WidgetTester tester,
+        List<PeerState> devices,
+      ) async {
+        hub = await testSyncHub();
+        addTearDown(hub.dispose);
+        hub.peers.value = {for (final peer in devices) peer.deviceId: peer};
+        app.dispose();
+        app = TestApp.create(hub: hub);
+        await openNew(tester);
+        await tester.tap(find.byIcon(Icons.devices_outlined));
+        await tester.pumpAndSettle();
+      }
+
+      Finder button(String device, String label) => find.descendant(
+        of: find.widgetWithText(PairedDeviceRow, device),
+        matching: find.widgetWithText(TextButton, label),
+      );
+
+      testWidgets("lists the devices by name, each with what its connection "
+          "can be told", (tester) async {
+        await openDrawer(tester, [
+          device("phone", PeerStatus.online),
+          device("Desktop", PeerStatus.offline),
+        ]);
+
+        expect(
+          tester
+              .widgetList<PairedDeviceRow>(find.byType(PairedDeviceRow))
+              .map((row) => row.device.name),
+          ["Desktop", "phone"],
+        );
+        expect(button("phone", "Disconnect"), findsOneWidget);
+        await tester.tap(button("Desktop", "Connect"));
+        await settleIo(tester);
+        // It is not really there, so a dial is one that failed.
+        expect(hub.peers.value["Desktop"]!.status, PeerStatus.error);
+      });
+
+      testWidgets("connects all of them from its bar, while one is not", (
+        tester,
+      ) async {
+        await openDrawer(tester, [
+          device("Desktop", PeerStatus.offline),
+          device("Laptop", PeerStatus.offline),
+        ]);
+        final connectAll = find.widgetWithText(TextButton, "Connect All");
+
+        await tester.tap(connectAll);
+        await settleIo(tester);
+        for (final peer in hub.peers.value.values) {
+          expect(peer.status, PeerStatus.error, reason: peer.name);
+        }
+
+        hub.peers.value = {"Desktop": device("Desktop", PeerStatus.online)};
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextButton>(connectAll).onPressed, isNull);
+      });
+
+      testWidgets("gives way to Settings > Sync", (tester) async {
+        await openDrawer(tester, [device("Desktop", PeerStatus.offline)]);
+
+        await tester.tap(find.text("Sync settings"));
+        await settleIo(tester);
+        await tester.pumpAndSettle();
+        expect(find.byType(SyncSettings), findsOneWidget);
+        expect(find.byType(DevicesDrawer, skipOffstage: false), findsNothing);
+      });
     });
 
     testWidgets("with no device paired there is no line, nor a sync button", (

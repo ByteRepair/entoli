@@ -2,38 +2,82 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:file/file.dart";
+import "package:freezed_annotation/freezed_annotation.dart";
 import "package:path/path.dart" as p;
 
 import "file_handoff.dart";
 
+part "workspace.freezed.dart";
+part "workspace.g.dart";
+
 /// One entry of a workspace folder, as the explorer draws it.
-class WorkspaceEntry {
-  const WorkspaceEntry({
-    required this.path,
-    required this.name,
-    required this.isDirectory,
-    required this.size,
-  });
+@freezed
+abstract class WorkspaceEntry with _$WorkspaceEntry {
+  /// [size] is in bytes, and zero for a folder — a directory's own size says
+  /// nothing about what is in it.
+  const factory WorkspaceEntry({
+    required String path,
+    required String name,
+    required bool isDirectory,
+    required int size,
+  }) = _WorkspaceEntry;
 
-  final String path;
-  final String name;
-  final bool isDirectory;
-
-  /// Bytes, and zero for a folder — a directory's own size says nothing about
-  /// what is in it.
-  final int size;
+  factory WorkspaceEntry.fromJson(Map<String, dynamic> json) =>
+      _$WorkspaceEntryFromJson(json);
 }
 
-/// Reading and writing a workspace folder, for the explorer and for whatever a
-/// share drops into one.
-class Workspace {
-  const Workspace(this.fs);
-
-  final FileSystem fs;
+/// The files of a workspace, for the explorer and its editor, on whichever
+/// device they are.
+abstract interface class Workspace {
+  /// Whether a path in it names a file of this device's, which another app
+  /// can be handed.
+  bool get isOnDevice;
 
   /// What is in [dir]: folders first, then files, each by name. A folder that
   /// is not there yet is empty rather than an error — a workspace is created
   /// with the chat and may never be written to.
+  Future<List<WorkspaceEntry>> list(String dir);
+
+  /// Read at most [textViewLimit] bytes of [path] as UTF-8, or `null` if what
+  /// came back is not text after all — a `.log` the agent wrote as a gzip is a
+  /// hand-off rather than a page of mojibake.
+  Future<WorkspaceText?> readTextHead(String path);
+
+  /// The whole of [path], for when only its head was read.
+  Future<String> readText(String path);
+
+  /// A plain write rather than through a rename: a rename makes a new file,
+  /// which drops the mode an agent's script was given.
+  Future<void> writeText(String path, String text);
+
+  /// [path] under [name] in the folder it is in, returning where it went. A
+  /// name already taken there is refused rather than written over, and so is
+  /// one with a separator, which would move it rather than rename it. A
+  /// change of case alone is let through: on a disk that ignores case the
+  /// new name finds the entry itself.
+  Future<String> rename(String path, String name);
+
+  Future<void> createFolder(String dir, String name);
+
+  /// An empty file named [name] in [dir], and its path. Refused where the
+  /// name is taken, since creating over a file would leave it looking new.
+  Future<String> createFile(String dir, String name);
+
+  /// Remove [paths], each with whatever is under it. One already gone is a
+  /// deletion that happened.
+  Future<void> deleteEntries(List<String> paths);
+}
+
+/// A [Workspace] on this device's disk, which a share drops files into too.
+class LocalWorkspace implements Workspace {
+  const LocalWorkspace(this.fs);
+
+  final FileSystem fs;
+
+  @override
+  bool get isOnDevice => true;
+
+  @override
   Future<List<WorkspaceEntry>> list(String dir) async {
     final directory = fs.directory(dir);
     if (!directory.existsSync()) return const [];
@@ -53,9 +97,7 @@ class Workspace {
     );
   }
 
-  /// Read at most [textViewLimit] bytes of [path] as UTF-8, or `null` if what
-  /// came back is not text after all — a `.log` the agent wrote as a gzip is a
-  /// hand-off rather than a page of mojibake.
+  @override
   Future<WorkspaceText?> readTextHead(String path) async {
     final file = fs.file(path);
     final stat = file.statSync();
@@ -77,6 +119,13 @@ class Workspace {
       return null;
     }
   }
+
+  @override
+  Future<String> readText(String path) => fs.file(path).readAsString();
+
+  @override
+  Future<void> writeText(String path, String text) =>
+      fs.file(path).writeAsString(text);
 
   /// Write [files] into [dir], creating whatever folders they name. Their paths
   /// were written by another app, so each one is sanitised before it is joined
@@ -105,11 +154,7 @@ class Workspace {
     }
   }
 
-  /// [path] under [name] in the folder it is in, returning where it went. A
-  /// name already taken there is refused rather than written over, and so is
-  /// one with a separator, which would move it rather than rename it. A
-  /// change of case alone is let through: on a disk that ignores case the
-  /// new name finds the entry itself.
+  @override
   Future<String> rename(String path, String name) async {
     if (name.contains("/") || name.contains(r"\")) {
       throw FileSystemException("A name cannot hold a slash", name);
@@ -128,11 +173,11 @@ class Workspace {
     return to;
   }
 
+  @override
   Future<void> createFolder(String dir, String name) =>
       fs.directory(p.join(dir, safeRelativePath(name))).create(recursive: true);
 
-  /// An empty file named [name] in [dir], and its path. Refused where the
-  /// name is taken, since creating over a file would leave it looking new.
+  @override
   Future<String> createFile(String dir, String name) async {
     final path = p.join(dir, safeRelativePath(name));
     if (await fs.type(path) != FileSystemEntityType.notFound) {
@@ -142,13 +187,11 @@ class Workspace {
     return path;
   }
 
-  /// Remove [paths], each with whatever is under it. One already gone is a
-  /// deletion that happened.
-  ///
   /// The lookups go out in one wave and the deletions in another, for the
   /// reason [list] stats in one: a selection never holds a path inside another
   /// it holds, so nothing here is ordered, and awaiting per path is one lookup
   /// at a time in front of the busy bar.
+  @override
   Future<void> deleteEntries(List<String> paths) async {
     final types = await Future.wait(paths.map(fs.type));
     await Future.wait([
@@ -161,16 +204,63 @@ class Workspace {
   }
 }
 
+/// What each change to a [GuardedWorkspace] runs inside.
+typedef WriteGuard = Future<T> Function<T>(Future<T> Function() write);
+
+/// A workspace kept read-only between the app's writes, unlocked by a
+/// [WriteGuard] for each one alone: a skill's folder.
+class GuardedWorkspace implements Workspace {
+  const GuardedWorkspace(this._workspace, this._guard);
+
+  final Workspace _workspace;
+  final WriteGuard _guard;
+
+  @override
+  bool get isOnDevice => _workspace.isOnDevice;
+
+  @override
+  Future<List<WorkspaceEntry>> list(String dir) => _workspace.list(dir);
+
+  @override
+  Future<WorkspaceText?> readTextHead(String path) =>
+      _workspace.readTextHead(path);
+
+  @override
+  Future<String> readText(String path) => _workspace.readText(path);
+
+  @override
+  Future<void> writeText(String path, String text) =>
+      _guard(() => _workspace.writeText(path, text));
+
+  @override
+  Future<String> rename(String path, String name) =>
+      _guard(() => _workspace.rename(path, name));
+
+  @override
+  Future<void> createFolder(String dir, String name) =>
+      _guard(() => _workspace.createFolder(dir, name));
+
+  @override
+  Future<String> createFile(String dir, String name) =>
+      _guard(() => _workspace.createFile(dir, name));
+
+  @override
+  Future<void> deleteEntries(List<String> paths) =>
+      _guard(() => _workspace.deleteEntries(paths));
+}
+
 /// The most of a file the viewer reads. A workspace holds the agent's logs, so
 /// there is no upper bound on what a tap can land on; what drawing that much
 /// costs is in `packages/entoli_core/lib/view/workspace/AGENTS.md`.
 const textViewLimit = 256 * 1024;
 
-class WorkspaceText {
-  const WorkspaceText(this.text, {required this.truncated});
+@freezed
+abstract class WorkspaceText with _$WorkspaceText {
+  const factory WorkspaceText(String text, {required bool truncated}) =
+      _WorkspaceText;
 
-  final String text;
-  final bool truncated;
+  factory WorkspaceText.fromJson(Map<String, dynamic> json) =>
+      _$WorkspaceTextFromJson(json);
 }
 
 /// Whether the viewer should try [name] at all — the half of the rule that
@@ -268,6 +358,17 @@ Uint8List _withoutCutRune(Uint8List bytes) {
 /// the root's spelling — `/workspace` and `/workspace-two` — is not under it.
 bool isUnder(String path, String root) =>
     path == root || path.startsWith("$root${p.separator}");
+
+/// The path [segments] name under [root], or null where they lead out of it,
+/// through a link on the way included.
+String? confinedPath(FileSystem fs, String root, Iterable<String> segments) {
+  var at = root;
+  for (final segment in segments) {
+    at = p.join(at, segment);
+    if (!p.isWithin(root, at) || fs.isLinkSync(at)) return null;
+  }
+  return at;
+}
 
 /// A path from outside, made safe to join onto a workspace. `..` and a leading
 /// separator are what this exists for: a shared file names itself, and one

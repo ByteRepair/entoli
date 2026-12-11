@@ -67,6 +67,7 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model_store.dart";
+import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/agent/llm/providers/provider.dart"
@@ -1256,6 +1257,23 @@ class RemoteChats extends HubValue<List<RemoteChatEntry>> {
 final remoteChatsProvider =
     NotifierProvider<RemoteChats, List<RemoteChatEntry>>(RemoteChats.new);
 
+/// The chats kept here whose files are crossing now, and how far each is.
+class CopiesInProgress extends HubValue<Map<String, CopyProgress>> {
+  @override
+  ValueListenable<Map<String, CopyProgress>> of(SyncHub hub) =>
+      hub.copyProgress;
+}
+
+final copyProgressProvider =
+    NotifierProvider<CopiesInProgress, Map<String, CopyProgress>>(
+      CopiesInProgress.new,
+    );
+
+/// A mirrored chat's files, on its home device.
+final remoteWorkspaceProvider = Provider.family<Workspace, String>(
+  (ref, chatId) => ref.watch(syncHubProvider).workspaceOf(chatId),
+);
+
 /// Every device this one has paired with, online or not. One list rather than
 /// the registry for membership and the hub for status: a device paired while
 /// the Sync page was open landed in the hub and not in the registry read the
@@ -1372,13 +1390,13 @@ final cloudSyncProvider = Provider<CloudSync?>((ref) {
   return cloud;
 });
 
-/// Whether the user may unpair a device, which iCloud Sync can forbid.
-final mayRevokeProvider = FutureProvider.autoDispose.family<bool, String>((
+/// Whether iCloud Sync keeps a device: see [SyncHub.cloudKeeps].
+final cloudKeepsProvider = FutureProvider.autoDispose.family<bool, String>((
   ref,
   deviceId,
 ) {
   ref.watch(appSettingsProvider.select((s) => s.icloudSync));
-  return ref.watch(syncHubProvider).mayRevoke(deviceId);
+  return ref.watch(syncHubProvider).cloudKeeps(deviceId);
 });
 
 final autoConnectProvider = Provider<AutoConnect>((ref) {

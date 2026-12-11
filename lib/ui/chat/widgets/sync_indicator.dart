@@ -5,8 +5,8 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../../core/l10n/translation.dart";
 import "../../../data/sync/peers.dart" show PeerStatus;
 import "../../../providers.dart";
-import "../../settings/settings_category.dart";
 import "../../widgets/peer_status.dart";
+import "devices_drawer.dart";
 
 /// How the paired devices are reached, as the nearest to connected of them
 /// is; null with none paired.
@@ -21,8 +21,8 @@ final _statusProvider = Provider<PeerStatus?>((ref) {
   ].firstWhere(statuses.contains, orElse: () => PeerStatus.offline);
 });
 
-/// Whether any paired device is connected, as a dot on the way to Settings >
-/// Sync. Nothing where none is paired.
+/// Whether any paired device is connected, as a dot on the way to the
+/// [DevicesDrawer]. Nothing where none is paired.
 class SyncIndicator extends ConsumerWidget {
   const SyncIndicator({super.key});
 
@@ -35,15 +35,11 @@ class SyncIndicator extends ConsumerWidget {
       icon: Badge(
         backgroundColor: Colors.transparent,
         padding: EdgeInsets.zero,
-        label: Icon(
-          status.icon,
-          size: 10,
-          color: status.color(Theme.of(context)),
-        ),
+        label: Icon(status.icon, size: 10, color: status.color(context)),
         child: const Icon(Icons.devices_outlined),
       ),
-      tooltip: "${tr.settings.sync} · ${status.word.said(tr)}",
-      onPressed: () => openSettings(context, category: SettingsCategory.sync),
+      tooltip: "${tr.devices.devices} · ${status.word.said(tr)}",
+      onPressed: () => openDevices(context),
     );
   }
 }

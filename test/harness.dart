@@ -34,6 +34,7 @@ import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
+import "package:entoli_core/model/workspace.dart" show Workspace;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -210,6 +211,7 @@ class TestApp {
     List<RemoteChatEntry> remotes = const [],
     Map<String, ChatViewState> mirrors = const {},
     Map<ProjectRef, RemoteProject> remoteProjects = const {},
+    Workspace? remoteWorkspace,
     SyncHub? hub,
     Clock? clock,
     http.Client? marketplaceClient,
@@ -384,6 +386,8 @@ class TestApp {
           backgroundWorkProvider.overrideWithValue(work),
           if (hub != null) syncHubProvider.overrideWithValue(hub),
           remoteChatsProvider.overrideWith(() => FakeRemoteChats(remotes)),
+          if (hub == null)
+            copyProgressProvider.overrideWith(FakeCopiesInProgress.new),
           // What the hub would say of the devices [remotes] are from: named
           // as they are there, online as they are, with the projects their
           // chats are in.
@@ -409,6 +413,8 @@ class TestApp {
               }),
             ),
           ],
+          if (remoteWorkspace != null)
+            remoteWorkspaceProvider.overrideWith((ref, id) => remoteWorkspace),
           mirrorChatControllerProvider.overrideWith2(
             (id) => FakeMirrorChat(id, mirrors),
           ),

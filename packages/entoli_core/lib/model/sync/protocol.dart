@@ -5,6 +5,7 @@ import "../chat_log.dart";
 import "../chat_meta.dart";
 import "../models.dart";
 import "../project_settings.dart";
+import "workspace_call.dart";
 
 part "protocol.freezed.dart";
 part "protocol.g.dart";
@@ -269,6 +270,21 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(<Map<String, dynamic>>[]) List<Map<String, dynamic>> entries,
   }) = SyncReply;
 
+  /// Read or change [chatId]'s files on its home device.
+  const factory SyncMessage.workspaceCall({
+    required String requestId,
+    required String chatId,
+    required WorkspaceCall request,
+  }) = SyncWorkspaceCall;
+
+  /// What a [SyncWorkspaceCall] came to: its [answer], or the [error] that
+  /// stopped it.
+  const factory SyncMessage.workspaceAnswer({
+    required String requestId,
+    WorkspaceAnswer? answer,
+    String? error,
+  }) = SyncWorkspaceAnswer;
+
   // ---- A chat kept for when its home device is away. --------------------
 
   /// What the asker added to its copy of [chatId] while the two were apart,
@@ -302,7 +318,8 @@ sealed class SyncMessage with _$SyncMessage {
   /// as the copy's, to be asked again from the first line. [refused] are the
   /// copy's files it could not write, which stay the copy's own.
   /// [instructions] are the project's, empty where it has none; a build from
-  /// before them sends none, which is not knowing.
+  /// before them sends none, which is not knowing. [sizes] are the files' in
+  /// bytes, which a build from before them does not send either.
   const factory SyncMessage.copyIndex({
     required String requestId,
     @Default(true) bool ok,
@@ -313,6 +330,7 @@ sealed class SyncMessage with _$SyncMessage {
     String? instructions,
     @Default(<ChatRecord>[]) List<ChatRecord> records,
     @Default(<String, String>{}) Map<String, String> files,
+    @Default(<String, int>{}) Map<String, int> sizes,
     @Default(<String>[]) List<String> refused,
   }) = SyncCopyIndex;
 

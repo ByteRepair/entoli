@@ -144,6 +144,7 @@ void main() {
     testWidgets("a tap on its row opens its own page", (tester) async {
       await open(tester, paired: [testPairedDevice("d1", name: "Laptop")]);
 
+      await scrollTo(tester, find.text("Laptop"));
       await tester.tap(find.text("Laptop"));
       await settleIo(tester);
 
@@ -173,6 +174,81 @@ void main() {
       expect(find.text("Disconnect"), findsOneWidget);
     });
 
+    testWidgets("one being connected to says so, and can be called off", (
+      tester,
+    ) async {
+      await open(tester, paired: [testPairedDevice("d1", name: "Laptop")]);
+      hub.peers.value = {
+        "d1": PeerState(
+          deviceId: "d1",
+          name: "Laptop",
+          status: PeerStatus.connecting,
+        ),
+      };
+      await settleIo(tester);
+
+      expect(find.text("Connecting…"), findsOneWidget);
+      expect(find.text("Disconnect"), findsNothing);
+
+      await scrollTo(tester, find.text("Cancel"));
+      await tester.tap(find.text("Cancel"));
+      await settleIo(tester);
+
+      expect(hub.peers.value["d1"]!.status, PeerStatus.disconnected);
+      expect(find.text("Connecting…"), findsNothing);
+      expect(find.text("Connect"), findsOneWidget);
+    });
+
+    testWidgets("Connect All dials every device that is not connected", (
+      tester,
+    ) async {
+      await open(tester);
+      PeerStatus statusOf(String id) => hub.peers.value[id]!.status;
+      hub.peers.value = {
+        for (final status in PeerStatus.values)
+          status.name: PeerState(
+            deviceId: status.name,
+            name: status.name,
+            status: status,
+          ),
+      };
+      await settleIo(tester);
+
+      await scrollTo(tester, find.text("Connect All"));
+      await tester.tap(find.text("Connect All"));
+      await settleIo(tester);
+
+      // None of them is really there, so a dial is one that failed.
+      for (final dialled in ["offline", "disconnected", "error"]) {
+        expect(statusOf(dialled), PeerStatus.error, reason: dialled);
+        expect(hub.peers.value[dialled]!.error, isNotNull, reason: dialled);
+      }
+      for (final left in ["online", "connecting"]) {
+        expect(statusOf(left).name, left);
+      }
+    });
+
+    testWidgets("Connect All is off with every device connected", (
+      tester,
+    ) async {
+      await open(tester);
+      expect(find.text("Connect All"), findsNothing);
+
+      hub.peers.value = {
+        "d1": PeerState(
+          deviceId: "d1",
+          name: "Laptop",
+          status: PeerStatus.online,
+        ),
+      };
+      await settleIo(tester);
+
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, "Connect All"),
+      );
+      expect(button.onPressed, isNull);
+    });
+
     testWidgets("a dial that finds nothing says so rather than throwing", (
       tester,
     ) async {
@@ -185,8 +261,11 @@ void main() {
 
       // No address and no relay: nowhere to look. The row keeps the reason
       // and the snack bar says which device it was.
-      expect(find.textContaining("no route configured"), findsWidgets);
-      expect(find.textContaining("could not reach Laptop"), findsOneWidget);
+      expect(find.textContaining("no known address or relay"), findsWidgets);
+      expect(
+        find.textContaining("Could not connect to Laptop"),
+        findsOneWidget,
+      );
     });
 
     testWidgets("revoking asks first, and confirming takes it out", (
@@ -569,8 +648,11 @@ void main() {
 
       // The page kept the device, and said why — the snack bar on it and the
       // reason on its own status row, the way the list row's dial does.
-      expect(find.textContaining("could not reach Laptop"), findsOneWidget);
-      expect(find.textContaining("no route configured"), findsWidgets);
+      expect(
+        find.textContaining("Could not connect to Laptop"),
+        findsOneWidget,
+      );
+      expect(find.textContaining("no known address or relay"), findsWidgets);
     });
 
     testWidgets("revoke is there, asks first, and confirming pops", (
@@ -642,8 +724,21 @@ void main() {
       await scrollTo(tester, find.text("iPhone"));
       await tester.tap(find.text("iPhone"));
       await settleIo(tester);
-      await scrollTo(tester, find.textContaining("Paired by iCloud Sync"));
+      await scrollTo(tester, find.textContaining("paired through iCloud Sync"));
       expect(find.text("Revoke"), findsNothing);
+    });
+
+    testWidgets("cannot be renamed while iCloud Sync is on", (tester) async {
+      await open(tester, paired: [device], cloudBoard: FakeCloudBoard());
+
+      await expectLater(hub.rename("d1", "Phone"), throwsStateError);
+      expect((await registry.byId("d1"))!.name, "iPhone");
+
+      await scrollTo(tester, find.text("iPhone"));
+      await tester.tap(find.text("iPhone"));
+      await settleIo(tester);
+      expect(find.byType(PairedDevicePage), findsOneWidget);
+      expect(find.text("Rename"), findsNothing);
     });
 
     testWidgets("can be once it is off", (tester) async {

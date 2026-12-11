@@ -284,7 +284,7 @@ class OpenElsewhereTool extends EditorItemTool {
     BuildContext context,
     WidgetRef ref,
     EditorControls editor,
-  ) => editor.document is FileDocument
+  ) => editor.document.opensElsewhere
       ? PageMenuItem(
           label: context.tr.view.openInAnotherApp,
           icon: Icons.open_in_new,

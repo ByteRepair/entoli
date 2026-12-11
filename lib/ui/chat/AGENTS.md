@@ -458,7 +458,7 @@ context (`ContextPage`, a card per participant with one bar of what fills
 its window) and Delete. Delete closes the pages over the chat first, and
 works where the chat has no `state.json` to read. A failed Save says so and
 leaves Save to try again. A mirrored chat's page leaves off what is its home
-device's — the model, the sandbox, the workspace — is not saved while the
+device's — the model, the sandbox — is not saved while the
 device is away, and is read again when it comes back.
 
 `_EmptyChat` is the body of both empty screens — `_NewChat`'s, and a chat that
@@ -513,7 +513,9 @@ any, a `ConversationSeparator` line naming it (with "· offline" while it is
 away), then its projects as `ProjectBadge`s, the default included, a project
 there rather than nothing selected: all it listed while it is connected, and
 while it is away those with a chat kept here, or the one being read. They come
-from `remoteEntriesProvider`, the sidebar switcher's own list. Ticking one is
+from `remoteEntriesProvider`, the sidebar switcher's own list. A project that
+leaves it while selected gives way to this device's default one
+(`leaveGoneProjectProvider`). Ticking one is
 `selectProject`; unticking it is this device's default. This device's badges
 stay on screen whichever device is picked, unticked, so there is always a way
 back. All of the projects sit above the `/`-`@` chips, so a pick changes only
@@ -523,8 +525,10 @@ nothing said in it yet has no business listing other devices under its
 question.
 
 In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
-paired device is connected, and opens Settings > Sync; with none paired it is
-not there.
+paired device is connected, and opens the **`DevicesDrawer`**: those devices, to
+connect and disconnect, over a button to Settings > Sync. With none paired it is
+not there. A device's row (`PairedDeviceRow`) and Connect All
+(`connectAllProvider`) are that page's own.
 
 What the headline says is `emptyChatQuestionProvider`: a built-in's shipped
 question, else the project's `description` (the settings page's Description

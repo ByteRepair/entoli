@@ -220,6 +220,26 @@ void main() {
     await registry.add(device);
     expect(await registry.unpaired(), isEmpty);
   });
+
+  test("devices connecting at once are all filed", () async {
+    final config = tempConfig();
+    Directory(config.syncDir).createSync();
+    final registry = FileDeviceRegistry(config, FakeSecretStore());
+    final ids = ["a", "b", "c"];
+
+    await Future.wait([
+      for (final id in ids) ...[
+        registry.add(testPairedDevice(id, name: id)),
+        registry.setPairingSecret(id, "secret of $id"),
+        registry.markSeen(id, addresses: ["$id:1"]),
+      ],
+    ]);
+
+    for (final id in ids) {
+      expect((await registry.byId(id))?.addresses, ["$id:1"]);
+      expect(await registry.pairingSecret(id), "secret of $id");
+    }
+  });
 }
 
 /// A device on the board, which answers every offer.

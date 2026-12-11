@@ -14,6 +14,7 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart";
 
+import "copy_transfers.dart";
 import "offline_copy.dart";
 import "offline_link.dart";
 
@@ -134,6 +135,8 @@ class OfflineCopies {
         await _sync(peerId, chatId);
       } catch (e) {
         logFailure("sync", "keeping $chatId offline failed", e);
+      } finally {
+        _link.transfers.end(chatId);
       }
     }
     _waiting.remove(peerId);
@@ -375,6 +378,21 @@ class OfflineCopies {
     final head = copy.changed ? await _repo.loadState(chatId) : null;
     final meta = copy.changed ? await _repo.loadMeta(chatId) : null;
     final settings = _repo.projectSettings(copy.project).shared;
+    final changes = [
+      for (final change in copy.changesTo(sent.files))
+        // Still there, if not as a file to send, is not deleted.
+        if (change.now != null || !folder.holds(change.path)) change,
+    ];
+    if (copy.changed || changes.isNotEmpty) {
+      _link.transfers.start(
+        chatId,
+        TransferDirection.upload,
+        folder.sizes([
+          for (final change in changes)
+            if (change.now != null) change.path,
+        ]),
+      );
+    }
     return (id) => SyncMessage.copyRequest(
       requestId: id,
       chatId: chatId,
@@ -382,11 +400,7 @@ class OfflineCopies {
       fromLine: sent.lines,
       sharedHash: sent.lines == 0 ? null : ChatFiles.hashOfLog(sent.shared),
       records: sent.added.toList(),
-      changes: [
-        for (final change in copy.changesTo(sent.files))
-          // Still there, if not as a file to send, is not deleted.
-          if (change.now != null || !folder.holds(change.path)) change,
-      ],
+      changes: changes,
       title: head?.title == copy.state.title ? null : head?.title,
       pinned: head?.pinned == copy.state.pinned ? null : head?.pinned,
       meta: meta?.shared,
@@ -425,7 +439,7 @@ class OfflineCopies {
       sent: sent?.files,
       here: await folder.index(),
       isOver: isOver,
-    ).take(answer.files);
+    ).take(answer.files, answer.sizes);
   }
 }
 
@@ -452,12 +466,30 @@ class _Taking {
   /// Whether the device went, or the copy was taken up.
   final bool Function() isOver;
 
-  /// False where it was over before it was done.
-  Future<bool> take(Map<String, String> files) async {
+  /// [files] by their hashes, of these [sizes]. False where it was over
+  /// before it was done.
+  Future<bool> take(Map<String, String> files, Map<String, int> sizes) async {
     await _removeAllBut(files);
-    for (final MapEntry(key: path, value: hash) in files.entries) {
+    final nameable = {...files}
+      ..removeWhere((path, _) => !ChatFiles.isNameable(path));
+    final toFetch = {
+      for (final MapEntry(key: path, value: hash) in nameable.entries)
+        // A size not said is a byte, so that its file counts for something.
+        if (hash != ChatFiles.emptyHash &&
+            here[path] != hash &&
+            !_isUnsent(path))
+          path: sizes[path] ?? 1,
+    };
+    if (toFetch.isNotEmpty) {
+      _link.transfers.start(
+        _copy.state.id,
+        TransferDirection.download,
+        toFetch,
+      );
+    }
+    for (final MapEntry(key: path, value: hash) in nameable.entries) {
       if (isOver()) return false;
-      if (ChatFiles.isNameable(path)) await _takeFile(path, hash);
+      await _takeFile(path, hash);
     }
     return !isOver();
   }

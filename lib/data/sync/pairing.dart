@@ -442,7 +442,15 @@ class SyncPairing {
       // throws it with the device's name on the front.
       _peers.setStatus(deviceId, PeerStatus.error, error: "$error");
       final name = _peers.states.value[deviceId]?.name ?? deviceId;
-      throw SignalingException("could not reach $name: $error");
+      throw SignalingException("Could not connect to $name: $error");
+    }
+  }
+
+  /// The user's Connect All: [connect] for every device that is not connected
+  /// already, each one's row saying how its own went.
+  void connectAll() {
+    for (final peer in _peers.states.value.values) {
+      if (!peer.status.isEngaged) connect(peer.deviceId).ignore();
     }
   }
 
@@ -464,7 +472,9 @@ class SyncPairing {
     }
     final meeting = Reconnect(attempt, secret);
     final token = RelaySignaler.roomFor(secret);
-    Object failure = const SignalingException("no route configured");
+    Object failure = const SignalingException(
+      "no known address or relay for this device",
+    );
     for (final route in [
       // Where it was last seen, each on the port it was seen on and the one
       // it would normally be on, where a device that simply restarted is.

@@ -101,6 +101,35 @@ void main() {
     expect(away.entry.local, isTrue);
   });
 
+  test("a chat's files say how far they have got, there and back", () async {
+    final seen = <CopyProgress>[];
+    away.hub.copyProgress.addListener(() {
+      if (away.hub.copyProgress.value[_chat] case final now?) seen.add(now);
+    });
+    Set<TransferDirection> directions() => {for (final s in seen) s.direction};
+
+    await home.start();
+    await home.write("a.txt", "a" * 300);
+    await home.write("b.txt", "b" * 100);
+    await connect();
+    await until(() => away.keeps && away.hub.copyProgress.value.isEmpty);
+    expect(directions(), {TransferDirection.download});
+    expect(seen.first.percent, 0);
+    expect(seen.last.percent, 100);
+    expect([
+      for (final s in seen) s.percent,
+    ], orderedEquals([for (final s in seen) s.percent]..sort()));
+
+    await disconnect();
+    seen.clear();
+    await away.write("a.txt", "changed");
+    await away.say("theirs");
+    await connect(again: true);
+    await until(() => !away.entry.local && away.hub.copyProgress.value.isEmpty);
+    expect(seen.first, (direction: TransferDirection.upload, percent: 0));
+    expect(seen, contains((direction: TransferDirection.upload, percent: 100)));
+  });
+
   test("a chat is kept by default only where the device says so", () async {
     await home.start(keepOffline: null);
     await home.start(id: "told", keepOffline: true);

@@ -84,6 +84,7 @@ abstract final class SettingKeys {
   /// The most megabytes a chat may come to, files and all, and still be kept
   /// by a device it does not tell to. Nothing a user sets.
   static const keepOfflineMaxMegabytes = 50;
+  static const keepOfflineMaxBytes = keepOfflineMaxMegabytes * 1024 * 1024;
 
   /// The most the setting may say, and the slider's top.
   static const maxTurnRetries = 10;

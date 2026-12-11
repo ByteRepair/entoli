@@ -1,14 +1,39 @@
+import "dart:async";
 import "dart:io";
 
+import "package:file/local.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:re_editor/re_editor.dart";
 import "package:entoli_core/model/formatting.dart";
+import "package:entoli_core/model/workspace.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
+
+/// Another device's, which lists a folder once [answer] is called.
+class _SlowWorkspace extends GuardedWorkspace {
+  _SlowWorkspace()
+    : super(const LocalWorkspace(LocalFileSystem()), <T>(write) => write());
+
+  var _answer = Completer<void>();
+
+  void answer() {
+    _answer.complete();
+    _answer = Completer();
+  }
+
+  @override
+  bool get isOnDevice => false;
+
+  @override
+  Future<List<WorkspaceEntry>> list(String dir) async {
+    await _answer.future;
+    return super.list(dir);
+  }
+}
 
 void main() {
   late TestApp app;
@@ -54,6 +79,28 @@ void main() {
     await tester.tap(find.text(item).last);
     await tester.pumpAndSettle();
   }
+
+  testWidgets("another device's folder says it is being read", (tester) async {
+    start();
+    seed(files: ["src/main.dart"]);
+    final slow = _SlowWorkspace();
+    await app.pump(
+      tester,
+      WorkspacePage(workspace: slow, root: root, title: "Chat workspace"),
+      settle: false,
+    );
+    slow.answer();
+    await settleIo(tester);
+
+    await tester.tap(find.text("src"));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    slow.answer();
+    await settleIo(tester);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text("main.dart"), findsOneWidget);
+  });
 
   testWidgets("a file shows its size, a folder a chevron, folders first", (
     tester,

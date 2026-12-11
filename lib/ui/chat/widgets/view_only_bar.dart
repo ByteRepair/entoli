@@ -1,8 +1,10 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
 import "../../../app/devices/device.dart" show Access;
 import "../../../core/l10n/translation.dart";
+import "../../../data/sync/sync_hub.dart" show CopyProgress, TransferDirection;
 import "stand_in_bar.dart";
 
 /// What sits where the composer does while a paired device is away: why
@@ -24,43 +26,51 @@ class ViewOnlyBar extends StatelessWidget {
 /// under it is hidden. Its states are the same shape, so they are one widget.
 class MirrorStrip extends StatelessWidget {
   /// Read, written and run there.
-  const MirrorStrip.remote({super.key, required this.deviceName})
-    : _standing = _Standing.remote;
+  MirrorStrip.remote({super.key, required String deviceName})
+    : _icon = Icons.devices_other,
+      _tone = _Tone.there,
+      _text = Phrase((tr) => tr.chat.onDevice(device: deviceName));
+
+  /// The same, with a copy kept here for when it goes.
+  MirrorStrip.kept({super.key, required String deviceName})
+    : _icon = Icons.sync,
+      _tone = _Tone.there,
+      _text = Phrase((tr) => tr.chat.onDeviceKept(device: deviceName));
 
   /// The home device has gone. Nothing here is moving any more.
-  const MirrorStrip.offline({super.key, required this.deviceName})
-    : _standing = _Standing.offline;
+  MirrorStrip.offline({super.key, required String deviceName})
+    : _icon = Icons.wifi_off_outlined,
+      _tone = _Tone.gone,
+      _text = Phrase((tr) => tr.chat.deviceIsOffline(device: deviceName));
 
   /// The home device is away, and the copy kept here is the chat meanwhile.
-  const MirrorStrip.copy({super.key, required this.deviceName})
-    : _standing = _Standing.copy;
+  MirrorStrip.copy({super.key, required String deviceName})
+    : _icon = Icons.sync,
+      _tone = _Tone.here,
+      _text = Phrase((tr) => tr.chat.offlineCopyOfDevice(device: deviceName));
 
-  final String deviceName;
-  final _Standing _standing;
+  /// The copy's files are on their way here, or back.
+  MirrorStrip.syncing(CopyProgress progress, {super.key})
+    : _icon = Icons.sync,
+      _tone = _Tone.here,
+      _text = Phrase(
+        (tr) => switch (progress.direction) {
+          TransferDirection.download => tr.chat.syncingDownload(
+            percent: progress.percent,
+          ),
+          TransferDirection.upload => tr.chat.syncingUpload(
+            percent: progress.percent,
+          ),
+        },
+      );
+
+  final IconData _icon;
+  final _Tone _tone;
+  final Phrase _text;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (icon, text, under, on) = switch (_standing) {
-      _Standing.remote => (
-        Icons.devices_other,
-        context.tr.chat.onDevice(device: deviceName),
-        scheme.primaryContainer,
-        scheme.onPrimaryContainer,
-      ),
-      _Standing.offline => (
-        Icons.wifi_off_outlined,
-        context.tr.chat.deviceIsOffline(device: deviceName),
-        scheme.errorContainer,
-        scheme.onErrorContainer,
-      ),
-      _Standing.copy => (
-        Icons.sync,
-        context.tr.chat.offlineCopyOfDevice(device: deviceName),
-        scheme.secondaryContainer,
-        scheme.onSecondaryContainer,
-      ),
-    };
+    final (under, on) = _tone.colors(Theme.of(context).colorScheme);
     return Material(
       color: under,
       child: SafeArea(
@@ -69,11 +79,11 @@ class MirrorStrip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              Icon(icon, size: 16, color: on),
+              Icon(_icon, size: 16, color: on),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  text,
+                  _text.said(context.tr),
                   style: TextStyle(color: on, fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -86,7 +96,19 @@ class MirrorStrip extends StatelessWidget {
   }
 }
 
-enum _Standing { remote, offline, copy }
+/// Where a strip says its chat is.
+enum _Tone {
+  there,
+  here,
+  gone;
+
+  /// Under the strip, and on it.
+  (Color, Color) colors(ColorScheme scheme) => switch (this) {
+    there => (scheme.primaryContainer, scheme.onPrimaryContainer),
+    here => (scheme.secondaryContainer, scheme.onSecondaryContainer),
+    gone => (scheme.errorContainer, scheme.onErrorContainer),
+  };
+}
 
 /// A settings page's line saying whose values it shows: [deviceName]'s, and
 /// while it is away, that nothing changes until it is back.

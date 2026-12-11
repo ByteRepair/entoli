@@ -9,6 +9,7 @@ import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/sync/channel.dart";
 import "package:agent_chat/data/sync/handshake.dart" show HandshakeException;
+import "package:agent_chat/data/sync/remote_workspace.dart";
 import "package:agent_chat/data/sync/sync_hub.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -683,6 +684,74 @@ void main() {
     expect(await away.hub.planText(state.id), "- [ ] one\n  how\n");
     store.stagePlan(state.id, "- [x] one\n  how\n");
     expect(await away.hub.planText(state.id), "- [x] one\n  how\n");
+  });
+
+  group("a mirrored chat's files", () {
+    test("are listed, read and changed on its home device", () async {
+      final state = await mirrored();
+      final files = away.hub.workspaceOf(state.id);
+      final dir = home.config.workspaceDir(state.id);
+
+      final made = await files.createFile("/", "notes.md");
+      await files.writeText(made, "# Notes");
+      expect(
+        await home.config.fs.file("$dir/notes.md").readAsString(),
+        "# Notes",
+      );
+
+      final moved = await files.rename(made, "plan.md");
+      expect((await files.list("/")).single.name, "plan.md");
+      expect((await files.readTextHead(moved))?.text, "# Notes");
+      expect(await files.readText(moved), "# Notes");
+
+      await files.createFolder("/", "src");
+      await files.deleteEntries([moved]);
+      expect((await files.list("/")).single.isDirectory, isTrue);
+      // Held in memory: nothing of it is on this device.
+      expect(
+        away.config.fs
+            .directory(away.config.workspaceDir(state.id))
+            .existsSync(),
+        isFalse,
+      );
+    });
+
+    test("what its home device refuses fails here, saying why", () async {
+      final state = await mirrored();
+      final files = away.hub.workspaceOf(state.id);
+      await files.createFile("/", "notes.md");
+
+      await expectLater(
+        files.createFile("/", "notes.md"),
+        throwsA(
+          isA<RemoteWorkspaceFailure>().having(
+            (e) => e.message,
+            "message",
+            contains("already there"),
+          ),
+        ),
+      );
+    });
+
+    test("a save fails while the device is away", () async {
+      final state = _seedChat(home);
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      away.hub.followChat(state.id);
+      await waitForSync(() => away.hub.mirror(state.id) != null);
+      await links.$1.close();
+      await links.$2.close();
+      await waitForSync(
+        () =>
+            away.hub.peers.value[home.identity.id]?.status ==
+            PeerStatus.offline,
+      );
+
+      await expectLater(
+        away.hub.workspaceOf(state.id).writeText("/notes.md", "lost"),
+        throwsA(isA<RemoteWorkspaceFailure>()),
+      );
+    });
   });
 
   test("an artifact that is not there answers null, not a hang", () async {
@@ -1541,7 +1610,7 @@ void main() {
       await links.$1.close();
       await links.$2.close();
       await waitForSync(() => container.read(provider).status != null);
-      expect(container.read(provider).status, contains("Offline"));
+      expect(container.read(provider).status, contains("offline"));
       // The snapshot is what stays readable.
       expect(container.read(provider).chat!.messages, hasLength(2));
     },

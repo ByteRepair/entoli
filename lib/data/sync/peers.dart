@@ -15,7 +15,15 @@ enum PeerStatus {
   /// Offline because a user disconnected it, on either device: it stays so
   /// until one of them connects it.
   disconnected,
-  error,
+  error;
+
+  /// Whether this is a connection, held or being made: the moment a hold is
+  /// wanted most is the one before the channel exists.
+  bool get isEngaged => this == online || this == connecting;
+
+  /// Whether a device with this status is one to go and find: not connected,
+  /// and not so by the user's choice.
+  bool get isOutOfReach => this == offline || this == error;
 }
 
 /// A paired device as the Sync page draws it. By value, so republishing the
@@ -205,17 +213,6 @@ class SyncPeers {
   LivePeer? operator [](String deviceId) => _live[deviceId];
 
   bool hasLive(String? deviceId) => _live.containsKey(deviceId);
-
-  /// Whether [status] is a connection — held, or being established. The
-  /// answer is this class's because the statuses are: a dial counts, since
-  /// the moment a hold is wanted most is the one before the channel exists.
-  static bool connected(PeerStatus status) =>
-      status == PeerStatus.online || status == PeerStatus.connecting;
-
-  /// Whether a device with [status] is one to go and find: not connected,
-  /// and not so by the user's choice.
-  static bool outOfReach(PeerStatus status) =>
-      status == PeerStatus.offline || status == PeerStatus.error;
 
   void adopt(LivePeer peer) {
     final old = _live[peer.deviceId];

@@ -2,10 +2,13 @@ import "dart:typed_data";
 
 import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/model/workspace.dart" show Workspace;
+import "package:entoli_core/transcript/storage.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
-import "../../data/sync/sync_hub.dart" show RemoteChatEntry;
+import "../../data/sync/remote_workspace.dart";
+import "../../data/sync/sync_hub.dart" show CopyProgress, RemoteChatEntry;
 import "../../providers.dart";
 import "../app_items.dart";
 import "../chat_controller.dart";
@@ -36,6 +39,15 @@ abstract class DeviceChat {
   /// What its home device is called, null where that is this one.
   ProviderListenable<String?> get homeName;
 
+  /// Whether a copy of a paired device's is kept here.
+  late final ProviderListenable<bool> kept = _entryProvider(
+    id,
+  ).select((entry) => entry?.kept ?? false);
+
+  /// How far that copy's files have got, while they cross.
+  late final ProviderListenable<CopyProgress?> copyProgress =
+      copyProgressProvider.select((chats) => chats[id]);
+
   /// What of it can be changed now.
   ProviderListenable<Access> get access;
 
@@ -55,6 +67,16 @@ abstract class DeviceChat {
   /// The directory its commands run in, and their home; null where those are
   /// not on this machine.
   ({String own, String home})? workspace({required String? project});
+
+  /// Its own files, under `root` of `workspace`, wherever they are.
+  ({Workspace workspace, String root}) files({required String? project});
+
+  /// Whether what [files] gave can be changed now: not once the chat runs
+  /// elsewhere.
+  late final ProviderListenable<bool> filesWritable = Provider((ref) {
+    final now = ref.watch(deviceChatProvider(id));
+    return now.runsOn == runsOn && ref.watch(now.access) == Access.full;
+  });
 
   /// What the sub-agent of one of its calls wrote.
   SubAgentRecords subAgent(String callId);
@@ -100,6 +122,12 @@ class LocalChat extends DeviceChat {
       home: config.projectWorkspaceDir(project: project),
     );
   }
+
+  @override
+  ({Workspace workspace, String root}) files({required String? project}) => (
+    workspace: _ref.read(workspaceProvider),
+    root: workspace(project: project).own,
+  );
 
   @override
   SubAgentRecords subAgent(String callId) =>
@@ -158,6 +186,12 @@ class MirroredChat extends DeviceChat {
 
   @override
   Null workspace({required String? project}) => null;
+
+  @override
+  ({Workspace workspace, String root}) files({required String? project}) => (
+    workspace: _ref.read(remoteWorkspaceProvider(id)),
+    root: RemoteWorkspace.root,
+  );
 
   @override
   SubAgentRecords subAgent(String callId) =>

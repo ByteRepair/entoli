@@ -11,6 +11,7 @@ import "../model/documents.dart" show writeThroughRename, writingSuffix;
 import "../model/file_errors.dart";
 import "../model/log.dart";
 import "../model/read_only_dirs.dart";
+import "../model/workspace.dart" show confinedPath;
 
 /// The files a chat is made of, as two devices keeping it in step name them:
 /// `chat/` for what is beside the conversation and `workspace/` for what its
@@ -79,6 +80,9 @@ class ChatFiles {
       hashOf(utf8.encode(encodeLog(records)));
 }
 
+/// What a file holds, and how large it is in bytes.
+typedef ChatFile = ({String hash, int size});
+
 /// One chat's [ChatFiles].
 class ChatFolder {
   ChatFolder._(this._files, this.chatId, this.project);
@@ -94,11 +98,15 @@ class ChatFolder {
     "workspace": _files._config.workspaceDir(chatId, project: project),
   };
 
-  /// Every file's hash, by its path, less any that cannot be read.
-  Future<Map<String, String>> index() async => {
+  /// Every file by its path, less any that cannot be read.
+  Future<Map<String, ChatFile>> files() async => {
     await for (final (path, file) in _walk())
-      path: ?await _unlessUnreadable(() => _hash(file)),
+      path: ?await _unlessUnreadable(() => _measure(file)),
   };
+
+  /// [files]' hashes.
+  Future<Map<String, String>> index() async =>
+      (await files()).map((path, file) => MapEntry(path, file.hash));
 
   /// Whether anything is at [path], even what [index] leaves out.
   bool holds(String path) {
@@ -132,8 +140,18 @@ class ChatFolder {
   /// [path]'s hash, or null where there is no such file.
   Future<String?> hash(String path) async {
     final file = _file(path);
-    return file != null && file.existsSync() ? _hash(file) : null;
+    return file != null && file.existsSync()
+        ? (await _measure(file)).hash
+        : null;
   }
+
+  /// The size in bytes of each of [paths] there is a file at.
+  Map<String, int> sizes(Iterable<String> paths) => {
+    for (final path in paths)
+      if (_file(path)?.statSync() case final stat?
+          when stat.type == FileSystemEntityType.file)
+        path: stat.size,
+  };
 
   Future<void> write(String path, List<int> bytes) =>
       _change(path, (file) async {
@@ -174,12 +192,8 @@ class ChatFolder {
   File? _file(String path) {
     if (!ChatFiles.isNameable(path)) return null;
     final [root, ...rest] = path.split("/");
-    var at = _roots[root]!;
-    for (final segment in rest) {
-      at = p.join(at, segment);
-      if (_fs.isLinkSync(at)) return null;
-    }
-    return _fs.file(at);
+    final at = confinedPath(_fs, _roots[root]!, rest);
+    return at == null ? null : _fs.file(at);
   }
 
   Stream<(String, File)> _walk() async* {
@@ -222,18 +236,17 @@ class ChatFolder {
     logFailure("sync", "a file of $chatId could not be read", error);
   }
 
-  Future<String> _hash(File file) async {
-    final stat = file.statSync();
-    final known = _files._hashes[file.path];
-    if (known case (
-      final size,
-      final modified,
+  Future<ChatFile> _measure(File file) async {
+    final FileStat(:size, :modified) = file.statSync();
+    if (_files._hashes[file.path] case (
+      final knownSize,
+      final knownModified,
       final hash,
-    ) when size == stat.size && modified == stat.modified) {
-      return hash;
+    ) when knownSize == size && knownModified == modified) {
+      return (hash: hash, size: size);
     }
     final hash = (await sha256.bind(file.openRead()).first).toString();
-    _files._hashes[file.path] = (stat.size, stat.modified, hash);
-    return hash;
+    _files._hashes[file.path] = (size, modified, hash);
+    return (hash: hash, size: size);
   }
 }

@@ -324,7 +324,8 @@ editing row like a local chat's, under a `MirrorStrip` naming the device ("On
 offline, the strip says so and `ViewOnlyBar` takes the composer's place over a
 snapshot that has stopped moving. No expiry check. The same strip heads every page whose data is a paired
 device's: a mirror's chat settings, a paired project's settings and its
-memories, as `MirrorStrip.remote` ("On <device>") or offline while it is away.
+memories, as `MirrorStrip.remote` ("On <device>") or offline while it is away. Which
+strip a chat has is `ChatStrip`'s.
 
 ### A chat kept offline
 
@@ -353,6 +354,11 @@ for again, so every step is safe to repeat. Neither message is awaited in
 `_dispatch`: both wait on the peer's chunks, behind them in the same queue. A
 turn on either end is let finish first, and one that starts while a request is
 out has it made again.
+
+**While its files cross, the strip says how far they have got**
+(`CopyTransfers`), in bytes: down to the keeping device, or back up from it.
+A `copyIndex` gives the files' `sizes`, an optional field and so no protocol
+bump; where it is missing, each file counts the same.
 
 - **The log** crosses as the records past the line the two agree to, as a
   mirror's does; the hash of those before it goes along, and one that does not
@@ -422,13 +428,24 @@ from a following device like a prompt, and the editing row shows while the
 device is online. A thread change is computed from the conversation the controller
 holds, which is the home device's.
 
-The model picker and the workspace are left off a mirror's settings: the
-picker offers this device's providers, and the workspace's files are the
-home device's.
+The model picker is left off a mirror's settings, since it offers this
+device's providers.
+
+**A mirror's files are read and edited on its home device.** The explorer
+opens over a `RemoteWorkspace` (`remote_workspace.dart`), each of whose calls
+crosses as a `WorkspaceCall` in a `SyncWorkspaceCall` and is run there on a
+`ConfinedWorkspace`, the chat's own folder and nothing outside it. Nothing is
+written on this device: what was read is held in memory, and Save pushes the
+whole file and waits for the answer, so one that fails leaves the edit in the
+editor. A file is held to the size a chat kept offline is. The page
+(`ChatWorkspacePage`) wears the chat's strip, and only reads while the device
+is away. A case added to `WorkspaceCall` bumps the protocol, as an arm of
+`SyncMessage` does.
 
 These messages made the protocol 2; the project messages, the control lock's
 removal and splitting a message across frames made it 3; the LAN probe's
-proof and the hello's list of addresses made it 4; `disconnect` made it 10.
+proof and the hello's list of addresses made it 4; `disconnect` made it 10;
+`workspaceCall` made it 12.
 A build before them
 drops the link on the first frame it cannot parse, or reads the first piece of
 a large message as a whole one, so the handshake refuses it up front with a
@@ -672,7 +689,7 @@ shape `TurnKeepAlive` is for turns: it watches `hub.peers`, reports the
 connected peers to `BackgroundWork.syncing`, and answers the notification's
 Disconnect by calling the same `hub.disconnect` the Sync page's row does —
 which is what drops the statuses, empties the list, and releases the service.
-What "connected" means is `SyncPeers.connected`'s, beside the statuses it
+What "connected" means is `PeerStatus.isEngaged`'s, beside the statuses it
 names: a dial counts, and a status added later is decided once beside the
 enum rather than again in the keep-alive. The hold is the setting's:
 `syncKeepAlive` in `settings.json`, off by default (a wake lock and a
@@ -864,9 +881,9 @@ by X25519, so there are no codes to compare: being in the account is the
 proof. A pair that has a secret keeps it. A card a month old is a device that
 is gone, so nothing pairs with it, and a running device renews its own daily.
 
-**A device paired this way cannot be unpaired while iCloud Sync is on**
-(`SyncHub.mayRevoke`): the Sync page draws no Revoke for it. The record's
-`viaCloud` says which those are, so a pair made by hand is the user's to end.
+**A device paired this way cannot be unpaired or renamed while iCloud Sync is
+on** (`SyncHub.cloudKeeps`): the Sync page draws neither for it. The record's
+`viaCloud` says which those are, so a pair made by hand is the user's own.
 
 **Unpairing holds.** The registry keeps the ids the user unpaired, and their
 cards are passed over until that device is paired with by hand.
@@ -909,6 +926,7 @@ and the heartbeat sees both.
 ## What the Sync page can do about a peer
 
 Connect, disconnect, revoke, and one line saying why the last dial failed.
+Connect All, above the list, connects every device that is not.
 `connect` words that reason once and uses it twice — the row keeps it and the
 thrown exception puts the device's name on the front — because the row holding
 a null while the snack bar held a sentence was the honest half going missing.
@@ -947,8 +965,8 @@ why neither had to grow a second writer. Before this rename work, the row
 showed the new name while the driven line and the Remotes rows kept the old
 one until a reconnect.
 Connect and disconnect live on the row and on the page — the row keeps them
-on sight of the list, the page beside the status they act on (connecting
-disables), and every one goes through one `catchAndSay` beside `say`: a
+on sight of the list, the page beside the status they act on (one being
+connected to has Cancel), and every one goes through one `catchAndSay` beside `say`: a
 sync verb's future nobody awaits, caught and reported, the mounted check on
 the report. Revoke
 is on both, asking first through one shared dialog (`confirmRevokeDevice`),

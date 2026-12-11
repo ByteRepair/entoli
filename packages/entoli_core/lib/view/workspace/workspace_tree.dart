@@ -46,6 +46,10 @@ class WorkspaceTree extends ChangeNotifier {
       )..expanded = true;
 
   final Workspace _workspace;
+
+  /// Whether a folder is read quicker than a spinner would be worth.
+  bool get readsAtOnce => _workspace.isOnDevice;
+
   final WorkspaceNode root;
   var _disposed = false;
 
@@ -58,17 +62,18 @@ class WorkspaceTree extends ChangeNotifier {
     _changed();
   }
 
-  /// Opens a closed folder and closes an open one. The first time, it opens
-  /// once read, so it unfolds whole rather than over a spinner; a second tap
-  /// before the read lands opens it all the same.
+  /// Opens a closed folder and closes an open one. The first time, one that
+  /// [readsAtOnce] opens once read, so it unfolds whole rather than over a
+  /// spinner; a second tap before the read lands opens it all the same.
   Future<void> toggle(WorkspaceNode folder) async {
-    if (!folder.expanded && folder.children == null) {
+    if (readsAtOnce && !folder.expanded && folder.children == null) {
       // Opened as the read lands, so the one rebuild shows both.
       await read(folder, then: () => folder.expanded = true);
       return;
     }
     folder.expanded = !folder.expanded;
     _changed();
+    if (folder.expanded && folder.children == null) await read(folder);
   }
 
   /// Reads [folder] again, keeping what its children had: an entry still
@@ -99,9 +104,10 @@ class WorkspaceTree extends ChangeNotifier {
   /// Reads again whichever folders held [paths]: after a delete, or after
   /// something was made in one of them.
   Future<void> reread(Iterable<String> paths) async {
-    for (final dir in {for (final path in paths) p.dirname(path)}) {
-      if (_folderAt(dir) case final folder?) await read(folder);
-    }
+    await Future.wait([
+      for (final dir in {for (final path in paths) p.dirname(path)})
+        if (_folderAt(dir) case final folder?) read(folder),
+    ]);
   }
 
   /// The folder at [path] as the tree has it, root included, if it has been

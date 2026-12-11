@@ -3,12 +3,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../model/workspace.dart";
 import "../../transcript/storage.dart";
 
-/// Runs one write to a folder the app keeps read-only, unlocked for it
-/// alone: a skill's folder, open in the explorer.
-typedef WriteGuard = Future<void> Function(Future<void> Function() write);
-
-Future<void> _unguarded(Future<void> Function() write) => write();
-
 /// What a `TextFileView` edits: a file on disk, or text a page holds and is
 /// handed back. The view asks the document rather than which kind it is.
 sealed class EditorDocument {
@@ -26,25 +20,29 @@ sealed class EditorDocument {
   /// Whether save is offered with nothing changed.
   bool get savableUnchanged;
 
+  /// Whether another app can be handed it.
+  bool get opensElsewhere;
+
   /// What the editor shows while the text is empty.
   String? get hint;
 }
 
 /// A file, read up to the view's cap and written back in place.
 final class FileDocument extends EditorDocument {
-  const FileDocument(this.path, {this.guard = _unguarded});
+  const FileDocument(this.path, {this.workspace});
 
   final String path;
 
-  /// What every write to it runs under.
-  final WriteGuard guard;
+  /// What [path] is in. Null is this device's disk.
+  final Workspace? workspace;
+
+  Workspace _in(WidgetRef ref) => workspace ?? ref.read(workspaceProvider);
 
   @override
   String grammarName(String title) => title;
 
   @override
-  Future<WorkspaceText?> read(WidgetRef ref) =>
-      ref.read(workspaceProvider).readTextHead(path);
+  Future<WorkspaceText?> read(WidgetRef ref) => _in(ref).readTextHead(path);
 
   @override
   bool get opensEditing => false;
@@ -53,16 +51,16 @@ final class FileDocument extends EditorDocument {
   bool get savableUnchanged => false;
 
   @override
+  bool get opensElsewhere => workspace?.isOnDevice ?? true;
+
+  @override
   String? get hint => null;
 
-  /// A plain write rather than through a rename: a rename makes a new file,
-  /// which drops the mode an agent's script was given.
   Future<void> write(WidgetRef ref, String text) =>
-      guard(() => ref.read(fileSystemProvider).file(path).writeAsString(text));
+      _in(ref).writeText(path, text);
 
   /// The whole file, for when only its head was read.
-  Future<String> readWhole(WidgetRef ref) =>
-      ref.read(fileSystemProvider).file(path).readAsString();
+  Future<String> readWhole(WidgetRef ref) => _in(ref).readText(path);
 }
 
 /// Markdown a page is editing, such as a prompt: opened for editing, and on
@@ -81,6 +79,9 @@ final class DraftDocument extends EditorDocument {
   @override
   Future<WorkspaceText?> read(WidgetRef ref) async =>
       WorkspaceText(text, truncated: false);
+
+  @override
+  bool get opensElsewhere => false;
 
   @override
   bool get opensEditing => true;

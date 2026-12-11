@@ -12,6 +12,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
+import "../widgets/paired_device_row.dart";
 import "../widgets/peer_status.dart";
 import "../widgets/section_header.dart";
 import "settings_sync_choice.dart";
@@ -20,34 +21,6 @@ import "settings_sync_choice.dart";
 /// render in the bundled mono, not the platform alias the rest of the sync
 /// screens' older literals spell.
 const _monoStyle = TextStyle(fontFamily: monoFamily, fontSize: 13);
-
-/// Connects a paired device, or disconnects one that is connected.
-class PeerConnectButton extends StatelessWidget {
-  const PeerConnectButton({
-    super.key,
-    required this.hub,
-    required this.deviceId,
-    required this.status,
-  });
-
-  final SyncHub hub;
-  final String deviceId;
-  final PeerStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final connected = SyncPeers.connected(status);
-    return TextButton(
-      onPressed: () => catchAndSay(
-        context,
-        () => connected ? hub.disconnect(deviceId) : hub.connect(deviceId),
-      ),
-      child: Text(
-        connected ? context.tr.devices.disconnect : context.tr.devices.connect,
-      ),
-    );
-  }
-}
 
 /// A paired device's own page, reached by clicking its row on the Sync page:
 /// the record as this device holds it — the name, the connection, when it
@@ -179,6 +152,7 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
     final status =
         peer?.status ?? PeerStatus.offline; // published at every startup.
     final peerFingerprint = device.fingerprint;
+    final cloudKeeps = ref.watch(cloudKeepsProvider(widget.deviceId)).value;
     return [
       // The name as this device files it, and the rename beside it. Nothing
       // here renames the peer itself: names are each side's own.
@@ -187,24 +161,21 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         child: Row(
           children: [
             Expanded(child: Text(name, style: theme.textTheme.titleLarge)),
-            TextButton.icon(
-              onPressed: () => _rename(name),
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: Text(context.tr.common.rename),
-            ),
+            if (cloudKeeps == false)
+              TextButton.icon(
+                onPressed: () => _rename(name),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: Text(context.tr.common.rename),
+              ),
           ],
         ),
       ),
       ListTile(
-        leading: Icon(status.icon, size: 20, color: status.color(theme)),
+        leading: Icon(status.icon, size: 20, color: status.color(context)),
         title: Text(status.word.said(context.tr)),
         subtitle: peer?.error == null ? null : SelectableText(peer!.error!),
         // The row's action, beside the status it acts on.
-        trailing: PeerConnectButton(
-          hub: hub,
-          deviceId: widget.deviceId,
-          status: status,
-        ),
+        trailing: PeerConnectButton(widget.deviceId, status: status),
       ),
       ListTile(
         title: Text(context.tr.devices.lastConnected),
@@ -262,13 +233,13 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
       const Divider(),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: switch (ref.watch(mayRevokeProvider(widget.deviceId)).value) {
+        child: switch (cloudKeeps) {
           null => null,
-          false => mutedParagraph(
+          true => mutedParagraph(
             context,
             context.tr.devices.pairedByIcloudSync,
           ),
-          true => Center(
+          false => Center(
             child: TextButton.icon(
               onPressed: () async {
                 final ok = await confirmRevokeDevice(

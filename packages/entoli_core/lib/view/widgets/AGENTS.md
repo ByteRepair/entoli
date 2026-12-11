@@ -141,12 +141,14 @@ scrim of its own, since the one below already dims the page, and a back
 arrow, since leaving it returns to that drawer. A page between them breaks
 the stack, so a drawer over a full page closes and dims again.
 The chat's, a new chat's and a project's settings, the memories, a chat's
-context and a project's instructions, skills and agents open in one; one
+context, a project's instructions, skills and agents, and the paired devices
+open in one; one
 opened from inside another stacks over it.
 
 Where a drawer sits is its `DrawerAnchor` (`drawer_anchor.dart`), a sealed
-class whose two cases each place the page and bring it in: `right`, the
-sheet above, and `center`, a lifted box at most 560 square in the middle,
+class whose two cases each place the page and bring it in: `RightAnchor`, the
+sheet above (`right`, or `narrow` at 360 for a short list, as the devices'
+is), and `center`, a lifted box at most 560 square in the middle,
 faded and grown in, which the project palette and the share dialog use.
 Where the right sheet goes flat (narrower than `navBreakpoint`), or where the
 window is too short to float it, the box runs top to bottom, square, the

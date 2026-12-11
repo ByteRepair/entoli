@@ -32,7 +32,8 @@ The pieces each own one thing. `WorkspaceTree` (`workspace_tree.dart`, a
 `WorkspaceNode`, read the first time it is opened and never ahead; which
 folders are open; the open file; and the selection. A folder opens once its
 read has landed, so it unfolds whole and no spinner shows: a local read is
-quicker than one would be worth. A read a later one of the same folder
+quicker than one would be worth. Another device's opens at once, over a
+spinner until its read lands. A read a later one of the same folder
 overtook lands nothing, since it lists what was there before. A re-read after a delete
 or a new folder keeps every entry still there as it was, open with what it
 held. `WorkspaceTreePanel` (`workspace_tree_view.dart`) draws it as nested
@@ -89,8 +90,18 @@ folder inside it. That is the layout rather than something the explorer draws:
 the same folder is what the chat settings page opens directly, and what the
 agent's `HOME` points at from a command.
 
+What the files are in is a `Workspace` (`model/workspace.dart`), and the
+explorer and its editor reach them through nothing else: `LocalWorkspace`,
+this device's disk and the default; `GuardedWorkspace`, a skill's folder,
+unlocked for each write; or the app's `RemoteWorkspace`, a mirrored chat's
+files on its home device. Where `isOnDevice` is false no other app can be
+handed a path, so Open in another app, Share and the file manager go, and a
+file that is not text says so in the view. `banner` is the caller's strip
+saying whose device the files are on: over the open file, or over the tree
+where that is the page.
+
 Listing, making a folder, renaming and deleting (`Workspace`'s `list`,
-`createFolder`, `rename` and `deleteEntries`, over the app's `FileSystem`) are the same code on every
+`createFolder`, `rename` and `deleteEntries`) are the same code on every
 platform and are offered wherever the explorer is. A typed
 folder name is sanitised by `safeRelativePath` like anything else joined onto a
 workspace — `../` is a name a folder can be asked for. Deleting looks each path

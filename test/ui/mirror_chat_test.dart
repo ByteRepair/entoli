@@ -1,4 +1,11 @@
+import "dart:io";
+
+import "package:file/local.dart";
 import "package:flutter/material.dart";
+import "package:re_editor/re_editor.dart";
+import "package:agent_chat/ui/chat/chat_workspace_page.dart";
+import "package:entoli_core/model/confined_workspace.dart";
+import "package:entoli_core/model/workspace.dart" show Workspace;
 import "package:flutter_test/flutter_test.dart";
 import "package:agent_chat/ui/chat/chat_settings_page.dart";
 import "package:agent_chat/data/sync/sync_hub.dart" show RemoteChatEntry;
@@ -48,14 +55,7 @@ void main() {
     ],
   );
 
-  TestApp appWith({
-    required bool online,
-    bool omada = false,
-    bool running = false,
-    List<ToolApproval> approvals = const [],
-    List<AskRequest> questions = const [],
-  }) => TestApp.create(
-    remotes: [
+  RemoteChatEntry entry({required bool online, bool omada = false}) =>
       RemoteChatEntry(
         chatId: chatId,
         deviceId: "device-1",
@@ -63,15 +63,27 @@ void main() {
         state: state,
         online: online,
         omada: omada,
-      ),
-    ],
+      );
+
+  TestApp appWith({
+    required bool online,
+    bool omada = false,
+    bool running = false,
+    List<ToolApproval> approvals = const [],
+    List<AskRequest> questions = const [],
+    Workspace? files,
+  }) => TestApp.create(
+    remoteWorkspace: files,
+    remotes: [entry(online: online, omada: omada)],
     mirrors: {
       chatId: ChatViewState(
         chat: chat,
         isRunning: running,
         approvals: {"r1": approvals},
         questions: {"r1": questions},
-        status: online ? null : "Offline — showing what this device last had",
+        status: online
+            ? null
+            : "Device offline. Showing the last synced content.",
       ),
     },
   );
@@ -125,8 +137,9 @@ void main() {
       await tester.tap(find.text("On the desktop"));
       await settleIo(tester);
       expect(find.byType(ChatSettingsPage), findsOneWidget);
-      expect(find.text("This chat lives on Desktop."), findsOneWidget);
+      expect(find.text("This chat is stored on Desktop."), findsOneWidget);
       expect(find.text("Context"), findsOneWidget);
+      expect(find.text("Chat workspace"), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text("Delete Chat"),
         200,
@@ -138,9 +151,60 @@ void main() {
             .first,
       );
       expect(find.text("Delete Chat"), findsOneWidget);
-      // Its files and its providers are the home device's.
-      expect(find.text("Chat workspace"), findsNothing);
+      // Its providers are the home device's.
       expect(find.text("LLM"), findsNothing);
+    });
+
+    testWidgets("its files open under the strip and save to the device, and "
+        "are only read once it goes away", (tester) async {
+      final disk = tempDir();
+      final notes = File("${disk.path}/notes.txt")
+        ..writeAsStringSync("from home");
+      app = appWith(
+        online: true,
+        files: ConfinedWorkspace(
+          const LocalFileSystem(),
+          disk.path,
+          maxFileBytes: 1024,
+        ),
+      );
+      await app.pump(
+        tester,
+        const ChatWorkspacePage(chatId: chatId, project: null),
+        settle: false,
+      );
+      await pumpUntil(tester, find.text("notes.txt"));
+      expect(find.text("On Desktop"), findsOneWidget);
+
+      // Another app has no file of this device's to be handed.
+      await tester.tap(find.byTooltip("More"));
+      await tester.pumpAndSettle();
+      expect(find.text("Open in another app"), findsNothing);
+      expect(find.text("Rename…"), findsOneWidget);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text("notes.txt"));
+      await settleIo(tester);
+      expect(find.text("On Desktop"), findsOneWidget);
+      await tester.tap(find.byTooltip("Edit"));
+      await tester.pump();
+      tester.widget<CodeEditor>(find.byType(CodeEditor)).controller!.text =
+          "from here";
+      await tester.pump();
+      await tester.tap(find.byTooltip("Save"));
+      await settleIo(tester);
+      expect(notes.readAsStringSync(), "from here");
+
+      await tester.tap(find.byTooltip("Preview"));
+      (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats).set(
+        [entry(online: false)],
+      );
+      await settleIo(tester);
+      expect(find.text("Desktop is offline"), findsOneWidget);
+      expect(find.byType(CodeEditor), findsOneWidget);
+      expect(find.byTooltip("Edit"), findsNothing);
+      expect(find.byTooltip("New file"), findsNothing);
     });
 
     testWidgets("offline the settings are read, not written", (tester) async {
@@ -174,16 +238,9 @@ void main() {
         () =>
             app.seedChatMeta(chatId, ChatMeta(approveMode: ApproveMode.never)),
       );
-      (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats)
-          .set([
-            RemoteChatEntry(
-              chatId: chatId,
-              deviceId: "device-1",
-              deviceName: "Desktop",
-              state: state,
-              online: true,
-            ),
-          ]);
+      (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats).set(
+        [entry(online: true)],
+      );
       // The page reads the settings again on the flip: wait for the read.
       await pumpUntil(
         tester,
@@ -215,7 +272,7 @@ void main() {
 
       expect(find.text("Desktop is offline"), findsOneWidget);
       expect(
-        find.text("Offline — showing what this device last had"),
+        find.text("Device offline. Showing the last synced content."),
         findsOneWidget,
       );
       expect(find.byType(Composer), findsNothing);

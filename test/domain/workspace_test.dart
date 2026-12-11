@@ -30,7 +30,7 @@ void main() {
       File("$dir/b.txt").writeAsStringSync("b");
       File("$dir/a.txt").writeAsStringSync("a");
 
-      final entries = await const Workspace(LocalFileSystem()).list(dir);
+      final entries = await const LocalWorkspace(LocalFileSystem()).list(dir);
 
       expect(entries.map((e) => e.name), ["alpha", "zeta", "a.txt", "b.txt"]);
       expect(entries.map((e) => e.isDirectory), [true, true, false, false]);
@@ -41,7 +41,7 @@ void main() {
         File("$dir/$name").writeAsStringSync("x");
       }
 
-      final entries = await const Workspace(LocalFileSystem()).list(dir);
+      final entries = await const LocalWorkspace(LocalFileSystem()).list(dir);
 
       expect(entries.map((e) => e.name), [
         "alpha.txt",
@@ -54,7 +54,7 @@ void main() {
       File("$dir/a.txt").writeAsStringSync("hello");
       Directory("$dir/sub").createSync();
 
-      final entries = await const Workspace(LocalFileSystem()).list(dir);
+      final entries = await const LocalWorkspace(LocalFileSystem()).list(dir);
 
       expect(entries.singleWhere((e) => e.name == "a.txt").size, 5);
       expect(entries.singleWhere((e) => e.name == "sub").size, 0);
@@ -64,7 +64,7 @@ void main() {
     // missing one is empty rather than a page that fails to draw.
     test("a folder that is not there is empty", () async {
       expect(
-        await const Workspace(LocalFileSystem()).list("$dir/never-made"),
+        await const LocalWorkspace(LocalFileSystem()).list("$dir/never-made"),
         isEmpty,
       );
     });
@@ -94,7 +94,7 @@ void main() {
     test("a small one comes back whole", () async {
       File("$dir/a.txt").writeAsStringSync("hello\nthere");
 
-      final content = await const Workspace(
+      final content = await const LocalWorkspace(
         LocalFileSystem(),
       ).readTextHead("$dir/a.txt");
 
@@ -105,7 +105,7 @@ void main() {
     test("a big one stops at the cap and says so", () async {
       File("$dir/big.log").writeAsStringSync("x" * (textViewLimit + 500));
 
-      final content = await const Workspace(
+      final content = await const LocalWorkspace(
         LocalFileSystem(),
       ).readTextHead("$dir/big.log");
 
@@ -120,7 +120,7 @@ void main() {
         ...utf8.encode("é" * 10),
       ]);
 
-      final content = await const Workspace(
+      final content = await const LocalWorkspace(
         LocalFileSystem(),
       ).readTextHead("$dir/big.log");
 
@@ -132,7 +132,9 @@ void main() {
       File("$dir/a.txt").writeAsBytesSync([0x68, 0xc3, 0x28, 0x69]);
 
       expect(
-        await const Workspace(LocalFileSystem()).readTextHead("$dir/a.txt"),
+        await const LocalWorkspace(
+          LocalFileSystem(),
+        ).readTextHead("$dir/a.txt"),
         isNull,
       );
     });
@@ -141,7 +143,7 @@ void main() {
       File("$dir/a.txt").writeAsStringSync("");
 
       expect(
-        (await const Workspace(
+        (await const LocalWorkspace(
           LocalFileSystem(),
         ).readTextHead("$dir/a.txt"))!.text,
         isEmpty,
@@ -154,7 +156,7 @@ void main() {
       "one that is no longer there is an error rather than an empty page",
       () {
         expect(
-          const Workspace(LocalFileSystem()).readTextHead("$dir/gone.txt"),
+          const LocalWorkspace(LocalFileSystem()).readTextHead("$dir/gone.txt"),
           throwsException,
         );
       },
@@ -163,7 +165,7 @@ void main() {
 
   group("writing what arrived", () {
     test("a path creates the folders it names", () async {
-      await const Workspace(
+      await const LocalWorkspace(
         LocalFileSystem(),
       ).writeIncoming(dir, [incomingFile("notes/today/a.txt", "one")]);
 
@@ -171,7 +173,7 @@ void main() {
     });
 
     test("several files land together", () async {
-      await const Workspace(LocalFileSystem()).writeIncoming(dir, [
+      await const LocalWorkspace(LocalFileSystem()).writeIncoming(dir, [
         incomingFile("a.txt", "a"),
         incomingFile("b.txt", "b"),
       ]);
@@ -183,7 +185,7 @@ void main() {
     // The name was written by whatever app shared the file, which is why it is
     // sanitised on the way in rather than trusted.
     test("a path climbing out of the workspace is written inside it", () async {
-      await const Workspace(
+      await const LocalWorkspace(
         LocalFileSystem(),
       ).writeIncoming(dir, [incomingFile("../../settings.json", "stolen")]);
 
@@ -195,7 +197,7 @@ void main() {
     });
 
     test("an absolute path is written inside it too", () async {
-      await const Workspace(
+      await const LocalWorkspace(
         LocalFileSystem(),
       ).writeIncoming(dir, [incomingFile("/etc/passwd", "nope")]);
 
@@ -224,7 +226,7 @@ void main() {
 
     test("is moved, not copied", () async {
       final file = staged("shared.txt", "from elsewhere");
-      await const Workspace(LocalFileSystem()).writeIncoming(dir, [file]);
+      await const LocalWorkspace(LocalFileSystem()).writeIncoming(dir, [file]);
 
       expect(File("$dir/shared.txt").readAsStringSync(), "from elsewhere");
       expect(File(file.staged).existsSync(), isFalse);
@@ -233,7 +235,7 @@ void main() {
     // The folder has to exist before a rename can land in it, which a write
     // would have created on its own.
     test("keeps the folder its name asks for", () async {
-      await const Workspace(
+      await const LocalWorkspace(
         LocalFileSystem(),
       ).writeIncoming(dir, [staged("notes/a.txt", "deep")]);
 
@@ -245,7 +247,7 @@ void main() {
     // real cause and look like nothing.
     test("a staged copy that is no longer there is reported, not skipped", () {
       expect(
-        const Workspace(
+        const LocalWorkspace(
           LocalFileSystem(),
         ).writeIncoming(dir, [IncomingStaged("gone.txt", "$staging/gone.txt")]),
         throwsA(isA<FileSystemException>()),
@@ -259,7 +261,7 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync("a");
 
-      await const Workspace(LocalFileSystem()).createFolder(dir, "notes");
+      await const LocalWorkspace(LocalFileSystem()).createFolder(dir, "notes");
 
       expect(File("$dir/notes/a.txt").readAsStringSync(), "a");
     });
@@ -270,7 +272,7 @@ void main() {
       File("$dir/notes.md").writeAsStringSync("kept");
 
       await expectLater(
-        const Workspace(LocalFileSystem()).createFile(dir, "notes.md"),
+        const LocalWorkspace(LocalFileSystem()).createFile(dir, "notes.md"),
         throwsA(isA<FileSystemException>()),
       );
       expect(File("$dir/notes.md").readAsStringSync(), "kept");
@@ -287,7 +289,7 @@ void main() {
     test("one that is already gone is a deletion that happened", () async {
       File("$dir/a.txt").writeAsStringSync("a");
 
-      await const Workspace(
+      await const LocalWorkspace(
         LocalFileSystem(),
       ).deleteEntries(["$dir/never-was", "$dir/a.txt"]);
 

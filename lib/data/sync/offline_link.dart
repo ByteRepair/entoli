@@ -3,10 +3,15 @@ import "dart:typed_data";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
+import "copy_transfers.dart";
+
 /// What keeping chats offline needs of the hub: the connected devices, by
 /// id, and the chats this one has open.
 abstract interface class OfflineLink {
   Iterable<String> get online;
+
+  /// How far each copy's files have got, as the pages show it.
+  CopyTransfers get transfers;
 
   Future<void> send(String peerId, SyncMessage message);
 

@@ -274,7 +274,7 @@ final class ChatIntents {
       }
       dir = config.projectWorkspaceDir(project: project?.dir);
     }
-    await Workspace(config.fs).writeIncoming(dir, files);
+    await LocalWorkspace(config.fs).writeIncoming(dir, files);
   }
 
   /// What [chatId] has published, the newest copy of each, each packed into

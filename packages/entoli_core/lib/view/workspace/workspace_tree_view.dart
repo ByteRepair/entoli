@@ -35,6 +35,9 @@ abstract interface class WorkspaceActions {
   /// Whether anything may be made or deleted: not in a shared chat's.
   bool get canChange;
 
+  /// Whether a file can be handed to another app.
+  bool get canOpenElsewhere;
+
   /// Whether there is a share sheet to hand an entry to.
   bool get canShare;
 
@@ -57,6 +60,7 @@ class WorkspaceTreePanel extends StatelessWidget {
     required this.actions,
     required this.busy,
     this.whenEmpty,
+    this.banner,
   });
 
   final WorkspaceTree tree;
@@ -64,6 +68,9 @@ class WorkspaceTreePanel extends StatelessWidget {
   final WorkspaceActions actions;
   final ValueNotifier<bool> busy;
   final WorkspaceEmpty? whenEmpty;
+
+  /// Under the header.
+  final Widget? banner;
 
   /// Whether the root is listed, which what acts on the listing waits for.
   bool get _read => tree.root.children != null && tree.root.error == null;
@@ -77,6 +84,7 @@ class WorkspaceTreePanel extends StatelessWidget {
         builder: (context, _) => Column(
           children: [
             SidePanelHeader(title: title),
+            ?banner,
             if (tree.selecting)
               _SelectionBar(tree: tree, actions: actions)
             else if (_read)
@@ -104,8 +112,11 @@ class WorkspaceTreePanel extends StatelessWidget {
         ),
       );
     }
-    // A local read is quicker than a spinner would be worth.
-    if (children == null) return const SizedBox.shrink();
+    if (children == null) {
+      return tree.readsAtOnce
+          ? const SizedBox.shrink()
+          : const Center(child: CircularProgressIndicator());
+    }
     if (children.isEmpty) {
       return EmptyPane(
         icon: Icons.folder_open,
@@ -265,9 +276,21 @@ class WorkspaceBranch extends StatelessWidget {
     if (folder.error != null) {
       return _FolderFailed(folder: folder, tree: tree);
     }
+    final children = folder.children;
+    if (children == null) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(8),
+          child: SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: _entries(folder.children ?? const [], tree, actions),
+      children: _entries(children, tree, actions),
     );
   }
 }
@@ -397,7 +420,7 @@ class _EntryMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final fileManager = actions.fileManager;
     final items = [
-      if (!node.isDirectory)
+      if (!node.isDirectory && actions.canOpenElsewhere)
         PageMenuItem(
           label: context.tr.view.openInAnotherApp,
           icon: Icons.open_in_new,

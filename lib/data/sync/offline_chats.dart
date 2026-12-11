@@ -19,7 +19,7 @@ class OfflineStorage {
     required this.files,
     required this.ledger,
     required this.byDefault,
-    this.maxByDefault = SettingKeys.keepOfflineMaxMegabytes * 1024 * 1024,
+    this.maxByDefault = SettingKeys.keepOfflineMaxBytes,
   });
 
   final ChatFiles files;

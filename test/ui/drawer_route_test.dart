@@ -57,7 +57,10 @@ void main() {
     tester,
   ) async {
     await openOver(tester, const Size(800, 600));
-    expect(tester.getTopLeft(find.byType(Paper)).dx, 800 - RightAnchor.width);
+    expect(
+      tester.getTopLeft(find.byType(Paper)).dx,
+      800 - DrawerAnchor.right.width,
+    );
 
     await tester.tapAt(const Offset(10, 300));
     await tester.pumpAndSettle();
@@ -95,7 +98,7 @@ void main() {
     expect(tester.widget<Paper>(find.byType(Paper)).radius, 0);
     expect(
       tester.getRect(find.byType(Paper)),
-      const Rect.fromLTRB(700 - RightAnchor.width, 0, 700, 700),
+      Rect.fromLTRB(700 - DrawerAnchor.right.width, 0, 700, 700),
     );
   });
 

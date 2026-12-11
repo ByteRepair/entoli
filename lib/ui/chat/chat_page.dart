@@ -36,7 +36,6 @@ import "../../app/composer.dart"
         ComposerStarting,
         ComposerViewOnly;
 import "../../app/devices/chat.dart";
-import "../../app/devices/device.dart" show Access;
 import "package:entoli_core/view/chat/plan_page.dart" show PlanButton;
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/model/formatting.dart" show formatRemaining;
@@ -51,6 +50,7 @@ import "package:entoli_core/view/translation.dart";
 import "widgets/imported_bar.dart";
 import "widgets/needs_setup_bar.dart";
 import "widgets/sync_indicator.dart";
+import "widgets/chat_strip.dart";
 import "widgets/view_only_bar.dart";
 import "../voice/voice_page.dart" show openVoice, startVoiceChat;
 import "package:entoli_core/view/widgets/edge_drawer.dart";
@@ -576,7 +576,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   Widget build(BuildContext context) {
     ref.watch(chatSessionProvider(widget.chatId));
     final on = ref.watch(deviceChatProvider(widget.chatId));
-    final access = ref.watch(on.access);
+    // What its driver is turns on it.
+    ref.watch(on.access);
     final view = ref.watch(on.view);
     final chat = view.chat;
     if (chat == null) return const _Waiting();
@@ -596,14 +597,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       whenEmpty: on.runsHere
           ? _EmptyChat(project: chat.state.project, controller: _controller)
           : Center(child: Text(context.tr.chat.noMessagesYet)),
-      banner: switch (ref.watch(on.homeName)) {
-        null => null,
-        final home when on.runsHere => MirrorStrip.copy(deviceName: home),
-        final home when access == Access.full => MirrorStrip.remote(
-          deviceName: home,
-        ),
-        final home => MirrorStrip.offline(deviceName: home),
-      },
+      banner: ChatStrip(chatId: widget.chatId),
       bottom: _turnBar(view: view, driver: on.driver),
     );
   }
