@@ -1,4 +1,5 @@
 import "package:entoli_core/transcript/handoff.dart";
+import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/model/models.dart" show IntegrationRequestPart;
 import "package:entoli_core/model/agent_browser.dart"
     show AgentBrowser, BrowserTab;
@@ -19,10 +20,11 @@ class SharedChatHandOff extends PageHandOff {
 
   @override
   Future<void> openFile(String path) async {
+    final workspace = container.read(workspaceProvider);
     final download = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => TextFilePage(
-          document: FileDocument(path),
+          document: FileDocument(path, workspace: workspace),
           name: p.basename(path),
           readOnly: true,
         ),
