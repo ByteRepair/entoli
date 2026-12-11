@@ -4,6 +4,7 @@ import "package:entoli_core/model/models.dart";
 
 import "../providers.dart";
 import "chat_controller.dart";
+import "devices/chat.dart";
 import "selection.dart";
 
 /// The writes behind a chat's edits, with no dialog: what the row menu,
@@ -16,11 +17,11 @@ class ChatEdits implements ChatEditor {
 
   final Ref _ref;
 
-  /// Whether [chat] is on screen here, its controller this device's to
-  /// update.
-  bool _openHere(ChatState chat) =>
-      _ref.read(selectedChatIdProvider) == chat.id &&
-      !_ref.read(isMirroredChatProvider(chat.id));
+  /// [chat]'s controller, where it is on screen and this device's.
+  ChatController? _open(ChatState chat) =>
+      _ref.read(selectedChatIdProvider) == chat.id
+      ? _ref.read(deviceChatProvider(chat.id)).controller
+      : null;
 
   /// Pinning ends a temporary chat, which the title bar of the open one says
   /// — so the write is handed to its controller, or the bar keeps counting
@@ -33,18 +34,14 @@ class ChatEdits implements ChatEditor {
     final written = await (pinned
         ? repo.pinChat(chat.id, chat)
         : repo.unpinChat(chat.id, chat));
-    if (_openHere(chat)) {
-      _ref.read(chatControllerProvider(chat.id).notifier).applyState(written);
-    }
+    _open(chat)?.applyState(written);
     _ref.invalidate(chatListProvider);
   }
 
   @override
   Future<void> retitle(ChatState chat, String title) async {
     await _ref.read(chatRepositoryProvider).retitle(chat.id, title);
-    if (_openHere(chat)) {
-      _ref.read(chatControllerProvider(chat.id).notifier).applyTitle(title);
-    }
+    _open(chat)?.applyTitle(title);
     _ref.invalidate(chatListProvider);
   }
 
@@ -63,9 +60,7 @@ class ChatEdits implements ChatEditor {
     final written = await _ref
         .read(chatRepositoryProvider)
         .enableChat(chat.id, chat, keepWorkspace: keepWorkspace);
-    if (_openHere(chat)) {
-      _ref.read(chatControllerProvider(chat.id).notifier).applyState(written);
-    }
+    _open(chat)?.applyState(written);
     _ref.invalidate(chatListProvider);
   }
 

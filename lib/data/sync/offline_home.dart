@@ -1,12 +1,11 @@
 import "dart:async";
 import "dart:typed_data";
 
-import "package:entoli_core/model/builtin_project.dart" show builtinProjectOf;
+import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
-import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
@@ -143,10 +142,10 @@ class OfflineHome {
   Future<SyncMessage> _answer(String peerId, SyncCopyRequest request) async {
     final chatId = request.chatId;
     // Another device's chat, kept here too: only its home answers for it.
-    if (isOfflineProject(await _repo.projectOf(chatId) ?? "")) {
+    if (await _repo.isCopy(chatId)) {
       return _refusal(request);
     }
-    final none = SyncMessage.copyIndex(requestId: request.requestId);
+    final none = SyncCopyIndex(requestId: request.requestId);
     if (await _repo.loadState(chatId) == null) return none;
     if (request.settings case final settings?) {
       await _mergeSettings(request.project, settings);
@@ -170,7 +169,9 @@ class OfflineHome {
         return _refusal(request);
       }
       refused = merged;
-      if (!await _keeps(peerId, request, folder)) return none;
+      if (!await _keeps(peerId, request, folder)) {
+        return none.copyWith(refused: refused);
+      }
       log = await _repo.readRecords(chatId);
     }
     return SyncMessage.copyIndex(
@@ -192,7 +193,7 @@ class OfflineHome {
   ) async {
     final meta = await _repo.loadMeta(request.chatId);
     final keeps =
-        (builtinProjectOf(folder.project)?.keepsOffline ?? true) &&
+        keepsOffline(folder.project) &&
         (meta.keepOffline ??
             (request.byDefault && !await folder.exceeds(maxByDefault)));
     if (keeps) {

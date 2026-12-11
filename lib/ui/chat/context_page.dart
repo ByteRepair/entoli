@@ -2,12 +2,12 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../app/mirror_controller.dart";
 import "package:entoli_core/model/formatting.dart" show tokenCount;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
 import "package:entoli_core/view/translation.dart";
 import "../../core/l10n/translation.dart";
+import "../../app/devices/chat.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/agent_picture.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";

@@ -1,6 +1,5 @@
 import "package:flutter/foundation.dart" show ChangeNotifier;
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/attachment_picker.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
@@ -9,12 +8,11 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "../providers.dart";
 import "chat_controller.dart";
 import "composer.dart";
-import "mirror_controller.dart";
+import "devices/chat.dart";
+import "mirror_controller.dart" show Undelivered;
 
-/// One chat apart from how it is drawn: where its turns are read from and
-/// driven through — this device's controller, or a paired device's mirror —
-/// and its composer, the words and what they are sent with. Kept while
-/// something reads it.
+/// One chat's composer apart from how it is drawn: the words, and what they
+/// are sent with. Kept while something reads it.
 class ChatSession {
   ChatSession(this._ref, this.chatId) {
     text = _ref.read(composerTextProvider)();
@@ -31,23 +29,6 @@ class ChatSession {
   /// The composer's words, and the model over them.
   late final ComposerText text;
   late final ComposerModel composer;
-
-  bool get mirrored => _ref.read(isMirroredChatProvider(chatId));
-
-  /// Where the chat's view state is read from.
-  ProviderListenable<ChatViewState> get source => mirrored
-      ? mirrorChatControllerProvider(chatId)
-      : chatControllerProvider(chatId);
-
-  /// What its turns and edits are driven through: null for a mirror whose
-  /// home device is offline, which can be read and not written to.
-  TurnDriver? get driver {
-    if (!mirrored) return _ref.read(chatControllerProvider(chatId).notifier);
-    final online = _ref.read(mirrorHomeProvider(chatId))?.online ?? false;
-    return online
-        ? _ref.read(mirrorChatControllerProvider(chatId).notifier)
-        : null;
-  }
 
   /// [text] sent into [driver]'s turn, or queued after it. Something said
   /// over a browser upload waiting on the user is their answer to it: the
@@ -87,21 +68,22 @@ class ChatSession {
     TurnDriver? driver, {
     required void Function(String message) say,
     required void Function() openVoice,
-    String? device,
     void Function()? sent,
   }) {
     final chat = view.chat;
+    final on = _ref.read(deviceChatProvider(chatId));
     if (chat == null || driver == null) return const ComposerViewOnly();
     // A mirror's is its home device's to enable, which its bar says.
     if (chat.state.imported) return const ComposerImported();
-    if (!mirrored && !reader.watch(setupCompleteProvider(chat.state.project))) {
+    if (on.runsHere &&
+        !reader.watch(setupCompleteProvider(chat.state.project))) {
       return const ComposerNeedsSetup();
     }
     if (view.roomPhase == RoomPhase.waitingOnYou) {
       return const ComposerAnswering();
     }
     final project = chat.state.project;
-    final config = _ref.read(appConfigProvider);
+    final workspace = on.workspace(project: project);
     Future<void> go(String text, List<Attachment> files, {bool queue = false}) {
       sent?.call();
       return send(driver, text, files, queue: queue, say: say);
@@ -115,15 +97,11 @@ class ChatSession {
         steers: driver.steers,
         onAbort: driver.abort,
         project: project,
-        device: device,
+        device: on.runsOn,
         // A mirror's voice, and its files, are its home device's.
-        onVoice: mirrored ? null : openVoice,
-        workspace: mirrored
-            ? null
-            : config.workspaceDir(chatId, project: project),
-        workspaceHome: mirrored
-            ? null
-            : config.projectWorkspaceDir(project: project),
+        onVoice: on.runsHere ? openVoice : null,
+        workspace: workspace?.own,
+        workspaceHome: workspace?.home,
       ),
     );
   }

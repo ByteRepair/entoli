@@ -91,7 +91,7 @@ in `lib/ui/AGENTS.md`.
 A right-click, a held finger, a screen reader's long press or the Menu key
 opens the menu — Pin, Rename, Move, Share, Delete, `_ChatTile._items` — and
 runs the same `chat_actions.dart` functions the Chat menu runs on the open
-chat. A paired device's chat leaves out what `onMirror`
+chat. A paired device's chat leaves out what `onPairedChat`
 (`lib/app/app_items.dart`) says it cannot have here, Move and Share, the same
 answer the menus, keys and its settings page take. The gestures are
 `ContextMenuRegion`'s (see the core's `view/widgets/AGENTS.md`); there is no ⋮
@@ -108,8 +108,10 @@ a turn starting or ending never moves the title; the docked sidebar is
 
 A paired device's chat with a copy here has a badge at the end of its row,
 before the hourglass of a temporary one. While that copy is in use the row is
-not called offline, and its menu works; see "A chat kept offline" in
-`lib/data/sync/AGENTS.md`.
+not called offline, and its menu works. With the device away, its chats not
+kept here leave the list, and its projects with none kept the switcher
+(`openableRemotesProvider`): all but the chat being read, until it is left. See
+"A chat kept offline" in `lib/data/sync/AGENTS.md`.
 
 ## The project palette
 

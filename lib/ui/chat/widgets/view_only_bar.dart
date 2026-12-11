@@ -1,6 +1,7 @@
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 
+import "../../../app/devices/device.dart" show Access;
 import "../../../core/l10n/translation.dart";
 import "stand_in_bar.dart";
 
@@ -54,7 +55,7 @@ class MirrorStrip extends StatelessWidget {
         scheme.onErrorContainer,
       ),
       _Standing.copy => (
-        Icons.offline_pin_outlined,
+        Icons.sync,
         context.tr.chat.offlineCopyOfDevice(device: deviceName),
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,
@@ -94,33 +95,33 @@ class DeviceNotice extends StatelessWidget {
     super.key,
     required this.lives,
     required this.deviceName,
-    required this.online,
-    this.kept = false,
+    required this.access,
   });
 
   /// What says it lives there: "This chat lives on Laptop."
   final String lives;
   final String deviceName;
-  final bool online;
-
-  /// Whether what is changed here meanwhile reaches it later.
-  final bool kept;
+  final Access access;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tr = context.tr.chat;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       child: Text(
-        online
-            ? lives
-            : kept
-            ? context.tr.chat.deviceGetsYourChanges(device: deviceName)
-            : context.tr.chat.deviceIsOfflineTheseSettings(device: deviceName),
+        switch (access) {
+          Access.full => lives,
+          // What is changed here meanwhile reaches it later.
+          Access.sharedOnly => tr.deviceGetsYourChanges(device: deviceName),
+          Access.readOnly => tr.deviceIsOfflineTheseSettings(
+            device: deviceName,
+          ),
+        },
         style: theme.textTheme.bodySmall?.copyWith(
-          color: online || kept
-              ? theme.colorScheme.onSurfaceVariant
-              : theme.colorScheme.error,
+          color: access == Access.readOnly
+              ? theme.colorScheme.error
+              : theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );

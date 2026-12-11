@@ -146,9 +146,9 @@ Two devices that are paired have a fourth, the cloud account they share; see
 `startPairingWindow` throws `SyncPairing.noRoute` where neither the LAN nor
 the relay route is available.
 
-## The three pieces
+## The four pieces
 
-Sync is one object to everything outside it. Inside it is three, split where
+Sync is one object to everything outside it. Inside it is four, split where
 the code has a seam rather than by subject:
 
 - **`SyncPeers`** (`peers.dart`) — who is connected, the status the Sync page
@@ -157,6 +157,9 @@ the code has a seam rather than by subject:
   keeping a way back. It is the one part of sync with no idea what a chat is,
   which is why it is its own file: it hands back a `LivePeer` through
   `onReady`, and what that peer then says goes to `onMessage`.
+- **`PairedChats`** (`paired_chats.dart`) — the paired devices' chats as this
+  device has them: the mirrors, the sidebar's entries, and whether a chat is
+  its mirror or the copy kept of it. It sends nothing.
 - **`SyncHub`** (`sync_hub.dart`) — everything two devices do with a channel
   once there is one. Serving this device's chats and mirroring a peer's live
   here together, on purpose: they are two ends of one conversation, every
@@ -203,7 +206,7 @@ each one out to the peers subscribed to that chat. Deletions reach every peer
 rather than only subscribers: one holding a mirror of something gone has to be
 told even if it never opened the records.
 
-`_onMirror` is the one door into a mirror: it looks the chat up, refuses a
+`PairedChats.change` is the one door into a mirror: it looks the chat up, refuses a
 peer talking about one it is not the home device for, and notifies. An arm
 that did its own lookup could forget either. `SyncPeers.toSubscribers` is the
 same consolidation the other way, for serving-side messages that go to
@@ -279,7 +282,7 @@ ordered, reliable channel does not have.
 
 `SyncByteCache` holds what came back, bounded at 64MB of bytes rather than a
 count of entries — an image-heavy conversation is where the megabytes are. It
-belongs to the `SyncHub` rather than to the page that shows them, so a mirror
+belongs to `PairedChats` rather than to the page that shows them, so a mirror
 being dropped takes its bytes with it.
 
 **An artifact rides the same channel as one zip.** An artifact's files live
@@ -315,8 +318,8 @@ home device is elsewhere. Records replay through the same pure
 `chatFrom`/`replayTree` a reload uses, so the page draws the log rather than a
 second rendering of it.
 
-`ChatPage` branches on `isMirroredChatProvider`: online, a composer and the
-editing row like a local chat, under a `MirrorStrip` naming the device ("On
+A mirrored chat's page, online, has a composer and the
+editing row like a local chat's, under a `MirrorStrip` naming the device ("On
 <device>") — the one place the page names it, the title bar no longer does;
 offline, the strip says so and `ViewOnlyBar` takes the composer's place over a
 snapshot that has stopped moving. No expiry check. The same strip heads every page whose data is a paired
@@ -331,14 +334,16 @@ home device's projects, which `AppConfig.projectDir` places at
 `sync/offline/<device>/projects/<project>`, so the store, the room and the tools run it like any
 other, while no list names it and no backup carries it. `OfflineCopies`
 (`offline_copies.dart`) is the keeping device's half and `OfflineHome`
-(`offline_home.dart`) the home's; both reach the hub through `OfflineLink`.
+(`offline_home.dart`) the home's; `OfflineChats` is the two together, and both
+reach the hub through `OfflineLink`.
 
 **Which one the chat is, the mirror or the copy, is `OfflineCopies.inUse`**:
 the copy while its device is away, and until what was done to it has been
 merged. The hub's `RemoteChats` then answers null for it, so the repository
 reads and writes the disk, and `RemoteChatEntry.local` has
-`isMirroredChatProvider` say the same to the UI. `isRemoteChatProvider` stays
-true, for what neither may do here (a move).
+`deviceChatProvider` (`lib/app/devices/chat.dart`) say the same to the UI: a
+`CopiedChat`, which runs here as a `LocalChat` does, rather than a
+`MirroredChat`. Neither may be moved or shared here, which is `livesHere`.
 
 One exchange does everything: `copyRequest` carries what changed here since
 the two last agreed, the home device fetches those files and merges them, and
@@ -365,7 +370,8 @@ out has it made again.
 - **What else a project has** does not cross: its instructions, its skills and
   agents, and its memories, which a copy keeping its own starts empty.
 - **A file home cannot write** (`copyIndex.refused`) stays the copy's alone
-  until it changes, and holds nothing else up.
+  until it changes, and holds nothing else up. A copy with one is not dropped
+  where the chat is no longer to be kept, or has moved.
 - **A chat with the id of one of this device's own**, as after restoring the
   other's backup, is not kept.
 - **A chat moved to another project** there is kept anew in that one's.
@@ -376,9 +382,10 @@ A chat is kept where its `keepOffline` says so; unset, where the keeping
 device's `keepChatsOffline` does and it comes to 50 MB or less, which the home
 device, having the files, is the one to check.
 
-A copy runs under no built-in project's spec, so an anonymous chat is never
-kept. A data channel holding 16 MB unsent is closed by libwebrtc, which is why
-`ByteRtcChannel` waits for it to drain.
+A built-in project says whether its chats are kept (`keepsOffline`): not
+Anonymous's, nor Byte Repair's, which need its tools. A data channel holding
+16 MB unsent is closed by libwebrtc, which is why `ByteRtcChannel` waits for
+it to drain.
 
 ### Writing to a mirrored chat
 
@@ -447,8 +454,8 @@ What can be read and done in a project is `Project` (`lib/app/devices/`), a
 written once against `Project` and asks it what it can do.
 
 The welcome and `chatsChanged` name the home device's projects (`projects`,
-the user's; the default and the built-ins are on every device), so a device
-offers all of them whether or not anything of it is mirrored, and which run
+the user's; the default and the built-ins are on every device), so a connected
+device offers all of them whether or not anything of it is mirrored, and which run
 Omada there (`omadaProjects`), so a paired device's badge is styled by its own
 answer rather than by a local project that shares the name. A project made or
 deleted is a `ProjectsChanged` from the repository, which sends the list again;
@@ -929,7 +936,7 @@ said from one book on every surface, and the surfaces *read* it rather than
 hold it: the row sees the `PeerState` the write updated, the chat page's
 driven line derives from that same state (`SyncHub.rename` re-runs
 `_refreshDriven` — no control change to hang a follow-on on), and the
-mirrors' Remotes rows derive theirs at every `_rebuildRemotes`.
+mirrors' Remotes rows derive theirs at every `PairedChats.relist`.
 `MirrorChat.deviceName` and `LivePeer.deviceName` both survive as
 establish-time fallbacks for a device gone missing from the book, which is
 why neither had to grow a second writer. Before this rename work, the row

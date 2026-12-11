@@ -12,12 +12,11 @@ import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/project.dart"
     show ProjectRef, everyProject, isProjectName;
 import "package:entoli_core/model/project_settings.dart";
-import "package:entoli_core/model/chat_log.dart"
-    show ChatRecord, PartRecord, chatFrom;
+import "package:entoli_core/model/chat_log.dart" show ChatRecord, PartRecord;
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart"
-    show ArtifactPart, Attachment, CardStates, Chat, ChatState, ToolApproval;
+    show ArtifactPart, Attachment, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sub_agent_log.dart"
     show SubAgentAppend, growTranscript;
@@ -28,65 +27,25 @@ import "package:entoli_core/model/sync/lan_signaling.dart";
 import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
-import "package:entoli_core/store/chat_files.dart";
 import "artifact_bytes.dart" show ArtifactBytes;
 import "package:entoli_core/model/sync/channel.dart";
 import "cloud/cloud_sync.dart";
-import "offline_copies.dart";
-import "offline_home.dart";
+import "offline_chats.dart";
 import "offline_link.dart";
+import "paired_chats.dart";
 import "pairing.dart";
 import "peers.dart";
 import "settings_sync.dart";
 import "sync_byte_cache.dart";
 
-// The two extracted pieces' types are part of what a `SyncHub` hands out.
+// The extracted pieces' types are part of what a `SyncHub` hands out.
+export "offline_chats.dart" show OfflineStorage;
+export "paired_chats.dart" show MirrorChat, RemoteChatEntry;
 export "peers.dart" show PeerState, PeerStatus, SyncPeers;
 export "pairing.dart" show PairingActivity, PairingStage;
 export "settings_sync.dart";
 export "signaling/pairing_payload.dart"
     show PairingOffer, generatePairingCode, generatePsk;
-
-/// One of a peer's chats, as this device mirrors it. RAM-only: nothing here
-/// is ever written to the data directory, so no backup carries it.
-class MirrorChat {
-  MirrorChat({
-    required this.peerId,
-    required this.deviceName,
-    required this.state,
-    required this.meta,
-  });
-
-  final String peerId;
-
-  /// The home device's name as the connection presented it when the mirror
-  /// was created — the address book's, where one exists; else the hello's.
-  /// Fallback only: the Remotes rows derive their name from the device's
-  /// [PeerState] (which a rename updates) and reach for this when the device
-  /// has gone missing from it.
-  final String deviceName;
-  ChatState state;
-  ChatMeta meta;
-  CardStates cardStates = CardStates.none;
-  final List<ChatRecord> records = [];
-
-  Chat get chat => chatFrom(state, records).copyWith(cardStates: cardStates);
-
-  /// The turn, as the home device last reported it. None of this is in the
-  /// log — a running turn, a command waiting to be allowed, a question
-  /// waiting to be answered — so it arrives as its own message.
-  bool running = false;
-  List<ToolApproval> approvals = const [];
-  List<SyncAsk> asks = const [];
-  String? status;
-  String? retry;
-
-  /// The sub-agent transcripts followed here, by the call that spawned them.
-  final Map<String, List<ChatRecord>> subAgents = {};
-
-  @override
-  String toString() => "MirrorChat(${state.id}, ${records.length} records)";
-}
 
 /// What a chat's home device does when the mirror holding it drives a turn.
 /// Registered on the [SyncHub] by the container, because running a turn is
@@ -203,68 +162,9 @@ class RemoteMemories implements Memories {
       _hub.callMemories(project, "delete", id: id);
 }
 
-/// What the sidebar's Remotes section draws: one remote chat with who owns
-/// it and whether the connection to them is up.
-class RemoteChatEntry {
-  const RemoteChatEntry({
-    required this.chatId,
-    required this.deviceId,
-    required this.deviceName,
-    required this.state,
-    required this.online,
-    this.omada = false,
-    this.kept = false,
-    this.local = false,
-  });
-
-  final String chatId;
-  final String deviceId;
-  final String deviceName;
-  final ChatState state;
-  final bool online;
-
-  /// Whether the chat's project runs Omada on its home device.
-  final bool omada;
-
-  /// Whether a copy of it is kept here for when its device is away.
-  final bool kept;
-
-  /// Whether that copy is the chat for now: read, written and run here.
-  final bool local;
-
-  ProjectRef get project => (device: deviceId, project: state.project);
-
-  /// By value, so a rebuild that produced the same rows is not a change. The
-  /// list is rebuilt from every message that touches a mirror, and without
-  /// this each ping-sized nudge repainted the sidebar and the open page.
-  @override
-  bool operator ==(Object other) =>
-      other is RemoteChatEntry &&
-      other.chatId == chatId &&
-      other.deviceId == deviceId &&
-      other.deviceName == deviceName &&
-      other.online == online &&
-      other.omada == omada &&
-      other.kept == kept &&
-      other.local == local &&
-      other.state == state;
-
-  @override
-  int get hashCode => Object.hash(
-    chatId,
-    deviceId,
-    deviceName,
-    online,
-    omada,
-    kept,
-    local,
-    state,
-  );
-}
-
 /// What two Entolis do with a channel once [SyncPairing] has opened one:
-/// serve this device's chats to whoever is watching, and hold a copy of the
-/// ones it watches elsewhere. Both at once, always — and in one file, because
+/// serve this device's chats to whoever is watching, and mirror the ones it
+/// watches elsewhere. Both at once, always — and in one file, because
 /// they are the two ends of the same twelve messages. See this directory's
 /// AGENTS.md for why that is not two files.
 class SyncHub implements ArtifactBytes, RemoteChats {
@@ -376,9 +276,16 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   StreamSubscription<RepoEvent>? _changesSub;
   StreamSubscription<SubAgentAppend>? _subAgentSub;
 
-  /// The peer's chats this device mirrors, by chat id. Survives a disconnect
-  /// as a stale snapshot; a reconnect replaces it wholesale with fresh data.
-  final _mirrors = <String, MirrorChat>{};
+  /// The paired devices' chats here.
+  late final _chats = PairedChats(_peers);
+
+  OfflineChats get _offline => _chats.offline;
+
+  // What it hands out, forwarded as the pairing side's is.
+  MirrorChat? mirror(String chatId) => _chats[chatId];
+  ValueNotifier<List<RemoteChatEntry>> get remotes => _chats.entries;
+  Stream<String> get mirrorUpdates => _chats.updates;
+  SyncByteCache get byteCache => _chats.byteCache;
 
   /// Chat ids being followed across reconnects — what [followChat] added and
   /// [unfollowChat] has not removed. On every welcome these are re-opened
@@ -388,15 +295,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// Set by the container once there is a way to run a turn. Null until then,
   /// which is every test that is only about the wire.
   RemoteTurns? remoteTurns;
-
-  /// Mirrored attachments, held only as long as the mirror is. Owned here
-  /// rather than beside the page that shows them so that a mirror going
-  /// takes its megabytes with it.
-  final byteCache = SyncByteCache();
-
-  final _mirrorUpdates = StreamController<String>.broadcast();
-
-  Stream<String> get mirrorUpdates => _mirrorUpdates.stream;
 
   /// The sub-agent transcripts followed here, as (chatId, callId) — re-opened
   /// on a reconnect like [_desired].
@@ -410,24 +308,15 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   Stream<({String chatId, String callId})> get subAgentUpdates =>
       _subAgentUpdates.stream;
 
-  /// The Remotes section of the sidebar: one entry per mirrored chat, flat,
-  /// rebuilt whenever anything under it moves.
-  final remotes = ValueNotifier<List<RemoteChatEntry>>(const []);
-
   ValueNotifier<Set<String>> get servedChats => _peers.servedChats;
-
-  MirrorChat? mirror(String chatId) => _mirrors[chatId];
 
   /// Whether the connection to [chatId]'s home device is up. False for a
   /// stale snapshot: the page disables the composer and shows its banner.
-  bool isChatOnline(String chatId) => _peers.hasLive(_mirrors[chatId]?.peerId);
-
-  /// Per peer, its projects with Omada on, as its last listing named them.
-  final _omadaProjects = <String, Set<String>>{};
+  bool isChatOnline(String chatId) => _chats.hostOf(chatId) != null;
 
   /// Per paired device, the projects it named last: its own, the default and
-  /// the built-ins being on every device. Kept while it is away, so its
-  /// projects stay listed, read-only, until it is back.
+  /// the built-ins being on every device. Kept while it is away, so that
+  /// one open is not taken for gone.
   final deviceProjects = ValueNotifier<Map<String, List<String>>>(const {});
 
   final _projects = <ProjectRef, RemoteProject>{};
@@ -448,7 +337,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
 
   /// A project's settings as they are kept here, where its device is away.
   ProjectSettings? _keptSettings(ProjectRef project) =>
-      _peers.hasLive(project.device!) ? null : _copies?.settingsOf(project);
+      _peers.hasLive(project.device!) ? null : _offline.settingsOf(project);
 
   bool isDeviceOnline(String deviceId) => _peers.hasLive(deviceId);
 
@@ -500,7 +389,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     ProjectSettings settings,
   ) async {
     if (!_peers.hasLive(project.device!) &&
-        (await _copies?.writeSettings(project, settings) ?? false)) {
+        await _offline.writeSettings(project, settings)) {
       _projectUpdates.add(project);
       return true;
     }
@@ -646,65 +535,32 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     if (_repo != null) return;
     _repo = repo..remote = this;
     if (offline != null) {
-      final link = _OfflineLink(this);
-      _home = OfflineHome(
-        repo,
-        offline.files,
-        link,
-        maxByDefault: offline.maxByDefault,
-      );
-      _copies = OfflineCopies(
-        repo,
-        offline.files,
-        offline.ledger,
-        link,
-        byDefault: offline.byDefault,
-      );
+      _chats.offline = OfflineChats(repo, offline, _OfflineLink(this));
     }
     _changesSub = repo.changes.listen(_onRepoEvent);
     _subAgentSub = repo.subAgentAppends.listen(_onSubAgentAppended);
     _peers.watchLiveness();
   }
 
-  /// This device's chats as others keep them, and others' as it does.
-  OfflineHome? _home;
-  OfflineCopies? _copies;
-
   /// The chats kept here, listed though no device is connected yet.
-  Future<void> loadCopies() async => _copies?.load();
+  Future<void> loadCopies() async {
+    // For their devices' names.
+    await _peers.refresh();
+    await _offline.load();
+  }
 
   /// Whether to keep a chat that does not say has changed.
   void keepByDefaultChanged() {
-    for (final MapEntry(key: chatId, value: mirror) in _mirrors.entries) {
-      if (_peers.hasLive(mirror.peerId)) {
-        _copies?.refresh(mirror.peerId, chatId);
+    for (final peer in _peers.live) {
+      for (final chatId in _chats.of(peer.deviceId)) {
+        _offline.refresh(peer.deviceId, chatId);
       }
     }
   }
 
-  /// A kept chat whose device has not listed it since the app started is a
-  /// mirror all the same, so that it is listed here.
-  void _copiesChanged() {
-    for (final copy in _copies?.kept ?? const <OfflineCopy>[]) {
-      _mirrors[copy.state.id] ??= MirrorChat(
-        peerId: copy.deviceId,
-        deviceName: copy.deviceId,
-        state: copy.head,
-        meta: copy.meta,
-      );
-    }
-    for (final chatId in _mirrors.keys.toList()) {
-      if (_copies?.isDeleted(chatId) ?? false) _mirrors.remove(chatId);
-    }
-    _rebuildRemotes();
-  }
-
-  /// Whether the chat is its copy here for now, rather than its mirror.
-  bool _isLocal(String chatId) => _copies?.inUse(chatId) ?? false;
-
   void followChat(String chatId) {
     _desired.add(chatId);
-    final peer = _peerHosting(chatId);
+    final peer = _chats.hostOf(chatId);
     if (peer != null) _openOnPeer(peer, chatId);
   }
 
@@ -718,13 +574,13 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// What this device holds of a mirrored sub-agent's transcript. Null until
   /// it has been followed and answered.
   List<ChatRecord>? subAgentRecords(String chatId, String callId) =>
-      _mirrors[chatId]?.subAgents[callId];
+      _chats[chatId]?.subAgents[callId];
 
   /// Follow a sub-agent's transcript on the chat's home device, from what is
   /// already held here.
   void followSubAgent(String chatId, String callId) {
     _desiredSubAgents.add((chatId, callId));
-    final peer = _peerHosting(chatId);
+    final peer = _chats.hostOf(chatId);
     if (peer != null) _openSubAgentOnPeer(peer, chatId, callId);
   }
 
@@ -733,9 +589,9 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   void unfollowSubAgent(String chatId, String callId) {
     _desiredSubAgents.remove((chatId, callId));
     unawaited(
-      _peerHosting(
-        chatId,
-      )?.send(SyncMessage.subAgentClose(chatId: chatId, callId: callId)),
+      _chats
+          .hostOf(chatId)
+          ?.send(SyncMessage.subAgentClose(chatId: chatId, callId: callId)),
     );
   }
 
@@ -764,7 +620,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   }
 
   Future<Uint8List?> fetchResource(String chatId, String resource) =>
-      _fetch(_peerHosting(chatId), chatId, resource);
+      _fetch(_chats.hostOf(chatId), chatId, resource);
 
   /// With no [timeout], for as long as the peer is up.
   Future<Uint8List?> _fetch(
@@ -786,16 +642,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     }
   }
 
-  LivePeer? _peerHosting(String chatId) {
-    final mirror = _mirrors[chatId];
-    if (mirror == null) return null;
-    return _peers[mirror.peerId];
-  }
-
   // ------------------------------------------------------------ dispatch
 
   /// Every arm of [SyncMessage] lands here, in arrival order per peer.
-  /// Serving arms read the repository; mirror arms update [_mirrors] and
+  /// Serving arms read the repository; mirror arms update [_chats] and
   /// notify whoever is watching.
   Future<void> _dispatch(LivePeer peer, SyncMessage message) async {
     switch (message) {
@@ -812,12 +662,16 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         await settingsSync.received(peer.deviceId, message);
       case SyncWelcome(:final chats, :final omadaProjects, :final projects) ||
           SyncChatsChanged(:final chats, :final omadaProjects, :final projects):
-        _omadaProjects[peer.deviceId] = omadaProjects.toSet();
         deviceProjects.value = {
           ...deviceProjects.value,
           peer.deviceId: projects,
         };
-        await _applyWelcome(peer, chats, reconnect: message is SyncWelcome);
+        _applyWelcome(
+          peer,
+          chats,
+          omadaProjects: omadaProjects,
+          reconnect: message is SyncWelcome,
+        );
         // A reconnect reads what is open again rather than trusting what it
         // last had; a project gone at home goes here too.
         final every = everyProject(projects);
@@ -843,8 +697,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       ):
         // The head only. Records already held are kept: a resume asks from
         // the line this mirror got to, so what follows is the tail.
-        _onMirror(
-          peer,
+        _chats.change(
+          peer.deviceId,
           chatId,
           (mirror) => mirror
             ..state = state
@@ -852,7 +706,11 @@ class SyncHub implements ArtifactBytes, RemoteChats {
             ..cardStates = cardStates,
         );
       case SyncRecordAppend(:final chatId, :final records):
-        _onMirror(peer, chatId, (mirror) => mirror.records.addAll(records));
+        _chats.change(
+          peer.deviceId,
+          chatId,
+          (mirror) => mirror.records.addAll(records),
+        );
         // A re-publish names its artifact again; a zip fetched before that
         // is stale, and this is where a mirror can tell.
         for (final record in records) {
@@ -872,28 +730,28 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       ):
         _onSubAgentAppend(peer, chatId, callId, from, records);
       case SyncStateDiff(:final chatId, :final state):
-        _onMirror(peer, chatId, (mirror) => mirror.state = state);
+        _chats.change(peer.deviceId, chatId, (mirror) => mirror.state = state);
       case SyncMetaPatch(:final chatId, :final meta):
-        _onMirror(peer, chatId, (mirror) => mirror.meta = meta);
+        _chats.change(peer.deviceId, chatId, (mirror) => mirror.meta = meta);
       case SyncCardStatesPatch(:final chatId, :final states):
-        _onMirror(peer, chatId, (mirror) => mirror.cardStates = states);
+        _chats.change(
+          peer.deviceId,
+          chatId,
+          (mirror) => mirror.cardStates = states,
+        );
       case SyncChatDeleted(:final chatId):
-        _dropMirror(peer.deviceId, chatId);
-        // Deleted here first, which is all this was waiting to hear.
-        if (_copies?.isDeleted(chatId) ?? false) {
-          unawaited(_copies?.dropped(chatId));
-        }
+        _chats.drop(peer.deviceId, chatId);
       // Neither is waited for: both take the peer's answers, which are
       // behind them in its queue.
       case final SyncCopyRequest request:
-        unawaited(_home?.serve(peer.deviceId, request));
+        unawaited(_offline.serve(peer.deviceId, request));
       case SyncCopyStale(:final chatId):
-        if (_mirrors[chatId]?.peerId == peer.deviceId) {
-          _copies?.refresh(peer.deviceId, chatId);
+        if (_chats.isOf(peer.deviceId, chatId)) {
+          _offline.refresh(peer.deviceId, chatId);
         }
       // The asker's echo too, matched below.
       case SyncCopyIndex(:final state?, :final meta?):
-        _onMirror(peer, state.id, (mirror) {
+        _chats.change(peer.deviceId, state.id, (mirror) {
           mirror
             ..state = state
             ..meta = meta;
@@ -901,8 +759,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       case SyncCopyIndex():
         break;
       case SyncChatMoved(:final chatId, :final project):
-        _onMirror(
-          peer,
+        _chats.change(
+          peer.deviceId,
           chatId,
           (mirror) => mirror.state = mirror.state.copyWith(project: project),
         );
@@ -1094,8 +952,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         :final status,
         :final retry,
       ):
-        _onMirror(
-          peer,
+        _chats.change(
+          peer.deviceId,
           chatId,
           (mirror) => mirror
             ..running = running
@@ -1179,7 +1037,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   Future<ChatState?> _ours(String chatId) async {
     final state = await _repo?.loadState(chatId);
     // A copy kept of another device's chat is that device's.
-    if (state == null || isOfflineProject(state.project ?? "")) {
+    if (state == null || isOfflineProject(state.project)) {
       logFailure("sync", "a peer wrote to $chatId, not on this device");
       return null;
     }
@@ -1217,7 +1075,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String chatId,
     SyncMessage message,
     bool Function(SyncMessage) echo,
-  ) => _send(_peerHosting(chatId), chatId, message, echo);
+  ) => _send(_chats.hostOf(chatId), chatId, message, echo);
 
   static const _answerTime = Duration(seconds: 30);
 
@@ -1293,17 +1151,14 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   }
 
   @override
-  ChatState? stateOf(String chatId) =>
-      _isLocal(chatId) ? null : _mirrors[chatId]?.state;
+  ChatState? stateOf(String chatId) => _chats.mirrorInUse(chatId)?.state;
 
   @override
-  Chat? chatOf(String chatId) =>
-      _isLocal(chatId) ? null : _mirrors[chatId]?.chat;
+  Chat? chatOf(String chatId) => _chats.mirrorInUse(chatId)?.chat;
 
   @override
   // A copy: the settings page edits what it is given in place.
-  ChatMeta? metaOf(String chatId) =>
-      _isLocal(chatId) ? null : _mirrors[chatId]?.meta.copy();
+  ChatMeta? metaOf(String chatId) => _chats.mirrorInUse(chatId)?.meta.copy();
 
   @override
   Future<ChatState> saveState(ChatState state, {required bool reanchor}) async {
@@ -1316,7 +1171,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       ),
       (m) => m is SyncStateDiff && m.chatId == state.id,
     );
-    return _mirrors[state.id]?.state ?? state;
+    return _chats[state.id]?.state ?? state;
   }
 
   @override
@@ -1340,22 +1195,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     (m) => m is SyncChatDeleted && m.chatId == chatId,
   );
 
-  /// Apply [change] to the mirror [peer] is talking about, and tell whoever
-  /// is watching. The ownership check is here rather than in each arm: a peer
-  /// may only speak about the chats it is the home device for, and an arm
-  /// that forgot the check — or the notify — would be silently wrong.
-  void _onMirror(
-    LivePeer peer,
-    String chatId,
-    void Function(MirrorChat mirror) change,
-  ) {
-    final mirror = _mirrors[chatId];
-    if (mirror == null || mirror.peerId != peer.deviceId) return;
-    change(mirror);
-    _rebuildRemotes();
-    _touch(chatId);
-  }
-
   /// A followed sub-agent's records, from its chat's home device. A gap is
   /// records missed — an append that crossed the open — so the transcript is
   /// asked for again from what is held.
@@ -1366,7 +1205,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     int from,
     List<ChatRecord> records,
   ) {
-    final mirror = _mirrors[chatId];
+    final mirror = _chats[chatId];
     if (mirror == null || mirror.peerId != peer.deviceId) return;
     if (!_desiredSubAgents.contains((chatId, callId))) return;
     final grown = growTranscript(
@@ -1384,21 +1223,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     }
   }
 
-  final _touched = <String>{};
-
-  /// Says a mirror moved, once per burst. Whoever listens rebuilds the whole
-  /// conversation from its records, so a snapshot arriving as a dozen pages
-  /// would replay the log a dozen times, each one longer than the last — and
-  /// a turn's records land in bursts too. Collapsed on a microtask, the pages
-  /// of one snapshot are one projection.
-  void _touch(String chatId) {
-    if (!_touched.add(chatId)) return;
-    scheduleMicrotask(() {
-      _touched.remove(chatId);
-      if (!_mirrorUpdates.isClosed) _mirrorUpdates.add(chatId);
-    });
-  }
-
   /// Whether [peer] has [chatId] open. Every arm that drives a turn goes
   /// through it: a paired device is the user's own, so following the chat is
   /// all it takes, and an id it was never shown names nothing to drive.
@@ -1412,53 +1236,30 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// where it got to; otherwise only what it follows and has just seen. A
   /// chat open already is not re-opened: the records a turn appends while the
   /// home device reads its log would arrive twice.
-  Future<void> _applyWelcome(
+  void _applyWelcome(
     LivePeer peer,
     List<ChatState> chats, {
+    required List<String> omadaProjects,
     required bool reconnect,
-  }) async {
-    final added = <String>{};
-    final listed = {for (final c in chats) c.id: c};
-    for (final id in _mirrors.keys.toList()) {
-      if (_mirrors[id]!.peerId == peer.deviceId && !listed.containsKey(id)) {
-        _dropMirror(peer.deviceId, id);
-      }
-    }
-    for (final state in chats) {
-      if (_copies?.isDeleted(state.id) ?? false) continue;
-      final existing = _mirrors[state.id];
-      if (existing != null && existing.peerId != peer.deviceId) continue;
-      if (existing == null) added.add(state.id);
-      _mirrors[state.id] ??= MirrorChat(
-        peerId: peer.deviceId,
-        deviceName: peer.deviceName,
-        state: state,
-        meta: ChatMeta(),
-      );
-      final mirror = _mirrors[state.id]!;
-      if (state.updatedAt.isAfter(mirror.state.updatedAt)) {
-        mirror.state = state;
-      }
-    }
-    for (final id in _desired) {
-      if (reconnect ? listed.containsKey(id) : added.contains(id)) {
-        _openOnPeer(peer, id);
-      }
+  }) {
+    final added = _chats.listed(peer, chats, omadaProjects: omadaProjects);
+    final listed = {for (final chat in chats) chat.id};
+    final opens = reconnect ? listed : added;
+    for (final id in _desired.where(opens.contains)) {
+      _openOnPeer(peer, id);
     }
     // After the chats: the home device takes a sub-agent's open only from a
     // peer already following its chat.
     for (final (chatId, callId) in _desiredSubAgents) {
-      if (_desired.contains(chatId) &&
-          (reconnect ? listed.containsKey(chatId) : added.contains(chatId))) {
+      if (_desired.contains(chatId) && opens.contains(chatId)) {
         _openSubAgentOnPeer(peer, chatId, callId);
       }
     }
-    _rebuildRemotes();
     if (reconnect) {
-      _copies?.greet(peer.deviceId, listed.keys);
+      _offline.connected(peer.deviceId, listed);
     } else {
       for (final chatId in added) {
-        _copies?.refresh(peer.deviceId, chatId);
+        _offline.refresh(peer.deviceId, chatId);
       }
     }
   }
@@ -1468,20 +1269,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       peer.send(
         SyncMessage.chatOpen(
           chatId: chatId,
-          fromLine: _mirrors[chatId]?.records.length ?? 0,
+          fromLine: _chats[chatId]?.records.length ?? 0,
         ),
       ),
     );
-  }
-
-  void _dropMirror(String peerId, String chatId) {
-    final mirror = _mirrors[chatId];
-    if (mirror == null || mirror.peerId != peerId) return;
-    _mirrors.remove(chatId);
-    byteCache.drop(chatId);
-    unawaited(_copies?.dropped(chatId));
-    _rebuildRemotes();
-    _touch(chatId);
   }
 
   // -------------------------------------------------------------- serving
@@ -1555,8 +1346,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// holding a mirror of something gone must be told even if it never
   /// opened the chat's records yet.
   void _onRepoEvent(RepoEvent event) {
-    if (_copies?.heard(event) ?? false) return;
-    _home?.heard(event);
+    if (_offline.heard(event)) return;
     switch (event) {
       case Appended(:final chatId, :final records):
         for (final peer in _peers.live) {
@@ -1639,7 +1429,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         projects: await repo.listProjects(),
       ),
     );
-    unawaited(_home?.greet(peer.deviceId, chats));
+    unawaited(_offline.tellWhatToKeep(peer.deviceId, chats));
   }
 
   Future<void> _announceChats() async {
@@ -1690,7 +1480,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     bool queue = false,
   }) async {
     return _request(
-      _peerHosting(chatId),
+      _chats.hostOf(chatId),
       "a prompt in $chatId",
       (id) => SyncMessage.promptSend(
         requestId: id,
@@ -1798,13 +1588,13 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   );
 
   Future<void> _drive(String chatId, SyncMessage message) async =>
-      _peerHosting(chatId)?.send(message);
+      _chats.hostOf(chatId)?.send(message);
 
   /// Any message straight to the chat's home device, for a test of what that
   /// device refuses.
   @visibleForTesting
   Future<void> sendForTest(String chatId, SyncMessage message) async =>
-      _peerHosting(chatId)?.send(message);
+      _chats.hostOf(chatId)?.send(message);
 
   /// An attachment's chunk, in source bytes: the framing would carry it
   /// whole, but a file is not held as one base64 string at either end.
@@ -1865,9 +1655,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     Uint8List? bytes;
     if (resource.startsWith(_copyPrefix)) {
       final path = resource.substring(_copyPrefix.length);
-      bytes =
-          await _home?.read(peer.deviceId, chatId, path) ??
-          await _copies?.read(peer.deviceId, chatId, path);
+      bytes = await _offline.read(peer.deviceId, chatId, path);
     } else if (peer.subscriptions.contains(chatId)) {
       bytes = switch (resource) {
         _planResource => switch (await _repo?.readPlan(chatId)) {
@@ -1938,48 +1726,17 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// and a reconnect replaces the whole lot with fresh data.
   void _peerGone(String deviceId) {
     settingsSync.gone(deviceId);
-    _home?.gone(deviceId);
+    _offline.disconnected(deviceId);
     final live = _peers.remove(deviceId);
     // Both directions: the chats this device served them, and the ones it
     // mirrors from them — a mirror's page has a banner to raise, and nothing
     // else tells it the snapshot has stopped moving.
-    for (final chatId in {...?live?.subscriptions, ..._mirrorsOf(deviceId)}) {
-      _touch(chatId);
+    for (final chatId in {...?live?.subscriptions, ..._chats.of(deviceId)}) {
+      _chats.touch(chatId);
     }
     _peers.setStatus(deviceId, PeerStatus.offline);
     _peers.refreshServed();
-    _rebuildRemotes();
-  }
-
-  Iterable<String> _mirrorsOf(String deviceId) => _mirrors.entries
-      .where((e) => e.value.peerId == deviceId)
-      .map((e) => e.key)
-      .toList();
-
-  void _rebuildRemotes() {
-    final next = [
-      for (final mirror in _mirrors.values)
-        RemoteChatEntry(
-          chatId: mirror.state.id,
-          deviceId: mirror.peerId,
-          // The name is the book's, read at rebuild: a rename is one write
-          // through [PeerState], and every row it names follows at the next
-          // rebuild it lands in. The mirror's creation name is the fallback
-          // for a device that is not in the book.
-          deviceName:
-              _peers.states.value[mirror.peerId]?.name ?? mirror.deviceName,
-          state: _isLocal(mirror.state.id)
-              ? _copies![mirror.state.id]!.head
-              : mirror.state,
-          online: _peers.hasLive(mirror.peerId),
-          omada:
-              _omadaProjects[mirror.peerId]?.contains(mirror.state.project) ??
-              false,
-          kept: _copies?[mirror.state.id] != null,
-          local: _isLocal(mirror.state.id),
-        ),
-    ];
-    if (!listEquals(next, remotes.value)) remotes.value = next;
+    _chats.relist();
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -1992,17 +1749,12 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     await _changesSub?.cancel();
     await _subAgentSub?.cancel();
     // Before the mirror state below: closing a peer runs [_peerGone], which
-    // reads it. [_mirrorUpdates] closes after both, and [_touch]'s microtask
-    // is why that one is guarded rather than ordered.
+    // reads it.
     await _peers.dispose();
-    await _copies?.settled();
-    await _home?.settled();
-    _mirrors.clear();
-    byteCache.dispose();
+    await _offline.settled();
     _desired.clear();
     _desiredSubAgents.clear();
-    remotes.value = const [];
-    await _mirrorUpdates.close();
+    await _chats.dispose();
     await _subAgentUpdates.close();
     await _signaling.dispose();
   }
@@ -2015,7 +1767,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     // The row is the book's; the mirrors' Remotes rows derive theirs from
     // that same PeerState at rebuild.
     _peers.renamed(deviceId, name);
-    _rebuildRemotes();
+    _chats.relist();
   }
 
   /// Whether the user may unpair [deviceId]: not one iCloud Sync keeps.
@@ -2033,35 +1785,17 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     await _peers.remove(deviceId)?.close();
     await _signaling.forgetDevice(deviceId);
     await settingsSync.forget(deviceId);
-    await _copies?.forget(deviceId);
+    await _offline.forget(deviceId);
     // By hand, both of them: a registry read only fills gaps, so the row and
     // the mirrors would stay listed, and online, until a restart.
-    for (final chatId in _mirrorsOf(deviceId)) {
-      _dropMirror(deviceId, chatId);
+    for (final chatId in _chats.of(deviceId)) {
+      _chats.drop(deviceId, chatId);
     }
     _peers.forget(deviceId);
     deviceProjects.value = {...deviceProjects.value}..remove(deviceId);
-    _rebuildRemotes();
+    _chats.relist();
     unawaited(_peers.refresh());
   }
-}
-
-/// Where chats kept offline go, and whether one that does not say is kept.
-class OfflineStorage {
-  const OfflineStorage({
-    required this.files,
-    required this.ledger,
-    required this.byDefault,
-    this.maxByDefault = 50 * 1024 * 1024,
-  });
-
-  final ChatFiles files;
-  final OfflineCopyLedger ledger;
-  final bool Function() byDefault;
-
-  /// The bytes a chat of this device's may come to, files and all, and still
-  /// be kept by a device it does not tell to.
-  final int maxByDefault;
 }
 
 class _OfflineLink implements OfflineLink {
@@ -2101,8 +1835,7 @@ class _OfflineLink implements OfflineLink {
       );
 
   @override
-  bool isHome(String peerId, String chatId) =>
-      _hub._mirrors[chatId]?.peerId == peerId;
+  bool isHome(String peerId, String chatId) => _hub._chats.isOf(peerId, chatId);
 
   @override
   bool isBusy(String chatId) => _hub.remoteTurns?.isBusy(chatId) ?? false;
@@ -2118,7 +1851,7 @@ class _OfflineLink implements OfflineLink {
       _hub.remoteTurns?.writeProject(project, settings);
 
   @override
-  void copiesChanged() => _hub._copiesChanged();
+  void copiesChanged() => _hub._chats.copiesChanged();
 }
 
 /// One resource transfer in flight: chunks accumulate until `done`.

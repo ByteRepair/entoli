@@ -15,6 +15,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
+import "../../app/devices/device.dart" show Access;
 import "../../app/devices/project.dart";
 import "../../app/project_edits.dart";
 import "../../app/settings/scope.dart";
@@ -73,14 +74,13 @@ class ProjectSettingsPage extends ConsumerWidget {
     if (!ref.watch(on.loaded)) {
       return page(const Center(child: CircularProgressIndicator()));
     }
-    final away = !ref.watch(on.device.online);
-    final kept = away && ref.watch(on.kept);
-    final frozen = away && !kept;
+    final access = ref.watch(on.access);
+    final sharedOnly = access == Access.sharedOnly;
     final address = ProjectAddress(project, device: device);
     final builtIn = builtinProjectOf(project);
     final config = ref.watch(appConfigProvider);
     final settings = ref.watch(on.settings);
-    final omada = builtIn?.omada ?? settings.omada;
+    final omada = omadaFor(project, projectOmada: settings.omada);
     void setOmada(bool value) =>
         guarded(context, () => ref.read(on.settings.notifier).setOmada(value));
     final count = ref.watch(on.chatCount);
@@ -114,13 +114,13 @@ class ProjectSettingsPage extends ConsumerWidget {
         subtitle: Text("$count"),
       ),
       const Divider(),
-      if (!kept) SectionHeader(tr.shell.whatItsTurnsAreTold),
+      if (!sharedOnly) SectionHeader(tr.shell.whatItsTurnsAreTold),
       if (on.filesHere &&
           (builtIn?.bundledInstructions == null ||
               builtIn?.includesUserInstructions == true))
         _InstructionsRow(project: project),
       for (final kind
-          in kept ? const <CompletionKind>[] : CompletionKind.values)
+          in sharedOnly ? const <CompletionKind>[] : CompletionKind.values)
         OpenerRow(
           icon: kind == CompletionKind.skill
               ? Icons.extension_outlined
@@ -132,7 +132,7 @@ class ProjectSettingsPage extends ConsumerWidget {
           },
           onTap: () => openProjectPrompts(context, kind, address),
         ),
-      if (!kept) ...[
+      if (!sharedOnly) ...[
         const Divider(),
         SectionHeader(tr.shell.commands),
         ScopedEnvironment(setting: SettingKeys.environment, at: address),
@@ -162,7 +162,7 @@ class ProjectSettingsPage extends ConsumerWidget {
           enabled: ref.watch(on.keepsMemories),
           child: _MemoryChoice(project: on),
         ),
-        if (!kept)
+        if (!sharedOnly)
           OpenerRow(
             icon: Icons.psychology_outlined,
             title: tr.shell.memories,
@@ -174,7 +174,7 @@ class ProjectSettingsPage extends ConsumerWidget {
             ),
           ),
       ],
-      if (!kept || builtIn == null) const Divider(),
+      if (!sharedOnly || builtIn == null) const Divider(),
       SectionHeader(tr.shell.rounds),
       // A built-in's answer is its spec: the state shown, not offered. Off
       // stores nothing.
@@ -218,7 +218,7 @@ class ProjectSettingsPage extends ConsumerWidget {
           () => ref.read(on.settings.notifier).setTempChatTtl(ttl),
         ),
       ),
-      if (builtIn == null && !kept) ...[
+      if (builtIn == null && !sharedOnly) ...[
         const Divider(),
         DestructiveButton(
           icon: Icons.delete,
@@ -241,12 +241,12 @@ class ProjectSettingsPage extends ConsumerWidget {
             DeviceNotice(
               lives: tr.chat.thisProjectLivesOnDevice(device: name),
               deviceName: name,
-              online: !away,
-              kept: kept,
+              access: access,
             ),
           // What the device last said, readable and not written until it is
           // back. Row by row, so the list still scrolls.
-          for (final row in rows) frozen ? AbsorbPointer(child: row) : row,
+          for (final row in rows)
+            access == Access.readOnly ? AbsorbPointer(child: row) : row,
         ],
       ),
     );

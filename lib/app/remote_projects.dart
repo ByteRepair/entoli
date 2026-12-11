@@ -1,9 +1,14 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart";
+import "package:entoli_core/transcript/translation.dart"
+    show translationProvider;
+import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../data/sync/peers.dart" show PeerState;
+import "../data/sync/peers.dart" show PeerState, PeerStatus;
 import "../data/sync/sync_hub.dart" show RemoteChatEntry;
+import "../providers.dart";
+import "selection.dart";
 
 /// How a project on a paired device is read out. Its default project is the
 /// device's name alone — the local default has no name either, and inventing
@@ -14,8 +19,36 @@ String remoteLabel(Translations tr, String deviceName, String? project) =>
 /// A project on a paired device, as the switcher lists it.
 typedef RemoteEntry = ({ProjectRef scope, String label, bool omada, int count});
 
-/// Every project of every paired device, one entry each, device first: what
-/// the device last listed, whether or not anything of it is mirrored here.
+/// The paired devices' chats there are to open: all of a device connected,
+/// and of one away those kept here and the one being read.
+final openableRemotesProvider = Provider<List<RemoteChatEntry>>((ref) {
+  final chats = ref.watch(remoteChatsProvider);
+  // Only one not openable, or opening any chat would list them anew.
+  final reading = ref.watch(
+    selectedChatIdProvider.select(
+      (id) => chats.any((entry) => entry.chatId == id && !entry.openable)
+          ? id
+          : null,
+    ),
+  );
+  return [
+    for (final entry in chats)
+      if (entry.openable || entry.chatId == reading) entry,
+  ];
+});
+
+/// The paired devices' projects there are to open.
+final remoteEntriesProvider = Provider<List<RemoteEntry>>(
+  (ref) => remoteEntries(
+    ref.watch(translationProvider),
+    ref.watch(openableRemotesProvider),
+    ref.watch(deviceProjectsProvider),
+    ref.watch(syncPeersProvider),
+  ),
+);
+
+/// The paired devices' projects, one entry each, device first: all that one
+/// connected lists, and those [remotes] are in.
 List<RemoteEntry> remoteEntries(
   Translations tr,
   List<RemoteChatEntry> remotes,
@@ -29,16 +62,26 @@ List<RemoteEntry> remoteEntries(
     counts[scope] = (counts[scope] ?? 0) + 1;
     if (entry.omada) omada.add(scope);
   }
-  final entries = [
+  bool online(String? device) => peers[device]?.status == PeerStatus.online;
+  final scopes = <ProjectRef>{
     for (final MapEntry(key: device, value: named) in projects.entries)
-      for (final project in everyProject(named))
-        if ((device: device, project: project) case final ProjectRef scope)
-          (
-            scope: scope,
-            label: remoteLabel(tr, peers[device]?.name ?? device, project),
-            omada: omada.contains(scope),
-            count: counts[scope] ?? 0,
-          ),
+      if (online(device))
+        for (final project in everyProject(named))
+          (device: device, project: project),
+    for (final entry in remotes) entry.project,
+  };
+  final entries = [
+    for (final scope in scopes)
+      (
+        scope: scope,
+        label: remoteLabel(
+          tr,
+          peers[scope.device]?.name ?? scope.device!,
+          scope.project,
+        ),
+        omada: omada.contains(scope),
+        count: counts[scope] ?? 0,
+      ),
   ];
   entries.sort(
     (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),

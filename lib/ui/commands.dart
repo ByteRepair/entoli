@@ -9,9 +9,9 @@ import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/translation.dart";
 
-import "../providers.dart";
 import "app_command.dart";
 import "../app/chat_controller.dart";
+import "../app/devices/chat.dart";
 import "../app/devices/project.dart";
 import "chat/chat_settings_page.dart";
 import "chat_actions.dart";
@@ -51,13 +51,14 @@ class Commands {
     T Function<T>(ProviderListenable<T>) get,
   ) {
     final id = get(selectedChatIdProvider);
+    final chat = id == null ? null : get(deviceChatProvider(id));
     // A mirror's state is its home device's, and so is everything done to it.
     // The two facts a menu draws, not the whole state, which changes with
     // every message that lands.
-    final open = id == null || get(isMirroredChatProvider(id))
+    final open = chat == null || !chat.runsHere
         ? null
         : get(
-            chatControllerProvider(id).select(
+            chatControllerProvider(chat.id).select(
               (s) => s.chat == null
                   ? null
                   : (pinned: s.chat!.state.pinned, running: s.isRunning),
@@ -73,7 +74,7 @@ class Commands {
       facts: (
         front: ModalRoute.isCurrentOf(context) ?? true,
         chatOpen: open != null,
-        mirrored: id != null && get(isRemoteChatProvider(id)),
+        livesElsewhere: chat != null && !chat.livesHere,
         pinned: open?.pinned ?? false,
         running: open?.running ?? false,
         sidebarShown: get(sidebarShownProvider),

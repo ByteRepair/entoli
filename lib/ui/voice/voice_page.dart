@@ -8,7 +8,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../../app/chat_controller.dart";
-import "../../app/mirror_controller.dart" show chatViewProvider;
+import "../../app/devices/chat.dart";
 import "../chat/widgets/turn_surface.dart";
 import "../settings/settings_category.dart";
 import "package:entoli_core/view/widgets/nav_drawer.dart";

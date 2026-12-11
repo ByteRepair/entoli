@@ -1,0 +1,292 @@
+import "dart:async";
+
+import "package:entoli_core/model/chat_log.dart" show ChatRecord, chatFrom;
+import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/models.dart"
+    show CardStates, Chat, ChatState, ToolApproval;
+import "package:entoli_core/model/project.dart" show ProjectRef;
+import "package:entoli_core/model/sync/protocol.dart" show SyncAsk;
+import "package:flutter/foundation.dart";
+
+import "offline_chats.dart";
+import "peers.dart";
+import "sync_byte_cache.dart";
+
+/// One of a peer's chats, as this device mirrors it. RAM-only: nothing here
+/// is ever written to the data directory, so no backup carries it.
+class MirrorChat {
+  MirrorChat({
+    required this.peerId,
+    required this.deviceName,
+    required this.state,
+    required this.meta,
+  });
+
+  final String peerId;
+
+  /// The home device's name as the connection presented it when the mirror
+  /// was created — the address book's, where one exists; else the hello's.
+  /// Fallback only: the Remotes rows derive their name from the device's
+  /// [PeerState] (which a rename updates) and reach for this when the device
+  /// has gone missing from it.
+  final String deviceName;
+  ChatState state;
+  ChatMeta meta;
+  CardStates cardStates = CardStates.none;
+  final List<ChatRecord> records = [];
+
+  Chat get chat => chatFrom(state, records).copyWith(cardStates: cardStates);
+
+  /// The turn, as the home device last reported it. None of this is in the
+  /// log — a running turn, a command waiting to be allowed, a question
+  /// waiting to be answered — so it arrives as its own message.
+  bool running = false;
+  List<ToolApproval> approvals = const [];
+  List<SyncAsk> asks = const [];
+  String? status;
+  String? retry;
+
+  /// The sub-agent transcripts followed here, by the call that spawned them.
+  final Map<String, List<ChatRecord>> subAgents = {};
+
+  @override
+  String toString() => "MirrorChat(${state.id}, ${records.length} records)";
+}
+
+/// What the sidebar's Remotes section draws: one remote chat with who owns
+/// it and whether the connection to them is up.
+class RemoteChatEntry {
+  const RemoteChatEntry({
+    required this.chatId,
+    required this.deviceId,
+    required this.deviceName,
+    required this.state,
+    required this.online,
+    this.omada = false,
+    this.kept = false,
+    this.local = false,
+  });
+
+  final String chatId;
+  final String deviceId;
+  final String deviceName;
+  final ChatState state;
+  final bool online;
+
+  /// Whether the chat's project runs Omada on its home device.
+  final bool omada;
+
+  /// Whether a copy of it is kept here for when its device is away.
+  final bool kept;
+
+  /// Whether that copy is the chat for now: read, written and run here.
+  final bool local;
+
+  /// Whether it can be written to now.
+  bool get usable => online || local;
+
+  /// Whether it can be opened now.
+  bool get openable => online || kept;
+
+  ProjectRef get project => (device: deviceId, project: state.project);
+
+  /// By value, so a rebuild that produced the same rows is not a change. The
+  /// list is rebuilt from every message that touches a mirror, and without
+  /// this each ping-sized nudge repainted the sidebar and the open page.
+  @override
+  bool operator ==(Object other) =>
+      other is RemoteChatEntry &&
+      other.chatId == chatId &&
+      other.deviceId == deviceId &&
+      other.deviceName == deviceName &&
+      other.online == online &&
+      other.omada == omada &&
+      other.kept == kept &&
+      other.local == local &&
+      other.state == state;
+
+  @override
+  int get hashCode => Object.hash(
+    chatId,
+    deviceId,
+    deviceName,
+    online,
+    omada,
+    kept,
+    local,
+    state,
+  );
+}
+
+/// The paired devices' chats as this device has them: a mirror of each, and
+/// for those kept offline, which of mirror and copy the chat is for now.
+class PairedChats {
+  PairedChats(this._peers);
+
+  final SyncPeers _peers;
+
+  OfflineChats offline = OfflineChats.none();
+
+  /// By chat id. Survives a disconnect as a stale snapshot; a reconnect
+  /// replaces it wholesale with fresh data.
+  final _mirrors = <String, MirrorChat>{};
+
+  /// Per peer, its projects with Omada on, as its last listing named them.
+  final _omadaProjects = <String, Set<String>>{};
+
+  /// Mirrored attachments, held only as long as the mirror is, rather than
+  /// beside the page that shows them, so that a mirror going takes its
+  /// megabytes with it.
+  final byteCache = SyncByteCache();
+
+  /// The Remotes section of the sidebar: one entry per mirrored chat, flat,
+  /// rebuilt whenever anything under it moves.
+  final entries = ValueNotifier<List<RemoteChatEntry>>(const []);
+
+  final _updates = StreamController<String>.broadcast();
+
+  /// The chats whose mirror moved.
+  Stream<String> get updates => _updates.stream;
+
+  MirrorChat? operator [](String chatId) => _mirrors[chatId];
+
+  /// [chatId]'s mirror where that is the chat, rather than its copy here.
+  MirrorChat? mirrorInUse(String chatId) =>
+      offline.inUse(chatId) ? null : _mirrors[chatId];
+
+  /// The connection to [chatId]'s home device, where it is up.
+  LivePeer? hostOf(String chatId) => switch (_mirrors[chatId]) {
+    final mirror? => _peers[mirror.peerId],
+    null => null,
+  };
+
+  bool isOf(String peerId, String chatId) => _mirrors[chatId]?.peerId == peerId;
+
+  List<String> of(String peerId) => [
+    for (final MapEntry(key: chatId, value: mirror) in _mirrors.entries)
+      if (mirror.peerId == peerId) chatId,
+  ];
+
+  /// Apply [change] to the mirror [peerId] is talking about, and tell whoever
+  /// is watching. The ownership check is here rather than in each caller: a
+  /// peer may only speak about the chats it is the home device for.
+  void change(
+    String peerId,
+    String chatId,
+    void Function(MirrorChat mirror) change,
+  ) {
+    if (!isOf(peerId, chatId)) return;
+    change(_mirrors[chatId]!);
+    relist();
+    touch(chatId);
+  }
+
+  /// A fresh listing from [peer]. Mirrors of it not in the list go; those in
+  /// it are added or refreshed, keeping the records already held. Which were
+  /// added.
+  Set<String> listed(
+    LivePeer peer,
+    Iterable<ChatState> chats, {
+    required Iterable<String> omadaProjects,
+  }) {
+    final peerId = peer.deviceId;
+    _omadaProjects[peerId] = omadaProjects.toSet();
+    final ids = {for (final chat in chats) chat.id};
+    for (final chatId in of(peerId)) {
+      if (!ids.contains(chatId)) drop(peerId, chatId);
+    }
+    final added = <String>{};
+    for (final state in chats) {
+      if (offline.isDeleted(state.id)) continue;
+      final mirror = _mirrors[state.id];
+      if (mirror == null) {
+        added.add(state.id);
+        _mirrors[state.id] = MirrorChat(
+          peerId: peerId,
+          deviceName: peer.deviceName,
+          state: state,
+          meta: ChatMeta(),
+        );
+      } else if (mirror.peerId == peerId &&
+          state.updatedAt.isAfter(mirror.state.updatedAt)) {
+        mirror.state = state;
+      }
+    }
+    relist();
+    return added;
+  }
+
+  /// [chatId] is gone from [peerId], and so from here.
+  void drop(String peerId, String chatId) {
+    unawaited(offline.goneFrom(peerId, chatId));
+    if (!isOf(peerId, chatId)) return;
+    _mirrors.remove(chatId);
+    byteCache.drop(chatId);
+    relist();
+    touch(chatId);
+  }
+
+  /// A kept chat whose device has not listed it since the app started is a
+  /// mirror all the same, so that it is listed here.
+  void copiesChanged() {
+    for (final copy in offline.kept) {
+      _mirrors[copy.state.id] ??= MirrorChat(
+        peerId: copy.deviceId,
+        deviceName: copy.deviceId,
+        state: copy.head,
+        meta: copy.meta,
+      );
+    }
+    _mirrors.removeWhere((chatId, _) => offline.isDeleted(chatId));
+    relist();
+  }
+
+  void relist() {
+    final next = [for (final mirror in _mirrors.values) _entryOf(mirror)];
+    if (!listEquals(next, entries.value)) entries.value = next;
+  }
+
+  RemoteChatEntry _entryOf(MirrorChat mirror) {
+    final chatId = mirror.state.id;
+    final copy = offline.copyOf(chatId);
+    final local = offline.inUse(chatId);
+    return RemoteChatEntry(
+      chatId: chatId,
+      deviceId: mirror.peerId,
+      // The name is the book's, read at rebuild: a rename is one write
+      // through [PeerState], and every row it names follows at the next
+      // rebuild it lands in. The mirror's creation name is the fallback
+      // for a device that is not in the book.
+      deviceName: _peers.states.value[mirror.peerId]?.name ?? mirror.deviceName,
+      state: local ? copy!.head : mirror.state,
+      online: _peers.hasLive(mirror.peerId),
+      omada:
+          _omadaProjects[mirror.peerId]?.contains(mirror.state.project) ??
+          false,
+      kept: copy != null,
+      local: local,
+    );
+  }
+
+  final _touched = <String>{};
+
+  /// Says a mirror moved, once per burst. Whoever listens rebuilds the whole
+  /// conversation from its records, so a snapshot arriving as a dozen pages
+  /// would replay the log a dozen times, each one longer than the last — and
+  /// a turn's records land in bursts too. Collapsed on a microtask, the pages
+  /// of one snapshot are one projection.
+  void touch(String chatId) {
+    if (!_touched.add(chatId)) return;
+    scheduleMicrotask(() {
+      _touched.remove(chatId);
+      if (!_updates.isClosed) _updates.add(chatId);
+    });
+  }
+
+  Future<void> dispose() async {
+    _mirrors.clear();
+    byteCache.dispose();
+    entries.value = const [];
+    await _updates.close();
+  }
+}

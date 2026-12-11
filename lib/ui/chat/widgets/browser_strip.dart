@@ -16,16 +16,16 @@ import "package:entoli_core/view/translation.dart";
 import "../../../core/l10n/translation.dart";
 import "../../../providers.dart";
 import "browser_input.dart";
+import "../../../app/devices/chat.dart";
 import "../../../app/running.dart" show browserTabOf;
 
 /// The chat's browser tab and the card that watches it, where there is one to
 /// show.
 ({BrowserTab tab, void Function(BuildContext context) open})? browserOf(
   AgentBrowser browser,
-  bool mirrored,
-  String chatId,
+  DeviceChat chat,
 ) {
-  final tab = browserTabOf(browser, mirrored, chatId);
+  final tab = browserTabOf(browser, chat);
   if (tab == null) return null;
   return (tab: tab, open: (context) => openBrowserTab(context, browser, tab));
 }
@@ -56,8 +56,7 @@ class BrowserPrompts extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final of = browserOf(
       ref.watch(agentBrowserProvider),
-      ref.watch(isMirroredChatProvider(chatId)),
-      chatId,
+      ref.watch(deviceChatProvider(chatId)),
     );
     if (of == null) return const SizedBox.shrink();
     final tab = of.tab;

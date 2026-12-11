@@ -132,16 +132,15 @@ the approval banner — is the same widget at either end. One runs the turn; the
 other sends it to the device that will. See "Driving a turn from the other
 end" for what the home device takes and from whom.
 
-`ChatPage` branches on `isMirroredChatProvider` before anything else, and the
-two arms meet again at `_page`: same bar, same centred column, same
-conversation. What differs is stated as arguments rather than as a second copy
-— `editing` is the controller the message row acts through and is null for a
-mirror this device does not hold, which takes the whole edit/regenerate/thread
-row out with it; `banner` is a mirror's strip, a
-full-width row under the title bar that the conversation scrolls beneath
-rather than one laid over it, and `bottom` is a composer or a bar saying why
-there is none. Written out twice, the mirrored copy had already lost the jump
-button, the empty-chat starter and the running-turn spinner.
+What a chat is here is `DeviceChat` (`lib/app/devices/chat.dart`): a
+`LocalChat`, the `CopiedChat` kept of a paired device's, or a `MirroredChat`.
+`deviceChatProvider` is the one place that asks which, so a page is written
+once against `DeviceChat`. What differs in `ChatPage` is stated as arguments
+to `_page`: `editing` is what the message row acts through, null where the
+chat cannot be written to, which takes the whole edit/regenerate/thread row
+out with it; `banner` is a strip, a full-width row under the title bar that
+the conversation scrolls beneath rather than one laid over it, and `bottom` is
+a composer or a bar saying why there is none.
 
 **A project that requires setup hides the composer until setup is run.**
 `BuiltinProject.requiresSetup` is a general flag; `setupCompleteProvider`
@@ -510,10 +509,11 @@ does: animated.
 
 Under this device's badges, and only on the new-chat screen, sit **the paired
 devices' badges** (`paired_project_badges.dart`): for each device that has
-listed its projects, a `ConversationSeparator` line naming it (with
-"· offline" while it is away), then every project it listed as a `ProjectBadge`
-— its default included, a project there rather than nothing selected. They
-come from `remoteEntries`, the sidebar switcher's own list. Ticking one is
+any, a `ConversationSeparator` line naming it (with "· offline" while it is
+away), then its projects as `ProjectBadge`s, the default included, a project
+there rather than nothing selected: all it listed while it is connected, and
+while it is away those with a chat kept here, or the one being read. They come
+from `remoteEntriesProvider`, the sidebar switcher's own list. Ticking one is
 `selectProject`; unticking it is this device's default. This device's badges
 stay on screen whichever device is picked, unticked, so there is always a way
 back. All of the projects sit above the `/`-`@` chips, so a pick changes only
@@ -521,6 +521,10 @@ what is below it and nothing above moves. They are `_EmptyChat`'s only under
 `showSyncedCards`, which `_NewChat` alone passes: a chat that exists with
 nothing said in it yet has no business listing other devices under its
 question.
+
+In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
+paired device is connected, and opens Settings > Sync; with none paired it is
+not there.
 
 What the headline says is `emptyChatQuestionProvider`: a built-in's shipped
 question, else the project's `description` (the settings page's Description

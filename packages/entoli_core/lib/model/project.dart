@@ -30,6 +30,14 @@ const defaultProjectDir = "default";
 /// this device's.
 typedef ProjectRef = ({String? device, String? project});
 
+/// What [project] is on its own device: itself, but for where a paired
+/// device's chats are kept here, which is that device's project.
+String? homeProject(String? project) {
+  final offline = OfflineProject.parse(project);
+  if (offline == null) return project;
+  return offline.directory == defaultProjectDir ? null : offline.directory;
+}
+
 /// This device's [project].
 ProjectRef localProject(String? project) => (device: null, project: project);
 
@@ -37,9 +45,28 @@ String projectLabel(String? project) => projectName(englishWords, project);
 
 /// [projectLabel] as it is drawn: the default's and a built-in's translated,
 /// a user's own name as typed.
-String projectName(Translations tr, String? project) => project == null
-    ? defaultProjectLabel.said(tr)
-    : builtinProjectOf(project)?.label.said(tr) ?? project;
+String projectName(Translations tr, String? project) {
+  final home = homeProject(project);
+  return home == null
+      ? defaultProjectLabel.said(tr)
+      : builtinProjectOf(home)?.label.said(tr) ?? home;
+}
+
+/// Whether [project] runs Omada. A built-in's answer
+/// is its spec, a user project's is the toggle in its `project.json`
+/// ([projectOmada], the answer the caller has already read), and the default
+/// project — which has no settings page for one — is false whatever a
+/// hand-written `projects/default/project.json` says. The UI's
+/// `omadaOnProvider`, the turn resolution in `ChatRepository._turnSettings`,
+/// and the prompt library's inheritance rung all ask this, so they cannot
+/// answer different questions.
+///
+/// A paired device's project, kept here, answers as it does there.
+bool omadaFor(String? project, {required bool projectOmada}) {
+  final home = homeProject(project);
+  if (home == null) return false;
+  return builtinProjectOf(home)?.omada ?? projectOmada;
+}
 
 /// The style an Omada project's label is drawn in, wherever a project name is
 /// shown. Null is the label's own style.

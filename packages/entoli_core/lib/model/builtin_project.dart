@@ -3,7 +3,6 @@ import "package:flutter/material.dart" show Icons, IconData;
 import "bundled_prompt_file.dart" show bundledPromptFileOf;
 import "bundled_project_prompts.dart" show bundledSystemPrompts;
 import "l10n/translation.dart";
-import "offline_project.dart";
 import "profile.dart";
 import "temp_chat_ttl.dart";
 
@@ -134,9 +133,10 @@ class BuiltinProject {
   /// settings gear for it the way it does for a user's project.
   bool get hasSettingsPage => false;
 
-  /// Whether paired devices may keep its chats offline. A copy runs under no
-  /// spec, so not those of a project that withholds the user's memory.
-  bool get keepsOffline => memory != MemoryPolicy.off;
+  /// Whether paired devices may keep its chats offline: not those of a
+  /// project that withholds the user's memory, nor of one whose turns need
+  /// what was set up on its own device.
+  bool get keepsOffline => memory != MemoryPolicy.off && !requiresSetup;
 
   /// The temporary-chat TTL a built-in ships as its own default, in place of
   /// the app-level one. Null falls through to the app default the way a user's
@@ -311,6 +311,10 @@ final builtinProjects = <BuiltinProject>[
   ByteRepairProject(),
 ];
 
+/// Whether paired devices may keep [project]'s chats offline.
+bool keepsOffline(String? project) =>
+    builtinProjectOf(project)?.keepsOffline ?? true;
+
 /// The built-in project [dir] is one, or null for a user's. [dir] is read the
 /// way a typed name is, so a stored name and a menu entry are one thing.
 BuiltinProject? builtinProjectOf(String? dir) {
@@ -332,22 +336,6 @@ TempChatTtl inheritedTempTtl(
 
 /// Whether [dir] names a built-in project, whatever its case.
 bool isBuiltinProject(String? dir) => builtinProjectOf(dir) != null;
-
-/// Whether [project] runs Omada. One rule, three readers: a built-in's answer
-/// is its spec, a user project's is the toggle in its `project.json`
-/// ([projectOmada], the answer the caller has already read), and the default
-/// project — which has no settings page for one — is false whatever a
-/// hand-written `projects/default/project.json` says. The UI's
-/// `omadaOnProvider`, the turn resolution in `ChatRepository._turnSettings`,
-/// and the prompt library's inheritance rung all ask this, so they cannot
-/// answer different questions.
-///
-/// A paired device's project, kept here, answers as it does there.
-bool omadaFor(String? project, {required bool projectOmada}) =>
-    builtinProjectOf(
-      OfflineProject.parse(project)?.directory ?? project,
-    )?.omada ??
-    (project == null ? false : projectOmada);
 
 /// What [spec]'s policy makes of the app's profile. Null is no spec — a
 /// user's project, or the default one — and the policy is

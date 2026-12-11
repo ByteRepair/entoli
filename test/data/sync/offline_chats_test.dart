@@ -2,7 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:io";
 
-import "package:agent_chat/data/sync/offline_copies.dart";
+import "package:agent_chat/data/sync/offline_copy.dart";
 import "package:agent_chat/data/sync/offline_home.dart";
 import "package:agent_chat/data/sync/offline_link.dart";
 import "package:agent_chat/data/sync/sync_hub.dart";
@@ -45,19 +45,20 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<void> connect({bool again = false}) async {
+  Future<void> connect({_Device? to, bool again = false}) async {
+    final peer = to ?? home;
     final (a, b) = loopbackPair();
     disconnect = () async {
       await a.close();
       await until(
         () =>
-            !away.hub.isDeviceOnline(home.id) &&
-            !home.hub.isDeviceOnline(away.id),
+            !away.hub.isDeviceOnline(peer.id) &&
+            !peer.hub.isDeviceOnline(away.id),
       );
     };
     final psk = generatePsk();
     final ends = [
-      home.hub.establishForTest(
+      peer.hub.establishForTest(
         link: a,
         weOffered: true,
         psk: psk,
@@ -67,11 +68,11 @@ void main() {
         link: b,
         weOffered: false,
         psk: psk,
-        knownDeviceId: again ? home.id : null,
+        knownDeviceId: again ? peer.id : null,
       ),
     ];
     if (!again) {
-      for (final hub in [home.hub, away.hub]) {
+      for (final hub in [peer.hub, away.hub]) {
         await until(() => hub.pairing.value?.stage == PairingStage.confirming);
         hub.confirmPairing(true);
       }
@@ -220,6 +221,26 @@ void main() {
     await until(() => away.hub.remotes.value.isEmpty);
   });
 
+  test("a deletion waits for the chat's own device to hear of it", () async {
+    await keptAndApart();
+    await away.repo.deleteChat(_chat);
+    await until(() => away.hub.remotes.value.isEmpty);
+
+    final other = await _Device.create(p.join(root.path, "other"));
+    addTearDown(other.hub.dispose);
+    await connect(to: other);
+    // Heard of after the deletion, the chat being sent on the same connection.
+    await other.repo.saveState(makeState("mark"));
+    await until(() => away.hub.remotes.value.any((e) => e.chatId == "mark"));
+    await other.start();
+    await other.repo.deleteChat(_chat);
+    await other.repo.saveState(makeState("after"));
+    await until(() => away.hub.remotes.value.any((e) => e.chatId == "after"));
+
+    await connect(again: true);
+    await until(() => !home.log.existsSync());
+  });
+
   test("a chat deleted at home is deleted here, whatever was added", () async {
     await keptAndApart();
     await away.say("theirs");
@@ -333,15 +354,70 @@ void main() {
     await until(() => !cards.existsSync());
   });
 
-  test("an anonymous chat is not kept until it is moved out", () async {
-    await home.start(project: "anonymous");
-    await home.start(id: "other");
-    await connect();
-    await until(() => away.hub.remotes.value.any((e) => e.kept));
-    expect(away.keeps, isFalse);
+  for (final project in ["anonymous", "byte-repair"]) {
+    test("a chat of $project is not kept until it is moved out", () async {
+      await home.start(project: project);
+      await home.start(id: "other");
+      await connect();
+      await until(() => away.hub.remotes.value.any((e) => e.kept));
+      expect(away.keeps, isFalse);
 
-    await home.repo.moveChat(_chat, null);
-    await until(() => away.keeps);
+      await home.repo.moveChat(_chat, null);
+      await until(() => away.keeps);
+    });
+  }
+
+  test("what was said in a copy reaches home before the copy goes", () async {
+    await keptAndApart();
+    await away.say("theirs");
+    await home.repo.moveChat(_chat, "byte-repair");
+    await connect(again: true);
+    await until(() async => (await home.said()).contains("theirs"));
+    await until(() => !away.keeps);
+  });
+
+  test("a file home cannot write keeps a copy that was to go", () async {
+    await keptAndApart();
+    await away.write("plan.txt", "theirs");
+    // Where the file would go at home is a directory.
+    await Directory(p.join(home.workspace, "plan.txt")).create(recursive: true);
+    await away.say("m3");
+    await home.repo.saveMeta(_chat, ChatMeta(keepOffline: false));
+    await connect(again: true);
+    await until(() async => (await home.said()).contains("m3"));
+    // Answered after the copy's, so the copy's has been by then.
+    await home.start(id: "next");
+    await until(
+      () => away.hub.remotes.value.any((e) => e.chatId == "next" && e.kept),
+    );
+    expect(away.read("plan.txt"), "theirs");
+    expect(away.entry.local, isFalse);
+  });
+
+  test("a file home could not write outlives its chat's move", () async {
+    await keptAndApart();
+    await away.write("plan.txt", "theirs");
+    await Directory(p.join(home.workspace, "plan.txt")).create(recursive: true);
+    await connect(again: true);
+    await away.say("m3");
+    await until(() async => (await home.said()).contains("m3"));
+
+    await home.repo.createProject("other");
+    await home.repo.moveChat(_chat, "other");
+    await home.start(id: "next");
+    await until(
+      () => away.hub.remotes.value.any((e) => e.chatId == "next" && e.kept),
+    );
+    expect(away.read("plan.txt"), "theirs");
+  });
+
+  test("what a copy is given with its device there reaches it", () async {
+    await home.start();
+    await connect();
+    await until(() => away.keeps && !away.entry.local);
+    await away.say("m3");
+    await until(() async => (await home.said()).contains("m3"));
+    await until(() => !away.entry.local);
   });
 
   test("only what is new of a log is sent", () async {

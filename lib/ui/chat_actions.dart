@@ -15,6 +15,7 @@ import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "app_command.dart";
 import "../app/chat_edits.dart";
+import "../app/devices/chat.dart";
 import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/view/translation.dart";
 import "chat/share_chat_dialog.dart";
@@ -52,8 +53,9 @@ bool _mayRun(
   ChatState chat,
   AppAction command,
 ) {
-  if (!ref.read(isRemoteChatProvider(chat.id))) return true;
-  if (onMirror(command) case Unavailable(:final reason)) {
+  if (ref.read(deviceChatProvider(chat.id)).allows(command) case Unavailable(
+    :final reason,
+  )) {
     say(context, reason.said(context.tr));
     return false;
   }

@@ -4,8 +4,8 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
 
 import "../providers.dart";
-import "chat_controller.dart";
 import "chat_edits.dart";
+import "devices/chat.dart";
 import "settings/scope.dart";
 
 /// A chat's settings as its page edits them: a copy of its `meta.json`,
@@ -78,9 +78,10 @@ class ChatSettingsEditor {
       meta,
       project: project,
       state: state,
-      workspace: _ref.read(isMirroredChatProvider(chatId))
-          ? null
-          : _ref.read(appConfigProvider).workspaceDir(chatId, project: project),
+      workspace: _ref
+          .read(deviceChatProvider(chatId))
+          .workspace(project: project)
+          ?.own,
     );
   }
 
@@ -91,17 +92,9 @@ class ChatSettingsEditor {
       await repo.saveMeta(chatId, draft.meta);
       // Anchored again at once, so the countdown shows without waiting for a
       // turn; the write decides the anchor, so the bar is told what it wrote.
-      if (draft.state case final read?) {
-        // Read again rather than the copy the page opened with: the page
-        // stays up across saves, and a pin or a title may have landed since.
-        final state = await repo.loadState(chatId) ?? read;
-        final written = await repo.saveState(state, reanchor: true);
+      if (await repo.reanchorTtl(chatId) case final written?) {
         // A mirror's controller hears it from the home device.
-        if (!_ref.read(isMirroredChatProvider(chatId))) {
-          _ref
-              .read(chatControllerProvider(chatId).notifier)
-              .applyState(written);
-        }
+        _ref.read(deviceChatProvider(chatId)).controller?.applyState(written);
       }
       draft.edited = false;
     } finally {

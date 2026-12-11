@@ -7,7 +7,7 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/shell_job.dart";
-import "package:agent_chat/app/mirror_controller.dart" show chatViewProvider;
+import "package:agent_chat/app/devices/chat.dart" show chatViewProvider;
 import "package:agent_chat/ui/chat/widgets/running_strip.dart";
 
 import "../fakes.dart";

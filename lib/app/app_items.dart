@@ -147,7 +147,7 @@ typedef AppFacts = ({
   bool chatOpen,
 
   /// The chat on screen is a paired device's.
-  bool mirrored,
+  bool livesElsewhere,
   bool pinned,
   bool running,
   bool sidebarShown,
@@ -162,8 +162,8 @@ Availability availabilityOf(AppItem item, AppFacts facts) {
   if (!item.anywhere && !facts.front) {
     return Unavailable(Phrase((tr) => tr.shell.aPageIsOpenOver));
   }
-  if (facts.mirrored) {
-    if (onMirror(item) case final Unavailable why) return why;
+  if (facts.livesElsewhere) {
+    if (onPairedChat(item) case final Unavailable why) return why;
   }
   Availability needs(bool ok, Phrase why) =>
       ok ? const Available() : Unavailable(why);
@@ -200,7 +200,7 @@ Availability availabilityOf(AppItem item, AppFacts facts) {
 /// What of [item] a paired device's chat cannot have here: its projects and
 /// its files are its home device's. The row menu, the settings page and the
 /// commands themselves ask this too.
-Availability onMirror(AppItem item) => switch (item) {
+Availability onPairedChat(AppItem item) => switch (item) {
   AppAction.moveChat => Unavailable(
     Phrase((tr) => tr.shell.aPairedDevicesChatIsMoved),
   ),

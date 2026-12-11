@@ -244,4 +244,61 @@ void main() {
     expect(labels, containsAll(["Desktop", "Desktop · work"]));
     expect(entries.firstWhere((e) => e.label == "Desktop · work").scope, work);
   });
+
+  test(
+    "a kept chat's project is listed before its device says what it has",
+    () {
+      final entries = remoteEntries(
+        AppLanguage.english.translations,
+        [
+          RemoteChatEntry(
+            chatId: "a",
+            deviceId: "device-1",
+            deviceName: "Desktop",
+            state: makeState("a").copyWith(project: "work"),
+            online: true,
+            kept: true,
+          ),
+        ],
+        const {},
+        {
+          "device-1": PeerState(
+            deviceId: "device-1",
+            name: "Desktop",
+            status: PeerStatus.online,
+          ),
+        },
+      );
+      expect([for (final e in entries) e.scope], [work]);
+    },
+  );
+
+  test("a device away lists only the projects with a chat kept here, and the "
+      "one being read", () {
+    RemoteChatEntry chat(String id, String project, {bool kept = false}) =>
+        RemoteChatEntry(
+          chatId: id,
+          deviceId: "device-1",
+          deviceName: "Desktop",
+          state: makeState(id).copyWith(project: project),
+          online: false,
+          kept: kept,
+          local: kept,
+        );
+    app = TestApp.create(
+      remotes: [
+        chat("a", "kept", kept: true),
+        chat("b", "read"),
+        chat("c", "other"),
+      ],
+    );
+    List<String?> listed() => [
+      for (final entry in app.container.read(remoteEntriesProvider))
+        entry.scope.project,
+    ];
+    expect(listed(), ["kept"]);
+
+    app.container.read(selectedChatIdProvider.notifier).select("b");
+    expect(listed(), ["kept", "read"]);
+  });
 }

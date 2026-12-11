@@ -35,7 +35,8 @@ import "../../app/composer.dart"
         ComposerReady,
         ComposerStarting,
         ComposerViewOnly;
-import "../../app/mirror_controller.dart";
+import "../../app/devices/chat.dart";
+import "../../app/devices/device.dart" show Access;
 import "package:entoli_core/view/chat/plan_page.dart" show PlanButton;
 import "package:entoli_core/transcript/transcript.dart";
 import "package:entoli_core/model/formatting.dart" show formatRemaining;
@@ -49,6 +50,7 @@ import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/translation.dart";
 import "widgets/imported_bar.dart";
 import "widgets/needs_setup_bar.dart";
+import "widgets/sync_indicator.dart";
 import "widgets/view_only_bar.dart";
 import "../voice/voice_page.dart" show openVoice, startVoiceChat;
 import "package:entoli_core/view/widgets/edge_drawer.dart";
@@ -142,6 +144,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
         leading: SidePanelButton.leadingOf(context),
         title: const _AppBrand(),
         actions: [
+          const SyncIndicator(),
           // A paired device's chat takes its settings once it is there:
           // these name this device's models.
           if (ref.watch(projectProvider(at)).startsHere)
@@ -572,97 +575,53 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   @override
   Widget build(BuildContext context) {
     ref.watch(chatSessionProvider(widget.chatId));
-    // A mirrored chat is read through the hub's mirror rather than the local
-    // store, so it is a different controller and a different bottom of the
-    // page. Everything between those two is the same page — see [_page].
-    return ref.watch(isMirroredChatProvider(widget.chatId))
-        ? _mirrored(context)
-        : _local(context);
-  }
-
-  Widget _local(BuildContext context) {
-    final view = ref.watch(chatControllerProvider(widget.chatId));
-    final notifier = ref.read(chatControllerProvider(widget.chatId).notifier);
+    final on = ref.watch(deviceChatProvider(widget.chatId));
+    final access = ref.watch(on.access);
+    final view = ref.watch(on.view);
     final chat = view.chat;
-    if (chat == null) return _waiting();
+    if (chat == null) return const _Waiting();
     // Check expiry once per open: a temporary chat whose window has passed is
     // offered a choice between keeping it (turning its TTL off) and deleting it.
-    if (_expiryChecked != widget.chatId) {
+    if (on.runsHere && _expiryChecked != widget.chatId) {
       _expiryChecked = widget.chatId;
       _checkExpiry(context, chat.state);
     }
-
     return _page(
       context,
       chat: chat,
       view: view,
       // An edit, a regenerate or a reaction is a turn, which an imported
       // chat refuses until it is enabled.
-      editing: chat.state.imported ? null : notifier,
-      details: const [],
-      whenEmpty: _EmptyChat(
-        project: chat.state.project,
-        controller: _controller,
-      ),
-      banner: switch (ref.watch(copiedFromProvider(widget.chatId))) {
-        final device? => MirrorStrip.copy(deviceName: device),
+      editing: chat.state.imported ? null : on.driver,
+      whenEmpty: on.runsHere
+          ? _EmptyChat(project: chat.state.project, controller: _controller)
+          : Center(child: Text(context.tr.chat.noMessagesYet)),
+      banner: switch (ref.watch(on.homeName)) {
         null => null,
+        final home when on.runsHere => MirrorStrip.copy(deviceName: home),
+        final home when access == Access.full => MirrorStrip.remote(
+          deviceName: home,
+        ),
+        final home => MirrorStrip.offline(deviceName: home),
       },
-      bottom: _turnBar(view: view, driver: notifier),
+      bottom: _turnBar(view: view, driver: on.driver),
     );
   }
 
-  /// A mirrored chat's page. Every byte came over the wire and stays in RAM,
-  /// and every write goes back to the home device — the repository routes the
-  /// settings there, and the controller the turns and edits. Offline, it is a
-  /// snapshot: read, and nothing to type into.
-  Widget _mirrored(BuildContext context) {
-    final view = ref.watch(mirrorChatControllerProvider(widget.chatId));
-    final driver = ref.read(
-      mirrorChatControllerProvider(widget.chatId).notifier,
-    );
-    final (:online, name: deviceName, :deviceId) =
-        ref.watch(mirrorHomeProvider(widget.chatId)) ?? unknownMirrorHome;
-    final chat = view.chat;
-    if (chat == null) return _waiting();
-
-    return _page(
-      context,
-      chat: chat,
-      view: view,
-      // The device is the strip's to say.
-      details: const [],
-      editing: online && !chat.state.imported ? driver : null,
-      whenEmpty: Center(child: Text(context.tr.chat.noMessagesYet)),
-      banner: online
-          ? MirrorStrip.remote(deviceName: deviceName)
-          : MirrorStrip.offline(deviceName: deviceName),
-      bottom: _turnBar(
-        view: view,
-        driver: online ? driver : null,
-        device: deviceId,
-      ),
-    );
-  }
-
-  Widget _waiting() => const _Waiting();
-
-  /// The chat, however it is being read. [editing] is the controller the
-  /// message row acts through, and null for a mirror this device does not
-  /// hold.
+  /// The chat, however it is being read. [editing] is what the message
+  /// row acts through, null where it cannot be.
   /// [banner] sits above the conversation, and [bottom] is whatever answers
   /// the turn — a composer, or a bar saying why there is none.
   Widget _page(
     BuildContext context, {
     required Chat chat,
     required ChatViewState view,
-    required List<Widget> details,
     required Widget whenEmpty,
     required Widget bottom,
     TurnDriver? editing,
     Widget? banner,
   }) {
-    final lines = [..._details(chat.state), ...details];
+    final lines = _details(chat.state);
     final barHeight = _barHeight(context, lines.length);
     final speechReady = ref.watch(speechReadyProvider);
     final reading = ref.watch(readAloudProvider);
@@ -743,11 +702,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   /// What a running turn puts on screen, and what answers it. A question takes
   /// the composer's place rather than sitting above it: the turn is waiting on
   /// this answer, and there is nothing useful to type until it has it.
-  Widget _turnBar({
-    required ChatViewState view,
-    required TurnDriver? driver,
-    String? device,
-  }) {
+  Widget _turnBar({required ChatViewState view, required TurnDriver? driver}) {
     final slot = _session.slot(
       WidgetReader(ref),
       view,
@@ -756,7 +711,6 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       openVoice: () {
         if (mounted) openVoice(context, ref, widget.chatId);
       },
-      device: device,
       sent: () => _conversation.currentState?.follow(),
     );
     Widget over(Widget below) => Column(
@@ -816,7 +770,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   List<Widget> _details(ChatState state) {
     // Every chat is in a project, so naming the default one says nothing.
     // A built-in's directory name is read as its label, not its path.
-    final project = state.project != null
+    final project = homeProject(state.project) != null
         ? _TitleLine(text: projectName(context.tr, state.project))
         : null;
     final expiresAt = state.tempTtlExpiresAt;

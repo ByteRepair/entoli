@@ -14,6 +14,7 @@ import "../chat_actions.dart";
 import "../marketplace/marketplace_page.dart";
 import "../project_actions.dart";
 import "../settings/settings_category.dart";
+import "../../app/remote_projects.dart";
 import "../selection.dart";
 import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
@@ -245,8 +246,8 @@ class _LocalChatList extends ConsumerWidget {
 /// not have. Nor any date grouping: a mirror answers to no date this sidebar
 /// could place it under.
 ///
-/// A gone connection keeps the rows. The snapshot is still readable, and each
-/// one says the device is offline.
+/// With the device away, only what is kept of it here stays, and the chat
+/// being read, whose row says it is offline.
 class _RemoteChatList extends ConsumerWidget {
   const _RemoteChatList({
     required this.scope,
@@ -263,7 +264,7 @@ class _RemoteChatList extends ConsumerWidget {
     final theme = Theme.of(context);
     final chats =
         ref
-            .watch(remoteChatsProvider)
+            .watch(openableRemotesProvider)
             .where((entry) => entry.project == scope)
             .toList()
           ..sort((a, b) => b.state.updatedAt.compareTo(a.state.updatedAt));
@@ -291,7 +292,7 @@ class _RemoteChatList extends ConsumerWidget {
                     return Consumer(
                       builder: (context, ref, _) => _ChatTile(
                         chat: entry.state,
-                        mutable: entry.online || entry.local,
+                        mutable: entry.usable,
                         remote: true,
                         kept: entry.kept,
                         selected: ref.watch(
@@ -299,7 +300,7 @@ class _RemoteChatList extends ConsumerWidget {
                             (id) => id == entry.chatId,
                           ),
                         ),
-                        subtitle: entry.online || entry.local
+                        subtitle: entry.usable
                             ? null
                             : Text(
                                 context.tr.shell.offline,
@@ -439,10 +440,7 @@ class _ChatTile extends ConsumerWidget {
         Tooltip(
           message: context.tr.shell.keptOffline,
           excludeFromSemantics: true,
-          child: icon(
-            Icons.offline_pin_outlined,
-            label: context.tr.shell.keptOffline,
-          ),
+          child: icon(Icons.sync, label: context.tr.shell.keptOffline),
         ),
       if (mutable && chat.tempTtlExpiresAt != null) icon(Icons.hourglass_empty),
     ];
@@ -452,10 +450,10 @@ class _ChatTile extends ConsumerWidget {
   }
 
   /// The row's menu: the chat commands, in the row's own shorter words, less
-  /// what a mirror cannot have here ([onMirror]).
+  /// what a mirror cannot have here ([onPairedChat]).
   List<PopupMenuEntry<AppAction>> _items(BuildContext context) => [
     for (final command in chatCommands)
-      if (!remote || onMirror(command).isAvailable)
+      if (!remote || onPairedChat(command).isAvailable)
         PopupMenuItem(
           value: command,
           child: Text(switch (command) {

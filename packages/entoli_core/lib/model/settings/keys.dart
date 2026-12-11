@@ -81,6 +81,10 @@ abstract final class SettingKeys {
   /// the default — and the load and save answers are one number.
   static const defaultTurnRetries = 5;
 
+  /// The most megabytes a chat may come to, files and all, and still be kept
+  /// by a device it does not tell to. Nothing a user sets.
+  static const keepOfflineMaxMegabytes = 50;
+
   /// The most the setting may say, and the slider's top.
   static const maxTurnRetries = 10;
 
@@ -159,13 +163,22 @@ abstract final class SettingKeys {
     keepOffline,
   ];
 
-  /// Of those, what [scope] says that the user's other devices take on.
-  static List<Setting> shared(SettingScope scope) => [
-    for (final setting in overrides)
-      if (setting.scopes.contains(scope) &&
-          setting.reach == SettingReach.everyDevice)
-        setting,
-  ];
+  /// Of those, what [scope] says that the user's other devices take on: in
+  /// groups of what only means something together.
+  static List<List<Setting>> shared(SettingScope scope) {
+    const together = <Setting>[model, provider];
+    final all = [
+      for (final setting in overrides)
+        if (setting.scopes.contains(scope) &&
+            setting.reach == SettingReach.everyDevice)
+          setting,
+    ];
+    return [
+      if (all.any(together.contains)) together,
+      for (final setting in all)
+        if (!together.contains(setting)) [setting],
+    ];
+  }
 
   static const defaultModelId = Setting<String>(
     "defaultModelId",

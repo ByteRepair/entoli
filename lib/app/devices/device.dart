@@ -7,6 +7,17 @@ import "../../core/l10n/translation.dart";
 import "../../data/sync/peers.dart" show PeerStatus;
 import "../../providers.dart";
 
+/// What can be changed of something a device holds.
+enum Access {
+  full,
+
+  /// Only the settings kept here too, while the device is away.
+  sharedOnly,
+
+  /// Nothing, until the device is back.
+  readOnly,
+}
+
 /// A device that holds projects: this one, or one it is paired with.
 abstract class Device {
   Device(this._ref);
@@ -31,10 +42,10 @@ class ThisDevice extends Device {
   ThisDevice(super.ref);
 
   @override
-  final ProviderListenable<String?> name = Provider((_) => null);
+  final ProviderListenable<String?> name = constant(null);
 
   @override
-  final ProviderListenable<bool> online = Provider((_) => true);
+  final ProviderListenable<bool> online = constant(true);
 
   @override
   Future<void> createProject(
@@ -85,6 +96,8 @@ class PeerDevice extends Device {
     if (!made) throw StateError("$name was not made on $id");
   }
 }
+
+Provider<T> constant<T>(T value) => Provider((_) => value);
 
 /// The device of an id, null being this one.
 final deviceProvider = Provider.family<Device, String?>(

@@ -25,12 +25,7 @@ class PairedProjectBadges extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final peers = ref.watch(syncPeersProvider);
     final selected = ref.watch(selectedProjectProvider);
-    final entries = remoteEntries(
-      context.tr,
-      ref.watch(remoteChatsProvider),
-      ref.watch(deviceProjectsProvider),
-      peers,
-    );
+    final entries = ref.watch(remoteEntriesProvider);
     final devices = {for (final e in entries) e.scope.device!};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

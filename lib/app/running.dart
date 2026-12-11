@@ -15,7 +15,7 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
-import "mirror_controller.dart" show chatViewProvider;
+import "devices/chat.dart";
 
 /// What a chat has running beside the reply: the browser's tab, a
 /// background job, a sub-agent.
@@ -95,8 +95,8 @@ const runningSources = <RunningSource>[
 /// The chat's browser tab, where it has one to show: not on a mirrored chat,
 /// whose browser is the other device's. Not `configured`: that reads the
 /// disk, and this is asked on every streamed delta.
-BrowserTab? browserTabOf(AgentBrowser browser, bool mirrored, String chatId) =>
-    !browser.available || mirrored ? null : browser.tab(chatId);
+BrowserTab? browserTabOf(AgentBrowser browser, DeviceChat chat) =>
+    browser.available && chat.runsHere ? browser.tab(chat.id) : null;
 
 /// The chat's tab as the running row reads it: the page it is on and whether
 /// it is hidden from the agent, null with no page open. Rebuilt as the tab
@@ -108,8 +108,7 @@ final _browserTabProvider = Provider.autoDispose
     ) {
       final tab = browserTabOf(
         ref.watch(agentBrowserProvider),
-        ref.watch(isMirroredChatProvider(chatId)),
-        chatId,
+        ref.watch(deviceChatProvider(chatId)),
       );
       if (tab == null) return null;
       final changes = Listenable.merge([tab.page, tab.hold]);

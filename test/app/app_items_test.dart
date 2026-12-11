@@ -6,7 +6,7 @@ void main() {
   const facts = (
     front: true,
     chatOpen: false,
-    mirrored: false,
+    livesElsewhere: false,
     pinned: false,
     running: false,
     sidebarShown: true,
@@ -40,10 +40,10 @@ void main() {
   });
 
   test("a paired device's chat is not moved or shared here", () {
-    final mirrored = (
+    final elsewhere = (
       front: true,
       chatOpen: true,
-      mirrored: true,
+      livesElsewhere: true,
       pinned: false,
       running: false,
       sidebarShown: true,
@@ -51,16 +51,16 @@ void main() {
       hasMemories: true,
       hasSettings: true,
     );
-    expect(availabilityOf(AppAction.shareChat, mirrored), isA<Unavailable>());
-    expect(availabilityOf(AppAction.moveChat, mirrored), isA<Unavailable>());
-    expect(availabilityOf(AppAction.renameChat, mirrored), isA<Available>());
+    expect(availabilityOf(AppAction.shareChat, elsewhere), isA<Unavailable>());
+    expect(availabilityOf(AppAction.moveChat, elsewhere), isA<Unavailable>());
+    expect(availabilityOf(AppAction.renameChat, elsewhere), isA<Available>());
   });
 
   test("only an item that is anywhere runs over a page", () {
     final covered = (
       front: false,
       chatOpen: true,
-      mirrored: false,
+      livesElsewhere: false,
       pinned: false,
       running: true,
       sidebarShown: true,
@@ -78,7 +78,7 @@ void main() {
       titleOf(AppAction.pinChat, (
         front: true,
         chatOpen: true,
-        mirrored: false,
+        livesElsewhere: false,
         pinned: true,
         running: false,
         sidebarShown: false,

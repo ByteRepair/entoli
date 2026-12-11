@@ -1,16 +1,28 @@
+import "dart:async";
+
+import "package:agent_chat/app/chat_controller.dart";
+import "package:agent_chat/app/chat_edits.dart";
+import "package:agent_chat/app/chat_settings_draft.dart";
 import "package:agent_chat/app/selection.dart";
 import "package:agent_chat/data/sync/sync_hub.dart";
 import "package:agent_chat/ui/chat/chat_page.dart";
 import "package:agent_chat/ui/chat/chat_settings_page.dart";
 import "package:agent_chat/ui/chat/widgets/composer.dart";
+import "package:agent_chat/ui/chat/widgets/imported_bar.dart";
 import "package:agent_chat/ui/chat/widgets/view_only_bar.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
+import "package:agent_chat/providers.dart" hide RemoteChats;
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/chat_repository.dart" show RemoteChats;
+import "package:entoli_core/model/models.dart" show Chat, ChatState;
+import "package:entoli_core/model/offline_project.dart";
+import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
+import "../fakes.dart" show FakeRemoteChats;
 import "../harness.dart";
 
 /// A paired device's chat kept here, as it is drawn.
@@ -42,7 +54,7 @@ void main() {
     await app.pump(tester, const Scaffold(body: Sidebar()));
   }
 
-  final badge = find.byIcon(Icons.offline_pin_outlined);
+  final badge = find.byIcon(Icons.sync);
   final hourglass = find.byIcon(Icons.hourglass_empty);
 
   testWidgets("a kept chat has a badge, ahead of the hourglass", (
@@ -60,15 +72,25 @@ void main() {
     expect(badge, findsNothing);
   });
 
-  testWidgets("a copy in use is not called offline, and one not kept is", (
-    tester,
-  ) async {
+  testWidgets("a copy in use is not called offline", (tester) async {
     await openSidebar(tester, entry(online: false, local: true));
+    expect(find.text("Test chat c"), findsOneWidget);
     expect(find.text("offline"), findsNothing);
-    app.dispose();
+  });
 
+  testWidgets("a chat not kept goes with its device, once it is not the one "
+      "being read", (tester) async {
     await openSidebar(tester, entry(online: false, kept: false));
+    expect(find.text("offline"), findsNothing);
+
+    final reading = app.container.read(selectedChatIdProvider.notifier);
+    reading.select("c");
+    await tester.pump();
     expect(find.text("offline"), findsOneWidget);
+
+    reading.select(null);
+    await tester.pump();
+    expect(find.text("offline"), findsNothing);
   });
 
   testWidgets("a copy in use is typed into like a chat of this device's", (
@@ -82,6 +104,67 @@ void main() {
     await pumpUntil(tester, find.byType(MirrorStrip));
     expect(find.byType(MirrorStrip), findsOneWidget);
     expect(find.textContaining("Desktop"), findsOneWidget);
+  });
+
+  testWidgets("a message half typed outlives its chat's device coming back", (
+    tester,
+  ) async {
+    final copy = entry(online: false, local: true);
+    final mirror = entry(online: true);
+    app = TestApp.create(
+      remotes: [copy],
+      mirrors: {"c": ChatViewState(chat: Chat(state: copy.state))},
+    );
+    final remotes =
+        app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats;
+    await io(tester, () => app.store.saveState(copy.state));
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byType(Composer));
+    final field = find.descendant(
+      of: find.byType(Composer),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(field, "half a mess");
+
+    for (final now in [mirror, copy]) {
+      remotes.set([now]);
+      final strip = find.textContaining(
+        now.local ? "Offline copy" : "On Desktop",
+      );
+      await pumpUntil(tester, strip);
+      expect(strip, findsOneWidget);
+      expect(tester.widget<EditableText>(field).controller.text, "half a mess");
+    }
+  });
+
+  testWidgets("a copy of an imported chat is enabled on its own device", (
+    tester,
+  ) async {
+    final copy = entry(online: false, local: true);
+    app = TestApp.create(remotes: [copy]);
+    await io(
+      tester,
+      () => app.store.saveState(copy.state.copyWith(imported: true)),
+    );
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    await app.pump(tester, const ChatPage(), settle: false);
+    await pumpUntil(tester, find.byType(ImportedBar));
+    expect(find.byType(ImportedBar), findsOneWidget);
+    expect(find.text("Enable Chat"), findsNothing);
+  });
+
+  testWidgets("a copy in use is not offered Share, which its device does", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 2000));
+    final chat = entry(online: false, local: true);
+    app = TestApp.create(remotes: [chat]);
+    await io(tester, () => app.store.saveState(chat.state));
+    await app.pump(tester, const ChatSettingsPage(chatId: "c"));
+    await settleIo(tester);
+    expect(find.text("Context"), findsOneWidget);
+    expect(find.text("Share"), findsNothing);
   });
 
   /// Saves the settings page, which has nothing unsaved once that has landed.
@@ -98,6 +181,62 @@ void main() {
     }
     await settleIo(tester);
   }
+
+  testWidgets("settings half changed are not saved to the other device", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(800, 2000));
+    final copy = entry(online: false, local: true);
+    app = TestApp.create(remotes: [copy]);
+    await io(tester, () => app.store.saveState(copy.state));
+    await app.pump(tester, const ChatSettingsPage(chatId: "c"));
+    await settleIo(tester);
+    await tester.tap(find.text("On").first);
+    await tester.pump();
+    bool edited() =>
+        tester.widget<DiscardGuard>(find.byType(DiscardGuard)).edited();
+    expect(edited(), isTrue);
+
+    (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats).set([
+      entry(online: true),
+    ]);
+    await settleIo(tester);
+    expect(edited(), isFalse);
+  });
+
+  test(
+    "a mirror's settings are saved over its title, not its copy's",
+    () async {
+      app = TestApp.create(remotes: [entry(online: true)]);
+      await app.store.saveState(makeState("c").copyWith(title: "Untitled"));
+      final home = _Home(makeState("c").copyWith(title: "Named"));
+      app.repo.remote = home;
+      final editor = app.container.read(chatSettingsEditorProvider);
+      final draft = await editor.load("c");
+      await editor.save(draft);
+      draft.dispose();
+      expect(home.state.title, "Named");
+    },
+  );
+
+  test("a copy pinned from its row stays in its project here", () async {
+    final copy = entry(online: false, local: true);
+    app = TestApp.create(remotes: [copy]);
+    final project = const OfflineProject("desk", "work").name;
+    await app.store.saveState(copy.state.copyWith(project: project));
+    app.container.read(selectedChatIdProvider.notifier).select("c");
+    final loaded = Completer<void>();
+    final chat = app.container.listen(chatControllerProvider("c"), (_, now) {
+      if (now.chat != null && !loaded.isCompleted) loaded.complete();
+    });
+    if (chat.read().chat == null) await loaded.future;
+    // The row's is as its home device has it.
+    await app.container
+        .read(chatEditsProvider)
+        .setPinned(copy.state.copyWith(project: "work"), true);
+    expect(chat.read().chat!.state.pinned, isTrue);
+    expect(chat.read().chat!.state.project, project);
+  });
 
   testWidgets("keeping a chat offline is off, on or left to the device", (
     tester,
@@ -153,4 +292,29 @@ void main() {
     expect(meta.tempChatTtl, TempChatTtl.off);
     expect(meta.keepOffline, isTrue);
   });
+}
+
+/// A chat as its home device has it.
+class _Home extends Fake implements RemoteChats {
+  _Home(this.state);
+
+  ChatState state;
+
+  @override
+  ChatState stateOf(String chatId) => state;
+
+  @override
+  Chat chatOf(String chatId) => Chat(state: state);
+
+  @override
+  ChatMeta metaOf(String chatId) => ChatMeta();
+
+  @override
+  Future<void> saveMeta(String chatId, ChatMeta meta) async {}
+
+  @override
+  Future<ChatState> saveState(
+    ChatState state, {
+    required bool reanchor,
+  }) async => this.state = state;
 }

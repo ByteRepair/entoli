@@ -56,7 +56,7 @@ import "data/local/file_trigger_store.dart";
 import "data/model_host/model_host_server.dart";
 import "data/prompts/bundled_skills.dart";
 import "data/sync/file_devices.dart";
-import "data/sync/offline_copies.dart";
+import "data/sync/offline_copy.dart";
 import "data/sync/sync_hub.dart";
 import "package:path/path.dart" as p;
 import "providers.dart";

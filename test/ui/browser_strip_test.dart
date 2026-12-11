@@ -10,6 +10,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
+import "package:agent_chat/app/devices/chat.dart";
 import "package:agent_chat/providers.dart";
 import "package:agent_chat/ui/chat/widgets/browser_input.dart";
 import "package:agent_chat/ui/chat/widgets/browser_strip.dart";
@@ -159,7 +160,11 @@ void main() {
       ProviderScope(
         overrides: [
           agentBrowserProvider.overrideWithValue(browser),
-          isMirroredChatProvider("chat-1").overrideWithValue(mirrored),
+          deviceChatProvider("chat-1").overrideWith(
+            (ref) => mirrored
+                ? MirroredChat(ref, "chat-1", "desk")
+                : LocalChat(ref, "chat-1"),
+          ),
           transcriptHandOffProvider.overrideWithValue(ContextHandOff.new),
         ],
         child: MaterialApp(

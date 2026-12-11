@@ -8,8 +8,8 @@ class OfflineProject {
 
   /// Null where [name] is no such project's.
   static OfflineProject? parse(String? name) {
-    if (name == null || !isOfflineProject(name)) return null;
-    final rest = name.substring(_prefix.length);
+    if (!isOfflineProject(name)) return null;
+    final rest = name!.substring(_prefix.length);
     final at = rest.indexOf(_separator);
     return at < 0
         ? null
@@ -31,4 +31,5 @@ class OfflineProject {
   String get path => p.join(deviceId, "projects", directory);
 }
 
-bool isOfflineProject(String name) => name.startsWith(OfflineProject._prefix);
+bool isOfflineProject(String? name) =>
+    name?.startsWith(OfflineProject._prefix) ?? false;

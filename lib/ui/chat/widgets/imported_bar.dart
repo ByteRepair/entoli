@@ -7,7 +7,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show say;
 import "../../../core/l10n/translation.dart";
-import "../../../providers.dart" show isMirroredChatProvider;
+import "../../../app/devices/chat.dart";
 import "stand_in_bar.dart";
 
 /// Why an imported chat has no composer, and the two ways to enable it.
@@ -41,8 +41,8 @@ class _ImportedBarState extends ConsumerState<ImportedBar> {
 
   @override
   Widget build(BuildContext context) {
-    // A mirror's is its home device's to enable.
-    if (ref.watch(isMirroredChatProvider(widget.chat.id))) {
+    // Another device's is its own to enable, which a copy does not carry.
+    if (!ref.watch(deviceChatProvider(widget.chat.id)).livesHere) {
       return StandInBar(
         icon: Icons.shield_outlined,
         text: context.tr.chat.thisConversationIsImportedAnd,

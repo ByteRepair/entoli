@@ -86,12 +86,7 @@ class ChatMeta {
   bool? get keepOffline => doc.read(SettingKeys.keepOffline);
   set keepOffline(bool? value) => doc.set(SettingKeys.keepOffline, value);
 
-  static const _model = <Setting>[SettingKeys.model, SettingKeys.provider];
-  static final _shared = [
-    _model,
-    for (final setting in SettingKeys.shared(SettingScope.chat))
-      if (!_model.contains(setting)) [setting],
-  ];
+  static final _shared = SettingKeys.shared(SettingScope.chat);
 
   /// These less what is this device's own.
   ChatMeta get shared => ChatMeta.of(doc.only(_shared));
