@@ -193,6 +193,8 @@ class ChatMirroring implements SyncFeature {
   /// explicit deletion rather than silence: a mirror that opened a chat
   /// deleted moments ago must hear that it is gone.
   Future<void> _serveOpen(LivePeer peer, SyncChatOpen open) async {
+    // Until there are chats here, nothing is listed to open; one asked for
+    // regardless is opened again once [SyncHub.attach] lists them.
     final repo = _host.repo;
     if (repo == null) return;
     final chatId = open.chatId;

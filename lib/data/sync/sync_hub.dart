@@ -218,6 +218,11 @@ class SyncHub implements ArtifactBytes {
     _changesSub = repo.changes.listen(_onRepoEvent);
     _subAgentSub = repo.subAgentAppends.listen(_subAgents.heard);
     _peers.watchLiveness();
+    // A peer that came first was greeted with no chats to list, and an open
+    // it sent went unanswered; listing them now has it open them again.
+    for (final peer in _peers.live) {
+      unawaited(_welcome(peer));
+    }
   }
 
   /// Set by the container once there is a way to run a turn. Null until then,
@@ -333,6 +338,10 @@ class SyncHub implements ArtifactBytes {
   /// The mirror side answers it with chatOpens for whatever it follows.
   Future<void> _greet(LivePeer peer) async {
     unawaited(settingsSync.greet(peer.deviceId));
+    await _welcome(peer);
+  }
+
+  Future<void> _welcome(LivePeer peer) async {
     final chats = await _host.listing.welcome(peer);
     if (chats != null) {
       unawaited(_offline.tellWhatToKeep(peer.deviceId, chats));

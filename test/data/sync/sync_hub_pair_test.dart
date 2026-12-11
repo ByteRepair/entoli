@@ -1270,6 +1270,24 @@ void main() {
     expect(away.hub.remotes.value.single.state.title, "Home chat");
   });
 
+  test(
+    "chats there were none of at connecting are listed once there are",
+    () async {
+      await home.hub.dispose();
+      home = await _Device.create("${tempDir.path}/late", attached: false);
+      final state = _seedChat(home);
+      await home.store.saveState(state);
+      final links = loopbackPair();
+      await pair(links.$1, links.$2);
+      expect(away.hub.remotes.value, isEmpty);
+
+      home.hub.attach(home.repo);
+      await waitForSync(
+        () => away.hub.remotes.value.any((e) => e.chatId == state.id),
+      );
+    },
+  );
+
   test("a listing read late does not take back a newer chat", () async {
     final store = _HoldableStore();
     await home.hub.dispose();
@@ -2013,6 +2031,7 @@ class _Device {
     ChatStore? store,
     CloudBoard? cloudBoard,
     PeerLinkFactory? createLink,
+    bool attached = true,
   }) async {
     final config = await AppConfig.load(const LocalFileSystem(), dir);
     final registry = FakeDeviceRegistry();
@@ -2024,7 +2043,7 @@ class _Device {
       cloudBoard: cloudBoard,
       createLink: createLink,
     );
-    hub.attach(repo);
+    if (attached) hub.attach(repo);
     return _Device(hub.identity, hub, registry, chats, repo, config, backend);
   }
 
