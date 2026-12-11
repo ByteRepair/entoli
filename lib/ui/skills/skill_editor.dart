@@ -2,6 +2,8 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/store/prompts/skill_import.dart"
     show skillDirectory;
+import "package:entoli_core/model/workspace.dart" show GuardedWorkspace;
+import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../../app/prompts/skill_files.dart";
@@ -13,11 +15,15 @@ import "../../providers.dart";
 Route<void> skillEditorRoute(WidgetRef ref, String name, {String? project}) {
   final config = ref.read(appConfigProvider);
   final files = SkillFiles(config);
+  final workspace = GuardedWorkspace(
+    ref.read(workspaceProvider),
+    (write) => files.whileWritable(write, target: project),
+  );
   return MaterialPageRoute<void>(
     builder: (_) => WorkspacePage(
+      workspace: workspace,
       root: skillDirectory(config, name, project: project),
       title: name,
-      writeGuard: (write) => files.whileWritable(write, target: project),
     ),
   );
 }

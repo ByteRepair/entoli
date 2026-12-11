@@ -51,8 +51,12 @@ class WorkspacePage extends ConsumerStatefulWidget {
     required this.title,
     this.readOnly = false,
     this.whenEmpty,
-    this.writeGuard,
+    this.workspace,
+    this.banner,
   });
+
+  /// What [root] is in. Null is this device's disk.
+  final Workspace? workspace;
 
   /// The folder the explorer cannot go above.
   final String root;
@@ -66,9 +70,9 @@ class WorkspacePage extends ConsumerStatefulWidget {
   /// What an empty workspace says. Null is that the agent's files land here.
   final WorkspaceEmpty? whenEmpty;
 
-  /// What each write runs under, where the folder is read-only between the
-  /// app's writes.
-  final WriteGuard? writeGuard;
+  /// Over the open file, or the tree where that is the page: whose device
+  /// the files are on.
+  final Widget? banner;
 
   @override
   ConsumerState<WorkspacePage> createState() => _WorkspacePageState();
@@ -76,7 +80,9 @@ class WorkspacePage extends ConsumerStatefulWidget {
 
 class _WorkspacePageState extends ConsumerState<WorkspacePage>
     implements WorkspaceActions {
-  late final _tree = WorkspaceTree(ref.read(workspaceProvider), widget.root);
+  late final Workspace _workspace =
+      widget.workspace ?? ref.read(workspaceProvider);
+  late final _tree = WorkspaceTree(_workspace, widget.root);
 
   /// A notifier rather than state: the bar is two logical pixels, and a
   /// `setState` for it would rebuild the tree twice per tap.
@@ -142,18 +148,23 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   bool get canChange => !widget.readOnly;
 
   @override
-  bool get canShare => _handoff.canShare;
+  bool get canShare => _workspace.isOnDevice && _handoff.canShare;
 
   @override
-  Phrase? get fileManager => _handoff.fileManager;
+  bool get canOpenElsewhere => _workspace.isOnDevice;
+
+  @override
+  Phrase? get fileManager =>
+      _workspace.isOnDevice ? _handoff.fileManager : null;
 
   /// A text file is read here and everything else is another app's; the
   /// name is all this can decide on, and the view hands back what is not.
+  /// With no app to hand it to, the view says so.
   @override
   Future<void> openFile(WorkspaceNode file) => _open(file.path);
 
   Future<void> _open(String path) async {
-    if (!looksTextual(p.basename(path))) {
+    if (canOpenElsewhere && !looksTextual(p.basename(path))) {
       return _guard(() => _handoff.open(path));
     }
     if (path == _tree.opened) return;
@@ -166,7 +177,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     final name = await _askName(context.tr.view.newFolder);
     if (name == null || !mounted) return;
     await _guard(() async {
-      await _write(() => ref.read(workspaceProvider).createFolder(dir, name));
+      await _workspace.createFolder(dir, name);
       await _tree.reveal(dir);
     });
   }
@@ -177,10 +188,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     if (name == null || !mounted) return;
     String? made;
     await _guard(() async {
-      await _write(
-        () async =>
-            made = await ref.read(workspaceProvider).createFile(dir, name),
-      );
+      made = await _workspace.createFile(dir, name);
       // A name with a slash made folders on the way; the file's own shows.
       await _tree.reveal(p.dirname(made!));
     });
@@ -214,7 +222,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     );
     if (!agreed || !mounted) return;
     await _guard(() async {
-      await _write(() => ref.read(workspaceProvider).deleteEntries(paths));
+      await _workspace.deleteEntries(paths);
       // A file deleted under the view is gone, edits and all.
       if (_tree.opened case final opened?
           when paths.any((d) => d == opened || p.isWithin(d, opened))) {
@@ -247,18 +255,12 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
     if (name == null || name == node.name || !mounted) return;
     await _guard(() async {
       final from = node.path;
-      late final String to;
-      await _write(
-        () async => to = await ref.read(workspaceProvider).rename(from, name),
-      );
+      final to = await _workspace.rename(from, name);
       // The open file goes with it, edits and all: its view is keyed per open.
       _tree.moved(from, to);
       await _tree.reread([to]);
     });
   }
-
-  Future<void> _write(Future<void> Function() write) =>
-      (widget.writeGuard ?? (write) => write())(write);
 
   @override
   Future<void> showInFileManager(String dir) =>
@@ -280,6 +282,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
       actions: this,
       busy: _busy,
       whenEmpty: widget.whenEmpty,
+      banner: narrow ? widget.banner : null,
     ),
     builder: (context, panel) {
       final opened = _tree.opened;
@@ -300,18 +303,26 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
           ),
           panel: panel!,
           child: opened == null
-              ? EmptyPane(
-                  icon: Icons.description_outlined,
-                  title: context.tr.view.noFileOpen,
-                  detail: context.tr.view.pickAFileInThe,
+              ? Column(
+                  children: [
+                    ?widget.banner,
+                    Expanded(
+                      child: EmptyPane(
+                        icon: Icons.description_outlined,
+                        title: context.tr.view.noFileOpen,
+                        detail: context.tr.view.pickAFileInThe,
+                      ),
+                    ),
+                  ],
                 )
               : TextFileView(
                   key: ValueKey(_showing),
-                  document: FileDocument(opened, guard: _write),
+                  document: FileDocument(opened, workspace: _workspace),
+                  banner: widget.banner,
                   name: p.basename(opened),
                   readOnly: widget.readOnly,
                   edited: _edited,
-                  onNotText: _notText,
+                  onNotText: canOpenElsewhere ? _notText : null,
                   leading: narrow ? PageLeading.back : PageLeading.none,
                   onBack: narrow ? _closeFile : null,
                   spreadMenu: !narrow,

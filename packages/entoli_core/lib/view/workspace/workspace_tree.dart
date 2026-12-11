@@ -46,6 +46,10 @@ class WorkspaceTree extends ChangeNotifier {
       )..expanded = true;
 
   final Workspace _workspace;
+
+  /// Whether a folder is read quicker than a spinner would be worth.
+  bool get readsAtOnce => _workspace.isOnDevice;
+
   final WorkspaceNode root;
   var _disposed = false;
 

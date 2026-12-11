@@ -5,6 +5,7 @@ import "../chat_log.dart";
 import "../chat_meta.dart";
 import "../models.dart";
 import "../project_settings.dart";
+import "workspace_call.dart";
 
 part "protocol.freezed.dart";
 part "protocol.g.dart";
@@ -268,6 +269,21 @@ sealed class SyncMessage with _$SyncMessage {
     String? chatId,
     @Default(<Map<String, dynamic>>[]) List<Map<String, dynamic>> entries,
   }) = SyncReply;
+
+  /// Read or change [chatId]'s files on its home device.
+  const factory SyncMessage.workspaceCall({
+    required String requestId,
+    required String chatId,
+    required WorkspaceCall request,
+  }) = SyncWorkspaceCall;
+
+  /// What a [SyncWorkspaceCall] came to: its [answer], or the [error] that
+  /// stopped it.
+  const factory SyncMessage.workspaceAnswer({
+    required String requestId,
+    WorkspaceAnswer? answer,
+    String? error,
+  }) = SyncWorkspaceAnswer;
 
   // ---- A chat kept for when its home device is away. --------------------
 

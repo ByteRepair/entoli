@@ -9,6 +9,6 @@ final fileSystemProvider = Provider<FileSystem>(
   (ref) => throw UnimplementedError("bound where the app is assembled"),
 );
 
-final workspaceProvider = Provider<Workspace>(
-  (ref) => Workspace(ref.watch(fileSystemProvider)),
+final workspaceProvider = Provider<LocalWorkspace>(
+  (ref) => LocalWorkspace(ref.watch(fileSystemProvider)),
 );

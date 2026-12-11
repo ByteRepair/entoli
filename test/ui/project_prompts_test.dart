@@ -188,12 +188,10 @@ void main() {
         () => File("$dir/later.md").writeAsStringSync("x"),
         throwsA(isA<FileSystemException>()),
       );
-      final guard = tester.widget<WorkspacePage>(find.byType(WorkspacePage));
+      final page = tester.widget<WorkspacePage>(find.byType(WorkspacePage));
       await io(
         tester,
-        () => guard.writeGuard!(
-          () => File("$dir/notes.md").writeAsString("draft"),
-        ),
+        () => page.workspace!.writeText("$dir/notes.md", "draft"),
       );
       expect(File("$dir/notes.md").readAsStringSync(), "draft");
 

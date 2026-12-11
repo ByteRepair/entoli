@@ -90,7 +90,7 @@ class Backup {
 }
 
 const _disk = LocalFileSystem();
-const _workspace = Workspace(_disk);
+const _workspace = LocalWorkspace(_disk);
 
 /// `projects/<name>/chats/<id>/state.json`, which is where `AppConfig` puts one
 /// and nowhere else.

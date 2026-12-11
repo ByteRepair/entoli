@@ -30,11 +30,11 @@ import "../widgets/temp_chat_ttl_field.dart";
 import "../widgets/tristate_choice.dart";
 import "../widgets/copyable_row.dart";
 import "../widgets/opener_row.dart";
-import "package:entoli_core/view/workspace/workspace_page.dart";
 import "../../app/app_items.dart" show AppAction;
 import "../../app/devices/chat.dart";
 import "../../app/devices/device.dart" show Access;
 import "../chat_actions.dart" show shareChat;
+import "chat_workspace_page.dart";
 import "context_page.dart";
 import "widgets/view_only_bar.dart" show DeviceNotice;
 
@@ -188,14 +188,14 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
                     value: chatId,
                     said: tr.chat.copiedChatId,
                   ),
-                  if (draft.workspace case final workspace?)
+                  if (!frozen)
                     OpenerRow(
                       icon: Icons.folder_outlined,
                       title: tr.chat.chatWorkspace,
-                      onTap: () => openWorkspace(
+                      onTap: () => openChatWorkspace(
                         context,
-                        root: workspace,
-                        title: tr.chat.chatWorkspace,
+                        chatId: chatId,
+                        project: draft.project,
                       ),
                     ),
                   OpenerRow(

@@ -12,13 +12,8 @@ import "settings/scope.dart";
 /// written through [at] as the page changes it and saved whole. A new
 /// chat's has no [chatId], and its Save hands the [meta] back instead.
 class ChatSettingsDraft extends ChangeNotifier {
-  ChatSettingsDraft._(
-    this.chatId,
-    ChatMeta meta, {
-    this.project,
-    this.state,
-    this.workspace,
-  }) : meta = meta.copy();
+  ChatSettingsDraft._(this.chatId, ChatMeta meta, {this.project, this.state})
+    : meta = meta.copy();
 
   /// A chat not made yet: [initial] copied, so backing out leaves it as it
   /// was.
@@ -34,10 +29,6 @@ class ChatSettingsDraft extends ChangeNotifier {
   /// Read with the meta so the TTL anchor is written again on Save without
   /// waiting for a turn; null where the chat has no `state.json`.
   final ChatState? state;
-
-  /// The chat's own workspace, null for a mirror, whose files are on its
-  /// home device.
-  final String? workspace;
 
   bool get pinned => state?.pinned ?? false;
 
@@ -73,16 +64,7 @@ class ChatSettingsEditor {
       // No `state.json`: the next turn's save anchors the TTL instead.
       state = null;
     }
-    return ChatSettingsDraft._(
-      chatId,
-      meta,
-      project: project,
-      state: state,
-      workspace: _ref
-          .read(deviceChatProvider(chatId))
-          .workspace(project: project)
-          ?.own,
-    );
+    return ChatSettingsDraft._(chatId, meta, project: project, state: state);
   }
 
   Future<void> save(ChatSettingsDraft draft) async {

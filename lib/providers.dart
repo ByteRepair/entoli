@@ -67,6 +67,7 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model_store.dart";
+import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/agent/llm/providers/provider.dart"
@@ -1267,6 +1268,11 @@ final copyProgressProvider =
     NotifierProvider<CopiesInProgress, Map<String, CopyProgress>>(
       CopiesInProgress.new,
     );
+
+/// A mirrored chat's files, on its home device.
+final remoteWorkspaceProvider = Provider.family<Workspace, String>(
+  (ref, chatId) => ref.watch(syncHubProvider).workspaceOf(chatId),
+);
 
 /// Every device this one has paired with, online or not. One list rather than
 /// the registry for membership and the hub for status: a device paired while

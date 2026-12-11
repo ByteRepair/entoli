@@ -428,13 +428,24 @@ from a following device like a prompt, and the editing row shows while the
 device is online. A thread change is computed from the conversation the controller
 holds, which is the home device's.
 
-The model picker and the workspace are left off a mirror's settings: the
-picker offers this device's providers, and the workspace's files are the
-home device's.
+The model picker is left off a mirror's settings, since it offers this
+device's providers.
+
+**A mirror's files are read and edited on its home device.** The explorer
+opens over a `RemoteWorkspace` (`remote_workspace.dart`), each of whose calls
+crosses as a `WorkspaceCall` in a `SyncWorkspaceCall` and is run there on a
+`ConfinedWorkspace`, the chat's own folder and nothing outside it. Nothing is
+written on this device: what was read is held in memory, and Save pushes the
+whole file and waits for the answer, so one that fails leaves the edit in the
+editor. A file is held to the size a chat kept offline is. The page
+(`ChatWorkspacePage`) wears the chat's strip, and only reads while the device
+is away. A case added to `WorkspaceCall` bumps the protocol, as an arm of
+`SyncMessage` does.
 
 These messages made the protocol 2; the project messages, the control lock's
 removal and splitting a message across frames made it 3; the LAN probe's
-proof and the hello's list of addresses made it 4; `disconnect` made it 10.
+proof and the hello's list of addresses made it 4; `disconnect` made it 10;
+`workspaceCall` made it 12.
 A build before them
 drops the link on the first frame it cannot parse, or reads the first piece of
 a large message as a whole one, so the handshake refuses it up front with a

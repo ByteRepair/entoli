@@ -458,7 +458,7 @@ context (`ContextPage`, a card per participant with one bar of what fills
 its window) and Delete. Delete closes the pages over the chat first, and
 works where the chat has no `state.json` to read. A failed Save says so and
 leaves Save to try again. A mirrored chat's page leaves off what is its home
-device's — the model, the sandbox, the workspace — is not saved while the
+device's — the model, the sandbox — is not saved while the
 device is away, and is read again when it comes back.
 
 `_EmptyChat` is the body of both empty screens — `_NewChat`'s, and a chat that

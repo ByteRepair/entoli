@@ -89,8 +89,18 @@ folder inside it. That is the layout rather than something the explorer draws:
 the same folder is what the chat settings page opens directly, and what the
 agent's `HOME` points at from a command.
 
+What the files are in is a `Workspace` (`model/workspace.dart`), and the
+explorer and its editor reach them through nothing else: `LocalWorkspace`,
+this device's disk and the default; `GuardedWorkspace`, a skill's folder,
+unlocked for each write; or the app's `RemoteWorkspace`, a mirrored chat's
+files on its home device. Where `isOnDevice` is false no other app can be
+handed a path, so Open in another app, Share and the file manager go, and a
+file that is not text says so in the view. `banner` is the caller's strip
+saying whose device the files are on: over the open file, or over the tree
+where that is the page.
+
 Listing, making a folder, renaming and deleting (`Workspace`'s `list`,
-`createFolder`, `rename` and `deleteEntries`, over the app's `FileSystem`) are the same code on every
+`createFolder`, `rename` and `deleteEntries`) are the same code on every
 platform and are offered wherever the explorer is. A typed
 folder name is sanitised by `safeRelativePath` like anything else joined onto a
 workspace — `../` is a name a folder can be asked for. Deleting looks each path

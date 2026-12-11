@@ -27,6 +27,8 @@ import "package:entoli_core/model/sync/lan_signaling.dart";
 import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
+import "package:entoli_core/model/sync/workspace_call.dart";
+import "package:entoli_core/model/workspace.dart" show Workspace;
 import "artifact_bytes.dart" show ArtifactBytes;
 import "package:entoli_core/model/sync/channel.dart";
 import "cloud/cloud_sync.dart";
@@ -36,6 +38,7 @@ import "offline_link.dart";
 import "paired_chats.dart";
 import "pairing.dart";
 import "peers.dart";
+import "remote_workspace.dart";
 import "settings_sync.dart";
 import "sync_byte_cache.dart";
 
@@ -516,6 +519,48 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     );
   }
 
+  /// A mirrored chat's files.
+  Workspace workspaceOf(String chatId) => RemoteWorkspace((call) async {
+    // No timeout: a save nobody heard the end of may still have landed.
+    final reply = await _ask<SyncWorkspaceAnswer>(
+      _chats.hostOf(chatId),
+      chatId,
+      (requestId) => SyncMessage.workspaceCall(
+        requestId: requestId,
+        chatId: chatId,
+        request: call,
+      ),
+      (m) => m is SyncWorkspaceAnswer ? m.requestId : null,
+      timeout: null,
+    );
+    return reply?.answer ??
+        (throw RemoteWorkspaceFailure(
+          reply?.error ?? "The device is out of reach.",
+        ));
+  });
+
+  Future<void> _serveWorkspace(LivePeer peer, SyncWorkspaceCall asked) async {
+    WorkspaceAnswer? answer;
+    String? error;
+    try {
+      final repo = _repo;
+      if (repo == null || !await repo.isOwn(asked.chatId)) {
+        throw const RemoteWorkspaceFailure("The chat is not on that device.");
+      }
+      answer = await asked.request.on(await repo.sharedWorkspace(asked.chatId));
+    } catch (e) {
+      // Said on the device that asked.
+      error = "$e";
+    }
+    await peer.send(
+      SyncMessage.workspaceAnswer(
+        requestId: asked.requestId,
+        answer: answer,
+        error: error,
+      ),
+    );
+  }
+
   Future<bool> _isProject(String? project) async {
     final repo = _repo;
     return repo != null && await repo.isProject(project);
@@ -670,7 +715,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       case SyncDisconnect():
         await peer.close();
         _peers.setStatus(peer.deviceId, PeerStatus.disconnected);
-      case SyncReply():
+      case SyncReply() || SyncWorkspaceAnswer():
         break; // the asker's echo, matched below
       case SyncSettingsOffer():
         await settingsSync.received(peer.deviceId, message);
@@ -790,6 +835,9 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         _collectResourceChunk(peer, id, bytesB64, done);
       case final SyncMemoryCall call:
         await _serveMemories(peer, call);
+      // A file may be large, and nothing waits behind it.
+      case final SyncWorkspaceCall call:
+        unawaited(_serveWorkspace(peer, call));
 
       // -- serving: a paired device driving one of this device's chats
       case SyncPromptSend(

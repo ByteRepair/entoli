@@ -2,9 +2,12 @@ import "dart:typed_data";
 
 import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/model/workspace.dart" show Workspace;
+import "package:entoli_core/transcript/storage.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
+import "../../data/sync/remote_workspace.dart";
 import "../../data/sync/sync_hub.dart" show CopyProgress, RemoteChatEntry;
 import "../../providers.dart";
 import "../app_items.dart";
@@ -65,6 +68,9 @@ abstract class DeviceChat {
   /// not on this machine.
   ({String own, String home})? workspace({required String? project});
 
+  /// Its own files, under `root` of `workspace`, wherever they are.
+  ({Workspace workspace, String root}) files({required String? project});
+
   /// What the sub-agent of one of its calls wrote.
   SubAgentRecords subAgent(String callId);
 
@@ -109,6 +115,12 @@ class LocalChat extends DeviceChat {
       home: config.projectWorkspaceDir(project: project),
     );
   }
+
+  @override
+  ({Workspace workspace, String root}) files({required String? project}) => (
+    workspace: _ref.read(workspaceProvider),
+    root: workspace(project: project).own,
+  );
 
   @override
   SubAgentRecords subAgent(String callId) =>
@@ -167,6 +179,12 @@ class MirroredChat extends DeviceChat {
 
   @override
   Null workspace({required String? project}) => null;
+
+  @override
+  ({Workspace workspace, String root}) files({required String? project}) => (
+    workspace: _ref.read(remoteWorkspaceProvider(id)),
+    root: RemoteWorkspace.root,
+  );
 
   @override
   SubAgentRecords subAgent(String callId) =>

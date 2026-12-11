@@ -111,6 +111,7 @@ class TextFileView extends ConsumerStatefulWidget {
     this.leading = PageLeading.back,
     this.onBack,
     this.spreadMenu = false,
+    this.banner,
     this.completions,
     this.kind = EditorKind.file,
   });
@@ -138,6 +139,9 @@ class TextFileView extends ConsumerStatefulWidget {
   /// Every entry of the More menu as a button of its own in the bar: where
   /// the view has the width, beside a docked sidebar.
   final bool spreadMenu;
+
+  /// Under the bar.
+  final Widget? banner;
 
   /// What the editor offers as it is typed in: see `editor_completion.dart`.
   final CompletionSource? completions;
@@ -339,6 +343,7 @@ class _TextFileViewState extends ConsumerState<TextFileView>
       ),
       body: Column(
         children: [
+          ?widget.banner,
           BusyBar(_busy),
           Expanded(child: _body()),
         ],
@@ -366,19 +371,24 @@ class _TextFileViewState extends ConsumerState<TextFileView>
       return EmptyPane(
         icon: Icons.description_outlined,
         title: context.tr.view.tooLargeToShowHere,
-        detail: context.tr.view.filesOverSizeOpenIn(
-          size: formatSize(textViewLimit),
-        ),
+        detail: document.opensElsewhere
+            ? context.tr.view.filesOverSizeOpenIn(
+                size: formatSize(textViewLimit),
+              )
+            : context.tr.view.filesOverSizeAreNot(
+                size: formatSize(textViewLimit),
+              ),
         action: Wrap(
           spacing: 8,
           runSpacing: 8,
           alignment: WrapAlignment.center,
           children: [
-            FilledButton.icon(
-              onPressed: openElsewhere,
-              icon: const Icon(Icons.open_in_new),
-              label: Text(context.tr.view.openInAnotherApp),
-            ),
+            if (document.opensElsewhere)
+              FilledButton.icon(
+                onPressed: openElsewhere,
+                icon: const Icon(Icons.open_in_new),
+                label: Text(context.tr.view.openInAnotherApp),
+              ),
             OutlinedButton.icon(
               onPressed: copy,
               icon: const Icon(Icons.copy_all_outlined),
