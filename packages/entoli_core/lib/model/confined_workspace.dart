@@ -4,14 +4,21 @@ import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
 import "formatting.dart";
+import "settings/keys.dart";
 import "workspace.dart";
 
 /// A folder on this device as another device sees it: a [Workspace] rooted at
 /// `/`, its paths with forward slashes, which nothing outside the folder can
 /// be reached through, a link included.
 class ConfinedWorkspace implements Workspace {
-  ConfinedWorkspace(this._fs, this._folder, {required this.maxFileBytes})
-    : _inner = LocalWorkspace(_fs);
+  ConfinedWorkspace(
+    this._fs,
+    this._folder, {
+    this.maxFileBytes = defaultMaxFileBytes,
+  }) : _inner = LocalWorkspace(_fs);
+
+  /// What a chat kept offline may come to.
+  static const defaultMaxFileBytes = SettingKeys.keepOfflineMaxBytes;
 
   final FileSystem _fs;
   final String _folder;
@@ -69,6 +76,20 @@ class ConfinedWorkspace implements Workspace {
   @override
   Future<void> deleteEntries(List<String> paths) =>
       _inner.deleteEntries(paths.map(_locateEntry).toList());
+
+  /// Writes [path] with what [text] brings, [bytes] of it, asked for only
+  /// where that may be written.
+  Future<void> save(
+    String path,
+    int bytes,
+    Future<String> Function(int bytes) text,
+  ) async {
+    _locate(path);
+    _checkSize(bytes, path);
+    final arrived = await text(bytes);
+    // Again: a link may have been put in the way meanwhile.
+    await _inner.writeText(_locate(path), arrived);
+  }
 
   /// Where [path] is on the disk.
   String _locate(String path) {

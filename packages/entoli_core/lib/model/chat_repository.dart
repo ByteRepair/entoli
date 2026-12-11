@@ -25,14 +25,12 @@ import "project_folder.dart";
 import "project_settings.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
-import "settings/keys.dart";
 import "shell.dart";
 import "offline_project.dart";
 import "sync/chat_merge.dart";
 import "shell_job.dart" show ChatShellJobs;
 import "temp_chat_ttl.dart";
 import "tristate.dart";
-import "workspace.dart";
 
 /// What changed on disk, as [ChatRepository.changes] reports it. The sync
 /// layer's whole view of this device: everything a mirror needs to follow.
@@ -860,12 +858,12 @@ class ChatRepository {
       _store.deleteResource(chatId, resource);
 
   /// One of this device's chats' own workspace, as a paired device reaches
-  /// it. A file is held to what a chat kept offline is.
-  Future<Workspace> sharedWorkspace(String chatId) async => ConfinedWorkspace(
-    _config.fs,
-    _config.workspaceDir(chatId, project: await projectOf(chatId)),
-    maxFileBytes: SettingKeys.keepOfflineMaxBytes,
-  );
+  /// it.
+  Future<ConfinedWorkspace> sharedWorkspace(String chatId) async =>
+      ConfinedWorkspace(
+        _config.fs,
+        _config.workspaceDir(chatId, project: await projectOf(chatId)),
+      );
 
   Future<String?> readPlan(String chatId) => _store.readPlan(chatId);
 

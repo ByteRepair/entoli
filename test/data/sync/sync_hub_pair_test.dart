@@ -3,6 +3,7 @@ import "dart:convert";
 import "dart:io" show Directory;
 import "dart:typed_data";
 
+import "package:file/file.dart" show File;
 import "package:file/local.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/memory/store.dart";
@@ -10,6 +11,7 @@ import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/sync/channel.dart";
 import "package:agent_chat/data/sync/handshake.dart" show HandshakeException;
 import "package:agent_chat/data/sync/remote_workspace.dart";
+import "package:agent_chat/data/sync/resource_transfers.dart";
 import "package:agent_chat/data/sync/sync_hub.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -25,6 +27,8 @@ import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/protocol.dart";
+import "package:entoli_core/model/sync/workspace_call.dart";
+import "package:entoli_core/model/workspace.dart" show WorkspaceText;
 import "package:agent_chat/providers.dart" show syncHubProvider;
 import "package:agent_chat/app/mirror_controller.dart";
 import "package:archive/archive.dart";
@@ -38,6 +42,7 @@ import "../../fakes.dart"
         FakeCloudBoard,
         FakeDeviceRegistry,
         FakePeerLinks,
+        LoopbackChannel,
         loopbackPair;
 import "../../harness.dart";
 
@@ -116,14 +121,43 @@ void main() {
     knownToJoiner: knownToAway,
   );
 
-  /// A chat on the home device, mirrored on [away] and ready to be driven.
-  Future<ChatState> mirrored() async {
-    final state = _seedChat(home);
+  /// The two, paired already, connected again.
+  Future<void> redial() async {
     final links = loopbackPair();
-    await pair(links.$1, links.$2);
+    await pair(
+      links.$1,
+      links.$2,
+      knownToHome: away.identity.id,
+      knownToAway: home.identity.id,
+    );
+  }
+
+  /// A chat on the home device, mirrored on [away] and ready to be driven.
+  Future<ChatState> mirrored([
+    (LoopbackChannel, LoopbackChannel)? links,
+  ]) async {
+    final state = _seedChat(home);
+    final (homeLink, awayLink) = links ?? loopbackPair();
+    await pair(homeLink, awayLink);
     away.hub.followChat(state.id);
     await waitForSync(() => away.hub.mirror(state.id) != null);
     return state;
+  }
+
+  /// A third device, mirroring "away-chat" of [away]'s, so it has a channel
+  /// to [away] to speak on.
+  Future<_Device> pairedWithAway() async {
+    final rogue = await _Device.create("${tempDir.path}/rogue");
+    addTearDown(rogue.hub.dispose);
+    final now = DateTime.now();
+    await away.store.saveState(
+      ChatState(id: "away-chat", title: "Away", createdAt: now, updatedAt: now),
+    );
+    final links = loopbackPair();
+    await pairing(away, rogue, links.$1, links.$2);
+    rogue.hub.followChat("away-chat");
+    await waitForSync(() => rogue.hub.mirror("away-chat") != null);
+    return rogue;
   }
 
   test(
@@ -604,19 +638,7 @@ void main() {
       bytes,
     );
 
-    // A third device mirroring one of away's chats, so it has a channel to
-    // away to speak on.
-    final rogue = await _Device.create("${tempDir.path}/rogue");
-    addTearDown(rogue.hub.dispose);
-    final now = DateTime.now();
-    await away.store.saveState(
-      ChatState(id: "away-chat", title: "Away", createdAt: now, updatedAt: now),
-    );
-    final links = loopbackPair();
-    await pairing(away, rogue, links.$1, links.$2);
-    rogue.hub.followChat("away-chat");
-    await waitForSync(() => rogue.hub.mirror("away-chat") != null);
-
+    final rogue = await pairedWithAway();
     final fetch = away.hub.fetchResource(state.id, resource);
     await rogue.hub.sendForTest(
       "away-chat",
@@ -751,6 +773,169 @@ void main() {
         away.hub.workspaceOf(state.id).writeText("/notes.md", "lost"),
         throwsA(isA<RemoteWorkspaceFailure>()),
       );
+    });
+
+    // Three bytes each, so a chunk ends inside one: four and a part of them.
+    final long = "€" * 50000;
+
+    File notes(String chatId) =>
+        home.config.fs.file("${home.config.workspaceDir(chatId)}/notes.md")
+          ..createSync(recursive: true);
+
+    /// Counts the full chunks that leave by [link], cutting it at the
+    /// [cutAt]th.
+    int Function() watchChunks(LoopbackChannel link, {int? cutAt}) {
+      var chunks = 0;
+      link.watchSends((bytes) {
+        if (bytes < ResourceTransfers.chunkBytes) return;
+        if (++chunks == cutAt) unawaited(link.close());
+      });
+      return () => chunks;
+    }
+
+    /// [home] over a store that can hold up a call made of it.
+    Future<_HoldableStore> holdableHome() async {
+      final store = _HoldableStore();
+      await home.hub.dispose();
+      home = await _Device.create("${tempDir.path}/held", store: store);
+      return store;
+    }
+
+    Future<void> reconnect(String chatId) async {
+      await waitForSync(() => !away.hub.isChatOnline(chatId));
+      await redial();
+      await waitForSync(() => away.hub.isChatOnline(chatId));
+    }
+
+    test("cross in chunks, both ways", () async {
+      final links = loopbackPair();
+      final state = await mirrored(links);
+      final file = notes(state.id);
+      final sent = watchChunks(links.$2);
+      final received = watchChunks(links.$1);
+      final files = away.hub.workspaceOf(state.id);
+
+      await files.writeText("/notes.md", long);
+      expect(file.readAsStringSync(), long);
+      expect(sent(), 4);
+
+      final head = await files.readTextHead("/notes.md");
+      expect(head, WorkspaceText(long, truncated: false));
+      expect(received(), 4);
+      expect(await files.readText("/notes.md"), long);
+      expect(received(), 8);
+    });
+
+    test("open as what they are: cut short, empty or not text", () async {
+      final state = await mirrored();
+      final files = away.hub.workspaceOf(state.id);
+      final file = notes(state.id);
+
+      expect(
+        await files.readTextHead("/notes.md"),
+        const WorkspaceText("", truncated: false),
+      );
+      expect(await files.readText("/notes.md"), "");
+
+      file.writeAsStringSync(long * 2);
+      expect(
+        await files.readTextHead("/notes.md"),
+        const WorkspaceText("", truncated: true),
+      );
+      expect(await files.readText("/notes.md"), long * 2);
+
+      file.writeAsBytesSync([0, 1]);
+      expect(await files.readTextHead("/notes.md"), isNull);
+    });
+
+    test("a save cut off midway leaves the file as it was", () async {
+      final links = loopbackPair();
+      final state = await mirrored(links);
+      final file = notes(state.id)..writeAsStringSync("old");
+      watchChunks(links.$2, cutAt: 2);
+      final files = away.hub.workspaceOf(state.id);
+
+      await expectLater(
+        files.writeText("/notes.md", long),
+        throwsA(isA<RemoteWorkspaceFailure>()),
+      );
+
+      // Behind the first at home, which is over once this is.
+      await reconnect(state.id);
+      await files.writeText("/other.md", "new");
+      expect(file.readAsStringSync(), "old");
+    });
+
+    test("a rename waits for the save made before it", () async {
+      final store = await holdableHome();
+      final state = await mirrored();
+      final file = notes(state.id);
+      final files = away.hub.workspaceOf(state.id);
+
+      final release = store.holdNext();
+      final both = Future.wait([
+        files.writeText("/notes.md", long),
+        files.rename("/notes.md", "plan.md"),
+      ]);
+      // A listing waits for neither, and is asked for after both.
+      expect((await files.list("/")).single.name, "notes.md");
+      release();
+      await both;
+
+      expect((await files.list("/")).single.name, "plan.md");
+      expect(file.parent.childFile("plan.md").readAsStringSync(), long);
+    });
+
+    test("a read cut off midway fails, and the next one is whole", () async {
+      final links = loopbackPair();
+      final state = await mirrored(links);
+      notes(state.id).writeAsStringSync(long);
+      watchChunks(links.$1, cutAt: 2);
+      final files = away.hub.workspaceOf(state.id);
+
+      await expectLater(
+        files.readText("/notes.md"),
+        throwsA(RemoteWorkspaceFailure.outOfReach),
+      );
+
+      await reconnect(state.id);
+      expect(await files.readText("/notes.md"), long);
+    });
+
+    test("a save with no text behind it writes nothing", () async {
+      final state = await mirrored();
+      final file = notes(state.id)..writeAsStringSync("old");
+      await away.hub.sendForTest(
+        state.id,
+        SyncMessage.workspaceCall(
+          requestId: "none",
+          chatId: state.id,
+          request: const WorkspaceCall.write("/notes.md", 4),
+        ),
+      );
+
+      // Behind it at home, which is over once this is.
+      await away.hub.workspaceOf(state.id).writeText("/other.md", "new");
+      expect(file.readAsStringSync(), "old");
+    });
+
+    test("a save's text goes to no device but the chat's own", () async {
+      final store = await holdableHome();
+      final state = await mirrored();
+      notes(state.id);
+      final rogue = await pairedWithAway();
+
+      final release = store.holdNext();
+      final saving = away.hub
+          .workspaceOf(state.id)
+          .writeText("/notes.md", "private");
+      expect(
+        await rogue.hub.fetchResource("away-chat", ".workspace/w0"),
+        isNull,
+      );
+
+      release();
+      await saving;
     });
   });
 
@@ -1007,16 +1192,6 @@ void main() {
   });
 
   group("a peer's name", () {
-    Future<void> redial() async {
-      final links = loopbackPair();
-      await pair(
-        links.$1,
-        links.$2,
-        knownToHome: away.identity.id,
-        knownToAway: home.identity.id,
-      );
-    }
-
     test("is the one it gives, on every connection", () async {
       final links = loopbackPair();
       await pair(links.$1, links.$2);
@@ -1794,6 +1969,30 @@ class _Device {
   final ChatStore store;
   final ChatRepository repo;
   final AppConfig config;
+}
+
+/// A store whose next look at a chat can be held up.
+class _HoldableStore extends FakeChatStore {
+  Completer<void>? _held;
+
+  /// Holds the next one until what this returns is called, or the test ends.
+  void Function() holdNext() {
+    final held = _held = Completer();
+    void release() {
+      if (!held.isCompleted) held.complete();
+    }
+
+    addTearDown(release);
+    return release;
+  }
+
+  @override
+  Future<ChatState?> loadState(String id) async {
+    final held = _held;
+    _held = null;
+    await held?.future;
+    return super.loadState(id);
+  }
 }
 
 ChatState _seedChat(_Device device) {

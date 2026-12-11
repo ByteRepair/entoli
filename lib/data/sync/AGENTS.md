@@ -146,9 +146,9 @@ Two devices that are paired have a fourth, the cloud account they share; see
 `startPairingWindow` throws `SyncPairing.noRoute` where neither the LAN nor
 the relay route is available.
 
-## The four pieces
+## The pieces
 
-Sync is one object to everything outside it. Inside it is four, split where
+Sync is one object to everything outside it. Inside it are these, split where
 the code has a seam rather than by subject:
 
 - **`SyncPeers`** (`peers.dart`) — who is connected, the status the Sync page
@@ -160,6 +160,10 @@ the code has a seam rather than by subject:
 - **`PairedChats`** (`paired_chats.dart`) — the paired devices' chats as this
   device has them: the mirrors, the sidebar's entries, and whether a chat is
   its mirror or the copy kept of it. It sends nothing.
+- **`ResourceTransfers`** (`resource_transfers.dart`) — bytes crossing as runs
+  of chunks, whatever they are of.
+- **`SharedWorkspaces`** (`shared_workspaces.dart`) — a chat's files worked on
+  from another device, both ends of it.
 - **`SyncHub`** (`sync_hub.dart`) — everything two devices do with a channel
   once there is one. Serving this device's chats and mirroring a peer's live
   here together, on purpose: they are two ends of one conversation, every
@@ -437,10 +441,22 @@ crosses as a `WorkspaceCall` in a `SyncWorkspaceCall` and is run there on a
 `ConfinedWorkspace`, the chat's own folder and nothing outside it. Nothing is
 written on this device: what was read is held in memory, and Save pushes the
 whole file and waits for the answer, so one that fails leaves the edit in the
-editor. A file is held to the size a chat kept offline is. The page
-(`ChatWorkspacePage`) wears the chat's strip, and only reads while the device
-is away. A case added to `WorkspaceCall` bumps the protocol, as an arm of
-`SyncMessage` does.
+editor. The page (`ChatWorkspacePage`) wears the chat's strip, and only reads
+while the device is away. A case added to `WorkspaceCall` bumps the protocol,
+as an arm of `SyncMessage` does.
+
+**A file's text crosses apart from its call**, in the chunks an attachment
+does, so other messages get through between them. `SharedWorkspaces` is both
+ends. A read's `workspaceAnswer` says how many `textBytes` there are, and they
+follow under the call's id. A save's call says how long its text is, and the
+home device asks for it as the resource `.workspace/<call id>` only once the
+path and the size have passed. Each side refuses a run longer than
+`ConfinedWorkspace.defaultMaxFileBytes` (what a chat kept offline may come to)
+or than it was told, and takes nothing that is not exactly as long. The text
+is held in memory and the file written once all of it is there, so a link that
+drops midway leaves the file as it was. A device's reads are run one at a time at
+home, which keeps it to one in memory, and so are its changes, so a rename
+does not overtake a save.
 
 These messages made the protocol 2; the project messages, the control lock's
 removal and splitting a message across frames made it 3; the LAN probe's

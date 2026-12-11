@@ -1,11 +1,13 @@
 import "package:freezed_annotation/freezed_annotation.dart";
 
+import "../confined_workspace.dart";
 import "../workspace.dart";
 
 part "workspace_call.freezed.dart";
 part "workspace_call.g.dart";
 
 /// One call of a [Workspace]'s, made on one device and run [on] the other's.
+/// A file's text is not in it, nor in its answer: it crosses beside them.
 /// A case added, removed or renamed is a change of the protocol's.
 @freezed
 sealed class WorkspaceCall with _$WorkspaceCall {
@@ -14,7 +16,9 @@ sealed class WorkspaceCall with _$WorkspaceCall {
   const factory WorkspaceCall.list(String dir) = ListCall;
   const factory WorkspaceCall.readHead(String path) = ReadHeadCall;
   const factory WorkspaceCall.read(String path) = ReadCall;
-  const factory WorkspaceCall.write(String path, String text) = WriteCall;
+
+  /// [bytes] is how long the text is.
+  const factory WorkspaceCall.write(String path, int bytes) = WriteCall;
   const factory WorkspaceCall.rename(String path, String name) = RenameCall;
   const factory WorkspaceCall.createFolder(String dir, String name) =
       CreateFolderCall;
@@ -25,16 +29,33 @@ sealed class WorkspaceCall with _$WorkspaceCall {
   factory WorkspaceCall.fromJson(Map<String, dynamic> json) =>
       _$WorkspaceCallFromJson(json);
 
-  Future<WorkspaceAnswer> on(Workspace workspace) async {
+  /// What it runs one at a time with, or null for nothing: a rename must not
+  /// overtake a save, and one whole file read at a time is in memory.
+  String? get turn => switch (this) {
+    ListCall() || ReadHeadCall() => null,
+    ReadCall() => "reads",
+    _ => "changes",
+  };
+
+  /// [text] brings what a write is to save, as [ConfinedWorkspace.save] has
+  /// it.
+  Future<WorkspaceAnswer> on(
+    ConfinedWorkspace workspace, {
+    required Future<String> Function(int bytes) text,
+  }) async {
     switch (this) {
       case ListCall(:final dir):
         return WorkspaceAnswer(entries: await workspace.list(dir));
       case ReadHeadCall(:final path):
-        return WorkspaceAnswer(head: await workspace.readTextHead(path));
+        final head = await workspace.readTextHead(path);
+        return WorkspaceAnswer(
+          text: head?.text,
+          truncated: head?.truncated ?? false,
+        );
       case ReadCall(:final path):
         return WorkspaceAnswer(text: await workspace.readText(path));
-      case WriteCall(:final path, :final text):
-        await workspace.writeText(path, text);
+      case WriteCall(:final path, :final bytes):
+        await workspace.save(path, bytes, text);
       case RenameCall(:final path, :final name):
         return WorkspaceAnswer(path: await workspace.rename(path, name));
       case CreateFolderCall(:final dir, :final name):
@@ -53,8 +74,12 @@ sealed class WorkspaceCall with _$WorkspaceCall {
 abstract class WorkspaceAnswer with _$WorkspaceAnswer {
   const factory WorkspaceAnswer({
     @Default(<WorkspaceEntry>[]) List<WorkspaceEntry> entries,
-    WorkspaceText? head,
-    String? text,
+
+    /// Null where what was read is not text.
+    @JsonKey(includeFromJson: false, includeToJson: false) String? text,
+
+    /// Whether [text] stops short of the file's end.
+    @Default(false) bool truncated,
     String? path,
   }) = _WorkspaceAnswer;
 

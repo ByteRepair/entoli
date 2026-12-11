@@ -278,10 +278,13 @@ sealed class SyncMessage with _$SyncMessage {
   }) = SyncWorkspaceCall;
 
   /// What a [SyncWorkspaceCall] came to: its [answer], or the [error] that
-  /// stopped it.
+  /// stopped it. The answer's text, where it has one, is [textBytes] long and
+  /// follows as [SyncResourceChunk]s under the call's id, none where that is
+  /// nothing.
   const factory SyncMessage.workspaceAnswer({
     required String requestId,
     WorkspaceAnswer? answer,
+    int? textBytes,
     String? error,
   }) = SyncWorkspaceAnswer;
 
