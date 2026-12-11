@@ -35,6 +35,7 @@ import "cloud/cloud_sync.dart";
 import "copy_transfers.dart";
 import "offline_chats.dart";
 import "offline_link.dart";
+import "follows.dart";
 import "paired_chats.dart";
 import "peer_requests.dart";
 import "pairing.dart";
@@ -302,18 +303,19 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   Stream<String> get mirrorUpdates => _chats.updates;
   SyncByteCache get byteCache => _chats.byteCache;
 
-  /// Chat ids being followed across reconnects — what [followChat] added and
-  /// [unfollowChat] has not removed. On every welcome these are re-opened
-  /// from where the mirror already is.
-  final _desired = <String>{};
+  /// The chats followed across reconnects; each is asked for again, from
+  /// where its mirror is, whenever its device lists it anew.
+  late final _desired = Follows<String>(_openOnPeer);
 
   /// Set by the container once there is a way to run a turn. Null until then,
   /// which is every test that is only about the wire.
   RemoteTurns? remoteTurns;
 
-  /// The sub-agent transcripts followed here, as (chatId, callId) — re-opened
-  /// on a reconnect like [_desired].
-  final _desiredSubAgents = <(String, String)>{};
+  /// The sub-agent transcripts followed here, re-opened on a reconnect like
+  /// [_desired].
+  late final _desiredSubAgents = Follows<(String, String)>(
+    (peer, key) => _openSubAgentOnPeer(peer, key.$1, key.$2),
+  );
 
   final _subAgentUpdates =
       StreamController<({String chatId, String callId})>.broadcast();
@@ -335,7 +337,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   final deviceProjects = ValueNotifier<Map<String, List<String>>>(const {});
 
   final _projects = <ProjectRef, RemoteProject>{};
-  final _followedProjects = <ProjectRef>{};
+  late final _followedProjects = Follows<ProjectRef>(
+    (peer, project) =>
+        unawaited(peer.send(SyncMessage.projectOpen(project: project.project))),
+  );
   final _projectUpdates = StreamController<ProjectRef>.broadcast();
 
   Stream<ProjectRef> get projectUpdates => _projectUpdates.stream;
@@ -358,18 +363,12 @@ class SyncHub implements ArtifactBytes, RemoteChats {
 
   /// Read a paired device's project from now until [unfollowProject]. A
   /// device away now is asked when it is back.
-  void followProject(ProjectRef project) {
-    _followedProjects.add(project);
-    unawaited(
-      _peers[project.device!]?.send(
-        SyncMessage.projectOpen(project: project.project),
-      ),
-    );
-  }
+  void followProject(ProjectRef project) =>
+      _followedProjects.follow(project, _peers[project.device!]);
 
   /// Not cached past being shown: what was read goes with the follow.
   void unfollowProject(ProjectRef project) {
-    _followedProjects.remove(project);
+    _followedProjects.unfollow(project);
     _projects.remove(project);
     unawaited(
       _peers[project.device!]?.send(
@@ -573,14 +572,11 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     }
   }
 
-  void followChat(String chatId) {
-    _desired.add(chatId);
-    final peer = _chats.hostOf(chatId);
-    if (peer != null) _openOnPeer(peer, chatId);
-  }
+  void followChat(String chatId) =>
+      _desired.follow(chatId, _chats.hostOf(chatId));
 
   void unfollowChat(String chatId) {
-    _desired.remove(chatId);
+    _desired.unfollow(chatId);
     // No unsubscribe message: the home side drops a subscription when the
     // mirror vanishes from its welcome round-trip, and an unwatched stream
     // costs nothing until a turn runs in it.
@@ -593,16 +589,13 @@ class SyncHub implements ArtifactBytes, RemoteChats {
 
   /// Follow a sub-agent's transcript on the chat's home device, from what is
   /// already held here.
-  void followSubAgent(String chatId, String callId) {
-    _desiredSubAgents.add((chatId, callId));
-    final peer = _chats.hostOf(chatId);
-    if (peer != null) _openSubAgentOnPeer(peer, chatId, callId);
-  }
+  void followSubAgent(String chatId, String callId) =>
+      _desiredSubAgents.follow((chatId, callId), _chats.hostOf(chatId));
 
   /// Unlike a chat, said to the home device: a running sub-agent appends
   /// every second, to a drawer nobody has open any more.
   void unfollowSubAgent(String chatId, String callId) {
-    _desiredSubAgents.remove((chatId, callId));
+    _desiredSubAgents.unfollow((chatId, callId));
     unawaited(
       _chats
           .hostOf(chatId)
@@ -675,17 +668,20 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         // A reconnect reads what is open again rather than trusting what it
         // last had; a project gone at home goes here too.
         final every = everyProject(projects);
-        for (final followed in _followedProjects) {
-          if (followed.device != peer.deviceId) continue;
-          if (!every.contains(followed.project)) {
-            if (_projects.remove(followed) != null) {
-              _projectUpdates.add(followed);
-            }
-          } else if (message is SyncWelcome) {
-            unawaited(
-              peer.send(SyncMessage.projectOpen(project: followed.project)),
-            );
+        for (final followed in _followedProjects.all) {
+          if (followed.device == peer.deviceId &&
+              !every.contains(followed.project) &&
+              _projects.remove(followed) != null) {
+            _projectUpdates.add(followed);
           }
+        }
+        if (message is SyncWelcome) {
+          _followedProjects.reopen(
+            peer,
+            (followed) =>
+                followed.device == peer.deviceId &&
+                every.contains(followed.project),
+          );
         }
       case SyncChatOpen(:final chatId, :final fromLine, :final sharedHash):
         await _serveOpen(peer, chatId, fromLine, sharedHash);
@@ -1171,16 +1167,13 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     final added = _chats.listed(peer, chats, omadaProjects: omadaProjects);
     final listed = {for (final chat in chats) chat.id};
     final opens = reconnect ? listed : added;
-    for (final id in _desired.where(opens.contains)) {
-      _openOnPeer(peer, id);
-    }
+    _desired.reopen(peer, opens.contains);
     // After the chats: the home device takes a sub-agent's open only from a
     // peer already following its chat.
-    for (final (chatId, callId) in _desiredSubAgents) {
-      if (_desired.contains(chatId) && opens.contains(chatId)) {
-        _openSubAgentOnPeer(peer, chatId, callId);
-      }
-    }
+    _desiredSubAgents.reopen(
+      peer,
+      (key) => _desired.contains(key.$1) && opens.contains(key.$1),
+    );
     if (reconnect) {
       _offline.connected(peer.deviceId, listed);
     } else {
