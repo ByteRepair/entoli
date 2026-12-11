@@ -120,19 +120,20 @@ where the profile opens a linked instruction file or a chat a job's log. What
 it edits is an `EditorDocument` (`view/widgets/editor_document.dart`): a
 `FileDocument`, which holds the `Workspace` its path is in, or a
 `DraftDocument` — text a page holds, a prompt — which opens straight into
-editing and on Save is popped back to whoever opened it rather than written. Open in another app is a file's alone. It opens as a
-preview: markdown rendered, anything else as code — `re_editor`'s `CodeEditor`
-in `DocumentEditor` (`view/widgets/document_view.dart`, the core shared with
-every other document page), read-only and highlighted by the grammar
-`grammarOfFile` picks from the name — the same thirty-one `CodeBlockBuilder`
-registers, found by a grammar's alias the way a fence names one. Edit turns the
-editor writable (markdown switches to its source), and the save is a plain write
-rather than through `RenameWriter`, since a rename makes a new file and drops
-the mode an agent gave its script, and would replace a linked CLAUDE.md that is
-a symlink with a file of its own. Whether it is changed is measured against the
-controller's text, not the file as read: the editor writes every line break as
-the file's first kind, so a file of mixed breaks would otherwise read as edited
-before a key was pressed.
+editing and on Save is popped back to whoever opened it rather than written.
+Open in another app is a file's alone. It opens as a preview: markdown rendered,
+anything else as code — `re_editor`'s `CodeEditor` in `DocumentEditor`
+(`view/widgets/document_view.dart`, the core shared with every other document
+page), read-only and highlighted by the grammar `grammarOfFile` picks from the
+name — the same thirty-one `CodeBlockBuilder` registers, found by a grammar's
+alias the way a fence names one. Edit turns the editor writable (markdown
+switches to its source), and the save is a plain write rather than through
+`RenameWriter`, since a rename makes a new file and drops the mode an agent gave
+its script, and would replace a linked CLAUDE.md that is a symlink with a file
+of its own. Whether it is changed is measured against the controller's text, not
+the file as read: the editor writes every line break as the file's first kind,
+so a file of mixed breaks would otherwise read as edited before a key was
+pressed.
 
 The bar is icons — Save and Preview while editing, Edit while reading — and a
 More menu holding Wrap lines, Text size (a slider sheet, since a menu closes

@@ -191,7 +191,7 @@ void main() {
       final page = tester.widget<WorkspacePage>(find.byType(WorkspacePage));
       await io(
         tester,
-        () => page.workspace!.writeText("$dir/notes.md", "draft"),
+        () => page.workspace.writeText("$dir/notes.md", "draft"),
       );
       expect(File("$dir/notes.md").readAsStringSync(), "draft");
 

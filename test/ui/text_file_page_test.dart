@@ -212,7 +212,14 @@ void main() {
     final handoff = FakeFileHandoff();
     start(handoff: handoff);
     File("$root/data.txt").writeAsBytesSync([0, 1, 2]);
-    await app.pump(tester, WorkspacePage(root: root, title: "Chat workspace"));
+    await app.pump(
+      tester,
+      WorkspacePage(
+        workspace: app.container.read(workspaceProvider),
+        root: root,
+        title: "Chat workspace",
+      ),
+    );
     await settleIo(tester);
     await tester.tap(find.text("data.txt"));
     await settleIo(tester);

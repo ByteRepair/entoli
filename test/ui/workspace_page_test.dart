@@ -8,6 +8,7 @@ import "package:re_editor/re_editor.dart";
 import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/workspace.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
+import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 
 import "../fakes.dart";
@@ -59,7 +60,14 @@ void main() {
   }
 
   Future<void> open(WidgetTester tester) async {
-    await app.pump(tester, WorkspacePage(root: root, title: "Chat workspace"));
+    await app.pump(
+      tester,
+      WorkspacePage(
+        workspace: app.container.read(workspaceProvider),
+        root: root,
+        title: "Chat workspace",
+      ),
+    );
     await settleIo(tester);
   }
 

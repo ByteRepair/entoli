@@ -21,23 +21,30 @@ import "workspace_tree_view.dart";
 
 export "workspace_tree_view.dart" show WorkspaceEmpty;
 
-/// Opens the explorer at [root], its sidebar saying [title].
+/// Opens the explorer at [root] on this device, its sidebar saying [title].
 Future<void> openWorkspace(
   BuildContext context, {
   required String root,
   required String title,
   bool readOnly = false,
   WorkspaceEmpty? whenEmpty,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => WorkspacePage(
-      root: root,
-      title: title,
-      readOnly: readOnly,
-      whenEmpty: whenEmpty,
+}) {
+  final workspace = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(workspaceProvider);
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => WorkspacePage(
+        workspace: workspace,
+        root: root,
+        title: title,
+        readOnly: readOnly,
+        whenEmpty: whenEmpty,
+      ),
     ),
-  ),
-);
+  );
+}
 
 /// A workspace: its tree in the sidebar, the way the chat page has its chats,
 /// and the file picked from it open in the main view. Listing, creating a
@@ -47,16 +54,16 @@ Future<void> openWorkspace(
 class WorkspacePage extends ConsumerStatefulWidget {
   const WorkspacePage({
     super.key,
+    required this.workspace,
     required this.root,
     required this.title,
     this.readOnly = false,
     this.whenEmpty,
-    this.workspace,
     this.banner,
   });
 
-  /// What [root] is in. Null is this device's disk.
-  final Workspace? workspace;
+  /// What [root] is in.
+  final Workspace workspace;
 
   /// The folder the explorer cannot go above.
   final String root;
@@ -80,8 +87,7 @@ class WorkspacePage extends ConsumerStatefulWidget {
 
 class _WorkspacePageState extends ConsumerState<WorkspacePage>
     implements WorkspaceActions {
-  late final Workspace _workspace =
-      widget.workspace ?? ref.read(workspaceProvider);
+  late final _workspace = widget.workspace;
   late final _tree = WorkspaceTree(_workspace, widget.root);
 
   /// A notifier rather than state: the bar is two logical pixels, and a

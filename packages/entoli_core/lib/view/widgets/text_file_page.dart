@@ -26,19 +26,26 @@ export "editor_kind.dart";
 export "editor_style.dart";
 export "editor_toolbar.dart";
 
-/// Opens [path], on this device, in [TextFilePage] where no caller is left to
-/// hand a file whose bytes are not text to another app.
-Future<void> openTextFile(BuildContext context, String path, String name) {
+/// Opens [path], on this device, in [TextFilePage]. With [popsBinary], answers
+/// true where its bytes are not text, for the caller to hand it off.
+Future<bool?> openTextFile(
+  BuildContext context,
+  String path,
+  String name, {
+  bool readOnly = false,
+  bool popsBinary = false,
+}) {
   final workspace = ProviderScope.containerOf(
     context,
     listen: false,
   ).read(workspaceProvider);
   return Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    MaterialPageRoute<bool>(
       builder: (_) => TextFilePage(
         document: FileDocument(path, workspace: workspace),
         name: name,
-        popsBinary: false,
+        readOnly: readOnly,
+        popsBinary: popsBinary,
       ),
     ),
   );
