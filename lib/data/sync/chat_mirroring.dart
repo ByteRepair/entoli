@@ -12,12 +12,13 @@ import "chat_resources.dart";
 import "follows.dart";
 import "paired_chats.dart";
 import "peers.dart";
+import "sync_feature.dart";
 import "sync_host.dart";
 
 /// A chat followed from another device, both ends: the mirror asking for the
 /// log from where it got to and taking what follows, and the home device
 /// answering and sending on everything written after.
-class ChatMirroring {
+class ChatMirroring implements SyncFeature {
   ChatMirroring(this._host, this._chats);
 
   final SyncHost _host;
@@ -41,6 +42,32 @@ class ChatMirroring {
   /// mirror vanishes from its welcome round-trip, and an unwatched stream
   /// costs nothing until a turn runs in it.
   void unfollow(String chatId) => _follows.unfollow(chatId);
+
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) async {
+    switch (message) {
+      case final SyncChatOpen open:
+        await _serveOpen(peer, open);
+      case final SyncChatSnapshot snapshot:
+        _onSnapshot(peer, snapshot);
+      case final SyncRecordAppend append:
+        _onAppend(peer, append);
+      case final SyncStateDiff diff:
+        _onStateDiff(peer, diff);
+      case final SyncMetaPatch patch:
+        _onMetaPatch(peer, patch);
+      case final SyncCardStatesPatch patch:
+        _onCardStatesPatch(peer, patch);
+      case final SyncChatMoved moved:
+        _onMoved(peer, moved);
+      case final SyncChatDeleted deleted:
+        _onDeleted(peer, deleted);
+      case final SyncCopyIndex index:
+        _onCopyIndex(peer, index);
+      default:
+        throw ArgumentError.value(message, "message", "not a mirror's");
+    }
+  }
 
   // ---------------------------------------------------------- the mirror
 
@@ -97,7 +124,7 @@ class ChatMirroring {
   /// Records already held are kept up to where the home device says its own
   /// follow from: a resume asks from the line this mirror got to, so what
   /// follows is the tail.
-  void onSnapshot(LivePeer peer, SyncChatSnapshot snapshot) => _chats.change(
+  void _onSnapshot(LivePeer peer, SyncChatSnapshot snapshot) => _chats.change(
     peer.deviceId,
     snapshot.chatId,
     (mirror) => mirror
@@ -107,7 +134,7 @@ class ChatMirroring {
       ..answered(fromLine: snapshot.fromLine, totalLines: snapshot.totalLines),
   );
 
-  void onAppend(LivePeer peer, SyncRecordAppend append) {
+  void _onAppend(LivePeer peer, SyncRecordAppend append) {
     final chatId = append.chatId;
     _chats.change(peer.deviceId, chatId, (m) => m.appended(append.records));
     // A re-publish names its artifact again; a zip fetched before that is
@@ -122,26 +149,26 @@ class ChatMirroring {
     }
   }
 
-  void onStateDiff(LivePeer peer, SyncStateDiff diff) =>
+  void _onStateDiff(LivePeer peer, SyncStateDiff diff) =>
       _chats.change(peer.deviceId, diff.chatId, (m) => m.state = diff.state);
 
-  void onMetaPatch(LivePeer peer, SyncMetaPatch patch) =>
+  void _onMetaPatch(LivePeer peer, SyncMetaPatch patch) =>
       _chats.change(peer.deviceId, patch.chatId, (m) => m.meta = patch.meta);
 
-  void onCardStatesPatch(LivePeer peer, SyncCardStatesPatch patch) => _chats
+  void _onCardStatesPatch(LivePeer peer, SyncCardStatesPatch patch) => _chats
       .change(peer.deviceId, patch.chatId, (m) => m.cardStates = patch.states);
 
-  void onMoved(LivePeer peer, SyncChatMoved moved) => _chats.change(
+  void _onMoved(LivePeer peer, SyncChatMoved moved) => _chats.change(
     peer.deviceId,
     moved.chatId,
     (m) => m.state = m.state.copyWith(project: moved.project),
   );
 
-  void onDeleted(LivePeer peer, SyncChatDeleted deleted) =>
+  void _onDeleted(LivePeer peer, SyncChatDeleted deleted) =>
       _chats.drop(peer.deviceId, deleted.chatId);
 
   /// A kept chat's index carries its head, which a mirror takes too.
-  void onCopyIndex(LivePeer peer, SyncCopyIndex index) {
+  void _onCopyIndex(LivePeer peer, SyncCopyIndex index) {
     if (index case SyncCopyIndex(:final state?, :final meta?)) {
       _chats.change(peer.deviceId, state.id, (mirror) {
         mirror
@@ -165,7 +192,7 @@ class ChatMirroring {
   /// A peer wants to follow one of this device's chats. Unknown ids get an
   /// explicit deletion rather than silence: a mirror that opened a chat
   /// deleted moments ago must hear that it is gone.
-  Future<void> serveOpen(LivePeer peer, SyncChatOpen open) async {
+  Future<void> _serveOpen(LivePeer peer, SyncChatOpen open) async {
     final repo = _host.repo;
     if (repo == null) return;
     final chatId = open.chatId;

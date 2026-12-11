@@ -14,6 +14,7 @@ import "follows.dart";
 import "offline_chats.dart";
 import "peers.dart";
 import "remote_turns.dart";
+import "sync_feature.dart";
 import "sync_host.dart";
 
 /// A paired device's project, while something here is showing it: its
@@ -50,7 +51,7 @@ class RemoteProject {
 
 /// A paired device's projects, both ends: following one and writing its
 /// settings, and this device answering for its own.
-class PairedProjects {
+class PairedProjects implements SyncFeature {
   PairedProjects(this._host, this._offline);
 
   final SyncHost _host;
@@ -72,6 +73,28 @@ class PairedProjects {
   final _updates = StreamController<ProjectRef>.broadcast();
 
   Stream<ProjectRef> get updates => _updates.stream;
+
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) async {
+    switch (message) {
+      case final SyncProjectOpen open:
+        await _serveOpen(peer, open);
+      case final SyncProjectClose close:
+        _serveClose(peer, close);
+      case final SyncProjectWrite write:
+        await _serveWrite(peer, write);
+      case final SyncProjectCreate create:
+        await _serveCreate(peer, create);
+      case final SyncProjectDelete delete:
+        await _serveDelete(peer, delete);
+      case final SyncProjectSnapshot snapshot:
+        _onSnapshot(peer, snapshot);
+      case final SyncProjectPrompts prompts:
+        _onPrompts(peer, prompts);
+      default:
+        throw ArgumentError.value(message, "message", "not a project's");
+    }
+  }
 
   // ------------------------------------------------- the following device
 
@@ -178,7 +201,7 @@ class PairedProjects {
     }
   }
 
-  void onSnapshot(LivePeer peer, SyncProjectSnapshot snapshot) {
+  void _onSnapshot(LivePeer peer, SyncProjectSnapshot snapshot) {
     final ProjectRef ref = (device: peer.deviceId, project: snapshot.project);
     if (!_follows.contains(ref)) return;
     _held[ref] = RemoteProject(
@@ -190,7 +213,7 @@ class PairedProjects {
     _updates.add(ref);
   }
 
-  void onPrompts(LivePeer peer, SyncProjectPrompts prompts) {
+  void _onPrompts(LivePeer peer, SyncProjectPrompts prompts) {
     final ProjectRef ref = (device: peer.deviceId, project: prompts.project);
     final held = _held[ref];
     if (held == null || !_follows.contains(ref)) return;
@@ -220,19 +243,19 @@ class PairedProjects {
     }
   }
 
-  Future<void> serveOpen(LivePeer peer, SyncProjectOpen open) async {
+  Future<void> _serveOpen(LivePeer peer, SyncProjectOpen open) async {
     if (!await _host.isProject(open.project)) return;
     peer.projectSubscriptions.add(open.project);
     _host.peers.refreshServed();
     await _send(peer, open.project);
   }
 
-  void serveClose(LivePeer peer, SyncProjectClose close) {
+  void _serveClose(LivePeer peer, SyncProjectClose close) {
     peer.projectSubscriptions.remove(close.project);
     _host.peers.refreshServed();
   }
 
-  Future<void> serveWrite(LivePeer peer, SyncProjectWrite write) => _answer(
+  Future<void> _serveWrite(LivePeer peer, SyncProjectWrite write) => _answer(
     peer,
     write.requestId,
     "write to ${write.project}",
@@ -243,7 +266,7 @@ class PairedProjects {
     },
   );
 
-  Future<void> serveCreate(LivePeer peer, SyncProjectCreate create) =>
+  Future<void> _serveCreate(LivePeer peer, SyncProjectCreate create) =>
       _answer(peer, create.requestId, "create ${create.name}", (turns) async {
         final name = create.name;
         if (!isProjectName(name) || await _host.isProject(name)) return false;
@@ -256,7 +279,7 @@ class PairedProjects {
         return true;
       });
 
-  Future<void> serveDelete(LivePeer peer, SyncProjectDelete delete) =>
+  Future<void> _serveDelete(LivePeer peer, SyncProjectDelete delete) =>
       _answer(peer, delete.requestId, "delete ${delete.name}", (turns) async {
         final name = delete.name;
         if (!isProjectName(name) || !await _host.isProject(name)) return false;

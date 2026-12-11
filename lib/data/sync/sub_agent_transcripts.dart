@@ -8,12 +8,13 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "follows.dart";
 import "paired_chats.dart";
 import "peers.dart";
+import "sync_feature.dart";
 import "sync_host.dart";
 
 /// A sub-agent's transcript followed from a device mirroring its chat, both
 /// ends: the mirror asking from the line it holds and growing what it has,
 /// and the home device sending every append to those following it.
-class SubAgentTranscripts {
+class SubAgentTranscripts implements SyncFeature {
   SubAgentTranscripts(this._host, this._chats);
 
   final SyncHost _host;
@@ -29,6 +30,20 @@ class SubAgentTranscripts {
   /// A followed transcript moved. Its own stream rather than the mirrors',
   /// which replays the whole conversation per event.
   Stream<({String chatId, String callId})> get updates => _updates.stream;
+
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) async {
+    switch (message) {
+      case final SyncSubAgentOpen open:
+        await _serveOpen(peer, open);
+      case final SyncSubAgentClose close:
+        _serveClose(peer, close);
+      case final SyncSubAgentAppend append:
+        _onAppend(peer, append);
+      default:
+        throw ArgumentError.value(message, "message", "not a transcript's");
+    }
+  }
 
   // ---------------------------------------------------------- the mirror
 
@@ -67,7 +82,7 @@ class SubAgentTranscripts {
 
   /// A gap is records missed — an append that crossed the open — so the
   /// transcript is asked for again from what is held.
-  void onAppend(LivePeer peer, SyncSubAgentAppend append) {
+  void _onAppend(LivePeer peer, SyncSubAgentAppend append) {
     final SyncSubAgentAppend(:chatId, :callId) = append;
     final mirror = _chats[chatId];
     if (mirror == null || mirror.peerId != peer.deviceId) return;
@@ -92,7 +107,7 @@ class SubAgentTranscripts {
   /// From a peer following the chat. The follow goes in before the read, so
   /// an append landing during it arrives twice rather than not at all — the
   /// numbering drops the second copy.
-  Future<void> serveOpen(LivePeer peer, SyncSubAgentOpen open) async {
+  Future<void> _serveOpen(LivePeer peer, SyncSubAgentOpen open) async {
     final repo = _host.repo;
     final SyncSubAgentOpen(:chatId, :callId, :fromLine) = open;
     if (repo == null || !peer.subscriptions.contains(chatId)) return;
@@ -110,7 +125,7 @@ class SubAgentTranscripts {
     );
   }
 
-  void serveClose(LivePeer peer, SyncSubAgentClose close) =>
+  void _serveClose(LivePeer peer, SyncSubAgentClose close) =>
       peer.subAgentFollows.remove((close.chatId, close.callId));
 
   /// A running sub-agent's appends, to the peers following its transcript.

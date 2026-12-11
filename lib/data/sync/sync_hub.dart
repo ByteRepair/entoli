@@ -42,6 +42,7 @@ import "settings_sync.dart";
 import "shared_workspaces.dart";
 import "sub_agent_transcripts.dart";
 import "sync_byte_cache.dart";
+import "sync_feature.dart";
 import "sync_host.dart";
 
 // The pieces' types are part of what a `SyncHub` hands out.
@@ -181,7 +182,11 @@ class SyncHub implements ArtifactBytes {
   late final _projects = PairedProjects(_host, () => _chats.offline);
   late final _memories = ProjectMemories(_host);
   late final _resources = ChatResources(_host, _chats, _transfers);
-  late final _workspaces = SharedWorkspaces(_transfers, hostOf: _chats.hostOf);
+  late final _workspaces = SharedWorkspaces(
+    _transfers,
+    hostOf: _chats.hostOf,
+    repo: () => _host.repo,
+  );
 
   OfflineChats get _offline => _chats.offline;
 
@@ -222,12 +227,12 @@ class SyncHub implements ArtifactBytes {
 
   // -------------------------------------------------------------- the router
 
-  /// Every arm of [SyncMessage] lands here, in arrival order per peer, and
-  /// goes to the feature it is about. An arm awaited holds up what [peer]
-  /// sent after it until it is done.
+  /// Every arm of [SyncMessage] lands here, in arrival order per peer: what
+  /// the connection itself answers is answered, and the rest goes to the
+  /// feature it is about, which holds up what [peer] sent next for as long
+  /// as it must. Whatever it was, a request waiting on it hears it after.
   Future<void> _dispatch(LivePeer peer, SyncMessage message) async {
     switch (message) {
-      // The connection.
       case SyncPing():
         await peer.send(const SyncMessage.pong());
       case SyncPong():
@@ -236,9 +241,11 @@ class SyncHub implements ArtifactBytes {
         await peer.close();
         _peers.setStatus(peer.deviceId, PeerStatus.disconnected);
       case SyncReply():
-        break; // an answer, which [PeerRequests.heard] hands to its asker
-      case SyncSettingsOffer():
-        await settingsSync.received(peer.deviceId, message);
+        break; // an answer, for [PeerRequests.heard] below
+      case final SyncResourceChunk chunk:
+        _transfers.received(peer, chunk);
+      case final SyncSettingsOffer offer:
+        await settingsSync.received(peer.deviceId, offer);
       case SyncWelcome(:final chats, :final omadaProjects, :final projects) ||
           SyncChatsChanged(:final chats, :final omadaProjects, :final projects):
         final reconnect = message is SyncWelcome;
@@ -250,113 +257,70 @@ class SyncHub implements ArtifactBytes {
         );
         _subAgents.onChatsReopened(peer, reopened);
         _projects.onListed(peer, projects, reconnect: reconnect);
-
-      // A chat followed.
-      case final SyncChatOpen open:
-        await _mirroring.serveOpen(peer, open);
-      case final SyncChatSnapshot snapshot:
-        _mirroring.onSnapshot(peer, snapshot);
-      case final SyncRecordAppend append:
-        _mirroring.onAppend(peer, append);
-      case final SyncStateDiff diff:
-        _mirroring.onStateDiff(peer, diff);
-      case final SyncMetaPatch patch:
-        _mirroring.onMetaPatch(peer, patch);
-      case final SyncCardStatesPatch patch:
-        _mirroring.onCardStatesPatch(peer, patch);
-      case final SyncChatMoved moved:
-        _mirroring.onMoved(peer, moved);
-      case final SyncChatDeleted deleted:
-        _mirroring.onDeleted(peer, deleted);
-
-      // A chat written to from its mirror.
-      case final SyncStateWrite write:
-        await _writes.serveStateWrite(peer, write);
-      case final SyncMetaWrite write:
-        await _writes.serveMetaWrite(peer, write);
-      case final SyncRetitle retitle:
-        await _writes.serveRetitle(peer, retitle);
-      case final SyncChatDelete delete:
-        await _writes.serveDelete(peer, delete);
-
-      // A turn driven from a mirror.
-      case final SyncPromptSend send:
-        await _turns.servePrompt(peer, send);
-      case final SyncChatStart start:
-        await _turns.serveChatStart(peer, start);
-      case SyncTurnResume() ||
-          SyncTurnAbort() ||
-          SyncApprovalRespond() ||
-          SyncQuestionsRespond() ||
-          SyncEditResend() ||
-          SyncRegenerate() ||
-          SyncReact() ||
-          SyncCardState() ||
-          SyncThreadStep() ||
-          SyncThreadDelete():
-        _turns.serveVerb(peer, message);
-      case final SyncTurnState turn:
-        _turns.onTurnState(peer, turn);
-
-      // A sub-agent's transcript.
-      case final SyncSubAgentOpen open:
-        await _subAgents.serveOpen(peer, open);
-      case final SyncSubAgentClose close:
-        _subAgents.serveClose(peer, close);
-      case final SyncSubAgentAppend append:
-        _subAgents.onAppend(peer, append);
-
-      // A project followed.
-      case final SyncProjectOpen open:
-        await _projects.serveOpen(peer, open);
-      case final SyncProjectClose close:
-        _projects.serveClose(peer, close);
-      case final SyncProjectWrite write:
-        await _projects.serveWrite(peer, write);
-      case final SyncProjectCreate create:
-        await _projects.serveCreate(peer, create);
-      case final SyncProjectDelete delete:
-        await _projects.serveDelete(peer, delete);
-      case final SyncProjectSnapshot snapshot:
-        _projects.onSnapshot(peer, snapshot);
-      case final SyncProjectPrompts prompts:
-        _projects.onPrompts(peer, prompts);
-      case final SyncMemoryCall call:
-        await _memories.serve(peer, call);
-
-      // A chat's bytes and files.
-      case SyncResourceRequest(:final id, :final resource)
-          when resource.startsWith(SharedWorkspaces.resourcePrefix):
-        unawaited(_workspaces.sendText(peer, id, resource));
-      case SyncResourceRequest(:final id, :final chatId, :final resource):
-        final served = _resources.serve(peer, id, chatId, resource);
-        // Nothing waits behind a large file.
-        if (ChatResources.isLarge(resource)) {
-          unawaited(served);
-        } else {
-          await served;
-        }
-      case final SyncResourceChunk chunk:
-        _transfers.received(peer, chunk);
-      // A file may be large, and nothing waits behind it.
-      case final SyncWorkspaceCall call:
-        unawaited(_workspaces.serve(peer, call, _host.repo));
-      case final SyncWorkspaceAnswer answer:
-        _workspaces.answered(peer, answer);
-
-      // A chat kept offline. Neither request is waited for: both take the
-      // peer's answers, which are behind them in its queue.
-      case final SyncCopyRequest request:
-        unawaited(_offline.serve(peer.deviceId, request));
-      case SyncCopyStale(:final chatId):
-        if (_chats.isOf(peer.deviceId, chatId)) {
-          _offline.refresh(peer.deviceId, chatId);
-        }
-      case final SyncCopyIndex index:
-        _mirroring.onCopyIndex(peer, index);
+      default:
+        await _featureFor(message).handle(peer, message);
     }
     _host.requests.heard(peer, message);
   }
+
+  /// The feature each arm is about. Exhaustive, so a new arm does not
+  /// compile until it is given to one.
+  SyncFeature _featureFor(SyncMessage message) => switch (message) {
+    SyncChatOpen() ||
+    SyncChatSnapshot() ||
+    SyncRecordAppend() ||
+    SyncStateDiff() ||
+    SyncMetaPatch() ||
+    SyncCardStatesPatch() ||
+    SyncChatMoved() ||
+    SyncChatDeleted() ||
+    SyncCopyIndex() => _mirroring,
+    SyncStateWrite() ||
+    SyncMetaWrite() ||
+    SyncRetitle() ||
+    SyncChatDelete() => _writes,
+    SyncPromptSend() ||
+    SyncChatStart() ||
+    SyncTurnResume() ||
+    SyncTurnAbort() ||
+    SyncApprovalRespond() ||
+    SyncQuestionsRespond() ||
+    SyncEditResend() ||
+    SyncRegenerate() ||
+    SyncReact() ||
+    SyncCardState() ||
+    SyncThreadStep() ||
+    SyncThreadDelete() ||
+    SyncTurnState() => _turns,
+    SyncSubAgentOpen() ||
+    SyncSubAgentClose() ||
+    SyncSubAgentAppend() => _subAgents,
+    SyncProjectOpen() ||
+    SyncProjectClose() ||
+    SyncProjectWrite() ||
+    SyncProjectCreate() ||
+    SyncProjectDelete() ||
+    SyncProjectSnapshot() ||
+    SyncProjectPrompts() => _projects,
+    SyncMemoryCall() => _memories,
+    SyncResourceRequest(:final resource)
+        when resource.startsWith(SharedWorkspaces.resourcePrefix) =>
+      _workspaces,
+    SyncWorkspaceCall() || SyncWorkspaceAnswer() => _workspaces,
+    SyncResourceRequest() => _resources,
+    SyncCopyRequest() || SyncCopyStale() => _offline,
+    // The connection's own, answered in [_dispatch].
+    SyncPing() ||
+    SyncPong() ||
+    SyncDisconnect() ||
+    SyncReply() ||
+    SyncResourceChunk() ||
+    SyncSettingsOffer() ||
+    SyncWelcome() ||
+    SyncChatsChanged() => throw StateError(
+      "${message.runtimeType} is the connection's",
+    ),
+  };
 
   /// Everything written through the repository, to the features serving it.
   void _onRepoEvent(RepoEvent event) {

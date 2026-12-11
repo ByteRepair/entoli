@@ -8,16 +8,26 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "paired_chats.dart";
 import "peers.dart";
 import "remote_turns.dart";
+import "sync_feature.dart";
 import "sync_host.dart";
 
 /// A mirrored chat read and written as the repository reads and writes one
 /// of its own, both ends: the mirror sending each write home and waiting for
 /// its echo, and the home device running it through its own repository.
-class ChatWrites implements RemoteChats {
+class ChatWrites implements RemoteChats, SyncFeature {
   ChatWrites(this._host, this._chats);
 
   final SyncHost _host;
   final PairedChats _chats;
+
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) => switch (message) {
+    final SyncStateWrite write => _serveStateWrite(peer, write),
+    final SyncMetaWrite write => _serveMetaWrite(peer, write),
+    final SyncRetitle retitle => _serveRetitle(peer, retitle),
+    final SyncChatDelete delete => _serveDelete(peer, delete),
+    _ => throw ArgumentError.value(message, "message", "not a chat write"),
+  };
 
   // ---------------------------------------------------------- the mirror
 
@@ -80,7 +90,7 @@ class ChatWrites implements RemoteChats {
 
   /// The id and where the chat is are this device's: a move is not a state
   /// write.
-  Future<void> serveStateWrite(LivePeer peer, SyncStateWrite write) => _serve(
+  Future<void> _serveStateWrite(LivePeer peer, SyncStateWrite write) => _serve(
     peer,
     write.chatId,
     (turns, current) => turns.saveState(
@@ -90,20 +100,20 @@ class ChatWrites implements RemoteChats {
     ),
   );
 
-  Future<void> serveMetaWrite(LivePeer peer, SyncMetaWrite write) => _serve(
+  Future<void> _serveMetaWrite(LivePeer peer, SyncMetaWrite write) => _serve(
     peer,
     write.chatId,
     (turns, _) => turns.saveMeta(write.chatId, write.meta),
   );
 
-  Future<void> serveRetitle(LivePeer peer, SyncRetitle retitle) => _serve(
+  Future<void> _serveRetitle(LivePeer peer, SyncRetitle retitle) => _serve(
     peer,
     retitle.chatId,
     (turns, _) => turns.retitle(retitle.chatId, retitle.title),
   );
 
   /// Unanswered: the deletion reaches every peer as `chatDeleted`.
-  Future<void> serveDelete(LivePeer peer, SyncChatDelete delete) async {
+  Future<void> _serveDelete(LivePeer peer, SyncChatDelete delete) async {
     if (await _ours(delete.chatId) != null) {
       await _host.turns?.delete(delete.chatId);
     }

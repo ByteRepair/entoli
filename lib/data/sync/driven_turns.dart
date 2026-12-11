@@ -8,16 +8,31 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "paired_chats.dart";
 import "peers.dart";
 import "remote_turns.dart";
+import "sync_feature.dart";
 import "sync_host.dart";
 
 /// A turn driven from a device mirroring its chat, both ends: the mirror
 /// asking — a prompt, an approval, an answer, an edit — and the home device
 /// running it through its own controller and saying how the turn stands.
-class DrivenTurns {
+class DrivenTurns implements SyncFeature {
   DrivenTurns(this._host, this._chats);
 
   final SyncHost _host;
   final PairedChats _chats;
+
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) async {
+    switch (message) {
+      case final SyncPromptSend send:
+        await _servePrompt(peer, send);
+      case final SyncChatStart start:
+        await _serveChatStart(peer, start);
+      case final SyncTurnState turn:
+        _onTurnState(peer, turn);
+      default:
+        _serveVerb(peer, message);
+    }
+  }
 
   // ---------------------------------------------------------- the mirror
 
@@ -121,7 +136,7 @@ class DrivenTurns {
   Future<void> _drive(String chatId, SyncMessage verb) async =>
       _chats.hostOf(chatId)?.send(verb);
 
-  void onTurnState(LivePeer peer, SyncTurnState turn) => _chats.change(
+  void _onTurnState(LivePeer peer, SyncTurnState turn) => _chats.change(
     peer.deviceId,
     turn.chatId,
     (mirror) => mirror
@@ -134,7 +149,7 @@ class DrivenTurns {
 
   // ------------------------------------------------------- the home device
 
-  Future<void> servePrompt(LivePeer peer, SyncPromptSend send) async {
+  Future<void> _servePrompt(LivePeer peer, SyncPromptSend send) async {
     final turns = _host.turns;
     final ok = turns != null && _follows(peer, send.chatId);
     if (ok) {
@@ -148,7 +163,7 @@ class DrivenTurns {
     await peer.send(SyncMessage.reply(requestId: send.requestId, ok: ok));
   }
 
-  Future<void> serveChatStart(LivePeer peer, SyncChatStart start) async {
+  Future<void> _serveChatStart(LivePeer peer, SyncChatStart start) async {
     final turns = _host.turns;
     String? chatId;
     if (turns != null && await _host.isProject(start.project)) {
@@ -169,7 +184,7 @@ class DrivenTurns {
   /// A verb from [peer], taken where it follows the chat: a paired device is
   /// the user's own, so that is all it takes, and an id it was never shown
   /// names nothing to drive.
-  void serveVerb(LivePeer peer, SyncMessage verb) {
+  void _serveVerb(LivePeer peer, SyncMessage verb) {
     final (chatId, act) = switch (verb) {
       SyncTurnResume(:final chatId) => (
         chatId,

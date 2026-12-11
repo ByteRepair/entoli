@@ -4,11 +4,12 @@ import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "peers.dart";
+import "sync_feature.dart";
 import "sync_host.dart";
 
 /// A paired device's project's memories, both ends: each read or change
 /// asked for as a `memoryCall` and answered with what they read after it.
-class ProjectMemories {
+class ProjectMemories implements SyncFeature {
   ProjectMemories(this._host);
 
   final SyncHost _host;
@@ -43,7 +44,13 @@ class ProjectMemories {
     return reply.entries.map(MemoryEntry.fromJson).toList();
   }
 
-  Future<void> serve(LivePeer peer, SyncMemoryCall call) async {
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) => switch (message) {
+    final SyncMemoryCall call => _serve(peer, call),
+    _ => throw ArgumentError.value(message, "message", "not a memory call"),
+  };
+
+  Future<void> _serve(LivePeer peer, SyncMemoryCall call) async {
     final turns = _host.turns;
     List<MemoryEntry>? read;
     if (turns != null && await _host.isProject(call.project)) {

@@ -1,17 +1,21 @@
+import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
+
+import "package:entoli_core/model/sync/protocol.dart";
 
 import "artifact_bytes.dart";
 import "paired_chats.dart";
 import "peer_requests.dart";
 import "peers.dart";
 import "resource_transfers.dart";
+import "sync_feature.dart";
 import "sync_host.dart";
 
 /// A chat's bytes, both ends: what a mirror asks its home device for — an
 /// attachment, an artifact, the plan — and a kept chat's files, each served
 /// as a run of chunks over [ResourceTransfers].
-class ChatResources implements ArtifactBytes {
+class ChatResources implements ArtifactBytes, SyncFeature {
   ChatResources(this._host, this._chats, this._transfers);
 
   final SyncHost _host;
@@ -66,12 +70,27 @@ class ChatResources implements ArtifactBytes {
     return bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
   }
 
-  /// Whether serving [resource] may hold up what [peer] sends next: a kept
-  /// chat's file may be large, and nothing waits behind it.
-  static bool isLarge(String resource) => resource.startsWith(_copyPrefix);
+  /// A kept chat's file may be large, and nothing waits behind it.
+  @override
+  Future<void> handle(LivePeer peer, SyncMessage message) async {
+    if (message case SyncResourceRequest(
+      :final id,
+      :final chatId,
+      :final resource,
+    )) {
+      final served = _serve(peer, id, chatId, resource);
+      if (resource.startsWith(_copyPrefix)) {
+        unawaited(served);
+      } else {
+        await served;
+      }
+    } else {
+      throw ArgumentError.value(message, "message", "not a resource's");
+    }
+  }
 
   /// [resource] of [chatId] to [peer], or nothing where it may not have it.
-  Future<void> serve(
+  Future<void> _serve(
     LivePeer peer,
     String id,
     String chatId,

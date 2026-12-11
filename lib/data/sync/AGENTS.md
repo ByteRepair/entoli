@@ -184,8 +184,8 @@ chats and mirroring a peer's are two ends of one conversation: every message
 one end sends is one the other receives, and a protocol change is never one
 without the other. So the split is by what the devices are doing, never by
 which end you are looking from, and each file reads top to bottom as the
-mirror's half, then the home device's. Methods named `serve…` are the home
-device answering, `on…` the mirror taking what came.
+mirror's half, then the home device's. Inside, `_serve…` is the home device
+answering a message and `_on…` the mirror taking one.
 
 - **`ChatMirroring`** (`chat_mirroring.dart`) — a chat followed: the open
   from where the mirror got to, the snapshot and the paged log, and every
@@ -207,11 +207,13 @@ Following anything across reconnects is `Follows` (`follows.dart`): a chat, a
 sub-agent's transcript and a project are each a set of keys asked for again
 whenever the peer holding them is back, and the feature says how to ask.
 
-**The router stays one exhaustive switch.** `SyncHub._dispatch` names every
-arm of `SyncMessage` and the method it goes to, so a new arm still stops it
-compiling until it is routed. An arm awaited there holds up what that peer
-sent after it; one passed to `unawaited` is a deliberate exception, said
-beside it.
+**A feature takes its own messages.** Each is a `SyncFeature`, whose
+`handle` switches over the arms it is given and decides which of them hold up
+what that peer sent next: one it leaves running is a deliberate exception,
+said beside it. `SyncHub._featureFor` is the table of which arm goes to
+which feature, and is exhaustive, so a new arm still stops the build until it
+is given to one. The connection's own arms — ping, a reply, a chunk, the
+listing that three features read — `_dispatch` answers itself.
 
 `PeerConnections` owns the three decisions above the wire:
 
