@@ -597,10 +597,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       whenEmpty: on.runsHere
           ? _EmptyChat(project: chat.state.project, controller: _controller)
           : Center(child: Text(context.tr.chat.noMessagesYet)),
-      banner: switch (ref.watch(on.homeName)) {
-        null => null,
-        final home => ChatStrip(chatId: widget.chatId, deviceName: home),
-      },
+      banner: ChatStrip(chatId: widget.chatId),
       bottom: _turnBar(view: view, driver: on.driver),
     );
   }

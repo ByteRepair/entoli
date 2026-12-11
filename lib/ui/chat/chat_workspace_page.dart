@@ -4,7 +4,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/devices/chat.dart";
-import "../../app/devices/device.dart" show Access;
 import "../../core/l10n/translation.dart";
 import "widgets/chat_strip.dart";
 
@@ -36,30 +35,17 @@ class ChatWorkspacePage extends ConsumerStatefulWidget {
 }
 
 class _ChatWorkspacePageState extends ConsumerState<ChatWorkspacePage> {
-  late final String? _openedOn;
-  late final _files = _chat.files(project: widget.project);
-
-  DeviceChat get _chat => ref.read(deviceChatProvider(widget.chatId));
-
-  @override
-  void initState() {
-    super.initState();
-    _openedOn = _chat.runsOn;
-  }
+  late final _opened = ref.read(deviceChatProvider(widget.chatId));
+  late final _files = _opened.files(project: widget.project);
 
   @override
   Widget build(BuildContext context) {
-    final chat = ref.watch(deviceChatProvider(widget.chatId));
     return WorkspacePage(
       workspace: _files.workspace,
       root: _files.root,
       title: context.tr.chat.chatWorkspace,
-      readOnly:
-          chat.runsOn != _openedOn || ref.watch(chat.access) != Access.full,
-      banner: switch (ref.watch(chat.homeName)) {
-        null => null,
-        final home => ChatStrip(chatId: widget.chatId, deviceName: home),
-      },
+      readOnly: !ref.watch(_opened.filesWritable),
+      banner: ChatStrip(chatId: widget.chatId),
     );
   }
 }

@@ -71,6 +71,13 @@ abstract class DeviceChat {
   /// Its own files, under `root` of `workspace`, wherever they are.
   ({Workspace workspace, String root}) files({required String? project});
 
+  /// Whether what [files] gave can be changed now: not once the chat runs
+  /// elsewhere.
+  late final ProviderListenable<bool> filesWritable = Provider((ref) {
+    final now = ref.watch(deviceChatProvider(id));
+    return now.runsOn == runsOn && ref.watch(now.access) == Access.full;
+  });
+
   /// What the sub-agent of one of its calls wrote.
   SubAgentRecords subAgent(String callId);
 

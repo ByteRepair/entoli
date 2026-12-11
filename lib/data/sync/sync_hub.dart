@@ -46,7 +46,7 @@ import "sync_byte_cache.dart";
 export "copy_transfers.dart" show CopyProgress, TransferDirection;
 export "offline_chats.dart" show OfflineStorage;
 export "paired_chats.dart" show MirrorChat, RemoteChatEntry;
-export "peers.dart" show PeerState, PeerStatus, SyncPeers;
+export "peers.dart" show PeerState, PeerStatus;
 export "pairing.dart" show PairingActivity, PairingStage;
 export "settings_sync.dart";
 export "signaling/pairing_payload.dart"
@@ -585,12 +585,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     if (_repo != null) return;
     _repo = repo..remote = this;
     if (offline != null) {
-      _chats.offline = OfflineChats(
-        repo,
-        offline,
-        _OfflineLink(this),
-        _chats.transfers,
-      );
+      _chats.offline = OfflineChats(repo, offline, _OfflineLink(this));
     }
     _changesSub = repo.changes.listen(_onRepoEvent);
     _subAgentSub = repo.subAgentAppends.listen(_onSubAgentAppended);
@@ -1888,6 +1883,9 @@ class _OfflineLink implements OfflineLink {
   ];
 
   @override
+  CopyTransfers get transfers => _hub._chats.transfers;
+
+  @override
   Future<void> send(String peerId, SyncMessage message) async =>
       _hub._peers[peerId]?.send(message);
 
@@ -1910,8 +1908,7 @@ class _OfflineLink implements OfflineLink {
         chatId,
         "${SyncHub._copyPrefix}$path",
         timeout: null,
-        onProgress: (received) =>
-            _hub._chats.transfers.crossed(chatId, path, received),
+        onProgress: (received) => transfers.crossed(chatId, path, received),
       );
 
   @override

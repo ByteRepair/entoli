@@ -694,7 +694,10 @@ void main() {
 
       final made = await files.createFile("/", "notes.md");
       await files.writeText(made, "# Notes");
-      expect(await home.fs.file("$dir/notes.md").readAsString(), "# Notes");
+      expect(
+        await home.config.fs.file("$dir/notes.md").readAsString(),
+        "# Notes",
+      );
 
       final moved = await files.rename(made, "plan.md");
       expect((await files.list("/")).single.name, "plan.md");
@@ -706,7 +709,9 @@ void main() {
       expect((await files.list("/")).single.isDirectory, isTrue);
       // Held in memory: nothing of it is on this device.
       expect(
-        away.fs.directory(away.config.workspaceDir(state.id)).existsSync(),
+        away.config.fs
+            .directory(away.config.workspaceDir(state.id))
+            .existsSync(),
         isFalse,
       );
     });
@@ -1781,8 +1786,6 @@ class _Device {
     hub.attach(repo);
     return _Device(hub.identity, hub, registry, chats, repo, config, backend);
   }
-
-  LocalFileSystem get fs => const LocalFileSystem();
 
   final FakeBackend backend;
   final SyncIdentity identity;

@@ -55,6 +55,16 @@ void main() {
     ],
   );
 
+  RemoteChatEntry entry({required bool online, bool omada = false}) =>
+      RemoteChatEntry(
+        chatId: chatId,
+        deviceId: "device-1",
+        deviceName: "Desktop",
+        state: state,
+        online: online,
+        omada: omada,
+      );
+
   TestApp appWith({
     required bool online,
     bool omada = false,
@@ -64,16 +74,7 @@ void main() {
     Workspace? files,
   }) => TestApp.create(
     remoteWorkspace: files,
-    remotes: [
-      RemoteChatEntry(
-        chatId: chatId,
-        deviceId: "device-1",
-        deviceName: "Desktop",
-        state: state,
-        online: online,
-        omada: omada,
-      ),
-    ],
+    remotes: [entry(online: online, omada: omada)],
     mirrors: {
       chatId: ChatViewState(
         chat: chat,
@@ -156,8 +157,7 @@ void main() {
 
     testWidgets("its files open under the strip and save to the device, and "
         "are only read once it goes away", (tester) async {
-      final disk = Directory.systemTemp.createTempSync("home-device");
-      addTearDown(() => disk.deleteSync(recursive: true));
+      final disk = tempDir();
       final notes = File("${disk.path}/notes.txt")
         ..writeAsStringSync("from home");
       app = appWith(
@@ -197,16 +197,9 @@ void main() {
       expect(notes.readAsStringSync(), "from here");
 
       await tester.tap(find.byTooltip("Preview"));
-      (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats)
-          .set([
-            RemoteChatEntry(
-              chatId: chatId,
-              deviceId: "device-1",
-              deviceName: "Desktop",
-              state: state,
-              online: false,
-            ),
-          ]);
+      (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats).set(
+        [entry(online: false)],
+      );
       await settleIo(tester);
       expect(find.text("Desktop is offline"), findsOneWidget);
       expect(find.byType(CodeEditor), findsOneWidget);
@@ -245,16 +238,9 @@ void main() {
         () =>
             app.seedChatMeta(chatId, ChatMeta(approveMode: ApproveMode.never)),
       );
-      (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats)
-          .set([
-            RemoteChatEntry(
-              chatId: chatId,
-              deviceId: "device-1",
-              deviceName: "Desktop",
-              state: state,
-              online: true,
-            ),
-          ]);
+      (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats).set(
+        [entry(online: true)],
+      );
       // The page reads the settings again on the flip: wait for the read.
       await pumpUntil(
         tester,

@@ -29,8 +29,7 @@ class OfflineCopies {
     this._repo,
     this._files,
     this._ledger,
-    this._link,
-    this._transfers, {
+    this._link, {
     required this.byDefault,
   });
 
@@ -38,7 +37,6 @@ class OfflineCopies {
   final ChatFiles _files;
   final OfflineCopyLedger _ledger;
   final OfflineLink _link;
-  final CopyTransfers _transfers;
 
   /// Whether this device keeps a chat that does not say.
   final bool Function() byDefault;
@@ -138,7 +136,7 @@ class OfflineCopies {
       } catch (e) {
         logFailure("sync", "keeping $chatId offline failed", e);
       } finally {
-        _transfers.end(chatId);
+        _link.transfers.end(chatId);
       }
     }
     _waiting.remove(peerId);
@@ -386,7 +384,7 @@ class OfflineCopies {
         if (change.now != null || !folder.holds(change.path)) change,
     ];
     if (copy.changed || changes.isNotEmpty) {
-      _transfers.start(
+      _link.transfers.start(
         chatId,
         TransferDirection.upload,
         folder.sizes([
@@ -438,7 +436,6 @@ class OfflineCopies {
       copy,
       folder,
       _link,
-      _transfers,
       sent: sent?.files,
       here: await folder.index(),
       isOver: isOver,
@@ -451,8 +448,7 @@ class _Taking {
   _Taking(
     this._copy,
     this._folder,
-    this._link,
-    this._transfers, {
+    this._link, {
     required this.sent,
     required this.here,
     required this.isOver,
@@ -461,7 +457,6 @@ class _Taking {
   final OfflineCopy _copy;
   final ChatFolder _folder;
   final OfflineLink _link;
-  final CopyTransfers _transfers;
 
   /// Each file's hash as that device was sent it, null where there was no
   /// copy yet, and as it is now.
@@ -475,17 +470,26 @@ class _Taking {
   /// before it was done.
   Future<bool> take(Map<String, String> files, Map<String, int> sizes) async {
     await _removeAllBut(files);
+    final nameable = {...files}
+      ..removeWhere((path, _) => !ChatFiles.isNameable(path));
     final toFetch = {
-      for (final MapEntry(key: path, value: hash) in files.entries)
+      for (final MapEntry(key: path, value: hash) in nameable.entries)
         // A size not said is a byte, so that its file counts for something.
-        if (_isToFetch(path, hash)) path: sizes[path] ?? 1,
+        if (hash != ChatFiles.emptyHash &&
+            here[path] != hash &&
+            !_isUnsent(path))
+          path: sizes[path] ?? 1,
     };
     if (toFetch.isNotEmpty) {
-      _transfers.start(_copy.state.id, TransferDirection.download, toFetch);
+      _link.transfers.start(
+        _copy.state.id,
+        TransferDirection.download,
+        toFetch,
+      );
     }
-    for (final MapEntry(key: path, value: hash) in files.entries) {
+    for (final MapEntry(key: path, value: hash) in nameable.entries) {
       if (isOver()) return false;
-      if (ChatFiles.isNameable(path)) await _takeFile(path, hash);
+      await _takeFile(path, hash);
     }
     return !isOver();
   }
@@ -498,12 +502,6 @@ class _Taking {
     final hash =>
       sent != null && (hash != sent![path] || hash == _copy.refused[path]),
   };
-
-  bool _isToFetch(String path, String hash) =>
-      ChatFiles.isNameable(path) &&
-      hash != ChatFiles.emptyHash &&
-      here[path] != hash &&
-      !_isUnsent(path);
 
   Future<void> _removeAllBut(Map<String, String> files) async {
     for (final path in {..._copy.files.keys, ...here.keys}) {

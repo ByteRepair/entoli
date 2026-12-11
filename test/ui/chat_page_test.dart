@@ -1730,6 +1730,9 @@ void main() {
       expect(find.text("Desktop"), findsNothing);
     });
 
+    PeerState device(String name, PeerStatus status) =>
+        PeerState(deviceId: name, name: name, status: status);
+
     testWidgets("the sync button says whether any of them is connected", (
       tester,
     ) async {
@@ -1737,7 +1740,7 @@ void main() {
       addTearDown(hub.dispose);
       void peers(Map<String, PeerStatus> statuses) => hub.peers.value = {
         for (final MapEntry(key: id, value: status) in statuses.entries)
-          id: PeerState(deviceId: id, name: id, status: status),
+          id: device(id, status),
       };
       app.dispose();
       app = TestApp.create(hub: hub);
@@ -1769,9 +1772,6 @@ void main() {
         await tester.tap(find.byIcon(Icons.devices_outlined));
         await tester.pumpAndSettle();
       }
-
-      PeerState device(String name, PeerStatus status) =>
-          PeerState(deviceId: name, name: name, status: status);
 
       Finder button(String device, String label) => find.descendant(
         of: find.widgetWithText(PairedDeviceRow, device),
