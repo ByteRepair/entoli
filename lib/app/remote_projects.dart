@@ -47,6 +47,18 @@ final remoteEntriesProvider = Provider<List<RemoteEntry>>(
   ),
 );
 
+/// Leaves a paired device's project for this device's default one once it is
+/// not there to open. Listened to in `main`: the list it hears is a computed
+/// one, which stands still under a provider only read.
+final leaveGoneProjectProvider = Provider<void>((ref) {
+  ref.listen(remoteEntriesProvider, (_, entries) {
+    final selected = ref.read(selectedProjectProvider);
+    if (selected.device == null) return;
+    if (entries.any((entry) => entry.scope == selected)) return;
+    ref.read(selectedProjectProvider.notifier).switchTo(localProject(null));
+  });
+});
+
 /// The paired devices' projects, one entry each, device first: all that one
 /// connected lists, and those [remotes] are in.
 List<RemoteEntry> remoteEntries(

@@ -7,15 +7,18 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/project.dart" show ProjectRef;
+import "package:entoli_core/model/project.dart" show ProjectRef, localProject;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:agent_chat/app/remote_projects.dart";
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
 import "package:agent_chat/ui/widgets/resettable_field.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
+import "package:agent_chat/providers.dart"
+    show remoteChatsProvider, syncPeersProvider;
 import "package:agent_chat/ui/selection.dart";
 
+import "../fakes.dart";
 import "../harness.dart";
 
 /// A project on a paired device: its settings page reads what that device
@@ -222,6 +225,58 @@ void main() {
     await tester.tap(find.byTooltip("Project settings"));
     await settleIo(tester);
     expect(find.byType(ProjectSettingsPage), findsOneWidget);
+  });
+
+  group("with its device gone", () {
+    Future<void> disconnect(WidgetTester tester, {required bool kept}) async {
+      app = appWith(online: true, kept: kept);
+      final container = app.container
+        ..listen(leaveGoneProjectProvider, (_, _) {});
+      container.read(selectedProjectProvider.notifier).select(work);
+      container.read(selectedChatIdProvider.notifier).select("remote-1");
+      await app.pump(tester, const Sidebar());
+
+      final remotes =
+          container.read(remoteChatsProvider.notifier) as FakeRemoteChats;
+      final chat = remotes.entries.single;
+      remotes.set([
+        RemoteChatEntry(
+          chatId: chat.chatId,
+          deviceId: chat.deviceId,
+          deviceName: chat.deviceName,
+          state: chat.state,
+          online: false,
+          kept: kept,
+        ),
+      ]);
+      (container.read(syncPeersProvider.notifier) as FakePairedDevices).set({
+        "device-1": PeerState(
+          deviceId: "device-1",
+          name: "Desktop",
+          status: PeerStatus.offline,
+        ),
+      });
+      await settleIo(tester);
+    }
+
+    testWidgets("a project stays while a chat of it is read, and New chat "
+        "leaves it for this device's", (tester) async {
+      await disconnect(tester, kept: false);
+      expect(app.container.read(selectedProjectProvider), work);
+
+      expect(find.text("Desktop · work"), findsOneWidget);
+      await tester.tap(find.byTooltip("New chat"));
+      await settleIo(tester);
+      expect(app.container.read(selectedProjectProvider), localProject(null));
+      expect(find.text("Desktop · work"), findsNothing);
+    });
+
+    testWidgets("one with a chat kept here stays selected", (tester) async {
+      await disconnect(tester, kept: true);
+      app.container.read(selectedChatIdProvider.notifier).select(null);
+      await settleIo(tester);
+      expect(app.container.read(selectedProjectProvider), work);
+    });
   });
 
   test("every project a device names is listed, mirrored or not", () {

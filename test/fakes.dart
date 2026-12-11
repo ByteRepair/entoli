@@ -1782,6 +1782,9 @@ class FakePairedDevices extends PairedDevices {
 
   @override
   Map<String, PeerState> build() => peers;
+
+  /// What the hub says next.
+  void set(Map<String, PeerState> next) => state = next;
 }
 
 class FakeDeviceProjects extends DeviceProjects {
