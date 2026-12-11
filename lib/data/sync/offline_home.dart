@@ -174,6 +174,7 @@ class OfflineHome {
       }
       log = await _repo.readRecords(chatId);
     }
+    final files = await folder.index();
     return SyncMessage.copyIndex(
       requestId: request.requestId,
       state: await _repo.loadState(chatId),
@@ -181,7 +182,8 @@ class OfflineHome {
       settings: _repo.projectSettings(folder.project).shared,
       instructions: await _repo.projectInstructions(folder.project),
       records: log.skip(request.fromLine).toList(),
-      files: await folder.index(),
+      files: files,
+      sizes: folder.sizes(files.keys),
       refused: refused,
     );
   }

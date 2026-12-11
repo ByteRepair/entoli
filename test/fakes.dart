@@ -27,7 +27,7 @@ import "package:agent_chat/data/local/local_prefill.dart";
 import "package:entoli_core/model/sync/channel.dart";
 import "package:agent_chat/data/sync/peers.dart" show PeerState;
 import "package:agent_chat/data/sync/sync_hub.dart"
-    show RemoteChatEntry, RemoteProject;
+    show CopyProgress, RemoteChatEntry, RemoteProject;
 import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_restart.dart";
@@ -73,7 +73,12 @@ import "package:entoli_core/model/sync/relay_signaling.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:agent_chat/providers.dart"
-    show DeviceProjects, PairedDevices, RemoteChats, RemoteProjectNotifier;
+    show
+        CopiesInProgress,
+        DeviceProjects,
+        PairedDevices,
+        RemoteChats,
+        RemoteProjectNotifier;
 import "package:agent_chat/app/app_items.dart";
 import "package:agent_chat/app/app_menus.dart";
 import "package:agent_chat/app/mirror_controller.dart";
@@ -1808,6 +1813,14 @@ class FakeRemoteChats extends RemoteChats {
 
   /// What the hub says next: a device gone away or come back.
   void set(List<RemoteChatEntry> next) => state = next;
+}
+
+class FakeCopiesInProgress extends CopiesInProgress {
+  @override
+  Map<String, CopyProgress> build() => const {};
+
+  /// What the hub says next.
+  void set(Map<String, CopyProgress> next) => state = next;
 }
 
 /// A [SecretStore] with nothing behind it. `encrypted` is false, which is

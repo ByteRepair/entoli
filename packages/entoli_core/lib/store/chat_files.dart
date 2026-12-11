@@ -135,6 +135,14 @@ class ChatFolder {
     return file != null && file.existsSync() ? _hash(file) : null;
   }
 
+  /// The size in bytes of each of [paths] there is a file at.
+  Map<String, int> sizes(Iterable<String> paths) => {
+    for (final path in paths)
+      if (_file(path)?.statSync() case final stat?
+          when stat.type == FileSystemEntityType.file)
+        path: stat.size,
+  };
+
   Future<void> write(String path, List<int> bytes) =>
       _change(path, (file) async {
         await file.parent.create(recursive: true);

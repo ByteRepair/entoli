@@ -1256,6 +1256,18 @@ class RemoteChats extends HubValue<List<RemoteChatEntry>> {
 final remoteChatsProvider =
     NotifierProvider<RemoteChats, List<RemoteChatEntry>>(RemoteChats.new);
 
+/// The chats kept here whose files are crossing now, and how far each is.
+class CopiesInProgress extends HubValue<Map<String, CopyProgress>> {
+  @override
+  ValueListenable<Map<String, CopyProgress>> of(SyncHub hub) =>
+      hub.copyProgress;
+}
+
+final copyProgressProvider =
+    NotifierProvider<CopiesInProgress, Map<String, CopyProgress>>(
+      CopiesInProgress.new,
+    );
+
 /// Every device this one has paired with, online or not. One list rather than
 /// the registry for membership and the hub for status: a device paired while
 /// the Sync page was open landed in the hub and not in the registry read the

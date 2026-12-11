@@ -30,6 +30,7 @@ import "package:entoli_core/model/sync/relay_signaling.dart";
 import "artifact_bytes.dart" show ArtifactBytes;
 import "package:entoli_core/model/sync/channel.dart";
 import "cloud/cloud_sync.dart";
+import "copy_transfers.dart";
 import "offline_chats.dart";
 import "offline_link.dart";
 import "paired_chats.dart";
@@ -39,6 +40,7 @@ import "settings_sync.dart";
 import "sync_byte_cache.dart";
 
 // The extracted pieces' types are part of what a `SyncHub` hands out.
+export "copy_transfers.dart" show CopyProgress, TransferDirection;
 export "offline_chats.dart" show OfflineStorage;
 export "paired_chats.dart" show MirrorChat, RemoteChatEntry;
 export "peers.dart" show PeerState, PeerStatus, SyncPeers;
@@ -285,6 +287,8 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   // What it hands out, forwarded as the pairing side's is.
   MirrorChat? mirror(String chatId) => _chats[chatId];
   ValueNotifier<List<RemoteChatEntry>> get remotes => _chats.entries;
+  ValueListenable<Map<String, CopyProgress>> get copyProgress =>
+      _chats.transfers.progress;
   Stream<String> get mirrorUpdates => _chats.updates;
   SyncByteCache get byteCache => _chats.byteCache;
 
@@ -536,7 +540,12 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     if (_repo != null) return;
     _repo = repo..remote = this;
     if (offline != null) {
-      _chats.offline = OfflineChats(repo, offline, _OfflineLink(this));
+      _chats.offline = OfflineChats(
+        repo,
+        offline,
+        _OfflineLink(this),
+        _chats.transfers,
+      );
     }
     _changesSub = repo.changes.listen(_onRepoEvent);
     _subAgentSub = repo.subAgentAppends.listen(_onSubAgentAppended);
@@ -629,10 +638,14 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String chatId,
     String resource, {
     Duration? timeout = _answerTime,
+    void Function(int bytes)? onProgress,
   }) async {
     if (peer == null) return null;
     final id = "r${_resourceSeq++}";
-    final transfer = _pendingResources[id] = _ResourceTransfer(peer.deviceId);
+    final transfer = _pendingResources[id] = _ResourceTransfer(
+      peer.deviceId,
+      onProgress,
+    );
     try {
       await peer.send(
         SyncMessage.resourceRequest(id: id, chatId: chatId, resource: resource),
@@ -1654,8 +1667,10 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String resource,
   ) async {
     Uint8List? bytes;
+    void Function(int bytes)? onProgress;
     if (resource.startsWith(_copyPrefix)) {
       final path = resource.substring(_copyPrefix.length);
+      onProgress = (sent) => _chats.transfers.crossed(chatId, path, sent);
       bytes = await _offline.read(peer.deviceId, chatId, path);
     } else if (peer.subscriptions.contains(chatId)) {
       bytes = switch (resource) {
@@ -1671,11 +1686,17 @@ class SyncHub implements ArtifactBytes, RemoteChats {
         _ => await _repo?.readResource(chatId, resource),
       };
     }
-    await _sendChunks(peer, id, bytes);
+    await _sendChunks(peer, id, bytes, onProgress: onProgress);
   }
 
   /// [bytes] as a run of chunks under [id]; none is one empty final chunk.
-  Future<void> _sendChunks(LivePeer peer, String id, Uint8List? bytes) async {
+  /// [onProgress] hears how many are sent so far.
+  Future<void> _sendChunks(
+    LivePeer peer,
+    String id,
+    Uint8List? bytes, {
+    void Function(int bytes)? onProgress,
+  }) async {
     if (bytes == null || bytes.isEmpty) {
       await peer.send(
         SyncMessage.resourceChunk(id: id, bytesB64: "", done: true),
@@ -1695,6 +1716,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
           done: last,
         ),
       );
+      onProgress?.call(end);
     }
   }
 
@@ -1714,6 +1736,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       return;
     }
     transfer.buffer.add(base64Decode(bytesB64));
+    transfer.onProgress?.call(transfer.buffer.length);
     if (!done) return;
     final bytes = transfer.buffer.takeBytes();
     transfer.completer.complete(bytes.isEmpty ? null : bytes);
@@ -1839,6 +1862,8 @@ class _OfflineLink implements OfflineLink {
         chatId,
         "${SyncHub._copyPrefix}$path",
         timeout: null,
+        onProgress: (received) =>
+            _hub._chats.transfers.crossed(chatId, path, received),
       );
 
   @override
@@ -1863,10 +1888,13 @@ class _OfflineLink implements OfflineLink {
 
 /// One resource transfer in flight: chunks accumulate until `done`.
 class _ResourceTransfer {
-  _ResourceTransfer(this.deviceId);
+  _ResourceTransfer(this.deviceId, this.onProgress);
 
   /// The peer asked: ids are a counter, so any other peer could name one.
   final String deviceId;
+
+  /// Hears how many bytes have arrived so far.
+  final void Function(int bytes)? onProgress;
   final completer = Completer<Uint8List?>();
   final buffer = BytesBuilder(copy: false);
 }

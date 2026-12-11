@@ -324,7 +324,8 @@ editing row like a local chat's, under a `MirrorStrip` naming the device ("On
 offline, the strip says so and `ViewOnlyBar` takes the composer's place over a
 snapshot that has stopped moving. No expiry check. The same strip heads every page whose data is a paired
 device's: a mirror's chat settings, a paired project's settings and its
-memories, as `MirrorStrip.remote` ("On <device>") or offline while it is away.
+memories, as `MirrorStrip.remote` ("On <device>") or offline while it is away. Which
+strip a chat has is `ChatStrip`'s.
 
 ### A chat kept offline
 
@@ -353,6 +354,11 @@ for again, so every step is safe to repeat. Neither message is awaited in
 `_dispatch`: both wait on the peer's chunks, behind them in the same queue. A
 turn on either end is let finish first, and one that starts while a request is
 out has it made again.
+
+**While its files cross, the strip says how far they have got**
+(`CopyTransfers`), in bytes: down to the keeping device, or back up from it.
+A `copyIndex` gives the files' `sizes`, an optional field and so no protocol
+bump; where it is missing, each file counts the same.
 
 - **The log** crosses as the records past the line the two agree to, as a
   mirror's does; the hash of those before it goes along, and one that does not

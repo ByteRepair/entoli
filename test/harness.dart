@@ -384,6 +384,8 @@ class TestApp {
           backgroundWorkProvider.overrideWithValue(work),
           if (hub != null) syncHubProvider.overrideWithValue(hub),
           remoteChatsProvider.overrideWith(() => FakeRemoteChats(remotes)),
+          if (hub == null)
+            copyProgressProvider.overrideWith(FakeCopiesInProgress.new),
           // What the hub would say of the devices [remotes] are from: named
           // as they are there, online as they are, with the projects their
           // chats are in.

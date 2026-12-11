@@ -8,6 +8,7 @@ import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sync/protocol.dart" show SyncAsk;
 import "package:flutter/foundation.dart";
 
+import "copy_transfers.dart";
 import "offline_chats.dart";
 import "peers.dart";
 import "sync_byte_cache.dart";
@@ -126,6 +127,8 @@ class PairedChats {
   final SyncPeers _peers;
 
   OfflineChats offline = OfflineChats.none();
+
+  final transfers = CopyTransfers();
 
   /// By chat id. Survives a disconnect as a stale snapshot; a reconnect
   /// replaces it wholesale with fresh data.

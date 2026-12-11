@@ -5,7 +5,7 @@ import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
-import "../../data/sync/sync_hub.dart" show RemoteChatEntry;
+import "../../data/sync/sync_hub.dart" show CopyProgress, RemoteChatEntry;
 import "../../providers.dart";
 import "../app_items.dart";
 import "../chat_controller.dart";
@@ -35,6 +35,15 @@ abstract class DeviceChat {
 
   /// What its home device is called, null where that is this one.
   ProviderListenable<String?> get homeName;
+
+  /// Whether a copy of a paired device's is kept here.
+  late final ProviderListenable<bool> kept = _entryProvider(
+    id,
+  ).select((entry) => entry?.kept ?? false);
+
+  /// How far that copy's files have got, while they cross.
+  late final ProviderListenable<CopyProgress?> copyProgress =
+      copyProgressProvider.select((chats) => chats[id]);
 
   /// What of it can be changed now.
   ProviderListenable<Access> get access;

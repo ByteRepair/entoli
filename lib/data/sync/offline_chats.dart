@@ -8,6 +8,7 @@ import "package:entoli_core/model/settings/keys.dart" show SettingKeys;
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 
+import "copy_transfers.dart";
 import "offline_copies.dart";
 import "offline_copy.dart";
 import "offline_home.dart";
@@ -35,8 +36,12 @@ class OfflineStorage {
 /// others keep them, and others' as it does. With none kept, nothing here
 /// does anything.
 class OfflineChats {
-  OfflineChats(ChatRepository repo, OfflineStorage storage, OfflineLink link)
-    : _home = OfflineHome(
+  OfflineChats(
+    ChatRepository repo,
+    OfflineStorage storage,
+    OfflineLink link,
+    CopyTransfers transfers,
+  ) : _home = OfflineHome(
         repo,
         storage.files,
         link,
@@ -47,6 +52,7 @@ class OfflineChats {
         storage.files,
         storage.ledger,
         link,
+        transfers,
         byDefault: storage.byDefault,
       );
 

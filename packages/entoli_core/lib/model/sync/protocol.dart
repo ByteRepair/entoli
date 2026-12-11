@@ -302,7 +302,8 @@ sealed class SyncMessage with _$SyncMessage {
   /// as the copy's, to be asked again from the first line. [refused] are the
   /// copy's files it could not write, which stay the copy's own.
   /// [instructions] are the project's, empty where it has none; a build from
-  /// before them sends none, which is not knowing.
+  /// before them sends none, which is not knowing. [sizes] are the files' in
+  /// bytes, which a build from before them does not send either.
   const factory SyncMessage.copyIndex({
     required String requestId,
     @Default(true) bool ok,
@@ -313,6 +314,7 @@ sealed class SyncMessage with _$SyncMessage {
     String? instructions,
     @Default(<ChatRecord>[]) List<ChatRecord> records,
     @Default(<String, String>{}) Map<String, String> files,
+    @Default(<String, int>{}) Map<String, int> sizes,
     @Default(<String>[]) List<String> refused,
   }) = SyncCopyIndex;
 
