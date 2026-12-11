@@ -528,6 +528,25 @@ void main() {
     await until(() => listEquals(away.hub.mirror(_chat)?.records, log));
   });
 
+  test("an edit before a mirror's last record reaches it too", () async {
+    await home.start(keepOffline: false);
+    await connect();
+    away.hub.followChat(_chat);
+    await until(() => away.hub.mirror(_chat)?.records.length == 2);
+    await disconnect();
+
+    // Its last record, m2, is still the second line.
+    final lines = await home.log.readAsLines();
+    await home.log.writeAsString(
+      "${[lines.first.replaceFirst('"m1"', '"m0"'), ...lines.skip(1)].join("\n")}\n",
+    );
+    await home.say("m3");
+    await connect(again: true);
+
+    final log = await home.repo.readRecords(_chat);
+    await until(() => listEquals(away.hub.mirror(_chat)?.records, log));
+  });
+
   /// A chat in a project of [home]'s that [away] has a copy of.
   Future<void> keptInProject(ProjectSettings settings) async {
     await home.repo.createProject("work");

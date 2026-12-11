@@ -44,12 +44,12 @@ sealed class SyncMessage with _$SyncMessage {
 
   /// Subscribe to one of the peer's chats from record [fromLine] on — the
   /// count of records the asking side already holds. Zero is a fresh open.
-  /// [lastHash] is the hash of the last of those, so that a log rewritten
-  /// since is sent whole rather than spliced onto.
+  /// [sharedHash] is the hash of those, as [SyncCopyRequest]'s is, so that a
+  /// log rewritten since is sent whole rather than spliced onto.
   const factory SyncMessage.chatOpen({
     required String chatId,
     @Default(0) int fromLine,
-    String? lastHash,
+    String? sharedHash,
   }) = SyncChatOpen;
 
   /// The reply to [SyncChatOpen]: the chat's head, and nothing else. The

@@ -51,11 +51,6 @@ abstract class DeviceChat {
 
   late final _copyProgress = copyProgressProvider.select((chats) => chats[id]);
 
-  /// Whether what there is of it is still on its way here.
-  ProviderListenable<bool> get loading => _notLoading;
-
-  static final _notLoading = constant(false);
-
   /// What of it can be changed now.
   ProviderListenable<Access> get access;
 
@@ -187,7 +182,7 @@ class MirroredChat extends DeviceChat {
 
   /// Its records too, on their way from [deviceId].
   @override
-  late final ProviderListenable<CopyProgress?> progress = Provider(
+  late final ProviderListenable<CopyProgress?> progress = Provider.autoDispose(
     (ref) =>
         ref.watch(_copyProgress) ??
         switch (ref.watch(_loaded)) {
@@ -197,11 +192,6 @@ class MirroredChat extends DeviceChat {
           ),
           null => null,
         },
-  );
-
-  @override
-  late final ProviderListenable<bool> loading = _loaded.select(
-    (percent) => percent != null,
   );
 
   late final _loaded = mirrorLoadsProvider.select((chats) => chats[id]);

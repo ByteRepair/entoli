@@ -310,7 +310,5 @@ extension on SyncCopyRequest {
 
   /// Whether [log] begins with what the copy says the two share.
   bool begins(List<ChatRecord> log) =>
-      fromLine == 0 ||
-      fromLine <= log.length &&
-          ChatFiles.hashOfLog(log.take(fromLine)) == sharedHash;
+      ChatFiles.logBegins(log, fromLine, sharedHash);
 }

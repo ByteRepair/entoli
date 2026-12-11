@@ -229,14 +229,15 @@ has a copy on disk beside its mirror, below) — never under
 `<dataDir>`, so never in a backup, and gone when the
 process is. That is what makes a mirror safe on a borrowed device, and it is
 also why a resume is a line count rather than a file: `chatOpen{fromLine}` asks
-for the log from where this device got to, naming the last record it holds by
-its hash (`lastHash`), and `chatSnapshot{fromLine, totalLines}` says where the
+for the log from where this device got to, proving the records it holds by their
+hash (`sharedHash`, as a `copyRequest` proves its copy's), and `chatSnapshot{fromLine, totalLines}` says where the
 records that follow start and how many the log has. A reconnect therefore
 costs the records added while it was away, not the whole conversation. A log
 rewritten at home since, which no longer ends that prefix with the same record,
 is sent from line 0, and the mirror drops what it held past `fromLine`. Both
 fields are optional: an older home sends neither, and what it sends is then
-all there is. The snapshot also
+all there is; an older mirror sends no hash, and is answered from the line it
+asked, since it would splice a whole log onto what it holds. The snapshot also
 carries the chat's `sm.json`, and every move after it arrives whole as
 `cardStatesPatch`; it is under 64 KB, so no diff.
 
@@ -267,9 +268,11 @@ associated data, so the bit cannot be flipped, and the counter keeps the
 pieces in order; one message's pieces are one link of the send chain, so
 nothing lands between them. Above the framing only a snapshot's records are
 paged, 64 to a `recordAppend`, so that the mirror can say how far it has got:
-`MirrorChat.load` counts them against `totalLines`, `PairedChats.loads`
+`MirrorChat` counts what it holds against `totalLines`, `PairedChats.loads`
 publishes the percentage, and the strip says "Downloading" while the page
-shows a spinner rather than an empty chat. The snapshot and every piece are
+shows a spinner rather than an empty chat. The conversation itself is not
+redrawn until the last page is here: each page would replay a log longer
+than the last. The snapshot and every piece are
 queued in one go, so no append a turn makes meanwhile lands between them. A
 project's library is one `projectPrompts`, and a prompt's attachments ride
 inside it.

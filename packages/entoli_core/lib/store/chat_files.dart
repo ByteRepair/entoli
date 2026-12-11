@@ -78,6 +78,10 @@ class ChatFiles {
   /// What two devices' logs are told to begin alike by.
   static String hashOfLog(Iterable<ChatRecord> records) =>
       hashOf(utf8.encode(encodeLog(records)));
+
+  /// Whether [log] begins with the [lines] whose [hashOfLog] is [hash].
+  static bool logBegins(List<ChatRecord> log, int lines, String? hash) =>
+      lines == 0 || lines <= log.length && hashOfLog(log.take(lines)) == hash;
 }
 
 /// What a file holds, and how large it is in bytes.

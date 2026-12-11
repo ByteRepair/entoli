@@ -7,6 +7,7 @@ import "package:entoli_core/model/models.dart"
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sync/protocol.dart"
     show SyncAsk, SyncChatSnapshot;
+import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 import "package:flutter/foundation.dart";
 
 import "copy_transfers.dart";
@@ -37,15 +38,51 @@ class MirrorChat {
   CardStates cardStates = CardStates.none;
   final List<ChatRecord> records = [];
 
-  /// Its records on their way here, from an open until the last has come.
-  MirrorLoad? load;
+  /// Whether its records are on their way here, from an open until the last
+  /// has come or its device has gone.
+  bool get isLoading => _loading;
+  bool _loading = false;
+
+  /// How many records its home device's log has, once it has said.
+  int? _total;
+
+  /// How much of it is here, of 100, while it loads.
+  int? get loadPercent => !_loading
+      ? null
+      : switch (_total) {
+          final total? when total > 0 => (records.length * 100 ~/ total).clamp(
+            0,
+            100,
+          ),
+          _ => 0,
+        };
+
+  /// Asked for from its home device, from what is held of it.
+  void opening() {
+    _loading = true;
+    _total = null;
+  }
+
+  /// Where nothing is held, starts it from what a copy kept here shares with
+  /// its home device.
+  void seed(List<ChatRecord> kept) {
+    if (records.isEmpty) records.addAll(kept);
+  }
+
+  /// What an open asks from: the records held, and the hash proving them.
+  ({int fromLine, String? sharedHash}) get resumeAt => (
+    fromLine: records.length,
+    sharedHash: records.isEmpty ? null : ChatFiles.hashOfLog(records),
+  );
 
   /// The home device answered an open: its records follow from [fromLine],
-  /// any held past it being what they replace, up to [totalLines].
+  /// any held past it being what they replace, up to [totalLines]. A build
+  /// before [SyncChatSnapshot.totalLines] says neither, and what it sends
+  /// then is all there is.
   void answered({int? fromLine, int? totalLines}) {
     final from = fromLine ?? records.length;
     if (from < records.length) records.removeRange(from, records.length);
-    load?.answered(from, totalLines);
+    _total = totalLines ?? records.length;
     _settle();
   }
 
@@ -54,8 +91,13 @@ class MirrorChat {
     _settle();
   }
 
+  /// What was on its way is not coming.
+  void stopped() => _loading = false;
+
   void _settle() {
-    if (load?.isDoneAt(records.length) ?? false) load = null;
+    if (_total case final total? when records.length >= total) {
+      _loading = false;
+    }
   }
 
   Chat get chat => chatFrom(state, records).copyWith(cardStates: cardStates);
@@ -74,28 +116,6 @@ class MirrorChat {
 
   @override
   String toString() => "MirrorChat(${state.id}, ${records.length} records)";
-}
-
-/// A mirror's records on their way from its home device: asked for, and
-/// once it answers, from which line to which.
-class MirrorLoad {
-  ({int from, int to})? _span;
-
-  /// A build before [SyncChatSnapshot.totalLines] says nothing of how many
-  /// follow, so what it sent is all there is.
-  void answered(int from, int? to) => _span = (from: from, to: to ?? from);
-
-  bool isDoneAt(int held) => switch (_span) {
-    (:final to, from: _)? => held >= to,
-    null => false,
-  };
-
-  /// How far it has got, of 100.
-  int percentAt(int held) => switch (_span) {
-    (:final from, :final to) when to > from =>
-      ((held - from) * 100 ~/ (to - from)).clamp(0, 100),
-    _ => 0,
-  };
 }
 
 /// What the sidebar's Remotes section draws: one remote chat with who owns
@@ -322,12 +342,13 @@ class PairedChats {
   final _touched = <String>{};
 
   /// Says a mirror moved, once per burst. Whoever listens rebuilds the whole
-  /// conversation from its records, so a snapshot arriving as a dozen pages
-  /// would replay the log a dozen times, each one longer than the last — and
-  /// a turn's records land in bursts too. Collapsed on a microtask, the pages
-  /// of one snapshot are one projection.
+  /// conversation from its records, so a turn's records, which land in
+  /// bursts, are collapsed on a microtask; a loading mirror says only how far
+  /// it has got until the last of it is here, since its pages arrive apart
+  /// and each would replay a log longer than the last.
   void touch(String chatId) {
     _showLoad(chatId);
+    if (_mirrors[chatId]?.isLoading ?? false) return;
     if (!_touched.add(chatId)) return;
     scheduleMicrotask(() {
       _touched.remove(chatId);
@@ -336,18 +357,11 @@ class PairedChats {
   }
 
   void _showLoad(String chatId) {
-    final percent = switch (_mirrors[chatId]) {
-      MirrorChat(:final load?, :final records) => load.percentAt(
-        records.length,
-      ),
-      _ => null,
-    };
+    final percent = _mirrors[chatId]?.loadPercent;
     if (loads.value[chatId] == percent) return;
-    loads.value = {
-      for (final MapEntry(:key, :value) in loads.value.entries)
-        if (key != chatId) key: value,
-      chatId: ?percent,
-    };
+    loads.value = percent == null
+        ? ({...loads.value}..remove(chatId))
+        : {...loads.value, chatId: percent};
   }
 
   Future<void> dispose() async {
