@@ -36,6 +36,7 @@ import "copy_transfers.dart";
 import "offline_chats.dart";
 import "offline_link.dart";
 import "paired_chats.dart";
+import "peer_requests.dart";
 import "pairing.dart";
 import "peers.dart";
 import "resource_transfers.dart";
@@ -385,7 +386,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String text, {
     List<Attachment> attachments = const [],
   }) async {
-    return _request(
+    return _requests.reply(
       _peers[project.device!],
       "a chat in ${project.project}",
       (id) => SyncMessage.chatStart(
@@ -407,7 +408,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       _projectUpdates.add(project);
       return true;
     }
-    final reply = await _request(
+    final reply = await _requests.reply(
       _peers[project.device!],
       "${project.project}",
       (id) => SyncMessage.projectWrite(
@@ -426,7 +427,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String name, {
     ProjectSettings? settings,
   }) async =>
-      (await _request(
+      (await _requests.reply(
         _peers[deviceId],
         name,
         (id) => SyncMessage.projectCreate(
@@ -438,7 +439,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       false;
 
   Future<bool> deleteRemoteProject(String deviceId, String name) async =>
-      (await _request(
+      (await _requests.reply(
         _peers[deviceId],
         name,
         (id) => SyncMessage.projectDelete(requestId: id, name: name),
@@ -470,7 +471,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String? id,
     String? text,
   }) async {
-    final reply = await _request(
+    final reply = await _requests.reply(
       _peers[project.device!],
       "memory $op in ${project.project}",
       (requestId) => SyncMessage.memoryCall(
@@ -532,8 +533,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     final repo = _repo;
     return repo != null && await repo.isProject(project);
   }
-
-  int _requestSeq = 0;
 
   /// Whether the hub has been given the repository the serving side is built
   /// on. False is a device that pairs, and then serves nothing at all — which
@@ -635,8 +634,13 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     return bytes;
   }
 
-  Future<Uint8List?> fetchResource(String chatId, String resource) => _transfers
-      .fetch(_chats.hostOf(chatId), chatId, resource, timeout: _answerTime);
+  Future<Uint8List?> fetchResource(String chatId, String resource) =>
+      _transfers.fetch(
+        _chats.hostOf(chatId),
+        chatId,
+        resource,
+        timeout: PeerRequests.answerTime,
+      );
 
   // ------------------------------------------------------------ dispatch
 
@@ -971,13 +975,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
             ..retry = retry,
         );
     }
-    for (final echo in [..._echoes]) {
-      if (echo.peerId == peer.deviceId &&
-          !echo.done.isCompleted &&
-          echo.matches(message)) {
-        echo.done.complete(message);
-      }
-    }
+    _requests.heard(peer, message);
   }
 
   /// Run [act] and tell [peer] whether it went through. Queued behind the
@@ -1067,14 +1065,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     await peer.send(SyncMessage.stateDiff(chatId: chatId, state: state));
   }
 
-  final _echoes =
-      <
-        ({
-          String peerId,
-          bool Function(SyncMessage) matches,
-          Completer<SyncMessage?> done,
-        })
-      >[];
+  final _requests = PeerRequests();
 
   /// Send a write to [chatId]'s home device and wait for the message that
   /// says it landed, so whoever awaits it draws the result rather than what
@@ -1083,80 +1074,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     String chatId,
     SyncMessage message,
     bool Function(SyncMessage) echo,
-  ) => _send(_chats.hostOf(chatId), chatId, message, echo);
-
-  static const _answerTime = Duration(seconds: 30);
-
-  /// The message [echo] matched, or null where none came. With no [timeout],
-  /// it is waited for as long as the peer is up.
-  Future<SyncMessage?> _send(
-    LivePeer? peer,
-    String about,
-    SyncMessage message,
-    bool Function(SyncMessage) echo, {
-    Duration? timeout = _answerTime,
-  }) async {
-    if (peer == null) {
-      logFailure(
-        "sync",
-        "${message.runtimeType} for $about: home device is offline",
-      );
-      return null;
-    }
-    final waiter = (
-      peerId: peer.deviceId,
-      matches: echo,
-      done: Completer<SyncMessage?>(),
-    );
-    _echoes.add(waiter);
-    try {
-      await peer.send(message);
-      return await peer.wait(
-        waiter.done,
-        timeout: timeout,
-        onTimeout: () =>
-            logFailure("sync", "${message.runtimeType} for $about: no answer"),
-      );
-    } finally {
-      _echoes.remove(waiter);
-    }
-  }
-
-  /// A request built with its id, and the [SyncReply] that answers it.
-  Future<SyncReply?> _request(
-    LivePeer? peer,
-    String about,
-    SyncMessage Function(String requestId) request,
-  ) async {
-    final reply = await _ask<SyncReply>(
-      peer,
-      about,
-      request,
-      (m) => m is SyncReply ? m.requestId : null,
-    );
-    if (reply case SyncReply(ok: false)) logFailure("sync", "$about: refused");
-    return reply;
-  }
-
-  /// A request built with its id, and the answer to it, whose id is
-  /// [answers]'.
-  Future<T?> _ask<T extends SyncMessage>(
-    LivePeer? peer,
-    String about,
-    SyncMessage Function(String requestId) request,
-    String? Function(SyncMessage) answers, {
-    Duration? timeout = _answerTime,
-  }) async {
-    final id = "q${_requestSeq++}";
-    final answer = await _send(
-      peer,
-      about,
-      request(id),
-      (m) => answers(m) == id,
-      timeout: timeout,
-    );
-    return answer as T?;
-  }
+  ) => _requests.send(_chats.hostOf(chatId), chatId, message, echo);
 
   @override
   ChatState? stateOf(String chatId) => _chats.mirrorInUse(chatId)?.state;
@@ -1513,7 +1431,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     List<Attachment> attachments = const [],
     bool queue = false,
   }) async {
-    return _request(
+    return _requests.reply(
       _chats.hostOf(chatId),
       "a prompt in $chatId",
       (id) => SyncMessage.promptSend(
@@ -1831,7 +1749,7 @@ class _OfflineLink implements OfflineLink {
   Future<SyncCopyIndex?> ask(
     String peerId,
     SyncMessage Function(String requestId) request,
-  ) => _hub._ask(
+  ) => _hub._requests.ask(
     _hub._peers[peerId],
     "a chat kept of $peerId",
     request,
