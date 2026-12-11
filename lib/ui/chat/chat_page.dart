@@ -576,9 +576,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   Widget build(BuildContext context) {
     ref.watch(chatSessionProvider(widget.chatId));
     final on = ref.watch(deviceChatProvider(widget.chatId));
-    // What its driver is turns on it.
-    ref.watch(on.access);
     final view = ref.watch(on.view);
+    final driver = ref.watch(on.driver);
     final chat = view.chat;
     if (chat == null) return const _Waiting();
     // Check expiry once per open: a temporary chat whose window has passed is
@@ -593,12 +592,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       view: view,
       // An edit, a regenerate or a reaction is a turn, which an imported
       // chat refuses until it is enabled.
-      editing: chat.state.imported ? null : on.driver,
+      editing: chat.state.imported ? null : driver,
       whenEmpty: on.runsHere
           ? _EmptyChat(project: chat.state.project, controller: _controller)
           : Center(child: Text(context.tr.chat.noMessagesYet)),
       banner: ChatStrip(chatId: widget.chatId),
-      bottom: _turnBar(view: view, driver: on.driver),
+      bottom: _turnBar(view: view, driver: driver),
     );
   }
 
