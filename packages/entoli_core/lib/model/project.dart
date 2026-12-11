@@ -2,6 +2,8 @@ import "package:flutter/material.dart" show FontStyle, IconData, TextStyle;
 import "package:path/path.dart" as p;
 
 import "builtin_project.dart";
+import "bundled_project_prompts.dart";
+import "bundled_prompt_file.dart";
 import "l10n/translation.dart";
 import "offline_project.dart";
 
@@ -37,6 +39,13 @@ String? homeProject(String? project) {
   if (offline == null) return project;
   return offline.directory == defaultProjectDir ? null : offline.directory;
 }
+
+/// What a turn is told where its chat is a copy kept of a paired device's.
+String get offlineCopyNote => bundledPromptFileOf(
+  bundledSystemPrompts,
+  defaultProjectDir,
+  "offline-copy",
+)!.content;
 
 /// This device's [project].
 ProjectRef localProject(String? project) => (device: null, project: project);

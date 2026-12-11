@@ -9,6 +9,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/models.dart" show Chat, ChatState;
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
@@ -87,6 +88,25 @@ void main() {
     expect(driver.calls.single.prompt, "Check the builds");
     expect(result.outcome, TurnOutcome.done);
   });
+
+  test(
+    "a trigger in a paired device's chat is switched off, unfired",
+    () async {
+      final repository = repo();
+      final chat = await repository.createChat();
+      await repository.saveState(chat.state);
+      final (run, stamped, _, driver) = runner(repository);
+      repository.remote = _Mirrored(chat);
+      final result = await run.run(
+        trigger(chatId: chat.state.id),
+        "",
+        const [],
+      );
+      expect(result.targetGone, isTrue);
+      expect(stamped, isEmpty);
+      expect(driver.calls, isEmpty);
+    },
+  );
 
   test("a named project is resolved against the ones that exist", () async {
     final repository = repo();
@@ -275,4 +295,17 @@ void main() {
       );
     });
   });
+}
+
+/// [chat], as a paired device's.
+class _Mirrored extends Fake implements RemoteChats {
+  _Mirrored(this.chat);
+
+  final Chat chat;
+
+  @override
+  Chat chatOf(String chatId) => chat;
+
+  @override
+  ChatState stateOf(String chatId) => chat.state;
 }

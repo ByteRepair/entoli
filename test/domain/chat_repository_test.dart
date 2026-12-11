@@ -16,6 +16,8 @@ import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/builtin_project.dart"
     show AgentCapability, myTeamNote;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/offline_project.dart";
+import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/profile.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
@@ -287,6 +289,15 @@ void main() {
           .toList();
       return backend.prompts.last.settings;
     }
+
+    test("a turn in an offline copy is told it is one", () async {
+      final copy = await turnSettings(
+        const OfflineProject("device", "work").name,
+      );
+      expect(copy.bundledInstructions, offlineCopyNote);
+      expect(copy.includesUserInstructions, isTrue);
+      expect(copy.disabled, {AgentCapability.trigger});
+    });
 
     test("what a turn carries comes from the project's spec", () async {
       // Byte Repair inherits the app's profile and memory, unlike Anonymous,

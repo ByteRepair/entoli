@@ -26,6 +26,7 @@ import "../model/models.dart";
 import "../model/model_registry.dart";
 import "../model/provider_usage.dart";
 import "../model/permission.dart";
+import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/sub_agent_log.dart";
@@ -542,7 +543,7 @@ class BuiltinBackend implements AgentBackend {
           ? loaded
           : [
               InstructionFile(
-                path: settings.project ?? "the built-in project",
+                path: homeProject(settings.project) ?? defaultProjectDir,
                 kind: InstructionKind.bundled,
                 content: bundled,
               ),
@@ -645,12 +646,12 @@ class BuiltinBackend implements AgentBackend {
         tone: settings.tone,
         citations: settings.citations,
         rateLimitGate: rateLimitGate,
-        // A bundled turn's note is its whole instruction half, so the nested
-        // walk on a read — the one memory answer the agent itself consults —
-        // is off: there is no file anywhere to pull in.
-        memory: bundled != null
-            ? const MemorySettings(nested: false)
-            : settings.memory,
+        // Where a bundled note is the whole instruction half, the nested walk
+        // on a read — the one memory answer the agent itself consults — is
+        // off: there is no file anywhere to pull in.
+        memory: readFiles
+            ? settings.memory
+            : const MemorySettings(nested: false),
         instructions: instructions,
         // Claims what a mid-turn read pulls in against the same set the
         // up-front load spent, so a file reached either way is recorded once.

@@ -1745,7 +1745,8 @@ rendered into and from the profile, which is the "About the user" block and the
 reply style. A built-in project's note stays under the system prompt: the app
 wrote it.
 
-A built-in project that ships a note of its own reads no file at all: the
+A built-in project that ships a note of its own, and does not ask for the
+user's files after it (`includesUserInstructions`), reads no file at all: the
 note, embedded at build time from `assets/prompts/projects/<project>/system/`,
 is the turn's instructions in full, and the nested walk on a
 file read is off beside it, since there is no file anywhere to pull in.

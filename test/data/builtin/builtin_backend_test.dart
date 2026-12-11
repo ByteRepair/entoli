@@ -748,6 +748,30 @@ void main() {
         );
       });
 
+      test(
+        "a note the user's files follow leaves a read's nested ones",
+        () async {
+          final backend = backendOver([
+            [readCall("sub/notes.txt")],
+            [finish],
+          ]);
+          final sub = p.join(config.workspaceDir(chatId), "sub");
+          Directory(sub).createSync(recursive: true);
+          File(p.join(sub, "AGENTS.md")).writeAsStringSync("sub rules");
+          File(p.join(sub, "notes.txt")).writeAsStringSync("the contents");
+
+          final events = await send(
+            backend,
+            "read it",
+            bundledInstructions: "This is an offline copy.",
+            includesUserInstructions: true,
+          );
+
+          final result = events.whereType<ToolResultEvent>().first.result;
+          expect(result.output, contains("sub rules"));
+        },
+      );
+
       test("reading the same nested file again in a later turn records "
           "nothing", () async {
         final backend = backendOver([
