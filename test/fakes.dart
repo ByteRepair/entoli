@@ -76,6 +76,7 @@ import "package:agent_chat/providers.dart"
     show
         CopiesInProgress,
         DeviceProjects,
+        MirrorsLoading,
         PairedDevices,
         RemoteChats,
         RemoteProjectNotifier;
@@ -1824,6 +1825,11 @@ class FakeCopiesInProgress extends CopiesInProgress {
 
   /// What the hub says next.
   void set(Map<String, CopyProgress> next) => state = next;
+}
+
+class FakeMirrorsLoading extends MirrorsLoading {
+  @override
+  Map<String, int> build() => const {};
 }
 
 /// A [SecretStore] with nothing behind it. `encrypted` is false, which is
