@@ -7,6 +7,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../../app/devices/paired_devices.dart";
 import "../../../core/l10n/translation.dart";
 import "../../settings/settings_category.dart";
+import "../../widgets/opener_row.dart";
 import "../../widgets/paired_device_row.dart";
 
 Future<void> openDevices(BuildContext context) => openDrawer(
@@ -38,13 +39,10 @@ class DevicesDrawer extends ConsumerWidget {
           for (final device in ref.watch(pairedDevicesProvider))
             PairedDeviceRow(device),
           const Divider(),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.settings_outlined),
-              label: Text(tr.devices.syncSettings),
-              onPressed: () => _openSettings(context),
-            ),
+          OpenerRow(
+            icon: Icons.settings_outlined,
+            title: tr.devices.syncSettings,
+            onTap: () => _openSettings(context),
           ),
         ],
       ),
