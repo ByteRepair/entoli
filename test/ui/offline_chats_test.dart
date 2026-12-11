@@ -130,7 +130,7 @@ void main() {
     for (final now in [mirror, copy]) {
       remotes.set([now]);
       final strip = find.textContaining(
-        now.local ? "Offline copy" : "On Desktop",
+        now.local ? "Available offline" : "On Desktop",
       );
       await pumpUntil(tester, strip);
       expect(strip, findsOneWidget);

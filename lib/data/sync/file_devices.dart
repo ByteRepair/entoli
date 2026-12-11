@@ -7,6 +7,8 @@ import "package:entoli_core/model/documents.dart" show RenameWriter;
 import "package:entoli_core/model/secret_store.dart";
 import "package:entoli_core/model/sync/devices.dart";
 
+import "keyed_queue.dart";
+
 /// Paired devices on the disk, their pairing secrets beside them in the
 /// [SecretStore].
 ///
@@ -21,6 +23,10 @@ class FileDeviceRegistry implements DeviceRegistry {
   final AppConfig _config;
   final SecretStore _secrets;
   final RenameWriter _writer;
+
+  /// The writes to each of the two, in turn: devices connecting at once would
+  /// otherwise each write back what the other had not yet changed.
+  final _writes = KeyedQueue();
 
   String get _path => p.join(_config.syncDir, "devices.json");
 
@@ -71,37 +77,50 @@ class FileDeviceRegistry implements DeviceRegistry {
   }
 
   /// Files [device] under [id], or with none marks [id] unpaired.
-  Future<void> _file(String id, PairedDevice? device) async {
+  Future<void> _file(String id, PairedDevice? device) =>
+      _writes.run(_path, () async => _fileIn(await _read(), id, device));
+
+  /// Files what [change] makes of the device under [id], if there is one.
+  Future<void> _update(
+    String id,
+    PairedDevice Function(PairedDevice device) change,
+  ) => _writes.run(_path, () async {
     final json = await _read();
-    await _write({
-      "devices": [
-        for (final other in _devicesOf(json))
-          if (other.id != id) other.toJson(),
-        ?device?.toJson(),
-      ],
-      "unpaired": [
-        for (final other in _unpairedOf(json))
-          if (other != id) other,
-        if (device == null) id,
-      ],
-    });
-  }
+    for (final device in _devicesOf(json)) {
+      if (device.id == id) return _fileIn(json, id, change(device));
+    }
+  });
+
+  Future<void> _fileIn(
+    Map<String, dynamic> json,
+    String id,
+    PairedDevice? device,
+  ) => _write({
+    "devices": [
+      for (final other in _devicesOf(json))
+        if (other.id != id) other.toJson(),
+      ?device?.toJson(),
+    ],
+    "unpaired": [
+      for (final other in _unpairedOf(json))
+        if (other != id) other,
+      if (device == null) id,
+    ],
+  });
 
   @override
-  Future<void> markSeen(String id, {List<String>? addresses}) async {
-    final device = await byId(id);
-    if (device == null) return;
-    device.lastSeenAt = DateTime.now();
-    if (addresses != null && addresses.isNotEmpty) device.addresses = addresses;
-    await add(device);
-  }
+  Future<void> markSeen(String id, {List<String>? addresses}) =>
+      _update(id, (device) {
+        device.lastSeenAt = DateTime.now();
+        if (addresses != null && addresses.isNotEmpty) {
+          device.addresses = addresses;
+        }
+        return device;
+      });
 
   @override
-  Future<void> rename(String id, String name) async {
-    final device = await byId(id);
-    if (device == null) return;
-    await add(device.withName(name));
-  }
+  Future<void> rename(String id, String name) =>
+      _update(id, (device) => device.withName(name));
 
   @override
   Future<String?> pairingSecret(String id) async {
@@ -111,7 +130,10 @@ class FileDeviceRegistry implements DeviceRegistry {
   }
 
   @override
-  Future<void> setPairingSecret(String id, String? secretB64) async {
+  Future<void> setPairingSecret(String id, String? secretB64) =>
+      _writes.run(pairingSecretsKey, () => _writeSecret(id, secretB64));
+
+  Future<void> _writeSecret(String id, String? secretB64) async {
     final raw = await _secrets.read(pairingSecretsKey);
     var map = raw == null ? <String, String>{} : secretMapOf(raw);
     if (secretB64 == null) {

@@ -21,7 +21,8 @@ import "settings_sync_choice.dart";
 /// screens' older literals spell.
 const _monoStyle = TextStyle(fontFamily: monoFamily, fontSize: 13);
 
-/// Connects a paired device, or disconnects one that is connected.
+/// Connects a paired device, calls off an attempt to, or disconnects one that
+/// is connected.
 class PeerConnectButton extends StatelessWidget {
   const PeerConnectButton({
     super.key,
@@ -36,15 +37,17 @@ class PeerConnectButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final connected = SyncPeers.connected(status);
+    final tr = context.tr;
+    final (label, act) = switch (status) {
+      PeerStatus.online => (tr.devices.disconnect, hub.disconnect),
+      PeerStatus.connecting => (tr.common.cancel, hub.disconnect),
+      PeerStatus.offline ||
+      PeerStatus.disconnected ||
+      PeerStatus.error => (tr.devices.connect, hub.connect),
+    };
     return TextButton(
-      onPressed: () => catchAndSay(
-        context,
-        () => connected ? hub.disconnect(deviceId) : hub.connect(deviceId),
-      ),
-      child: Text(
-        connected ? context.tr.devices.disconnect : context.tr.devices.connect,
-      ),
+      onPressed: () => catchAndSay(context, () => act(deviceId)),
+      child: Text(label),
     );
   }
 }
@@ -179,6 +182,7 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
     final status =
         peer?.status ?? PeerStatus.offline; // published at every startup.
     final peerFingerprint = device.fingerprint;
+    final cloudKeeps = ref.watch(cloudKeepsProvider(widget.deviceId)).value;
     return [
       // The name as this device files it, and the rename beside it. Nothing
       // here renames the peer itself: names are each side's own.
@@ -187,11 +191,12 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         child: Row(
           children: [
             Expanded(child: Text(name, style: theme.textTheme.titleLarge)),
-            TextButton.icon(
-              onPressed: () => _rename(name),
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: Text(context.tr.common.rename),
-            ),
+            if (cloudKeeps == false)
+              TextButton.icon(
+                onPressed: () => _rename(name),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: Text(context.tr.common.rename),
+              ),
           ],
         ),
       ),
@@ -262,13 +267,13 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
       const Divider(),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: switch (ref.watch(mayRevokeProvider(widget.deviceId)).value) {
+        child: switch (cloudKeeps) {
           null => null,
-          false => mutedParagraph(
+          true => mutedParagraph(
             context,
             context.tr.devices.pairedByIcloudSync,
           ),
-          true => Center(
+          false => Center(
             child: TextButton.icon(
               onPressed: () async {
                 final ok = await confirmRevokeDevice(

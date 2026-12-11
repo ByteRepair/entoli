@@ -95,7 +95,7 @@ void main() {
     app = appWith(online: true);
     await open(tester, "gone");
     expect(
-      find.text("This project is no longer on that device."),
+      find.text("This project is no longer available on that device."),
       findsOneWidget,
     );
   });
@@ -112,7 +112,7 @@ void main() {
     for (final local in ["Path", "Workspace", "Instructions"]) {
       expect(find.text(local), findsNothing, reason: local);
     }
-    expect(find.text("This project lives on Desktop."), findsOneWidget);
+    expect(find.text("This project is stored on Desktop."), findsOneWidget);
   });
 
   group("its sandbox is the device's to enforce", () {
@@ -166,9 +166,7 @@ void main() {
     app = appWith(online: false);
     await open(tester, "work");
     expect(
-      find.text(
-        "Desktop is offline. These settings can be changed once it is back.",
-      ),
+      find.text("Desktop is offline. Reconnect it to change these settings."),
       findsOneWidget,
     );
     // What it last said is still shown, with nothing to change it.
@@ -194,7 +192,9 @@ void main() {
     app = appWith(online: false, kept: true);
     await open(tester, "work");
     expect(
-      find.text("Desktop is offline. It gets your changes once it is back."),
+      find.text(
+        "Desktop is offline. Your changes will sync when it reconnects.",
+      ),
       findsOneWidget,
     );
     expect(

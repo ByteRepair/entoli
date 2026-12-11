@@ -1372,13 +1372,13 @@ final cloudSyncProvider = Provider<CloudSync?>((ref) {
   return cloud;
 });
 
-/// Whether the user may unpair a device, which iCloud Sync can forbid.
-final mayRevokeProvider = FutureProvider.autoDispose.family<bool, String>((
+/// Whether iCloud Sync keeps a device: see [SyncHub.cloudKeeps].
+final cloudKeepsProvider = FutureProvider.autoDispose.family<bool, String>((
   ref,
   deviceId,
 ) {
   ref.watch(appSettingsProvider.select((s) => s.icloudSync));
-  return ref.watch(syncHubProvider).mayRevoke(deviceId);
+  return ref.watch(syncHubProvider).cloudKeeps(deviceId);
 });
 
 final autoConnectProvider = Provider<AutoConnect>((ref) {

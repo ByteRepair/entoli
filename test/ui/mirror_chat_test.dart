@@ -71,7 +71,9 @@ void main() {
         isRunning: running,
         approvals: {"r1": approvals},
         questions: {"r1": questions},
-        status: online ? null : "Offline — showing what this device last had",
+        status: online
+            ? null
+            : "Device offline. Showing the last synced content.",
       ),
     },
   );
@@ -125,7 +127,7 @@ void main() {
       await tester.tap(find.text("On the desktop"));
       await settleIo(tester);
       expect(find.byType(ChatSettingsPage), findsOneWidget);
-      expect(find.text("This chat lives on Desktop."), findsOneWidget);
+      expect(find.text("This chat is stored on Desktop."), findsOneWidget);
       expect(find.text("Context"), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text("Delete Chat"),
@@ -215,7 +217,7 @@ void main() {
 
       expect(find.text("Desktop is offline"), findsOneWidget);
       expect(
-        find.text("Offline — showing what this device last had"),
+        find.text("Device offline. Showing the last synced content."),
         findsOneWidget,
       );
       expect(find.byType(Composer), findsNothing);

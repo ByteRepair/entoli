@@ -296,6 +296,16 @@ class _PairedDevices extends ConsumerWidget {
               ? context.tr.devices.noDevicesPairedYetPair
               : null,
         ),
+        if (peers.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: FilledButton.tonal(
+              onPressed: peers.every((peer) => peer.status.isEngaged)
+                  ? null
+                  : hub.connectAll,
+              child: Text(context.tr.devices.connectAll),
+            ),
+          ),
         for (final peer in peers) _PairedDeviceRow(hub: hub, peer: peer),
       ],
     );
@@ -312,7 +322,9 @@ class _PairedDeviceRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final status = peer.status;
     final theme = Theme.of(context);
-    final failure = peer.error;
+    final note = status == PeerStatus.connecting
+        ? status.word.said(context.tr)
+        : peer.error;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: InkWell(
@@ -335,7 +347,7 @@ class _PairedDeviceRow extends ConsumerWidget {
                   deviceId: peer.deviceId,
                   status: status,
                 ),
-                if (ref.watch(mayRevokeProvider(peer.deviceId)).value ?? false)
+                if (ref.watch(cloudKeepsProvider(peer.deviceId)).value == false)
                   TextButton(
                     onPressed: () => confirmRevokeDevice(
                       context,
@@ -349,13 +361,13 @@ class _PairedDeviceRow extends ConsumerWidget {
                   ),
               ],
             ),
-            if (failure != null)
+            if (note != null)
               Padding(
                 padding: const EdgeInsets.only(left: 24, right: 8),
                 child: SelectableText(
-                  failure,
+                  note,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
+                    color: status.color(theme),
                   ),
                 ),
               ),

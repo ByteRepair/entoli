@@ -1541,7 +1541,7 @@ void main() {
       await links.$1.close();
       await links.$2.close();
       await waitForSync(() => container.read(provider).status != null);
-      expect(container.read(provider).status, contains("Offline"));
+      expect(container.read(provider).status, contains("offline"));
       // The snapshot is what stays readable.
       expect(container.read(provider).chat!.messages, hasLength(2));
     },

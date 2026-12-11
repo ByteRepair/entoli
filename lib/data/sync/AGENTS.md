@@ -864,9 +864,9 @@ by X25519, so there are no codes to compare: being in the account is the
 proof. A pair that has a secret keeps it. A card a month old is a device that
 is gone, so nothing pairs with it, and a running device renews its own daily.
 
-**A device paired this way cannot be unpaired while iCloud Sync is on**
-(`SyncHub.mayRevoke`): the Sync page draws no Revoke for it. The record's
-`viaCloud` says which those are, so a pair made by hand is the user's to end.
+**A device paired this way cannot be unpaired or renamed while iCloud Sync is
+on** (`SyncHub.cloudKeeps`): the Sync page draws neither for it. The record's
+`viaCloud` says which those are, so a pair made by hand is the user's own.
 
 **Unpairing holds.** The registry keeps the ids the user unpaired, and their
 cards are passed over until that device is paired with by hand.
@@ -909,6 +909,7 @@ and the heartbeat sees both.
 ## What the Sync page can do about a peer
 
 Connect, disconnect, revoke, and one line saying why the last dial failed.
+Connect All, above the list, connects every device that is not.
 `connect` words that reason once and uses it twice — the row keeps it and the
 thrown exception puts the device's name on the front — because the row holding
 a null while the snack bar held a sentence was the honest half going missing.
@@ -947,8 +948,8 @@ why neither had to grow a second writer. Before this rename work, the row
 showed the new name while the driven line and the Remotes rows kept the old
 one until a reconnect.
 Connect and disconnect live on the row and on the page — the row keeps them
-on sight of the list, the page beside the status they act on (connecting
-disables), and every one goes through one `catchAndSay` beside `say`: a
+on sight of the list, the page beside the status they act on (one being
+connected to has Cancel), and every one goes through one `catchAndSay` beside `say`: a
 sync verb's future nobody awaits, caught and reported, the mounted check on
 the report. Revoke
 is on both, asking first through one shared dialog (`confirmRevokeDevice`),

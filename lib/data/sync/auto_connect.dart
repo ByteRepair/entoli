@@ -32,7 +32,7 @@ class AutoConnect {
     final wanted = _enabled()
         ? {
             for (final peer in _peers.value.values)
-              if (SyncPeers.outOfReach(peer.status)) peer.deviceId,
+              if (peer.status.isOutOfReach) peer.deviceId,
           }
         : const <String>{};
     _redials.removeWhere((deviceId, redial) {

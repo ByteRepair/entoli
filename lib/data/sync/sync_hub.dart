@@ -239,6 +239,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   void cancelManualInvite() => _signaling.cancelManualInvite();
   void confirmPairing(bool ok) => _signaling.confirmPairing(ok);
   Future<void> connect(String deviceId) => _signaling.connect(deviceId);
+  void connectAll() => _signaling.connectAll();
   Future<void> dial(String deviceId) => _signaling.dial(deviceId);
   Future<void> disconnect(String deviceId) => _signaling.disconnect(deviceId);
   Future<void> ensureReady() => _signaling.ensureReady();
@@ -1763,6 +1764,7 @@ class SyncHub implements ArtifactBytes, RemoteChats {
   /// this device's address book, like every name in it: the other device
   /// keeps what it calls this one until renamed there too.
   Future<void> rename(String deviceId, String name) async {
+    await _refuseIfCloudKeeps(deviceId);
     await registry.rename(deviceId, name);
     // The row is the book's; the mirrors' Remotes rows derive theirs from
     // that same PeerState at rebuild.
@@ -1770,18 +1772,23 @@ class SyncHub implements ArtifactBytes, RemoteChats {
     _chats.relist();
   }
 
-  /// Whether the user may unpair [deviceId]: not one iCloud Sync keeps.
-  Future<bool> mayRevoke(String deviceId) async {
+  /// Whether iCloud Sync keeps [deviceId], leaving the user neither to
+  /// rename nor to unpair it.
+  Future<bool> cloudKeeps(String deviceId) async {
     final device = await registry.byId(deviceId);
-    return device == null || !(cloud?.keeps(device) ?? false);
+    return device != null && (cloud?.keeps(device) ?? false);
+  }
+
+  Future<void> _refuseIfCloudKeeps(String deviceId) async {
+    if (await cloudKeeps(deviceId)) {
+      throw StateError("iCloud Sync keeps this device");
+    }
   }
 
   /// Unpairs: drops the record, its secret, and any live connection. The
   /// other device keeps ours until someone revokes there too.
   Future<void> revoke(String deviceId) async {
-    if (!await mayRevoke(deviceId)) {
-      throw StateError("iCloud Sync keeps this device paired");
-    }
+    await _refuseIfCloudKeeps(deviceId);
     await _peers.remove(deviceId)?.close();
     await _signaling.forgetDevice(deviceId);
     await settingsSync.forget(deviceId);
