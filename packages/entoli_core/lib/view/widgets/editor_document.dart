@@ -1,7 +1,4 @@
-import "package:flutter_riverpod/flutter_riverpod.dart";
-
 import "../../model/workspace.dart";
-import "../../transcript/storage.dart";
 
 /// What a `TextFileView` edits: a file on disk, or text a page holds and is
 /// handed back. The view asks the document rather than which kind it is.
@@ -12,7 +9,7 @@ sealed class EditorDocument {
   String grammarName(String title);
 
   /// The text, or null where the bytes are not text.
-  Future<WorkspaceText?> read(WidgetRef ref);
+  Future<WorkspaceText?> read();
 
   /// Opened for writing rather than to be read first.
   bool get opensEditing;
@@ -29,20 +26,18 @@ sealed class EditorDocument {
 
 /// A file, read up to the view's cap and written back in place.
 final class FileDocument extends EditorDocument {
-  const FileDocument(this.path, {this.workspace});
+  const FileDocument(this.path, {required this.workspace});
 
   final String path;
 
-  /// What [path] is in. Null is this device's disk.
-  final Workspace? workspace;
-
-  Workspace _in(WidgetRef ref) => workspace ?? ref.read(workspaceProvider);
+  /// What [path] is in.
+  final Workspace workspace;
 
   @override
   String grammarName(String title) => title;
 
   @override
-  Future<WorkspaceText?> read(WidgetRef ref) => _in(ref).readTextHead(path);
+  Future<WorkspaceText?> read() => workspace.readTextHead(path);
 
   @override
   bool get opensEditing => false;
@@ -51,16 +46,15 @@ final class FileDocument extends EditorDocument {
   bool get savableUnchanged => false;
 
   @override
-  bool get opensElsewhere => workspace?.isOnDevice ?? true;
+  bool get opensElsewhere => workspace.isOnDevice;
 
   @override
   String? get hint => null;
 
-  Future<void> write(WidgetRef ref, String text) =>
-      _in(ref).writeText(path, text);
+  Future<void> write(String text) => workspace.writeText(path, text);
 
   /// The whole file, for when only its head was read.
-  Future<String> readWhole(WidgetRef ref) => _in(ref).readText(path);
+  Future<String> readWhole() => workspace.readText(path);
 }
 
 /// Markdown a page is editing, such as a prompt: opened for editing, and on
@@ -77,8 +71,7 @@ final class DraftDocument extends EditorDocument {
   String grammarName(String title) => "draft.md";
 
   @override
-  Future<WorkspaceText?> read(WidgetRef ref) async =>
-      WorkspaceText(text, truncated: false);
+  Future<WorkspaceText?> read() async => WorkspaceText(text, truncated: false);
 
   @override
   bool get opensElsewhere => false;

@@ -6,7 +6,6 @@ import "package:entoli_core/view/chat/activity/page_hand_off.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/notice.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
-import "package:flutter/material.dart";
 import "package:path/path.dart" as p;
 
 import "translation.dart";
@@ -19,14 +18,12 @@ class SharedChatHandOff extends PageHandOff {
 
   @override
   Future<void> openFile(String path) async {
-    final download = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => TextFilePage(
-          document: FileDocument(path),
-          name: p.basename(path),
-          readOnly: true,
-        ),
-      ),
+    final download = await openTextFile(
+      context,
+      path,
+      p.basename(path),
+      readOnly: true,
+      popsBinary: true,
     );
     if (download == true) {
       await attempt(() => container.read(fileHandoffProvider).open(path));

@@ -135,12 +135,13 @@ end" for what the home device takes and from whom.
 What a chat is here is `DeviceChat` (`lib/app/devices/chat.dart`): a
 `LocalChat`, the `CopiedChat` kept of a paired device's, or a `MirroredChat`.
 `deviceChatProvider` is the one place that asks which, so a page is written
-once against `DeviceChat`. What differs in `ChatPage` is stated as arguments
-to `_page`: `editing` is what the message row acts through, null where the
-chat cannot be written to, which takes the whole edit/regenerate/thread row
-out with it; `banner` is a strip, a full-width row under the title bar that
-the conversation scrolls beneath rather than one laid over it, and `bottom` is
-a composer or a bar saying why there is none.
+once against `DeviceChat`. Its `driver` is a provider a page watches, null
+while a mirrored chat's device is away. What differs in `ChatPage` is stated
+as arguments to `_page`: `editing` is what the message row acts through, null
+where the chat cannot be written to, which takes the whole
+edit/regenerate/thread row out with it; `banner` is a strip, a full-width row
+under the title bar that the conversation scrolls beneath rather than one laid
+over it, and `bottom` is a composer or a bar saying why there is none.
 
 **A project that requires setup hides the composer until setup is run.**
 `BuiltinProject.requiresSetup` is a general flag; `setupCompleteProvider`

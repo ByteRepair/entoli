@@ -281,6 +281,27 @@ void main() {
       expect(find.text("answered at home"), findsOneWidget);
     });
 
+    testWidgets(
+      "the composer goes as its device does, and comes back with it",
+      (tester) async {
+        app = appWith(online: true);
+        await openMirror(tester);
+        final remotes =
+            app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats;
+
+        remotes.set([entry(online: false)]);
+        await settleIo(tester);
+        expect(find.byType(Composer), findsNothing);
+        expect(find.byType(ViewOnlyBar), findsOneWidget);
+        expect(find.byTooltip("Edit"), findsNothing);
+
+        remotes.set([entry(online: true)]);
+        await settleIo(tester);
+        expect(find.byType(Composer), findsOneWidget);
+        expect(find.byTooltip("Edit"), findsWidgets);
+      },
+    );
+
     testWidgets("a command waiting to be allowed is drawn here", (
       tester,
     ) async {

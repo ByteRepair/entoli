@@ -8,6 +8,7 @@ import "package:re_editor/re_editor.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/editor_preferences.dart";
 import "package:entoli_core/model/workspace.dart";
+import "package:entoli_core/transcript/storage.dart";
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
 import "package:entoli_core/view/widgets/editor_completion.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
@@ -31,6 +32,9 @@ void main() {
   File seed(String name, [String? text]) =>
       File("$root/$name")..writeAsStringSync(text ?? "contents of $name");
 
+  FileDocument document(String path) =>
+      FileDocument(path, workspace: app.container.read(workspaceProvider));
+
   Future<void> view(
     WidgetTester tester,
     String name, {
@@ -39,7 +43,7 @@ void main() {
     await app.pump(
       tester,
       TextFilePage(
-        document: FileDocument("$root/$name"),
+        document: document("$root/$name"),
         name: name,
         popsBinary: popsBinary,
       ),
@@ -72,7 +76,7 @@ void main() {
       ValueListenableBuilder(
         valueListenable: readOnly,
         builder: (_, readOnly, _) => TextFileView(
-          document: FileDocument(file.path),
+          document: document(file.path),
           name: "main.dart",
           readOnly: readOnly,
         ),
@@ -208,7 +212,14 @@ void main() {
     final handoff = FakeFileHandoff();
     start(handoff: handoff);
     File("$root/data.txt").writeAsBytesSync([0, 1, 2]);
-    await app.pump(tester, WorkspacePage(root: root, title: "Chat workspace"));
+    await app.pump(
+      tester,
+      WorkspacePage(
+        workspace: app.container.read(workspaceProvider),
+        root: root,
+        title: "Chat workspace",
+      ),
+    );
     await settleIo(tester);
     await tester.tap(find.text("data.txt"));
     await settleIo(tester);

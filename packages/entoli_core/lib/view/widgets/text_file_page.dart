@@ -8,6 +8,7 @@ import "../code_grammars.dart" show grammarOfFile;
 import "../../model/formatting.dart";
 import "../../model/workspace.dart";
 import "../../transcript/handoff.dart";
+import "../../transcript/storage.dart";
 import "../translation.dart";
 import "busy.dart";
 import "dialogs.dart";
@@ -25,18 +26,30 @@ export "editor_kind.dart";
 export "editor_style.dart";
 export "editor_toolbar.dart";
 
-/// Opens [path] in [TextFilePage] where no caller is left to hand a file
-/// whose bytes are not text to another app.
-Future<void> openTextFile(BuildContext context, String path, String name) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TextFilePage(
-          document: FileDocument(path),
-          name: name,
-          popsBinary: false,
-        ),
+/// Opens [path], on this device, in [TextFilePage]. With [popsBinary], answers
+/// true where its bytes are not text, for the caller to hand it off.
+Future<bool?> openTextFile(
+  BuildContext context,
+  String path,
+  String name, {
+  bool readOnly = false,
+  bool popsBinary = false,
+}) {
+  final workspace = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(workspaceProvider);
+  return Navigator.of(context).push(
+    MaterialPageRoute<bool>(
+      builder: (_) => TextFilePage(
+        document: FileDocument(path, workspace: workspace),
+        name: name,
+        readOnly: readOnly,
+        popsBinary: popsBinary,
       ),
-    );
+    ),
+  );
+}
 
 /// [TextFileView] as a page of its own, which asks before leaving with
 /// unsaved edits.
@@ -206,7 +219,7 @@ class _TextFileViewState extends ConsumerState<TextFileView>
 
   Future<void> _load() async {
     try {
-      final content = await widget.document.read(ref);
+      final content = await widget.document.read();
       if (!mounted) return;
       // The name said text and the bytes disagree. The caller hands it off,
       // and stays on screen to say so if that fails.
@@ -264,7 +277,7 @@ class _TextFileViewState extends ConsumerState<TextFileView>
     switch (widget.document) {
       case FileDocument file:
         await whileBusy(context, _busy, () async {
-          await file.write(ref, text);
+          await file.write(text);
           if (!mounted) return;
           setState(() {
             _saved = text;
@@ -288,7 +301,7 @@ class _TextFileViewState extends ConsumerState<TextFileView>
   @override
   Future<void> copy() => whileBusy(context, _busy, () async {
     final text = switch (widget.document) {
-      FileDocument file when _tooLarge => await file.readWhole(ref),
+      FileDocument file when _tooLarge => await file.readWhole(),
       _ => _controller!.text,
     };
     if (mounted) {

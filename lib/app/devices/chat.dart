@@ -55,7 +55,7 @@ abstract class DeviceChat {
 
   /// What its turns and edits are driven through: null where it can be read
   /// and not written to.
-  TurnDriver? get driver;
+  ProviderListenable<TurnDriver?> get driver;
 
   /// This device's controller of it, null where another's it is.
   ChatController? get controller;
@@ -108,7 +108,8 @@ class LocalChat extends DeviceChat {
   ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
 
   @override
-  TurnDriver get driver => controller;
+  ProviderListenable<TurnDriver> get driver =>
+      chatControllerProvider(id).notifier;
 
   @override
   ChatController get controller =>
@@ -177,9 +178,11 @@ class MirroredChat extends DeviceChat {
       mirrorChatControllerProvider(id);
 
   @override
-  TurnDriver? get driver => _ref.read(access) == Access.full
-      ? _ref.read(mirrorChatControllerProvider(id).notifier)
-      : null;
+  late final ProviderListenable<TurnDriver?> driver = Provider.autoDispose(
+    (ref) => ref.watch(access) == Access.full
+        ? ref.watch(mirrorChatControllerProvider(id).notifier)
+        : null,
+  );
 
   @override
   ChatController? get controller => null;
