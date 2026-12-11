@@ -91,11 +91,13 @@ class FileChatStore implements ChatStore {
   }
 
   Future<ChatState?> _readState(String id, String? project) async {
-    final text = await _readOrNull(config.stateFile(id, project: project));
-    if (text == null) return null;
+    final file = _fs.file(config.stateFile(id, project: project));
+    if (!file.existsSync()) return null;
+    // Before the read, which a move may overtake.
+    _projects[id] = project;
+    final text = await file.readAsString();
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
-      _projects[id] = project;
       return ChatState.fromJson(json).copyWith(project: project);
     } catch (e) {
       logFailure("store", "state.json of $id could not be read", e);
@@ -159,15 +161,15 @@ class FileChatStore implements ChatStore {
     final from = config.chatDir(chatId, project: was);
     if (!_fs.directory(from).existsSync() || from == to) return;
     await config.ensureProjectDirs(project: project);
-    await _fs.directory(from).rename(to);
-    // The workspace is in the project's, not in the chat directory that just
-    // moved, so it is a second move.
+    // The workspace is in the project's, not in the chat directory, so it is
+    // a second move.
     final workspace = _fs.directory(config.workspaceDir(chatId, project: was));
-    if (workspace.existsSync()) {
-      final target = config.workspaceDir(chatId, project: project);
-      await _fs.directory(p.dirname(target)).create(recursive: true);
-      await workspace.rename(target);
-    }
+    final target = config.workspaceDir(chatId, project: project);
+    await _fs.directory(p.dirname(target)).create(recursive: true);
+    // At one go: a chat looked for midway would be nowhere, and a copy kept
+    // of one that is gone is dropped.
+    _fs.directory(from).renameSync(to);
+    if (workspace.existsSync()) workspace.renameSync(target);
     _projects[chatId] = project;
     // `state.json` names its project too, so a chat read straight off the
     // filesystem still knows where it is.
