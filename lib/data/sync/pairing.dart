@@ -127,8 +127,8 @@ class SyncPairing {
         : _redial.answer(pair.deviceId, pair.psk, offer.sdp, reply);
     unawaited(
       answered?.catchError((Object error) {
+        if (pair == null) return _firstContact.failed(error);
         logFailure("sync", "answering an offer failed", error);
-        if (pair == null) _firstContact.failed(error);
       }),
     );
   }

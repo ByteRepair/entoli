@@ -345,8 +345,14 @@ class FirstContact implements PairingCard {
   @override
   void paired(String peerName) => _note(PairingStage.done, peerName: peerName);
 
+  /// The failure last said, which each route it passes through says again
+  /// as it rethrows it.
+  Object? _failure;
+
   @override
   void failed(Object error) {
+    if (identical(error, _failure)) return;
+    _failure = error;
     logFailure("sync", "pairing failed", error);
     final current = activity.value;
     if (current == null || current.stage == PairingStage.done) return;
