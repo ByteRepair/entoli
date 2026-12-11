@@ -27,7 +27,6 @@ import "sandbox_grant.dart";
 import "prompt_library.dart";
 import "shell.dart";
 import "offline_project.dart";
-import "sync/workspace_call.dart";
 import "sync/chat_merge.dart";
 import "shell_job.dart" show ChatShellJobs;
 import "temp_chat_ttl.dart";
@@ -864,7 +863,6 @@ class ChatRepository {
       ConfinedWorkspace(
         _config.fs,
         _config.workspaceDir(chatId, project: await projectOf(chatId)),
-        maxFileBytes: WorkspaceCall.maxFileBytes,
       );
 
   Future<String?> readPlan(String chatId) => _store.readPlan(chatId);

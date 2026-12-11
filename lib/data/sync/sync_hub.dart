@@ -757,11 +757,13 @@ class SyncHub implements ArtifactBytes, RemoteChats {
           chatId,
           (mirror) => mirror.state = mirror.state.copyWith(project: project),
         );
+      case SyncResourceRequest(:final id, :final resource)
+          when resource.startsWith(SharedWorkspaces.resourcePrefix):
+        unawaited(_workspaces.sendText(peer, id, resource));
       case SyncResourceRequest(:final id, :final chatId, :final resource):
         final served = _serveResource(peer, id, chatId, resource);
-        // A file may be large, and nothing waits behind it.
-        if (resource.startsWith(_copyPrefix) ||
-            resource.startsWith(SharedWorkspaces.resourcePrefix)) {
+        // A file of a kept chat may be large, and nothing waits behind it.
+        if (resource.startsWith(_copyPrefix)) {
           unawaited(served);
         } else {
           await served;
@@ -1653,8 +1655,6 @@ class SyncHub implements ArtifactBytes, RemoteChats {
       final path = resource.substring(_copyPrefix.length);
       onProgress = (sent) => _chats.transfers.crossed(chatId, path, sent);
       bytes = await _offline.read(peer.deviceId, chatId, path);
-    } else if (resource.startsWith(SharedWorkspaces.resourcePrefix)) {
-      bytes = _workspaces.textFor(peer, resource);
     } else if (peer.subscriptions.contains(chatId)) {
       bytes = switch (resource) {
         _planResource => switch (await _repo?.readPlan(chatId)) {

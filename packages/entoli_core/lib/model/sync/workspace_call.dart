@@ -1,7 +1,6 @@
 import "package:freezed_annotation/freezed_annotation.dart";
 
 import "../confined_workspace.dart";
-import "../settings/keys.dart";
 import "../workspace.dart";
 
 part "workspace_call.freezed.dart";
@@ -30,15 +29,16 @@ sealed class WorkspaceCall with _$WorkspaceCall {
   factory WorkspaceCall.fromJson(Map<String, dynamic> json) =>
       _$WorkspaceCallFromJson(json);
 
-  /// The largest file one reads or writes: what a chat kept offline may
-  /// come to.
-  static const maxFileBytes = SettingKeys.keepOfflineMaxBytes;
+  /// What it runs one at a time with, or null for nothing: a rename must not
+  /// overtake a save, and one whole file read at a time is in memory.
+  String? get turn => switch (this) {
+    ListCall() || ReadHeadCall() => null,
+    ReadCall() => "reads",
+    _ => "changes",
+  };
 
-  /// Whether a whole file is in memory while it runs.
-  bool get movesFile => this is ReadCall || this is WriteCall;
-
-  /// [text] brings what a write is to save, [bytes] of it. It is asked for
-  /// only where the file may be written.
+  /// [text] brings what a write is to save, as [ConfinedWorkspace.save] has
+  /// it.
   Future<WorkspaceAnswer> on(
     ConfinedWorkspace workspace, {
     required Future<String> Function(int bytes) text,
@@ -55,8 +55,7 @@ sealed class WorkspaceCall with _$WorkspaceCall {
       case ReadCall(:final path):
         return WorkspaceAnswer(text: await workspace.readText(path));
       case WriteCall(:final path, :final bytes):
-        workspace.checkWrite(path, bytes);
-        await workspace.writeText(path, await text(bytes));
+        await workspace.save(path, bytes, text);
       case RenameCall(:final path, :final name):
         return WorkspaceAnswer(path: await workspace.rename(path, name));
       case CreateFolderCall(:final dir, :final name):

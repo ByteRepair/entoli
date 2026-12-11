@@ -451,11 +451,12 @@ ends. A read's `workspaceAnswer` says how many `textBytes` there are, and they
 follow under the call's id. A save's call says how long its text is, and the
 home device asks for it as the resource `.workspace/<call id>` only once the
 path and the size have passed. Each side refuses a run longer than
-`WorkspaceCall.maxFileBytes` (what a chat kept offline may come to) or than it
-was told, and takes nothing that is not exactly as long. The text is held in
-memory and the file written once all of it is there, so a link that drops
-midway leaves the file as it was. A device's reads and saves are run one at a
-time at home, which keeps it to one file in memory.
+`ConfinedWorkspace.defaultMaxFileBytes` (what a chat kept offline may come to)
+or than it was told, and takes nothing that is not exactly as long. The text
+is held in memory and the file written once all of it is there, so a link that
+drops midway leaves the file as it was. A device's reads are run one at a time at
+home, which keeps it to one in memory, and so are its changes, so a rename
+does not overtake a save.
 
 These messages made the protocol 2; the project messages, the control lock's
 removal and splitting a message across frames made it 3; the LAN probe's

@@ -121,6 +121,17 @@ void main() {
     knownToJoiner: knownToAway,
   );
 
+  /// The two, paired already, connected again.
+  Future<void> redial() async {
+    final links = loopbackPair();
+    await pair(
+      links.$1,
+      links.$2,
+      knownToHome: away.identity.id,
+      knownToAway: home.identity.id,
+    );
+  }
+
   /// A chat on the home device, mirrored on [away] and ready to be driven.
   Future<ChatState> mirrored([
     (LoopbackChannel, LoopbackChannel)? links,
@@ -782,15 +793,17 @@ void main() {
       return () => chunks;
     }
 
+    /// [home] over a store that can hold up a call made of it.
+    Future<_HoldableStore> holdableHome() async {
+      final store = _HoldableStore();
+      await home.hub.dispose();
+      home = await _Device.create("${tempDir.path}/held", store: store);
+      return store;
+    }
+
     Future<void> reconnect(String chatId) async {
       await waitForSync(() => !away.hub.isChatOnline(chatId));
-      final links = loopbackPair();
-      await pair(
-        links.$1,
-        links.$2,
-        knownToHome: away.identity.id,
-        knownToAway: home.identity.id,
-      );
+      await redial();
       await waitForSync(() => away.hub.isChatOnline(chatId));
     }
 
@@ -853,6 +866,26 @@ void main() {
       expect(file.readAsStringSync(), "old");
     });
 
+    test("a rename waits for the save made before it", () async {
+      final store = await holdableHome();
+      final state = await mirrored();
+      final file = notes(state.id);
+      final files = away.hub.workspaceOf(state.id);
+
+      final release = store.holdNext();
+      final both = Future.wait([
+        files.writeText("/notes.md", long),
+        files.rename("/notes.md", "plan.md"),
+      ]);
+      // A listing waits for neither, and is asked for after both.
+      expect((await files.list("/")).single.name, "notes.md");
+      release();
+      await both;
+
+      expect((await files.list("/")).single.name, "plan.md");
+      expect(file.parent.childFile("plan.md").readAsStringSync(), long);
+    });
+
     test("a read cut off midway fails, and the next one is whole", () async {
       final links = loopbackPair();
       final state = await mirrored(links);
@@ -862,7 +895,7 @@ void main() {
 
       await expectLater(
         files.readText("/notes.md"),
-        throwsA(isA<RemoteWorkspaceFailure>()),
+        throwsA(RemoteWorkspaceFailure.outOfReach),
       );
 
       await reconnect(state.id);
@@ -887,17 +920,12 @@ void main() {
     });
 
     test("a save's text goes to no device but the chat's own", () async {
-      final store = _HeldStore();
-      await home.hub.dispose();
-      home = await _Device.create("${tempDir.path}/held", store: store);
+      final store = await holdableHome();
       final state = await mirrored();
       notes(state.id);
       final rogue = await pairedWithAway();
 
-      final held = store.held = Completer();
-      addTearDown(() {
-        if (!held.isCompleted) held.complete();
-      });
+      final release = store.holdNext();
       final saving = away.hub
           .workspaceOf(state.id)
           .writeText("/notes.md", "private");
@@ -906,7 +934,7 @@ void main() {
         isNull,
       );
 
-      held.complete();
+      release();
       await saving;
     });
   });
@@ -1164,16 +1192,6 @@ void main() {
   });
 
   group("a peer's name", () {
-    Future<void> redial() async {
-      final links = loopbackPair();
-      await pair(
-        links.$1,
-        links.$2,
-        knownToHome: away.identity.id,
-        knownToAway: home.identity.id,
-      );
-    }
-
     test("is the one it gives, on every connection", () async {
       final links = loopbackPair();
       await pair(links.$1, links.$2);
@@ -1953,12 +1971,25 @@ class _Device {
   final AppConfig config;
 }
 
-/// A store whose chats are not read until [held] completes.
-class _HeldStore extends FakeChatStore {
-  Completer<void>? held;
+/// A store whose next look at a chat can be held up.
+class _HoldableStore extends FakeChatStore {
+  Completer<void>? _held;
+
+  /// Holds the next one until what this returns is called, or the test ends.
+  void Function() holdNext() {
+    final held = _held = Completer();
+    void release() {
+      if (!held.isCompleted) held.complete();
+    }
+
+    addTearDown(release);
+    return release;
+  }
 
   @override
   Future<ChatState?> loadState(String id) async {
+    final held = _held;
+    _held = null;
     await held?.future;
     return super.loadState(id);
   }

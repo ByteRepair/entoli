@@ -3,6 +3,7 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/confined_workspace.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/workspace_call.dart";
@@ -28,8 +29,8 @@ class SharedWorkspaces {
   final _made = <String, _MadeCall>{};
   int _ids = 0;
 
-  /// Keeps each peer to one file in this device's memory.
-  final _files = KeyedQueue();
+  /// Each peer's calls that take turns; see [WorkspaceCall.turn].
+  final _turns = KeyedQueue();
 
   Workspace of(String chatId) =>
       RemoteWorkspace((call, {file}) => _make(chatId, call, file));
@@ -47,7 +48,7 @@ class SharedWorkspaces {
     final text = _transfers.expect(
       peer,
       id,
-      maxBytes: WorkspaceCall.maxFileBytes,
+      maxBytes: ConfinedWorkspace.defaultMaxFileBytes,
     );
     try {
       await peer.send(
@@ -62,7 +63,7 @@ class SharedWorkspaces {
       }
       if (textBytes == null) return answer;
       return answer.copyWith(
-        text: await _whole(textBytes, () => peer.wait(text.whole)),
+        text: await _whole(peer, textBytes, () => peer.wait(text.whole)),
       );
     } finally {
       _made.remove(id);
@@ -76,11 +77,15 @@ class SharedWorkspaces {
     if (!made.reply.isCompleted) made.reply.complete(answer);
   }
 
-  /// The text of the save [peer] was asked for, which it names by
-  /// [resource].
-  Uint8List? textFor(LivePeer peer, String resource) {
+  /// Sends [peer] the text of the save it was asked for, which it names by
+  /// [resource], under [id].
+  Future<void> sendText(LivePeer peer, String id, String resource) {
     final made = _made[resource.substring(resourcePrefix.length)];
-    return made?.deviceId == peer.deviceId ? made!.file : null;
+    return _transfers.send(
+      peer,
+      id,
+      made?.deviceId == peer.deviceId ? made!.file : null,
+    );
   }
 
   /// Runs [call] on [repo]'s files and tells [peer] what came of it.
@@ -88,9 +93,13 @@ class SharedWorkspaces {
     LivePeer peer,
     SyncWorkspaceCall call,
     ChatRepository? repo,
-  ) => call.request.movesFile
-      ? _files.run(peer.deviceId, () => _serve(peer, call, repo))
-      : _serve(peer, call, repo);
+  ) => switch (call.request.turn) {
+    null => _serve(peer, call, repo),
+    final turn => _turns.run(
+      "${peer.deviceId}/$turn",
+      () => _serve(peer, call, repo),
+    ),
+  };
 
   Future<void> _serve(
     LivePeer peer,
@@ -135,6 +144,7 @@ class SharedWorkspaces {
     return call.request.on(
       await repo.sharedWorkspace(call.chatId),
       text: (bytes) => _whole(
+        peer,
         bytes,
         () => _transfers.fetch(
           peer,
@@ -146,14 +156,16 @@ class SharedWorkspaces {
     );
   }
 
-  /// The text of [size] bytes that [arriving] brings, or a failure where
-  /// anything else came.
+  /// The text of [size] bytes that [arriving] brings from [peer], or a
+  /// failure where anything else came.
   static Future<String> _whole(
+    LivePeer peer,
     int size,
     Future<Uint8List?> Function() arriving,
   ) async {
     if (size == 0) return "";
     final bytes = await arriving();
+    if (bytes == null && peer.isClosed) throw RemoteWorkspaceFailure.outOfReach;
     if (bytes?.length != size) {
       throw const RemoteWorkspaceFailure("The file did not arrive whole.");
     }
