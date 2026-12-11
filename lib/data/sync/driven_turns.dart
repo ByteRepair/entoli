@@ -1,0 +1,261 @@
+import "dart:async";
+import "dart:convert";
+
+import "package:entoli_core/model/models.dart" show Attachment, ToolApproval;
+import "package:entoli_core/model/project.dart" show ProjectRef;
+import "package:entoli_core/model/sync/protocol.dart";
+
+import "paired_chats.dart";
+import "peers.dart";
+import "remote_turns.dart";
+import "sync_host.dart";
+
+/// A turn driven from a device mirroring its chat, both ends: the mirror
+/// asking — a prompt, an approval, an answer, an edit — and the home device
+/// running it through its own controller and saying how the turn stands.
+class DrivenTurns {
+  DrivenTurns(this._host, this._chats);
+
+  final SyncHost _host;
+  final PairedChats _chats;
+
+  // ---------------------------------------------------------- the mirror
+
+  /// Null where the home device is away or did not answer.
+  Future<SyncReply?> prompt(
+    String chatId,
+    String text, {
+    List<Attachment> attachments = const [],
+    bool queue = false,
+  }) => _host.requests.reply(
+    _chats.hostOf(chatId),
+    "a prompt in $chatId",
+    (id) => SyncMessage.promptSend(
+      requestId: id,
+      chatId: chatId,
+      text: text,
+      files: _files(attachments),
+      queue: queue,
+    ),
+  );
+
+  /// A chat in a paired device's [project], started there with [text]. The
+  /// reply carries its id once that device has listed it; null where the
+  /// device is away or did not answer.
+  Future<SyncReply?> startChat(
+    ProjectRef project,
+    String text, {
+    List<Attachment> attachments = const [],
+  }) => _host.requests.reply(
+    _host.peers[project.device!],
+    "a chat in ${project.project}",
+    (id) => SyncMessage.chatStart(
+      requestId: id,
+      project: project.project,
+      text: text,
+      files: _files(attachments),
+    ),
+  );
+
+  // The verbs a turn takes with no answer.
+
+  Future<void> resume(String chatId) =>
+      _drive(chatId, SyncMessage.turnResume(chatId: chatId));
+
+  Future<void> abort(String chatId) =>
+      _drive(chatId, SyncMessage.turnAbort(chatId: chatId));
+
+  Future<void> approve(String chatId, String approvalId, bool allow) => _drive(
+    chatId,
+    SyncMessage.approvalRespond(
+      chatId: chatId,
+      approvalId: approvalId,
+      allow: allow,
+    ),
+  );
+
+  Future<void> answer(String chatId, String requestId, List<String?> answers) =>
+      _drive(
+        chatId,
+        SyncMessage.questionsRespond(
+          chatId: chatId,
+          requestId: requestId,
+          answers: answers,
+        ),
+      );
+
+  Future<void> edit(String chatId, String messageId, String text) => _drive(
+    chatId,
+    SyncMessage.editResend(chatId: chatId, messageId: messageId, text: text),
+  );
+
+  Future<void> regenerate(String chatId, String messageId) => _drive(
+    chatId,
+    SyncMessage.regenerate(chatId: chatId, messageId: messageId),
+  );
+
+  Future<void> react(String chatId, String messageId, String emoji) => _drive(
+    chatId,
+    SyncMessage.react(chatId: chatId, messageId: messageId, emoji: emoji),
+  );
+
+  Future<void> setCardState(
+    String chatId,
+    String callId,
+    Map<String, dynamic>? state,
+  ) => _drive(
+    chatId,
+    SyncMessage.cardState(chatId: chatId, callId: callId, state: state),
+  );
+
+  Future<void> stepThread(String chatId, String messageId, int step) => _drive(
+    chatId,
+    SyncMessage.threadStep(chatId: chatId, messageId: messageId, step: step),
+  );
+
+  Future<void> deleteThread(String chatId, String messageId) => _drive(
+    chatId,
+    SyncMessage.threadDelete(chatId: chatId, messageId: messageId),
+  );
+
+  Future<void> _drive(String chatId, SyncMessage verb) async =>
+      _chats.hostOf(chatId)?.send(verb);
+
+  void onTurnState(LivePeer peer, SyncTurnState turn) => _chats.change(
+    peer.deviceId,
+    turn.chatId,
+    (mirror) => mirror
+      ..running = turn.running
+      ..approvals = turn.approvals
+      ..asks = turn.asks
+      ..status = turn.status
+      ..retry = turn.retry,
+  );
+
+  // ------------------------------------------------------- the home device
+
+  Future<void> servePrompt(LivePeer peer, SyncPromptSend send) async {
+    final turns = _host.turns;
+    final ok = turns != null && _follows(peer, send.chatId);
+    if (ok) {
+      turns.prompt(
+        send.chatId,
+        send.text,
+        attachments: _attachments(send.files),
+        queue: send.queue,
+      );
+    }
+    await peer.send(SyncMessage.reply(requestId: send.requestId, ok: ok));
+  }
+
+  Future<void> serveChatStart(LivePeer peer, SyncChatStart start) async {
+    final turns = _host.turns;
+    String? chatId;
+    if (turns != null && await _host.isProject(start.project)) {
+      chatId = await turns.startChat(start.project);
+      // Listed before it is answered, so the asker has the mirror to open.
+      await _host.listing.announce();
+      turns.prompt(chatId, start.text, attachments: _attachments(start.files));
+    }
+    await peer.send(
+      SyncMessage.reply(
+        requestId: start.requestId,
+        ok: chatId != null,
+        chatId: chatId,
+      ),
+    );
+  }
+
+  /// A verb from [peer], taken where it follows the chat: a paired device is
+  /// the user's own, so that is all it takes, and an id it was never shown
+  /// names nothing to drive.
+  void serveVerb(LivePeer peer, SyncMessage verb) {
+    final (chatId, act) = switch (verb) {
+      SyncTurnResume(:final chatId) => (
+        chatId,
+        (RemoteTurns t) => t.resume(chatId),
+      ),
+      SyncTurnAbort(:final chatId) => (
+        chatId,
+        (RemoteTurns t) => t.abort(chatId),
+      ),
+      SyncApprovalRespond(:final chatId, :final approvalId, :final allow) => (
+        chatId,
+        (RemoteTurns t) => t.approve(chatId, approvalId, allow),
+      ),
+      SyncQuestionsRespond(:final chatId, :final requestId, :final answers) => (
+        chatId,
+        (RemoteTurns t) => t.answer(chatId, requestId, answers),
+      ),
+      SyncEditResend(:final chatId, :final messageId, :final text) => (
+        chatId,
+        (RemoteTurns t) => t.editResend(chatId, messageId, text),
+      ),
+      SyncRegenerate(:final chatId, :final messageId) => (
+        chatId,
+        (RemoteTurns t) => t.regenerate(chatId, messageId),
+      ),
+      SyncReact(:final chatId, :final messageId, :final emoji) => (
+        chatId,
+        (RemoteTurns t) => t.react(chatId, messageId, emoji),
+      ),
+      SyncCardState(:final chatId, :final callId, :final state) => (
+        chatId,
+        (RemoteTurns t) => t.setCardState(chatId, callId, state),
+      ),
+      SyncThreadStep(:final chatId, :final messageId, :final step) => (
+        chatId,
+        (RemoteTurns t) => t.stepThread(chatId, messageId, step),
+      ),
+      SyncThreadDelete(:final chatId, :final messageId) => (
+        chatId,
+        (RemoteTurns t) => t.deleteThread(chatId, messageId),
+      ),
+      _ => throw ArgumentError.value(verb, "verb", "not a turn verb"),
+    };
+    final turns = _host.turns;
+    if (turns != null && _follows(peer, chatId)) act(turns);
+  }
+
+  /// The turn as this device's own controller has it, to whoever follows
+  /// the chat: none of this is in the log, so nothing else would carry it.
+  void publish(
+    String chatId, {
+    required bool running,
+    List<ToolApproval> approvals = const [],
+    List<SyncAsk> asks = const [],
+    String? status,
+    String? retry,
+  }) => _host.peers.toSubscribers(
+    chatId,
+    SyncMessage.turnState(
+      chatId: chatId,
+      running: running,
+      approvals: approvals,
+      asks: asks,
+      status: status,
+      retry: retry,
+    ),
+  );
+
+  bool _follows(LivePeer peer, String chatId) =>
+      peer.subscriptions.contains(chatId);
+
+  static List<SyncFile> _files(List<Attachment> attachments) => [
+    for (final a in attachments)
+      SyncFile(
+        bytesB64: base64Encode(a.bytes),
+        filename: a.filename,
+        mimeType: a.mimeType,
+      ),
+  ];
+
+  static List<Attachment> _attachments(List<SyncFile> files) => [
+    for (final f in files)
+      Attachment(
+        filename: f.filename,
+        mimeType: f.mimeType,
+        bytes: base64Decode(f.bytesB64),
+      ),
+  ];
+}

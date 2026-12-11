@@ -12,7 +12,6 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/transcript/translation.dart";
 
-import "../../data/sync/sync_hub.dart" show RemoteMemories;
 import "../../providers.dart";
 import "../chat_controller.dart";
 import "../remote_projects.dart" show remoteLabel;
@@ -291,7 +290,7 @@ class PeerProject extends Project {
   ).select((p) => p?.library ?? PromptLibrary.empty);
 
   @override
-  Memories get memories => RemoteMemories(_ref.read(syncHubProvider), at);
+  Memories get memories => _ref.read(syncHubProvider).memoriesOf(at);
 
   /// A device that has not said, a build from before it did, keeps its
   /// controls.

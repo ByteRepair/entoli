@@ -1666,7 +1666,7 @@ void main() {
     test("a project's memories are read and changed there", () async {
       await home.repo.createProject("work");
       await mirrored();
-      final memories = RemoteMemories(away.hub, (
+      final memories = away.hub.memoriesOf((
         device: home.identity.id,
         project: "work",
       ));
