@@ -312,7 +312,7 @@ class _TextFileViewState extends ConsumerState<TextFileView>
   bool get editable => !widget.readOnly;
 
   @override
-  bool get canSave => _dirty || document.savableUnchanged;
+  bool get canSave => editable && (_dirty || document.savableUnchanged);
 
   /// Markdown previews rendered; everything else is the editor, read-only
   /// until Edit.
@@ -409,7 +409,7 @@ class _TextFileViewState extends ConsumerState<TextFileView>
       placeholder: widget.document.hint,
       shortcuts: {
         SingleActivator(LogicalKeyboardKey.keyS, control: !mod, meta: mod): () {
-          if (_editing && _dirty) save();
+          if (_editing && _dirty && editable) save();
         },
       },
     );

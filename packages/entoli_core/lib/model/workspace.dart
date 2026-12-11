@@ -205,7 +205,7 @@ class LocalWorkspace implements Workspace {
 }
 
 /// What each change to a [GuardedWorkspace] runs inside.
-typedef WriteGuard = Future<void> Function(Future<void> Function() write);
+typedef WriteGuard = Future<T> Function<T>(Future<T> Function() write);
 
 /// A workspace kept read-only between the app's writes, unlocked by a
 /// [WriteGuard] for each one alone: a skill's folder.
@@ -214,12 +214,6 @@ class GuardedWorkspace implements Workspace {
 
   final Workspace _workspace;
   final WriteGuard _guard;
-
-  Future<T> _guarded<T>(Future<T> Function() write) async {
-    late final T result;
-    await _guard(() async => result = await write());
-    return result;
-  }
 
   @override
   bool get isOnDevice => _workspace.isOnDevice;
@@ -236,23 +230,23 @@ class GuardedWorkspace implements Workspace {
 
   @override
   Future<void> writeText(String path, String text) =>
-      _guarded(() => _workspace.writeText(path, text));
+      _guard(() => _workspace.writeText(path, text));
 
   @override
   Future<String> rename(String path, String name) =>
-      _guarded(() => _workspace.rename(path, name));
+      _guard(() => _workspace.rename(path, name));
 
   @override
   Future<void> createFolder(String dir, String name) =>
-      _guarded(() => _workspace.createFolder(dir, name));
+      _guard(() => _workspace.createFolder(dir, name));
 
   @override
   Future<String> createFile(String dir, String name) =>
-      _guarded(() => _workspace.createFile(dir, name));
+      _guard(() => _workspace.createFile(dir, name));
 
   @override
   Future<void> deleteEntries(List<String> paths) =>
-      _guarded(() => _workspace.deleteEntries(paths));
+      _guard(() => _workspace.deleteEntries(paths));
 }
 
 /// The most of a file the viewer reads. A workspace holds the agent's logs, so
@@ -364,6 +358,17 @@ Uint8List _withoutCutRune(Uint8List bytes) {
 /// the root's spelling — `/workspace` and `/workspace-two` — is not under it.
 bool isUnder(String path, String root) =>
     path == root || path.startsWith("$root${p.separator}");
+
+/// The path [segments] name under [root], or null where they lead out of it,
+/// through a link on the way included.
+String? confinedPath(FileSystem fs, String root, Iterable<String> segments) {
+  var at = root;
+  for (final segment in segments) {
+    at = p.join(at, segment);
+    if (!p.isWithin(root, at) || fs.isLinkSync(at)) return null;
+  }
+  return at;
+}
 
 /// A path from outside, made safe to join onto a workspace. `..` and a leading
 /// separator are what this exists for: a shared file names itself, and one

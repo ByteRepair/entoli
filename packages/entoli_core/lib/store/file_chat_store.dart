@@ -169,8 +169,8 @@ class FileChatStore implements ChatStore {
     // At one go: a chat looked for midway would be nowhere, and a copy kept
     // of one that is gone is dropped.
     _fs.directory(from).renameSync(to);
-    if (workspace.existsSync()) workspace.renameSync(target);
     _projects[chatId] = project;
+    if (workspace.existsSync()) workspace.renameSync(target);
     // `state.json` names its project too, so a chat read straight off the
     // filesystem still knows where it is.
     final state = await _readState(chatId, project);

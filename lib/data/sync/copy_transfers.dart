@@ -47,19 +47,18 @@ class _CopyTransfer {
   final TransferDirection _direction;
   final Map<String, int> _sizes;
   final _crossed = <String, int>{};
+  var _done = 0;
 
   late final _total = _sizes.values.fold(0, (sum, size) => sum + size);
 
   void crossed(String path, int bytes) {
     final size = _sizes[path];
-    if (size != null) _crossed[path] = min(bytes, size);
+    if (size == null) return;
+    final now = min(bytes, size);
+    _done += now - (_crossed[path] ?? 0);
+    _crossed[path] = now;
   }
 
-  CopyProgress get progress {
-    final done = _crossed.values.fold(0, (sum, bytes) => sum + bytes);
-    return (
-      direction: _direction,
-      percent: _total == 0 ? 0 : done * 100 ~/ _total,
-    );
-  }
+  CopyProgress get progress =>
+      (direction: _direction, percent: _total == 0 ? 0 : _done * 100 ~/ _total);
 }

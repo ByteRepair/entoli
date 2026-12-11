@@ -48,15 +48,21 @@ final remoteEntriesProvider = Provider<List<RemoteEntry>>(
 );
 
 /// Leaves a paired device's project for this device's default one once it is
-/// not there to open. Listened to in `main`: the list it hears is a computed
+/// not there to open. The chat on screen stays: it is never one of that
+/// project's, which being read would keep there. Listened to in `main`: the list it hears is a computed
 /// one, which stands still under a provider only read.
 final leaveGoneProjectProvider = Provider<void>((ref) {
-  ref.listen(remoteEntriesProvider, (_, entries) {
-    final selected = ref.read(selectedProjectProvider);
-    if (selected.device == null) return;
-    if (entries.any((entry) => entry.scope == selected)) return;
-    ref.read(selectedProjectProvider.notifier).switchTo(localProject(null));
-  });
+  final selected = ref.watch(selectedProjectProvider);
+  if (selected.device == null) return;
+  ref.listen(
+    remoteEntriesProvider.select(
+      (entries) => entries.any((entry) => entry.scope == selected),
+    ),
+    (_, listed) {
+      if (listed) return;
+      ref.read(selectedProjectProvider.notifier).select(localProject(null));
+    },
+  );
 });
 
 /// The paired devices' projects, one entry each, device first: all that one

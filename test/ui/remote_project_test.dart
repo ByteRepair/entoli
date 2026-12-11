@@ -26,15 +26,7 @@ import "../harness.dart";
 void main() {
   const ProjectRef work = (device: "device-1", project: "work");
 
-  TestApp appWith({
-    required bool online,
-    bool answered = true,
-    bool kept = false,
-    bool? sandboxed,
-    Confinement hostConfinement = Confinement.none,
-  }) => TestApp.create(
-    hostConfinement: hostConfinement,
-    remotes: [
+  RemoteChatEntry entry({required bool online, required bool kept}) =>
       RemoteChatEntry(
         chatId: "remote-1",
         deviceId: "device-1",
@@ -48,8 +40,17 @@ void main() {
         ),
         online: online,
         kept: kept,
-      ),
-    ],
+      );
+
+  TestApp appWith({
+    required bool online,
+    bool answered = true,
+    bool kept = false,
+    bool? sandboxed,
+    Confinement hostConfinement = Confinement.none,
+  }) => TestApp.create(
+    hostConfinement: hostConfinement,
+    remotes: [entry(online: online, kept: kept)],
     remoteProjects: {
       if (answered)
         work: RemoteProject(
@@ -228,27 +229,21 @@ void main() {
   });
 
   group("with its device gone", () {
-    Future<void> disconnect(WidgetTester tester, {required bool kept}) async {
+    Future<void> disconnect(
+      WidgetTester tester, {
+      required bool kept,
+      String reading = "remote-1",
+    }) async {
       app = appWith(online: true, kept: kept);
       final container = app.container
         ..listen(leaveGoneProjectProvider, (_, _) {});
       container.read(selectedProjectProvider.notifier).select(work);
-      container.read(selectedChatIdProvider.notifier).select("remote-1");
+      container.read(selectedChatIdProvider.notifier).select(reading);
       await app.pump(tester, const Sidebar());
 
       final remotes =
           container.read(remoteChatsProvider.notifier) as FakeRemoteChats;
-      final chat = remotes.entries.single;
-      remotes.set([
-        RemoteChatEntry(
-          chatId: chat.chatId,
-          deviceId: chat.deviceId,
-          deviceName: chat.deviceName,
-          state: chat.state,
-          online: false,
-          kept: kept,
-        ),
-      ]);
+      remotes.set([entry(online: false, kept: kept)]);
       (container.read(syncPeersProvider.notifier) as FakePairedDevices).set({
         "device-1": PeerState(
           deviceId: "device-1",
@@ -269,6 +264,14 @@ void main() {
       await settleIo(tester);
       expect(app.container.read(selectedProjectProvider), localProject(null));
       expect(find.text("Desktop · work"), findsNothing);
+    });
+
+    testWidgets("a project is left, and this device's chat on screen is not", (
+      tester,
+    ) async {
+      await disconnect(tester, kept: false, reading: "local-1");
+      expect(app.container.read(selectedProjectProvider), localProject(null));
+      expect(app.container.read(selectedChatIdProvider), "local-1");
     });
 
     testWidgets("one with a chat kept here stays selected", (tester) async {

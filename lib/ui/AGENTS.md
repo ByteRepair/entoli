@@ -133,8 +133,8 @@ one changes the rule here first.
    navigation over something to read, like the marketplace, gets the same from
    `DeskScaffold`: its bar and search box on the desk, its list on the sheet.
    A form stays a plain page, except the settings of the thing in front —
-   a chat's, a project's, its memories — which slide in over it as a
-   `DrawerRoute`: lifted paper, raised like the sheet where the window is
+   a chat's, a project's, its memories — and a short list about it, the
+   paired devices, which slide in over it as a `DrawerRoute`: lifted paper, raised like the sheet where the window is
    wide, and a plain page again on a phone-width window, switching as
    the window is resized. The welcome tour is the one walk of pages with
    a control or two on them that takes it too: its slides are read, and the

@@ -32,7 +32,8 @@ The pieces each own one thing. `WorkspaceTree` (`workspace_tree.dart`, a
 `WorkspaceNode`, read the first time it is opened and never ahead; which
 folders are open; the open file; and the selection. A folder opens once its
 read has landed, so it unfolds whole and no spinner shows: a local read is
-quicker than one would be worth. A read a later one of the same folder
+quicker than one would be worth. Another device's opens at once, over a
+spinner until its read lands. A read a later one of the same folder
 overtook lands nothing, since it lists what was there before. A re-read after a delete
 or a new folder keeps every entry still there as it was, open with what it
 held. `WorkspaceTreePanel` (`workspace_tree_view.dart`) draws it as nested

@@ -60,6 +60,37 @@ void main() {
     await settleIo(tester);
   }
 
+  testWidgets("one no longer to be changed keeps what was typed, unsaved", (
+    tester,
+  ) async {
+    start();
+    final file = seed("main.dart");
+    final readOnly = ValueNotifier(false);
+    addTearDown(readOnly.dispose);
+    await app.pump(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: readOnly,
+        builder: (_, readOnly, _) => TextFileView(
+          document: FileDocument(file.path),
+          name: "main.dart",
+          readOnly: readOnly,
+        ),
+      ),
+    );
+    await settleIo(tester);
+    await tester.tap(find.byTooltip("Edit"));
+    await tester.pump();
+    text(tester).text = "typed";
+    readOnly.value = true;
+    await tester.pump();
+
+    await tester.tap(find.byTooltip("Save"));
+    await settleIo(tester);
+    expect(text(tester).text, "typed");
+    expect(file.readAsStringSync(), "contents of main.dart");
+  });
+
   testWidgets("is read, not edited, until Edit", (tester) async {
     start();
     seed("main.dart");

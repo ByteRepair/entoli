@@ -3,6 +3,7 @@ import "dart:convert";
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
+import "formatting.dart";
 import "workspace.dart";
 
 /// A folder on this device as another device sees it: a [Workspace] rooted at
@@ -30,8 +31,11 @@ class ConfinedWorkspace implements Workspace {
   ];
 
   @override
-  Future<WorkspaceText?> readTextHead(String path) =>
-      _inner.readTextHead(_locate(path));
+  Future<WorkspaceText?> readTextHead(String path) async {
+    final head = await _inner.readTextHead(_locate(path));
+    // Nothing shows a head alone, so it need not cross.
+    return head != null && head.truncated ? head.copyWith(text: "") : head;
+  }
 
   @override
   Future<String> readText(String path) {
@@ -68,14 +72,10 @@ class ConfinedWorkspace implements Workspace {
 
   /// Where [path] is on the disk.
   String _locate(String path) {
-    var at = _folder;
-    for (final segment in path.split("/").where((s) => s.isNotEmpty)) {
-      at = p.join(at, segment);
-      if (!p.isWithin(_folder, at) || _fs.isLinkSync(at)) {
-        throw FileSystemException("Not in this workspace", path);
-      }
-    }
-    return at;
+    // By this system's separators too, which a name there may hold.
+    final segments = p.split(p.joinAll(path.split("/")));
+    return confinedPath(_fs, _folder, segments) ??
+        (throw FileSystemException("Not in this workspace", path));
   }
 
   /// [_locate] for a path that must be below the root.
@@ -93,7 +93,7 @@ class ConfinedWorkspace implements Workspace {
   void _checkSize(int bytes, String path) {
     if (bytes > maxFileBytes) {
       throw FileSystemException(
-        "Files over ${maxFileBytes ~/ (1024 * 1024)} MB stay on their device",
+        "Files over ${formatSize(maxFileBytes)} stay on their device",
         path,
       );
     }

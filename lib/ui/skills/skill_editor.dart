@@ -17,7 +17,7 @@ Route<void> skillEditorRoute(WidgetRef ref, String name, {String? project}) {
   final files = SkillFiles(config);
   final workspace = GuardedWorkspace(
     ref.read(workspaceProvider),
-    (write) => files.whileWritable(write, target: project),
+    <T>(write) => files.whileWritable(write, target: project),
   );
   return MaterialPageRoute<void>(
     builder: (_) => WorkspacePage(

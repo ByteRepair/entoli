@@ -276,9 +276,21 @@ class WorkspaceBranch extends StatelessWidget {
     if (folder.error != null) {
       return _FolderFailed(folder: folder, tree: tree);
     }
+    final children = folder.children;
+    if (children == null) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(8),
+          child: SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: _entries(folder.children ?? const [], tree, actions),
+      children: _entries(children, tree, actions),
     );
   }
 }

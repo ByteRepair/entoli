@@ -689,7 +689,7 @@ shape `TurnKeepAlive` is for turns: it watches `hub.peers`, reports the
 connected peers to `BackgroundWork.syncing`, and answers the notification's
 Disconnect by calling the same `hub.disconnect` the Sync page's row does —
 which is what drops the statuses, empties the list, and releases the service.
-What "connected" means is `SyncPeers.connected`'s, beside the statuses it
+What "connected" means is `PeerStatus.isEngaged`'s, beside the statuses it
 names: a dial counts, and a status added later is decided once beside the
 enum rather than again in the keep-alive. The hold is the setting's:
 `syncKeepAlive` in `settings.json`, off by default (a wake lock and a
