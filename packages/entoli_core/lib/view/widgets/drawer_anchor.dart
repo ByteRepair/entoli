@@ -14,7 +14,10 @@ sealed class DrawerAnchor {
 
   /// Against the window's right edge, the full height: a form about the
   /// page beneath.
-  static const right = RightAnchor();
+  static const right = RightAnchor(width: 480);
+
+  /// As [right], narrower: a short list rather than a form.
+  static const narrow = RightAnchor(width: 360);
 
   /// A box in the middle: a picker over whatever is open.
   static const center = CenterAnchor();
@@ -31,9 +34,9 @@ sealed class DrawerAnchor {
 }
 
 final class RightAnchor extends DrawerAnchor {
-  const RightAnchor();
+  const RightAnchor({required this.width});
 
-  static const double width = 480;
+  final double width;
 
   static final _offscreen = Tween(begin: const Offset(1, 0), end: Offset.zero);
 

@@ -12,6 +12,7 @@ import "package:entoli_core/view/widgets/page_bar.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
+import "../widgets/paired_device_row.dart";
 import "../widgets/peer_status.dart";
 import "../widgets/section_header.dart";
 import "settings_sync_choice.dart";
@@ -20,37 +21,6 @@ import "settings_sync_choice.dart";
 /// render in the bundled mono, not the platform alias the rest of the sync
 /// screens' older literals spell.
 const _monoStyle = TextStyle(fontFamily: monoFamily, fontSize: 13);
-
-/// Connects a paired device, calls off an attempt to, or disconnects one that
-/// is connected.
-class PeerConnectButton extends StatelessWidget {
-  const PeerConnectButton({
-    super.key,
-    required this.hub,
-    required this.deviceId,
-    required this.status,
-  });
-
-  final SyncHub hub;
-  final String deviceId;
-  final PeerStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final tr = context.tr;
-    final (label, act) = switch (status) {
-      PeerStatus.online => (tr.devices.disconnect, hub.disconnect),
-      PeerStatus.connecting => (tr.common.cancel, hub.disconnect),
-      PeerStatus.offline ||
-      PeerStatus.disconnected ||
-      PeerStatus.error => (tr.devices.connect, hub.connect),
-    };
-    return TextButton(
-      onPressed: () => catchAndSay(context, () => act(deviceId)),
-      child: Text(label),
-    );
-  }
-}
 
 /// A paired device's own page, reached by clicking its row on the Sync page:
 /// the record as this device holds it — the name, the connection, when it
@@ -201,15 +171,11 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         ),
       ),
       ListTile(
-        leading: Icon(status.icon, size: 20, color: status.color(theme)),
+        leading: Icon(status.icon, size: 20, color: status.color(context)),
         title: Text(status.word.said(context.tr)),
         subtitle: peer?.error == null ? null : SelectableText(peer!.error!),
         // The row's action, beside the status it acts on.
-        trailing: PeerConnectButton(
-          hub: hub,
-          deviceId: widget.deviceId,
-          status: status,
-        ),
+        trailing: PeerConnectButton(widget.deviceId, status: status),
       ),
       ListTile(
         title: Text(context.tr.devices.lastConnected),

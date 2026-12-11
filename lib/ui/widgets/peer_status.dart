@@ -1,4 +1,5 @@
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/view/edition.dart";
 import "package:flutter/material.dart";
 
 import "../../core/l10n/translation.dart";
@@ -15,12 +16,12 @@ extension PeerStatusLook on PeerStatus {
     PeerStatus.error => Icons.error_outline,
   };
 
-  Color color(ThemeData theme) => switch (this) {
-    PeerStatus.online => Colors.green,
-    PeerStatus.connecting => theme.colorScheme.primary,
+  Color color(BuildContext context) => switch (this) {
+    PeerStatus.online => Edition.of(context).success,
+    PeerStatus.connecting => Theme.of(context).colorScheme.primary,
     PeerStatus.offline ||
-    PeerStatus.disconnected => theme.colorScheme.onSurfaceVariant,
-    PeerStatus.error => theme.colorScheme.error,
+    PeerStatus.disconnected => Theme.of(context).colorScheme.onSurfaceVariant,
+    PeerStatus.error => Theme.of(context).colorScheme.error,
   };
 
   Phrase get word => switch (this) {

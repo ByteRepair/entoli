@@ -525,8 +525,10 @@ nothing said in it yet has no business listing other devices under its
 question.
 
 In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
-paired device is connected, and opens Settings > Sync; with none paired it is
-not there.
+paired device is connected, and opens the **`DevicesDrawer`**: those devices, to
+connect and disconnect, over a button to Settings > Sync. With none paired it is
+not there. A device's row (`PairedDeviceRow`) and Connect All
+(`connectAllProvider`) are that page's own.
 
 What the headline says is `emptyChatQuestionProvider`: a built-in's shipped
 question, else the project's `description` (the settings page's Description

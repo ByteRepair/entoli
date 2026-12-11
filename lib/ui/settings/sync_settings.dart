@@ -5,15 +5,16 @@ import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
+import "../../app/devices/paired_devices.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/pairing.dart";
 import "../../app/settings/scope.dart" show AppAddress;
 import "../../core/l10n/translation.dart";
 import "../../core/platform/form_factor.dart";
-import "../../data/sync/sync_hub.dart";
+import "../../data/sync/peers.dart" show PeerState;
 import "../../providers.dart";
 import "../widgets/resettable_field.dart";
-import "../widgets/peer_status.dart";
+import "../widgets/paired_device_row.dart";
 import "../widgets/section_header.dart";
 import "../widgets/opener_row.dart";
 import "advanced_row.dart";
@@ -54,7 +55,7 @@ class SyncSettings extends ConsumerWidget {
         ),
         PairingControls(flow: ref.watch(pairingFlowProvider)),
         const Divider(),
-        _PairedDevices(hub: hub),
+        const _PairedDevices(),
         const Divider(),
         ScopedSwitch(
           setting: SettingKeys.keepChatsOffline,
@@ -277,103 +278,63 @@ class TurnSettingsPage extends ConsumerWidget {
 }
 
 class _PairedDevices extends ConsumerWidget {
-  const _PairedDevices({required this.hub});
-
-  final SyncHub hub;
+  const _PairedDevices();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // One source for both membership and status, so a device paired while
-    // the page is open appears on it.
-    final peers = ref.watch(syncPeersProvider).values.toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final devices = ref.watch(pairedDevicesProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
           context.tr.devices.pairedDevices,
-          description: peers.isEmpty
+          description: devices.isEmpty
               ? context.tr.devices.noDevicesPairedYetPair
               : null,
         ),
-        if (peers.isNotEmpty)
+        if (devices.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: FilledButton.tonal(
-              onPressed: peers.every((peer) => peer.status.isEngaged)
-                  ? null
-                  : hub.connectAll,
+              onPressed: ref.watch(connectAllProvider),
               child: Text(context.tr.devices.connectAll),
             ),
           ),
-        for (final peer in peers) _PairedDeviceRow(hub: hub, peer: peer),
+        for (final device in devices) _PairedDevice(device),
       ],
     );
   }
 }
 
-class _PairedDeviceRow extends ConsumerWidget {
-  const _PairedDeviceRow({required this.hub, required this.peer});
+/// A paired device's row, opening its page, with a way to revoke one iCloud
+/// would not pair again.
+class _PairedDevice extends ConsumerWidget {
+  const _PairedDevice(this.device);
 
-  final SyncHub hub;
-  final PeerState peer;
+  final PeerState device;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final status = peer.status;
-    final theme = Theme.of(context);
-    final note = status == PeerStatus.connecting
-        ? status.word.said(context.tr)
-        : peer.error;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => PairedDevicePage(deviceId: peer.deviceId),
-          ),
-        ),
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(status.icon, size: 16, color: status.color(theme)),
-                const SizedBox(width: 8),
-                Expanded(child: Text(peer.name)),
-                PeerConnectButton(
-                  hub: hub,
-                  deviceId: peer.deviceId,
-                  status: status,
-                ),
-                if (ref.watch(cloudKeepsProvider(peer.deviceId)).value == false)
-                  TextButton(
-                    onPressed: () => confirmRevokeDevice(
-                      context,
-                      peer.name,
-                      () => hub.revoke(peer.deviceId),
-                    ),
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
-                    ),
-                    child: Text(context.tr.devices.revoke),
-                  ),
-              ],
+    final id = device.deviceId;
+    return PairedDeviceRow(
+      device,
+      onTap: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => PairedDevicePage(deviceId: id))),
+      actions: [
+        if (ref.watch(cloudKeepsProvider(id)).value == false)
+          TextButton(
+            onPressed: () => confirmRevokeDevice(
+              context,
+              device.name,
+              () => ref.read(syncHubProvider).revoke(id),
             ),
-            if (note != null)
-              Padding(
-                padding: const EdgeInsets.only(left: 24, right: 8),
-                child: SelectableText(
-                  note,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: status.color(theme),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: Text(context.tr.devices.revoke),
+          ),
+      ],
     );
   }
 }
