@@ -17,7 +17,7 @@ class ChatStrip extends ConsumerWidget {
     final chat = ref.watch(deviceChatProvider(chatId));
     final home = ref.watch(chat.homeName);
     if (home == null) return const SizedBox.shrink();
-    if (ref.watch(chat.copyProgress) case final progress?) {
+    if (ref.watch(chat.progress) case final progress?) {
       return MirrorStrip.syncing(progress);
     }
     if (chat.runsHere) return MirrorStrip.copy(deviceName: home);

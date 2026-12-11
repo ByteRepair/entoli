@@ -5,7 +5,9 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart"
     show CardStates, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
-import "package:entoli_core/model/sync/protocol.dart" show SyncAsk;
+import "package:entoli_core/model/sync/protocol.dart"
+    show SyncAsk, SyncChatSnapshot;
+import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 import "package:flutter/foundation.dart";
 
 import "copy_transfers.dart";
@@ -35,6 +37,68 @@ class MirrorChat {
   ChatMeta meta;
   CardStates cardStates = CardStates.none;
   final List<ChatRecord> records = [];
+
+  /// Whether its records are on their way here, from an open until the last
+  /// has come or its device has gone.
+  bool get isLoading => _loading;
+  bool _loading = false;
+
+  /// How many records its home device's log has, once it has said.
+  int? _total;
+
+  /// How much of it is here, of 100, while it loads.
+  int? get loadPercent => !_loading
+      ? null
+      : switch (_total) {
+          final total? when total > 0 => (records.length * 100 ~/ total).clamp(
+            0,
+            100,
+          ),
+          _ => 0,
+        };
+
+  /// Asked for from its home device, from what is held of it.
+  void opening() {
+    _loading = true;
+    _total = null;
+  }
+
+  /// Where nothing is held, starts it from what a copy kept here shares with
+  /// its home device.
+  void seed(List<ChatRecord> kept) {
+    if (records.isEmpty) records.addAll(kept);
+  }
+
+  /// What an open asks from: the records held, and the hash proving them.
+  ({int fromLine, String? sharedHash}) get resumeAt => (
+    fromLine: records.length,
+    sharedHash: records.isEmpty ? null : ChatFiles.hashOfLog(records),
+  );
+
+  /// The home device answered an open: its records follow from [fromLine],
+  /// any held past it being what they replace, up to [totalLines]. A build
+  /// before [SyncChatSnapshot.totalLines] says neither, and what it sends
+  /// then is all there is.
+  void answered({int? fromLine, int? totalLines}) {
+    final from = fromLine ?? records.length;
+    if (from < records.length) records.removeRange(from, records.length);
+    _total = totalLines ?? records.length;
+    _settle();
+  }
+
+  void appended(List<ChatRecord> more) {
+    records.addAll(more);
+    _settle();
+  }
+
+  /// What was on its way is not coming.
+  void stopped() => _loading = false;
+
+  void _settle() {
+    if (_total case final total? when records.length >= total) {
+      _loading = false;
+    }
+  }
 
   Chat get chat => chatFrom(state, records).copyWith(cardStates: cardStates);
 
@@ -129,6 +193,10 @@ class PairedChats {
   OfflineChats offline = OfflineChats.none();
 
   final transfers = CopyTransfers();
+
+  /// The mirrors whose records are on their way, each with how far it has
+  /// got of 100.
+  final loads = ValueNotifier<Map<String, int>>(const {});
 
   /// By chat id. Survives a disconnect as a stale snapshot; a reconnect
   /// replaces it wholesale with fresh data.
@@ -274,11 +342,13 @@ class PairedChats {
   final _touched = <String>{};
 
   /// Says a mirror moved, once per burst. Whoever listens rebuilds the whole
-  /// conversation from its records, so a snapshot arriving as a dozen pages
-  /// would replay the log a dozen times, each one longer than the last — and
-  /// a turn's records land in bursts too. Collapsed on a microtask, the pages
-  /// of one snapshot are one projection.
+  /// conversation from its records, so a turn's records, which land in
+  /// bursts, are collapsed on a microtask; a loading mirror says only how far
+  /// it has got until the last of it is here, since its pages arrive apart
+  /// and each would replay a log longer than the last.
   void touch(String chatId) {
+    _showLoad(chatId);
+    if (_mirrors[chatId]?.isLoading ?? false) return;
     if (!_touched.add(chatId)) return;
     scheduleMicrotask(() {
       _touched.remove(chatId);
@@ -286,8 +356,17 @@ class PairedChats {
     });
   }
 
+  void _showLoad(String chatId) {
+    final percent = _mirrors[chatId]?.loadPercent;
+    if (loads.value[chatId] == percent) return;
+    loads.value = percent == null
+        ? ({...loads.value}..remove(chatId))
+        : {...loads.value, chatId: percent};
+  }
+
   Future<void> dispose() async {
     _mirrors.clear();
+    loads.value = const {};
     byteCache.dispose();
     entries.value = const [];
     await _updates.close();

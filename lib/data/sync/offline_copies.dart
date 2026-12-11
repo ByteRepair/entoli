@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:typed_data";
 
 import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
+import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
@@ -231,6 +232,18 @@ class OfflineCopies {
               logFailure("sync", "${copy.state.id}'s copy was not noted", e),
         ),
   );
+
+  /// What the copy of [chatId] and its home device's log begin alike with.
+  Future<List<ChatRecord>> sharedLog(String chatId) async {
+    final copy = this[chatId];
+    if (copy == null || copy.lines == 0) return const [];
+    try {
+      return (await _repo.readRecords(chatId)).take(copy.lines).toList();
+    } on FileSystemException catch (e) {
+      logFailure("sync", "the copy of $chatId could not be read", e);
+      return const [];
+    }
+  }
 
   /// A file of a copy, for the device whose chat it is.
   Future<Uint8List?> read(String peerId, String chatId, String path) async =>

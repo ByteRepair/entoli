@@ -1269,6 +1269,17 @@ final copyProgressProvider =
       CopiesInProgress.new,
     );
 
+/// The mirrored chats whose records are on their way, and how far each is
+/// of 100.
+class MirrorsLoading extends HubValue<Map<String, int>> {
+  @override
+  ValueListenable<Map<String, int>> of(SyncHub hub) => hub.mirrorLoads;
+}
+
+final mirrorLoadsProvider = NotifierProvider<MirrorsLoading, Map<String, int>>(
+  MirrorsLoading.new,
+);
+
 /// A mirrored chat's files, on its home device.
 final remoteWorkspaceProvider = Provider.family<Workspace, String>(
   (ref, chatId) => ref.watch(syncHubProvider).workspaceOf(chatId),

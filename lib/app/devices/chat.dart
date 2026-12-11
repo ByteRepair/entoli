@@ -8,7 +8,8 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 import "../../data/sync/remote_workspace.dart";
-import "../../data/sync/sync_hub.dart" show CopyProgress, RemoteChatEntry;
+import "../../data/sync/sync_hub.dart"
+    show CopyProgress, RemoteChatEntry, TransferDirection;
 import "../../providers.dart";
 import "../app_items.dart";
 import "../chat_controller.dart";
@@ -44,9 +45,11 @@ abstract class DeviceChat {
     id,
   ).select((entry) => entry?.kept ?? false);
 
-  /// How far that copy's files have got, while they cross.
-  late final ProviderListenable<CopyProgress?> copyProgress =
-      copyProgressProvider.select((chats) => chats[id]);
+  /// How far what it is made of has got, while it crosses: a kept copy's
+  /// files.
+  ProviderListenable<CopyProgress?> get progress => _copyProgress;
+
+  late final _copyProgress = copyProgressProvider.select((chats) => chats[id]);
 
   /// What of it can be changed now.
   ProviderListenable<Access> get access;
@@ -176,6 +179,22 @@ class MirroredChat extends DeviceChat {
   @override
   ProviderListenable<ChatViewState> get view =>
       mirrorChatControllerProvider(id);
+
+  /// Its records too, on their way from [deviceId].
+  @override
+  late final ProviderListenable<CopyProgress?> progress = Provider.autoDispose(
+    (ref) =>
+        ref.watch(_copyProgress) ??
+        switch (ref.watch(_loaded)) {
+          final percent? => (
+            direction: TransferDirection.download,
+            percent: percent,
+          ),
+          null => null,
+        },
+  );
+
+  late final _loaded = mirrorLoadsProvider.select((chats) => chats[id]);
 
   @override
   late final ProviderListenable<TurnDriver?> driver = Provider.autoDispose(

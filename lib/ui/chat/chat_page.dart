@@ -595,6 +595,9 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       editing: chat.state.imported ? null : driver,
       whenEmpty: on.runsHere
           ? _EmptyChat(project: chat.state.project, controller: _controller)
+          // Still crossing, rather than a chat with nothing in it yet.
+          : ref.watch(on.progress) != null
+          ? const Center(child: CircularProgressIndicator())
           : Center(child: Text(context.tr.chat.noMessagesYet)),
       banner: ChatStrip(chatId: widget.chatId),
       bottom: _turnBar(view: view, driver: driver),

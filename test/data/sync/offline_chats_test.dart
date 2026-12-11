@@ -19,6 +19,7 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:file/local.dart";
+import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
@@ -45,9 +46,14 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<void> connect({_Device? to, bool again = false}) async {
+  Future<void> connect({
+    _Device? to,
+    bool again = false,
+    void Function(int bytes)? sends,
+  }) async {
     final peer = to ?? home;
     final (a, b) = loopbackPair();
+    if (sends != null) a.watchSends(sends);
     disconnect = () async {
       await a.close();
       await until(
@@ -484,6 +490,61 @@ void main() {
     await until(
       () => away.log.readAsStringSync() == home.log.readAsStringSync(),
     );
+  });
+
+  test("a kept chat is followed from its copy, not from nothing", () async {
+    await home.start();
+    for (var i = 0; i < 100; i++) {
+      await home.say("long-$i-${"x" * 2000}");
+    }
+    await connect();
+    await until(() => away.keeps);
+    await disconnect();
+    var sent = 0;
+    await connect(again: true, sends: (bytes) => sent += bytes);
+    away.hub.followChat(_chat);
+    await until(
+      () =>
+          away.hub.mirror(_chat)?.records.length == 102 &&
+          away.hub.mirrorLoads.value.isEmpty,
+    );
+    // The log is over 200KB, and none of it crossed again.
+    expect(sent, lessThan(16 * 1024));
+  });
+
+  test("a log rewritten at home while away reaches a mirror whole", () async {
+    await home.start(keepOffline: false);
+    await connect();
+    away.hub.followChat(_chat);
+    await until(() => away.hub.mirror(_chat)?.records.length == 2);
+    await disconnect();
+
+    final lines = await home.log.readAsLines();
+    await home.log.writeAsString("${lines.skip(1).join("\n")}\n");
+    await home.say("m3");
+    await connect(again: true);
+
+    final log = await home.repo.readRecords(_chat);
+    await until(() => listEquals(away.hub.mirror(_chat)?.records, log));
+  });
+
+  test("an edit before a mirror's last record reaches it too", () async {
+    await home.start(keepOffline: false);
+    await connect();
+    away.hub.followChat(_chat);
+    await until(() => away.hub.mirror(_chat)?.records.length == 2);
+    await disconnect();
+
+    // Its last record, m2, is still the second line.
+    final lines = await home.log.readAsLines();
+    await home.log.writeAsString(
+      "${[lines.first.replaceFirst('"m1"', '"m0"'), ...lines.skip(1)].join("\n")}\n",
+    );
+    await home.say("m3");
+    await connect(again: true);
+
+    final log = await home.repo.readRecords(_chat);
+    await until(() => listEquals(away.hub.mirror(_chat)?.records, log));
   });
 
   /// A chat in a project of [home]'s that [away] has a copy of.
