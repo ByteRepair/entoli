@@ -5,5 +5,8 @@
 // 'flutter create' template.
 
 PRODUCT_NAME = Entoli
-PRODUCT_BUNDLE_IDENTIFIER = io.byterepair.entoli
+// The bundle id, which the iCloud container is named after. An app built on
+// entoli_app sets its own here and builds with the same `--dart-define=APP_ID`.
+APP_ID = io.byterepair.entoli
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_ID)
 PRODUCT_COPYRIGHT = Copyright © 2026 io.byterepair. All rights reserved.

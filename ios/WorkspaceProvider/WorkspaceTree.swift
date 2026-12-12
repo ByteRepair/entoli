@@ -9,8 +9,15 @@ import UniformTypeIdentifiers
 // Read with no Flutter engine running, so the layout `AppConfig` composes is
 // read off the disk here, as Android's `WorkspaceProvider` reads it.
 
+/// The app's bundle id, here and in the extension, whose own id is the app's
+/// with one more part, as Apple requires.
+let appBundleId: String = {
+  let id = Bundle.main.bundleIdentifier ?? ""
+  return Bundle.main.bundlePath.hasSuffix(".appex") ? (id as NSString).deletingPathExtension : id
+}()
+
 /// `iosAppGroup`, in packages/entoli_paths/lib/entoli_paths.dart.
-let workspaceAppGroup = "group.io.byterepair.entoli"
+let workspaceAppGroup = "group.\(appBundleId)"
 
 /// "Local": this device's workspaces, which a domain per synced device's
 /// could one day sit beside.
@@ -20,7 +27,7 @@ let workspaceDomain = NSFileProviderDomain(
 /// The data directory, inside the App Group's container.
 let workspaceDataDir: URL? = FileManager.default
   .containerURL(forSecurityApplicationGroupIdentifier: workspaceAppGroup)?
-  .appendingPathComponent("entoli", isDirectory: true)
+  .appendingPathComponent(appBundleId.components(separatedBy: ".").last!, isDirectory: true)
 
 /// A place in the tree, the disk's own layout: every project is the root, a
 /// project is its workspace, and its `chats/` is a Chats folder whose

@@ -9,7 +9,7 @@ import CloudKit
 /// The notes the user's devices leave each other, as records in a zone of
 /// their private database.
 final class CloudBoard: NSObject, NativeCloudBoard {
-  private static let container = "iCloud.io.byterepair.entoli"
+  private static let container = "iCloud.\(Bundle.main.bundleIdentifier ?? "")"
   private static let recordType = "Note"
   private static let textKey = "text"
 
