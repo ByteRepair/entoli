@@ -9,8 +9,9 @@ import UniformTypeIdentifiers
 // Read with no Flutter engine running, so the layout `AppConfig` composes is
 // read off the disk here, as Android's `WorkspaceProvider` reads it.
 
-/// `iosAppGroup`, in packages/entoli_paths/lib/entoli_paths.dart.
-let workspaceAppGroup = "group.io.byterepair.entoli"
+/// `iosAppGroup`, in packages/entoli_paths/lib/entoli_paths.dart. Both
+/// Info.plists carry it, from the `APP_ID` build setting.
+let workspaceAppGroup = Bundle.main.object(forInfoDictionaryKey: "AppGroup") as? String ?? ""
 
 /// "Local": this device's workspaces, which a domain per synced device's
 /// could one day sit beside.

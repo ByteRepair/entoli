@@ -15,23 +15,22 @@ for the application id the way everything else on Linux is. The icon comes from
 `tool/icons/cookie-512.png`, its file name decided by the entry's own `Icon=`,
 so one string is the authority for it.
 
-**The AppImage registers `.entoli_chat` itself.** Nothing installs an
-AppImage's `usr/share/mime`, and a tool that integrates one (Gear Lever)
-copies only the desktop entry, so the type was unknown and the file opened
-as the zip it is. `LinuxFileType` (`lib/core/platform/linux_file_type.dart`)
-runs at each start of a release AppImage: it copies the package out of
-`$APPDIR` into the user's data directory, writes a hidden
-`io.byterepair.entoli-open.desktop` that runs `$APPIMAGE` and claims only
-the chat type, and makes that the type's default unless `mimeapps.list`
-already names one. The entry is not named by the app id, since GNOME matches
-a window to the entry its id names and the window would group under a
-hidden one; nor is the default read from `xdg-mime query`, which answers
-with `application/zip`'s. Each step runs only when it would change
-something, and a file whose database refresh fails is removed so the next
-start tries again. The runner's `local_command_line` turns a file path
-argument into a `file://` URL before it reaches the running instance, since
-`app_links` passes on only what has a scheme and a file manager may hand
-over a bare path.
+**The AppImage registers `.entoli_chat` itself.** Nothing installs an AppImage's
+`usr/share/mime`, and a tool that integrates one (Gear Lever) copies only the
+desktop entry, so the type was unknown and the file opened as the zip it is.
+`LinuxFileType` (`packages/entoli_app/lib/core/platform/linux_file_type.dart`)
+runs at each start of a release AppImage: it copies the package out of `$APPDIR`
+into the user's data directory, writes a hidden
+`io.byterepair.entoli-open.desktop` that runs `$APPIMAGE` and claims only the
+chat type, and makes that the type's default unless `mimeapps.list` already
+names one. The entry is not named by the app id, since GNOME matches a window to
+the entry its id names and the window would group under a hidden one; nor is the
+default read from `xdg-mime query`, which answers with `application/zip`'s. Each
+step runs only when it would change something, and a file whose database refresh
+fails is removed so the next start tries again. The runner's
+`local_command_line` turns a file path argument into a `file://` URL before it
+reaches the running instance, since `app_links` passes on only what has a scheme
+and a file manager may hand over a bare path.
 
 **`StartupWMClass=` is load-bearing.** GNOME matches a running window to a
 desktop entry by id — application id on Wayland, WM_CLASS on X11, both the

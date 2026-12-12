@@ -5,9 +5,10 @@ import "../model/app_theme.dart";
 import "edition.dart";
 import "fonts.dart";
 
-/// The indigo the icon sits on. The copies in `assets/icons/` and the Android
-/// drawable are this colour written again — there is no generator, so changing
-/// it here does not move them.
+/// The indigo the icon sits on. The copies in
+/// `packages/entoli_app/assets/icons/` and the Android drawable are this colour
+/// written again — there is no generator, so changing it here does not move
+/// them.
 const entoliIndigo = Color(0xFF4F46E5);
 
 /// The app's name, wherever it is shown from Dart. It has to agree with

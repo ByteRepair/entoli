@@ -122,8 +122,8 @@ at the preset's defaults, whatever was picked before, and nothing on the tour
 asks for a model.
 
 `providerOf`, the presets and the tour's list are the app's
-(`lib/data/builtin/llm/providers/presets.dart`), beside the CLI providers in
-`lib/data/builtin/llm/AGENTS.md`.
+(`packages/entoli_app/lib/data/builtin/llm/providers/presets.dart`), beside the
+CLI providers in `packages/entoli_app/lib/data/builtin/llm/AGENTS.md`.
 
 **What a model can do is its type.** A provider `serve`s a model id as one
 `Model` per thing it does
@@ -144,26 +144,28 @@ models is asked, and one that cannot answer contributes nothing rather than
 failing the whole list. The on-device server and Apple's model are providers
 too, whose `client` is the pool or the channel — which is how "may not be
 answering yet" arrives without the registry knowing there is such a thing. See
-"Running a model on the device" in `lib/data/local/AGENTS.md`.
+"Running a model on the device" in
+`packages/entoli_app/lib/data/local/AGENTS.md`.
 
-**The key is resolved in one order, by `resolveKeyFor`**: the key stored for
-the provider id in the secret store, then `apiKeyEnv` in the environment.
-Only the named variable ever leaves `settings.json`; the stored one lives in
-the secret store — see "Secrets at rest" in `lib/data/sync/AGENTS.md` — and
-no `LlmProviderConfig` carries a key at all, so no write path has to strip
-one. The resolved key is the client cache signature's third term, so an
-edited stored key rebuilds the client the way an edited URL does.
+**The key is resolved in one order, by `resolveKeyFor`**: the key stored for the
+provider id in the secret store, then `apiKeyEnv` in the environment. Only the
+named variable ever leaves `settings.json`; the stored one lives in the secret
+store — see "Secrets at rest" in `packages/entoli_app/lib/data/sync/AGENTS.md` —
+and no `LlmProviderConfig` carries a key at all, so no write path has to strip
+one. The resolved key is the client cache signature's third term, so an edited
+stored key rebuilds the client the way an edited URL does.
 
 **The client's TLS trust is the system's root store, with one fallback.** The
-first handshake verifies against the OS's roots as the OS has them; where
-that refusal is the certificate verification alone — a Windows machine whose
-root store has never been refreshed past a root the provider now chains
-under, the store a `dart:io` client never triggering the refresh schannel's
-own lookups do (ollama.com's Google-signed chain is the case in point) — the
-same request runs once more against the Mozilla set bundled as
-`assets/certs/cacert.pem`, and that client is the endpoint's from then on.
-Everything else a handshake could die of keeps its own error, and a chain
-neither set trusts fails as it would have. See `lib/core/tls.dart`.
+first handshake verifies against the OS's roots as the OS has them; where that
+refusal is the certificate verification alone — a Windows machine whose root
+store has never been refreshed past a root the provider now chains under, the
+store a `dart:io` client never triggering the refresh schannel's own lookups do
+(ollama.com's Google-signed chain is the case in point) — the same request runs
+once more against the Mozilla set bundled as
+`packages/entoli_app/assets/certs/cacert.pem`, and that client is the endpoint's
+from then on. Everything else a handshake could die of keeps its own error, and
+a chain neither set trusts fails as it would have. See
+`packages/entoli_app/lib/core/tls.dart`.
 
 A `RateLimitGate` is built per turn in `BuiltinBackend.sendPrompt` and shared by
 the parent `BuiltinAgent` and every sub-agent it spawns: it bounds in-flight

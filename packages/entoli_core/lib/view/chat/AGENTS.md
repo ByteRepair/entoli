@@ -35,9 +35,9 @@ thing said replaces the one before it, and trouble wins it outright: a
 not. The wording is the agent loop's rather than this layer's, because what is
 worth saying differs per provider and per tool and only the loop knows which it
 is waiting on. Against a local model it is a real percentage — see
-`LlmPromptProgress`, and "How much context" in `lib/data/local/AGENTS.md`;
-against everything else it is "Thinking" until the first token, which is the
-whole of what is knowable there.
+`LlmPromptProgress`, and "How much context" in
+`packages/entoli_app/lib/data/local/AGENTS.md`; against everything else it is
+"Thinking" until the first token, which is the whole of what is knowable there.
 
 While a reply is still being written it ends in a `StreamingCaret`, which is
 the other half of what the spinner does — the spinner answers for a turn that
@@ -542,15 +542,15 @@ show. The bar carries a checklist button beside the running-turn spinner for
 as long as the chat has a plan, and it opens `PlanPage` (`plan_page.dart`),
 the same list (`PlanTaskList`) with a progress bar over it.
 
-Both read `PLAN.md` off the chat's workspace through the host's `plan`, not
-off the call: the card shows where the work stands now, ticks included. In the
-app that is `planProvider`, which reads again when `planRevision` moves — a
-result landing for a plan tool or a `write`/`edit` — rather than watching the
-file, since every write to
-it lands in the conversation as one; a `bash` that rewrote it is picked up at
-the next. A mirrored chat's plan is asked of its home device over the sync
-channel (see "Attachments" in `lib/data/sync/AGENTS.md`), so the same card and
-page draw it at either end.
+Both read `PLAN.md` off the chat's workspace through the host's `plan`, not off
+the call: the card shows where the work stands now, ticks included. In the app
+that is `planProvider`, which reads again when `planRevision` moves — a result
+landing for a plan tool or a `write`/`edit` — rather than watching the file,
+since every write to it lands in the conversation as one; a `bash` that rewrote
+it is picked up at the next. A mirrored chat's plan is asked of its home device
+over the sync channel (see "Attachments" in
+`packages/entoli_app/lib/data/sync/AGENTS.md`), so the same card and page draw
+it at either end.
 
 ## The scrolling list
 

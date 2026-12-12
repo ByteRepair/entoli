@@ -12,13 +12,17 @@ profile="${1:?"$usage"}"
 identity="${2:?"$usage"}"
 output="${3:?"$usage"}"
 runner="$(cd "$(dirname "$0")" && pwd)/../../macos/Runner"
-icloud="$runner/iCloud.entitlements"
+app_id="$(sed -n 's/^APP_ID = //p' "$runner/Configs/AppInfo.xcconfig")"
 
 fail() { echo "[entitlements] $*" >&2; exit 1; }
 plist() { /usr/libexec/PlistBuddy -c "$2" "$1"; }
 
+# iCloud.entitlements with $(APP_ID) filled in, which Xcode would do but this
+# signing, outside it, does not.
+icloud="$(mktemp)"
 decoded="$(mktemp)"
-trap 'rm -f "$decoded"' EXIT
+trap 'rm -f "$decoded" "$icloud"' EXIT
+sed "s/\$(APP_ID)/$app_id/g" "$runner/iCloud.entitlements" >"$icloud"
 security cms -D -i "$profile" -o "$decoded" || fail "$profile is not a provisioning profile"
 
 granted() { plist "$decoded" "Print :Entitlements:$1" || fail "the profile has no $1"; }
@@ -41,8 +45,8 @@ certificates() {
 
 permits com.apple.developer.aps-environment
 permits com.apple.developer.icloud-container-identifiers :0
-[[ "$(granted com.apple.application-identifier)" == *.io.byterepair.entoli ]] \
-  || fail "the profile is not for io.byterepair.entoli"
+[[ "$(granted com.apple.application-identifier)" == *."$app_id" ]] \
+  || fail "the profile is not for $app_id"
 
 # By its hash, which an identity given by name is looked up for.
 signer="$(security find-identity -v -p codesigning | grep -F "$identity" | awk '{print $2; exit}')" \

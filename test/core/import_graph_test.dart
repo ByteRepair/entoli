@@ -6,11 +6,7 @@ import "workspace_packages.dart";
 /// The app's `lib/`, the core's and the adapters', each under its package
 /// name. The app and the core are one layout split in two, so a layer is a
 /// layer in either.
-final _roots = {
-  "agent_chat": p.normalize(p.absolute("lib")),
-  "entoli_core": coreLib,
-  ...adapters,
-};
+final _roots = {"entoli_app": appLib, "entoli_core": coreLib, ...adapters};
 
 /// [file] from the `lib/` it is in, so `model/models.dart` in either.
 String _relative(String file) => p.relative(
@@ -109,9 +105,9 @@ void main() {
   // In the core, `model/` is the terms, `store/` the disk under them, `agent/`
   // the turns run over both, and `transcript/` what `view/` draws. In the app,
   // `data/` runs without knowing how it is drawn and `app/` is what `ui/`
-  // renders; `core/` and `main.dart` assemble it and may reach anything.
+  // renders; `core/` and `app_root.dart` assemble it and may reach anything.
   const above = {
-    "agent_chat": {
+    "entoli_app": {
       "data": {"app", "ui"},
       "app": {"ui"},
     },
@@ -146,10 +142,7 @@ void main() {
         r'^(?:import|export)\s+"package:flutter/(\w+)\.dart"',
         multiLine: true,
       );
-      final dirs = [
-        p.join(_roots["agent_chat"]!, "app"),
-        p.join(coreLib, "transcript"),
-      ];
+      final dirs = [p.join(appLib, "app"), p.join(coreLib, "transcript")];
       expect([
         for (final MapEntry(key: file, value: text) in _texts.entries)
           if (dirs.any((dir) => p.isWithin(dir, file)))
@@ -163,7 +156,7 @@ void main() {
   // The share viewer runs the core without the app, which is what
   // keeps voice and the native plugins out of it.
   test("the core imports nothing of the app or an adapter", () {
-    final outside = [_roots["agent_chat"]!, ...adapters.values];
+    final outside = [appLib, ...adapters.values];
     expect([
       for (final MapEntry(key: file, value: imports) in _graph.entries)
         if (p.isWithin(coreLib, file))
@@ -189,12 +182,11 @@ void main() {
   // so it reaches the core and nothing of the app, by path or by package.
   test("no adapter imports anything of the app", () {
     expect(adapters, isNotEmpty);
-    final app = _roots["agent_chat"]!;
     expect([
       for (final MapEntry(key: file, value: imports) in _graph.entries)
         if (adapters.values.any((root) => p.isWithin(root, file)))
           for (final target in imports)
-            if (p.isWithin(app, target)) "$file -> $target",
+            if (p.isWithin(appLib, target)) "$file -> $target",
     ], isEmpty);
   });
 

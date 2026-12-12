@@ -98,13 +98,13 @@ rare.
 ## A backup's way out
 
 `BackupHandoff` is a save dialog and a chooser (see "Backing it all up" in
-`lib/ui/settings/AGENTS.md`). A save names its file type, `FileTypes` as a chooser
-does, for the dialog's filter: `backupFileTypes`, a skill's or an agent's by
-extension, `chatFileTypes`. `FileSelectorBackup` is the whole of it on the
-desktops, `getSaveLocation` being a dialog there. The phones are the
-exception: `file_selector` implements no save dialog on either, so a backup
-leaves through the share sheet. `HandedOffBackup` is that shape — the file
-written to a temporary directory, handed on, the directory deleted — and
+`packages/entoli_app/lib/ui/settings/AGENTS.md`). A save names its file type,
+`FileTypes` as a chooser does, for the dialog's filter: `backupFileTypes`, a
+skill's or an agent's by extension, `chatFileTypes`. `FileSelectorBackup` is the
+whole of it on the desktops, `getSaveLocation` being a dialog there. The phones
+are the exception: `file_selector` implements no save dialog on either, so a
+backup leaves through the share sheet. `HandedOffBackup` is that shape — the
+file written to a temporary directory, handed on, the directory deleted — and
 each phone says only how it hands a file on.
 
 On iOS, `IosBackup` asks the Runner's `FilesChannel.swift` for a

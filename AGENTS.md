@@ -30,11 +30,12 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_core/lib/model/bot_avatar/AGENTS.md` — Bot Avatars: the
   spec an agent wears, the presets and the user's imports, the engine ported
   from Open Bot Avatar, and the editor
-- `lib/ui/sidebar/AGENTS.md` — The sidebar's list, Pinned chats, A chat's row
-  menu
-- `lib/app/marketplace/AGENTS.md` — The marketplace page
-- `lib/ui/skills/AGENTS.md` — The skill page: where a skill comes from and
-  what the page offers (Edit, Install), New skill and the skill explorer
+- `packages/entoli_app/lib/ui/sidebar/AGENTS.md` — The sidebar's list, Pinned
+  chats, A chat's row menu
+- `packages/entoli_app/lib/app/marketplace/AGENTS.md` — The marketplace page
+- `packages/entoli_app/lib/ui/skills/AGENTS.md` — The skill page: where a skill
+  comes from and what the page offers (Edit, Install), New skill and the skill
+  explorer
 - `packages/entoli_core/lib/agent/AGENTS.md` — The agent loop, Tools,
   Background jobs, Running a command yourself, Approvals, Questions,
   Sub-agents, Their own transcripts, Following one while it runs, Carrying one
@@ -46,14 +47,15 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, How
   long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits
-- `lib/data/builtin/llm/AGENTS.md` — A program in the model's place (the CLI
-  providers)
-- `lib/data/sync/AGENTS.md` — The threat model, the handshake, the framing
-  layer, three rendezvous transports, the peer connection, the SyncHub,
-  mirroring a chat, keeping one offline, meeting through iCloud, driving a turn from the other end, what the Sync page can
-  do about a peer, secrets at rest
-- `lib/data/local/AGENTS.md` — Byte Repair's environment, Running a model on
-  the device
+- `packages/entoli_app/lib/data/builtin/llm/AGENTS.md` — A program in the
+  model's place (the CLI providers)
+- `packages/entoli_app/lib/data/sync/AGENTS.md` — The threat model, the
+  handshake, the framing layer, three rendezvous transports, the peer
+  connection, the SyncHub, mirroring a chat, keeping one offline, meeting
+  through iCloud, driving a turn from the other end, what the Sync page can do
+  about a peer, secrets at rest
+- `packages/entoli_app/lib/data/local/AGENTS.md` — Byte Repair's environment,
+  Running a model on the device
 - `android/AGENTS.md` — Staying alive off screen, The workspaces in the Files
   app, Being the assistant, Waking for a trigger, The app icon, The debug
   build's own
@@ -70,11 +72,11 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_core/lib/model/room/AGENTS.md` — The room and its
   participants, The contract between direct and Omada chats, When a turn is
   over, Automatic retry rounds
-- `lib/ui/chat/AGENTS.md` — What the turn's extraction kept, Replying to a
-  passage, A command the user ran, A goal, on screen, The task list, on screen,
-  A chat whose home device is elsewhere, The chats kept in memory, What is
-  running, on screen, The agent's browser, on screen, A shared chat, The chat
-  page
+- `packages/entoli_app/lib/ui/chat/AGENTS.md` — What the turn's extraction kept,
+  Replying to a passage, A command the user ran, A goal, on screen, The task
+  list, on screen, A chat whose home device is elsewhere, The chats kept in
+  memory, What is running, on screen, The agent's browser, on screen, A shared
+  chat, The chat page
 - `packages/entoli_core/lib/view/chat/AGENTS.md` — Thinking and tool runs,
   Selecting a reply, and copying it, How a reply is set, Formulas, Code blocks,
   A compact turn, and its divider, The plan, on screen, The scrolling list
@@ -116,24 +118,24 @@ named in a cross-reference is findable from this list.
   devices pair and dial each other through: the CloudKit zone, pushes
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
   data and cache directories on each platform, iOS's App Group
-- `lib/ui/voice/AGENTS.md` — Reading one message out, The screen, Touch to
-  speak, Taking turns
+- `packages/entoli_app/lib/ui/voice/AGENTS.md` — Reading one message out, The
+  screen, Touch to speak, Taking turns
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
-- `lib/ui/share/AGENTS.md` — Sharing to Entoli
-- `lib/ui/AGENTS.md` — Opening a link, Links into Entoli, The theme (Morning
-  Edition, the design rules every change follows), One control per look,
-  What the settings page can
-  change about it, The keyboard and the caret, The app's commands, The menu
-  bar, The composer and the page bars
-- `lib/ui/settings/AGENTS.md` — How Settings is built, Setting overrides,
-  Work folders, What the app is, Backing it all up
-- `lib/ui/widgets/AGENTS.md` — Shared UI, A catalog of things to download, The
-  model catalog
+- `packages/entoli_app/lib/ui/share/AGENTS.md` — Sharing to Entoli
+- `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,
+  The theme (Morning Edition, the design rules every change follows), One
+  control per look, What the settings page can change about it, The keyboard and
+  the caret, The app's commands, The menu bar, The composer and the page bars
+- `packages/entoli_app/lib/ui/settings/AGENTS.md` — How Settings is built,
+  Setting overrides, Work folders, What the app is, Backing it all up
+- `packages/entoli_app/lib/ui/widgets/AGENTS.md` — Shared UI, A catalog of
+  things to download, The model catalog
 - `packages/entoli_core/lib/view/widgets/AGENTS.md` — Shared UI (the core's
   widgets), Notices, The side panel frame
 - `.github/workflows/AGENTS.md` — Releasing
 - `tool/linux/AGENTS.md` — The Linux AppImage
-- `test/AGENTS.md` — how the tests are written and what they fake
+- `packages/entoli_app/test/AGENTS.md` — how the tests are written and what they
+  fake
 - `docs/AGENTS.md` — how the user-facing docs in `docs/` are written
 
 ## Architecture
@@ -214,12 +216,12 @@ listed above.
 A front end is the composition: it depends on the core and the adapters it
 chose, and binds every interface at its root, in one place.
 
-- **The app** (`lib/`, package `agent_chat`) binds them in `main.dart`, with
-  `providers.dart` declaring the app's own ports and `core/platform/` building
-  each platform's implementations. Beside the binding it is the pages and
-  widgets (`ui/`), their controllers (`app/`), and what only the app runs
-  (`data/`): sync, the secrets, the triggers, the models on the device and
-  the CLI providers. It takes every adapter.
+- **The app** (`packages/entoli_app/`) binds them in `AppSession`
+  (`app_root.dart`), with `providers.dart` declaring the app's own ports and
+  `core/platform/` building each platform's implementations. Beside the
+  binding it is the pages and widgets (`ui/`), their controllers (`app/`), and
+  what only the app runs (`data/`): sync, the secrets, the triggers, the models
+  on the device and the CLI providers. It takes every adapter.
 - **The viewer** (`packages/entoli_share_viewer/`) is the core in a browser,
   read-only. It takes the one adapter that builds for the web and is worth
   taking, `entoli_links`, and implements the rest of what it needs itself;
@@ -229,12 +231,34 @@ Two tests hold this: `test/core/plugin_boundary_test.dart` walks the
 pubspecs — the core reaches no plugin, and a front end reaches one only
 through an adapter it chose — and `test/core/bindings_test.dart` checks that
 every port the core declares unbound (a provider throwing
-`UnimplementedError`) is bound in each front end's `main` and in the test
-harness, and every port of the app's in the app's `main`.
+`UnimplementedError`) is bound in each front end's composition and in the test
+harness, and every port of the app's in `AppSession`. Both, and the import
+graph's, are the root's own `test/`, since they read the whole workspace.
+
+### The app package
+
+The app is a package, `entoli_app`. The root package, `agent_chat`, holds only
+what has to be the app's own: `main.dart`, which starts `EntoliApp`, and the
+platform runners, which answer the `agent_chat/*` channels the package's Dart
+calls.
+
+The app's id, `io.byterepair.entoli`, is `APP_ID`: a `--dart-define` that
+`appId` (`brand.dart`) reads, and the same setting in
+`ios/Flutter/AppId.xcconfig` and `macos/Runner/Configs/AppInfo.xcconfig`, which
+must agree. It names the Apple bundle ids, App Group and iCloud container, and
+the Linux keyring schema and file-type entry; its last part, `appName`, names
+the desktop data and cache directories.
+
+The version About shows (`assets/version.json`) is the root's, since it comes
+from the root's pubspec; the package's own assets are named
+`packages/entoli_app/assets/…`.
+
+In the notes, `main` means the app's composition: `AppSession.start` and
+`AgentChatApp` in `app_root.dart`.
 
 ### Imports point one way
 
-No file in either `lib/` reaches itself through its imports, each of the
+No file in any `lib/` reaches itself through its imports, each of the
 core's layers imports nothing of those after it, the app's `data/` nothing of
 `app/` or `ui/` and `app/` nothing of `ui/`, and the core nothing of the app;
 `test/core/import_graph_test.dart` fails on the first file that does.
@@ -261,17 +285,18 @@ builders, and each place it could happen is held apart the same few ways:
 
 ### On-disk layout
 
-`<dataDir>/projects/<project>/` holds `chats/`, `workspace/` and `memory/`,
-the project's memories beside what its chats share, and `project.json` — the
+`<dataDir>/projects/<project>/` holds `chats/`, `workspace/` and `memory/`, the
+project's memories beside what its chats share, and `project.json` — the
 project's own overrides: the temporary-chat TTL, the command environment its
-chats run under, whether it keeps an auto-memory store of its own, and its
-work folders (`writableDirs`), the machine paths every turn in it may write
-to — kept here although they are this machine's, a path from elsewhere
-granting nothing (see "Work folders" in `lib/ui/settings/AGENTS.md`). A chat is
-`chats/<chat-id>/` with `state.json`, `conv.jsonl`, `meta.json`, `sm.json`
-(where its dynamic cards were moved to), `resources/` and `subagents/` in it; where its commands run is `workspace/chats/<chat-id>/`,
-inside the workspace the project shares rather than beside the conversation.
-Every project is a directory under `projects/`, the default one included.
+chats run under, whether it keeps an auto-memory store of its own, and its work
+folders (`writableDirs`), the machine paths every turn in it may write to — kept
+here although they are this machine's, a path from elsewhere granting nothing
+(see "Work folders" in `packages/entoli_app/lib/ui/settings/AGENTS.md`). A chat
+is `chats/<chat-id>/` with `state.json`, `conv.jsonl`, `meta.json`, `sm.json`
+(where its dynamic cards were moved to), `resources/` and `subagents/` in it;
+where its commands run is `workspace/chats/<chat-id>/`, inside the workspace the
+project shares rather than beside the conversation. Every project is a directory
+under `projects/`, the default one included.
 `<dataDir>/projects/<project>/skills/<name>/` is a skill — a directory with a
 `SKILL.md` and the files it runs with, not a single file, the frontmatter held
 to the Agent Skills spec (see "Skills and agents" in
@@ -286,10 +311,10 @@ agents are the default set, My Team's on top, its own above those — the chain
 skills. The bundled skills and agents live in the binary:
 `tool/gen_bundled_skills.dart` writes them, build-time, from
 `assets/prompts/projects/<project>/` — the locally written skills and agents —
-into `lib/data/prompts/bundled_skill_data.dart`, tagged with the project they
-belong to, so the library the model reads cannot be poisoned from the skills
-directory and a project sees only what it is meant to (esbmc-verifier is
-byte-repair's alone).
+into `packages/entoli_core/lib/model/bundled_skill_data.dart`, tagged with the
+project they belong to, so the library the model reads cannot be poisoned from
+the skills directory and a project sees only what it is meant to (esbmc-verifier
+is byte-repair's alone).
 
 **The presets are the local skills; the fork's skills are the marketplace's.**
 The skills that used to be bundled from `ByteRepair/skills` releases move out
@@ -298,74 +323,69 @@ submodule pinned at a release tag and imports its entries into `data/skills/`
 there (see the marketplace repo's notes). What a release ships is the fork's
 decision — its `RELEASE_EXCLUDED` and `tool/release.sh` — and the marketplace
 imports it; the app bundles none of it, the Skills tab serves those entries
-internally, and the user installs what they want. The one locally written
-skill carrying a licence files it in its own directory, and a skill's licence
-is registered per skill for the licence page (see "What the app is" in
-`lib/ui/settings/AGENTS.md`); a file that is not text at all — a font, an
-archive — is embedded base64 beside its text siblings
-(`BundledPromptFile.binary`), which the self-heal and the export read back
-as bytes.
-`<dataDir>/projects/<project>/skills-bundled/` is a read-only copy of that
-project's bundled skills on disk, there only so `bash` can reach a skill's
-scripts (which want a real base directory); it is self-healed from the
-embedded data at startup — a file that drifted is re-written by checksum, and
-a stray the embedded data does not name is deleted. It is beside `skills/`
-rather than in it, so deleting one's own skill does not reach the presets.
-`settings.json` holds the app-level model default, the
-title model, the classifier model, `approveMode`, `environment`,
-`appTheme` and `llmProviders`, whose entries carry
+internally, and the user installs what they want. The one locally written skill
+carrying a licence files it in its own directory, and a skill's licence is
+registered per skill for the licence page (see "What the app is" in
+`packages/entoli_app/lib/ui/settings/AGENTS.md`); a file that is not text at all
+— a font, an archive — is embedded base64 beside its text siblings
+(`BundledPromptFile.binary`), which the self-heal and the export read back as
+bytes. `<dataDir>/projects/<project>/skills-bundled/` is a read-only copy of
+that project's bundled skills on disk, there only so `bash` can reach a skill's
+scripts (which want a real base directory); it is self-healed from the embedded
+data at startup — a file that drifted is re-written by checksum, and a stray the
+embedded data does not name is deleted. It is beside `skills/` rather than in
+it, so deleting one's own skill does not reach the presets. `settings.json`
+holds the app-level model default, the title model, the classifier model,
+`approveMode`, `environment`, `appTheme` and `llmProviders`, whose entries carry
 no key: the provider API keys and the TURN password live in the secret store
 beside the sync identity (`AppSecrets`), which is what keeps them out of
 `settings.json` and out of a backup zip unless Settings > Data > Include
-provider keys is on; and the user's
- global `AGENTS.md`, the instructions that reach every turn in every user
- project, beside it.
-`<dataDir>/reminders.json` is the user's triggers — reminders generalized to
-schedule, timer and file sources — one JSON list; the boot receiver reads it
-with no engine running, which is why writes go through a rename. The file name
-is the reminder's and stayed, a rename being a migration.
-`<dataDir>/instruction_files.json` is the instruction files a desktop user
-linked by path and which projects switched each off — out of backups and sync,
-being this machine's paths; see "Workspace instructions" in
-`packages/entoli_core/lib/agent/AGENTS.md`.
-`<dataDir>/sync/offline/<device>/` is the chats kept of a paired device, laid
-out as `projects/` with a `copies/` ledger beside it; see "A chat kept
-offline" in `lib/data/sync/AGENTS.md`.
-`<dataDir>/integrations.json` is which of this device's integrations the user
-switched on, and what was filled in for those that sign in to an account, its
-passwords in the secret store — out of backups and sync, like the instruction
-files; see
+provider keys is on; and the user's global `AGENTS.md`, the instructions that
+reach every turn in every user project, beside it. `<dataDir>/reminders.json` is
+the user's triggers — reminders generalized to schedule, timer and file sources
+— one JSON list; the boot receiver reads it with no engine running, which is why
+writes go through a rename. The file name is the reminder's and stayed, a rename
+being a migration. `<dataDir>/instruction_files.json` is the instruction files a
+desktop user linked by path and which projects switched each off — out of
+backups and sync, being this machine's paths; see "Workspace instructions" in
+`packages/entoli_core/lib/agent/AGENTS.md`. `<dataDir>/sync/offline/<device>/`
+is the chats kept of a paired device, laid out as `projects/` with a `copies/`
+ledger beside it; see "A chat kept offline" in
+`packages/entoli_app/lib/data/sync/AGENTS.md`. `<dataDir>/integrations.json` is
+which of this device's integrations the user switched on, and what was filled in
+for those that sign in to an account, its passwords in the secret store — out of
+backups and sync, like the instruction files; see
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`.
 `<dataDir>/bot_avatars.json` is the Bot Avatar definitions the user imported,
 one JSON list, offered in the avatar editor beside the presets; see
-`packages/entoli_core/lib/model/bot_avatar/AGENTS.md`.
-`<dataDir>/models.json` is models.dev trimmed to what the app reads, a cache
-refetched daily — see "The model catalog" in `lib/ui/widgets/AGENTS.md`.
-Data dir: `$ENTOLI_CONFIG` if set, else `~/.config/entoli` (desktop),
-app-private storage (Android), and the App Group's container (iOS); see
-`packages/entoli_paths/lib/AGENTS.md`.
-`AppConfig` is not the only thing that knows this layout: `WorkspaceProvider`
-reads the workspace half of it in Kotlin, because Android's Files app asks with
-no engine running. See "The workspaces in the Files app".
+`packages/entoli_core/lib/model/bot_avatar/AGENTS.md`. `<dataDir>/models.json`
+is models.dev trimmed to what the app reads, a cache refetched daily — see "The
+model catalog" in `packages/entoli_app/lib/ui/widgets/AGENTS.md`. Data dir:
+`$ENTOLI_CONFIG` if set, else `~/.config/entoli` (desktop), app-private storage
+(Android), and the App Group's container (iOS); see
+`packages/entoli_paths/lib/AGENTS.md`. `AppConfig` is not the only thing that
+knows this layout: `WorkspaceProvider` reads the workspace half of it in Kotlin,
+because Android's Files app asks with no engine running. See "The workspaces in
+the Files app".
 
-The filesystem is a `FileSystem` from `package:file`, which `AppConfig` holds
-as `fs` and hands to whatever reads or writes under the data directory: the
-disk wherever the app runs, memory in the share viewer, a browser having no
-disk. Inside a widget it is `fileSystemProvider`, and the workspace explorer's
-reads and writes are `Workspace` over it; writing through a rename is
-`RenameWriter`'s. The core imports no `dart:io`. The app's native code
-— the shells, the sandboxes, the guests, a backup's streams — is on the
-machine by definition and passes `LocalFileSystem` where it needs one. A
-missing path is `isNotFound` (`model/file_errors.dart`), since the disk
-raises dart:io's `PathNotFoundException` and memory the plain exception. A
-test runs on a real temp directory (see `test/AGENTS.md`), the viewer's in
-memory. `AppConfig` composes path names: `dataDir` and every helper
-are plain `String`s rather than `File` and `Directory`, joined with
-`package:path`. `exists`, `stat` and their kin are called sync — one metadata
-call each — which `avoid_slow_async_io` holds the code to; the one async
-exception is the profile page's check of linked files, which may sit on a
-stalled mount. Where this platform keeps things is the one question it does
-not answer, and that stays in `core/platform/`.
+The filesystem is a `FileSystem` from `package:file`, which `AppConfig` holds as
+`fs` and hands to whatever reads or writes under the data directory: the disk
+wherever the app runs, memory in the share viewer, a browser having no disk.
+Inside a widget it is `fileSystemProvider`, and the workspace explorer's reads
+and writes are `Workspace` over it; writing through a rename is
+`RenameWriter`'s. The core imports no `dart:io`. The app's native code — the
+shells, the sandboxes, the guests, a backup's streams — is on the machine by
+definition and passes `LocalFileSystem` where it needs one. A missing path is
+`isNotFound` (`model/file_errors.dart`), since the disk raises dart:io's
+`PathNotFoundException` and memory the plain exception. A test runs on a real
+temp directory (see `packages/entoli_app/test/AGENTS.md`), the viewer's in
+memory. `AppConfig` composes path names: `dataDir` and every helper are plain
+`String`s rather than `File` and `Directory`, joined with `package:path`.
+`exists`, `stat` and their kin are called sync — one metadata call each — which
+`avoid_slow_async_io` holds the code to; the one async exception is the profile
+page's check of linked files, which may sit on a stalled mount. Where this
+platform keeps things is the one question it does not answer, and that stays in
+`core/platform/`.
 
 `AppSettings.load` and `ProjectSettings.load` are synchronous and hot — the
 shell asks for the environment on every command and the registry for the
@@ -455,32 +475,32 @@ there**, because it also runs over restored backups and over directories where
 the user deleted whatever it was looking for. Two things have changed the layout
 since 1.0.0 without an entry: the user's `commands/` became `skills/` — a
 private app with no released directory to carry forward, so a `commands/` left
-on disk is not read rather than migrated — and `memory/`, a directory created
-on first use rather than moved. The first entry is 8.0.0's, which names the
-main agent: every `conv.jsonl` reply with no author became `@athena`'s and
-every say addressed to nobody was addressed to her (see "The room and its
-participants" in `packages/entoli_core/lib/model/room/AGENTS.md`), and every
-message's `documents` map became `references`, its keys in order (see "Skills
-and agents" in `packages/entoli_core/lib/model/AGENTS.md`). A change of meaning
-in the log is a migration as much as a move is, so the reader is never left
-holding a fallback for the old shape. 8.4.0's entry gathered what the readers
-had been holding: settings under the names they had before (`opencodeEnv`,
+on disk is not read rather than migrated — and `memory/`, a directory created on
+first use rather than moved. The first entry is 8.0.0's, which names the main
+agent: every `conv.jsonl` reply with no author became `@athena`'s and every say
+addressed to nobody was addressed to her (see "The room and its participants" in
+`packages/entoli_core/lib/model/room/AGENTS.md`), and every message's
+`documents` map became `references`, its keys in order (see "Skills and agents"
+in `packages/entoli_core/lib/model/AGENTS.md`). A change of meaning in the log
+is a migration as much as a move is, so the reader is never left holding a
+fallback for the old shape. 8.4.0's entry gathered what the readers had been
+holding: settings under the names they had before (`opencodeEnv`,
 `approveCommands`, `localModelKvCacheChats`, `useProjectMemory`), provider
 entries from 7.0.0 or older, and triggers in the reminder shape. A command
-rule's old `writes` key, reset rather than carried over, it drops. 8.9.0's
-marks every paired device's name the user's (`renamed`), since a record from
-before could not say, except a phone's bare "localhost". 8.10.0's drops the
-palette keys (`primaryColour`, `secondaryColour`, `cornerRadius`,
-`systemPalette`) from `settings.json`, the palette being fixed. The last,
-`arm64-linux`, runs on iOS alone, whose Linux became an arm64 one: it deletes
-every CLI provider, moves the roles they held to a provider that is left, and
-turns `providerSet` off, so the next launch asks for a provider (see "How
-Settings is built" in `lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
-programs are `deleteX86Leftovers`', beside the chain, which no launch waits
-on. Taking an old name out of a reader is safe against sync only because every build on the
-current `SyncIdentity.protocolVersion` already writes today's name: a peer sends
-`toJson`, never a file, so the day one does not, the protocol is bumped with the
-reader.
+rule's old `writes` key, reset rather than carried over, it drops. 8.9.0's marks
+every paired device's name the user's (`renamed`), since a record from before
+could not say, except a phone's bare "localhost". 8.10.0's drops the palette
+keys (`primaryColour`, `secondaryColour`, `cornerRadius`, `systemPalette`) from
+`settings.json`, the palette being fixed. The last, `arm64-linux`, runs on iOS
+alone, whose Linux became an arm64 one: it deletes every CLI provider, moves the
+roles they held to a provider that is left, and turns `providerSet` off, so the
+next launch asks for a provider (see "How Settings is built" in
+`packages/entoli_app/lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
+programs are `deleteX86Leftovers`', beside the chain, which no launch waits on.
+Taking an old name out of a reader is safe against sync only because every build
+on the current `SyncIdentity.protocolVersion` already writes today's name: a
+peer sends `toJson`, never a file, so the day one does not, the protocol is
+bumped with the reader.
 
 ### Artifacts
 
@@ -500,13 +520,13 @@ the model re-publishes them.
 
 An artifact of a mirrored chat has no local directory to open: the sync hub
 carries the whole artifact as one zip over the ordinary resource channel (see
-"Attachments" in `lib/data/sync/AGENTS.md`), `unzipRemoteArtifact` writes it
-to a temp directory, and the local paths above take it from there. That
-staging is a port (`RemoteArtifacts` under `core/platform/`, the hub
-reached through a one-method interface), not a page: it owns the temp
-directories' lifecycle, where the previous one for the same chat and artifact
-goes only when the next one has checked out. A re-publish invalidates the
-fetched zip the moment its record lands.
+"Attachments" in `packages/entoli_app/lib/data/sync/AGENTS.md`),
+`unzipRemoteArtifact` writes it to a temp directory, and the local paths above
+take it from there. That staging is a port (`RemoteArtifacts` under
+`core/platform/`, the hub reached through a one-method interface), not a page:
+it owns the temp directories' lifecycle, where the previous one for the same
+chat and artifact goes only when the next one has checked out. A re-publish
+invalidates the fetched zip the moment its record lands.
 
 ### Projects
 
@@ -748,7 +768,10 @@ is `logDetail`, which is debug-only.
   packages like `collection` and `meta` per Flutter release, so a `pub get`
   on another Flutter rewrites the lock and CI refuses it. A dependency change
   is a `pubspec.yaml` edit plus the `pubspec.lock` it produces, in one commit.
-- Analyze: `flutter analyze`. Tests: `flutter test` — see `test/AGENTS.md`.
+- Analyze: `flutter analyze`. Tests: `flutter test` in `packages/entoli_app/`
+  for the app (see its `test/AGENTS.md`), and at the root for what reads across
+  the workspace: its structure, every package's translations, the tools and the
+  iOS bridge.
 - The repo is `dart format` clean at the default width, and CI fails a tracked
   file that is not: run `dart format` on what you change. The generated sources
   are not tracked and not checked.

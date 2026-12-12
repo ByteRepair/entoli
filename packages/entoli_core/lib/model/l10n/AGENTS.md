@@ -18,9 +18,10 @@ package turns them into the typed `Translations` (untracked, and one of
 - In a widget it is `context.tr.common.save` (`view/translation.dart`), which
   rebuilds when the language changes. Where there is no context it is
   `translationProvider` (`transcript/translation.dart`), as `ref.read` or an
-  activity's `reader.tr`; a plain function takes a `Translations tr`. The
-  app's words are read off the same `tr`, through the extension in
-  `lib/core/l10n/translation.dart`, which a file using them imports.
+  activity's `reader.tr`; a plain function takes a `Translations tr`. The app's
+  words are read off the same `tr`, through the extension in
+  `packages/entoli_app/lib/core/l10n/translation.dart`, which a file using them
+  imports.
 - A value goes in by name, `tr.common.deleteName(name: name)`, never by
   joining two phrases: another language orders them differently.
 - **What is drawn later holds a `Phrase`**, `Phrase((tr) => tr.common.save)`:

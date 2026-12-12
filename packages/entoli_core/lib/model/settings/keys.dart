@@ -586,7 +586,7 @@ abstract final class SettingKeys {
   /// when it is set as a default, so the first chat does not pay the whole
   /// prompt at once. Off by default: it is minutes of the CPU on a phone, so it
   /// is the user's to ask for. See "Prefilling the system prompt" in
-  /// `lib/data/local/AGENTS.md`.
+  /// `packages/entoli_app/lib/data/local/AGENTS.md`.
   static const localModelPrefill = DefaultedSetting<bool>(
     "localModelPrefill",
     BoolCodec(),
@@ -610,8 +610,8 @@ abstract final class SettingKeys {
   ///
   /// One prompt is one request to the model, so it is neither per chat nor per
   /// turn: a turn writes one for each step it takes, and the bound is over
-  /// every chat at once. See
-  /// "Persisting the KV cache to disk" in `lib/data/local/AGENTS.md`.
+  /// every chat at once. See "Persisting the KV cache to disk" in
+  /// `packages/entoli_app/lib/data/local/AGENTS.md`.
   static const localModelKvCachePrompts = Setting<int>(
     "localModelKvCachePrompts",
     IntCodec(),
@@ -912,7 +912,7 @@ abstract final class SettingKeys {
   );
 
   /// The machine paths every turn may write to. See "Work folders" in
-  /// `lib/ui/settings/AGENTS.md`.
+  /// `packages/entoli_app/lib/ui/settings/AGENTS.md`.
   static const writableDirs = Setting<List<String>>(
     "writableDirs",
     StringListCodec(),
@@ -921,7 +921,7 @@ abstract final class SettingKeys {
   );
 
   /// The machine folder a project's work is in. See "Project folder" in
-  /// `lib/ui/settings/AGENTS.md`.
+  /// `packages/entoli_app/lib/ui/settings/AGENTS.md`.
   static const projectFolder = Setting<String>(
     "projectFolder",
     StringCodec(),

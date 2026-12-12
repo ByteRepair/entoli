@@ -194,3 +194,8 @@ a user already downloaded.
 downloads `appimagetool` itself locally (pinned to a release, SHA-256 checked):
 
     tool/linux/make-appimage.sh build/linux/x64/release/bundle dist/entoli.AppImage
+
+## Licence
+
+The code is AGPL-3.0; see [LICENSE](LICENSE). The Entoli name, logo and icons
+are not covered by it; see [TRADEMARKS.md](TRADEMARKS.md).

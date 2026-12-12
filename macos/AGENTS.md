@@ -69,13 +69,13 @@ linked into `<cacheDir>/byte-repair/bin`. ESBMC's own mac release links
 Homebrew's libraries by absolute path and ships none of them, so nothing else
 starts here. Homebrew itself is the user's to install, its installer wanting
 sudo; see "Byte Repair's environment, in six variables" in
-`lib/data/local/AGENTS.md`.
+`packages/entoli_app/lib/data/local/AGENTS.md`.
 
 ## The menu bar
 
-The app's menus — `appMenus`, see "The menu bar" in `lib/ui/AGENTS.md` — are
-`entoli_menu`'s SwiftUI commands, added to what macOS puts in the menu bar
-itself. The first menu is the app's,
+The app's menus — `appMenus`, see "The menu bar" in
+`packages/entoli_app/lib/ui/AGENTS.md` — are `entoli_menu`'s SwiftUI commands,
+added to what macOS puts in the menu bar itself. The first menu is the app's,
 titled by macOS with the app's name. About opens Settings > About rather than
 the standard panel, so it is the page iPadOS's About opens as well.
 
@@ -352,11 +352,12 @@ own process put its work beside every frame the window drew, and a turn on a
 own the stutter drops to slight. It is also what keeps a quit during an MLX
 turn from crashing — see below.
 
-`ModelProcess` (`lib/data/model_host/`) is what the engines ask for what they
-talk to — a `ModelChannel` for the native half, a `Worker` for an isolate —
-and they never learn which process answers. macOS gets `HelperModelProcess`;
-every other platform `InAppModelProcess`, since iOS cannot start a process
-and the rest run their models as a server of their own or on the CPU.
+`ModelProcess` (`packages/entoli_app/lib/data/model_host/`) is what the engines
+ask for what they talk to — a `ModelChannel` for the native half, a `Worker` for
+an isolate — and they never learn which process answers. macOS gets
+`HelperModelProcess`; every other platform `InAppModelProcess`, since iOS cannot
+start a process and the rest run their models as a server of their own or on the
+CPU.
 
 - **It is a helper bundle around this app's executable.**
   `Contents/Helpers/Entoli Models.app` is made by the Runner's last build
@@ -470,13 +471,13 @@ sandbox.
 ## The icon
 
 `Runner/entoli.icon` is the app icon's Icon Composer package — the layered
-format iOS 26 and macOS 26 render as Liquid Glass — one file for both
-platforms (`ios/Runner/entoli.icon` pointing into this tree through a
-symlink), its layers generated from `assets/icons/cookie.svg` with the
-squircle mask and the shadows left for the system: square layers only, the
-glass look is composed by the OS on top. The format's rules, the wiring and
-what was verified from where live in a AGENTS.md inside the package itself.
-The `prompt` icon has no macOS copy, the way it has no Linux or Windows one.
+format iOS 26 and macOS 26 render as Liquid Glass — one file for both platforms
+(`ios/Runner/entoli.icon` pointing into this tree through a symlink), its layers
+generated from `packages/entoli_app/assets/icons/cookie.svg` with the squircle
+mask and the shadows left for the system: square layers only, the glass look is
+composed by the OS on top. The format's rules, the wiring and what was verified
+from where live in a AGENTS.md inside the package itself. The `prompt` icon has
+no macOS copy, the way it has no Linux or Windows one.
 
 ## The DMG
 
