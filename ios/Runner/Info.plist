@@ -73,6 +73,8 @@
 			</dict>
 		</dict>
 	</array>
+	<key>AppGroup</key>
+	<string>group.$(APP_ID)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -3,11 +3,12 @@
 `entoli_webview` is the adapter for the platform's web view, the one a link
 opens in on Android and an artifact opens in on the phones.
 `entoli_webview.dart` is the whole of it: `PluginWebView` answers the core's
-`WebView` (`view/web_view.dart`) with `webview_flutter`, and `main` hands it
-to `PlatformLinkOpener` beside the launcher. The view is the plugin, so the
-widget lives here and the opener's pages (`lib/ui/link_opener.dart`, see
-"Opening a link" in `lib/ui/AGENTS.md`) ask for it, handing it a URL and what
-to do with each place the page lands.
+`WebView` (`view/web_view.dart`) with `webview_flutter`, and `main` hands it to
+`PlatformLinkOpener` beside the launcher. The view is the plugin, so the widget
+lives here and the opener's pages
+(`packages/entoli_app/lib/ui/link_opener.dart`, see "Opening a link" in
+`packages/entoli_app/lib/ui/AGENTS.md`) ask for it, handing it a URL and what to
+do with each place the page lands.
 
 Scripts are on. Back goes through the page's own history before it leaves
 the route, which is a `PopScope` the view owns. The view says where it is on
@@ -16,8 +17,8 @@ page's title, so the link page's Copy link and Open in browser act on the
 page navigated to and the artifact page takes the page's own `<title>`.
 
 An artifact is a loopback `http://` URL the app serves from the artifact's
-directory (`lib/core/platform/artifact_server.dart`), since Android's
-WebView refuses `file://`; to this view it is a URL like any other.
+directory (`packages/entoli_app/lib/core/platform/artifact_server.dart`), since
+Android's WebView refuses `file://`; to this view it is a URL like any other.
 
 `webview_flutter_android` is here for one setting the platform-neutral API
 cannot ask for: hybrid composition. The plugin's Android default draws into

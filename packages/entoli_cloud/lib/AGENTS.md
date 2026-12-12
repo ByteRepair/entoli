@@ -3,7 +3,7 @@
 `entoli_cloud` is the adapter for the core's `CloudBoard`
 (`model/sync/cloud_board.dart`): short notes by name, in the private CloudKit
 database of the user's own iCloud account. What the notes say is the app's;
-see "Meeting through iCloud" in `lib/data/sync/AGENTS.md`.
+see "Meeting through iCloud" in `packages/entoli_app/lib/data/sync/AGENTS.md`.
 
 **One record type in a zone of its own.** Every note is a `Note` record named
 by the note, its text in `encryptedValues["text"]`, in the zone `Sync` of the

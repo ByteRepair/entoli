@@ -147,10 +147,11 @@ void ish_session_destroy(ish_session *session);
 // under the dispatcher — with its own stderr pipe beside stdout and stdin fed
 // raw from the host, or on a terminal of its own: one of iSH's pseudo-
 // terminals whose screen is the stdout pipe, the way iSH's app gives its
-// Terminal one. This is the transport a CLI provider (claude, codex)
-// needs: JSON lines written to stdin, JSON lines read from stdout, diagnostics
-// on a separate stderr, and a real exit code when the process ends. See "The
-// CLI providers inside the guest" in lib/data/builtin/llm/AGENTS.md.
+// Terminal one. This is the transport a CLI provider (claude, codex) needs:
+// JSON lines written to stdin, JSON lines read from stdout, diagnostics on a
+// separate stderr, and a real exit code when the process ends. See "The CLI
+// providers inside the guest" in
+// packages/entoli_app/lib/data/builtin/llm/AGENTS.md.
 typedef struct ish_pipe_session {
     // The guest pid of the program, its process group (an init child is its
     // own session leader), which signals go through.

@@ -3,8 +3,8 @@ import "package:path/path.dart" as p;
 
 import "git_link.dart" show isRepositoryRoot, repositoryGitDir;
 
-/// The machine folder a project's work is in, usually the user's own
-/// checkout. See "Project folder" in `lib/ui/settings/AGENTS.md`.
+/// The machine folder a project's work is in, usually the user's own checkout.
+/// See "Project folder" in `packages/entoli_app/lib/ui/settings/AGENTS.md`.
 sealed class ProjectFolder {
   const ProjectFolder(this.path);
 

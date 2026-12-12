@@ -3,6 +3,7 @@
 // default, all, taking the global names as well. A debug build is never
 // stripped.
 STRIP_STYLE = non-global
+#include "AppId.xcconfig"
 #include "Ish.xcconfig"
 #include "Signing.xcconfig"
 #include "Generated.xcconfig"

@@ -147,7 +147,8 @@ abstract class ChatState with _$ChatState {
 
     /// Made from a share link and not yet enabled: someone else wrote every
     /// message, thought and file in it, so nothing runs until the user says
-    /// they trust it. See "A shared chat" in lib/ui/chat/AGENTS.md.
+    /// they trust it. See "A shared chat" in
+    /// packages/entoli_app/lib/ui/chat/AGENTS.md.
     @Default(false) bool imported,
   }) = _ChatState;
 

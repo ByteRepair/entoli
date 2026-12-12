@@ -1,11 +1,12 @@
 # Bot Avatars
 
-An agent's face can be a Bot Avatar instead of a photo: an object with two
-eyes, drawn live with implied volume, that idles, thinks and is happy. The
-format and the engine are [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar)'s,
-MIT, ported to Dart here; its licence is an asset
-(`assets/bot_avatars/open-bot-avatar/LICENSE.txt`) read into the licence page by
-`registerBotAvatarLicence`.
+An agent's face can be a Bot Avatar instead of a photo: an object with two eyes,
+drawn live with implied volume, that idles, thinks and is happy. The format and
+the engine are
+[Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar)'s, MIT,
+ported to Dart here; its licence is an asset
+(`packages/entoli_app/assets/bot_avatars/open-bot-avatar/LICENSE.txt`) read into
+the licence page by `registerBotAvatarLicence`.
 
 ## The spec
 
@@ -39,13 +40,14 @@ explore a picture of their own sees theirs.
 
 ## The presets, and the user's
 
-Entoli's own presets are `assets/bot_avatars/presets.json`, empty for now
-and offered first. What came from upstream keeps its own directory, with
-its licence: `assets/bot_avatars/open-bot-avatar/presets.json`, one spec per upstream
-starter and gallery entry, in its upstream colour, read through
-`BotAvatarSpec.fromJson` like any other spec — a preset that fails the
-contract is skipped with a line. It was generated from the upstream repo at
-`dadfac3e` (`packages/core/src/examples.ts` and `gallery/*.json` with
+Entoli's own presets are `packages/entoli_app/assets/bot_avatars/presets.json`,
+empty for now and offered first. What came from upstream keeps its own
+directory, with its licence:
+`packages/entoli_app/assets/bot_avatars/open-bot-avatar/presets.json`, one spec
+per upstream starter and gallery entry, in its upstream colour, read through
+`BotAvatarSpec.fromJson` like any other spec — a preset that fails the contract
+is skipped with a line. It was generated from the upstream repo at `dadfac3e`
+(`packages/core/src/examples.ts` and `gallery/*.json` with
 `gallery/colors.json`); refresh it the same way rather than by hand.
 
 What the user imports is `<dataDir>/bot_avatars.json`, a list of
@@ -73,31 +75,33 @@ The files map one to one onto upstream's `packages/core/src`:
   what a frame draws, its height field staying with the build.
 
 What is not ported: the SVG and CSS-3D renderers (Flutter paints the frame
-itself), the seam and face-room checks only the upstream strict validator
-runs, the slice-thinning that exists for CSS layer counts, and the `depth`
-option — every avatar is drawn at the reference's natural depth. A slice
-keeps its polygons instead of a `d` string; the painter builds one
-`ui.Path` per set of loops the first time it is drawn (an `Expando` on the
-loops, which a level's front and back copies share).
-Arithmetic follows the reference line for line — the 32-bit hash and noise
-included — so a pose is the reference's pose, with one deliberate exception: following a target below tips the face down by 0.45 rad where the reference uses 0.18 both ways, since from the reference's tipped-up resting view that barely left level; it has not been checked frame
-for frame against the TypeScript, only for shape (every preset draws a body
-and two eyes in every mood; see `test/domain/bot_avatar_test.dart`).
+itself), the seam and face-room checks only the upstream strict validator runs,
+the slice-thinning that exists for CSS layer counts, and the `depth` option —
+every avatar is drawn at the reference's natural depth. A slice keeps its
+polygons instead of a `d` string; the painter builds one `ui.Path` per set of
+loops the first time it is drawn (an `Expando` on the loops, which a level's
+front and back copies share). Arithmetic follows the reference line for line —
+the 32-bit hash and noise included — so a pose is the reference's pose, with one
+deliberate exception: following a target below tips the face down by 0.45 rad
+where the reference uses 0.18 both ways, since from the reference's tipped-up
+resting view that barely left level; it has not been checked frame for frame
+against the TypeScript, only for shape (every preset draws a body and two eyes
+in every mood; see `packages/entoli_app/test/domain/bot_avatar_test.dart`).
 
 ## On screen
 
-`BotAvatarView` (`lib/ui/bot_avatar/`) is a `CustomPainter` over a
-`ValueNotifier<BotAvatarFrame>`: a still, or live on a ticker. The agents
-list in Settings draws every row live, leaning on the off-screen rule below
-to keep only the rows in view moving. A conversation draws stills but for
-one: **only the newest message's avatar is live**, thinking while its reply is written and
-idling after. One moving avatar per chat rather than one per reply is what
-keeps a long conversation from running a ticker a bubble. Where one face is
-shown on its own — the agent editor, the context page — it is live. A tap
-on a still plays its reaction, live for as long as that lasts. **Under the
-platform's reduce-motion setting every avatar is a still**, with no ticker
-at all; a turn or a reaction redraws it, and the test harness runs that way
-so a page holding an avatar settles.
+`BotAvatarView` (`packages/entoli_app/lib/ui/bot_avatar/`) is a `CustomPainter`
+over a `ValueNotifier<BotAvatarFrame>`: a still, or live on a ticker. The agents
+list in Settings draws every row live, leaning on the off-screen rule below to
+keep only the rows in view moving. A conversation draws stills but for one:
+**only the newest message's avatar is live**, thinking while its reply is
+written and idling after. One moving avatar per chat rather than one per reply
+is what keeps a long conversation from running a ticker a bubble. Where one face
+is shown on its own — the agent editor, the context page — it is live. A tap on
+a still plays its reaction, live for as long as that lasts. **Under the
+platform's reduce-motion setting every avatar is a still**, with no ticker at
+all; a turn or a reaction redraws it, and the test harness runs that way so a
+page holding an avatar settles.
 
 **A still looks down and to the right** (`stillGaze`) unless it is given a
 look of its own: the eyes alone, the body held, since a still is drawn with

@@ -20,7 +20,7 @@ dependencies:
   flutter_webrtc: ">=1.6.0 <1.6.2"
   # Nothing calls it: its `dartPluginClass` installs it as
   # `Cryptography.instance` on Android, where it speeds up sync's ChaCha20.
-  # See "The handshake" in lib/data/sync/AGENTS.md.
+  # See "The handshake" in packages/entoli_app/lib/data/sync/AGENTS.md.
   cryptography_flutter: ^2.3.4
 
 dev_dependencies:

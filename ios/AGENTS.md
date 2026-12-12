@@ -4,9 +4,9 @@
 
 `Runner/entoli.icon/AGENTS.md` is a symlink into the macos half: the Icon
 Composer package both Apples compile the app icon from — one file for iOS and
-macOS, its layers generated from `assets/icons/cookie.svg`, the launcher
-switching being Android's `activity-alias` alone so only the default has a
-copy here.
+macOS, its layers generated from `packages/entoli_app/assets/icons/cookie.svg`,
+the launcher switching being Android's `activity-alias` alone so only the
+default has a copy here.
 
 ## Export compliance
 
@@ -157,14 +157,14 @@ evaluated in the running app over the VM service.
    exercised end to end, on record in the chat's `conv.jsonl`. What the
    simulator cannot answer is the device half of it, which is the next item.
 2. **The link wiring is xcconfig, not CocoaPods.** `ios/Flutter/Ish.xcconfig`,
-   which Debug and Release both include, force-loads the right `IshCore.xcframework` slice per
-   SDK and name the system libraries (`-lz -lbz2 -lxml2 -lsqlite3 -liconv`)
-   a podspec would have carried; there is no Podfile. The framework itself
-   is built by `tool/ios/ish/build.sh` (LLVM's clang and lld wanted for the
-   vdso; `brew install llvm lld`, both keg-only and not on PATH by default).
-   `tools/fakefsify.c` is deliberately not compiled — its `main()` collides
-   with the app's; `tools/fakefs.c`'s `fakefs_import` is what
-   `ish_fakefsify` wraps. The app build never runs `build.sh`, so a local
+   which Debug and Release both include, force-loads the right
+   `IshCore.xcframework` slice per SDK and name the system libraries
+   (`-lz -lbz2 -lxml2 -lsqlite3 -liconv`) a podspec would have carried; there is
+   no Podfile. The framework itself is built by `tool/ios/ish/build.sh` (LLVM's
+   clang and lld wanted for the vdso; `brew install llvm lld`, both keg-only and
+   not on PATH by default). `tools/fakefsify.c` is deliberately not compiled —
+   its `main()` collides with the app's; `tools/fakefs.c`'s `fakefs_import` is
+   what `ish_fakefsify` wraps. The app build never runs `build.sh`, so a local
    `dist/` is whatever was built last: after `ish_bridge.c` changes, run it
    again, or the app links a bridge without the new entry points and the
    lookup throws (CI's cache is keyed on the bridge, so a release rebuilds).
@@ -264,14 +264,15 @@ the grants, a spoken turn, push-to-talk and read-aloud are its recipe.
 
 ## The Apple model
 
-`AppleFmChannel.swift` answers the `agent_chat/apple_fm` channel — `AppleFm`
-and its client are the Dart half, in `lib/data/local/apple_fm.dart`. The model
-is the OS's own `SystemLanguageModel`, composed as an ordinary provider
-beside the llama pool in `modelProvidersProvider` (`appleProviderId`, an endpoint
-carrying its own client), so the registry, the pickers and a chat's pinned
-model see a provider like any other. No server: iOS has no exec, and the
-framework *is* the model — the llama pool this build never carried is not a
-gap here, for once; this entry is.
+`AppleFmChannel.swift` answers the `agent_chat/apple_fm` channel — `AppleFm` and
+its client are the Dart half, in
+`packages/entoli_app/lib/data/local/apple_fm.dart`. The model is the OS's own
+`SystemLanguageModel`, composed as an ordinary provider beside the llama pool in
+`modelProvidersProvider` (`appleProviderId`, an endpoint carrying its own
+client), so the registry, the pickers and a chat's pinned model see a provider
+like any other. No server: iOS has no exec, and the framework *is* the model —
+the llama pool this build never carried is not a gap here, for once; this entry
+is.
 
 **It names chats and does nothing else.** The 8,192-token window is mostly
 the agent's own prompt and tools — about 6k before the first message — so a
@@ -315,22 +316,23 @@ constant stands in until a reader wants a channel round trip. The framework
 is weak-linked in both xcconfigs; an OS below 26 starts, and the handshake
 answers `os`.
 
-The simulator runs the model, on a Mac with Apple Intelligence on — the
-host's model answers — so the bring-up is the simulator's as much as a
-device's: the welcome chat's tool turns are the quick check, since they
-offer a nested object (`ask`) and a string enum (the tone), the two shapes
-that once named a node like its root and failed every turn. What the VM does pin is the client's own
-protocol over a mock channel — `test/data/local/apple_fm_client_test.dart`:
-the streaming, the handoff ending, the history wording, the error map.
+The simulator runs the model, on a Mac with Apple Intelligence on — the host's
+model answers — so the bring-up is the simulator's as much as a device's: the
+welcome chat's tool turns are the quick check, since they offer a nested object
+(`ask`) and a string enum (the tone), the two shapes that once named a node like
+its root and failed every turn. What the VM does pin is the client's own
+protocol over a mock channel —
+`packages/entoli_app/test/data/local/apple_fm_client_test.dart`: the streaming,
+the handoff ending, the history wording, the error map.
 
 ## The MLX models
 
 The On-device page's text models here are MLX's: `MlxEngine`
-(`lib/data/local/mlx_engine.dart`) is this platform's `LocalEngine`, and
-macOS's, wherever the handshake answers `mlx: true` — this build links
-`EntoliMLX` and the OS is 27. Below that, or with
-the package missing, the engine is `NoLocalEngine` and the page has no text
-section. Requiring 27 is for the feature, not the app.
+(`packages/entoli_app/lib/data/local/mlx_engine.dart`) is this platform's
+`LocalEngine`, and macOS's, wherever the handshake answers `mlx: true` — this
+build links `EntoliMLX` and the OS is 27. Below that, or with the package
+missing, the engine is `NoLocalEngine` and the page has no text section.
+Requiring 27 is for the feature, not the app.
 
 The catalog is `mlxCatalog`
 (`packages/entoli_core/lib/model/local_model.dart`): the GGUF catalog's two
@@ -346,12 +348,12 @@ per-app limit that is short of even the 4B on a 12 GB iPhone. Without the
 entitlement, 8.0.0 shipped with an empty On-device page.
 
 It is a `RuntimeEngine` like llama.cpp's — see "The engine" in
-`lib/data/local/AGENTS.md` — so residency, the Running list, the kept prompts
-and the prefill are the shared ones: `MlxRuntime` says what MLX offers
-(how many may be resident, and whether prompts are kept; no device, threads or
-context control) and `MlxInstance` is one loaded model over the channel. A
-generation's frames are read by the same `ChannelGeneration` as the system
-model's (`FoundationModelsClient`), told only that an MLX reply may make
+`packages/entoli_app/lib/data/local/AGENTS.md` — so residency, the Running list,
+the kept prompts and the prefill are the shared ones: `MlxRuntime` says what MLX
+offers (how many may be resident, and whether prompts are kept; no device,
+threads or context control) and `MlxInstance` is one loaded model over the
+channel. A generation's frames are read by the same `ChannelGeneration` as the
+system model's (`FoundationModelsClient`), told only that an MLX reply may make
 several tool calls before it ends where Apple's ends at its one.
 
 ### What a model holds between calls
@@ -478,31 +480,31 @@ the session the reply was carrying on. llama.cpp's one slot queues the same
 way. A call stopped while it waits leaves the queue at once, and one handed
 the model re-checks for an unload first.
 
-**MLX runs inside a budget the app sets, and the app keeps the rest.** MLX
-sizes itself from Metal's working set and keeps the buffers it frees until it
-holds about 7.6 GB on a 12 GB iPhone, while iOS ends the app at 6.0 GiB there
-— a JetsamEvent report's `per-process-limit`, the app frontmost, 1–3 seconds
-into a 4B's prefill. Qwen3.5 4B's prefill was most of it: its 256-wide heads
-take MLX's unfused attention, which writes out a chunk's whole score matrix
-against the conversation, about 650 MB a layer at 20k tokens with 512-token
-chunks. Dart's `BudgetPlan` (see "How much context, and why it is per model"
-in `lib/data/local/AGENTS.md`) lays the measured budget out — weights, state,
-prefill scratch, buffer cache, and the KV cache from what is left, which is
-the context the chat compacts against — and the load carries it
+**MLX runs inside a budget the app sets, and the app keeps the rest.** MLX sizes
+itself from Metal's working set and keeps the buffers it frees until it holds
+about 7.6 GB on a 12 GB iPhone, while iOS ends the app at 6.0 GiB there — a
+JetsamEvent report's `per-process-limit`, the app frontmost, 1–3 seconds into a
+4B's prefill. Qwen3.5 4B's prefill was most of it: its 256-wide heads take MLX's
+unfused attention, which writes out a chunk's whole score matrix against the
+conversation, about 650 MB a layer at 20k tokens with 512-token chunks. Dart's
+`BudgetPlan` (see "How much context, and why it is per model" in
+`packages/entoli_app/lib/data/local/AGENTS.md`) lays the measured budget out —
+weights, state, prefill scratch, buffer cache, and the KV cache from what is
+left, which is the context the chat compacts against — and the load carries it
 (`MlxLimits`). `MlxBudget` sets MLX's soft limit and cache to the sum over the
 loaded models; each reply's prefill runs at the plan's step, short enough that
-its scratch fits at the full context; and a reply is stopped where its prompt
-or its reply passes the context (`context`), or where MLX's own counters,
-active and cache, pass the budget (`resources`) — checked after each prefill
-chunk, through the prefill's progress, and after each output chunk. An
-evicted model's budget stays counted until MLX has freed it, so another
-model's reply is not stopped for memory on its way out. The soft limit only makes an
-evaluation wait for work in flight, MLX's allocator never failing at it,
-which is why the stop is the app's. Neither measures the app's free memory:
-the line does not move with whatever Flutter is doing. Each `done` reports
-MLX's peak beside its budget, both the process's, and a reply that came within
-a tenth of it is logged, a plan short of what MLX takes. With no model loaded, MLX's limits are its own
-and its cache keeps nothing.
+its scratch fits at the full context; and a reply is stopped where its prompt or
+its reply passes the context (`context`), or where MLX's own counters, active
+and cache, pass the budget (`resources`) — checked after each prefill chunk,
+through the prefill's progress, and after each output chunk. An evicted model's
+budget stays counted until MLX has freed it, so another model's reply is not
+stopped for memory on its way out. The soft limit only makes an evaluation wait
+for work in flight, MLX's allocator never failing at it, which is why the stop
+is the app's. Neither measures the app's free memory: the line does not move
+with whatever Flutter is doing. Each `done` reports MLX's peak beside its
+budget, both the process's, and a reply that came within a tenth of it is
+logged, a plan short of what MLX takes. With no model loaded, MLX's limits are
+its own and its cache keeps nothing.
 
 ### The build
 
@@ -698,19 +700,19 @@ a different domain id is the way out there, a reinstall is not.
 iOS refuses the process wake every other scheduling clock is — AlarmManager,
 launchd — and a scheduled local notification runs no code. What the platform
 does have is the due-moment notification, and that is what the clock is:
-`IosReminderAlarms` (`lib/data/local/ios_reminder_alarms.dart`) behind
-`agent_chat/reminders` and `RemindersPlugin.swift` — the arm, cancel and
-prune; the notification half (posting, permission, the tap route, the
-present policy) is `macos/Runner/RemindersShared.swift`, one file both
-Runners compile, the iOS project referencing it across the tree. iOS keeps
-64 pending requests and drops the rest silently, so an arm that lands at the
-limit says so in the device log. A one shot or a timer arms
-a `UNTimeIntervalNotificationTrigger`; a repeating schedule arms a
-`UNCalendarNotificationTrigger` on the repeat's components — wall-clock
-anchored and coalescing what a sleep swallows, the property the `calendar`
-parameter of `ReminderAlarms.schedule` exists for launchd's sake. The arm
-carries the trigger's label and chat id, because the notification's title and
-tap route are fixed at arm time: nothing composes them later, there being no
+`IosReminderAlarms`
+(`packages/entoli_app/lib/data/local/ios_reminder_alarms.dart`) behind
+`agent_chat/reminders` and `RemindersPlugin.swift` — the arm, cancel and prune;
+the notification half (posting, permission, the tap route, the present policy)
+is `macos/Runner/RemindersShared.swift`, one file both Runners compile, the iOS
+project referencing it across the tree. iOS keeps 64 pending requests and drops
+the rest silently, so an arm that lands at the limit says so in the device log.
+A one shot or a timer arms a `UNTimeIntervalNotificationTrigger`; a repeating
+schedule arms a `UNCalendarNotificationTrigger` on the repeat's components —
+wall-clock anchored and coalescing what a sleep swallows, the property the
+`calendar` parameter of `ReminderAlarms.schedule` exists for launchd's sake. The
+arm carries the trigger's label and chat id, because the notification's title
+and tap route are fixed at arm time: nothing composes them later, there being no
 process to compose them in.
 
 `schedules` answers true — the system clock does deliver the moment with the
@@ -921,11 +923,11 @@ package refuses.
 
 ## The menu bar
 
-`entoli_menu`'s SwiftUI commands are the app's menus here as on macOS (see
-"The menu bar" in `lib/ui/AGENTS.md`): iPadOS draws them in its menu bar, and
-each item's keys are a keyboard shortcut, so an iPhone with a keyboard gets
-the same keys, the ⌘-hold sheet lists them, and Flutter's key handler stands
-down for them.
+`entoli_menu`'s SwiftUI commands are the app's menus here as on macOS (see "The
+menu bar" in `packages/entoli_app/lib/ui/AGENTS.md`): iPadOS draws them in its
+menu bar, and each item's keys are a keyboard shortcut, so an iPhone with a
+keyboard gets the same keys, the ⌘-hold sheet lists them, and Flutter's key
+handler stands down for them.
 
 The sidebar keeps its Profile, Marketplace and Settings here: the menu bar
 hides until asked for, and is not there at all without a pointer.

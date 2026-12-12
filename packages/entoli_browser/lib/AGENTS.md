@@ -1,19 +1,20 @@
 # The agent's browser
 
-`entoli_browser` is the browser the `browser_*` tools drive: `CdpBrowser`,
-the core's `AgentBrowser` (`model/agent_browser.dart`), over the Chrome
-DevTools Protocol (`cdp.dart`). On the desktops it launches a Chromium-family
-executable, or the Helium it downloads (`helium.dart`); on Android it connects
-to the app's own WebViews, and on iOS `webkit_connection.dart` stands in for
-the protocol over WKWebViews. `entoli_browser.dart` is the entry point; the
-app builds it in `createAgentBrowser` (`lib/core/platform/host.dart`) and
-`main` hands the same instance to the backend and to `agentBrowserProvider`.
-The native halves, `BrowserChannel.kt` and `BrowserChannel.swift`, stay in the
+`entoli_browser` is the browser the `browser_*` tools drive: `CdpBrowser`, the
+core's `AgentBrowser` (`model/agent_browser.dart`), over the Chrome DevTools
+Protocol (`cdp.dart`). On the desktops it launches a Chromium-family executable,
+or the Helium it downloads (`helium.dart`); on Android it connects to the app's
+own WebViews, and on iOS `webkit_connection.dart` stands in for the protocol
+over WKWebViews. `entoli_browser.dart` is the entry point; the app builds it in
+`createAgentBrowser` (`packages/entoli_app/lib/core/platform/host.dart`) and
+`main` hands the same instance to the backend and to `agentBrowserProvider`. The
+native halves, `BrowserChannel.kt` and `BrowserChannel.swift`, stay in the
 Runners, behind the `agent_chat/browser` method channel.
 
-What the tools offer, how they are gated, signing in and the notes the agent
-is told are "The browser" in `packages/entoli_core/lib/agent/AGENTS.md`; the
-chat's card is "The agent's browser, on screen" in `lib/ui/chat/AGENTS.md`.
+What the tools offer, how they are gated, signing in and the notes the agent is
+told are "The browser" in `packages/entoli_core/lib/agent/AGENTS.md`; the chat's
+card is "The agent's browser, on screen" in
+`packages/entoli_app/lib/ui/chat/AGENTS.md`.
 
 ## On the desktops
 

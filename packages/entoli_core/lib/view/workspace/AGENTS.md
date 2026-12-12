@@ -189,9 +189,9 @@ batch arrives with as many files as its source chose to send and then waits on
 screen while the user picks a workspace, so held as buffers it is a video's
 worth of heap for as long as that takes — and on a phone, long enough to be
 killed for it. What each one holds instead is whatever its own source already
-had: `IncomingStaged` on Android is the copy `FilesChannel` already made.
-A restore's `_RestoredFile` (`lib/data/backup.dart`) is the other, a zip member
-read once as it is written.
+had: `IncomingStaged` on Android is the copy `FilesChannel` already made. A
+restore's `_RestoredFile` (`packages/entoli_app/lib/data/backup.dart`) is the
+other, a zip member read once as it is written.
 
 `writeIncoming` makes room and hands over a target; `writeTo` decides what
 putting it there means. That split is where the traversal boundary lives —

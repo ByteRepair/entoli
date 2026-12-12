@@ -9,10 +9,10 @@ import "tools/registry.dart";
 /// asked something else once the turn is over.
 ///
 /// **Nothing per-conversation is in here**, which is what makes it one string
-/// for a device and a [ToolOffer] and so one cacheable prefix. What is
-/// per-chat — the workspace, an `@agent`'s own instructions — is
-/// [turnPrompt], a second system message after this one. See "Prefilling the
-/// system prompt" in `lib/data/local/AGENTS.md` for what that buys.
+/// for a device and a [ToolOffer] and so one cacheable prefix. What is per-chat
+/// — the workspace, an `@agent`'s own instructions — is [turnPrompt], a second
+/// system message after this one. See "Prefilling the system prompt" in
+/// `packages/entoli_app/lib/data/local/AGENTS.md` for what that buys.
 ///
 /// What the turn can call is said by the tools it is offered: each one's
 /// fragment in the sentence about calling a tool, and each one's section in

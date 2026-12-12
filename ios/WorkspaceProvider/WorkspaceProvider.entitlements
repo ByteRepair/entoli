@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.io.byterepair.entoli</string>
+		<string>group.$(APP_ID)</string>
 	</array>
 </dict>
 </plist>

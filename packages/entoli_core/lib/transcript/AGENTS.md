@@ -63,29 +63,30 @@ knowing only the one below:
   Flutter side has the same composite one level up — a detail draws a
   `MessageBubble` — and binds it the same way
   (`nestedTranscriptViewProvider`).
-- **The host** (`transcript/host.dart`). Everything the drawing reads of
-  its chat goes through `TranscriptHost`: the view state, the plan, a
-  sub-agent's live message, an agent's face, an attachment's bytes, a job's
-  log, stopping a job, and where the workspace is. None of it reaches
-  `lib/providers.dart`, so the drawing runs with no app behind it. The app's
-  `AppTranscriptHost` maps it onto the chat providers;
-  `lib/core/app_transcript_bindings.dart` binds it, the hand-off and the ports
-  above, and is what `main` and the harness both spread. The shared-chat
-  viewer binds its own (see `packages/entoli_share_viewer/AGENTS.md`).
+- **The host** (`transcript/host.dart`). Everything the drawing reads of its
+  chat goes through `TranscriptHost`: the view state, the plan, a sub-agent's
+  live message, an agent's face, an attachment's bytes, a job's log, stopping a
+  job, and where the workspace is. None of it reaches
+  `packages/entoli_app/lib/providers.dart`, so the drawing runs with no app
+  behind it. The app's `AppTranscriptHost` maps it onto the chat providers;
+  `packages/entoli_app/lib/core/app_transcript_bindings.dart` binds it, the
+  hand-off and the ports above, and is what `main` and the harness both spread.
+  The shared-chat viewer binds its own (see
+  `packages/entoli_share_viewer/AGENTS.md`).
 
 **The UI** draws all of it in `view/chat/activity/`: `ActivityNodeView` switches
 over the nodes (`nodes.dart`) and hands each press to the node. What a press
 opens is the `TranscriptHandOff` that `transcriptHandOffProvider` builds over
 the context of what was tapped — `handOffOf(context)`. Both hosts' are a
-`PageHandOff` (`view/chat/activity/page_hand_off.dart`), which opens a detail
-as an `ActivityCard` that follows its source while it is open
+`PageHandOff` (`view/chat/activity/page_hand_off.dart`), which opens a detail as
+an `ActivityCard` that follows its source while it is open
 (`showActivityDetail`, `card.dart`), the plan and an artifact on their own
 pages, and says what an open threw. The app's, `ContextHandOff`
-(`lib/ui/chat/activity/context_hand_off.dart`), adds a file, a skill, the
-agent's browser and the page a message is edited on (`editMessage`), so a
-bubble's Edit shows exactly where `MessageActions.canEdit` says. `MessageBubble` keeps its public
-shape and lays its message out through `MessageLayout`, re-laid only when it is
-handed another message.
+(`packages/entoli_app/lib/ui/chat/activity/context_hand_off.dart`), adds a file,
+a skill, the agent's browser and the page a message is edited on
+(`editMessage`), so a bubble's Edit shows exactly where `MessageActions.canEdit`
+says. `MessageBubble` keeps its public shape and lays its message out through
+`MessageLayout`, re-laid only when it is handed another message.
 
 ## Background jobs, in the reply
 
@@ -174,23 +175,22 @@ carries the layout it is drawn from.
   pressed state until it comes back, so a second press on a mirror builds on
   the first. Reset writes null. The format is
   `docs/cards/scripts.md`.
-- **`sm.json`** is `CardStates` (`model/cards/card_states.dart`), every
-  card's state by call id, held under 64 KB. `ChatCardStates`
-  (`model/chat_card_states.dart`, the repository's `cards`) keeps it in
-  memory and writes it when its cards have sat still for 10 seconds (a press
-  is many writes a minute otherwise), and at once when the app is hidden
+- **`sm.json`** is `CardStates` (`model/cards/card_states.dart`), every card's
+  state by call id, held under 64 KB. `ChatCardStates`
+  (`model/chat_card_states.dart`, the repository's `cards`) keeps it in memory
+  and writes it when its cards have sat still for 10 seconds (a press is many
+  writes a minute otherwise), and at once when the app is hidden
   (`appHiddenProvider`, since a phone kills it there without asking) or its
-  session ends, the chat is shared or backed up, or the repository is
-  rebuilt. Leaving a chat writes nothing: the idle save covers it. A
-  chat's room being disposed (see "The chats kept in memory" in
-  `lib/ui/chat/AGENTS.md`) writes it and drops the copy (`unload`), so the
-  cache is as bounded as the controllers; a press landing during that write
-  keeps it.
-  A restore discards what is pending, being of the data it replaces.
-  `CardStatesChanged` sends it whole to the peers following the chat
-  (`cardStatesPatch`, and in `chatSnapshot`). A rewind keeps only the states
-  of calls still on some thread (`Replayed.calls`); a share carries it as the
-  Cards section.
+  session ends, the chat is shared or backed up, or the repository is rebuilt.
+  Leaving a chat writes nothing: the idle save covers it. A chat's room being
+  disposed (see "The chats kept in memory" in
+  `packages/entoli_app/lib/ui/chat/AGENTS.md`) writes it and drops the copy
+  (`unload`), so the cache is as bounded as the controllers; a press landing
+  during that write keeps it. A restore discards what is pending, being of the
+  data it replaces. `CardStatesChanged` sends it whole to the peers following
+  the chat (`cardStatesPatch`, and in `chatSnapshot`). A rewind keeps only the
+  states of calls still on some thread (`Replayed.calls`); a share carries it as
+  the Cards section.
 
 A card can change inside itself (a section that opens, a timer ticking, a
 dynamic card's press), and links open through the `LinkOpener`. It never acts

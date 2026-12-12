@@ -7,7 +7,7 @@ It hands a link to the sheet, pointed from the origin an iPad's popover needs,
 and declines on Linux, whose `share_plus` opens a `mailto:` that a 100K link
 does not survive. What a decline or a failure becomes is the caller's: the
 share dialog copies the link instead (see "A shared chat" in
-`lib/ui/chat/AGENTS.md`).
+`packages/entoli_app/lib/ui/chat/AGENTS.md`).
 
 It is the only route to a share sheet for a link. A workspace file and a
 phone's backup or exported chat are files, and leave through `entoli_files`

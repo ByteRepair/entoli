@@ -10,7 +10,7 @@ its own, since nothing in the core asks for one.
 `entoli_shell.dart` is the one entry point: `platformShell`, `platformDriver`,
 `cliGuestOf`, `openRootfsStore` and the rest, each a function of what the app
 holds (settings, the data and cache directories, the download). The app binds
-them in `lib/core/platform/host.dart`.
+them in `packages/entoli_app/lib/core/platform/host.dart`.
 
 The iSH XCFramework and the Android binaries are the app's native build (`ios/`,
 `android/`, `tool/`); the Dart here finds them by name

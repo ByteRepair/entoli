@@ -195,9 +195,9 @@ $recall""",
 }
 
 /// The user's folder for the project. A git repository is worked on in a
-/// worktree of the chat's own inside its workspace, so chats running at once
-/// do not collide, and the app removes it with the chat; anything else in
-/// place. See "Project folder" in `lib/ui/settings/AGENTS.md`.
+/// worktree of the chat's own inside its workspace, so chats running at once do
+/// not collide, and the app removes it with the chat; anything else in place.
+/// See "Project folder" in `packages/entoli_app/lib/ui/settings/AGENTS.md`.
 String _projectFolder(ProjectFolder folder, {required String workspace}) {
   final head =
       "## Project folder\n\nThis project's files are in ${folder.path}";

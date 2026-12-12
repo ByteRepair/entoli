@@ -1,3 +1,4 @@
+#include "AppId.xcconfig"
 #include "Ish.xcconfig"
 #include "Generated.xcconfig"
 #include "Mlx.xcconfig"

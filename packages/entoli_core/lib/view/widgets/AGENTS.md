@@ -1,21 +1,21 @@
 # Shared UI
 
-`packages/entoli_core/lib/view/widgets/` holds what more than one page needs
-and the core draws too: the `promptForText` / `promptForPair` / `confirm` /
+`packages/entoli_core/lib/view/widgets/` holds what more than one page needs and
+the core draws too: the `promptForText` / `promptForPair` / `confirm` /
 `pickProject` dialogs and `copyToClipboard` beside them, `notify` and `say`
 (notices, below), `showAnchoredMenu` and `showMenuAt`, `ContextMenuRegion`,
-`ActionIcon`,
-`AttachmentChip` / `AttachmentStrip`, `DiscardGuard`, `PageBar` and its
-`PageAction`s — every pushed page's bar, said as data and drawn as an
-`AppBar` — `scrolling.dart` and `text_input.dart` — the sections below. The
-rest of the app's shared widgets are `lib/ui/widgets/` (see its `AGENTS.md`).
+`ActionIcon`, `AttachmentChip` / `AttachmentStrip`, `DiscardGuard`, `PageBar`
+and its `PageAction`s — every pushed page's bar, said as data and drawn as an
+`AppBar` — `scrolling.dart` and `text_input.dart` — the sections below. The rest
+of the app's shared widgets are `packages/entoli_app/lib/ui/widgets/` (see its
+`AGENTS.md`).
 
-`Paper` is Morning Edition's paper: a `Material` in the scheme's `surface`,
-with `Corners` and, while `lifted`, the edition's shadow; its contents are
-clipped by a rounded rect rather than the `Material`'s path. It is the one way
-anything is raised: the sheet a docked page lies on, the composer's card and
-a picked row on the desk. It is a `Material`, not a painted box, so ink lands
-on it rather than under its shadow. See "The theme" in `lib/ui/AGENTS.md`.
+`Paper` is Morning Edition's paper: a `Material` in the scheme's `surface`, with
+`Corners` and, while `lifted`, the edition's shadow; its contents are clipped by
+a rounded rect rather than the `Material`'s path. It is the one way anything is
+raised: the sheet a docked page lies on, the composer's card and a picked row on
+the desk. It is a `Material`, not a painted box, so ink lands on it rather than
+under its shadow. See "The theme" in `packages/entoli_app/lib/ui/AGENTS.md`.
 
 `Unfold` is how anything opens in place: what its builder builds grows to its
 height and folds back away, ease-out cubic opening and ease-in closing over
@@ -204,7 +204,7 @@ it is ours and not `re_editor`'s own `CodeAutocomplete`, whose dismissal is
 private, so escape and tab could not reach it. `re_editor` reads keys through
 its shortcuts only on a desktop; a phone's menu is tapped. `TextFileView`
 takes a source as `completions`, and the app's `PromptCompletions` is the one
-there is (see "Shared UI" in `lib/ui/widgets/AGENTS.md`).
+there is (see "Shared UI" in `packages/entoli_app/lib/ui/widgets/AGENTS.md`).
 
 While editing, `DocumentEditor`'s own `Focus` does not autofocus, since it
 would win the focus from the editor under it and a draft, opened into

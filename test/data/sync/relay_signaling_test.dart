@@ -1,7 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
-import "package:agent_chat/data/sync/signaling/relay_signaler.dart";
+import "package:entoli_app/data/sync/signaling/relay_signaler.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../../../tool/sync/sync_relay_server.dart";

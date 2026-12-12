@@ -1,5 +1,5 @@
 // What an `entoli://` link asks for. Read here and nowhere else; the shell
-// that acts on it is `lib/ui/incoming_links.dart`.
+// that acts on it is `packages/entoli_app/lib/ui/incoming_links.dart`.
 import "dart:convert";
 import "dart:typed_data";
 

@@ -1,0 +1,4 @@
+// The bundle id, which the App Group and the iCloud container are named after.
+// The Dart side's `--dart-define=APP_ID` must match it; see "The app package"
+// in AGENTS.md.
+APP_ID = io.byterepair.entoli
