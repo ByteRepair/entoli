@@ -45,8 +45,7 @@ class SettingsRow with SettingsPart {
   final ScopeAddress at;
 
   @override
-  String get id =>
-      [for (final v in values) ...v.settings.map((s) => s.key)].join(",");
+  String get id => values.map((v) => v.id).join(",");
 
   /// How the row stands with Advanced Settings.
   AdvancedSight sight(SettingReader reader) => AdvancedSight.of(

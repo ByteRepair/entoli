@@ -13,6 +13,9 @@ sealed class AdvancedValue {
   /// The settings it writes.
   Iterable<Setting> get settings;
 
+  /// Its name in a row's id, for a filter to name the row by.
+  String get id => settings.map((s) => s.key).join(",");
+
   bool isAdvancedAt(SettingScope level);
 
   bool isDefaultAt(SettingsScope scope);
@@ -76,7 +79,11 @@ final class AdvancedModel extends AdvancedValue {
 /// A control that opens something rather than holding a value, such as a
 /// page to add a model: advanced at the app's level, and never changed.
 final class AdvancedAction extends AdvancedValue {
-  const AdvancedAction();
+  const AdvancedAction(this.id);
+
+  /// Stable and unique, as it holds no setting to be named by.
+  @override
+  final String id;
 
   @override
   Iterable<Setting> get settings => const [];

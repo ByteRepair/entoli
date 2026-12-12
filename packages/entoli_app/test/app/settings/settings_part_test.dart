@@ -109,4 +109,25 @@ void main() {
     expect(parent.verdict(reader).shown, isFalse);
     expect(const _Part("other").verdict(reader).shown, isTrue);
   });
+
+  test(
+    "an action row is named by its action, so a filter can take it alone",
+    () {
+      final container = ProviderContainer(
+        parent: app.container,
+        overrides: [
+          settingsFiltersProvider.overrideWithValue(const [
+            _Named({"onDevice.addModel"}),
+          ]),
+        ],
+      );
+      addTearDown(container.dispose);
+      final reader = _Reader(container);
+      const add = SettingsRow([AdvancedAction("onDevice.addModel")]);
+      const other = SettingsRow([AdvancedAction("other")]);
+      expect(add.id, "onDevice.addModel");
+      expect(add.verdict(reader).shown, isFalse);
+      expect(other.verdict(reader).shown, isTrue);
+    },
+  );
 }

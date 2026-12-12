@@ -391,7 +391,7 @@ class _TextModels extends ConsumerWidget {
         if (engine.fromLink != null)
           AdvancedRow(
             title: context.tr.models.addModel,
-            values: const [AdvancedAction()],
+            values: const [AdvancedAction("onDevice.addModel")],
             at: const AppAddress(),
             child: AddButtonRow(
               child: OutlinedButton.icon(
