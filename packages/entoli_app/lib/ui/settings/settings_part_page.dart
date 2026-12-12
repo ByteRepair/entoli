@@ -37,7 +37,11 @@ abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
         if (section.verdict(reader).shown) section,
     ];
     if (!scrolls) {
-      assert(sections.length == 1, "a page that scrolls itself is one section");
+      assert(
+        sections.length == 1 && !sections.single.ofRows,
+        "a page that scrolls itself is one section, and not one of rows "
+        "only: there is no list to hear its rows",
+      );
       return passing.isEmpty ? const SizedBox.shrink() : passing.single.child;
     }
     return _SectionList(sections: passing);
@@ -102,7 +106,11 @@ mixin SectionRow<T extends StatefulWidget> on State<T> {
 class SectionRows extends ChangeNotifier {
   final _rows = <Object, bool>{};
 
-  bool get anyShown => _rows.isEmpty || _rows.values.any((shown) => shown);
+  bool get anyShown => _rows.values.any((shown) => shown);
+
+  /// Whether its rows have had a frame to report. Until then a screen
+  /// reader's count takes it as drawn, as it mostly is.
+  bool _settled = false;
 
   static SectionRows? of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_SectionRowsScope>()?.rows;
@@ -146,21 +154,33 @@ class _SectionList extends StatefulWidget {
 class _SectionListState extends State<_SectionList> {
   final _rows = <String, SectionRows>{};
 
-  /// Whether a rebuild is due for the list's semantics, which, unlike what
-  /// is drawn, are not decided at layout.
+  /// What the last build counted drawn, for a screen reader: its count,
+  /// unlike what is drawn, is not decided at layout.
+  var _counted = <bool>[];
+
+  /// Whether a recount is due after this frame.
   bool _recount = false;
 
   SectionRows _rowsOf(SettingsSection section) => _rows.putIfAbsent(
     section.id,
-    () => SectionRows()..addListener(_rowsChanged),
+    () => SectionRows()..addListener(_recountAfterFrame),
   );
 
-  void _rowsChanged() {
+  /// Settles every section and rebuilds where the count was wrong.
+  void _recountAfterFrame() {
     if (_recount) return;
     _recount = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _recount = false;
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      for (final rows in _rows.values) {
+        rows._settled = true;
+      }
+      final drawn = [
+        for (final section in widget.sections)
+          _rows[section.id]?.anyShown ?? true,
+      ];
+      if (!listEquals(drawn, _counted)) setState(() {});
     });
   }
 
@@ -195,13 +215,18 @@ class _SectionListState extends State<_SectionList> {
       for (final section in widget.sections)
         section.ofRows ? _rowsOf(section) : null,
     ];
-    bool drawn(int i) => rows[i]?.anyShown ?? true;
+    bool drawn(int i) => switch (rows[i]) {
+      final rows? => !rows._settled || rows.anyShown,
+      null => true,
+    };
+    if (rows.any((rows) => rows != null && !rows._settled)) {
+      _recountAfterFrame();
+    }
     // A screen reader counts the drawn sections, as it counted the list's
     // children before they were one column.
+    _counted = [for (var i = 0; i < rows.length; i++) drawn(i)];
     var count = 0;
-    final index = [
-      for (var i = 0; i < rows.length; i++) drawn(i) ? count++ : null,
-    ];
+    final index = [for (final drawn in _counted) drawn ? count++ : null];
     return ListView(
       addSemanticIndexes: false,
       semanticChildCount: count,
