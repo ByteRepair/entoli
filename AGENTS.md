@@ -242,12 +242,12 @@ what has to be the app's own: `main.dart`, which starts `EntoliApp`, and the
 platform runners, which answer the `agent_chat/*` channels the package's Dart
 calls.
 
-The app's id is `APP_ID`, `io.byterepair.entoli` unless the build sets another:
-a `--dart-define` that `appId` (`brand.dart`) reads, and the same setting in
-`ios/Flutter/AppId.xcconfig` and `macos/Runner/Configs/AppInfo.xcconfig`. It
-names the Apple bundle ids, App Group and iCloud container, and the Linux
-keyring schema and file-type entry; its last part, `appName`, names the data
-and cache directories and the link scheme.
+The app's id, `io.byterepair.entoli`, is `APP_ID`: a `--dart-define` that
+`appId` (`brand.dart`) reads, and the same setting in
+`ios/Flutter/AppId.xcconfig` and `macos/Runner/Configs/AppInfo.xcconfig`, which
+must agree. It names the Apple bundle ids, App Group and iCloud container, and
+the Linux keyring schema and file-type entry; its last part, `appName`, names
+the data and cache directories and the link scheme.
 
 `modelHostMain` stays in the root's `main.dart` because the macOS engine finds
 an entry point by name in the root library. The version About shows
