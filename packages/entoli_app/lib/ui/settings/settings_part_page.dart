@@ -139,6 +139,24 @@ class _SectionList extends StatefulWidget {
 class _SectionListState extends State<_SectionList> {
   final _rows = <String, SectionRows>{};
 
+  /// Whether a rebuild is due for the list's semantics, which, unlike what
+  /// is drawn, are not decided at layout.
+  bool _recount = false;
+
+  SectionRows _rowsOf(SettingsSection section) => _rows.putIfAbsent(
+    section.id,
+    () => SectionRows()..addListener(_rowsChanged),
+  );
+
+  void _rowsChanged() {
+    if (_recount) return;
+    _recount = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _recount = false;
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   void dispose() {
     for (final rows in _rows.values) {
@@ -151,10 +169,18 @@ class _SectionListState extends State<_SectionList> {
   Widget build(BuildContext context) {
     final rows = [
       for (final section in widget.sections)
-        section.ofRows ? _rows.putIfAbsent(section.id, SectionRows.new) : null,
+        section.ofRows ? _rowsOf(section) : null,
     ];
     bool drawn(int i) => rows[i]?.anyShown ?? true;
+    // A screen reader counts the drawn sections, as it counted the list's
+    // children before they were one column.
+    var count = 0;
+    final index = [
+      for (var i = 0; i < rows.length; i++) drawn(i) ? count++ : null,
+    ];
     return ListView(
+      addSemanticIndexes: false,
+      semanticChildCount: count,
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -170,13 +196,16 @@ class _SectionListState extends State<_SectionList> {
                 Listenable.merge([rows[i]]),
                 () => drawn(i),
                 key: ValueKey(section.id),
-                child: switch (rows[i]) {
-                  final rows? => _SectionRowsScope(
-                    rows: rows,
-                    child: section.child,
-                  ),
-                  null => section.child,
-                },
+                child: IndexedSemantics(
+                  index: index[i] ?? 0,
+                  child: switch (rows[i]) {
+                    final rows? => _SectionRowsScope(
+                      rows: rows,
+                      child: section.child,
+                    ),
+                    null => section.child,
+                  },
+                ),
               ),
             ],
           ],
