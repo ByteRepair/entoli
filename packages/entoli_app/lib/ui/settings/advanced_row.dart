@@ -30,9 +30,8 @@ AdvancedSight _sightOf(
 /// A row of advanced settings: drawn while Advanced Settings is shown, or
 /// while its level holds something other than the default, with a reset
 /// while it holds anything. Like any row it is drawn only where the filters
-/// let it through, and a change of the user's that takes it away says why
-/// with the filter's notice: put back to its default with Advanced Settings
-/// hidden, it says where it went.
+/// let it through. Put back to its default with Advanced Settings hidden, it
+/// goes, and the filter's notice says where it went.
 ///
 /// Inside another, it draws [child] as it is: the outer row, which holds
 /// the header and notes around the control, decides for both.
@@ -64,12 +63,8 @@ class AdvancedRow extends ConsumerStatefulWidget {
 }
 
 class _AdvancedRowState extends ConsumerState<AdvancedRow> {
-  /// Whether the last build drew the row.
-  bool _drawn = false;
-
-  /// Whether the user has acted in the row since it was last drawn, so a
-  /// verdict that takes it away is theirs to be told of.
-  bool _touched = false;
+  /// Whether the last build drew the row only because it was changed.
+  bool _drawnForChange = false;
 
   /// Pointers down on the row. A slider writes as it is dragged, and one
   /// passing its default must not take the row out from under the finger.
@@ -88,16 +83,19 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
       widget.values,
       at: widget.at,
     ).verdict(WidgetReader(ref));
-    final held = _drawn && _pointers > 0;
+    // Held while a finger is on it, its section with it, since it says
+    // so below.
+    final held = _drawnForChange && _pointers > 0;
+    final drawn = held || verdict.shown;
+    SectionRows.of(context)?.report(this, drawn);
     if (!held) {
-      if (_drawn && _touched && !verdict.shown) _sayHidden(verdict);
-      _drawn = verdict.shown;
-      if (!verdict.shown) return const SizedBox.shrink();
+      if (_drawnForChange && !verdict.shown) _sayHidden(verdict);
+      _drawnForChange = verdict.shown && sight.drawnOnlyForChange;
     }
+    if (!drawn) return const SizedBox.shrink();
     final child = Listener(
       onPointerDown: (_) {
         _pointers++;
-        _touched = true;
         // A new touch is a new change: an earlier reset's Undo is not its.
         _undo = null;
       },
@@ -133,6 +131,12 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
     );
   }
 
+  @override
+  void deactivate() {
+    SectionRows.of(context)?.forget(this);
+    super.deactivate();
+  }
+
   void _released() {
     _pointers--;
     if (_pointers == 0 && mounted) setState(() {});
@@ -145,7 +149,6 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
       });
 
   void _sayHidden(SettingsVerdict verdict) {
-    _touched = false;
     final notice = verdict.notice;
     if (notice == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {

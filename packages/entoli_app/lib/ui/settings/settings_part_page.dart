@@ -1,17 +1,16 @@
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:flutter/material.dart";
+import "package:flutter/rendering.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../app/settings/advanced.dart";
-import "../../app/settings/scope.dart";
 import "../../app/settings/settings_part.dart";
 import "settings_category.dart";
 
 export "../../app/settings/settings_part.dart";
 
 /// A category's page: its [sections], each drawn where it passes the
-/// filters, with a divider between two that are. A page none of whose
-/// sections is drawn is not offered at all.
+/// filters and one of its rows is drawn, with a divider between two that
+/// are. A page none of whose sections passes is not offered at all.
 abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
   const SettingsCategoryPage({super.key});
 
@@ -32,27 +31,15 @@ abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final reader = WidgetReader(ref);
-    final shown = [for (final s in sections) s.verdict(reader).shown];
+    final passing = [
+      for (final section in sections)
+        if (section.verdict(reader).shown) section,
+    ];
     if (!scrolls) {
-      final i = shown.indexOf(true);
-      return i < 0 ? const SizedBox.shrink() : sections[i].child;
+      assert(sections.length == 1, "a page that scrolls itself is one section");
+      return passing.isEmpty ? const SizedBox.shrink() : passing.single.child;
     }
-    var drawn = 0;
-    return ListView(
-      children: [
-        for (final (i, section) in sections.indexed) ...[
-          if (shown[i] && drawn++ > 0) const Divider(),
-          // A hidden section stays built, so a row that a change of the
-          // user's takes away with it can still say why.
-          Visibility(
-            key: ValueKey(section.id),
-            visible: shown[i],
-            maintainState: true,
-            child: section.child,
-          ),
-        ],
-      ],
-    );
+    return _SectionList(sections: passing);
   }
 }
 
@@ -60,33 +47,236 @@ abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
 /// filters. A section the device may not support says so by overriding
 /// [supported].
 class SettingsSection with SettingsPart {
-  const SettingsSection(
-    this.id,
-    this.child, {
-    this.values = const [],
-    this.at = const AppAddress(),
-  });
+  const SettingsSection(this.id, this.child) : ofRows = false;
+
+  /// A section that is nothing but its rows, under a header: drawn while
+  /// one of them is, so it goes with the last.
+  const SettingsSection.ofRows(this.id, this.child) : ofRows = true;
 
   @override
   final String id;
 
   final Widget child;
 
-  @override
-  final List<AdvancedValue> values;
-
-  @override
-  final ScopeAddress at;
+  /// Whether nothing but rows is in [child]. A section with anything else in
+  /// it stays when its rows go.
+  final bool ofRows;
 }
 
 /// [child] where [part] passes the filters, nothing where it does not.
-class Filtered extends ConsumerWidget {
+class Filtered extends ConsumerStatefulWidget {
   const Filtered({super.key, required this.part, required this.child});
 
   final SettingsPart part;
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      part.verdict(WidgetReader(ref)).shown ? child : const SizedBox.shrink();
+  ConsumerState<Filtered> createState() => _FilteredState();
+}
+
+class _FilteredState extends ConsumerState<Filtered> {
+  @override
+  Widget build(BuildContext context) {
+    final shown = widget.part.verdict(WidgetReader(ref)).shown;
+    SectionRows.of(context)?.report(this, shown);
+    return shown ? widget.child : const SizedBox.shrink();
+  }
+
+  @override
+  void deactivate() {
+    SectionRows.of(context)?.forget(this);
+    super.deactivate();
+  }
+}
+
+/// Which of a [SettingsSection.ofRows]'s rows are drawn. Each row says so as
+/// it builds, and the section, which reads it at layout, takes no room while
+/// none is: so it goes with its last row, with no list of its rows to keep.
+class SectionRows extends ChangeNotifier {
+  final _rows = <Object, bool>{};
+
+  bool get anyShown => _rows.isEmpty || _rows.values.any((shown) => shown);
+
+  static SectionRows? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_SectionRowsScope>()?.rows;
+
+  void report(Object row, bool shown) {
+    if (_rows[row] == shown) return;
+    final before = anyShown;
+    _rows[row] = shown;
+    if (anyShown != before) notifyListeners();
+  }
+
+  void forget(Object row) {
+    final before = anyShown;
+    if (_rows.remove(row) != null && anyShown != before) notifyListeners();
+  }
+}
+
+class _SectionRowsScope extends InheritedWidget {
+  const _SectionRowsScope({required this.rows, required super.child});
+
+  final SectionRows rows;
+
+  @override
+  bool updateShouldNotify(_SectionRowsScope old) => rows != old.rows;
+}
+
+/// [sections] as one list, a divider before each drawn one that follows
+/// another. Whether a section is drawn is known only once its rows have
+/// built, so the sections and dividers decide at layout. They are one
+/// column, built whole, as a lazy list would lay out a divider before the
+/// section after it had built.
+class _SectionList extends StatefulWidget {
+  const _SectionList({required this.sections});
+
+  final List<SettingsSection> sections;
+
+  @override
+  State<_SectionList> createState() => _SectionListState();
+}
+
+class _SectionListState extends State<_SectionList> {
+  final _rows = <String, SectionRows>{};
+
+  @override
+  void dispose() {
+    for (final rows in _rows.values) {
+      rows.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = [
+      for (final section in widget.sections)
+        section.ofRows ? _rows.putIfAbsent(section.id, SectionRows.new) : null,
+    ];
+    bool drawn(int i) => rows[i]?.anyShown ?? true;
+    return ListView(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, section) in widget.sections.indexed) ...[
+              if (i > 0)
+                _DrawnWhile(
+                  Listenable.merge(rows.sublist(0, i + 1)),
+                  () => drawn(i) && Iterable<int>.generate(i).any(drawn),
+                  child: const Divider(),
+                ),
+              _DrawnWhile(
+                Listenable.merge([rows[i]]),
+                () => drawn(i),
+                key: ValueKey(section.id),
+                child: switch (rows[i]) {
+                  final rows? => _SectionRowsScope(
+                    rows: rows,
+                    child: section.child,
+                  ),
+                  null => section.child,
+                },
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// [child] while [shown], and no room, paint or semantics otherwise, asked
+/// at layout whenever [changes] fires. It stays built either way, so its
+/// rows go on reporting.
+class _DrawnWhile extends SingleChildRenderObjectWidget {
+  const _DrawnWhile(this.changes, this.shown, {super.key, super.child});
+
+  final Listenable changes;
+  final bool Function() shown;
+
+  @override
+  SingleChildRenderObjectElement createElement() => _DrawnWhileElement(this);
+
+  @override
+  _RenderDrawnWhile createRenderObject(BuildContext context) =>
+      _RenderDrawnWhile(changes, shown);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderDrawnWhile render) =>
+      render
+        ..changes = changes
+        ..shown = shown;
+}
+
+/// Tells finders what is hidden is offstage, as [Offstage] does.
+class _DrawnWhileElement extends SingleChildRenderObjectElement {
+  _DrawnWhileElement(super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) {
+    if (!(renderObject as _RenderDrawnWhile)._hidden) {
+      super.debugVisitOnstageChildren(visitor);
+    }
+  }
+}
+
+class _RenderDrawnWhile extends RenderProxyBox {
+  _RenderDrawnWhile(this._changes, this._shown);
+
+  Listenable _changes;
+  bool Function() _shown;
+  bool _hidden = false;
+
+  set changes(Listenable value) {
+    if (identical(value, _changes)) return;
+    if (attached) _changes.removeListener(_changed);
+    _changes = value;
+    if (attached) value.addListener(_changed);
+    markNeedsLayout();
+  }
+
+  set shown(bool Function() value) {
+    _shown = value;
+    markNeedsLayout();
+  }
+
+  void _changed() {
+    markNeedsLayout();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _changes.addListener(_changed);
+  }
+
+  @override
+  void detach() {
+    _changes.removeListener(_changed);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    _hidden = !_shown();
+    if (!_hidden) return super.performLayout();
+    child?.layout(constraints);
+    size = constraints.smallest;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_hidden) super.paint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      !_hidden && super.hitTestChildren(result, position: position);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (!_hidden) super.visitChildrenForSemantics(visitor);
+  }
 }

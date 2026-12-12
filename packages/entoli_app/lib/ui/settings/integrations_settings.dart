@@ -75,7 +75,7 @@ class _IntegrationsSectionState extends ConsumerState<_IntegrationsSection> {
   Widget build(BuildContext context) {
     final rows = ref.watch(integrationStatesProvider).value ?? const [];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           context.tr.catalog.integrations,

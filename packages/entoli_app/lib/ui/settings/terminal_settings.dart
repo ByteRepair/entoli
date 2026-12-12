@@ -80,7 +80,7 @@ class _DriverSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [TerminalSection(), SandboxStatusCard()],
   );
 }
@@ -90,7 +90,7 @@ class _RulesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       PermissionRulesSection(
         at: _defaultProject,

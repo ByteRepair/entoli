@@ -41,11 +41,7 @@ class SyncSettings extends SettingsCategoryPage {
     SettingsSection("sync.paired", _PairedDevices()),
     SettingsSection("sync.offline", _OfflineSection()),
     _KeepAlivePart(),
-    SettingsSection(
-      "sync.advanced",
-      _AdvancedSection(),
-      values: [_autoConnect, _icloud, _relay, ..._turn],
-    ),
+    SettingsSection.ofRows("sync.advanced", _AdvancedSection()),
   ];
 }
 
@@ -63,7 +59,7 @@ class _DeviceSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SectionHeader(
         context.tr.settings.sync,
@@ -87,7 +83,7 @@ class _PairingSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SectionHeader(
         context.tr.devices.pairANewDevice,
@@ -103,7 +99,7 @@ class _OfflineSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       ScopedSwitch(
         setting: SettingKeys.keepChatsOffline,
@@ -122,7 +118,7 @@ class _KeepAliveSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       ScopedSwitch(
         setting: SettingKeys.syncKeepAlive,
@@ -145,7 +141,7 @@ class _AdvancedSection extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final hub = ref.watch(syncHubProvider);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ScopedSwitch(
           setting: SettingKeys.syncAutoConnect,
@@ -197,8 +193,6 @@ class _AdvancedSection extends ConsumerWidget {
   }
 }
 
-const _autoConnect = AdvancedSetting(SettingKeys.syncAutoConnect);
-const _icloud = AdvancedSetting(SettingKeys.icloudSync);
 const _relay = AdvancedSetting(SettingKeys.syncRelayUrl);
 const _turn = [
   AdvancedSetting(SettingKeys.turnUrl),

@@ -35,11 +35,7 @@ class GeneralSettings extends SettingsCategoryPage {
     SettingsSection("general.appearance", _AppearanceSection()),
     SettingsSection("general.omada", _OmadaSection()),
     SettingsSection("general.tempChats", _TempChatSection()),
-    SettingsSection(
-      "general.environment",
-      _EnvironmentSection(),
-      values: [AdvancedSetting(SettingKeys.environment)],
-    ),
+    SettingsSection.ofRows("general.environment", _EnvironmentSection()),
     _UpdatesPart(),
     SettingsSection("general.advanced", _AdvancedSection()),
     SettingsSection("general.deleteAll", _DeleteAllChats()),

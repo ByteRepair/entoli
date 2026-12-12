@@ -32,21 +32,10 @@ class MemorySettings extends SettingsCategoryPage {
 
   @override
   List<SettingsSection> get sections => const [
-    SettingsSection(
-      "memory.instructions",
-      _InstructionsSection(),
-      values: _instructionValues,
-    ),
+    SettingsSection.ofRows("memory.instructions", _InstructionsSection()),
     SettingsSection("memory.autoMemory", _AutoMemorySection()),
   ];
 }
-
-/// Every row of [_InstructionsSection], all of them advanced.
-const _instructionValues = [
-  AdvancedSetting(SettingKeys.instructionImports),
-  AdvancedSetting(SettingKeys.nestedInstructions),
-  AdvancedSetting(SettingKeys.instructionExcludes),
-];
 
 /// The sub-gates of an AGENTS.md that is read: the imports it follows, the
 /// nested ones a read pulls in, and the patterns that keep a file out.

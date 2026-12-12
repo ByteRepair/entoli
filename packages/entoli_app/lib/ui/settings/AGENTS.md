@@ -74,10 +74,15 @@ Every settings page is a plain widget. The layers under them:
   `settings_part_page.dart`). Settings is a tree: a category's page
   (`SettingsCategoryPage`) holds its sections (`SettingsSection`), and a
   section's rows are the scoped widgets and `AdvancedRow`s. Each is a
-  `SettingsPart`, drawn only where every `SettingsFilter` lets it through and,
-  for a parent, where one of its parts is. A page draws its drawn sections
-  with a divider between two, and a category none of whose sections is drawn
-  is not listed (`SettingsCategory.offered`). Adding a setting is adding a
+  `SettingsPart`, drawn only where every `SettingsFilter` lets it through. A
+  page and its sections are judged before anything is built, so a section
+  this device cannot run is never built, and a category none of whose
+  sections passes is not listed (`SettingsCategory.offered`). Rows are judged
+  as they build. A section that is nothing but its rows
+  (`SettingsSection.ofRows`) hears from them (`SectionRows`) and takes no
+  room once none is drawn, its divider going with it: a section of advanced
+  rows goes with the last of them, with no list of its rows to keep. A
+  section with anything else in it stays. Adding a setting is adding a
   row to a section; adding a section is adding it to its page's `sections`.
   The filters are `settingsFiltersProvider`: `SupportedFilter`, what the
   device cannot do (a part's `supported`), and `AdvancedFilter`, below. A
@@ -159,9 +164,8 @@ step limit and the round order, never a chat's, whose page is where one
 conversation is tuned. The scoped widgets read it, so a row built from one
 hides with no word from its page. A row that is not one setting — a block
 with its notes, a page it opens, a button — is an `AdvancedRow` naming the
-values it stands for, and a section all of whose rows are advanced names
-their values (`SettingsSection.values`) so it goes whole. Inside an
-`AdvancedRow` a scoped widget leaves the deciding to it.
+values it stands for. Inside an `AdvancedRow` a scoped widget leaves the
+deciding to it.
 
 What a row stands for is an `AdvancedValue`
 (`packages/entoli_app/lib/app/settings/advanced.dart`): a setting, whose default

@@ -7,7 +7,6 @@ import "package:entoli_core/model/model_options.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
-import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -18,7 +17,6 @@ import "../../app/settings/model_roles.dart" show classifierRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
-import "../../providers.dart" show appSettingsProvider, showAdvancedProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
@@ -67,8 +65,8 @@ class LlmSettings extends SettingsCategoryPage {
   @override
   List<SettingsSection> get sections => const [
     SettingsSection("llms.newChats", _NewChatsSection()),
-    _AgentPart(),
-    SettingsSection("llms.turns", _TurnsSection(), values: _turnValues),
+    SettingsSection.ofRows("llms.agent", _AgentSection()),
+    SettingsSection.ofRows("llms.turns", _TurnsSection()),
   ];
 }
 
@@ -77,7 +75,7 @@ class _NewChatsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SectionHeader(context.tr.settings.newChats),
       newChatModelField(context.tr),
@@ -115,7 +113,7 @@ class _ImageSection extends ConsumerWidget {
     final picked =
         scopeOf(ref, _app).resolve(SettingKeys.imageProviderId) != null;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(context.tr.settings.imageGeneration),
         ScopedModel(
@@ -141,28 +139,6 @@ class _ImageSection extends ConsumerWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The agent's section, advanced as a whole. Its classifier's default is
-/// what the app would pick now, so the values are built from the reader.
-class _AgentPart extends SettingsSection {
-  const _AgentPart() : super("llms.agent", const _AgentSection());
-
-  @override
-  AdvancedSight sight(SettingReader reader) {
-    final settings = reader.read(appSettingsProvider.notifier);
-    return AdvancedSight.of(
-      [
-        const AdvancedSetting(SettingKeys.approveMode),
-        AdvancedModel(
-          classifierRole,
-          () => settings.roleDefault(classifierRole),
-        ),
-      ],
-      scopeAt(reader, at),
-      showAll: reader.watch(showAdvancedProvider),
     );
   }
 }
@@ -221,17 +197,6 @@ class ApproveModeChoice extends ConsumerWidget {
     );
   }
 }
-
-/// Every row of [_TurnsSection], all of them advanced.
-const _turnValues = [
-  AdvancedSetting(SettingKeys.turnRetries),
-  AdvancedSetting(SettingKeys.turnMaxSteps),
-  AdvancedSetting(SettingKeys.totalContext),
-  AdvancedSetting(SettingKeys.autoCompact),
-  AdvancedSetting(SettingKeys.autoCompactPercent),
-  AdvancedSetting(SettingKeys.capResponseLength),
-  AdvancedSetting(SettingKeys.responseLength),
-];
 
 /// How a turn runs and is bounded: the retry rounds, the step limit, the
 /// context window the auto-compact threshold reads against and acts at, and

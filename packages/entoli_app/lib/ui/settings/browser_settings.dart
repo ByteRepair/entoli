@@ -69,7 +69,7 @@ class _BrowserSection extends ConsumerWidget {
     // redraws the switch once it changes.
     ref.watch(appSettingsProvider.select((s) => s.agentBrowser));
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           tr.settings.agentBrowser,
@@ -308,7 +308,7 @@ class _EmbeddedSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SectionHeader(
         context.tr.settings.embeddedBrowser,
