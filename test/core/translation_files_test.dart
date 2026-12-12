@@ -3,6 +3,8 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
+import "workspace_packages.dart";
+
 Map<String, String> _rows(File csv) => {
   for (final row in RegExp(
     r'^([a-z]\w*(?:\.\w+)+),(.*)',
@@ -13,7 +15,7 @@ Map<String, String> _rows(File csv) => {
 
 void main() {
   final dirs = [
-    for (final package in Directory("packages").listSync())
+    for (final package in packageDirs)
       if (Directory(p.join(package.path, "l10n")) case final dir
           when dir.existsSync())
         dir,

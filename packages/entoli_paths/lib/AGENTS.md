@@ -14,8 +14,9 @@ answers. Each answer is resolved once per process.
 | Android | the app's documents directory | the support directory's `entoli` |
 | iOS | the App Group container | the support directory's `entoli` |
 
-`entoli` is `appName`, the last part of the build's `APP_ID` (see "The app
-package" in the root AGENTS.md). A desktop debug build's leaf is
+On desktop, `entoli` is `appName`, the last part of the build's `APP_ID` (see
+"The app package" in the root AGENTS.md); the phones' storage is the app's own,
+so their leaf stays `entoli`. A desktop debug build's leaf is
 `entoli-debug`, so it never touches an installed copy's data. The home
 directory is handed in, being the local shell's answer
 (`LocalShell.machineHomeDir`), so the shell and these paths cannot disagree on

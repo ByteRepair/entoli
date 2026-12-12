@@ -247,16 +247,14 @@ The app's id, `io.byterepair.entoli`, is `APP_ID`: a `--dart-define` that
 `ios/Flutter/AppId.xcconfig` and `macos/Runner/Configs/AppInfo.xcconfig`, which
 must agree. It names the Apple bundle ids, App Group and iCloud container, and
 the Linux keyring schema and file-type entry; its last part, `appName`, names
-the data and cache directories and the link scheme.
+the desktop data and cache directories.
 
-`modelHostMain` stays in the root's `main.dart` because the macOS engine finds
-an entry point by name in the root library. The version About shows
-(`assets/version.json`) is the root's too, since it comes from the root's
-pubspec; the package's own assets are named `packages/entoli_app/assets/…`.
+The version About shows (`assets/version.json`) is the root's, since it comes
+from the root's pubspec; the package's own assets are named
+`packages/entoli_app/assets/…`.
 
-Where the notes say the app binds or does something in `main`, they mean its
-composition, `AppSession.start` and `AgentChatApp` in `app_root.dart`: that was
-`main.dart` until the move, and the word stayed.
+In the notes, `main` means the app's composition: `AppSession.start` and
+`AgentChatApp` in `app_root.dart`.
 
 ### Imports point one way
 

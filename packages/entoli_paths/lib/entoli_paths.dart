@@ -14,7 +14,7 @@ import "backup_exclusion.dart";
 /// The App Group the Runner shares with its File Provider extension, which
 /// reads the workspaces from the data directory inside it. See "The
 /// workspaces in the Files app" in ios/AGENTS.md.
-final iosAppGroup = "group.$appId";
+const iosAppGroup = "group.$appId";
 
 /// Where this platform keeps the app's data and its cache. [home] is the
 /// machine user's home directory, which the desktops' answers are under.
@@ -41,10 +41,15 @@ class AppDirectories {
   /// chose to download is not something to lose that way.
   late final Future<String> cache = _cache();
 
-  String get _leaf =>
-      (Platform.isLinux || Platform.isMacOS || Platform.isWindows) && kDebugMode
-      ? "$appName-debug"
-      : appName;
+  /// Named after the app only on desktop, where `~/.config` is shared. A
+  /// phone's storage is the app's own, and its native readers (`DataDir.kt`,
+  /// `WorkspaceTree.swift`) name the folder `entoli`.
+  String get _leaf {
+    if (!(Platform.isLinux || Platform.isMacOS || Platform.isWindows)) {
+      return "entoli";
+    }
+    return kDebugMode ? "$appName-debug" : appName;
+  }
 
   Future<String> _data() async => p.join(await _dataBase(), _leaf);
 

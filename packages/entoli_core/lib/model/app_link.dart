@@ -6,14 +6,13 @@ import "dart:typed_data";
 import "package:archive/archive.dart" show GZipDecoder, GZipEncoder, getCrc32;
 
 import "bot_avatar/import.dart";
-import "brand.dart";
 import "chat_share.dart";
 import "file_handoff.dart" show OpenedContent, OpenedFile, OpenedPath;
 import "link_bytes.dart";
 import "models.dart";
 
-/// The scheme every platform registers the app for.
-final appLinkScheme = appName;
+/// The scheme every platform registers Entoli for.
+const appLinkScheme = "entoli";
 
 sealed class AppLink {
   const AppLink();
@@ -139,7 +138,7 @@ sealed class AppLink {
   static Uri? uriOf(String raw, {required bool windows}) {
     // What `app_links` answers on Linux for a launch with no link.
     if (raw.isEmpty) return null;
-    final open = "$appLinkScheme://open?path=";
+    const open = "$appLinkScheme://open?path=";
     if (windows && raw.startsWith(open)) {
       return Uri(
         scheme: appLinkScheme,

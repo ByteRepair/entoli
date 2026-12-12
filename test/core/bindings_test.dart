@@ -7,12 +7,10 @@ import "workspace_packages.dart";
 
 /// Every source under the packages' `lib/`s by path, as text.
 final _texts = {
-  for (final dir in [
-    for (final package in Directory("packages").listSync())
-      if (Directory(p.join(package.path, "lib")).existsSync())
-        p.join(package.path, "lib"),
-  ])
-    for (final file in dartSources(dir)) file.path: file.readAsStringSync(),
+  for (final package in packageDirs)
+    if (Directory(p.join(package.path, "lib")).existsSync())
+      for (final file in dartSources(p.join(package.path, "lib")))
+        file.path: file.readAsStringSync(),
 };
 
 /// The providers declared under [dir] with no value of their own: a port
@@ -80,7 +78,7 @@ void main() {
 
   test("the test harness binds every port the core declares", () {
     expect(
-      unbound(core, p.join(p.dirname(appLib), "test", "harness.dart")),
+      unbound(core, p.join("packages", "entoli_app", "test", "harness.dart")),
       isEmpty,
     );
   });

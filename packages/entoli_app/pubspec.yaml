@@ -132,8 +132,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    # Bundled skills and agents are embedded in code by
-    # tool/gen_bundled_skills.dart, not shipped as Flutter assets.
     - assets/icons/
     - assets/images/
     # Open Bot Avatar's starters and gallery, each a spec the avatar editor

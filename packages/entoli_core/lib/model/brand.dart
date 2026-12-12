@@ -16,7 +16,7 @@ const appId = String.fromEnvironment(
   defaultValue: "io.byterepair.entoli",
 );
 
-/// [appId]'s last part: the data directory's name and the link scheme.
+/// [appId]'s last part, which names the desktop data and cache directories.
 final appName = appId.split(".").last;
 
 /// Who made it: on the About page, and under the licences.

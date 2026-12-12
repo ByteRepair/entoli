@@ -388,12 +388,18 @@ jobs:
           # carries Runner.entitlements through. Nested code first, since
           # signing the app checks it.
           app=build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
+          # codesign takes the files as written, and only Xcode expands $(APP_ID).
+          app_id="$(sed -n 's/^APP_ID = //p' ios/Flutter/AppId.xcconfig)"
+          for target in Runner WorkspaceProvider; do
+            sed "s/\$(APP_ID)/$app_id/g" "ios/$target/$target.entitlements" \
+              >"$RUNNER_TEMP/$target.entitlements"
+          done
           find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) \
             -exec codesign --force --sign - {} \;
           codesign --force --sign - \
-            --entitlements ios/WorkspaceProvider/WorkspaceProvider.entitlements \
+            --entitlements "$RUNNER_TEMP/WorkspaceProvider.entitlements" \
             "$app/PlugIns/WorkspaceProvider.appex"
-          codesign --force --sign - --entitlements ios/Runner/Runner.entitlements "$app"
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/Runner.entitlements" "$app"
           key="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
           printf '%s' "$API_KEY_P8" | base64 -D -o "$key"
           options="$RUNNER_TEMP/ExportOptions.plist"
@@ -421,7 +427,7 @@ jobs:
           fi
           if ! codesign -d --entitlements - --xml \
             "$check/Payload/Runner.app/PlugIns/WorkspaceProvider.appex" 2>/dev/null |
-            grep -q group.io.byterepair.entoli; then
+            grep -qF "group.$app_id"; then
             echo "::error::The exported ipa lost WorkspaceProvider.entitlements"
             exit 1
           fi

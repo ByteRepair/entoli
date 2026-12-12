@@ -56,6 +56,8 @@ flutter:
   config:
     enable-macos-arm64-only: true
 
+  # assets/prompts/ is embedded in code by tool/gen_bundled_skills.dart and
+  # tool/gen_prompts.dart, not shipped as Flutter assets.
   assets:
     # The version About shows, generated from pubspec by tool/prepare.sh.
     # Flutter writes its own version.json for Linux, which overrides this

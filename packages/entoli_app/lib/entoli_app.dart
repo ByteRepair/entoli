@@ -17,10 +17,7 @@ import "data/tls.dart";
 import "ui/app_licence.dart" show registerAppLicence;
 import "ui/bot_avatar/licence.dart";
 
-/// The app, started from the root's `main.dart`. The root brings what a
-/// package cannot: a `modelHostMain` entry point in its root library that calls
-/// [runModelHost], runners that answer the `agent_chat/*` channels, and the
-/// `assets/version.json` About reads.
+/// The app, started from the root's `main.dart`.
 final class EntoliApp {
   const EntoliApp();
 
@@ -44,7 +41,7 @@ final class EntoliApp {
     registerBundledSkillLicences();
     registerAppLicence();
     registerVoice();
-    // Built here rather than by the root, so the platform's splash covers the
+    // Built here rather than by [AppRoot], so the platform's splash covers the
     // first read of the data directory instead of a blank frame.
     final relaunch = AppRelaunch();
     runApp(

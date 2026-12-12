@@ -3,15 +3,10 @@ import "package:path/path.dart" as p;
 
 import "workspace_packages.dart";
 
-/// The entry point's `lib/`, the app package's, the core's and the
-/// adapters', each under its package name. The app and the core are one layout
-/// split in two, so a layer is a layer in either.
-final _roots = {
-  "agent_chat": appLibs.last,
-  "entoli_app": appLib,
-  "entoli_core": coreLib,
-  ...adapters,
-};
+/// The app's `lib/`, the core's and the adapters', each under its package
+/// name. The app and the core are one layout split in two, so a layer is a
+/// layer in either.
+final _roots = {"entoli_app": appLib, "entoli_core": coreLib, ...adapters};
 
 /// [file] from the `lib/` it is in, so `model/models.dart` in either.
 String _relative(String file) => p.relative(
@@ -161,7 +156,7 @@ void main() {
   // The share viewer runs the core without the app, which is what
   // keeps voice and the native plugins out of it.
   test("the core imports nothing of the app or an adapter", () {
-    final outside = [...appLibs, ...adapters.values];
+    final outside = [appLib, ...adapters.values];
     expect([
       for (final MapEntry(key: file, value: imports) in _graph.entries)
         if (p.isWithin(coreLib, file))
@@ -191,8 +186,7 @@ void main() {
       for (final MapEntry(key: file, value: imports) in _graph.entries)
         if (adapters.values.any((root) => p.isWithin(root, file)))
           for (final target in imports)
-            if (appLibs.any((root) => p.isWithin(root, target)))
-              "$file -> $target",
+            if (p.isWithin(appLib, target)) "$file -> $target",
     ], isEmpty);
   });
 

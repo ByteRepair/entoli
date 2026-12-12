@@ -29,7 +29,7 @@ class KeyringSecretStore implements SecretStore {
   KeyringSecretStore(this._fallback, {SecretServiceClient Function()? service})
     : _connect = service ?? SecretServiceClient.new;
 
-  static final _schema = "$appId.sync";
+  static const _schema = "$appId.sync";
   static const _labels = {
     identitySecretKey: "$appBrand — sync identity",
     pairingSecretsKey: "$appBrand — paired devices",

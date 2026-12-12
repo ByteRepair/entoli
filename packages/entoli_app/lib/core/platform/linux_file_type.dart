@@ -39,8 +39,8 @@ class LinuxFileType {
 
   /// Not the app id: GNOME matches a window to the entry its id names, and
   /// this one is hidden, so the window would leave the user's launcher.
-  static final entryId = "$appId-open.desktop";
-  static final _package = "$appId.xml";
+  static const entryId = "$appId-open.desktop";
+  static const _package = "$appId.xml";
   static final _mimeType = chatFileTypes.mimeTypes.single;
 
   /// The one this process registers with, or null where it is not a release

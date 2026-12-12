@@ -9,13 +9,12 @@ import CloudKit
 /// The notes the user's devices leave each other, as records in a zone of
 /// their private database.
 final class CloudBoard: NSObject, NativeCloudBoard {
-  private static let container = "iCloud.\(Bundle.main.bundleIdentifier ?? "")"
   private static let recordType = "Note"
   private static let textKey = "text"
 
   private let events: NativeCloudBoardEvents
   private let zone = CKRecordZone(zoneName: "Sync")
-  private lazy var database = CKContainer(identifier: Self.container).privateCloudDatabase
+  private lazy var database = CKContainer.default().privateCloudDatabase
   private var listener: CKSyncEngine?
 
   init(events: NativeCloudBoardEvents) {
