@@ -2004,8 +2004,7 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   /// badges appear immediately.
   Future<void> setTempChatTtl(TempChatTtl? ttl) async {
     await _update((s) => s.tempChatTtl = ttl);
-    await ref.read(chatRepositoryProvider).reanchorProjectTtl(project);
-    ref.invalidate(chatListProvider);
+    await reanchor();
   }
 
   /// The whole of it at once, as a paired device sends it. A TTL change
@@ -2013,10 +2012,14 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   Future<void> replace(ProjectSettings next) async {
     final ttlChanged = next.tempChatTtl != state.tempChatTtl;
     await commit(next.copy());
-    if (ttlChanged) {
-      await ref.read(chatRepositoryProvider).reanchorProjectTtl(project);
-      ref.invalidate(chatListProvider);
-    }
+    if (ttlChanged) await reanchor();
+  }
+
+  /// Re-anchors the project's chats to a TTL just set.
+  @protected
+  Future<void> reanchor() async {
+    await ref.read(chatRepositoryProvider).reanchorProjectTtl(project);
+    ref.invalidate(chatListProvider);
   }
 
   Future<void> _update(void Function(ProjectSettings) change) {
@@ -2047,8 +2050,7 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
 
   // The home device re-anchors its own chats.
   @override
-  Future<void> setTempChatTtl(TempChatTtl? ttl) =>
-      _update((s) => s.tempChatTtl = ttl);
+  Future<void> reanchor() async {}
 
   @override
   Future<void> commit(ProjectSettings next) async {
