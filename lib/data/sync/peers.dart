@@ -34,6 +34,7 @@ class PeerState {
     required this.name,
     required this.status,
     this.error,
+    this.viaCloud = false,
   });
 
   final String deviceId;
@@ -41,16 +42,28 @@ class PeerState {
   final PeerStatus status;
   final String? error;
 
+  /// Paired through iCloud rather than by hand (`PairedDevice.viaCloud`).
+  final bool viaCloud;
+
+  PeerState copyWith({bool? viaCloud}) => PeerState(
+    deviceId: deviceId,
+    name: name,
+    status: status,
+    error: error,
+    viaCloud: viaCloud ?? this.viaCloud,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is PeerState &&
       other.deviceId == deviceId &&
       other.name == name &&
       other.status == status &&
-      other.error == error;
+      other.error == error &&
+      other.viaCloud == viaCloud;
 
   @override
-  int get hashCode => Object.hash(deviceId, name, status, error);
+  int get hashCode => Object.hash(deviceId, name, status, error, viaCloud);
 }
 
 /// One live connection, and the queue that keeps a peer's messages in the
@@ -239,7 +252,8 @@ class SyncPeers {
     String? name,
     String? error,
   }) {
-    final called = name ?? states.value[deviceId]?.name;
+    final existing = states.value[deviceId];
+    final called = name ?? existing?.name;
     if (called == null) return;
     final next = {
       ...states.value,
@@ -248,6 +262,7 @@ class SyncPeers {
         name: called,
         status: status,
         error: error,
+        viaCloud: existing?.viaCloud ?? false,
       ),
     };
     if (!mapEquals(next, states.value)) states.value = next;
@@ -269,19 +284,23 @@ class SyncPeers {
 
   Future<void> refresh() async => publish(await _registry.list());
 
-  /// Fills in the paired-but-not-connected. Only gaps: a device that is
-  /// online here must not be demoted by a registry read.
+  /// Fills in the paired-but-not-connected. Only gaps, and how each was
+  /// paired: a device that is online here must not be demoted by a registry
+  /// read.
   void publish(List<PairedDevice> devices) {
     final next = {...states.value};
     for (final device in devices) {
-      next.putIfAbsent(
-        device.id,
-        () => PeerState(
+      final listed = next[device.id];
+      if (listed == null) {
+        next[device.id] = PeerState(
           deviceId: device.id,
           name: device.name,
           status: PeerStatus.offline,
-        ),
-      );
+          viaCloud: device.viaCloud,
+        );
+      } else if (listed.viaCloud != device.viaCloud) {
+        next[device.id] = listed.copyWith(viaCloud: device.viaCloud);
+      }
     }
     if (!mapEquals(next, states.value)) states.value = next;
   }

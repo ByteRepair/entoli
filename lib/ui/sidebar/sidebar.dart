@@ -241,10 +241,8 @@ class _LocalChatList extends ConsumerWidget {
 }
 
 /// One paired device's project, listed. Read-only by nature — the home device
-/// owns the log — so the rows carry none of a local chat's menu: no pin,
-/// rename, move or delete, which would all write to a disk this device does
-/// not have. Nor any date grouping: a mirror answers to no date this sidebar
-/// could place it under.
+/// owns the log — so the rows carry none of a local chat's menu that would
+/// write to a disk this device does not have ([onPairedChat]).
 ///
 /// With the device away, only what is kept of it here stays, and the chat
 /// being read, whose row says it is offline.
@@ -261,56 +259,35 @@ class _RemoteChatList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final chats =
-        ref
-            .watch(openableRemotesProvider)
-            .where((entry) => entry.project == scope)
-            .toList()
-          ..sort((a, b) => b.state.updatedAt.compareTo(a.state.updatedAt));
+    final entries = {
+      for (final entry in ref.watch(openableRemotesProvider))
+        if (entry.project == scope) entry.chatId: entry,
+    };
+    final chats = [for (final entry in entries.values) entry.state];
     return _Searchable(
       search: search,
       nothing: Phrase((tr) => tr.shell.nothingMirroredFromThisDevice),
       list: chats.isEmpty
           ? null
-          : ValueListenableBuilder<String>(
-              valueListenable: query,
-              builder: (context, text, _) {
-                final needle = searchNeedle(text);
-                final matching = chats
-                    .where((entry) => titleMatches(entry.state, needle))
-                    .toList();
-                if (matching.isEmpty) {
-                  return Nothing(_noMatch.said(context.tr));
-                }
-                return ListView.builder(
-                  itemCount: matching.length,
-                  itemBuilder: (context, i) {
-                    final entry = matching[i];
-                    // Per row, so tapping one rebuilds the two tiles that
-                    // changed rather than re-filtering and re-sorting the list.
-                    return Consumer(
-                      builder: (context, ref, _) => _ChatTile(
-                        chat: entry.state,
-                        mutable: entry.usable,
-                        remote: true,
-                        kept: entry.kept,
-                        selected: ref.watch(
-                          selectedChatIdProvider.select(
-                            (id) => id == entry.chatId,
+          : _ChatList(
+              chats: chats,
+              query: query,
+              tile: (chat) {
+                final entry = entries[chat.id]!;
+                final theme = Theme.of(context);
+                return _ChatTile(
+                  chat: chat,
+                  mutable: entry.usable,
+                  remote: true,
+                  kept: entry.kept,
+                  subtitle: entry.usable
+                      ? null
+                      : Text(
+                          context.tr.shell.offline,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
                           ),
                         ),
-                        subtitle: entry.usable
-                            ? null
-                            : Text(
-                                context.tr.shell.offline,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.error,
-                                ),
-                              ),
-                      ),
-                    );
-                  },
                 );
               },
             ),
@@ -322,14 +299,16 @@ class _RemoteChatList extends ConsumerWidget {
 /// field and under a heading for the day, the week or the month they were last
 /// touched in.
 class _ChatList extends ConsumerWidget {
-  const _ChatList({required this.chats, required this.query});
+  const _ChatList({required this.chats, required this.query, this.tile});
 
   final List<ChatState> chats;
   final ValueNotifier<String> query;
 
+  /// A row other than a local chat's own.
+  final Widget Function(ChatState chat)? tile;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selectedId = ref.watch(selectedChatIdProvider);
     return ValueListenableBuilder<String>(
       valueListenable: query,
       builder: (context, text, _) {
@@ -350,10 +329,10 @@ class _ChatList extends ConsumerWidget {
               SliverToBoxAdapter(child: ListHeading(group.heading)),
               SliverList.builder(
                 itemCount: group.chats.length,
-                itemBuilder: (context, i) => _ChatTile(
-                  chat: group.chats[i],
-                  selected: group.chats[i].id == selectedId,
-                ),
+                itemBuilder: (context, i) {
+                  final chat = group.chats[i];
+                  return tile?.call(chat) ?? _ChatTile(chat: chat);
+                },
               ),
             ],
           ],
@@ -366,7 +345,6 @@ class _ChatList extends ConsumerWidget {
 class _ChatTile extends ConsumerWidget {
   const _ChatTile({
     required this.chat,
-    required this.selected,
     this.mutable = true,
     this.remote = false,
     this.kept = false,
@@ -374,7 +352,6 @@ class _ChatTile extends ConsumerWidget {
   });
 
   final ChatState chat;
-  final bool selected;
 
   /// False for a mirror whose home device is away: its writes have nowhere
   /// to go until it is back.
@@ -391,6 +368,10 @@ class _ChatTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Its own, so a tap rebuilds the two rows that changed, not the list.
+    final selected = ref.watch(
+      selectedChatIdProvider.select((id) => id == chat.id),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: ContextMenuRegion<AppAction>(

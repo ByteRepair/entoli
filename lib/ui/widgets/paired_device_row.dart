@@ -3,10 +3,25 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../../app/devices/paired_devices.dart" show PairedDeviceGroups;
 import "../../core/l10n/translation.dart";
 import "../../data/sync/peers.dart" show PeerState, PeerStatus;
 import "../../providers.dart";
 import "peer_status.dart";
+import "search_field.dart" show ListHeading;
+
+/// [groups] as rows, those iCloud Sync keeps last under a heading of their
+/// own. "iCloud" is a name, so it is not translated.
+List<Widget> pairedDeviceRows(
+  PairedDeviceGroups groups,
+  Widget Function(PeerState device, {required bool kept}) row,
+) => [
+  for (final device in groups.byHand) row(device, kept: false),
+  if (groups.iCloud.isNotEmpty) ...[
+    const ListHeading("iCloud"),
+    for (final device in groups.iCloud) row(device, kept: true),
+  ],
+];
 
 /// A paired device: how it is reached, as a dot, its name and the button that
 /// connects it, over why the last try failed. [actions] follow the button.

@@ -36,8 +36,10 @@ class DevicesDrawer extends ConsumerWidget {
       ),
       body: ListView(
         children: [
-          for (final device in ref.watch(pairedDevicesProvider))
-            PairedDeviceRow(device),
+          ...pairedDeviceRows(
+            ref.watch(pairedDeviceGroupsProvider),
+            (device, {required kept}) => PairedDeviceRow(device),
+          ),
           const Divider(),
           OpenerRow(
             icon: Icons.settings_outlined,

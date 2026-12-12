@@ -10,7 +10,9 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef, localProject;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:agent_chat/app/chat_groups.dart" show pinnedHeading;
 import "package:agent_chat/app/remote_projects.dart";
+import "package:agent_chat/ui/widgets/search_field.dart" show ListHeading;
 import "package:agent_chat/ui/sidebar/project_settings_page.dart";
 import "package:agent_chat/ui/widgets/resettable_field.dart";
 import "package:agent_chat/ui/sidebar/sidebar.dart";
@@ -226,6 +228,41 @@ void main() {
     await tester.tap(find.byTooltip("Project settings"));
     await settleIo(tester);
     expect(find.byType(ProjectSettingsPage), findsOneWidget);
+  });
+
+  testWidgets("the sidebar heads its chats as it does this device's", (
+    tester,
+  ) async {
+    RemoteChatEntry chat(String id, {bool pinned = false}) => RemoteChatEntry(
+      chatId: id,
+      deviceId: "device-1",
+      deviceName: "Desktop",
+      state: ChatState(
+        id: id,
+        title: id,
+        project: "work",
+        pinned: pinned,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+      online: true,
+    );
+    app = TestApp.create(
+      remotes: [chat("loose"), chat("kept to hand", pinned: true)],
+    );
+    app.container.read(selectedProjectProvider.notifier).select(work);
+    await app.pump(tester, const Sidebar());
+    await settleIo(tester);
+
+    final headings = tester
+        .widgetList<ListHeading>(find.byType(ListHeading))
+        .map((h) => h.text)
+        .toList();
+    expect(headings, [pinnedHeading.english, "Today"]);
+    expect(
+      tester.getTopLeft(find.text("kept to hand")).dy,
+      lessThan(tester.getTopLeft(find.text("Today")).dy),
+    );
   });
 
   group("with its device gone", () {
