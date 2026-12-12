@@ -254,7 +254,9 @@ from the root's pubspec; the package's own assets are named
 `packages/entoli_app/assets/…`.
 
 In the notes, `main` means the app's composition: `AppSession.start` and
-`AgentChatApp` in `app_root.dart`.
+`AgentChatApp` in `app_root.dart`. A subclass of `EntoliApp` can bind its own
+providers over the session's (`EntoliApp.overrides`), which every session it
+starts takes, a restore's included.
 
 ### Imports point one way
 

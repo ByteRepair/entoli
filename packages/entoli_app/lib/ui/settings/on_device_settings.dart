@@ -12,6 +12,7 @@ import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model_store.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
@@ -32,6 +33,27 @@ import "../widgets/segmented_meter.dart";
 import "../widgets/opener_row.dart";
 import "advanced_row.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
+
+/// Settings > On-device, as [OnDeviceSection].
+class OnDeviceSettings extends SettingsCategoryPage {
+  const OnDeviceSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.onDevice;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("onDevice.models", OnDeviceSection()),
+  ];
+
+  /// Whether this device can run a text model or download a voice one.
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(localEngineProvider).available ||
+      reader.watch(voiceProvider).hasModelCatalog;
+}
 
 /// The On-device category: what is loaded first, since it is what is most
 /// often come here for, then the row to how text models run, then every

@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
@@ -19,70 +20,133 @@ import "../widgets/section_header.dart";
 import "../widgets/opener_row.dart";
 import "advanced_row.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 import "paired_device_page.dart";
 import "sync_pairing.dart";
 
 /// The Sync category: this device's name, then how to pair a new device, the
 /// paired-device list, and the relay and TURN rows for reaching peers over
 /// the internet.
-class SyncSettings extends ConsumerWidget {
+class SyncSettings extends SettingsCategoryPage {
   const SyncSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.sync;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("sync.device", _DeviceSection()),
+    SettingsSection("sync.pairing", _PairingSection()),
+    SettingsSection("sync.paired", _PairedDevices()),
+    SettingsSection("sync.offline", _OfflineSection()),
+    _KeepAlivePart(),
+    SettingsSection(
+      "sync.advanced",
+      _AdvancedSection(),
+      values: [_autoConnect, _icloud, _relay, ..._turn],
+    ),
+  ];
+}
+
+/// The phones freeze the process with the screen, so only they have a
+/// keep-alive to switch.
+class _KeepAlivePart extends SettingsSection {
+  const _KeepAlivePart() : super("sync.keepAlive", const _KeepAliveSection());
+
+  @override
+  bool supported(SettingReader reader) => isPhone;
+}
+
+class _DeviceSection extends ConsumerWidget {
+  const _DeviceSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionHeader(
+        context.tr.settings.sync,
+        description: context.tr.devices.pairWithAnotherDeviceTo,
+      ),
+      // The name the other device would file this one under with nothing
+      // typed here, rather than a stand-in for it.
+      _SettingText(
+        context.tr.devices.deviceName,
+        SettingKeys.deviceName,
+        hint: ref.watch(syncHubProvider).defaultDeviceName,
+      ),
+    ],
+  );
+}
+
+/// Always here: a pairing in flight is its own screen, so pairing another
+/// device is always one button away.
+class _PairingSection extends ConsumerWidget {
+  const _PairingSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionHeader(
+        context.tr.devices.pairANewDevice,
+        description: context.tr.devices.openAWindowAndShow,
+      ),
+      PairingControls(flow: ref.watch(pairingFlowProvider)),
+    ],
+  );
+}
+
+class _OfflineSection extends StatelessWidget {
+  const _OfflineSection();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ScopedSwitch(
+        setting: SettingKeys.keepChatsOffline,
+        at: const AppAddress(),
+        title: context.tr.devices.keepChatsOffline,
+        subtitle: context.tr.devices.keepChatsOfflineHelp(
+          megabytes: SettingKeys.keepOfflineMaxMegabytes,
+        ),
+      ),
+    ],
+  );
+}
+
+class _KeepAliveSection extends StatelessWidget {
+  const _KeepAliveSection();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ScopedSwitch(
+        setting: SettingKeys.syncKeepAlive,
+        at: const AppAddress(),
+        title: context.tr.devices.keepConnectedOffScreen,
+        subtitle: isAndroid
+            ? context.tr.devices.holdOpenWithNotification
+            : context.tr.devices.holdOpenWithLiveActivity,
+      ),
+    ],
+  );
+}
+
+class _AdvancedSection extends ConsumerWidget {
+  const _AdvancedSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
     final settings = ref.watch(appSettingsProvider);
     final hub = ref.watch(syncHubProvider);
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(
-          tr.settings.sync,
-          description: tr.devices.pairWithAnotherDeviceTo,
-        ),
-        // The name the other device would file this one under with nothing
-        // typed here, rather than a stand-in for it.
-        _SettingText(
-          tr.devices.deviceName,
-          SettingKeys.deviceName,
-          hint: hub.defaultDeviceName,
-        ),
-        const Divider(),
-        // Always here: a pairing in flight is its own screen, so pairing
-        // another device is always one button away.
-        SectionHeader(
-          tr.devices.pairANewDevice,
-          description: tr.devices.openAWindowAndShow,
-        ),
-        PairingControls(flow: ref.watch(pairingFlowProvider)),
-        const Divider(),
-        const _PairedDevices(),
-        const Divider(),
-        ScopedSwitch(
-          setting: SettingKeys.keepChatsOffline,
-          at: const AppAddress(),
-          title: tr.devices.keepChatsOffline,
-          subtitle: tr.devices.keepChatsOfflineHelp(
-            megabytes: SettingKeys.keepOfflineMaxMegabytes,
-          ),
-        ),
-        // The phones freeze the process with the screen, so only they have a
-        // keep-alive to switch.
-        if (isPhone) ...[
-          const Divider(),
-          ScopedSwitch(
-            setting: SettingKeys.syncKeepAlive,
-            at: const AppAddress(),
-            title: tr.devices.keepConnectedOffScreen,
-            subtitle: isAndroid
-                ? tr.devices.holdOpenWithNotification
-                : tr.devices.holdOpenWithLiveActivity,
-          ),
-        ],
-        AdvancedHeader(
-          values: [_autoConnect, _icloud, _relay, ..._turn],
-          at: AppAddress(),
-          child: Divider(),
-        ),
         ScopedSwitch(
           setting: SettingKeys.syncAutoConnect,
           at: const AppAddress(),

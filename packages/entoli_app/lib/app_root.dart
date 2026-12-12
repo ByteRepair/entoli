@@ -5,6 +5,7 @@ import "package:file/local.dart";
 import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show Override;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/migrations.dart" show deleteX86Leftovers;
@@ -92,7 +93,11 @@ class AppSession {
   final ProviderContainer container;
   final Timer _sweep;
 
-  static Future<AppSession> start(AppRestart relaunch) async {
+  /// [overrides] go after the session's own, so they win.
+  static Future<AppSession> start(
+    AppRestart relaunch, {
+    List<Override> overrides = const [],
+  }) async {
     // Started here and awaited below: on Android it is a channel round trip
     // that nothing between depends on.
     final cacheDir = platform.cacheDir();
@@ -383,6 +388,7 @@ class AppSession {
         ),
         syncHubProvider.overrideWithValue(syncHub),
         settingsSyncProvider.overrideWithValue(syncHub.settingsSync),
+        ...overrides,
       ],
     );
     settingsHome = container;
@@ -499,10 +505,18 @@ class AppRelaunch implements AppRestart {
 /// backup needs and nothing else does. See `model/app_restart.dart` for why
 /// that rather than telling each holder to look afresh.
 class AppRoot extends StatefulWidget {
-  const AppRoot({super.key, required this.session, required this.relaunch});
+  const AppRoot({
+    super.key,
+    required this.session,
+    required this.relaunch,
+    this.overrides = const [],
+  });
 
   final AppSession session;
   final AppRelaunch relaunch;
+
+  /// What [session] was started with, for the session a restore starts.
+  final List<Override> overrides;
 
   @override
   State<AppRoot> createState() => _AppRootState();
@@ -532,7 +546,10 @@ class _AppRootState extends State<AppRoot> {
     } finally {
       // Even after a failed restore: with no session the app is a spinner
       // until it is killed.
-      final next = await AppSession.start(widget.relaunch);
+      final next = await AppSession.start(
+        widget.relaunch,
+        overrides: widget.overrides,
+      );
       if (!mounted) {
         await next.dispose();
       } else {

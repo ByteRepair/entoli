@@ -7,6 +7,7 @@ import "package:entoli_core/model/model_options.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -17,12 +18,15 @@ import "../../app/settings/model_roles.dart" show classifierRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
+import "../../providers.dart" show appSettingsProvider, showAdvancedProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 const _app = AppAddress();
 
@@ -54,11 +58,26 @@ ScopedModel titleModelField(Translations tr) => ScopedModel(
 
 /// Settings > LLMs: what a new chat is answered by and what names it, how
 /// long it thinks, the agent's command gate, and how a turn is bounded.
-class LlmSettings extends StatelessWidget {
+class LlmSettings extends SettingsCategoryPage {
   const LlmSettings({super.key});
 
   @override
-  Widget build(BuildContext context) => ListView(
+  SettingsCategory get category => SettingsCategory.llms;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("llms.newChats", _NewChatsSection()),
+    _AgentPart(),
+    SettingsSection("llms.turns", _TurnsSection(), values: _turnValues),
+  ];
+}
+
+class _NewChatsSection extends StatelessWidget {
+  const _NewChatsSection();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SectionHeader(context.tr.settings.newChats),
       newChatModelField(context.tr),
@@ -70,22 +89,33 @@ class LlmSettings extends StatelessWidget {
         stops: reasoningEffortLabels.said(context.tr),
         help: context.tr.settings.howLongAModelThat,
       ),
-      const _AgentSection(),
-      const _TurnsSection(),
     ],
   );
 }
 
 /// Settings > Image Generation: the model behind the agent's
 /// `image_generation` tool. Off, the tool is not offered at all.
-class ImageSettings extends ConsumerWidget {
+class ImageSettings extends SettingsCategoryPage {
   const ImageSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.images;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("images.generation", _ImageSection()),
+  ];
+}
+
+class _ImageSection extends ConsumerWidget {
+  const _ImageSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final picked =
         scopeOf(ref, _app).resolve(SettingKeys.imageProviderId) != null;
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(context.tr.settings.imageGeneration),
         ScopedModel(
@@ -115,31 +145,40 @@ class ImageSettings extends ConsumerWidget {
   }
 }
 
+/// The agent's section, advanced as a whole. Its classifier's default is
+/// what the app would pick now, so the values are built from the reader.
+class _AgentPart extends SettingsSection {
+  const _AgentPart() : super("llms.agent", const _AgentSection());
+
+  @override
+  AdvancedSight sight(SettingReader reader) {
+    final settings = reader.read(appSettingsProvider.notifier);
+    return AdvancedSight.of(
+      [
+        const AdvancedSetting(SettingKeys.approveMode),
+        AdvancedModel(
+          classifierRole,
+          () => settings.roleDefault(classifierRole),
+        ),
+      ],
+      scopeAt(reader, at),
+      showAll: reader.watch(showAdvancedProvider),
+    );
+  }
+}
+
 /// The built-in agent's command gate. The classifier travels with the mode
 /// because auto mode is unusable without one.
-class _AgentSection extends ConsumerWidget {
+class _AgentSection extends StatelessWidget {
   const _AgentSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Column(
+  Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      AdvancedHeader(
-        values: [
-          const AdvancedSetting(SettingKeys.approveMode),
-          advancedModelOf(ref, classifierRole),
-        ],
-        at: _app,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Divider(),
-            SectionHeader(
-              context.tr.chat.agent,
-              description: context.tr.settings.theBuiltInAgentRunning,
-            ),
-          ],
-        ),
+      SectionHeader(
+        context.tr.chat.agent,
+        description: context.tr.settings.theBuiltInAgentRunning,
       ),
       const ApproveModeChoice(at: _app),
       ScopedModel(
@@ -183,6 +222,17 @@ class ApproveModeChoice extends ConsumerWidget {
   }
 }
 
+/// Every row of [_TurnsSection], all of them advanced.
+const _turnValues = [
+  AdvancedSetting(SettingKeys.turnRetries),
+  AdvancedSetting(SettingKeys.turnMaxSteps),
+  AdvancedSetting(SettingKeys.totalContext),
+  AdvancedSetting(SettingKeys.autoCompact),
+  AdvancedSetting(SettingKeys.autoCompactPercent),
+  AdvancedSetting(SettingKeys.capResponseLength),
+  AdvancedSetting(SettingKeys.responseLength),
+];
+
 /// How a turn runs and is bounded: the retry rounds, the step limit, the
 /// context window the auto-compact threshold reads against and acts at, and
 /// how long a reply may be.
@@ -206,22 +256,7 @@ class _TurnsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AdvancedHeader(
-          values: const [
-            AdvancedSetting(SettingKeys.turnRetries),
-            AdvancedSetting(SettingKeys.turnMaxSteps),
-            AdvancedSetting(SettingKeys.totalContext),
-            AdvancedSetting(SettingKeys.autoCompact),
-            AdvancedSetting(SettingKeys.autoCompactPercent),
-            AdvancedSetting(SettingKeys.capResponseLength),
-            AdvancedSetting(SettingKeys.responseLength),
-          ],
-          at: _app,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [const Divider(), SectionHeader(tr.settings.turns)],
-          ),
-        ),
+        SectionHeader(tr.settings.turns),
         // Off is the switch; the slider is the count.
         AdvancedRow(
           title: tr.settings.retryFailedTurns,

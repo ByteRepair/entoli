@@ -16,18 +16,29 @@ import "../widgets/enabled_rows.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 const _app = AppAddress();
 
 /// Settings > Memory: the two things the agent carries between
 /// conversations, the files the user writes (instructions) and the ones it
 /// writes (memories).
-class MemorySettings extends StatelessWidget {
+class MemorySettings extends SettingsCategoryPage {
   const MemorySettings({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      ListView(children: const [_InstructionsSection(), _AutoMemorySection()]);
+  SettingsCategory get category => SettingsCategory.memory;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection(
+      "memory.instructions",
+      _InstructionsSection(),
+      values: _instructionValues,
+    ),
+    SettingsSection("memory.autoMemory", _AutoMemorySection()),
+  ];
 }
 
 /// Every row of [_InstructionsSection], all of them advanced.
@@ -54,13 +65,9 @@ class _InstructionsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AdvancedHeader(
-          values: _instructionValues,
-          at: _app,
-          child: SectionHeader(
-            tr.transcript.instructions,
-            description: tr.settings.theAgentsMdFilesAre,
-          ),
+        SectionHeader(
+          tr.transcript.instructions,
+          description: tr.settings.theAgentsMdFilesAre,
         ),
         ScopedSwitch(
           setting: SettingKeys.instructionImports,
@@ -101,11 +108,6 @@ class _InstructionsSection extends ConsumerWidget {
             },
             onRemove: () => setExcludes(const []),
           ),
-        ),
-        const AdvancedHeader(
-          values: _instructionValues,
-          at: _app,
-          child: Divider(),
         ),
       ],
     );

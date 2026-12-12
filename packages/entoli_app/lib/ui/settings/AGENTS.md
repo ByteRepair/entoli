@@ -67,11 +67,22 @@ Every settings page is a plain widget. The layers under them:
   beyond the key — a restart to say, a re-anchor of every chat's TTL — is a
   `write` handed to the widget, through the notifier setter that does it.
 - **Categories** (`settings_category.dart`, `settings_pages.dart`).
-  `SettingsCategory` is the list: its order, label, icon, the group a
-  `dividerAbove` starts, and `offered`, whether this platform can do
-  anything the category sets. `settingsCategoryBody` picks a category's
-  widget, one file each (`general_settings.dart`, `llm_settings.dart`, and
-  so on).
+  `SettingsCategory` is the list: its order, label, icon and the group a
+  `dividerAbove` starts. `settingsPageOf` gives a category's page, one file
+  each (`general_settings.dart`, `llm_settings.dart`, and so on).
+- **Parts** (`packages/entoli_app/lib/app/settings/settings_part.dart`,
+  `settings_part_page.dart`). Settings is a tree: a category's page
+  (`SettingsCategoryPage`) holds its sections (`SettingsSection`), and a
+  section's rows are the scoped widgets and `AdvancedRow`s. Each is a
+  `SettingsPart`, drawn only where every `SettingsFilter` lets it through and,
+  for a parent, where one of its parts is. A page draws its drawn sections
+  with a divider between two, and a category none of whose sections is drawn
+  is not listed (`SettingsCategory.offered`). Adding a setting is adding a
+  row to a section; adding a section is adding it to its page's `sections`.
+  The filters are `settingsFiltersProvider`: `SupportedFilter`, what the
+  device cannot do (a part's `supported`), and `AdvancedFilter`, below. A
+  filter that hides a row can say why (`SettingsVerdict.notice`), and the row
+  says it when a change of the user's own takes it away.
 - **The logic** is in `packages/entoli_app/lib/app/`, so the widgets only draw:
   a provider page's `ProviderEdit`, the trigger editor's `TriggerDraft`, the
   permission rules, CLI sign-in, on-device downloads and pairing under
@@ -121,7 +132,9 @@ A row that cannot be used now is one of two things, and nothing else:
   stays live: it is how an advanced row drawn only for its change leaves.
 - **Hidden** — this platform cannot do it: a phone's sandbox, a build with no
   model server, an engine that names no voices. Settings > Terminal is the one
-  place a missing security feature says so, the sandbox being one.
+  place a missing security feature says so, the sandbox being one. In
+  Settings a category or section says so by overriding `supported`, and
+  `SupportedFilter` leaves it out.
 
 A row is never left live while it does nothing. Disabled is `EnabledRows`
 (`packages/entoli_app/lib/ui/widgets/enabled_rows.dart`) around the rows a
@@ -146,9 +159,9 @@ step limit and the round order, never a chat's, whose page is where one
 conversation is tuned. The scoped widgets read it, so a row built from one
 hides with no word from its page. A row that is not one setting — a block
 with its notes, a page it opens, a button — is an `AdvancedRow` naming the
-values it stands for, and a section's header an `AdvancedHeader` over its
-rows' values, drawn while any of them is. Inside an `AdvancedRow` a scoped
-widget leaves the deciding to it.
+values it stands for, and a section all of whose rows are advanced names
+their values (`SettingsSection.values`) so it goes whole. Inside an
+`AdvancedRow` a scoped widget leaves the deciding to it.
 
 What a row stands for is an `AdvancedValue`
 (`packages/entoli_app/lib/app/settings/advanced.dart`): a setting, whose default
@@ -156,7 +169,8 @@ is the level holding nothing of its own; a model role, whose default is what the
 app picks itself (`roleDefault`, the first provider that suggests one), so Off
 while a provider suggests a model counts as changed; or an action, never
 changed. `AdvancedSight` turns them into whether the row is drawn and whether it
-carries a reset.
+carries a reset, and `AdvancedFilter` reads a part's `sight` for whether it
+is drawn.
 
 A changed advanced setting is drawn even while hidden, so nothing changes a
 turn out of sight; an `AdvancedRow` over a control with no reset of its own
@@ -165,7 +179,7 @@ that puts it back while Advanced Settings is hidden takes the row away, with
 a notice saying where it went that keeps the reset's Undo (`ResetListener`). A category can be advanced as a whole:
 Terminal, whose driver the automatic setup picks, is listed only while Show
 is on or the default project holds a sandbox key other than its default, or
-a rule; the key's reset is how it goes again.
+a rule (`TerminalSettings.sight`); the key's reset is how it goes again.
 
 ## Setting overrides
 

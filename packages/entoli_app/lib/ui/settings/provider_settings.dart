@@ -13,6 +13,21 @@ import "../widgets/editable_row.dart";
 import "../widgets/section_header.dart";
 import "providers_editor.dart";
 import "provider_picker.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
+
+/// Settings > Providers, as [ProvidersSection].
+class ProviderSettings extends SettingsCategoryPage {
+  const ProviderSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.providers;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("providers.list", ProvidersSection()),
+  ];
+}
 
 /// The Providers category, the overview: where the models come from, each
 /// with its status and its allowances, and a recommended one standing in for

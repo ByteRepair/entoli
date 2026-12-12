@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/notice.dart";
@@ -7,10 +8,10 @@ import "package:entoli_core/view/widgets/notice.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show ModelRoleKeys;
 import "../../app/settings/scope.dart";
-import "../../core/l10n/translation.dart";
 import "../../providers.dart" show appSettingsProvider, showAdvancedProvider;
 import "../widgets/resettable_field.dart";
 import "scope_of.dart";
+import "settings_part_page.dart";
 
 /// The model role at [keys] as an advanced value, its default what the app
 /// would pick now.
@@ -28,8 +29,10 @@ AdvancedSight _sightOf(
 
 /// A row of advanced settings: drawn while Advanced Settings is shown, or
 /// while its level holds something other than the default, with a reset
-/// while it holds anything. Put back to its default with Advanced Settings hidden, it goes,
-/// and a notice says where it went.
+/// while it holds anything. Like any row it is drawn only where the filters
+/// let it through, and a change of the user's that takes it away says why
+/// with the filter's notice: put back to its default with Advanced Settings
+/// hidden, it says where it went.
 ///
 /// Inside another, it draws [child] as it is: the outer row, which holds
 /// the header and notes around the control, decides for both.
@@ -61,8 +64,12 @@ class AdvancedRow extends ConsumerStatefulWidget {
 }
 
 class _AdvancedRowState extends ConsumerState<AdvancedRow> {
-  /// Whether the last build drew the row only because it was changed.
-  bool _drawnForChange = false;
+  /// Whether the last build drew the row.
+  bool _drawn = false;
+
+  /// Whether the user has acted in the row since it was last drawn, so a
+  /// verdict that takes it away is theirs to be told of.
+  bool _touched = false;
 
   /// Pointers down on the row. A slider writes as it is dragged, and one
   /// passing its default must not take the row out from under the finger.
@@ -77,15 +84,20 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
     if (_Inside.isAbove(context)) return widget.child;
     final scope = scopeOf(ref, widget.at);
     final sight = _sightOf(ref, widget.values, scope);
-    final held = _drawnForChange && _pointers > 0;
+    final verdict = SettingsRow(
+      widget.values,
+      at: widget.at,
+    ).verdict(WidgetReader(ref));
+    final held = _drawn && _pointers > 0;
     if (!held) {
-      if (_drawnForChange && !sight.drawn) _sayHidden();
-      _drawnForChange = sight.drawnOnlyForChange;
-      if (!sight.drawn) return const SizedBox.shrink();
+      if (_drawn && _touched && !verdict.shown) _sayHidden(verdict);
+      _drawn = verdict.shown;
+      if (!verdict.shown) return const SizedBox.shrink();
     }
     final child = Listener(
       onPointerDown: (_) {
         _pointers++;
+        _touched = true;
         // A new touch is a new change: an earlier reset's Undo is not its.
         _undo = null;
       },
@@ -132,38 +144,22 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
         for (final value in widget.values) ...value.defaultAt(scope),
       });
 
-  void _sayHidden() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!mounted) return;
-    final undo = _undo;
-    _undo = null;
-    notify(
-      context,
-      context.tr.settings.titleIsAnAdvancedSetting(title: widget.title),
-      action: undo == null
-          ? null
-          : (label: context.tr.common.undo, onPressed: undo),
-    );
-  });
-}
-
-/// A section's header over rows that hide one by one: drawn while any of
-/// [values] is.
-class AdvancedHeader extends ConsumerWidget {
-  const AdvancedHeader({
-    super.key,
-    required this.values,
-    required this.at,
-    required this.child,
-  });
-
-  final List<AdvancedValue> values;
-  final ScopeAddress at;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final sight = _sightOf(ref, values, scopeOf(ref, at));
-    return sight.drawn ? child : const SizedBox.shrink();
+  void _sayHidden(SettingsVerdict verdict) {
+    _touched = false;
+    final notice = verdict.notice;
+    if (notice == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final undo = _undo;
+      _undo = null;
+      notify(
+        context,
+        notice(widget.title).said(context.tr),
+        action: undo == null
+            ? null
+            : (label: context.tr.common.undo, onPressed: undo),
+      );
+    });
   }
 }
 

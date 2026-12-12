@@ -184,7 +184,7 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 Widget _categoryBody(SettingsCategory category, {Key? key}) =>
-    settingsCategoryBody(category, key: key);
+    settingsPageOf(category, key: key);
 
 /// The categories as a list: beside the page where there is room for one, and
 /// the page itself where there is not. Material, not Scaffold, since the

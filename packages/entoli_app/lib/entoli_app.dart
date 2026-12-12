@@ -6,6 +6,7 @@ import "package:entoli_core/view/fonts.dart";
 import "package:entoli_voice/entoli_voice.dart"
     show registerVoice, sherpaWorkers;
 import "package:flutter/widgets.dart";
+import "package:flutter_riverpod/misc.dart" show Override;
 import "package:http/http.dart" as http;
 
 import "app_root.dart";
@@ -18,8 +19,13 @@ import "ui/app_licence.dart" show registerAppLicence;
 import "ui/bot_avatar/licence.dart";
 
 /// The app, started from the root's `main.dart`.
-final class EntoliApp {
+class EntoliApp {
   const EntoliApp();
+
+  /// Providers an app built on this package binds in place of Entoli's, in
+  /// every session it starts.
+  @protected
+  List<Override> get overrides => const [];
 
   /// Runs the app under [tlsClient], so every `http.Client()` in the core is
   /// the one with the bundled trust behind the system's.
@@ -45,7 +51,11 @@ final class EntoliApp {
     // first read of the data directory instead of a blank frame.
     final relaunch = AppRelaunch();
     runApp(
-      AppRoot(session: await AppSession.start(relaunch), relaunch: relaunch),
+      AppRoot(
+        session: await AppSession.start(relaunch, overrides: overrides),
+        relaunch: relaunch,
+        overrides: overrides,
+      ),
     );
   }
 }

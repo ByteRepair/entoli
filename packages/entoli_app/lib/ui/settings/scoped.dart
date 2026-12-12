@@ -17,6 +17,7 @@ import "../widgets/resettable_field.dart";
 import "../widgets/thinking_slider.dart";
 import "advanced_row.dart";
 import "scope_of.dart";
+import "settings_part_page.dart";
 
 export "scope_of.dart";
 
@@ -63,9 +64,9 @@ extension ScopedReset on SettingsScope {
 }
 
 /// [control] as an [AdvancedRow] where [value] is advanced at [scope]'s
-/// level, so the declaration alone decides where a row hides. The control
-/// carries its own reset.
-Widget _hiddenIfAdvanced(
+/// level, so the declaration alone decides where a row hides, and through
+/// the filters otherwise. The control carries its own reset.
+Widget _filtered(
   AdvancedValue value, {
   required SettingsScope scope,
   required ScopeAddress at,
@@ -79,7 +80,10 @@ Widget _hiddenIfAdvanced(
         ownReset: true,
         child: control,
       )
-    : control;
+    : Filtered(
+        part: SettingsRow([value], at: at),
+        child: control,
+      );
 
 /// A switch over [setting] at [at], three-way where the level inherits.
 class ScopedSwitch extends ConsumerWidget {
@@ -111,7 +115,7 @@ class ScopedSwitch extends ConsumerWidget {
       context,
       () => write?.call(value) ?? scope.write(setting, value),
     );
-    return _hiddenIfAdvanced(
+    return _filtered(
       AdvancedSetting(setting),
       scope: scope,
       at: at,
@@ -170,7 +174,7 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    return _hiddenIfAdvanced(
+    return _filtered(
       AdvancedSetting(setting),
       scope: scope,
       at: at,
@@ -269,7 +273,7 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
       onChanged: set,
       help: help,
     );
-    return _hiddenIfAdvanced(
+    return _filtered(
       AdvancedSetting(setting),
       scope: scope,
       at: at,
@@ -311,7 +315,7 @@ class ScopedCount extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     void set(int? value) => guarded(context, () => scope.write(setting, value));
-    return _hiddenIfAdvanced(
+    return _filtered(
       AdvancedSetting(setting),
       scope: scope,
       at: at,
@@ -362,7 +366,7 @@ class ScopedModel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final advanced = advancedModelOf(ref, keys);
-    return _hiddenIfAdvanced(
+    return _filtered(
       advanced,
       scope: scope,
       at: at,

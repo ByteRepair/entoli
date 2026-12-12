@@ -5,6 +5,7 @@ import "package:entoli_core/model/app_theme.dart";
 import "package:entoli_core/model/omada_ordering.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/selection.dart";
@@ -16,32 +17,43 @@ import "../widgets/destructive_button.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 const _app = AppAddress();
 
 /// Settings > General: how the app looks, Omada's app-wide defaults,
 /// temporary chats, the environment, updates, and deleting every chat.
-class GeneralSettings extends StatelessWidget {
+class GeneralSettings extends SettingsCategoryPage {
   const GeneralSettings({super.key});
 
   @override
-  Widget build(BuildContext context) => ListView(
-    children: const [
-      _AppearanceSection(),
-      Divider(),
-      _OmadaSection(),
-      Divider(),
-      _TempChatSection(),
+  SettingsCategory get category => SettingsCategory.general;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("general.appearance", _AppearanceSection()),
+    SettingsSection("general.omada", _OmadaSection()),
+    SettingsSection("general.tempChats", _TempChatSection()),
+    SettingsSection(
+      "general.environment",
       _EnvironmentSection(),
-      // Draws its own divider, since a platform that updates itself by
-      // other means has nothing to put under one.
-      _UpdatesSection(),
-      Divider(),
-      _AdvancedSection(),
-      Divider(),
-      _DeleteAllChats(),
-    ],
-  );
+      values: [AdvancedSetting(SettingKeys.environment)],
+    ),
+    _UpdatesPart(),
+    SettingsSection("general.advanced", _AdvancedSection()),
+    SettingsSection("general.deleteAll", _DeleteAllChats()),
+  ];
+}
+
+/// Updates, where the platform's half exists: the three desktops. A phone
+/// reaches its newest build by means of its own.
+class _UpdatesPart extends SettingsSection {
+  const _UpdatesPart() : super("general.updates", const _UpdatesSection());
+
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(appUpdateHostProvider).available;
 }
 
 class _AppearanceSection extends StatelessWidget {
@@ -203,8 +215,7 @@ class _TempChatSection extends ConsumerWidget {
   }
 }
 
-/// What every command runs under. Draws its own divider, as it is hidden
-/// with it.
+/// What every command runs under.
 class _EnvironmentSection extends StatelessWidget {
   const _EnvironmentSection();
 
@@ -216,7 +227,6 @@ class _EnvironmentSection extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(),
         SectionHeader(
           context.tr.settings.environment,
           description: context.tr.settings.passedToEveryCommandThe,
@@ -249,34 +259,26 @@ class _AdvancedSection extends StatelessWidget {
   );
 }
 
-/// The app keeping itself current, where the platform's half exists — the
-/// three desktops. Drawn nowhere else and saying nothing: a phone reaches its
-/// newest build by means of its own.
-class _UpdatesSection extends ConsumerWidget {
+/// The app keeping itself current.
+class _UpdatesSection extends StatelessWidget {
   const _UpdatesSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(appUpdateHostProvider).available) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Divider(),
-        SectionHeader(
-          context.tr.common.update,
-          description: context.tr.settings.checkedWhenTheAppStarts,
-        ),
-        ScopedSwitch(
-          setting: SettingKeys.autoUpdate,
-          at: _app,
-          title: context.tr.settings.automaticallyUpdate,
-          subtitle: context.tr.settings.lookForANewerRelease,
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionHeader(
+        context.tr.common.update,
+        description: context.tr.settings.checkedWhenTheAppStarts,
+      ),
+      ScopedSwitch(
+        setting: SettingKeys.autoUpdate,
+        at: _app,
+        title: context.tr.settings.automaticallyUpdate,
+        subtitle: context.tr.settings.lookForANewerRelease,
+      ),
+    ],
+  );
 }
 
 class _DeleteAllChats extends ConsumerWidget {

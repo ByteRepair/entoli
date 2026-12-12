@@ -13,6 +13,8 @@ import "../widgets/destructive_button.dart";
 import "../widgets/live_log.dart";
 import "../widgets/section_header.dart";
 import "../widgets/settings_warning_banner.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 /// Settings > Byte Repair: whether the configured terminal env can run its
 /// tooling, the command to run first where one is wanted, the setup and
@@ -21,8 +23,20 @@ import "../widgets/settings_warning_banner.dart";
 /// Where the env cannot run it, the store's banner says so and the buttons
 /// are hidden, since they could only report their own refusal; the delete
 /// stays, the data being real wherever the tooling is not.
-class ByteRepairSettings extends ConsumerWidget {
+class ByteRepairSettings extends SettingsCategoryPage {
   const ByteRepairSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.byteRepair;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("byteRepair.tooling", _ToolingSection()),
+  ];
+}
+
+class _ToolingSection extends ConsumerWidget {
+  const _ToolingSection();
 
   Future<void> _import(BuildContext context, WidgetRef ref) async {
     final file = await ref
@@ -41,7 +55,10 @@ class ByteRepairSettings extends ConsumerWidget {
     final runner = ref.read(byteRepairRunProvider.notifier);
     final blocked = store.capabilityBanner;
     final error = run.error;
-    return ListView(
+    // Stretched, as the list it was drawn in did, so the code block and the
+    // log keep the page's width.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           tr.settings.byteRepair,

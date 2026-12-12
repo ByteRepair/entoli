@@ -11,19 +11,34 @@ import "../widgets/app_mark.dart";
 import "../widgets/section_header.dart";
 import "../widgets/opener_row.dart";
 import "privacy_policy_page.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 final _repository = Uri.parse("https://github.com/ByteRepair/entoli");
 
 /// What this build is, who made it, and where the source is. The libraries are
 /// Flutter's own licence page rather than a list kept here — see "What the app
 /// is".
-class AboutSettings extends ConsumerWidget {
+class AboutSettings extends SettingsCategoryPage {
   const AboutSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.about;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("about.about", _AboutSection()),
+  ];
+}
+
+class _AboutSection extends ConsumerWidget {
+  const _AboutSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final version = ref.watch(appVersionProvider);
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(context.tr.settings.about),
         ListTile(
@@ -73,11 +88,24 @@ class AboutSettings extends ConsumerWidget {
 
 /// The keyboard shortcuts, on every platform: a phone or tablet can have a
 /// keyboard attached, and then they work there too.
-class ShortcutsSettings extends StatelessWidget {
+class ShortcutsSettings extends SettingsCategoryPage {
   const ShortcutsSettings({super.key});
 
   @override
-  Widget build(BuildContext context) => ListView(
+  SettingsCategory get category => SettingsCategory.shortcuts;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("shortcuts.shortcuts", _ShortcutsSection()),
+  ];
+}
+
+class _ShortcutsSection extends StatelessWidget {
+  const _ShortcutsSection();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SectionHeader(context.tr.settings.keyboardShortcuts),
       for (final item in appItems)

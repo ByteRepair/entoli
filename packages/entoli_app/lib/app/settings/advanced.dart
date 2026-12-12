@@ -10,6 +10,9 @@ import "scope.dart";
 sealed class AdvancedValue {
   const AdvancedValue();
 
+  /// The settings it writes.
+  Iterable<Setting> get settings;
+
   bool isAdvancedAt(SettingScope level);
 
   bool isDefaultAt(SettingsScope scope);
@@ -23,6 +26,9 @@ final class AdvancedSetting extends AdvancedValue {
   const AdvancedSetting(this.setting);
 
   final Setting setting;
+
+  @override
+  Iterable<Setting> get settings => [setting];
 
   @override
   bool isAdvancedAt(SettingScope level) => setting.advancedAt.contains(level);
@@ -49,6 +55,9 @@ final class AdvancedModel extends AdvancedValue {
   ModelChoice get suggested => _suggested();
 
   @override
+  Iterable<Setting> get settings => [keys.provider, keys.model];
+
+  @override
   bool isAdvancedAt(SettingScope level) =>
       keys.model.advancedAt.contains(level);
 
@@ -68,6 +77,9 @@ final class AdvancedModel extends AdvancedValue {
 /// page to add a model: advanced at the app's level, and never changed.
 final class AdvancedAction extends AdvancedValue {
   const AdvancedAction();
+
+  @override
+  Iterable<Setting> get settings => const [];
 
   @override
   bool isAdvancedAt(SettingScope level) => level == SettingScope.app;
@@ -92,21 +104,30 @@ final class AdvancedSight {
         if (v.isAdvancedAt(scope.level)) v,
     ];
     return AdvancedSight._(
+      values,
+      scope,
       advanced: advanced.isNotEmpty,
       changed: advanced.any((v) => !v.isDefaultAt(scope)),
-      offersReset: values.any((v) => !v.isDefaultAt(scope)),
-      hasReset: values.any((v) => v is! AdvancedAction),
       showAll: showAll,
     );
   }
 
-  const AdvancedSight._({
+  /// A whole part that is advanced, drawn while shown or [changed].
+  const AdvancedSight.whole({required this.changed, required this.showAll})
+    : _values = const [],
+      _scope = null,
+      advanced = true;
+
+  const AdvancedSight._(
+    this._values,
+    this._scope, {
     required this.advanced,
     required this.changed,
-    required this.offersReset,
-    required this.hasReset,
     required this.showAll,
   });
+
+  final List<AdvancedValue> _values;
+  final SettingsScope? _scope;
 
   /// Whether any value is advanced at this level.
   final bool advanced;
@@ -115,12 +136,17 @@ final class AdvancedSight {
   final bool changed;
 
   /// Whether the reset is live: the level holds something of the row's,
-  /// advanced here or not.
-  final bool offersReset;
+  /// advanced here or not. Asked only of a row that draws one, since a
+  /// value's default can be costly or undefined at a level it is not
+  /// advanced at.
+  bool get offersReset => switch (_scope) {
+    final scope? => _values.any((v) => !v.isDefaultAt(scope)),
+    null => changed,
+  };
 
   /// Whether the row has a reset's place: it stands for something a level
   /// can hold, not only actions.
-  final bool hasReset;
+  bool get hasReset => _values.any((v) => v is! AdvancedAction);
 
   /// Whether Advanced Settings is shown.
   final bool showAll;

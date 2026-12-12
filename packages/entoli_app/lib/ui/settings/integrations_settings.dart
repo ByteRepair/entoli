@@ -9,6 +9,7 @@ import "package:entoli_core/agent/integrations/location/location_integration.dar
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/integrations/music/music_integration.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:flutter/material.dart";
@@ -16,22 +17,42 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/settings/integrations.dart";
 import "../../core/l10n/translation.dart";
+import "../../providers.dart" show deviceIntegrationsProvider;
 import "../integrations/integration_dialogs.dart";
 import "../integrations/integration_settings_dialog.dart";
 import "../widgets/section_header.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 /// Settings > Integrations: what of this device the agent may reach, one
 /// switch each. Switching one on asks the system where it has not been
 /// asked; which agents use it is each agent's own, on its page under Agents.
-class IntegrationsSettings extends ConsumerStatefulWidget {
+class IntegrationsSettings extends SettingsCategoryPage {
   const IntegrationsSettings({super.key});
 
   @override
-  ConsumerState<IntegrationsSettings> createState() =>
-      _IntegrationsSettingsState();
+  SettingsCategory get category => SettingsCategory.integrations;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("integrations.integrations", _IntegrationsSection()),
+  ];
+
+  /// Only where this device has an integration to offer.
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(deviceIntegrationsProvider).all.isNotEmpty;
 }
 
-class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
+class _IntegrationsSection extends ConsumerStatefulWidget {
+  const _IntegrationsSection();
+
+  @override
+  ConsumerState<_IntegrationsSection> createState() =>
+      _IntegrationsSectionState();
+}
+
+class _IntegrationsSectionState extends ConsumerState<_IntegrationsSection> {
   /// A permission given or taken back in the system's settings is read again
   /// when the app comes back from them.
   late final AppLifecycleListener _lifecycle;
@@ -53,7 +74,8 @@ class _IntegrationsSettingsState extends ConsumerState<IntegrationsSettings> {
   @override
   Widget build(BuildContext context) {
     final rows = ref.watch(integrationStatesProvider).value ?? const [];
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
           context.tr.catalog.integrations,
