@@ -1,4 +1,5 @@
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
+import "package:flutter/foundation.dart" show listEquals;
 import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -9,8 +10,8 @@ import "settings_category.dart";
 export "../../app/settings/settings_part.dart";
 
 /// A category's page: its [sections], each drawn where it passes the
-/// filters and one of its rows is drawn, with a divider between two that
-/// are. A page none of whose sections passes is not offered at all.
+/// filters and, for one of rows only, while one of them is, with a divider
+/// between two that are. A page none of whose sections passes is not offered at all.
 abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
   const SettingsCategoryPage({super.key});
 
@@ -74,13 +75,19 @@ class Filtered extends ConsumerStatefulWidget {
   ConsumerState<Filtered> createState() => _FilteredState();
 }
 
-class _FilteredState extends ConsumerState<Filtered> {
+class _FilteredState extends ConsumerState<Filtered> with SectionRow {
   @override
   Widget build(BuildContext context) {
     final shown = widget.part.verdict(WidgetReader(ref)).shown;
-    SectionRows.of(context)?.report(this, shown);
+    reportDrawn(shown);
     return shown ? widget.child : const SizedBox.shrink();
   }
+}
+
+/// A row's state, telling the [SettingsSection.ofRows] it is in whether it
+/// is drawn.
+mixin SectionRow<T extends StatefulWidget> on State<T> {
+  void reportDrawn(bool drawn) => SectionRows.of(context)?.report(this, drawn);
 
   @override
   void deactivate() {
@@ -158,6 +165,23 @@ class _SectionListState extends State<_SectionList> {
   }
 
   @override
+  void didUpdateWidget(_SectionList old) {
+    super.didUpdateWidget(old);
+    final ids = {for (final section in widget.sections) section.id};
+    final gone = [
+      for (final MapEntry(:key, :value) in _rows.entries)
+        if (!ids.contains(key)) value,
+    ];
+    _rows.removeWhere((id, _) => !ids.contains(id));
+    // After the frame: the rows leaving with it still forget themselves.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final rows in gone) {
+        rows.dispose();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     for (final rows in _rows.values) {
       rows.dispose();
@@ -187,14 +211,10 @@ class _SectionListState extends State<_SectionList> {
           children: [
             for (final (i, section) in widget.sections.indexed) ...[
               if (i > 0)
-                _DrawnWhile(
-                  Listenable.merge(rows.sublist(0, i + 1)),
-                  () => drawn(i) && Iterable<int>.generate(i).any(drawn),
-                  child: const Divider(),
-                ),
+                _DrawnWhile(rows, i, divider: true, child: const Divider()),
               _DrawnWhile(
-                Listenable.merge([rows[i]]),
-                () => drawn(i),
+                rows,
+                i,
                 key: ValueKey(section.id),
                 child: IndexedSemantics(
                   index: index[i] ?? 0,
@@ -215,27 +235,36 @@ class _SectionListState extends State<_SectionList> {
   }
 }
 
-/// [child] while [shown], and no room, paint or semantics otherwise, asked
-/// at layout whenever [changes] fires. It stays built either way, so its
-/// rows go on reporting.
+/// Section [at] of the list, or with [divider] the divider before it,
+/// given every section's [rows] (null for one always drawn). It takes no
+/// room, paint or semantics while hidden, which is asked at layout whenever
+/// the rows it depends on change. It stays built either way, so its rows go
+/// on reporting.
 class _DrawnWhile extends SingleChildRenderObjectWidget {
-  const _DrawnWhile(this.changes, this.shown, {super.key, super.child});
+  const _DrawnWhile(
+    this.rows,
+    this.at, {
+    this.divider = false,
+    super.key,
+    super.child,
+  });
 
-  final Listenable changes;
-  final bool Function() shown;
+  final List<SectionRows?> rows;
+  final int at;
+
+  /// Drawn while section [at] is and one before it is.
+  final bool divider;
 
   @override
   SingleChildRenderObjectElement createElement() => _DrawnWhileElement(this);
 
   @override
   _RenderDrawnWhile createRenderObject(BuildContext context) =>
-      _RenderDrawnWhile(changes, shown);
+      _RenderDrawnWhile(rows, at, divider);
 
   @override
   void updateRenderObject(BuildContext context, _RenderDrawnWhile render) =>
-      render
-        ..changes = changes
-        ..shown = shown;
+      render.update(rows, at, divider);
 }
 
 /// Tells finders what is hidden is offstage, as [Offstage] does.
@@ -251,23 +280,35 @@ class _DrawnWhileElement extends SingleChildRenderObjectElement {
 }
 
 class _RenderDrawnWhile extends RenderProxyBox {
-  _RenderDrawnWhile(this._changes, this._shown);
+  _RenderDrawnWhile(this._rows, this._at, this._divider);
 
-  Listenable _changes;
-  bool Function() _shown;
+  List<SectionRows?> _rows;
+  int _at;
+  bool _divider;
   bool _hidden = false;
 
-  set changes(Listenable value) {
-    if (identical(value, _changes)) return;
-    if (attached) _changes.removeListener(_changed);
-    _changes = value;
-    if (attached) value.addListener(_changed);
-    markNeedsLayout();
+  bool _drawn(int i) => _rows[i]?.anyShown ?? true;
+
+  bool get _shown =>
+      _drawn(_at) && (!_divider || Iterable<int>.generate(_at).any(_drawn));
+
+  Iterable<SectionRows> get _heard =>
+      (_divider ? _rows.take(_at + 1) : [_rows[_at]]).nonNulls;
+
+  void update(List<SectionRows?> rows, int at, bool divider) {
+    if (listEquals(rows, _rows) && at == _at && divider == _divider) return;
+    if (attached) _listen(false);
+    _rows = rows;
+    _at = at;
+    _divider = divider;
+    if (attached) _listen(true);
+    _changed();
   }
 
-  set shown(bool Function() value) {
-    _shown = value;
-    markNeedsLayout();
+  void _listen(bool on) {
+    for (final rows in _heard) {
+      on ? rows.addListener(_changed) : rows.removeListener(_changed);
+    }
   }
 
   void _changed() {
@@ -278,18 +319,18 @@ class _RenderDrawnWhile extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _changes.addListener(_changed);
+    _listen(true);
   }
 
   @override
   void detach() {
-    _changes.removeListener(_changed);
+    _listen(false);
     super.detach();
   }
 
   @override
   void performLayout() {
-    _hidden = !_shown();
+    _hidden = !_shown;
     if (!_hidden) return super.performLayout();
     child?.layout(constraints);
     size = constraints.smallest;

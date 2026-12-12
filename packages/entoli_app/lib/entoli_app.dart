@@ -54,7 +54,6 @@ class EntoliApp {
       AppRoot(
         session: await AppSession.start(relaunch, overrides: overrides),
         relaunch: relaunch,
-        overrides: overrides,
       ),
     );
   }

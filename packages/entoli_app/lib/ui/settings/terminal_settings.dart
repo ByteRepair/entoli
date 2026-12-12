@@ -11,7 +11,6 @@ import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/downloads/rootfs_downloads.dart";
 import "../../app/devices/project.dart";
-import "../../app/settings/advanced.dart";
 import "../../app/settings/confinement.dart";
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
@@ -51,17 +50,14 @@ class TerminalSettings extends SettingsCategoryPage {
   ];
 
   @override
-  AdvancedSight sight(SettingReader reader) {
-    final showAll = reader.watch(showAdvancedProvider);
+  bool advancedDrawn(SettingReader reader) {
+    if (reader.watch(showAdvancedProvider)) return true;
     final rootfs = reader.watch(appSettingsProvider.select((s) => s.rootfsId));
     final linux = reader.watch(linuxHostProvider);
     // The setup's pick is the first in a phone's catalog; a desktop has none.
     final setUp = linux.runsLinux ? linux.catalog.first.id : null;
     final defaultProject = scopeAt(reader, _defaultProject);
-    return AdvancedSight.whole(
-      changed: rootfs != setUp || _settings.any(defaultProject.offersReset),
-      showAll: showAll,
-    );
+    return rootfs != setUp || _settings.any(defaultProject.offersReset);
   }
 }
 

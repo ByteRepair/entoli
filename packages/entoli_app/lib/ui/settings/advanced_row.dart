@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/transcript/reader.dart" show WidgetReader;
+import "package:entoli_core/transcript/reader.dart"
+    show SettingReader, WidgetReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/notice.dart";
@@ -19,13 +20,6 @@ AdvancedModel advancedModelOf(WidgetRef ref, ModelRoleKeys keys) {
   final settings = ref.read(appSettingsProvider.notifier);
   return AdvancedModel(keys, () => settings.roleDefault(keys));
 }
-
-/// How [values] at [scope] are drawn, as Advanced Settings stands.
-AdvancedSight _sightOf(
-  WidgetRef ref,
-  List<AdvancedValue> values,
-  SettingsScope scope,
-) => AdvancedSight.of(values, scope, showAll: ref.watch(showAdvancedProvider));
 
 /// A row of advanced settings: drawn while Advanced Settings is shown, or
 /// while its level holds something other than the default, with a reset
@@ -62,7 +56,7 @@ class AdvancedRow extends ConsumerStatefulWidget {
   ConsumerState<AdvancedRow> createState() => _AdvancedRowState();
 }
 
-class _AdvancedRowState extends ConsumerState<AdvancedRow> {
+class _AdvancedRowState extends ConsumerState<AdvancedRow> with SectionRow {
   /// Whether the last build drew the row only because it was changed.
   bool _drawnForChange = false;
 
@@ -78,16 +72,21 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   Widget build(BuildContext context) {
     if (_Inside.isAbove(context)) return widget.child;
     final scope = scopeOf(ref, widget.at);
-    final sight = _sightOf(ref, widget.values, scope);
-    final verdict = SettingsRow(
+    final sight = AdvancedSight.of(
       widget.values,
+      scope,
+      showAll: ref.watch(showAdvancedProvider),
+    );
+    final verdict = _SeenRow(
+      widget.values,
+      sight,
       at: widget.at,
     ).verdict(WidgetReader(ref));
     // Held while a finger is on it, its section with it, since it says
     // so below.
     final held = _drawnForChange && _pointers > 0;
     final drawn = held || verdict.shown;
-    SectionRows.of(context)?.report(this, drawn);
+    reportDrawn(drawn);
     if (!held) {
       if (_drawnForChange && !verdict.shown) _sayHidden(verdict);
       _drawnForChange = verdict.shown && sight.drawnOnlyForChange;
@@ -129,12 +128,6 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
           ? () => guarded(context, () => scope.writeAll(held))
           : null,
     );
-  }
-
-  @override
-  void deactivate() {
-    SectionRows.of(context)?.forget(this);
-    super.deactivate();
   }
 
   void _released() {
@@ -187,4 +180,14 @@ class _Inside extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_Inside oldWidget) => false;
+}
+
+/// A row whose sight is already worked out, so the filters reuse it.
+class _SeenRow extends SettingsRow {
+  const _SeenRow(super.values, this.seen, {super.at});
+
+  final AdvancedSight seen;
+
+  @override
+  AdvancedSight sight(SettingReader reader) => seen;
 }

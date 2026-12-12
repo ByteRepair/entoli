@@ -26,21 +26,13 @@ final class _Reader implements SettingReader {
 }
 
 class _Part with SettingsPart {
-  const _Part(
-    this.id, {
-    this.parts = const [],
-    this.values = const [],
-    this.canDo = true,
-  });
+  const _Part(this.id, {this.parts = const [], this.canDo = true});
 
   @override
   final String id;
 
   @override
   final List<SettingsPart> parts;
-
-  @override
-  final List<AdvancedValue> values;
 
   final bool canDo;
 
@@ -61,10 +53,7 @@ class _Named extends SettingsFilter {
       : const SettingsVerdict.shown();
 }
 
-const _environment = _Part(
-  "environment",
-  values: [AdvancedSetting(SettingKeys.environment)],
-);
+const _environment = SettingsRow([AdvancedSetting(SettingKeys.environment)]);
 
 void main() {
   late TestApp app;

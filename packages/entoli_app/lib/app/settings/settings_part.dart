@@ -14,24 +14,15 @@ abstract mixin class SettingsPart {
   /// Stable across builds, so a filter can name the part.
   String get id;
 
-  /// The level [values] are read at.
-  ScopeAddress get at => const AppAddress();
-
-  /// What the part itself sets; a parent's own are usually none.
-  List<AdvancedValue> get values => const [];
-
   /// The parts inside it, none for a row.
   List<SettingsPart> get parts => const [];
 
   /// Whether this device can do what the part is for.
   bool supported(SettingReader reader) => true;
 
-  /// How the part stands with Advanced Settings.
-  AdvancedSight sight(SettingReader reader) => AdvancedSight.of(
-    values,
-    scopeAt(reader, at),
-    showAll: reader.watch(showAdvancedProvider),
-  );
+  /// Whether the part is drawn as Advanced Settings stands. Only rows, and
+  /// a part advanced as a whole, are ever not.
+  bool advancedDrawn(SettingReader reader) => true;
 
   /// Whether the part is drawn, and what to say where it is not.
   SettingsVerdict verdict(SettingReader reader) {
@@ -50,19 +41,26 @@ abstract mixin class SettingsPart {
 class SettingsRow with SettingsPart {
   const SettingsRow(this.values, {this.at = const AppAddress()});
 
-  @override
   final List<AdvancedValue> values;
-
-  @override
   final ScopeAddress at;
 
   @override
   String get id =>
       [for (final v in values) ...v.settings.map((s) => s.key)].join(",");
+
+  /// How the row stands with Advanced Settings.
+  AdvancedSight sight(SettingReader reader) => AdvancedSight.of(
+    values,
+    scopeAt(reader, at),
+    showAll: reader.watch(showAdvancedProvider),
+  );
+
+  @override
+  bool advancedDrawn(SettingReader reader) => sight(reader).drawn;
 }
 
 /// Whether a part is drawn, and the [notice] that says why not, given the
-/// row's title, where a change of the user's own hid it.
+/// row's title, for a row that goes when a change takes it away.
 class SettingsVerdict {
   const SettingsVerdict.shown() : shown = true, notice = null;
 
@@ -97,7 +95,7 @@ class AdvancedFilter extends SettingsFilter {
 
   @override
   SettingsVerdict judge(SettingsPart part, SettingReader reader) =>
-      part.sight(reader).drawn
+      part.advancedDrawn(reader)
       ? const SettingsVerdict.shown()
       : SettingsVerdict.hidden(
           (title) => Phrase(

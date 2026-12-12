@@ -86,8 +86,8 @@ Every settings page is a plain widget. The layers under them:
   row to a section; adding a section is adding it to its page's `sections`.
   The filters are `settingsFiltersProvider`: `SupportedFilter`, what the
   device cannot do (a part's `supported`), and `AdvancedFilter`, below. A
-  filter that hides a row can say why (`SettingsVerdict.notice`), and the row
-  says it when a change of the user's own takes it away.
+  filter that hides a row can say why (`SettingsVerdict.notice`), and a row
+  drawn only for its change says it when a change takes it away.
 - **The logic** is in `packages/entoli_app/lib/app/`, so the widgets only draw:
   a provider page's `ProviderEdit`, the trigger editor's `TriggerDraft`, the
   permission rules, CLI sign-in, on-device downloads and pairing under
@@ -173,8 +173,8 @@ is the level holding nothing of its own; a model role, whose default is what the
 app picks itself (`roleDefault`, the first provider that suggests one), so Off
 while a provider suggests a model counts as changed; or an action, never
 changed. `AdvancedSight` turns them into whether the row is drawn and whether it
-carries a reset, and `AdvancedFilter` reads a part's `sight` for whether it
-is drawn.
+carries a reset, and `AdvancedFilter` asks a part's `advancedDrawn` whether
+it is drawn.
 
 A changed advanced setting is drawn even while hidden, so nothing changes a
 turn out of sight; an `AdvancedRow` over a control with no reset of its own
@@ -183,7 +183,7 @@ that puts it back while Advanced Settings is hidden takes the row away, with
 a notice saying where it went that keeps the reset's Undo (`ResetListener`). A category can be advanced as a whole:
 Terminal, whose driver the automatic setup picks, is listed only while Show
 is on or the default project holds a sandbox key other than its default, or
-a rule (`TerminalSettings.sight`); the key's reset is how it goes again.
+a rule (`TerminalSettings.advancedDrawn`); the key's reset is how it goes again.
 
 ## Setting overrides
 

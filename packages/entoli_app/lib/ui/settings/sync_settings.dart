@@ -98,18 +98,13 @@ class _OfflineSection extends StatelessWidget {
   const _OfflineSection();
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ScopedSwitch(
-        setting: SettingKeys.keepChatsOffline,
-        at: const AppAddress(),
-        title: context.tr.devices.keepChatsOffline,
-        subtitle: context.tr.devices.keepChatsOfflineHelp(
-          megabytes: SettingKeys.keepOfflineMaxMegabytes,
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => ScopedSwitch(
+    setting: SettingKeys.keepChatsOffline,
+    at: const AppAddress(),
+    title: context.tr.devices.keepChatsOffline,
+    subtitle: context.tr.devices.keepChatsOfflineHelp(
+      megabytes: SettingKeys.keepOfflineMaxMegabytes,
+    ),
   );
 }
 
@@ -117,18 +112,13 @@ class _KeepAliveSection extends StatelessWidget {
   const _KeepAliveSection();
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ScopedSwitch(
-        setting: SettingKeys.syncKeepAlive,
-        at: const AppAddress(),
-        title: context.tr.devices.keepConnectedOffScreen,
-        subtitle: isAndroid
-            ? context.tr.devices.holdOpenWithNotification
-            : context.tr.devices.holdOpenWithLiveActivity,
-      ),
-    ],
+  Widget build(BuildContext context) => ScopedSwitch(
+    setting: SettingKeys.syncKeepAlive,
+    at: const AppAddress(),
+    title: context.tr.devices.keepConnectedOffScreen,
+    subtitle: isAndroid
+        ? context.tr.devices.holdOpenWithNotification
+        : context.tr.devices.holdOpenWithLiveActivity,
   );
 }
 

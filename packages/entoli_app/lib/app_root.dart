@@ -84,16 +84,36 @@ var _updateChecked = false;
 /// The menu bar's, once per process: it answers the platform's channel.
 HostAppMenus? _menus;
 
+/// [own] with [app]'s in place of those for the same providers: a
+/// container that binds one twice fails.
+@visibleForTesting
+List<Override> overridesOver(List<Override> app, List<Override> own) {
+  // Riverpod marks `origin` for tests, but it is the only name an
+  // override has.
+  // ignore: invalid_use_of_visible_for_testing_member
+  Object providerOf(Override o) => o.origin;
+  final bound = app.map(providerOf).toSet();
+  return [
+    for (final o in own)
+      if (!bound.contains(providerOf(o))) o,
+    ...app,
+  ];
+}
+
 /// Everything the app reads out of the data directory, and the container it is
 /// all reached through. One per run of the app — and a second one when a backup
 /// is restored, which is what makes the restore land: see [AppRoot].
 class AppSession {
-  AppSession._(this.container, this._sweep);
+  AppSession._(this.container, this._sweep, this.overrides);
 
   final ProviderContainer container;
   final Timer _sweep;
 
-  /// [overrides] go after the session's own, so they win.
+  /// What the app bound over the session's providers, for the session a
+  /// restore starts.
+  final List<Override> overrides;
+
+  /// [overrides] replace the session's own for the same providers.
   static Future<AppSession> start(
     AppRestart relaunch, {
     List<Override> overrides = const [],
@@ -316,7 +336,7 @@ class AppSession {
     );
     const launcher = PluginLinkLauncher();
     final container = ProviderContainer(
-      overrides: [
+      overrides: overridesOver(overrides, [
         appTranslationOverride,
         chatStoreProvider.overrideWithValue(store),
         agentBackendProvider.overrideWithValue(backend),
@@ -388,8 +408,7 @@ class AppSession {
         ),
         syncHubProvider.overrideWithValue(syncHub),
         settingsSyncProvider.overrideWithValue(syncHub.settingsSync),
-        ...overrides,
-      ],
+      ]),
     );
     settingsHome = container;
     triggerRegistry = (chatId, project) =>
@@ -465,6 +484,7 @@ class AppSession {
     return AppSession._(
       container,
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),
+      overrides,
     );
   }
 
@@ -505,18 +525,10 @@ class AppRelaunch implements AppRestart {
 /// backup needs and nothing else does. See `model/app_restart.dart` for why
 /// that rather than telling each holder to look afresh.
 class AppRoot extends StatefulWidget {
-  const AppRoot({
-    super.key,
-    required this.session,
-    required this.relaunch,
-    this.overrides = const [],
-  });
+  const AppRoot({super.key, required this.session, required this.relaunch});
 
   final AppSession session;
   final AppRelaunch relaunch;
-
-  /// What [session] was started with, for the session a restore starts.
-  final List<Override> overrides;
 
   @override
   State<AppRoot> createState() => _AppRootState();
@@ -548,7 +560,7 @@ class _AppRootState extends State<AppRoot> {
       // until it is killed.
       final next = await AppSession.start(
         widget.relaunch,
-        overrides: widget.overrides,
+        overrides: old.overrides,
       );
       if (!mounted) {
         await next.dispose();

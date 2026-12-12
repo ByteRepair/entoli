@@ -210,7 +210,6 @@ class _TempChatSection extends ConsumerWidget {
   }
 }
 
-/// What every command runs under.
 /// Temporary chats, and under them the environment, which goes with its
 /// divider: an advanced row's reset takes the right edge, so a divider of
 /// the page's would run past the row's.
@@ -224,6 +223,7 @@ class _TempChatsAndEnvironment extends StatelessWidget {
   );
 }
 
+/// What every command runs under.
 class _EnvironmentSection extends StatelessWidget {
   const _EnvironmentSection();
 

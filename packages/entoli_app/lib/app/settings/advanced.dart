@@ -112,12 +112,6 @@ final class AdvancedSight {
     );
   }
 
-  /// A whole part that is advanced, drawn while shown or [changed].
-  const AdvancedSight.whole({required this.changed, required this.showAll})
-    : _values = const [],
-      _scope = null,
-      advanced = true;
-
   const AdvancedSight._(
     this._values,
     this._scope, {
@@ -127,7 +121,7 @@ final class AdvancedSight {
   });
 
   final List<AdvancedValue> _values;
-  final SettingsScope? _scope;
+  final SettingsScope _scope;
 
   /// Whether any value is advanced at this level.
   final bool advanced;
@@ -139,10 +133,7 @@ final class AdvancedSight {
   /// advanced here or not. Asked only of a row that draws one, since a
   /// value's default can be costly or undefined at a level it is not
   /// advanced at.
-  bool get offersReset => switch (_scope) {
-    final scope? => _values.any((v) => !v.isDefaultAt(scope)),
-    null => changed,
-  };
+  bool get offersReset => _values.any((v) => !v.isDefaultAt(_scope));
 
   /// Whether the row has a reset's place: it stands for something a level
   /// can hold, not only actions.
