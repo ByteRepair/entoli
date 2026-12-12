@@ -2,7 +2,8 @@
 
 Entoli's code is licensed under the AGPL-3.0 (see [LICENSE](LICENSE)). The
 licence covers the code only. It grants no right to use the Entoli name, logo or
-app icons, which belong to Yiannis Charalambous, as section 7(e) of the licence allows.
+app icons, which belong to Yiannis Charalambous, as section 7(e) of the licence
+allows.
 
 You may, without asking:
 
