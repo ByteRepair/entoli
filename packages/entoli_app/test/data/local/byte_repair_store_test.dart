@@ -701,11 +701,7 @@ exit 0""");
     );
     // Held by what install reads: the bundle's copy, not the file on disk.
     final shell = FakeShell((_) => const ShellResult(returnCode: 0, output: ""))
-      ..hang.add(
-        await rootBundle.loadString(
-          "packages/entoli_app/assets/scripts/byte-repair-setup.sh",
-        ),
-      );
+      ..hang.add(await rootBundle.loadString(byteRepairSetupAsset));
     final reported = StreamController<String>();
     final seen = StreamIterator(reported.stream);
     final install = s.install(shell, onOutput: reported.add);

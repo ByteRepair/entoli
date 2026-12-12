@@ -7,7 +7,7 @@ import "workspace_packages.dart";
 /// adapters', each under its package name. The app and the core are one layout
 /// split in two, so a layer is a layer in either.
 final _roots = {
-  "agent_chat": p.normalize(p.absolute("lib")),
+  "agent_chat": appLibs.last,
   "entoli_app": appLib,
   "entoli_core": coreLib,
   ...adapters,
@@ -161,7 +161,7 @@ void main() {
   // The share viewer runs the core without the app, which is what
   // keeps voice and the native plugins out of it.
   test("the core imports nothing of the app or an adapter", () {
-    final outside = [_roots["agent_chat"]!, appLib, ...adapters.values];
+    final outside = [...appLibs, ...adapters.values];
     expect([
       for (final MapEntry(key: file, value: imports) in _graph.entries)
         if (p.isWithin(coreLib, file))
@@ -187,12 +187,12 @@ void main() {
   // so it reaches the core and nothing of the app, by path or by package.
   test("no adapter imports anything of the app", () {
     expect(adapters, isNotEmpty);
-    final app = [_roots["agent_chat"]!, appLib];
     expect([
       for (final MapEntry(key: file, value: imports) in _graph.entries)
         if (adapters.values.any((root) => p.isWithin(root, file)))
           for (final target in imports)
-            if (app.any((root) => p.isWithin(root, target))) "$file -> $target",
+            if (appLibs.any((root) => p.isWithin(root, target)))
+              "$file -> $target",
     ], isEmpty);
   });
 

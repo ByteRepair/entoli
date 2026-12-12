@@ -17,7 +17,10 @@ import "data/tls.dart";
 import "ui/app_licence.dart" show registerAppLicence;
 import "ui/bot_avatar/licence.dart";
 
-/// The app, started from an app's `main.dart`.
+/// The app, started from an app's `main.dart`. The app that ships it brings
+/// what a package cannot: a `modelHostMain` entry point in its root library
+/// that calls [runModelHost], runners that answer the `agent_chat/*` channels,
+/// and an `assets/version.json` of its own, which About reads.
 final class EntoliApp {
   const EntoliApp();
 

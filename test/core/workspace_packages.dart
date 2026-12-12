@@ -11,6 +11,9 @@ const frontEnds = ["entoli_app", "entoli_share_viewer"];
 /// The app package's `lib/`.
 final appLib = p.normalize(p.absolute("packages", "entoli_app", "lib"));
 
+/// The app: its package's `lib/` and the root's, which only starts it.
+final appLibs = [appLib, p.normalize(p.absolute("lib"))];
+
 /// The core's `lib/`.
 final coreLib = p.normalize(p.absolute("packages", "entoli_core", "lib"));
 

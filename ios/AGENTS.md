@@ -4,9 +4,9 @@
 
 `Runner/entoli.icon/AGENTS.md` is a symlink into the macos half: the Icon
 Composer package both Apples compile the app icon from — one file for iOS and
-macOS, its layers generated from `assets/icons/cookie.svg`, the launcher
-switching being Android's `activity-alias` alone so only the default has a
-copy here.
+macOS, its layers generated from `packages/entoli_app/assets/icons/cookie.svg`,
+the launcher switching being Android's `activity-alias` alone so only the
+default has a copy here.
 
 ## Export compliance
 
@@ -166,14 +166,14 @@ evaluated in the running app over the VM service.
    its `main()` collides with the app's; `tools/fakefs.c`'s `fakefs_import` is
    what `ish_fakefsify` wraps. The app build never runs `build.sh`, so a local
    `dist/` is whatever was built last: after `ish_bridge.c` changes, run it
-   again, or the app links a bridge without the new entry points and the lookup
-   throws (CI's cache is keyed on the bridge, so a release rebuilds). Each
-   looked-up name is kept by hand — `Ish.xcconfig`'s `ISH_KEEP_NAMES` against
-   the dead-strip, on for arm64 alone since the x86_64 simulator slice links no
-   iSH, and `Release.xcconfig`'s `STRIP_STYLE` against the archive's strip, both
-   saying why — and `packages/entoli_app/test/data/local/ish_test.dart` fails
-   when the list and `ish_ffi.dart`'s lookups disagree; `nm -gU` on the archived
-   `Runner` is how to see that every name is there.
+   again, or the app links a bridge without the new entry points and the
+   lookup throws (CI's cache is keyed on the bridge, so a release rebuilds).
+   Each looked-up name is kept by hand — `Ish.xcconfig`'s `ISH_KEEP_NAMES`
+   against the dead-strip, on for arm64 alone since the x86_64 simulator slice
+   links no iSH, and `Release.xcconfig`'s `STRIP_STYLE` against the archive's
+   strip, both saying why — and `test/data/local/ish_test.dart`
+   fails when the list and `ish_ffi.dart`'s lookups disagree; `nm -gU` on
+   the archived `Runner` is how to see that every name is there.
 3. **The runtime path on a real device.** The IshShell/FFI/dispatcher chain
    has only answered on the simulator so far; a device run is the step left
    before a store build.

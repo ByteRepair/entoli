@@ -224,11 +224,11 @@ LocalPrefill? createLocalPrefill(
 }
 
 /// The version this build was made from, out of the `version.json` asset that
-/// `tool/prepare.sh` writes from pubspec. Null if it could not be read, which
-/// About leaves the line out for.
+/// `tool/prepare.sh` writes from pubspec. It is the shipping app's asset, not
+/// this package's, so its key has no package prefix. Null if it could not be
+/// read, which About leaves the line out for.
 Future<String?> appVersion() async {
   try {
-    // The `assets/` prefix is part of the asset key, not just the on-disk path.
     final source = await rootBundle.loadString("assets/version.json");
     return (jsonDecode(source) as Map<String, dynamic>)["version"] as String?;
   } catch (_) {

@@ -5,10 +5,9 @@ import "package:path/path.dart" as p;
 
 import "workspace_packages.dart";
 
-/// Every source under the app's and the packages' `lib/`s by path, as text.
+/// Every source under the packages' `lib/`s by path, as text.
 final _texts = {
   for (final dir in [
-    "lib",
     for (final package in Directory("packages").listSync())
       if (Directory(p.join(package.path, "lib")).existsSync())
         p.join(package.path, "lib"),
@@ -56,8 +55,8 @@ String _composition(String file) {
 }
 
 void main() {
-  final core = _ports(p.join("packages", "entoli_core", "lib"));
-  final app = _ports(p.join("packages", "entoli_app", "lib"));
+  final core = _ports(coreLib);
+  final app = _ports(appLib);
 
   List<String> unbound(Set<String> ports, String file) {
     final text = _composition(file);
@@ -67,23 +66,21 @@ void main() {
     ]..sort();
   }
 
-  test("the core declares ports for its front ends to bind", () {
+  test("the core and the app declare ports to bind", () {
     expect(core, isNotEmpty);
+    expect(app, isNotEmpty);
   });
 
   test("the app's session binds every port", () {
     expect(
-      unbound({
-        ...core,
-        ...app,
-      }, p.join("packages", "entoli_app", "lib", "app_root.dart")),
+      unbound({...core, ...app}, p.join(appLib, "app_root.dart")),
       isEmpty,
     );
   });
 
   test("the test harness binds every port the core declares", () {
     expect(
-      unbound(core, p.join("packages", "entoli_app", "test", "harness.dart")),
+      unbound(core, p.join(p.dirname(appLib), "test", "harness.dart")),
       isEmpty,
     );
   });

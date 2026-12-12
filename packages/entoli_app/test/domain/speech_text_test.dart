@@ -18,7 +18,7 @@ void main() {
 
     test("drops inline code that is not words", () {
       expect(speakable("Run `rm -rf build` first."), "Run first.");
-      expect(speakable("Edit `packages/entoli_app/lib/ui/a.dart`."), "Edit.");
+      expect(speakable("Edit `lib/ui/a.dart`."), "Edit.");
       expect(speakable("Set `x = foo(1)` here."), "Set here.");
       expect(speakable("Use `--debug`."), "Use.");
     });

@@ -3,8 +3,6 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/shell.dart";
 
-import "../../repo.dart";
-
 /// What can be pinned on a machine with no iOS on it: the shared dispatcher
 /// script (the wire protocol both LocalShell and IshShell run) and the FFI
 /// bridge's names against the link and the C source.
@@ -27,7 +25,7 @@ void main() {
     // shows.
     test("keeps every name ish_ffi.dart looks up, and only those", () {
       final keepLine = File(
-        repoPath("ios/Flutter/Ish.xcconfig"),
+        "ios/Flutter/Ish.xcconfig",
       ).readAsLinesSync().singleWhere((l) => l.startsWith("ISH_KEEP_NAMES ="));
       final kept = RegExp(
         r"-Wl,-u,_(ish_[a-z_]+)",
@@ -41,9 +39,7 @@ void main() {
     // name, and a body that opens before any semicolon could end a prototype
     // or a call.
     test("every looked-up name is a function the bridge defines", () {
-      final bridge = File(
-        repoPath("tool/ios/ish/ish_bridge.c"),
-      ).readAsStringSync();
+      final bridge = File("tool/ios/ish/ish_bridge.c").readAsStringSync();
       for (final name in _lookedUp()) {
         final head = RegExp(
           "^[A-Za-z_][\\w \\t*]*\\b$name\\s*\\(",
@@ -70,9 +66,7 @@ void main() {
 /// not every quoted `ish_` string the file may come to hold.
 Set<String> _lookedUp() => RegExp(r'lookupFunction<[^>]*>\(\s*"(ish_[a-z_]+)"')
     .allMatches(
-      File(
-        repoPath("packages/entoli_shell/lib/ish_ffi.dart"),
-      ).readAsStringSync(),
+      File("packages/entoli_shell/lib/ish_ffi.dart").readAsStringSync(),
     )
     .map((m) => m[1]!)
     .toSet();

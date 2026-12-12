@@ -11,18 +11,19 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/bot_avatar/definition.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/model/documents.dart" show RenameWriter;
+import "app_assets.dart";
 
 /// Where the presets are bundled, in the order the editor offers them:
 /// Entoli's own first, then the ones taken from Open Bot Avatar, which keep
 /// their own directory with the licence they came under.
 const botAvatarPresetAssets = [
-  "packages/entoli_app/assets/bot_avatars/presets.json",
-  "packages/entoli_app/assets/bot_avatars/open-bot-avatar/presets.json",
+  "$appAssets/bot_avatars/presets.json",
+  "$appAssets/bot_avatars/open-bot-avatar/presets.json",
 ];
 
 /// The upstream licence the engine and its presets travel under.
 const botAvatarLicenceAsset =
-    "packages/entoli_app/assets/bot_avatars/open-bot-avatar/LICENSE.txt";
+    "$appAssets/bot_avatars/open-bot-avatar/LICENSE.txt";
 
 /// The presets, read through the same spec reader an agent's avatar is: a
 /// preset is a spec like any other, and one that fails the contract is

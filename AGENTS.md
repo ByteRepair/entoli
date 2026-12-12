@@ -248,6 +248,10 @@ an entry point by name in the root library. The version About shows
 (`assets/version.json`) is the root's too, since it comes from the root's
 pubspec; the package's own assets are named `packages/entoli_app/assets/…`.
 
+Where the notes say the app binds or does something in `main`, they mean its
+composition, `AppSession.start` and `AgentChatApp` in `app_root.dart`: that was
+`main.dart` until the move, and the word stayed.
+
 ### Imports point one way
 
 No file in any `lib/` reaches itself through its imports, each of the
@@ -761,8 +765,9 @@ is `logDetail`, which is debug-only.
   on another Flutter rewrites the lock and CI refuses it. A dependency change
   is a `pubspec.yaml` edit plus the `pubspec.lock` it produces, in one commit.
 - Analyze: `flutter analyze`. Tests: `flutter test` in `packages/entoli_app/`
-  for the app (see its `test/AGENTS.md`), and at the root for the workspace's
-  structure.
+  for the app (see its `test/AGENTS.md`), and at the root for what reads across
+  the workspace: its structure, every package's translations, the tools and the
+  iOS bridge.
 - The repo is `dart format` clean at the default width, and CI fails a tracked
   file that is not: run `dart format` on what you change. The generated sources
   are not tracked and not checked.

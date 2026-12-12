@@ -75,6 +75,11 @@ void main() {
     });
   }
 
+  // The root only starts the app, so the app package is all it depends on.
+  test("the root reaches every plugin through the app package", () {
+    expect(pluginsFrom("agent_chat", skip: {"entoli_app"}), isEmpty);
+  });
+
   test("each adapter depends on the core and on no front end", () {
     expect(adapters, isNotEmpty);
     expect([
@@ -83,7 +88,7 @@ void main() {
           if (!deps.contains("entoli_core"))
             "$adapter does not depend on entoli_core"
           else
-            for (final frontEnd in frontEnds)
+            for (final frontEnd in [...frontEnds, "agent_chat"])
               if (deps.contains(frontEnd)) "$adapter -> $frontEnd",
     ], isEmpty);
   });

@@ -1,11 +1,12 @@
 # Bot Avatars
 
-An agent's face can be a Bot Avatar instead of a photo: an object with two
-eyes, drawn live with implied volume, that idles, thinks and is happy. The
-format and the engine are [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar)'s,
-MIT, ported to Dart here; its licence is an asset
-(`assets/bot_avatars/open-bot-avatar/LICENSE.txt`) read into the licence page by
-`registerBotAvatarLicence`.
+An agent's face can be a Bot Avatar instead of a photo: an object with two eyes,
+drawn live with implied volume, that idles, thinks and is happy. The format and
+the engine are
+[Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar)'s, MIT,
+ported to Dart here; its licence is an asset
+(`packages/entoli_app/assets/bot_avatars/open-bot-avatar/LICENSE.txt`) read into
+the licence page by `registerBotAvatarLicence`.
 
 ## The spec
 
@@ -39,13 +40,14 @@ explore a picture of their own sees theirs.
 
 ## The presets, and the user's
 
-Entoli's own presets are `assets/bot_avatars/presets.json`, empty for now
-and offered first. What came from upstream keeps its own directory, with
-its licence: `assets/bot_avatars/open-bot-avatar/presets.json`, one spec per upstream
-starter and gallery entry, in its upstream colour, read through
-`BotAvatarSpec.fromJson` like any other spec — a preset that fails the
-contract is skipped with a line. It was generated from the upstream repo at
-`dadfac3e` (`packages/core/src/examples.ts` and `gallery/*.json` with
+Entoli's own presets are `packages/entoli_app/assets/bot_avatars/presets.json`,
+empty for now and offered first. What came from upstream keeps its own
+directory, with its licence:
+`packages/entoli_app/assets/bot_avatars/open-bot-avatar/presets.json`, one spec
+per upstream starter and gallery entry, in its upstream colour, read through
+`BotAvatarSpec.fromJson` like any other spec — a preset that fails the contract
+is skipped with a line. It was generated from the upstream repo at `dadfac3e`
+(`packages/core/src/examples.ts` and `gallery/*.json` with
 `gallery/colors.json`); refresh it the same way rather than by hand.
 
 What the user imports is `<dataDir>/bot_avatars.json`, a list of

@@ -29,9 +29,10 @@ import "package:http/http.dart" as http;
 import "package:http/io_client.dart";
 import "package:web_socket_channel/io.dart";
 import "package:web_socket_channel/web_socket_channel.dart";
+import "app_assets.dart";
 
 /// The Mozilla root list by curl's bundling, the only place it is named.
-const _mozillaAsset = "packages/entoli_app/assets/certs/cacert.pem";
+const _mozillaAsset = "$appAssets/certs/cacert.pem";
 
 /// The client a provider, a download, a search or the marketplace reaches a
 /// host with. See [TlsFallbackClient].

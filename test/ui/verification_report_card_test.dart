@@ -13,21 +13,17 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
-import "../repo.dart";
-
 /// Byte Repair's report card, read from the skill as it ships: the layout
 /// draws the data report.py writes, and the script moves between its views.
 /// The activity under it is any; only the card is under test.
 void main() {
-  final dir = repoPath(
-    p.join(
-      "assets",
-      "prompts",
-      "projects",
-      "byte-repair",
-      "skills",
-      "verification-report",
-    ),
+  final dir = p.join(
+    "assets",
+    "prompts",
+    "projects",
+    "byte-repair",
+    "skills",
+    "verification-report",
   );
   String read(String path) => File(p.join(dir, path)).readAsStringSync();
 

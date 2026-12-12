@@ -1,19 +1,8 @@
 import "dart:async";
-import "dart:io";
 
 import "package:entoli_app/core/l10n/translation.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_test/flutter_test.dart";
-
-import "../repo.dart";
-
-Map<String, String> _rows(File csv) => {
-  for (final row in RegExp(
-    r'^([a-z]\w*(?:\.\w+)+),(.*)',
-    multiLine: true,
-  ).allMatches(csv.readAsStringSync()))
-    row[1]!: row[2]!,
-};
 
 void main() {
   final english = AppLanguage.english.translations;
@@ -31,24 +20,6 @@ void main() {
   test("words a language lacks are said in English", () {
     expect(greek.shell.backUp, english.shell.backUp);
   });
-
-  for (final dir in [
-    "l10n",
-    repoPath("packages/entoli_core/l10n"),
-    repoPath("packages/entoli_share_viewer/l10n"),
-  ]) {
-    test("$dir has a row only for what English says, and none empty", () {
-      final said = _rows(File("$dir/en.csv")).keys.toSet();
-      for (final file in Directory(dir).listSync().whereType<File>()) {
-        final rows = _rows(file);
-        expect(rows.keys.toSet().difference(said), isEmpty);
-        expect(
-          rows.values.where((words) => words.isEmpty || words == '""'),
-          isEmpty,
-        );
-      }
-    });
-  }
 
   test("every language has a plural rule", () {
     final logged = <String>[];

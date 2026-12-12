@@ -55,6 +55,7 @@ import "widgets/view_only_bar.dart";
 import "../voice/voice_page.dart" show openVoice, startVoiceChat;
 import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
+import "../../data/app_assets.dart";
 
 class ChatPage extends ConsumerWidget {
   const ChatPage({super.key});
@@ -395,8 +396,7 @@ class _Athena extends StatelessWidget {
         stops: [0, 0.82, 1],
       ).createShader(bounds),
       child: Image.asset(
-        "assets/images/athena.png",
-        package: "entoli_app",
+        "$appAssets/images/athena.png",
         height: height,
         filterQuality: FilterQuality.medium,
         semanticLabel: "Athena",

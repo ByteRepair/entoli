@@ -1,10 +1,11 @@
 // Not part of `flutter test` (no _test.dart suffix): calls a real provider and
-// runs real commands. Run it explicitly, having said where to call:
+// runs real commands. Run it explicitly from packages/entoli_app, having said
+// where to call:
 //
 //   BUILTIN_BASE_URL=https://ollama.com/v1 \
 //   BUILTIN_MODEL=kimi-k3 \
 //   OLLAMA_API_KEY=... \
-//   flutter test packages/entoli_app/test/live/builtin_live.dart
+//   flutter test test/live/builtin_live.dart
 //
 // BUILTIN_API is `openai` (the default) or `anthropic`. The key is read from
 // BUILTIN_API_KEY, or from whichever of the usual variables the base URL
@@ -29,6 +30,7 @@ import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 
 import "../harness.dart";
+import "../repo.dart";
 
 const _providerId = "live";
 
@@ -205,7 +207,9 @@ void main() {
 /// instead of the asset bundle, so the library is real without a binding.
 void _copyPresetsInto(AppConfig config) {
   for (final kind in CompletionKind.values) {
-    final source = Directory(p.join("assets", "prompts", kind.folder));
+    final source = Directory(
+      repoPath(p.join("assets", "prompts", kind.folder)),
+    );
     if (!source.existsSync()) continue;
     final target = Directory(config.promptsDir(kind));
     if (!target.existsSync()) target.createSync(recursive: true);

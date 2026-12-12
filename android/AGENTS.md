@@ -269,7 +269,7 @@ project in it and the other the list without.
 
 One icon, the cookie. It exists several times over, because each platform
 wants its own form and they are checked in rather than built:
-`assets/icons/cookie.svg` is what the app draws (`AppMark`),
+`packages/entoli_app/assets/icons/cookie.svg` is what the app draws (`AppMark`),
 `drawable/ic_cookie_{foreground,monochrome}` over `ic_icon_background` are the
 Android adaptive layers named by `mipmap-anydpi-v26/ic_cookie.xml`, and
 `tool/icons/cookie-512.png` is it rendered for the desktops that take a raster.

@@ -20,8 +20,9 @@ controller dispatches. `packages/entoli_app/test/fakes.dart` holds
 `FakeAppRestart`, `FakeVoice`, `FakeAssistantLaunch` and `testLibrary`.
 
 The suite runs from the package's root, so a test reading a file the
-repository holds outside the package (the bundled prompts, the iOS bridge,
-another package's sources) names it with `repoPath` (`test/repo.dart`).
+repository holds outside the package (the bundled prompts) names it with
+`repoPath` (`test/repo.dart`). A test about other packages' files or the root's
+own belongs in the root's `test/` instead.
 
 `FakeBackend.compact` is scripted with `scriptedSummary` (null is a
 summarizer that said nothing) and recorded in `compactionCalls`;
@@ -308,10 +309,10 @@ under it binds nothing either. What each half of it decides is separated from
 the socket that carries it: `SignalingRoutes` is the LAN rendezvous and
 `SignalingServer` is that plus `HttpServer`; `RelayRooms` is the relay's
 forwarding and `RelayServer` is that plus a WebSocket. So
-`domain/sync/signaling_routes_test.dart` and the rooms half of
-`relay_signaling_test.dart` drive the shipped decisions directly, and
-`lan_signaler_test.dart` puts the real client in front of the real routes over
-a `MockClient`, which keeps both halves checked against each other.
+`domain/sync/signaling_routes_test.dart` and the rooms half of the root's
+`test/data/sync/relay_signaling_test.dart` drive the shipped decisions directly,
+and `lan_signaler_test.dart` puts the real client in front of the real routes
+over a `MockClient`, which keeps both halves checked against each other.
 
 **No test binds a port.** One that does is a port on whichever machine runs the
 suite, and the well-known one the LAN rendezvous uses in earnest is already

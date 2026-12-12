@@ -14,6 +14,7 @@ import "package:entoli_core/model/shell.dart";
 import "../../core/l10n/translation.dart";
 import "../../core/platform/form_factor.dart";
 import "package:entoli_shell/entoli_shell.dart" show removeTree;
+import "../app_assets.dart";
 
 /// Installs and queries the Byte Repair tooling — make, github-cli and ESBMC —
 /// so they are on PATH for every agent turn in the project. The install runs
@@ -109,9 +110,7 @@ class ByteRepairStore {
     Shell shell, {
     void Function(String output)? onOutput,
   }) async {
-    final body = await rootBundle.loadString(
-      "packages/entoli_app/assets/scripts/byte-repair-setup.sh",
-    );
+    final body = await rootBundle.loadString(byteRepairSetupAsset);
     final result = await _run(
       shell,
       body,
@@ -314,6 +313,9 @@ class ByteRepairStore {
     return dir == null ? null : p.join(dir, "usr", "local", "bin");
   }
 }
+
+/// The install script, run through the configured terminal environment.
+const byteRepairSetupAsset = "$appAssets/scripts/byte-repair-setup.sh";
 
 /// How long a setup may run: a guest's `apk` is quick, where a host install
 /// fetches a 240 MB ESBMC release zip.
