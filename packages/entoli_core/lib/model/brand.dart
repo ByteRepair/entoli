@@ -8,10 +8,9 @@ import "l10n/translation.dart";
 /// seen.
 const appBrand = kDebugMode ? "Entoli (Debug)" : "Entoli";
 
-/// The id the platforms know the app by, set at build time with
-/// `--dart-define=APP_ID=…` so another app built on entoli_app keeps its data,
-/// keyring items and links apart from Entoli's. It must match the bundle and
-/// application id its runners are built with.
+/// The id the platforms know the app by, which a build may set with
+/// `--dart-define=APP_ID=…`. It must match the `APP_ID` the runners are built
+/// with; see "The app package" in AGENTS.md.
 const appId = String.fromEnvironment(
   "APP_ID",
   defaultValue: "io.byterepair.entoli",

@@ -1,5 +1,5 @@
-/// Entoli as a package: everything an app is but its entry points, which
-/// belong to the app that ships it. See "The app package" in AGENTS.md.
+/// Entoli as a package: everything but its entry points, which are the root
+/// package's. See "The app package" in AGENTS.md.
 library;
 
 import "package:entoli_core/view/fonts.dart";
@@ -17,10 +17,10 @@ import "data/tls.dart";
 import "ui/app_licence.dart" show registerAppLicence;
 import "ui/bot_avatar/licence.dart";
 
-/// The app, started from an app's `main.dart`. The app that ships it brings
-/// what a package cannot: a `modelHostMain` entry point in its root library
-/// that calls [runModelHost], runners that answer the `agent_chat/*` channels,
-/// and an `assets/version.json` of its own, which About reads.
+/// The app, started from the root's `main.dart`. The root brings what a
+/// package cannot: a `modelHostMain` entry point in its root library that calls
+/// [runModelHost], runners that answer the `agent_chat/*` channels, and the
+/// `assets/version.json` About reads.
 final class EntoliApp {
   const EntoliApp();
 

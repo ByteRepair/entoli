@@ -237,21 +237,17 @@ graph's, are the root's own `test/`, since they read the whole workspace.
 
 ### The app package
 
-The app is a package, `entoli_app`, so another app can be built over it. The
-root package, `agent_chat`, is only what has to be the app's own: `main.dart`,
-which starts `EntoliApp`, and the platform runners, which answer the
-`agent_chat/*` channels the package's Dart calls. An app built on the package
-brings its own `main.dart` and runners, and answers the same channels.
+The app is a package, `entoli_app`. The root package, `agent_chat`, holds only
+what has to be the app's own: `main.dart`, which starts `EntoliApp`, and the
+platform runners, which answer the `agent_chat/*` channels the package's Dart
+calls.
 
-Such an app builds with `--dart-define=APP_ID=<its bundle id>` and sets the
-same `APP_ID` in `ios/Flutter/AppId.xcconfig` and
-`macos/Runner/Configs/AppInfo.xcconfig`. `appId` (`brand.dart`) is that id,
-Entoli's by default. It names the iOS App Group, the Linux keyring schema and
-file-type entry, and its last part, `appName`, names the data and cache
-directories and the link scheme, so the two apps run side by side without
-sharing any of them. On Apple's side the bundle ids, the App Group and the
-iCloud container in the entitlements, and the Swift that opens them, all follow
-`APP_ID` too. Each still has to be registered in the developer portal.
+The app's id is `APP_ID`, `io.byterepair.entoli` unless the build sets another:
+a `--dart-define` that `appId` (`brand.dart`) reads, and the same setting in
+`ios/Flutter/AppId.xcconfig` and `macos/Runner/Configs/AppInfo.xcconfig`. It
+names the Apple bundle ids, App Group and iCloud container, and the Linux
+keyring schema and file-type entry; its last part, `appName`, names the data
+and cache directories and the link scheme.
 
 `modelHostMain` stays in the root's `main.dart` because the macOS engine finds
 an entry point by name in the root library. The version About shows
