@@ -77,13 +77,16 @@ Every settings page is a plain widget. The layers under them:
   `SettingsPart`, drawn only where every `SettingsFilter` lets it through. A
   page and its sections are judged before anything is built, so a section
   this device cannot run is never built, and a category none of whose
-  sections passes is not listed (`SettingsCategory.offered`). Rows are judged
-  as they build. A section that is nothing but its rows
-  (`SettingsSection.ofRows`) hears from them (`SectionRows`) and takes no
-  room once none is drawn, its divider going with it: a section of advanced
-  rows goes with the last of them, with no list of its rows to keep. A
-  section with anything else in it stays. Adding a setting is adding a
-  row to a section; adding a section is adding it to its page's `sections`.
+  sections passes is not listed (`SettingsCategory.offered`). A section
+  made of rows (`SettingsSection.ofRows`) lists them, each a
+  `SettingsRowWidget` that names what it sets (`OneSettingRow` for the
+  usual one setting), and is drawn while one of
+  them is: a section of advanced rows goes with the last of them, its
+  divider with it, all decided before it is built. A row under a finger
+  stays, and its section with it, until let go (`heldRowsProvider`). Any
+  other section is one widget, drawn where it passes, its rows judging
+  themselves as they build. Adding a setting is adding a row to a section;
+  adding a section is adding it to its page's `sections`.
   The filters are `settingsFiltersProvider`: `SupportedFilter`, what the
   device cannot do (a part's `supported`), and `AdvancedFilter`, below. A
   filter that hides a row can say why (`SettingsVerdict.notice`), and a row

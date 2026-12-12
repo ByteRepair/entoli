@@ -37,12 +37,11 @@ abstract mixin class SettingsPart {
   }
 }
 
-/// A row of [values] at [at], judged like any other part.
-class SettingsRow with SettingsPart {
-  const SettingsRow(this.values, {this.at = const AppAddress()});
+/// A row: [values] at [at], kept while held ([heldRowsProvider]).
+mixin SettingsRowPart on SettingsPart {
+  List<AdvancedValue> get values;
 
-  final List<AdvancedValue> values;
-  final ScopeAddress at;
+  ScopeAddress get at => const AppAddress();
 
   @override
   String get id => values.map((v) => v.id).join(",");
@@ -55,7 +54,34 @@ class SettingsRow with SettingsPart {
   );
 
   @override
-  bool advancedDrawn(SettingReader reader) => sight(reader).drawn;
+  bool advancedDrawn(SettingReader reader) =>
+      sight(reader).drawn ||
+      reader.watch(heldRowsProvider.select((held) => held.contains(id)));
+}
+
+/// A row of [values] at [at], judged like any other part.
+class SettingsRow with SettingsPart, SettingsRowPart {
+  const SettingsRow(this.values, {this.at = const AppAddress()});
+
+  @override
+  final List<AdvancedValue> values;
+
+  @override
+  final ScopeAddress at;
+}
+
+/// The ids of the rows under a finger. A slider writes as it is dragged, and
+/// one passing its default must not take its row, or the row's section, out
+/// from under the finger.
+final heldRowsProvider = NotifierProvider<HeldRows, Set<String>>(HeldRows.new);
+
+class HeldRows extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void hold(String id) => state = {...state, id};
+
+  void release(String id) => state = {...state}..remove(id);
 }
 
 /// Whether a part is drawn, and the [notice] that says why not, given the

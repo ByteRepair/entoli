@@ -1,4 +1,3 @@
-import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/setting.dart";
 
 import "model_roles.dart" show ModelRoleKeys;
@@ -48,14 +47,9 @@ final class AdvancedSetting extends AdvancedValue {
 /// provider fills in: so a role is changed where the user picked a model, or
 /// picked Off while a provider suggests one.
 final class AdvancedModel extends AdvancedValue {
-  const AdvancedModel(this.keys, this._suggested);
+  const AdvancedModel(this.keys);
 
   final ModelRoleKeys keys;
-
-  /// What the app would pick now, asked only where the row is advanced.
-  final ModelChoice Function() _suggested;
-
-  ModelChoice get suggested => _suggested();
 
   @override
   Iterable<Setting> get settings => [keys.provider, keys.model];
@@ -67,11 +61,11 @@ final class AdvancedModel extends AdvancedValue {
   @override
   bool isDefaultAt(SettingsScope scope) =>
       (providerId: scope.own(keys.provider), modelId: scope.own(keys.model)) ==
-      _suggested();
+      scope.roleDefault(keys);
 
   @override
   Map<Setting, Object?> defaultAt(SettingsScope scope) {
-    final suggested = _suggested();
+    final suggested = scope.roleDefault(keys);
     return {keys.provider: suggested.providerId, keys.model: suggested.modelId};
   }
 }

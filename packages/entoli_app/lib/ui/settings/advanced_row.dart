@@ -1,25 +1,20 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart"
+    show ProviderListenable, ProviderOrFamily;
 import "package:entoli_core/transcript/reader.dart"
     show SettingReader, WidgetReader;
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/notice.dart";
 
 import "../../app/settings/advanced.dart";
-import "../../app/settings/model_roles.dart" show ModelRoleKeys;
 import "../../app/settings/scope.dart";
-import "../../providers.dart" show appSettingsProvider, showAdvancedProvider;
+import "../../providers.dart" show showAdvancedProvider;
 import "../widgets/resettable_field.dart";
 import "scope_of.dart";
 import "settings_part_page.dart";
-
-/// The model role at [keys] as an advanced value, its default what the app
-/// would pick now.
-AdvancedModel advancedModelOf(WidgetRef ref, ModelRoleKeys keys) {
-  final settings = ref.read(appSettingsProvider.notifier);
-  return AdvancedModel(keys, () => settings.roleDefault(keys));
-}
 
 /// A row of advanced settings: drawn while Advanced Settings is shown, or
 /// while its level holds something other than the default, with a reset
@@ -56,13 +51,17 @@ class AdvancedRow extends ConsumerStatefulWidget {
   ConsumerState<AdvancedRow> createState() => _AdvancedRowState();
 }
 
-class _AdvancedRowState extends ConsumerState<AdvancedRow> with SectionRow {
+class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   /// Whether the last build drew the row only because it was changed.
   bool _drawnForChange = false;
 
-  /// Pointers down on the row. A slider writes as it is dragged, and one
-  /// passing its default must not take the row out from under the finger.
+  /// Pointers down on the row, which hold it ([heldRowsProvider]).
   int _pointers = 0;
+
+  /// The row's id while a finger holds it drawn only for its change.
+  String? _heldId;
+
+  late final _heldRows = ref.read(heldRowsProvider.notifier);
 
   /// The Undo of the last reset run in the row, for the notice that says
   /// it hid.
@@ -72,21 +71,9 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> with SectionRow {
   Widget build(BuildContext context) {
     if (_Inside.isAbove(context)) return widget.child;
     final scope = scopeOf(ref, widget.at);
-    final sight = AdvancedSight.of(
-      widget.values,
-      scope,
-      showAll: ref.watch(showAdvancedProvider),
-    );
-    final verdict = _SeenRow(
-      widget.values,
-      sight,
-      at: widget.at,
-    ).verdict(WidgetReader(ref));
-    // Held while a finger is on it, its section with it, since it says
-    // so below.
-    final held = _drawnForChange && _pointers > 0;
+    final (sight, verdict) = _judge(WidgetReader(ref), scope);
+    final held = _heldId != null;
     final drawn = held || verdict.shown;
-    reportDrawn(drawn);
     if (!held) {
       if (_drawnForChange && !verdict.shown) _sayHidden(verdict);
       _drawnForChange = verdict.shown && sight.drawnOnlyForChange;
@@ -97,6 +84,11 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> with SectionRow {
         _pointers++;
         // A new touch is a new change: an earlier reset's Undo is not its.
         _undo = null;
+        if (_pointers == 1 && _drawnForChange) {
+          final id = SettingsRow(widget.values, at: widget.at).id;
+          _heldId = id;
+          _heldRows.hold(id);
+        }
       },
       onPointerUp: (_) => _released(),
       onPointerCancel: (_) => _released(),
@@ -132,7 +124,53 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> with SectionRow {
 
   void _released() {
     _pointers--;
-    if (_pointers == 0 && mounted) setState(() {});
+    if (_pointers > 0) return;
+    if (_heldId case final id?) {
+      _heldId = null;
+      _heldRows.release(id);
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// A row drawn only for its change that goes with its section is not
+  /// built again to see it went, so it looks as it is taken away.
+  @override
+  void deactivate() {
+    if (_drawnForChange && _heldId == null) {
+      try {
+        final reader = _Reading(ref);
+        final (_, verdict) = _judge(reader, scopeAt(reader, widget.at));
+        if (!verdict.shown) _sayHidden(verdict);
+      } catch (e) {
+        // The level may have gone with the page, a project deleted.
+        logFailure("ui", "a row going could not be judged", e);
+      }
+    }
+    super.deactivate();
+  }
+
+  /// How the row stands at [scope], and the filters' verdict on it.
+  (AdvancedSight, SettingsVerdict) _judge(
+    SettingReader reader,
+    SettingsScope scope,
+  ) {
+    final sight = AdvancedSight.of(
+      widget.values,
+      scope,
+      showAll: reader.watch(showAdvancedProvider),
+    );
+    return (
+      sight,
+      _SeenRow(widget.values, sight, at: widget.at).verdict(reader),
+    );
+  }
+
+  @override
+  void dispose() {
+    // Not while the tree is being torn down, which a provider must not
+    // change under.
+    if (_heldId case final id?) Future.microtask(() => _heldRows.release(id));
+    super.dispose();
   }
 
   Future<void> _reset(SettingsScope scope) =>
@@ -141,19 +179,20 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> with SectionRow {
         for (final value in widget.values) ...value.defaultAt(scope),
       });
 
+  /// Says why the row went, with the Undo of the reset that took it. The
+  /// row may be going with its section, so it is said where the row is now.
   void _sayHidden(SettingsVerdict verdict) {
     final notice = verdict.notice;
     if (notice == null) return;
+    final say = notifyLater(context);
+    final tr = context.tr;
+    final message = notice(widget.title).said(tr);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
       final undo = _undo;
       _undo = null;
-      notify(
-        context,
-        notice(widget.title).said(context.tr),
-        action: undo == null
-            ? null
-            : (label: context.tr.common.undo, onPressed: undo),
+      say(
+        message,
+        action: undo == null ? null : (label: tr.common.undo, onPressed: undo),
       );
     });
   }
@@ -190,4 +229,24 @@ class _SeenRow extends SettingsRow {
 
   @override
   AdvancedSight sight(SettingReader reader) => seen;
+
+  // The row keeps itself drawn while held, and says so when let go.
+  @override
+  bool advancedDrawn(SettingReader reader) => seen.drawn;
+}
+
+/// Reads without watching, for a widget being taken away.
+final class _Reading implements SettingReader {
+  const _Reading(this.ref);
+
+  final WidgetRef ref;
+
+  @override
+  T watch<T>(ProviderListenable<T> provider) => ref.read(provider);
+
+  @override
+  T read<T>(ProviderListenable<T> provider) => ref.read(provider);
+
+  @override
+  void invalidate(ProviderOrFamily provider) => ref.invalidate(provider);
 }

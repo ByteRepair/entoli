@@ -41,7 +41,10 @@ class SyncSettings extends SettingsCategoryPage {
     SettingsSection("sync.paired", _PairedDevices()),
     SettingsSection("sync.offline", _OfflineSection()),
     _KeepAlivePart(),
-    SettingsSection.ofRows("sync.advanced", _AdvancedSection()),
+    SettingsSection.ofRows(
+      "sync.advanced",
+      rows: [_AutoConnectRow(), _IcloudRow(), _RelayRow(), _TurnRow()],
+    ),
   ];
 }
 
@@ -122,72 +125,103 @@ class _KeepAliveSection extends StatelessWidget {
   );
 }
 
-class _AdvancedSection extends ConsumerWidget {
-  const _AdvancedSection();
+class _AutoConnectRow extends OneSettingRow<bool> {
+  const _AutoConnectRow();
+
+  @override
+  Setting<bool> get setting => SettingKeys.syncAutoConnect;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ScopedSwitch(
+    setting: setting,
+    at: at,
+    title: context.tr.devices.connectAutomatically,
+    subtitle: context.tr.devices.connectPairedDevicesWhen,
+  );
+}
+
+/// Only where this build can reach iCloud.
+class _IcloudRow extends OneSettingRow<bool> {
+  const _IcloudRow();
+
+  @override
+  Setting<bool> get setting => SettingKeys.icloudSync;
+
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(syncHubProvider).cloud != null;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ScopedSwitch(
+    setting: setting,
+    at: at,
+    title: context.tr.devices.enableIcloudSync,
+    subtitle: context.tr.devices.pairYourAppleDevices,
+  );
+}
+
+class _RelayRow extends SettingsRowWidget {
+  const _RelayRow();
+
+  @override
+  List<AdvancedValue> get values => const [
+    AdvancedSetting(SettingKeys.syncRelayUrl),
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
     final settings = ref.watch(appSettingsProvider);
-    final hub = ref.watch(syncHubProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ScopedSwitch(
-          setting: SettingKeys.syncAutoConnect,
-          at: const AppAddress(),
-          title: tr.devices.connectAutomatically,
-          subtitle: tr.devices.connectPairedDevicesWhen,
-        ),
-        if (hub.cloud != null)
-          ScopedSwitch(
-            setting: SettingKeys.icloudSync,
-            at: const AppAddress(),
-            title: tr.devices.enableIcloudSync,
-            subtitle: tr.devices.pairYourAppleDevices,
-          ),
-        AdvancedRow(
-          title: tr.devices.internetRelay,
-          values: const [_relay],
-          at: const AppAddress(),
-          child: OpenerRow(
-            title: tr.devices.internetRelay,
-            subtitle: settings.syncRelayUrl ?? tr.shell.notSet,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const RelaySettingsPage()),
-            ),
-          ),
-        ),
-        AdvancedRow(
-          title: tr.devices.turnServer,
-          values: _turn,
-          at: const AppAddress(),
-          // The password goes with the server it was for.
-          reset: () async {
-            await ref.read(appSettingsProvider.notifier).putAll({
-              SettingKeys.turnUrl: null,
-              SettingKeys.turnUsername: null,
-            });
-            await ref.read(appSecretsProvider).setTurnPassword(null);
-          },
-          child: OpenerRow(
-            title: tr.devices.turnServer,
-            subtitle: settings.turnUrl ?? tr.shell.notSet,
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
-          ),
-        ),
-      ],
+    return AdvancedRow(
+      title: tr.devices.internetRelay,
+      values: values,
+      at: at,
+      child: OpenerRow(
+        title: tr.devices.internetRelay,
+        subtitle: settings.syncRelayUrl ?? tr.shell.notSet,
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const RelaySettingsPage())),
+      ),
     );
   }
 }
 
-const _relay = AdvancedSetting(SettingKeys.syncRelayUrl);
-const _turn = [
-  AdvancedSetting(SettingKeys.turnUrl),
-  AdvancedSetting(SettingKeys.turnUsername),
-];
+class _TurnRow extends SettingsRowWidget {
+  const _TurnRow();
+
+  @override
+  List<AdvancedValue> get values => const [
+    AdvancedSetting(SettingKeys.turnUrl),
+    AdvancedSetting(SettingKeys.turnUsername),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
+    final settings = ref.watch(appSettingsProvider);
+    return AdvancedRow(
+      title: tr.devices.turnServer,
+      values: values,
+      at: at,
+      // The password goes with the server it was for.
+      reset: () async {
+        await ref.read(appSettingsProvider.notifier).putAll({
+          SettingKeys.turnUrl: null,
+          SettingKeys.turnUsername: null,
+        });
+        await ref.read(appSecretsProvider).setTurnPassword(null);
+      },
+      child: OpenerRow(
+        title: tr.devices.turnServer,
+        subtitle: settings.turnUrl ?? tr.shell.notSet,
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
+      ),
+    );
+  }
+}
 
 /// An app-level text setting under its caption, unset where it is empty.
 class _SettingText extends ConsumerStatefulWidget {

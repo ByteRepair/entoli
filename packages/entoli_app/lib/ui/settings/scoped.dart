@@ -365,7 +365,7 @@ class ScopedModel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
-    final advanced = advancedModelOf(ref, keys);
+    final advanced = AdvancedModel(keys);
     return _filtered(
       advanced,
       scope: scope,
@@ -375,7 +375,9 @@ class ScopedModel extends ConsumerWidget {
         context,
         ref,
         scope,
-        advanced.isAdvancedAt(scope.level) ? () => advanced.suggested : null,
+        advanced.isAdvancedAt(scope.level)
+            ? () => scope.roleDefault(keys)
+            : null,
       ),
     );
   }
