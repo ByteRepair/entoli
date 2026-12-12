@@ -282,17 +282,17 @@ class _PairedDevices extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final devices = ref.watch(pairedDevicesProvider);
+    final groups = ref.watch(pairedDeviceGroupsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
           context.tr.devices.pairedDevices,
-          description: devices.isEmpty
+          description: groups.isEmpty
               ? context.tr.devices.noDevicesPairedYetPair
               : null,
         ),
-        if (devices.isNotEmpty)
+        if (!groups.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: FilledButton.tonal(
@@ -300,7 +300,10 @@ class _PairedDevices extends ConsumerWidget {
               child: Text(context.tr.devices.connectAll),
             ),
           ),
-        for (final device in devices) _PairedDevice(device),
+        ...pairedDeviceRows(
+          groups,
+          (device, {required kept}) => _PairedDevice(device, kept: kept),
+        ),
       ],
     );
   }
@@ -309,9 +312,12 @@ class _PairedDevices extends ConsumerWidget {
 /// A paired device's row, opening its page, with a way to revoke one iCloud
 /// would not pair again.
 class _PairedDevice extends ConsumerWidget {
-  const _PairedDevice(this.device);
+  const _PairedDevice(this.device, {required this.kept});
 
   final PeerState device;
+
+  /// Kept by iCloud Sync, which leaves it no Revoke.
+  final bool kept;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -322,7 +328,7 @@ class _PairedDevice extends ConsumerWidget {
         context,
       ).push(MaterialPageRoute(builder: (_) => PairedDevicePage(deviceId: id))),
       actions: [
-        if (ref.watch(cloudKeepsProvider(id)).value == false)
+        if (!kept)
           TextButton(
             onPressed: () => confirmRevokeDevice(
               context,

@@ -741,6 +741,37 @@ void main() {
       expect(find.text("Rename"), findsNothing);
     });
 
+    testWidgets("is listed under iCloud, after those paired by hand, while "
+        "iCloud Sync is on", (tester) async {
+      await open(
+        tester,
+        paired: [
+          device,
+          testPairedDevice("d2", name: "Laptop"),
+        ],
+        cloudBoard: FakeCloudBoard(),
+      );
+      await scrollTo(tester, find.text("iPhone"));
+
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top("Laptop"), lessThan(top("iCloud")));
+      expect(top("iCloud"), lessThan(top("iPhone")));
+    });
+
+    testWidgets("is one of the rest once it is off", (tester) async {
+      await open(
+        tester,
+        paired: [
+          device,
+          testPairedDevice("d2", name: "Laptop"),
+        ],
+        cloudBoard: FakeCloudBoard(),
+        icloudSync: false,
+      );
+
+      expect(find.text("iCloud"), findsNothing);
+    });
+
     testWidgets("can be once it is off", (tester) async {
       await open(
         tester,

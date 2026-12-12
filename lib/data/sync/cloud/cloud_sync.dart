@@ -65,9 +65,9 @@ class CloudSync {
     return refresh();
   }
 
-  /// Whether [device] is this one's to pair with and keep: one that paired
-  /// here, while this is switched on.
-  bool keeps(PairedDevice device) => device.viaCloud && _enabled();
+  /// Whether a device is this one's to pair with and keep: one that paired
+  /// here ([viaCloud]), while this is switched on.
+  bool keeps({required bool viaCloud}) => viaCloud && _enabled();
 
   /// Whether [deviceId] can be dialled here. One that sleeps, or that was
   /// silent just now, is left alone unless the dial [wakes].

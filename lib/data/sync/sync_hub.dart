@@ -544,8 +544,12 @@ class SyncHub implements ArtifactBytes {
   /// rename nor to unpair it.
   Future<bool> cloudKeeps(String deviceId) async {
     final device = await registry.byId(deviceId);
-    return device != null && (cloud?.keeps(device) ?? false);
+    return device != null && (cloud?.keeps(viaCloud: device.viaCloud) ?? false);
   }
+
+  /// [cloudKeeps] for a device as listed, with no registry read.
+  bool keepsListed(PeerState device) =>
+      cloud?.keeps(viaCloud: device.viaCloud) ?? false;
 
   Future<void> _refuseIfCloudKeeps(String deviceId) async {
     if (await cloudKeeps(deviceId)) {

@@ -42,7 +42,7 @@ import "package:agent_chat/ui/selection.dart";
 import "package:entoli_core/view/theme.dart";
 import "package:entoli_core/model/rootfs.dart";
 
-import "../fakes.dart" show onePixelPng;
+import "../fakes.dart" show FakeCloudBoard, onePixelPng;
 import "../harness.dart";
 
 void main() {
@@ -1763,7 +1763,7 @@ void main() {
         WidgetTester tester,
         List<PeerState> devices,
       ) async {
-        hub = await testSyncHub();
+        hub = await testSyncHub(cloudBoard: FakeCloudBoard());
         addTearDown(hub.dispose);
         hub.peers.value = {for (final peer in devices) peer.deviceId: peer};
         app.dispose();
@@ -1777,6 +1777,22 @@ void main() {
         of: find.widgetWithText(PairedDeviceRow, device),
         matching: find.widgetWithText(TextButton, label),
       );
+
+      testWidgets("puts those iCloud Sync keeps under iCloud", (tester) async {
+        await openDrawer(tester, [
+          PeerState(
+            deviceId: "iPhone",
+            name: "iPhone",
+            status: PeerStatus.offline,
+            viaCloud: true,
+          ),
+          device("Laptop", PeerStatus.offline),
+        ]);
+
+        final heading = tester.getTopLeft(find.text("iCloud")).dy;
+        expect(tester.getTopLeft(find.text("Laptop")).dy, lessThan(heading));
+        expect(heading, lessThan(tester.getTopLeft(find.text("iPhone")).dy));
+      });
 
       testWidgets("lists the devices by name, each with what its connection "
           "can be told", (tester) async {
