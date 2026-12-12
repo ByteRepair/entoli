@@ -1,11 +1,11 @@
 # The shared-chat viewer
 
 A web page for a chat shared as a link (see "A shared chat" in
-`lib/ui/chat/AGENTS.md`), for where the app is not installed: the conversation
-read-only, as the app draws it. It is the app's own code, the core
-(`entoli_core`, see "The core" in the root `AGENTS.md`), with its ports
-bound to this page's few — not a second drawing of the conversation. It does
-not depend on the app, so none of the app's plugins or assets are in it.
+`packages/entoli_app/lib/ui/chat/AGENTS.md`), for where the app is not
+installed: the conversation read-only, as the app draws it. It is the app's own
+code, the core (`entoli_core`, see "The core" in the root `AGENTS.md`), with its
+ports bound to this page's few — not a second drawing of the conversation. It
+does not depend on the app, so none of the app's plugins or assets are in it.
 
 Build it in the `flutter-dev` toolbox from this directory with
 `flutter build web --release`; `build/web/` is static files, which

@@ -1,6 +1,6 @@
-// Generates lib/data/licence_data.dart from LICENSE at the repo root. Run by
-// tool/prepare.sh. The welcome tour shows it, so it is embedded rather than
-// fetched.
+// Generates packages/entoli_app/lib/data/licence_data.dart from LICENSE at the
+// repo root. Run by tool/prepare.sh. The welcome tour shows it, so it is
+// embedded rather than fetched.
 import "dart:io";
 
 import "gen_common.dart";
@@ -19,5 +19,5 @@ void main() {
   buf.writeln();
   buf.writeln("const String bundledLicence = ${stringLiteral(content)};");
 
-  writeGenerated("lib/data/licence_data.dart", buf);
+  writeGenerated("packages/entoli_app/lib/data/licence_data.dart", buf);
 }

@@ -128,17 +128,18 @@ through — `bash` and the prompt around it change with the shell. Sub-agents
 read the parent's capabilities through `unattended`, which zeroes `ask` and
 `task`: a worker has nothing to ask and nothing to fan out to.
 
-**Prompt text names only tools the turn is handed.** A name the model reads
-and cannot call gets guessed around: a description naming `location_get` on a
-device without it had the model invent the user's city. So text that names
-another tool puts the name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for
-the words without it), in the markdown prose and in a tool's description and
-schema alike. `handedProse` resolves the blocks against what the turn is
-handed, for the system prompt and for `toolDefinitions`, which is the only
-way a tool reaches a request. A fragment several tools share comes from
-`sharedFragment`, so it lists only the handed members.
-`test/data/builtin/tool_mentions_test.dart` holds this over the offers that
-differ, every agent list of one tool and of all but one included.
+**Prompt text names only tools the turn is handed.** A name the model reads and
+cannot call gets guessed around: a description naming `location_get` on a device
+without it had the model invent the user's city. So text that names another tool
+puts the name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for the words without
+it), in the markdown prose and in a tool's description and schema alike.
+`handedProse` resolves the blocks against what the turn is handed, for the
+system prompt and for `toolDefinitions`, which is the only way a tool reaches a
+request. A fragment several tools share comes from `sharedFragment`, so it lists
+only the handed members.
+`packages/entoli_app/test/data/builtin/tool_mentions_test.dart` holds this over
+the offers that differ, every agent list of one tool and of all but one
+included.
 
 **Then the agent picks.** A tool with a `group` is one an agent may be
 granted, and the offer's `AgentDefinition` decides it by `id` (see "Tools per
@@ -233,15 +234,15 @@ call's file: a provider with no ids of its own numbers them per response, so
 `call_0` comes round again and the next save is `call_0-2.txt`.
 
 The path rides the result as a fact, `ToolResult.outputFile`, and the output
-stays whole on the log — the chat shows all of it, and a mirror, which reads
-the log and never runs the turn (see "Driving a turn from the other end" in
-`lib/data/sync/AGENTS.md`), shows all of it too, the path naming a file on the
-home device only the home device's turns are ever given. The projection words
-the notice from the fact, so a reload words what the live turn did. A result
-with no file — a log from before this, or a save that failed — is worded whole
-up to 50,000 characters and cut to its ends past that, upstream's elision kept
-as the fallback. The user's `!` command saves on `bash`'s terms, onto
-`ShellRunPart.outputFile`.
+stays whole on the log — the chat shows all of it, and a mirror, which reads the
+log and never runs the turn (see "Driving a turn from the other end" in
+`packages/entoli_app/lib/data/sync/AGENTS.md`), shows all of it too, the path
+naming a file on the home device only the home device's turns are ever given.
+The projection words the notice from the fact, so a reload words what the live
+turn did. A result with no file — a log from before this, or a save that failed
+— is worded whole up to 50,000 characters and cut to its ends past that,
+upstream's elision kept as the fallback. The user's `!` command saves on
+`bash`'s terms, onto `ShellRunPart.outputFile`.
 
 What this replaced was the elision alone, at 10,000: a build log's middle was
 gone with no way back but running it again, and every result up to the
@@ -355,10 +356,10 @@ call, or for the next turn that ends settled. The chat
 draws that prompt as the app's note, not the user's; see "When a turn is
 over" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 
-Offered where `Shell.canRunInBackground` (the
-machine's shell, a guest under proot included), never to a sub-agent: nobody
-would hear how its job ended. The chat page draws them as pills and in the
-reply; see "What is running, on screen" in `lib/ui/chat/AGENTS.md`.
+Offered where `Shell.canRunInBackground` (the machine's shell, a guest under
+proot included), never to a sub-agent: nobody would hear how its job ended. The
+chat page draws them as pills and in the reply; see "What is running, on screen"
+in `packages/entoli_app/lib/ui/chat/AGENTS.md`.
 
 ## Running a command yourself
 
@@ -681,24 +682,24 @@ from inside its own permit. The tool's door refuses before any banner, and the
 repository drops data-tree paths from an "always" answer. The tool rides `ask`
 and runs top-level only, having nobody to answer the banner otherwise.
 
-**A project's work folders are the same list, granted up front.** The
-project tier's `writableDirs` is what its settings page shows as "Work
-folders" (see "Work folders" in `lib/ui/settings/AGENTS.md`), so a folder put
-there before any turn is in the sandbox's grant, Seatbelt's and Landlock's
-alike. It also counts as inside the sandbox for the gate's question of whether
-a call leaves it, and for the classifier's `alsoWritable`, from the first
-call. No banner is needed, so nothing is refused for want of someone to answer
-it. The repository merges the tiers' lists once, without duplicates. The agent
-then hands its gate the policy less what grants nothing here (`grantsNow`:
+**A project's work folders are the same list, granted up front.** The project
+tier's `writableDirs` is what its settings page shows as "Work folders" (see
+"Work folders" in `packages/entoli_app/lib/ui/settings/AGENTS.md`), so a folder
+put there before any turn is in the sandbox's grant, Seatbelt's and Landlock's
+alike. It also counts as inside the sandbox for the gate's question of whether a
+call leaves it, and for the classifier's `alsoWritable`, from the first call. No
+banner is needed, so nothing is refused for want of someone to answer it. The
+repository merges the tiers' lists once, without duplicates. The agent then
+hands its gate the policy less what grants nothing here (`grantsNow`:
 `refuseFolder` refuses it, so a folder gone from this machine grants nothing,
 whatever tier wrote it). Each path is checked once per turn rather than per
 call, and a `~` path stands for the gate to resolve. The turn's second system
 message names what is left under "## Work folders" (`turnPrompt`'s
 `workFolders`), so the model writes there without `unsandboxed` or an
 `add_directory` ask. That is read once per turn, and only where the gate
-`confines` the turn's commands (the same condition its sandbox is built
-under). With the switch off or no helper there is nothing to stay inside, and
-the section is absent.
+`confines` the turn's commands (the same condition its sandbox is built under).
+With the switch off or no helper there is nothing to stay inside, and the
+section is absent.
 
 In `auto` mode, a `PermissionClassifier` (the `LlmClassifier` impl, or
 `NoClassifier` when no classifier model is configured) is asked before each
@@ -1089,14 +1090,14 @@ A real browser window, with a profile of its own under
 Chrome DevTools Protocol. `AgentBrowser` is the port
 (`packages/entoli_core/lib/model/agent_browser.dart`), `CdpBrowser` the
 implementation (the `entoli_browser` adapter, bound in
-`lib/core/platform/host.dart`) — iOS's through a stand-in for the protocol —
-`UnavailableAgentBrowser` where there is none, and the settings category is
-not drawn where `available` is false. How the browser is launched, hidden,
-read and driven, Helium, the phones' web views, the file chooser and
-downloads are in `packages/entoli_browser/lib/AGENTS.md`. Settings > Agent
-Browser writes `agentBrowser`: null off, `embedded` for the downloaded Helium,
-or a Chromium-family executable's path, detected or picked with a file picker
-and launched once to prove it answers before it is saved. Firefox is not
+`packages/entoli_app/lib/core/platform/host.dart`) — iOS's through a stand-in
+for the protocol — `UnavailableAgentBrowser` where there is none, and the
+settings category is not drawn where `available` is false. How the browser is
+launched, hidden, read and driven, Helium, the phones' web views, the file
+chooser and downloads are in `packages/entoli_browser/lib/AGENTS.md`. Settings >
+Agent Browser writes `agentBrowser`: null off, `embedded` for the downloaded
+Helium, or a Chromium-family executable's path, detected or picked with a file
+picker and launched once to prove it answers before it is saved. Firefox is not
 offered: it speaks WebDriver BiDi, not this protocol.
 
 `browser_screenshot` is offered only where the model reads images
@@ -1218,7 +1219,7 @@ screencast is what makes a hidden browser watchable — it renders with no
 window — and it is started on listen and stopped on cancel, so nothing is
 encoded while nobody looks; Chrome waits for each frame's ack before the
 next, so a slow viewer slows the stream instead of queueing it. See "The
-agent's browser, on screen" in `lib/ui/chat/AGENTS.md`.
+agent's browser, on screen" in `packages/entoli_app/lib/ui/chat/AGENTS.md`.
 
 ## Images (the `image_generation` tool)
 
@@ -1730,12 +1731,12 @@ exceptions are stored, and a file linked later reaches every project. Phones
 and the browser get no list: their pickers hand back a copy or no path at all.
 
 A project with a project folder (see "Project folder" in
-`lib/ui/settings/AGENTS.md`) also reads the AGENTS.md at that folder's root,
-last and as `InstructionKind.directory`, the label the nested walk would give
-it, with its references left as text. It is the user's repository, so its
-rules apply from the first turn rather than from the first `read` in it. The
-chat's worktree holds the same file under another path, so the nested walk
-skips a file whose text is already in front of the model
+`packages/entoli_app/lib/ui/settings/AGENTS.md`) also reads the AGENTS.md at
+that folder's root, last and as `InstructionKind.directory`, the label the
+nested walk would give it, with its references left as text. It is the user's
+repository, so its rules apply from the first turn rather than from the first
+`read` in it. The chat's worktree holds the same file under another path, so the
+nested walk skips a file whose text is already in front of the model
 (`LoadedInstructions`). Only the walk does: two imports with the same text in
 different folders reach different files.
 

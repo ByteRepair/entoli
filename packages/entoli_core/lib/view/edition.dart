@@ -3,7 +3,7 @@ import "package:flutter/material.dart";
 /// Morning Edition, the app's one look: the artifact stylesheet's faces and
 /// newsprint colours on modern surfaces. What is read sits on a raised sheet
 /// of paper; what navigates sits on the desk beneath it; one oxblood accent
-/// marks what acts. See "The theme" in `lib/ui/AGENTS.md`.
+/// marks what acts. See "The theme" in `packages/entoli_app/lib/ui/AGENTS.md`.
 ///
 /// Fixed rather than seeded: a [ColorScheme] spelled out role by role, since
 /// `fromSeed` tints every surface and no seed lands on cream paper.

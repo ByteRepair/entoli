@@ -565,7 +565,7 @@ handed through `Agent` — so a pause mid-turn lands before the next review.
 mark names, drawn as an activity label — "Goal set: …", "Goal met: …" — that
 opens a drawer with where the goal stood after it, why, and the goal prompt
 the model was given (`goalKickoff`). See "A goal, on screen" in
-`lib/ui/chat/AGENTS.md`.
+`packages/entoli_app/lib/ui/chat/AGENTS.md`.
 
 What reaches the model is the two commands that start work. `/goal
 <objective>` and `/goal resume` are user messages as typed, and the

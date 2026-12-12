@@ -1,6 +1,7 @@
-// Generates lib/data/privacy_policy_data.dart from PRIVACY.md at the repo
-// root. Run by tool/prepare.sh. The policy is embedded in code rather than
-// shipped as a Flutter asset so it renders in-app without a network link.
+// Generates packages/entoli_app/lib/data/privacy_policy_data.dart from
+// PRIVACY.md at the repo root. Run by tool/prepare.sh. The policy is embedded
+// in code rather than shipped as a Flutter asset so it renders in-app without a
+// network link.
 import "dart:io";
 
 import "gen_common.dart";
@@ -22,5 +23,5 @@ void main() {
   buf.writeln("const String bundledPrivacyPolicy = ${stringLiteral(content)};");
   buf.writeln();
 
-  writeGenerated("lib/data/privacy_policy_data.dart", buf);
+  writeGenerated("packages/entoli_app/lib/data/privacy_policy_data.dart", buf);
 }

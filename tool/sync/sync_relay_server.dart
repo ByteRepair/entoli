@@ -1,7 +1,8 @@
-// A dumb relay Entoli can pair through: rooms addressed by a token both
-// sides already know, messages forwarded verbatim between the two roles.
-// Sees nothing readable — see `lib/data/sync/signaling/relay_signaler.dart`
-// for what the clients put in it.
+// A dumb relay Entoli can pair through: rooms addressed by a token both sides
+// already know, messages forwarded verbatim between the two roles. Sees nothing
+// readable — see
+// `packages/entoli_app/lib/data/sync/signaling/relay_signaler.dart` for what
+// the clients put in it.
 //
 // Run it anywhere a WebSocket can be reached:
 //

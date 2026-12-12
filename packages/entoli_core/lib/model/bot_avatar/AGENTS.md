@@ -73,31 +73,33 @@ The files map one to one onto upstream's `packages/core/src`:
   what a frame draws, its height field staying with the build.
 
 What is not ported: the SVG and CSS-3D renderers (Flutter paints the frame
-itself), the seam and face-room checks only the upstream strict validator
-runs, the slice-thinning that exists for CSS layer counts, and the `depth`
-option — every avatar is drawn at the reference's natural depth. A slice
-keeps its polygons instead of a `d` string; the painter builds one
-`ui.Path` per set of loops the first time it is drawn (an `Expando` on the
-loops, which a level's front and back copies share).
-Arithmetic follows the reference line for line — the 32-bit hash and noise
-included — so a pose is the reference's pose, with one deliberate exception: following a target below tips the face down by 0.45 rad where the reference uses 0.18 both ways, since from the reference's tipped-up resting view that barely left level; it has not been checked frame
-for frame against the TypeScript, only for shape (every preset draws a body
-and two eyes in every mood; see `test/domain/bot_avatar_test.dart`).
+itself), the seam and face-room checks only the upstream strict validator runs,
+the slice-thinning that exists for CSS layer counts, and the `depth` option —
+every avatar is drawn at the reference's natural depth. A slice keeps its
+polygons instead of a `d` string; the painter builds one `ui.Path` per set of
+loops the first time it is drawn (an `Expando` on the loops, which a level's
+front and back copies share). Arithmetic follows the reference line for line —
+the 32-bit hash and noise included — so a pose is the reference's pose, with one
+deliberate exception: following a target below tips the face down by 0.45 rad
+where the reference uses 0.18 both ways, since from the reference's tipped-up
+resting view that barely left level; it has not been checked frame for frame
+against the TypeScript, only for shape (every preset draws a body and two eyes
+in every mood; see `packages/entoli_app/test/domain/bot_avatar_test.dart`).
 
 ## On screen
 
-`BotAvatarView` (`lib/ui/bot_avatar/`) is a `CustomPainter` over a
-`ValueNotifier<BotAvatarFrame>`: a still, or live on a ticker. The agents
-list in Settings draws every row live, leaning on the off-screen rule below
-to keep only the rows in view moving. A conversation draws stills but for
-one: **only the newest message's avatar is live**, thinking while its reply is written and
-idling after. One moving avatar per chat rather than one per reply is what
-keeps a long conversation from running a ticker a bubble. Where one face is
-shown on its own — the agent editor, the context page — it is live. A tap
-on a still plays its reaction, live for as long as that lasts. **Under the
-platform's reduce-motion setting every avatar is a still**, with no ticker
-at all; a turn or a reaction redraws it, and the test harness runs that way
-so a page holding an avatar settles.
+`BotAvatarView` (`packages/entoli_app/lib/ui/bot_avatar/`) is a `CustomPainter`
+over a `ValueNotifier<BotAvatarFrame>`: a still, or live on a ticker. The agents
+list in Settings draws every row live, leaning on the off-screen rule below to
+keep only the rows in view moving. A conversation draws stills but for one:
+**only the newest message's avatar is live**, thinking while its reply is
+written and idling after. One moving avatar per chat rather than one per reply
+is what keeps a long conversation from running a ticker a bubble. Where one face
+is shown on its own — the agent editor, the context page — it is live. A tap on
+a still plays its reaction, live for as long as that lasts. **Under the
+platform's reduce-motion setting every avatar is a still**, with no ticker at
+all; a turn or a reaction redraws it, and the test harness runs that way so a
+page holding an avatar settles.
 
 **A still looks down and to the right** (`stillGaze`) unless it is given a
 look of its own: the eyes alone, the body held, since a still is drawn with

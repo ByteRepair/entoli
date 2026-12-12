@@ -27,19 +27,18 @@ since which model is being fetched is the catalog's and Kotlin has never heard
 of the catalog.
 
 The newest is `SyncService`, and it is held for a different reason from the
-others: nothing is mid-flight, but a WebRTC channel that no process
-running is a channel no longer there. When the screen goes dark the process
-freezes, the data channel dies, and a phone's end of a pair goes quiet for the
-night — this is what stops that, behind the Sync page's "Keep connected off
-screen" setting (off by default; the cost is a wake lock and a notification
-for as long as a device is connected). `SyncKeepAlive` (`lib/data/sync/`)
-reports the connected peers to it and answers its Disconnect by calling the
-same `hub.disconnect` the Sync page's row does — which is what drops the
-statuses and releases the service, the notification going when the
-connections do rather than when the button is pressed. The count is worded in
-Kotlin, the names ride in from Dart the way a download's label does, and the
-action says Disconnect rather than Stop — what it ends is connections, not
-work mid-flight.
+others: nothing is mid-flight, but a WebRTC channel that no process running is a
+channel no longer there. When the screen goes dark the process freezes, the data
+channel dies, and a phone's end of a pair goes quiet for the night — this is
+what stops that, behind the Sync page's "Keep connected off screen" setting (off
+by default; the cost is a wake lock and a notification for as long as a device
+is connected). `SyncKeepAlive` (`packages/entoli_app/lib/data/sync/`) reports
+the connected peers to it and answers its Disconnect by calling the same
+`hub.disconnect` the Sync page's row does — which is what drops the statuses and
+releases the service, the notification going when the connections do rather than
+when the button is pressed. The count is worded in Kotlin, the names ride in
+from Dart the way a download's label does, and the action says Disconnect rather
+than Stop — what it ends is connections, not work mid-flight.
 
 `BackupService` holds a backup being written or restored, and is the one
 with no button: cut off part-way, a backup is a broken file and a restore a
@@ -430,9 +429,9 @@ turn still completes, and the chat is on disk for the next open.
 
 **The completion notification's tap deep-links to the chat.** `RemindersChannel`
 builds an explicit `Intent` carrying the chat id to `MainActivity`;
-`MainActivity.onCreate` and `onNewIntent` hand it to
-`RemindersChannel.receive`, which stashes it held-pending and nudges Dart.
-`IncomingReminderOpen` (`lib/ui/reminders/incoming_open.dart`) drains it on the
+`MainActivity.onCreate` and `onNewIntent` hand it to `RemindersChannel.receive`,
+which stashes it held-pending and nudges Dart. `IncomingReminderOpen`
+(`packages/entoli_app/lib/ui/reminders/incoming_open.dart`) drains it on the
 first frame and on each nudge, validates the chat still exists (a temporary
 reminder chat can have been swept), and calls `openChat`.
 

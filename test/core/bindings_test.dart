@@ -57,7 +57,7 @@ String _composition(String file) {
 
 void main() {
   final core = _ports(p.join("packages", "entoli_core", "lib"));
-  final app = _ports("lib");
+  final app = _ports(p.join("packages", "entoli_app", "lib"));
 
   List<String> unbound(Set<String> ports, String file) {
     final text = _composition(file);
@@ -71,12 +71,21 @@ void main() {
     expect(core, isNotEmpty);
   });
 
-  test("the app's main binds every port", () {
-    expect(unbound({...core, ...app}, p.join("lib", "main.dart")), isEmpty);
+  test("the app's session binds every port", () {
+    expect(
+      unbound({
+        ...core,
+        ...app,
+      }, p.join("packages", "entoli_app", "lib", "app_root.dart")),
+      isEmpty,
+    );
   });
 
   test("the test harness binds every port the core declares", () {
-    expect(unbound(core, p.join("test", "harness.dart")), isEmpty);
+    expect(
+      unbound(core, p.join("packages", "entoli_app", "test", "harness.dart")),
+      isEmpty,
+    );
   });
 
   test("the viewer's main binds every port the core declares", () {

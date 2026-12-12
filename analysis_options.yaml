@@ -20,7 +20,6 @@ analyzer:
   errors:
     deprecated_member_use: ignore
   exclude:
-    - lib/data/prompts/bundled_skill_data.dart
     - build/**
     - android/**
     - linux/**

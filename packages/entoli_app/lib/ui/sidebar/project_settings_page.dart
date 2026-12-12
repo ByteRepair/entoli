@@ -1,0 +1,505 @@
+import "dart:io";
+
+import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/builtin_project.dart";
+import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/project.dart";
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/shell.dart" show isTildePath;
+import "package:entoli_core/model/work_folders.dart" show FolderRefusal;
+import "package:entoli_core/model/tristate.dart";
+import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/busy.dart";
+import "package:entoli_core/view/widgets/dialogs.dart";
+import "package:entoli_core/view/widgets/page_bar.dart";
+import "package:entoli_core/view/workspace/workspace_page.dart";
+
+import "../../app/devices/device.dart" show Access;
+import "../../app/devices/project.dart";
+import "../../app/project_edits.dart";
+import "../../app/settings/scope.dart";
+import "../../core/l10n/translation.dart";
+import "../../providers.dart";
+import "../chat/widgets/view_only_bar.dart" show DeviceNotice;
+import "../memory/memory_page.dart";
+import "../profile/profile_page.dart";
+import "../settings/permissions_section.dart";
+import "../settings/project_prompts_page.dart";
+import "../settings/general_settings.dart" show OmadaRows;
+import "../settings/scoped.dart";
+import "../settings/terminal_settings.dart" show SandboxSettings;
+import "../widgets/add_button_row.dart";
+import "../widgets/destructive_button.dart";
+import "../widgets/editable_row.dart";
+import "../widgets/enabled_rows.dart";
+import "../widgets/prompted_row.dart";
+import "../widgets/resettable_field.dart";
+import "../widgets/section_header.dart";
+import "../widgets/temp_chat_ttl_field.dart";
+import "../widgets/tristate_choice.dart";
+import "../widgets/copyable_row.dart";
+import "../widgets/opener_row.dart";
+
+/// A project's settings: what it is, what its turns are told and may do,
+/// its memory, its rounds and how long its chats live, and deleting it. A
+/// paired device's project is read from there and written there. While the
+/// device is away it is read only, or where chats of it are kept here, the
+/// settings the two share alone.
+class ProjectSettingsPage extends ConsumerWidget {
+  const ProjectSettingsPage({super.key, required this.project, this.device});
+
+  final String project;
+
+  /// The paired device the project is on, null for this one.
+  final String? device;
+
+  ProjectRef get _at => (device: device, project: project);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
+    final at = _at;
+    Widget page(Widget body) => Scaffold(
+      appBar: PageBar(
+        title: tr.shell.projectSettingsTitle,
+        subtitle: projectName(tr, project),
+      ),
+      body: body,
+    );
+    final on = ref.watch(projectProvider(at));
+    if (ref.watch(on.gone)) {
+      return page(Center(child: Text(tr.shell.thisProjectIsNoLonger)));
+    }
+    if (!ref.watch(on.loaded)) {
+      return page(const Center(child: CircularProgressIndicator()));
+    }
+    final access = ref.watch(on.access);
+    final sharedOnly = access == Access.sharedOnly;
+    final address = ProjectAddress(project, device: device);
+    final builtIn = builtinProjectOf(project);
+    final config = ref.watch(appConfigProvider);
+    final settings = ref.watch(on.settings);
+    final omada = omadaFor(project, projectOmada: settings.omada);
+    void setOmada(bool value) =>
+        guarded(context, () => ref.read(on.settings.notifier).setOmada(value));
+    final count = ref.watch(on.chatCount);
+    final rows = <Widget>[
+      CopyableRow(
+        title: tr.shell.projectName,
+        value: project,
+        said: tr.shell.copiedProjectName,
+      ),
+      if (on.filesHere)
+        CopyableRow(
+          title: tr.shell.path,
+          value: config.projectDir(project: project),
+          said: tr.shell.copiedProjectPath,
+        ),
+      if (builtIn == null) _DescriptionRow(project: on),
+      if (on.filesHere)
+        OpenerRow(
+          icon: Icons.folder_outlined,
+          title: tr.model.workspace,
+          subtitle: tr.shell.browseFiles,
+          onTap: () => openWorkspace(
+            context,
+            root: config.projectWorkspaceDir(project: project),
+            title: tr.shell.projectWorkspaceLabel,
+          ),
+        ),
+      ListTile(
+        leading: const Icon(Icons.chat_bubble_outline),
+        title: Text(tr.shell.chats),
+        subtitle: Text("$count"),
+      ),
+      const Divider(),
+      if (!sharedOnly) SectionHeader(tr.shell.whatItsTurnsAreTold),
+      if (on.filesHere &&
+          (builtIn?.bundledInstructions == null ||
+              builtIn?.includesUserInstructions == true))
+        _InstructionsRow(project: project),
+      for (final kind
+          in sharedOnly ? const <CompletionKind>[] : CompletionKind.values)
+        OpenerRow(
+          icon: kind == CompletionKind.skill
+              ? Icons.extension_outlined
+              : Icons.smart_toy_outlined,
+          title: kind.label.said(tr),
+          label: switch (ref.watch(on.library).entries(kind).length) {
+            0 => tr.common.none,
+            final n => "$n",
+          },
+          onTap: () => openProjectPrompts(context, kind, address),
+        ),
+      if (!sharedOnly) ...[
+        const Divider(),
+        SectionHeader(tr.shell.commands),
+        ScopedEnvironment(setting: SettingKeys.environment, at: address),
+        PermissionRulesSection(at: address),
+        SandboxSettings(at: address),
+      ],
+      // A path on this machine, offered where its commands reach one: what
+      // it tells the turn holds where nothing is confined, Windows included.
+      if (on.filesHere &&
+          ref
+              .watch(shellProvider)
+              .projectFolders(project: project)
+              .offered) ...[
+        const Divider(),
+        _ProjectFolder(project: project),
+      ],
+      // Folders on this machine, granted to the host's sandbox: not a paired
+      // device's, and not where nothing is confined.
+      if (on.filesHere && ref.watch(on.sandboxed)) ...[
+        const Divider(),
+        _WorkFolders(project: project),
+      ],
+      if (builtIn == null) ...[
+        const Divider(),
+        SectionHeader(tr.catalog.memory),
+        EnabledRows(
+          enabled: ref.watch(on.keepsMemories),
+          child: _MemoryChoice(project: on),
+        ),
+        if (!sharedOnly)
+          OpenerRow(
+            icon: Icons.psychology_outlined,
+            title: tr.shell.memories,
+            subtitle: tr.shell.browseAddPinDelete,
+            onTap: () => openMemories(
+              context,
+              project: at,
+              title: tr.shell.projectMemories,
+            ),
+          ),
+      ],
+      if (!sharedOnly || builtIn == null) const Divider(),
+      SectionHeader(tr.shell.rounds),
+      // A built-in's answer is its spec: the state shown, not offered. Off
+      // stores nothing.
+      ResettableSwitch(
+        title: tr.settings.omada,
+        subtitle: tr.shell.severalNamedAgentsTakePartInA,
+        value: omada,
+        enabled: builtIn == null,
+        onChanged: setOmada,
+        reset: builtIn == null && omada
+            ? Reset(
+                title: tr.settings.omada,
+                to: TheDefault(tr.shell.off),
+                restore: () => setOmada(false),
+                undo: () => setOmada(true),
+              )
+            : null,
+      ),
+      EnabledRows(
+        enabled: omada,
+        child: OmadaRows(at: address),
+      ),
+      // A turn is a turn in every project, built-ins included.
+      ScopedCount(
+        setting: SettingKeys.turnMaxSteps,
+        at: address,
+        title: tr.shell.maxStepsPerTurn,
+        stops: SettingKeys.turnStepStops,
+        unsetMeans: SettingKeys.defaultTurnMaxSteps,
+      ),
+      const Divider(),
+      SectionHeader(tr.shell.temporaryChats),
+      TempChatTtlField(
+        label: tr.shell.deleteChatsAfter,
+        value: settings.tempChatTtl,
+        project: project,
+        projectAt: address,
+        // The notifier's, which a remote project's sends to its device.
+        onChanged: (ttl) => guarded(
+          context,
+          () => ref.read(on.settings.notifier).setTempChatTtl(ttl),
+        ),
+      ),
+      if (builtIn == null && !sharedOnly) ...[
+        const Divider(),
+        DestructiveButton(
+          icon: Icons.delete,
+          label: tr.shell.deleteProject,
+          confirmTitle: tr.shell.deleteProjectQuestion,
+          confirmMessage: deleteProjectMessage(project, count, tr),
+          confirmOf: () async => (
+            message: deleteProjectMessage(project, await on.countChats(), tr),
+            confirmLabel: tr.common.delete,
+          ),
+          onConfirmed: () => _delete(context, on),
+        ),
+      ],
+    ];
+    return page(
+      ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          if (ref.watch(on.device.name) case final name?)
+            DeviceNotice(
+              lives: tr.chat.thisProjectLivesOnDevice(device: name),
+              deviceName: name,
+              access: access,
+            ),
+          // What the device last said, readable and not written until it is
+          // back. Row by row, so the list still scrolls.
+          for (final row in rows)
+            access == Access.readOnly ? AbsorbPointer(child: row) : row,
+        ],
+      ),
+    );
+  }
+
+  /// A project here is off the screen before it goes; a paired device's only
+  /// once that device says it went.
+  Future<void> _delete(BuildContext context, Project project) async {
+    final navigator = Navigator.of(context);
+    void leave() => navigator.popUntil((route) => route.isFirst);
+    if (project.filesHere) leave();
+    await guarded(context, () async {
+      if (await project.delete()) {
+        if (!project.filesHere) leave();
+      } else if (context.mounted) {
+        say(context, context.tr.shell.theProjectWasNotDeleted);
+      }
+    });
+  }
+}
+
+/// What the new-chat screen asks over the project's badge. Blank is an
+/// answer of its own, the screen asking nothing; the reset is the way back
+/// to the app's question.
+class _DescriptionRow extends ConsumerWidget {
+  const _DescriptionRow({required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final description = ref.watch(
+      project.settings.select((s) => s.description),
+    );
+    final notifier = ref.read(project.settings.notifier);
+    return PromptedRow(
+      label: context.tr.common.description,
+      shown:
+          emptyChatQuestionFor(
+            context.tr,
+            project.at.project,
+            description: description,
+          ) ??
+          context.tr.shell.empty,
+      initial: description ?? "",
+      hint: defaultEmptyChatQuestion.said(context.tr),
+      helper: projectDescriptionHelp.said(context.tr),
+      minLines: 2,
+      maxLines: 5,
+      allowBlank: true,
+      reset: description == null
+          ? null
+          : Reset(
+              title: context.tr.common.description,
+              to: NamedTarget(context.tr.shell.theDefaultQuestion),
+              restore: () =>
+                  guarded(context, () => notifier.setDescription(null)),
+              undo: () =>
+                  guarded(context, () => notifier.setDescription(description)),
+            ),
+      onSaved: notifier.setDescription,
+    );
+  }
+}
+
+/// The project's instructions, and whether there are any: looked at again
+/// when the editor closes.
+class _InstructionsRow extends ConsumerStatefulWidget {
+  const _InstructionsRow({required this.project});
+
+  final String project;
+
+  @override
+  ConsumerState<_InstructionsRow> createState() => _InstructionsRowState();
+}
+
+class _InstructionsRowState extends ConsumerState<_InstructionsRow> {
+  late bool _set;
+
+  @override
+  void initState() {
+    super.initState();
+    _set = _isSet();
+  }
+
+  bool _isSet() => File(
+    ref
+        .read(appConfigProvider)
+        .projectInstructionsFile(project: widget.project),
+  ).existsSync();
+
+  @override
+  Widget build(BuildContext context) {
+    return OpenerRow(
+      icon: Icons.edit_outlined,
+      title: context.tr.transcript.instructions,
+      label: _set ? context.tr.shell.set : context.tr.shell.notSet,
+      onTap: () async {
+        await openProfile(context, project: widget.project);
+        if (mounted) setState(() => _set = _isSet());
+      },
+    );
+  }
+}
+
+/// Which memories this project's chats keep: none, the default project's,
+/// or its own.
+class _MemoryChoice extends ConsumerWidget {
+  const _MemoryChoice({required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(project.settings.select((s) => s.memory));
+    final enabled = EnabledRows.of(context);
+    return TristateChoice(
+      label: context.tr.shell.projectMemory,
+      value: value,
+      unset: context.tr.shell.shared,
+      on: context.tr.shell.own,
+      note: switch (value) {
+        _ when !enabled => context.tr.shell.keepMemoriesIsOffIn,
+        Tristate.off => context.tr.shell.thisProjectsChatsHaveNo,
+        Tristate.inherit => context.tr.shell.thisProjectsChatsShareThe,
+        Tristate.on => context.tr.shell.thisProjectKeepsMemoriesOf,
+      },
+      // Shared stores nothing.
+      onChanged: (memory) => guarded(
+        context,
+        () => ref.read(project.settings.notifier).setMemory(memory),
+      ),
+    );
+  }
+}
+
+/// The folder a project's work is in, which its turns are told of and may write
+/// to. See "Project folder" in `packages/entoli_app/lib/ui/settings/AGENTS.md`.
+class _ProjectFolder extends ConsumerWidget {
+  const _ProjectFolder({required this.project});
+
+  final String project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final folder = ref.watch(
+      projectSettingsProvider(project).select((s) => s.projectFolder),
+    );
+    final edits = ref.read(projectEditsProvider);
+    return _FolderSection(
+      project: project,
+      title: context.tr.shell.projectFolder,
+      description: context.tr.shell.theFolderThisProjectsWork,
+      empty: context.tr.shell.noFolderYet,
+      folders: [?folder],
+      pickLabel: folder == null
+          ? context.tr.shell.chooseFolder
+          : context.tr.shell.changeFolder,
+      pickIcon: Icons.folder_open_outlined,
+      onPick: () => edits.chooseProjectFolder(project),
+      onRemove: (_) => edits.clearProjectFolder(project),
+    );
+  }
+}
+
+/// A project's work folders: the directories outside the workspaces its
+/// turns may write to, granted up front. See "Work folders" in
+/// `packages/entoli_app/lib/ui/settings/AGENTS.md`.
+class _WorkFolders extends ConsumerWidget {
+  const _WorkFolders({required this.project});
+
+  final String project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dirs = ref.watch(
+      projectSettingsProvider(project).select((s) => s.writableDirs),
+    );
+    final edits = ref.read(projectEditsProvider);
+    return _FolderSection(
+      project: project,
+      title: context.tr.shell.workFolders,
+      description: context.tr.shell.foldersOutsideTheWorkspaceThat,
+      empty: context.tr.shell.noFoldersYet,
+      folders: dirs,
+      pickLabel: context.tr.shell.addFolder,
+      pickIcon: Icons.create_new_folder_outlined,
+      onPick: () => edits.addFolder(project),
+      onRemove: (dir) => edits.removeFolder(project, dir),
+    );
+  }
+}
+
+/// Folders from the platform's picker, under a header: each removable, and
+/// one the turn would not be granted said so rather than left looking live.
+class _FolderSection extends ConsumerWidget {
+  const _FolderSection({
+    required this.project,
+    required this.title,
+    required this.description,
+    required this.empty,
+    required this.folders,
+    required this.pickLabel,
+    required this.pickIcon,
+    required this.onPick,
+    required this.onRemove,
+  });
+
+  final String project;
+  final String title;
+  final String description;
+  final String empty;
+  final List<String> folders;
+  final String pickLabel;
+  final IconData pickIcon;
+  final Future<FolderRefusal?> Function() onPick;
+  final Future<void> Function(String folder) onRemove;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final edits = ref.read(projectEditsProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(title, description: description),
+        if (folders.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: mutedParagraph(context, empty),
+          ),
+        for (final folder in folders)
+          EditableRow(
+            title: folder,
+            // A `~` path is the turn's to resolve.
+            subtitle: isTildePath(folder)
+                ? null
+                : edits.refusal(project, folder)?.row.said(context.tr),
+            removeLabel: context.tr.shell.removeFolder(folder: folder),
+            onRemove: () => guarded(context, () => onRemove(folder)),
+          ),
+        AddButtonRow(
+          child: OutlinedButton.icon(
+            icon: Icon(pickIcon),
+            label: Text(pickLabel),
+            onPressed: () => guarded(context, () async {
+              final refused = await onPick();
+              if (refused != null && context.mounted) {
+                say(context, refused.message.said(context.tr));
+              }
+            }),
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -2,9 +2,9 @@
 
 `entoli_paths` answers where this platform keeps the app's data directory and
 its cache. `appDirectories(home:)` is the whole of what the app reaches; it is
-built once in `lib/core/platform/host.dart`, whose `dataDir()` and
-`cacheDir()` put `$ENTOLI_CONFIG` and `$ENTOLI_CACHE` over its answers. Each
-answer is resolved once per process.
+built once in `packages/entoli_app/lib/core/platform/host.dart`, whose
+`dataDir()` and `cacheDir()` put `$ENTOLI_CONFIG` and `$ENTOLI_CACHE` over its
+answers. Each answer is resolved once per process.
 
 | | Data | Cache |
 | --- | --- | --- |

@@ -24,8 +24,9 @@ else
   exit 64
 fi
 
-flutter test test/screenshots/store_screenshots.dart ${filter[@]+"${filter[@]}"} \
-  --dart-define=SCREENSHOTS_OUT="$out" \
-  --dart-define=SCREENSHOTS_DATA="$data"
+(cd packages/entoli_app &&
+  flutter test test/screenshots/store_screenshots.dart ${filter[@]+"${filter[@]}"} \
+    --dart-define=SCREENSHOTS_OUT="$out" \
+    --dart-define=SCREENSHOTS_DATA="$data")
 
 echo "Screenshots in $out"

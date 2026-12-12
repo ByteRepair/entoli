@@ -38,7 +38,7 @@ void main() {
   final pubspecs = _pubspecs();
 
   /// Each plugin reachable from [from] without passing through [skip], as
-  /// the path to it: `agent_chat -> url_launcher`.
+  /// the path to it: `entoli_app -> url_launcher`.
   List<String> pluginsFrom(String from, {Set<String> skip = const {}}) {
     final via = <String, String>{from: from};
     final queue = [from];

@@ -2,9 +2,9 @@ import "package:flutter/material.dart";
 
 /// What a drawer holds, for the back key to close it.
 ///
-/// Claims the key from Android, which the drawer's own `LocalHistoryEntry`
-/// does not — see `lib/ui/chat/AGENTS.md`. Deleting this as dead code is how
-/// it shipped broken once.
+/// Claims the key from Android, which the drawer's own `LocalHistoryEntry` does
+/// not — see `packages/entoli_app/lib/ui/chat/AGENTS.md`. Deleting this as dead
+/// code is how it shipped broken once.
 class ClosedByBack extends StatelessWidget {
   const ClosedByBack({super.key, required this.child});
 

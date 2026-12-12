@@ -8,7 +8,7 @@ cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/.."
 # it is left free to update, which is how a dependency change lands in it.
 flutter pub get ${CI:+--enforce-lockfile}
 # The interface's words, from each package's l10n/<language>.csv.
-for package in . packages/entoli_core packages/entoli_share_viewer; do
+for package in packages/entoli_app packages/entoli_core packages/entoli_share_viewer; do
   (cd "$package" && dart run slang)
 done
 # Build_runner before the generators: they import the domain (gen_bundled_skills
