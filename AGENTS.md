@@ -243,6 +243,12 @@ which starts `EntoliApp`, and the platform runners, which answer the
 `agent_chat/*` channels the package's Dart calls. An app built on the package
 brings its own `main.dart` and runners, and answers the same channels.
 
+Such an app builds with `--dart-define=APP_ID=<its bundle id>`, the id its
+runners are built with. `appId` (`brand.dart`) is that id, Entoli's by default.
+It names the iOS App Group, the Linux keyring schema and file-type entry, and
+its last part, `appName`, names the data and cache directories and the link
+scheme, so the two apps run side by side without sharing any of them.
+
 `modelHostMain` stays in the root's `main.dart` because the macOS engine finds
 an entry point by name in the root library. The version About shows
 (`assets/version.json`) is the root's too, since it comes from the root's

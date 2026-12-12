@@ -7,6 +7,7 @@ import "package:collection/collection.dart";
 import "package:flutter/foundation.dart" show mustCallSuper, protected;
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/brand.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -94,10 +95,7 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   String get workFolder;
 
   Directory get workRoot => Directory(
-    p.join(
-      cacheRoot ?? p.join(Directory.systemTemp.path, "entoli"),
-      workFolder,
-    ),
+    p.join(cacheRoot ?? p.join(Directory.systemTemp.path, appName), workFolder),
   );
 
   /// The provider's own name for its folders, which a provider not yet

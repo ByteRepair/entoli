@@ -1,5 +1,6 @@
 import "dart:io";
 
+import "package:entoli_core/model/brand.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/migrations.dart";
 import "package:file/local.dart";
@@ -13,7 +14,7 @@ import "backup_exclusion.dart";
 /// The App Group the Runner shares with its File Provider extension, which
 /// reads the workspaces from the data directory inside it. See "The
 /// workspaces in the Files app" in ios/AGENTS.md.
-const iosAppGroup = "group.io.byterepair.entoli";
+final iosAppGroup = "group.$appId";
 
 /// Where this platform keeps the app's data and its cache. [home] is the
 /// machine user's home directory, which the desktops' answers are under.
@@ -42,8 +43,8 @@ class AppDirectories {
 
   String get _leaf =>
       (Platform.isLinux || Platform.isMacOS || Platform.isWindows) && kDebugMode
-      ? "entoli-debug"
-      : "entoli";
+      ? "$appName-debug"
+      : appName;
 
   Future<String> _data() async => p.join(await _dataBase(), _leaf);
 
@@ -93,7 +94,7 @@ class AppDirectories {
           p.join(_home!, "AppData", "Local");
       return p.join(local, _leaf, "Cache");
     }
-    final dir = p.join((await getApplicationSupportDirectory()).path, "entoli");
+    final dir = p.join((await getApplicationSupportDirectory()).path, _leaf);
     // iOS backs up Application Support, and Caches is purged under storage
     // pressure, which a downloaded model must survive. Apple's answer for
     // data that is refetchable yet kept is this, with the backup flag set.

@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:flutter/foundation.dart" show kDebugMode;
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/brand.dart";
 import "package:entoli_core/model/chat_share.dart" show chatFileTypes;
 import "package:entoli_core/model/log.dart";
 
@@ -38,8 +39,8 @@ class LinuxFileType {
 
   /// Not the app id: GNOME matches a window to the entry its id names, and
   /// this one is hidden, so the window would leave the user's launcher.
-  static const entryId = "io.byterepair.entoli-open.desktop";
-  static const _package = "io.byterepair.entoli.xml";
+  static final entryId = "$appId-open.desktop";
+  static final _package = "$appId.xml";
   static final _mimeType = chatFileTypes.mimeTypes.single;
 
   /// The one this process registers with, or null where it is not a release
@@ -94,7 +95,7 @@ class LinuxFileType {
     "Name=Entoli",
     "TryExec=${appImage.replaceAll(r"\", r"\\")}",
     "Exec=${_quoted(appImage)} %u",
-    "Icon=io.byterepair.entoli",
+    "Icon=$appId",
     "MimeType=$_mimeType;",
     "NoDisplay=true",
     "",
