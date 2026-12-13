@@ -104,7 +104,7 @@ class ApprovalBanner extends StatelessWidget {
                 ),
               ),
               Text(
-                approval.toolName,
+                [?approval.asker, approval.toolName].join(" · "),
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontFamily: monoFamily,
                   color: scheme.onSurfaceVariant,

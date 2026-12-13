@@ -7,6 +7,7 @@ import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/answer.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -25,7 +26,6 @@ import "package:entoli_core/model/room/sub_agent_rooms.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/sub_sessions.dart";
-import "package:entoli_core/model/turn_sender.dart" show TurnOutcome;
 import "package:entoli_core/store/file_chat_store.dart";
 
 import "../../harness.dart";
@@ -78,7 +78,7 @@ class _RoomChats implements SessionChats {
   final ChatRoom Function(String chatId) _room;
 
   @override
-  Future<Message?> ask(String chatId, Message say) => _room(chatId).ask(say);
+  Future<Answer> ask(String chatId, Message say) => _room(chatId).ask(say);
 
   @override
   Future<bool> stop(String chatId) async {
@@ -122,6 +122,7 @@ void main() {
     List<List<LlmChunk>> turns, {
     ShellResult Function(String)? respond,
     List<PromptDocument> agents = const [],
+    ApproveMode approveMode = ApproveMode.never,
   }) async {
     config = tempConfig("agent_chat_subagents_");
     client = FakeLlmClient(turns);
@@ -160,11 +161,13 @@ void main() {
             ref, {
             required project,
             required conversation,
+            required compactions,
             required parentChat,
           }) => rooms.delegationFor(
             ref,
             project: project,
             conversation: conversation,
+            compactions: compactions,
             parentChat: parentChat,
             sessions: ChildSessions(
               repo,
@@ -181,7 +184,7 @@ void main() {
       () => AppSettings(
         defaultProviderId: "fake",
         defaultModelId: "fake-model",
-        approveMode: ApproveMode.never,
+        approveMode: approveMode,
       ),
       config,
       libraryFor: (_) => library,
@@ -210,6 +213,7 @@ void main() {
     ref ?? chat,
     project: null,
     conversation: conversation,
+    compactions: const [],
     parentChat: null,
   );
 
@@ -299,8 +303,8 @@ void main() {
       expect(result.exceptionInfo, contains("no output"));
     });
 
-    test("is offered messaging its parent, and no task, session or "
-        "question: sub-agents do not nest", () async {
+    test("is offered its parent, sub-agents of its own in the foreground, "
+        "and no session or question", () async {
       await wire([
         [saidOnly("done")],
       ]);
@@ -308,14 +312,37 @@ void main() {
       await delegation().start(id: "s1", agent: "general", prompt: "look");
 
       final tools = toolsOn(0);
-      expect(tools, contains("send_message"));
-      expect(tools, isNot(contains("task")));
+      expect(tools, containsAll(["send_message", "task", "stop"]));
       expect(tools, isNot(contains("start_session")));
-      expect(tools, isNot(contains("stop")));
       expect(tools, isNot(contains("ask_user")));
+      final task = client.calls[0].tools.firstWhere((t) => t.name == "task");
+      expect(task.schema["properties"], isNot(contains("background")));
     });
 
-    test("can message nobody but its parent", () async {
+    test("nests as deep as Sub-Agent Spawn Max Depth, and no deeper", () async {
+      await wire([
+        [taskCall("general", "deeper", id: "s2")],
+        [saidOnly("from below")],
+        [saidOnly("from the middle")],
+      ]);
+      await (AppSettings.load(config)..subAgentMaxDepth = 2).save(config);
+
+      final result = await delegation().start(
+        id: "s1",
+        agent: "general",
+        prompt: "look",
+      );
+
+      expect(result.output, "from the middle");
+      expect(toolsOn(0), contains("task"));
+      expect(toolsOn(1), isNot(contains("task")));
+      expect((await transcript("s2")).map((m) => m.plainText), [
+        "deeper",
+        "from below",
+      ]);
+    });
+
+    test("a sub-agent reaches its own sub-agents, not its siblings", () async {
       await wire([
         [saidOnly("one")],
         [saidOnly("two")],
@@ -324,11 +351,11 @@ void main() {
       await delegation().start(id: "s2", agent: "general", prompt: "look");
 
       final result = await delegation(
-        ref: const ConversationRef.subAgent(chatId, "s2"),
+        ref: chat.child("s2"),
       ).message("s1", "hi", callId: "m1");
 
       expect(result.returnCode, -1);
-      expect(result.exceptionInfo, contains('only "parent"'));
+      expect(result.exceptionInfo, contains("No sub-agent is called s1"));
     });
 
     test("runs under its agent's own tools", () async {
@@ -408,20 +435,35 @@ void main() {
       expect(result.exceptionInfo, contains("s1"));
     });
 
-    test("one whose room is gone is found again by its transcript", () async {
+    test("one whose room is gone is found again by its transcript, where "
+        "the conversation started it", () async {
       await wire([
         [saidOnly("three files")],
         [saidOnly("two directories")],
       ]);
       await delegation().start(id: "s1", agent: "general", prompt: "count");
       await rooms.closeChat(chatId);
-
-      final result = await delegation().message(
-        "s1",
-        "and the directories?",
-        callId: "m1",
+      final started = Message(
+        id: "a1",
+        role: MessageRole.assistant,
+        createdAt: DateTime.utc(2026),
+        parts: [
+          const MessagePart.toolCall(
+            toolCall: ToolCall(
+              id: "s1",
+              name: "task",
+              argumentsJson: '{"agent":"general","prompt":"count"}',
+            ),
+          ),
+        ],
       );
 
+      final stranger = await delegation().message("s1", "hi", callId: "m0");
+      final result = await delegation(
+        conversation: [started],
+      ).message("s1", "and the directories?", callId: "m1");
+
+      expect(stranger.exceptionInfo, contains("No sub-agent"));
       expect(result.output, "two directories");
       expect(shown(1), contains(contains("three files")));
     });
@@ -695,31 +737,37 @@ void main() {
     Future<List<BackgroundReport>> reports(int count) =>
         repo.inboxOf(chat).posted.take(count).toList();
 
-    test("a sub-session is offered what a chat of the user's is, its "
-        "`send_message` reaching its parent as well", () async {
-      await wire([
-        [saidOnly("hello")],
-        [saidOnly("on it")],
-      ]);
-      await repo
-          .sendPrompt(
-            chat,
-            said("u1", MessageRole.user, "hi"),
-            participant: "athena",
-          )
-          .toList();
-      final reported = reports(1);
+    test(
+      "a sub-session is offered what a chat of the user's is, but for "
+      "sessions of its own, its `send_message` reaching its parent as well",
+      () async {
+        await wire([
+          [saidOnly("hello")],
+          [saidOnly("on it")],
+        ]);
+        await repo
+            .sendPrompt(
+              chat,
+              said("u1", MessageRole.user, "hi"),
+              participant: "athena",
+            )
+            .toList();
+        final reported = reports(1);
 
-      await startSession();
-      await reported;
+        await startSession();
+        await reported;
 
-      expect(toolsOn(1), toolsOn(0));
-      String sendMessageOn(int call) => client.calls[call].tools
-          .singleWhere((t) => t.name == "send_message")
-          .description;
-      expect(sendMessageOn(0), isNot(contains("Another agent started you")));
-      expect(sendMessageOn(1), contains("Another agent started you"));
-    });
+        expect(toolsOn(1), [
+          for (final tool in toolsOn(0))
+            if (tool != "start_session") tool,
+        ]);
+        String sendMessageOn(int call) => client.calls[call].tools
+            .singleWhere((t) => t.name == "send_message")
+            .description;
+        expect(sendMessageOn(0), isNot(contains("Another agent started you")));
+        expect(sendMessageOn(1), contains("Another agent started you"));
+      },
+    );
 
     test("a fork is offered what a fresh one is", () async {
       await wire([
@@ -817,7 +865,7 @@ void main() {
       final agent = posted.whereType<SubAgentReport>().single;
       final session = posted.whereType<SessionReport>().single;
       expect(agent.stopped, isTrue);
-      expect(session.outcome, TurnOutcome.aborted);
+      expect(session.end, TurnEnd.aborted);
       expect([agent.notification, session.notification], [null, null]);
     });
 
@@ -857,5 +905,152 @@ void main() {
       expect(own.notification, isNull);
       expect(own.note, contains("a turn you did not start"));
     });
+  });
+
+  group("what a parent is told", () {
+    test(
+      "a message read mid-turn is answered in that turn's report alone",
+      () async {
+        await wire([
+          [bashCall("ls", id: "c1")],
+          [saidOnly("files and dirs")],
+        ]);
+        final hold = client.holds[0] = Completer<void>();
+        final posted = <BackgroundReport>[];
+        repo.inboxOf(chat).posted.listen(posted.add);
+        final first = repo.inboxOf(chat).posted.first;
+        final d = delegation();
+        await d.start(
+          id: "s1",
+          agent: "general",
+          prompt: "count files",
+          background: true,
+        );
+        await working("s1");
+
+        await d.message("s1", "also the dirs", callId: "m1");
+        hold.complete();
+        await first;
+
+        expect(shown(1), contains(contains("also the dirs")));
+        expect([for (final r in posted) (r as SubAgentReport).callId], ["s1"]);
+      },
+    );
+
+    test(
+      "one stopped before it finished fails, with what it had said",
+      () async {
+        await wire([
+          [saidOnly("halfway")],
+        ]);
+        final hold = client.holds[0] = Completer<void>();
+        final result = delegation().start(
+          id: "s1",
+          agent: "general",
+          prompt: "count files",
+        );
+        await working("s1");
+
+        await rooms.of(chatId).stop("s1");
+        hold.complete();
+
+        final stopped = await result;
+        expect(stopped.returnCode, -1);
+        expect(
+          stopped.exceptionInfo,
+          contains("was stopped before it finished"),
+        );
+      },
+    );
+
+    test("its approvals are asked in the chat, naming it", () async {
+      await wire([
+        [bashCall("rm -rf build", id: "c1")],
+        [saidOnly("cleaned")],
+      ], approveMode: ApproveMode.ask);
+      final room = chatRoom(chatId);
+      await room.loaded;
+      final asked = sessionStates.stream.firstWhere(
+        (s) => s.approvals.values.any((list) => list.isNotEmpty),
+      );
+
+      final result = delegation().start(
+        id: "s1",
+        agent: "general",
+        prompt: "clean",
+      );
+      final approval = (await asked).approvals.values.expand((a) => a).single;
+      await room.respondApproval(approval.id, ApprovalResponse.allow);
+
+      expect(approval.asker, "@general s1");
+      expect((await result).output, "cleaned");
+      expect(shell.ran, contains("rm -rf build"));
+      expect(room.state.approvals.values.expand((a) => a), isEmpty);
+    });
+  });
+
+  test("a sub-session runs what its parent says as words, never as a `!` "
+      "command", () async {
+    await wire([
+      [saidOnly("I will not run that")],
+    ]);
+    final reported = repo.inboxOf(chat).posted.first;
+
+    await delegation().startSession(title: "x", prompt: "!rm -rf src");
+    await reported;
+
+    expect(shell.ran, isNot(contains("rm -rf src")));
+    expect(shown(0), contains(contains("!rm -rf src")));
+  });
+
+  test(
+    "the app going away leaves a sub-agent's work open to carry on",
+    () async {
+      await wire([
+        [taskCall("general", "count files", id: "t1")],
+        [saidOnly("three")],
+      ]);
+      final hold = client.holds[1] = Completer<void>();
+      final listed = working("t1");
+      final turn = backend
+          .sendPrompt(
+            chat,
+            said("u1", MessageRole.user, "how many files?"),
+            participant: "athena",
+            settings: settings,
+          )
+          .toList();
+      await listed;
+
+      await rooms.leave(() => backend.abort(chat));
+      hold.complete();
+      await turn;
+
+      final records = await repo.subAgentRecords(chatId, "t1");
+      expect(endsUnfinished(replay(records), records), isTrue);
+    },
+  );
+
+  test("a fork carries the compaction that summarizes what it copies", () {
+    final copied = [
+      said("u1", MessageRole.user, "build it"),
+      said("a1", MessageRole.assistant, "built"),
+      said("u2", MessageRole.user, "now test it"),
+    ];
+    const summary = ConversationCompaction(
+      upToMessageId: "a1",
+      summary: "It was built.",
+    );
+    const elsewhere = ConversationCompaction(
+      upToMessageId: "gone",
+      summary: "Not copied.",
+    );
+
+    final records = forkRecords(copied, [summary, elsewhere]);
+
+    expect(
+      records.whereType<CompactionRecord>().single.summary,
+      "It was built.",
+    );
   });
 }

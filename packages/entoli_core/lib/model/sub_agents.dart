@@ -1,5 +1,8 @@
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 
+import "package:collection/collection.dart";
+
+import "chat_log.dart" show ChatRecord, recordsOf;
 import "models.dart";
 
 /// A sub-agent at work in a chat: a `task`'s, or one a `send_message`
@@ -62,12 +65,23 @@ class NoSubAgents implements ChatSubAgents {
   const NoSubAgents();
 
   static final _none = ValueNotifier<List<RunningSubAgent>>(const []);
+  static final _noApprovals = ValueNotifier<List<ToolApproval>>(const []);
 
   @override
   ValueListenable<List<RunningSubAgent>> get running => _none;
 
   @override
+  ValueListenable<List<ToolApproval>> get approvals => _noApprovals;
+
+  @override
   Future<void> stop(String id) async {}
+
+  @override
+  Future<bool> respondApproval(
+    String id,
+    ApprovalResponse response, {
+    ToolApproval? approval,
+  }) async => false;
 }
 
 /// One conversation's sub-agents at work, as its room reaches them. Held
@@ -79,6 +93,18 @@ abstract interface class ChatSubAgents {
 
   /// Stop sub-agent [id]: a background one reports that it was stopped.
   Future<void> stop(String id);
+
+  /// What its sub-agents, at any depth, wait for the user to approve: a
+  /// chat's banner asks for them, as for its own agent.
+  ValueListenable<List<ToolApproval>> get approvals;
+
+  /// Answer approval [id] where one of its sub-agents asked it; false where
+  /// none did.
+  Future<bool> respondApproval(
+    String id,
+    ApprovalResponse response, {
+    ToolApproval? approval,
+  });
 }
 
 /// What a sub-agent or a sub-session forks from: [conversation] up to and
@@ -88,4 +114,26 @@ abstract interface class ChatSubAgents {
 List<Message> forkOf(List<Message> conversation) {
   final asked = conversation.lastIndexWhere((m) => m.role == MessageRole.user);
   return conversation.take(asked + 1).toList();
+}
+
+/// [copied], a [forkOf] a conversation, as the records its copy starts from:
+/// with the last of [compactions] whose boundary it holds, so the copy is
+/// read as short as the conversation it came from.
+List<ChatRecord> forkRecords(
+  List<Message> copied,
+  List<ConversationCompaction> compactions,
+) {
+  final held = {for (final m in copied) m.id};
+  final summary = compactions.lastWhereOrNull(
+    (c) => held.contains(c.upToMessageId),
+  );
+  return [
+    ...recordsOf(copied),
+    if (summary != null)
+      ChatRecord.compaction(
+        upToMessageId: summary.upToMessageId,
+        summary: summary.summary,
+        chatTokens: summary.chatTokens,
+      ),
+  ];
 }

@@ -1,8 +1,24 @@
 import "dart:async";
 
+import "answer.dart";
 import "chat_repository.dart";
 import "log.dart";
 import "models.dart";
+import "system_notification.dart";
+
+const _fromParent = "The agent that started this chat says:";
+
+/// What the agent that started a sub-session says in it, marked as the app
+/// speaking for that agent: the session's model and its user can tell it
+/// from the user's own words, nothing in it runs as a `!` command, and the
+/// turn it opens is known as the agent's after a restart.
+String fromParentAgent(String text) =>
+    systemNotification([_fromParent, text.trim()]);
+
+/// Whether [text] is what [fromParentAgent] made.
+bool isFromParentAgent(String text) =>
+    isSystemNotification(text) &&
+    systemNotificationBody(text).startsWith(_fromParent);
 
 /// What a turn asks of the chats its agent starts: sub-sessions, each a chat
 /// of the user's own that they can open, talk to and stop, drawn inside this
@@ -20,8 +36,8 @@ abstract interface class SubSessions {
     bool fork = false,
   });
 
-  /// This chat's sub-sessions, the newest last.
-  Future<List<ChatState>> list();
+  /// Whether [chatId] is one of this chat's sub-sessions.
+  Future<bool> has(String chatId);
 
   /// Say [message] in sub-session [chatId]: read at its turn's next step
   /// where one is running, else the start of one.
@@ -34,9 +50,8 @@ abstract interface class SubSessions {
 /// The chats sub-sessions run in, as the app holds them.
 abstract interface class SessionChats {
   /// Say [say] in chat [chatId] as its room does a sub-agent's ask: steering
-  /// the turn under way, or opening one. Completes with the reply that
-  /// answers it, null where the chat was stopped first.
-  Future<Message?> ask(String chatId, Message say);
+  /// the turn under way, or opening one. Completes with its answer.
+  Future<Answer> ask(String chatId, Message say);
 
   /// Stop chat [chatId]'s turn, as its stop button does; false where none
   /// was running.
@@ -81,10 +96,8 @@ class ChildSessions implements SubSessions {
   }
 
   @override
-  Future<List<ChatState>> list() async => [
-    for (final chat in await _repo.listChats())
-      if (chat.parent == parentId) chat,
-  ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  Future<bool> has(String chatId) async =>
+      (await _repo.loadState(chatId))?.parent == parentId;
 
   @override
   Future<void> message(String chatId, String message) async =>
@@ -93,12 +106,18 @@ class ChildSessions implements SubSessions {
   @override
   Future<bool> stop(String chatId) => _chats.stop(chatId);
 
-  /// Say [text] in [chatId]. Its room reports how the turn ends; the
-  /// parent is opened once it has, to hear it.
+  /// Say [text] in [chatId] as this chat's agent. Its room reports how the
+  /// turn ends; the parent, where it is still there, is opened once it has,
+  /// to hear it.
   void _say(String chatId, String text) => unawaited(
     _chats
-        .ask(chatId, _repo.composeUserPrompt(text, project: project))
-        .then((_) => open(parentId))
+        .ask(
+          chatId,
+          _repo.composeUserPrompt(fromParentAgent(text), project: project),
+        )
+        .then((_) async {
+          if (await _repo.loadState(parentId) != null) open(parentId);
+        })
         .catchError((Object e) {
           logFailure("sessions", "could not run a turn in $chatId", e);
         }),

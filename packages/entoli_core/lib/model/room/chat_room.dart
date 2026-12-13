@@ -6,12 +6,14 @@ import "package:uuid/uuid.dart";
 import "../l10n/translation.dart";
 import "../log.dart";
 import "../agent_backend.dart";
+import "../answer.dart";
 import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../goal.dart";
 import "../models.dart";
 import "../background_report.dart";
 import "../sub_agent_log.dart" show replyTo;
+import "../sub_sessions.dart" show isFromParentAgent;
 import "../reply_suggestions.dart";
 import "../shell_job.dart" show ChatShellJobs, ShellJob;
 import "../sub_agents.dart";
@@ -20,7 +22,6 @@ import "../prompt_library.dart" show nameOf;
 import "../integration_request.dart";
 import "../reaction.dart";
 import "../turn_recorder.dart";
-import "../turn_sender.dart" show TurnOutcome;
 import "../wired_skill.dart";
 import "agent.dart";
 import "room_state.dart";
@@ -100,6 +101,7 @@ class ChatRoom {
     _ready = _load();
     _jobs?.jobs.addListener(_backgroundChanged);
     _subAgents.running.addListener(_backgroundChanged);
+    _subAgents.approvals.addListener(_subAgentsAsked);
     _reports = _inbox.posted.listen(_reported);
     // Not from here: the holder is still building on this call. A report
     // posted while no room was open is heard once this one is.
@@ -118,6 +120,20 @@ class ChatRoom {
   late final ChatSubAgents _subAgents = _host.subAgents;
   late final ChatInbox _inbox = _repo.inboxOf(conversation);
   late final StreamSubscription<void> _reports;
+
+  /// Where the approvals the sub-agents ask for sit among the turns'.
+  static const _subAgentsAsking = "sub-agents";
+
+  void _subAgentsAsked() {
+    if (_disposed) return;
+    final asked = _subAgents.approvals.value;
+    _view = state.copyWith(
+      approvals: {
+        ..._withoutTurn(state.approvals, _subAgentsAsking),
+        if (asked.isNotEmpty) _subAgentsAsking: asked,
+      },
+    );
+  }
 
   void _backgroundChanged() {
     if (_disposed) return;
@@ -197,11 +213,19 @@ class ChatRoom {
     await _prompt(notification);
   }
 
+  /// A report waits to wake the agent: the room has to stay open to hear it.
+  bool get owesAWake =>
+      conversation.isChat &&
+      _inbox.unheard.any((report) => report.notification != null);
+
   /// The first report the agent has not heard — no call carried its note —
   /// wakes it, now the room is quiet. The rest wait for the end of that
   /// turn, which asks again; any its calls read are heard by then.
+  ///
+  /// Only a chat wakes: a sub-agent woken would answer nobody, and what it
+  /// was told waits for its next step.
   void _wakeForUnheard() {
-    if (state.isRunning || _disposed) return;
+    if (state.isRunning || _disposed || !conversation.isChat) return;
     final first = _inbox.unheard.firstWhereOrNull(
       (report) => report.notification != null,
     );
@@ -237,12 +261,13 @@ class ChatRoom {
   void dispose() {
     _disposed = true;
     for (final answer in _answers.values) {
-      answer.complete(null);
+      answer.complete(const Answer.none());
     }
     _answers.clear();
     if (conversation.isChat) unawaited(_repo.cards.unload(chatId));
     _jobs?.jobs.removeListener(_backgroundChanged);
     _subAgents.running.removeListener(_backgroundChanged);
+    _subAgents.approvals.removeListener(_subAgentsAsked);
     unawaited(_reports.cancel());
     for (final turn in _turns.values) {
       turn.sub?.cancel();
@@ -432,11 +457,11 @@ class ChatRoom {
   /// a sub-agent tells it — and complete with the reply that answers it once
   /// that reply's turn is over. It steers the turn under way where there is
   /// one, read at that turn's next step, and opens one where there is not.
-  /// Null where nothing answers it: the room was stopped first.
-  Future<Message?> ask(Message message) async {
+  /// Nothing answers it where the room was stopped first.
+  Future<Answer> ask(Message message) async {
     await _ready;
     final chat = state.chat;
-    if (chat == null) return null;
+    if (chat == null) return const Answer.none();
     final answer = _awaiting(message.id);
     final stamped = _stamped(message);
     if (state.isRunning) {
@@ -447,34 +472,41 @@ class ChatRoom {
     return answer;
   }
 
-  /// The reply that answers the say named [sayId], once the turn writing it
-  /// is over: what a sub-agent carried on after a restart owes its caller.
-  /// Null where nothing answers it.
-  Future<Message?> answerTo(String sayId) async {
+  /// Carry on the cut-off turn answering the say named [sayId], and complete
+  /// with its answer once that turn is over: what a sub-agent carried on
+  /// after a restart owes its caller.
+  Future<Answer> resumeAnswering(String sayId) async {
     await _ready;
-    final reply = replyTo(state.chat?.messages ?? const [], sayId);
-    if (reply == null || !_turns.containsKey(reply.id)) return reply;
-    return _awaiting(sayId);
+    final answer = _awaiting(sayId);
+    await resume();
+    // Nothing was carried on: the answer is what the log holds, unfinished.
+    if (!state.isRunning) {
+      final reply = replyTo(state.chat?.messages ?? const [], sayId);
+      _answers.remove(sayId)?.complete(Answer(reply, null));
+    }
+    return answer;
   }
 
   /// Who waits on which say's answer, by the say's id.
-  final _answers = <String, Completer<Message?>>{};
+  final _answers = <String, Completer<Answer>>{};
 
-  Future<Message?> _awaiting(String sayId) =>
-      (_answers[sayId] ??= Completer<Message?>()).future;
+  Future<Answer> _awaiting(String sayId) =>
+      (_answers[sayId] ??= Completer<Answer>()).future;
 
-  /// Hand each say whose answer is no longer being written its answer: the
-  /// reply [replyId], where it answers the say, or — with [dropped], the
-  /// round stopped and what it had not reached thrown away — whatever there
-  /// is, null where nothing was begun.
-  void _answered({String? replyId, bool dropped = false}) {
+  /// Hand each say whose answer is no longer being written its answer, the
+  /// turn having [end]ed: the reply [replyId], where it answers the say, or —
+  /// with [dropped], the round stopped and what it had not reached thrown
+  /// away — whatever there is.
+  void _answered({String? replyId, bool dropped = false, TurnEnd? end}) {
     final messages = state.chat?.messages ?? const <Message>[];
     for (final id in [..._answers.keys]) {
       final reply = replyTo(messages, id);
       final writing = reply != null && _turns.containsKey(reply.id);
       final answered = reply != null && reply.id == replyId;
       if (answered || (dropped && !writing)) {
-        _answers.remove(id)!.complete(reply);
+        _answers
+            .remove(id)!
+            .complete(reply == null ? const Answer.none() : Answer(reply, end));
       }
     }
   }
@@ -1523,7 +1555,7 @@ class ChatRoom {
     );
     done.complete(reason);
     _tellParent(turn, reason);
-    _answered(replyId: turn.replyId);
+    _answered(replyId: turn.replyId, end: reason);
     await _host.turnEnded(reason, turn.errorLine);
     if (reason == TurnEnd.aborted || reason == TurnEnd.error) {
       // An aborted round is a stopped one: the unsaid is dropped, and a
@@ -1531,7 +1563,7 @@ class ChatRoom {
       // round the user stopped.
       _said.clear();
       _schedule.clear();
-      _answered(dropped: true);
+      _answered(dropped: true, end: reason);
       return;
     }
 
@@ -1556,25 +1588,32 @@ class ChatRoom {
   }
 
   /// How a sub-session's turn ended, told to the chat that started it. Only
-  /// a turn that chat asked for wakes it; the user's own wait for its next
-  /// step.
+  /// a turn that chat's agent opened wakes it; the user's own wait for its
+  /// next step.
   void _tellParent(_RunningTurn turn, TurnEnd? reason) {
     final chat = state.chat;
     final parent = chat?.state.parent;
     if (chat == null || parent == null || !conversation.isChat) return;
     final messages = chat.messages;
-    final reply = messages.firstWhereOrNull((m) => m.id == turn.replyId);
+    final at = messages.indexWhere((m) => m.id == turn.replyId);
+    if (at < 0) return;
+    final reply = messages[at];
+    // Read off the mark, so it holds after a restart: the say that opened
+    // the turn, or one steered into it.
+    final asked =
+        (at > 0 && isFromParentAgent(messages[at - 1].plainText)) ||
+        reply.parts.whereType<SteerPart>().any(
+          (p) => isFromParentAgent(p.message.plainText),
+        );
     _repo
         .inboxOf(ConversationRef.chat(parent))
         .post(
           SessionReport(
             chatId: chatId,
             title: chat.state.title,
-            outcome: TurnOutcome.of(reason),
-            reply: reply?.plainText ?? "",
-            asked: _answers.keys.any(
-              (id) => replyTo(messages, id)?.id == turn.replyId,
-            ),
+            end: reason,
+            reply: reply.plainText,
+            asked: asked,
           ),
         );
   }
@@ -1718,6 +1757,10 @@ class ChatRoom {
     ApprovalResponse r, {
     ToolApproval? approval,
   }) async {
+    // The sub-agent's room answers its own, and the list it is in follows.
+    if (await _subAgents.respondApproval(approvalId, r, approval: approval)) {
+      return;
+    }
     await _repo.respondApproval(chatId, approvalId, r, approval: approval);
     final replyId = state.approvals.entries
         .where((e) => e.value.any((a) => a.id == approvalId))

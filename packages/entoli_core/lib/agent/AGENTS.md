@@ -126,7 +126,7 @@ and reads the same three, so its warmed prefix is the one a turn sends.
 What a turn *can run at all* is the platform's fact, which the offer passes
 through — `bash` and the prompt around it change with the shell. Sub-agents
 read the parent's capabilities through `unattended`, which zeroes `ask` and
-`task`: a worker has nothing to ask and nothing to fan out to.
+keeps `task` only where the sub-agent may nest further (see "Sub-agents").
 
 **Prompt text names only tools the turn is handed.** A name the model reads and
 cannot call gets guessed around: a description naming `location_get` on a device
@@ -941,22 +941,30 @@ by exactly the code a chat's is, and nothing about a turn exists twice.
 
 **Where a turn sits is the one difference.** `TurnSeat` (`turn_seat.dart`)
 is that difference, sealed: a `ChatSeat` has the user beside it, a
-`SubAgentSeat` does not, so it has no `ask_user` (nobody answers), no
-`start_session` (a chat is the user's), runs under `ApproveMode.never` (a
-fan-out of 75 voters is not usable if each stops on a banner), over one-shot
-commands, with no memory, instruction files, goal, profile, triggers or
-background jobs. It shares the parent's model, shell and workspace.
+`SubAgentSeat` does not, so it has no `ask_user` (nobody answers) and no
+`start_session` (a chat is the user's), and runs over one-shot commands, with
+no memory, instruction files, goal, profile, triggers or background jobs. It
+shares the parent's model, shell, workspace and approve mode: a command it
+asks about is a banner in the chat, naming it (`ToolApproval.asker`), which
+the chat's `ChatSubAgents.approvals` carries up from every depth, as Claude
+Code surfaces a sub-agent's permission prompt in the main session.
 
-**Sub-agents do not nest**, as in Claude Code: a sub-agent has no `task`, so
-the work is one level deep and a sub-agent that needs more help says so in
-its answer. A depth cap was tried and removed: a level below the first had
-nowhere to send what it said once its own parent had gone idle. What a
-sub-agent can do is `send_message` to `parent`, which posts a `ParentMessage`
-to the chat's inbox and goes on working; the chat hears it at its next step
-and answers with `send_message` to the sub-agent's id. Nothing goes sideways:
-siblings cannot message each other, so every exchange is one the chat sees.
-The two halves are `Delegation`'s two implementations: a chat's turn
-delegates, a sub-agent's only reports up.
+**Sub-agents nest**, as in Claude Code, as deep as Settings > LLMs >
+Sub-Agent Spawn Max Depth (`subAgentMaxDepth`, 3 by default, Claude Code's
+`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`): a chat's own are depth 1, and one at
+the limit, or one whose agent has a `tools:` list, has no `task`. A
+`ConversationRef` is the path of ids down to a sub-agent, and each
+conversation's `ChatSubAgents` holds its own children; a transcript stays
+`subagents/<id>.jsonl` whatever the depth, so a conversation reaches only the
+ids it started (a `task` in its history, or one this run) and never a
+sibling's. **Only a chat's sub-agents run in the background**: a nested
+one's report would reach a sub-agent that may have finished and has nobody to
+wake, so below the chat `background` is not offered. `send_message` to
+`parent` posts a `ParentMessage` to the parent's inbox and goes on working;
+the parent hears it at its next step, which for one waiting on the call is
+once it returns, and the prompt says so. One `Delegation` class serves every
+conversation; what differs is the parent, a `_ParentAgent` or a
+`_ParentSession`.
 
 A sub-agent's id is the id of the `task` call that started it, and the
 result says it. `send_message` to that id says something to it, as a user
@@ -966,7 +974,13 @@ before in front of it, and its answer is the call's result. One still working
 is steered: it reads the message at its next step, the call is answered at
 once, and what it says back reaches the parent as a `SubAgentReport`. A
 sub-agent whose room is gone (the app restarted) is found again by its
-transcript. One the chat has no sub-agent by fails with the ids it does have.
+transcript. One the conversation never started fails with the ids it did.
+
+Its answer is the call's result only where its turn finished: one stopped,
+out of steps, interrupted or failed is a failed result that says so, with
+what it had said by then (`Answer.resultFor`). A message read by a turn
+already under way is answered by that turn, so only the original call
+reports it; one that missed the turn opens its own and reports that.
 
 Two options on `task`, separate questions:
 
@@ -976,7 +990,9 @@ Two options on `task`, separate questions:
   under way is left out, since it ends in the very call that forks and a copy
   would have to answer it, and what the parent found in it is what the prompt
   is for. The parent's replies reach the fork labelled as the parent's, so it
-  never reads another agent's words as its own.
+  never reads another agent's words as its own. The last compaction whose
+  boundary it copies comes with it (`forkRecords`), so a fork of a long
+  chat is read as short as the chat.
 - **`background`**: whether the call waits. In the background the call is
   answered at once with the sub-agent's id, the sub-agent works on past the
   turn (the turn's stop leaves it, being the chat's, not the turn's), and its
@@ -1089,12 +1105,16 @@ conversation in the way a forked sub-agent's is (`ChatRepository.forkInto`,
 its attachments saved again under the new chat's `resources/`). The call is
 answered as soon as the chat exists.
 
-How each turn there ended is a `SessionReport` in the parent's inbox, posted
-by the sub-session's own room (`ChatRoom._tellParent`), since only the room
-knows how a turn ended: a reply cut off by a stop still answers the ask. A
-turn the parent asked for wakes it, and the parent's room is opened to hear
-it; a turn the user drove there is noted without waking, heard at the
-parent's next step, as in Claude Code.
+What the parent says there is marked as the app speaking for it
+(`fromParentAgent`, a system notification), so the session's model and its
+user can tell it from the user's own words and a `!` in it is never run as
+the user's command. How each turn there ended is a `SessionReport` in the
+parent's inbox, posted by the sub-session's own room (`ChatRoom._tellParent`),
+since only the room knows how a turn ended: a reply cut off by a stop still
+answers the ask. A turn the parent opened, read off that mark so it holds
+after a restart, wakes it, and the parent's room is opened to hear it; a turn
+the user drove there is noted without waking, heard at the parent's next
+step, as in Claude Code.
 
 **What a sub-agent can do, a sub-session can, the same way**, as in Claude
 Code, where a sub-agent and a side session are one idea at two sizes. A
@@ -1105,8 +1125,9 @@ at its next step as a sub-agent does, and an idle one runs a turn on it;
 `send_message` to `parent`: its turn's settings carry the chat that started
 it (`TurnSettings.parentChat`), and the message reaches that chat as the same
 `ParentMessage` a sub-agent's does, worded by who sent it. A fork of either is
-offered exactly what a fresh one is. `sub_agent_test.dart` holds all of this
-over real rooms.
+offered exactly what a fresh one is. Sessions go one level down: a
+sub-session starts none of its own, so the sidebar's chat-in-a-chat is the
+whole of the shape. `sub_agent_test.dart` holds all of this over real rooms.
 
 The tools reach this through `SubSessions` on the turn's `Delegation`, which
 `ChildSessions` implements over the repository and `SessionChats`; it is

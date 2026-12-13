@@ -2,11 +2,11 @@ import "dart:async";
 
 import "package:uuid/uuid.dart";
 
+import "chat_log.dart" show TurnEnd;
 import "conversation_ref.dart";
 import "models.dart" show JobEnd;
 import "shell_job.dart" show firstLine, jobEndedNotification;
 import "system_notification.dart";
-import "turn_sender.dart" show TurnOutcome;
 
 /// What a turn left running, said back to the agent once it is over: a
 /// background job's end, a background sub-agent's answer, a sub-session's
@@ -142,14 +142,16 @@ final class SessionReport extends BackgroundReport {
   SessionReport({
     required this.chatId,
     required this.title,
-    required this.outcome,
+    required this.end,
     required this.reply,
     required this.asked,
   }) : key = "session:${const Uuid().v4()}";
 
   final String chatId;
   final String title;
-  final TurnOutcome outcome;
+
+  /// How the turn ended; null where it was cut off, to carry on.
+  final TurnEnd? end;
   final String reply;
 
   /// Whether the parent asked for the turn, rather than the user.
@@ -160,10 +162,12 @@ final class SessionReport extends BackgroundReport {
   final String key;
 
   String get _headline {
-    final ended = switch (outcome) {
-      TurnOutcome.done => "finished",
-      TurnOutcome.error => "stopped on an error in",
-      TurnOutcome.aborted => "was stopped in",
+    final ended = switch (end) {
+      TurnEnd.done => "finished",
+      TurnEnd.error => "stopped on an error in",
+      TurnEnd.stepLimit => "ran out of steps in",
+      TurnEnd.aborted => "was stopped in",
+      null => "was interrupted in",
     };
     final turn = asked ? "the turn you started" : "a turn you did not start";
     return 'Sub-session $chatId ("$title") $ended $turn.';
@@ -174,7 +178,7 @@ final class SessionReport extends BackgroundReport {
       [_headline, if (reply.trim().isNotEmpty) reply.trim()].join("\n");
 
   @override
-  String? get notification => !asked || outcome == TurnOutcome.aborted
+  String? get notification => !asked || end == TurnEnd.aborted
       ? null
       : systemNotification([
           _headline,

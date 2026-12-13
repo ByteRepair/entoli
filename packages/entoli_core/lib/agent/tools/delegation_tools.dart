@@ -117,6 +117,9 @@ class TaskTool extends DelegationTool {
   String get section => substitute(systemProse("task"), {
     "task_tool": taskToolName,
     "send_message_tool": sendMessageToolName,
+    "background": offer.delegatesInBackground
+        ? systemProse("task_background").trimRight()
+        : "",
   });
 
   @override
@@ -134,7 +137,7 @@ class TaskTool extends DelegationTool {
       "verification.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "agent": {
@@ -156,12 +159,13 @@ class TaskTool extends DelegationTool {
             "that needs what was said here; it costs the whole conversation "
             "again.",
       },
-      "background": {
-        "type": "boolean",
-        "description":
-            "Answer at once instead of waiting: the sub-agent works on while "
-            "you do, and its report reaches you when it finishes.",
-      },
+      if (offer.delegatesInBackground)
+        "background": {
+          "type": "boolean",
+          "description":
+              "Answer at once instead of waiting: the sub-agent works on "
+              "while you do, and its report reaches you when it finishes.",
+        },
     },
     "required": ["agent", "prompt"],
   };
@@ -231,9 +235,10 @@ class SendMessageTool extends DelegationTool {
           "nothing; this keeps what it already knows.",
     if (offer.parent)
       "Another agent started you. Send to `$parentAddress` to tell it "
-          "something while you work: a question you cannot go on without, or "
-          "a finding it needs now. Its answer reaches you at your next step. "
-          "Your final reply reaches it anyway; do not send that.",
+          "something while you work, such as a finding it needs now. It "
+          "hears it at its next step, which, where it is waiting on you, is "
+          "after you finish. Your final reply reaches it anyway; do not send "
+          "that.",
   ].join(" ");
 
   @override
@@ -250,7 +255,7 @@ class SendMessageTool extends DelegationTool {
         ].join(" "),
       },
       "message": {"type": "string", "description": "What to tell it."},
-      if (offer.caps.task)
+      if (offer.caps.task && offer.delegatesInBackground)
         "background": {
           "type": "boolean",
           "description":

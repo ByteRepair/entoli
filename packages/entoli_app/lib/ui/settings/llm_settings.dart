@@ -71,6 +71,7 @@ class LlmSettings extends SettingsCategoryPage {
       rows: [
         ApproveModeChoice(at: _app),
         _ClassifierRow(),
+        _SubAgentDepthRow(),
       ],
     ),
     SettingsSection.ofRows(
@@ -327,6 +328,22 @@ class _MaxStepsRow extends OneSettingRow<int> {
     title: context.tr.shell.maxStepsPerTurn,
     stops: SettingKeys.turnStepStops,
     unsetMeans: SettingKeys.defaultTurnMaxSteps,
+  );
+}
+
+class _SubAgentDepthRow extends OneSettingRow<int> {
+  const _SubAgentDepthRow();
+
+  @override
+  DefaultedSetting<int> get setting => SettingKeys.subAgentMaxDepth;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ScopedCount(
+    setting: setting,
+    at: at,
+    title: context.tr.settings.subAgentMaxDepth,
+    stops: SettingKeys.subAgentDepthStops,
+    unsetMeans: SettingKeys.defaultSubAgentMaxDepth,
   );
 }
 

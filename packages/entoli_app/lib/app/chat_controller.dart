@@ -5,6 +5,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
+import "package:entoli_core/model/answer.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/project_settings.dart"
@@ -97,6 +98,7 @@ class ChatController extends Notifier<ChatViewState>
         // that is open hears it.
         working: () =>
             _inFlight > 0 ||
+            room.owesAWake ||
             state.isRunning ||
             state.runningJobs.isNotEmpty ||
             state.runningSubAgents.isNotEmpty,
@@ -184,8 +186,14 @@ class ChatController extends Notifier<ChatViewState>
   String get replyText => _room.replyText;
 
   /// See [ChatRoom.ask]: what a sub-session is told by the chat that
-  /// started it.
-  Future<Message?> ask(Message say) => _room.ask(say);
+  /// started it. Said once any compaction has landed, as a send is.
+  Future<Answer> ask(Message say) async {
+    late final Future<Answer> answer;
+    await _turn(() async {
+      answer = _room.ask(say);
+    });
+    return answer;
+  }
 
   void applyState(ChatState written) => _room.applyState(written);
 
@@ -415,10 +423,13 @@ final chatSubAgentsProvider = Provider.family<ChatSubAgents, String>(
 /// Stop whatever turns are running the way the app going away stops them:
 /// **interrupted rather than aborted**. See "Carrying on an interrupted turn"
 /// for why, and for what this does not reach.
-Future<void> interruptLiveTurns(ProviderContainer container) async {
-  await Future.wait([
-    for (final id in container.read(agentBackendProvider).runningTurns.value)
-      if (container.exists(chatControllerProvider(id)))
-        container.read(chatControllerProvider(id).notifier).interrupt(),
-  ]);
-}
+Future<void> interruptLiveTurns(ProviderContainer container) => container
+    .read(subAgentRoomsProvider)
+    .leave(
+      () => Future.wait([
+        for (final id
+            in container.read(agentBackendProvider).runningTurns.value)
+          if (container.exists(chatControllerProvider(id)))
+            container.read(chatControllerProvider(id).notifier).interrupt(),
+      ]),
+    );

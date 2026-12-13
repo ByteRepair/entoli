@@ -1,4 +1,5 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/answer.dart";
 import "package:entoli_core/model/models.dart" show Message;
 import "package:entoli_core/model/sub_sessions.dart";
 import "package:entoli_core/model/turn_sender.dart";
@@ -51,7 +52,7 @@ class ChatControllerSessionChats implements SessionChats {
   final ProviderContainer _container;
 
   @override
-  Future<Message?> ask(String chatId, Message say) async {
+  Future<Answer> ask(String chatId, Message say) async {
     // Held until answered: the turn ending can let go a chat nobody has open.
     final chat = chatControllerProvider(chatId);
     final hold = _container.listen(chat, (_, _) {});
@@ -88,7 +89,9 @@ class ChatControllerTurnControl implements TurnControl {
       if (state.questions.values.any((q) => q.isNotEmpty)) {
         return TurnStatus.waitingForAnswer;
       }
-      if (state.isRunning) return TurnStatus.running;
+      // The room's word, not the backend's: there a background sub-agent's
+      // turn counts as the chat's.
+      return state.isRunning ? TurnStatus.running : TurnStatus.idle;
     }
     return _ref.read(agentBackendProvider).runningTurns.value.contains(chatId)
         ? TurnStatus.running

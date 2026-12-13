@@ -1389,9 +1389,16 @@ class BuiltinAgent implements Turn {
     }
     for (final MapEntry(key: tool, value: batch) in batches.entries) {
       if (tool.runningLabel case final label?) yield StatusEvent(label.english);
-      yield* _savingLarge(tool.inlineLimit, {
-        for (final call in batch) call.id,
-      }, tool.runAll(batch, this));
+      final ids = {for (final call in batch) call.id};
+      await for (final event in _savingLarge(
+        tool.inlineLimit,
+        ids,
+        tool.runAll(batch, this),
+      )) {
+        yield event is ToolResultEvent && ids.contains(event.result.callId)
+            ? _withNotes(event, null)
+            : event;
+      }
     }
   }
 
@@ -1438,7 +1445,9 @@ class BuiltinAgent implements Turn {
     ];
     return notes.isEmpty
         ? event
-        : ToolResultEvent(event.result.copyWith(notes: notes));
+        : ToolResultEvent(
+            event.result.copyWith(notes: [...event.result.notes, ...notes]),
+          );
   }
 
   /// The note [call]'s `path` argument earns when it names a workspace by its

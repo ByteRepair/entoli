@@ -872,6 +872,10 @@ abstract class ToolApproval with _$ToolApproval {
     /// Whether the call asks to run outside the sandbox (`bash`'s
     /// `unsandboxed`): its "always" is a no-sandbox rule for the command.
     @Default(false) bool unsandboxed,
+
+    /// The sub-agent asking, as `@explore s1`; null where the chat's own
+    /// agent asks.
+    String? asker,
   }) = _ToolApproval;
 
   factory ToolApproval.fromJson(Map<String, dynamic> json) =>

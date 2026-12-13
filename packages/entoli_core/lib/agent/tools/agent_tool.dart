@@ -80,12 +80,12 @@ class AgentCapabilities {
 
   /// What a sub-agent runs under: unattended, so it asks nothing and
   /// publishes nothing — there is no viewer to open what it made — and
-  /// starts no sub-agents of its own.
-  AgentCapabilities unattended() => AgentCapabilities(
+  /// starts sub-agents of its own only where it [delegates].
+  AgentCapabilities unattended({bool delegates = false}) => AgentCapabilities(
     commands: commands,
     webSearch: webSearch,
     ask: false,
-    task: false,
+    task: task && delegates,
     artifact: false,
     createSkill: false,
     trigger: false,
@@ -163,6 +163,10 @@ class ToolOffer {
 
   /// The turn is a sub-agent's, with whoever started it to message.
   final bool parent;
+
+  /// Its sub-agents may work in the background: only a chat's, since a
+  /// sub-agent's report would reach nobody once that sub-agent had finished.
+  bool get delegatesInBackground => !oneShot;
 
   /// The room's members, on an Omada turn; null on any other.
   final List<PromptDocument>? participants;

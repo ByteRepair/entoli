@@ -459,6 +459,7 @@ settings.offAFailedTurnWaits,"Όταν είναι ανενεργό, ένας α�
 settings.carriedOnAutomaticallyUpToNTimes.one,"Συνεχίζεται αυτόματα έως {n} φορά όταν διακοπεί η σύνδεση ή αποτύχει ο πάροχος."
 settings.carriedOnAutomaticallyUpToNTimes.other,"Συνεχίζεται αυτόματα έως {n} φορές όταν διακοπεί η σύνδεση ή αποτύχει ο πάροχος."
 settings.totalContext,"Συνολικό πλαίσιο"
+settings.subAgentMaxDepth,"Μέγιστο βάθος υποπρακτόρων"
 settings.theMostContextAChat,"Το μέγιστο πλαίσιο στο οποίο φτάνει μια συνομιλία πριν συμπτυχθεί, σε token"
 settings.autoCompact,"Αυτόματη σύμπτυξη"
 settings.summarizeLongConversations,"Σύνοψη μεγάλων συνομιλιών"

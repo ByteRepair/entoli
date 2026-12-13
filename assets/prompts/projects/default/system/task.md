@@ -8,8 +8,6 @@ one message run concurrently, so a fan-out of N is one step, not N.
 
 Each answer names the sub-agent's id. `{{send_message_tool}}` to that id
 carries the same sub-agent on, with what it already did in front of it; a
-new `{{task_tool}}` starts from nothing. With `background`, a sub-agent works
-on while you do and its report reaches you when it finishes: use it for work
-you do not need before your next step, and keep the work whose answer you
-need in the foreground. A sub-agent that writes files shares this workspace,
-so give parallel ones separate files or keep them to reading.
+new `{{task_tool}}` starts from nothing.{{background}} A sub-agent that writes
+files shares this workspace, so give parallel ones separate files or keep them
+to reading.

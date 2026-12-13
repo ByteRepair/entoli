@@ -1,5 +1,5 @@
 import "conversation_ref.dart";
-import "models.dart" show ChatState, Message;
+import "models.dart" show ChatState, ConversationCompaction, Message;
 import "shell.dart" show ShellResult;
 
 /// The name a sub-agent sends to, to reach whoever started it.
@@ -15,7 +15,7 @@ const parentAddress = "parent";
 /// this conversation's inbox. The app binds it per turn.
 abstract interface class Delegation {
   /// Whether this conversation may start sub-sessions: a chat's turn, never
-  /// a sub-agent's.
+  /// a sub-agent's or a sub-session's.
   bool get startsSessions;
 
   /// Whether another conversation started this one, a sub-agent or a
@@ -65,13 +65,14 @@ abstract interface class Delegation {
 }
 
 /// What [ref]'s turn hands work to, for a turn in [project] whose
-/// conversation, up to and including what it was asked, is [conversation]:
-/// what a fork copies. [parentChat] is the chat that started [ref]'s chat
-/// as a sub-session, if one did.
+/// conversation, up to and including what it was asked, is [conversation],
+/// summarized as far as [compactions] go: what a fork copies. [parentChat]
+/// is the chat that started [ref]'s chat as a sub-session, if one did.
 typedef DelegationFactory =
     Delegation Function(
       ConversationRef ref, {
       required String? project,
       required List<Message> conversation,
+      required List<ConversationCompaction> compactions,
       required String? parentChat,
     });

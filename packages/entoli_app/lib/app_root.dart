@@ -286,11 +286,13 @@ class AppSession {
             ref, {
             required project,
             required conversation,
+            required compactions,
             required parentChat,
           }) => delegation(
             ref,
             project: project,
             conversation: conversation,
+            compactions: compactions,
             parentChat: parentChat,
           ),
       editSettings: (change) => editSettings(change),
@@ -442,24 +444,30 @@ class AppSession {
     triggerRegistry = (chatId, project) =>
         ProviderTriggerOwner(container).registryFor(chatId, project);
     delegation =
-        (ref, {required project, required conversation, required parentChat}) =>
-            container
-                .read(subAgentRoomsProvider)
-                .delegationFor(
-                  ref,
-                  project: project,
-                  conversation: conversation,
-                  parentChat: parentChat,
-                  sessions: ChildSessions(
-                    container.read(chatRepositoryProvider),
-                    ChatControllerSessionChats(container),
-                    ref.chatId,
-                    project,
-                    // Built, its room loads and hears the inbox; the open
-                    // chats keep it while the turn that wakes runs.
-                    open: (id) => container.read(chatControllerProvider(id)),
-                  ),
-                );
+        (
+          ref, {
+          required project,
+          required conversation,
+          required compactions,
+          required parentChat,
+        }) => container
+            .read(subAgentRoomsProvider)
+            .delegationFor(
+              ref,
+              project: project,
+              conversation: conversation,
+              compactions: compactions,
+              parentChat: parentChat,
+              sessions: ChildSessions(
+                container.read(chatRepositoryProvider),
+                ChatControllerSessionChats(container),
+                ref.chatId,
+                project,
+                // Built, its room loads and hears the inbox; the open
+                // chats keep it while the turn that wakes runs.
+                open: (id) => container.read(chatControllerProvider(id)),
+              ),
+            );
     editSettings = container.read(appSettingsProvider.notifier).edit;
     endpoints = () => container.read(modelProvidersProvider);
     // Before `ensureReady`, which starts listening: a peer that lands during

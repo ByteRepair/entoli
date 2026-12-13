@@ -32,7 +32,9 @@ chat's or one of its sub-agents', and `SubAgentRooms` holds one per sub-agent
 with a host of its own: a roster led by the sub-agent's agent alone, no
 retries, no Omada, nobody watching. What it is asked arrives by `ask`, which
 says a message the way `send` does (queued, or steered into a turn under way)
-and completes with the reply that answers it. Its log is
+and completes with the `Answer`: the reply and how its turn ended. Only a
+chat's room wakes for a report; a sub-agent's reads its inbox at its next
+step. Its log is
 `subagents/<id>.jsonl` rather than `conv.jsonl`, and it has no `state.json`.
 See "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`.
 

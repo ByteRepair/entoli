@@ -74,8 +74,13 @@ void main() {
       store: FileChatStore(config),
       options: options,
       delegation:
-          (_, {required project, required conversation, required parentChat}) =>
-              UnusedDelegation(),
+          (
+            _, {
+            required project,
+            required conversation,
+            required compactions,
+            required parentChat,
+          }) => UnusedDelegation(),
       registry: LlmRegistry(
         endpoints: () => [
           for (final p in providers) FakeProvider(p, (_, _) => client),

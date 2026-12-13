@@ -801,6 +801,16 @@ class FakeSubAgents implements ChatSubAgents {
 
   @override
   Future<void> stop(String id) async => stopped.add(id);
+
+  @override
+  final ValueNotifier<List<ToolApproval>> approvals = ValueNotifier(const []);
+
+  @override
+  Future<bool> respondApproval(
+    String id,
+    ApprovalResponse response, {
+    ToolApproval? approval,
+  }) async => false;
 }
 
 class FakeBackend implements AgentBackend {

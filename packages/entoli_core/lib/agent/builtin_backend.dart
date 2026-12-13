@@ -190,7 +190,10 @@ class BuiltinBackend implements AgentBackend {
   @visibleForTesting
   int get openTurnStreams =>
       _controllers.values.fold(0, (n, set) => n + set.length);
-  final Map<String, List<ToolApproval>> _approvals = {};
+
+  /// By the conversation that asked: a sub-agent's turn ending takes its
+  /// own banners and leaves the chat's.
+  final Map<ConversationRef, List<ToolApproval>> _approvals = {};
 
   /// One per approval on screen, created when the request is forwarded and
   /// completed by whichever comes first: the user's answer, or the turn ending.
@@ -308,7 +311,10 @@ class BuiltinBackend implements AgentBackend {
     SteerInbox? steers,
   }) async {
     final chatId = conversation.chatId;
-    final seat = TurnSeat.of(conversation);
+    final seat = TurnSeat.of(
+      conversation,
+      maxDepth: AppSettings.load(config).subAgentMaxDepth,
+    );
     final project = settings.project;
     // Registered up front and removed by key in the finally: a parallel
     // round runs several turns of one chat, and a chat-keyed map would drop
@@ -406,6 +412,7 @@ class BuiltinBackend implements AgentBackend {
           disabled: settings.disabled,
           browser: browser.configured,
         ),
+        agent: AgentDefinition.of(file),
       );
       // Read once per turn: a switch flipped or a permission taken back
       // mid-turn reaches the next one.
@@ -438,6 +445,7 @@ class BuiltinBackend implements AgentBackend {
         conversation,
         project: project,
         conversation: [...history, ?prompt],
+        compactions: compactions,
         parentChat: settings.parentChat,
       );
       // Before revival, which runs sub-agents ahead of the agent's own cancel.
@@ -613,10 +621,9 @@ class BuiltinBackend implements AgentBackend {
         roomParticipants: settings.omada && seat.attended
             ? libraryFor(settings.project)?.entries(CompletionKind.agent)
             : null,
-        // Nobody is there to answer a banner, so only rule-allow and
-        // rule-deny reach a sub-agent's commands; an ask-shaped call is
-        // refused.
-        approveMode: seat.attended ? settings.approveMode : ApproveMode.never,
+        // A sub-agent asks as the chat's agent does: its banner is shown in
+        // the chat, naming it.
+        approveMode: settings.approveMode,
         classifierFor: _resolveClassifier,
         goal: seat.attended ? settings.goal : null,
         goalReviewer: settings.goal == null || !seat.attended
@@ -630,9 +637,7 @@ class BuiltinBackend implements AgentBackend {
                   ),
                 ),
               ),
-        approve: seat.attended
-            ? _awaitApproval
-            : (_) async => ApprovalResponse.allow,
+        approve: _awaitApproval,
         answer: seat.attended ? _awaitAnswers : (_) async => const [],
         delegation: delegation,
         inbox: _inboxes.of(conversation),
@@ -753,7 +758,7 @@ class BuiltinBackend implements AgentBackend {
           endedDone = true;
         }
         if (event is ApprovalRequestEvent) {
-          _approvals.putIfAbsent(chatId, () => []).add(event.approval);
+          _approvals.putIfAbsent(conversation, () => []).add(event.approval);
           // Created here rather than where it is awaited: the banner is on
           // screen the moment this is forwarded, so the answer can beat the
           // agent to asking.
@@ -798,7 +803,7 @@ class BuiltinBackend implements AgentBackend {
     } catch (e, trace) {
       _fail(controller, "$e", trace: trace);
     } finally {
-      _clearApprovals(chatId);
+      _clearApprovals(conversation);
       _clearQuestions(chatId);
       if (_stopping.remove(controller)) {
         controller.add(const DoneEvent(aborted: true));
@@ -1743,9 +1748,9 @@ class BuiltinBackend implements AgentBackend {
 
   /// A turn that ended with a question still on screen would leave the banner
   /// there and the next answer with nothing to answer.
-  void _clearApprovals(String chatId) {
+  void _clearApprovals(ConversationRef conversation) {
     for (final approval
-        in _approvals.remove(chatId) ?? const <ToolApproval>[]) {
+        in _approvals.remove(conversation) ?? const <ToolApproval>[]) {
       final completer = _pending.remove(approval.id);
       if (completer != null && !completer.isCompleted) {
         completer.complete(ApprovalResponse.deny);
@@ -1771,7 +1776,10 @@ class BuiltinBackend implements AgentBackend {
   /// answering each would be mutating what it is reading.
   @visibleForTesting
   Future<List<ToolApproval>> pendingApprovals(String chatId) async =>
-      List.unmodifiable(_approvals[chatId] ?? const []);
+      List.unmodifiable([
+        for (final MapEntry(:key, :value) in _approvals.entries)
+          if (key.chatId == chatId) ...value,
+      ]);
 
   @visibleForTesting
   List<AskRequest> pendingQuestions(String chatId) =>
@@ -1783,7 +1791,9 @@ class BuiltinBackend implements AgentBackend {
     String approvalId,
     ApprovalResponse response,
   ) async {
-    _approvals[chatId]?.removeWhere((a) => a.id == approvalId);
+    for (final MapEntry(:key, :value) in _approvals.entries) {
+      if (key.chatId == chatId) value.removeWhere((a) => a.id == approvalId);
+    }
     // Completed in place rather than removed: the agent may not have got round
     // to awaiting it yet, and it has to find this answer rather than a fresh
     // completer nobody will ever complete. `_clearApprovals` does the removing.
@@ -1816,10 +1826,8 @@ class BuiltinBackend implements AgentBackend {
     _stopping.addAll(open);
     // Every turn the conversation has in flight, not the last one registered.
     await _running.stopAll(conversation);
-    if (conversation.isChat) {
-      _clearApprovals(conversation.chatId);
-      _clearQuestions(conversation.chatId);
-    }
+    _clearApprovals(conversation);
+    if (conversation.isChat) _clearQuestions(conversation.chatId);
     // Waited out, never timed out: a killed command's result arrives after
     // the kill, and a turn given up on keeps writing to the chat's session
     // after the next turn has taken it.

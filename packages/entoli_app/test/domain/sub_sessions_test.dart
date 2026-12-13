@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/answer.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/sub_sessions.dart";
@@ -18,10 +19,10 @@ class _FakeChats implements SessionChats {
   final stopped = <String>[];
 
   /// Completes each ask; held open, a turn still running.
-  final answer = Completer<Message?>();
+  final answer = Completer<Answer>();
 
   @override
-  Future<Message?> ask(String chatId, Message say) {
+  Future<Answer> ask(String chatId, Message say) {
     asked.add((chatId: chatId, prompt: say.plainText));
     return answer.future;
   }
@@ -78,11 +79,10 @@ void main() {
     expect(started.parent, parentId);
     expect(chats.asked.single, (
       chatId: started.id,
-      prompt: "document the API",
+      prompt: fromParentAgent("document the API"),
     ));
-    expect(await sessions().list(), [
-      isA<ChatState>().having((c) => c.id, "id", started.id),
-    ]);
+    expect(await sessions().has(started.id), isTrue);
+    expect(await sessions().has(parentId), isFalse);
   });
 
   test("the parent is opened once the turn is answered, to hear its "
@@ -90,7 +90,9 @@ void main() {
     await sessions().start(title: "docs", prompt: "go");
     expect(opened.isCompleted, isFalse);
 
-    chats.answer.complete(said("r1", MessageRole.assistant, "done"));
+    chats.answer.complete(
+      Answer(said("r1", MessageRole.assistant, "done"), TurnEnd.done),
+    );
 
     expect(await opened.future, parentId);
   });
@@ -100,7 +102,10 @@ void main() {
 
     await sessions().message(started.id, "and the changelog");
 
-    expect(chats.asked.last, (chatId: started.id, prompt: "and the changelog"));
+    expect(chats.asked.last, (
+      chatId: started.id,
+      prompt: fromParentAgent("and the changelog"),
+    ));
   });
 
   test("stopping one stops its chat's turn", () async {
