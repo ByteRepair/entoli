@@ -4,7 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
-import "package:entoli_core/model/room/roster.dart" show isCommand;
+import "package:entoli_core/model/wired_skill.dart" show isCommand;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/transcript/translation.dart";
 

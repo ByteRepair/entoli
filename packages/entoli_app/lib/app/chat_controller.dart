@@ -155,7 +155,10 @@ class ChatController extends Notifier<ChatViewState>
       _notifyFailure(reason, errorLine);
 
   @override
-  void settledDone() => unawaited(_autoCompact());
+  void settledDone() {
+    unawaited(_autoCompact());
+    unawaited(_maybeSuggestReplies());
+  }
 
   // What the page drives.
 
@@ -271,6 +274,22 @@ class ChatController extends Notifier<ChatViewState>
     await repo.retitle(chatId, title);
     if (!ref.mounted) return;
     ref.invalidate(chatListProvider);
+  }
+
+  /// Suggest replies under the answer the room settled on.
+  Future<void> _maybeSuggestReplies() async {
+    if (!ref.mounted) return;
+    final suggester = ref.read(chatRepositoryProvider).replySuggester;
+    final thread = state.chat?.messages ?? const <Message>[];
+    // A settle can drain a queued message into the next turn first, whose
+    // reply is still being written. Checked before the meta read, which
+    // most settles need not pay for.
+    if (suggester == null || state.isRunning || !suggester.wants(thread)) {
+      return;
+    }
+    if (await _isHeadless() || !ref.mounted) return;
+    final suggested = await suggester.suggest(thread);
+    if (ref.mounted && suggested != null) await _room.suggest(suggested);
   }
 
   /// Compacts when the session has grown past the configured share of the

@@ -36,6 +36,7 @@ const List<Migration> migrations = [
   Migration("8.9.0", _ownNames),
   Migration("8.10.0", _onePalette),
   Migration("arm64-linux", _arm64Linux),
+  Migration("9.10.0", _suggestFromTitle),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -166,6 +167,23 @@ Future<void> _rewriteJson<T>(
   if (json is! T || !change(json)) return;
   await writeThroughRename(fs, path, utf8.encode(jsonEncode(json)));
 }
+
+/// 9.10.0: a provider added before suggested replies left their model unset,
+/// which is Off; an install with a title model takes it for them too.
+Future<void> _suggestFromTitle(FileSystem fs, String dataDir) =>
+    _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
+      json,
+    ) {
+      final provider = json["titleProviderId"];
+      if (provider == null || json.containsKey("suggestProviderId")) {
+        return false;
+      }
+      json["suggestProviderId"] = provider;
+      if (json["titleModelId"] case final model?) {
+        json["suggestModelId"] = model;
+      }
+      return true;
+    });
 
 /// Each setting under the key it had before, moved under today's: kept where
 /// today's key is already set, since that is the newer word. And a command

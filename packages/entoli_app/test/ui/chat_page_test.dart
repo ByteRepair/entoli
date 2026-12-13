@@ -14,6 +14,8 @@ import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/reply_suggestions.dart";
+import "package:entoli_core/view/widgets/reply_chip.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/model/project_settings.dart";
@@ -719,6 +721,47 @@ void main() {
 
     expect(position(tester).pixels, read);
   });
+
+  testWidgets(
+    "suggested replies keep their width and wrap when they do not fit",
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1400, 900);
+      addTearDown(tester.view.reset);
+      final chat = await seedLongChat(tester, messages: 10);
+      const replies = [
+        "Add a test for that",
+        "Why did it fail before?",
+        "Show me the diff",
+      ];
+      await io(
+        tester,
+        () => app.repo.append(chat.state.id, [
+          const ChatRecord.callEvent(
+            callId: "m9",
+            kind: SuggestedReplies.eventKind,
+            data: {"replies": replies},
+          ),
+        ]),
+      );
+      await open(tester, chat.state.id);
+      Rect chip(String reply) =>
+          tester.getRect(find.widgetWithText(ReplyChip, reply));
+      final widths = {for (final r in replies) r: chip(r).width};
+
+      // Two fit side by side; the third goes to the next line.
+      expect(chip(replies[0]).top, chip(replies[1]).top);
+      expect(chip(replies[2]).top, greaterThan(chip(replies[0]).top));
+
+      tester.view.physicalSize = const Size(500, 900);
+      await tester.pumpAndSettle();
+
+      // Narrow, one a line, none of them squeezed.
+      expect(chip(replies[1]).top, greaterThan(chip(replies[0]).top));
+      expect(chip(replies[2]).top, greaterThan(chip(replies[1]).top));
+      expect({for (final r in replies) r: chip(r).width}, widths);
+    },
+  );
 
   testWidgets("the bar names the chat wherever the list is scrolled to", (
     tester,

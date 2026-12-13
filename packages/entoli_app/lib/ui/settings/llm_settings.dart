@@ -13,7 +13,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/model_role.dart";
 import "../../app/settings/advanced.dart";
-import "../../app/settings/model_roles.dart" show classifierRole;
+import "../../app/settings/model_roles.dart" show classifierRole, suggestRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
@@ -97,6 +97,7 @@ class _NewChatsSection extends StatelessWidget {
       SectionHeader(context.tr.settings.newChats),
       newChatModelField(context.tr),
       titleModelField(context.tr),
+      const _SuggestRows(),
       ScopedLevels(
         setting: SettingKeys.reasoningEffort,
         at: _app,
@@ -106,6 +107,41 @@ class _NewChatsSection extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// What suggests replies under an answer, and how many at most.
+class _SuggestRows extends ConsumerWidget {
+  const _SuggestRows();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
+    final on =
+        scopeOf(ref, _app).resolve(SettingKeys.suggestProviderId) != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ScopedModel(
+          keys: suggestRole,
+          at: _app,
+          title: tr.settings.suggestReplies,
+          nullLabel: tr.common.off,
+          defaultOf: LlmProviderConfig.lightDefaultOf,
+          role: ModelRole.shortAsk,
+          description: tr.settings.suggestsRepliesYouMightSend,
+        ),
+        EnabledRows(
+          enabled: on,
+          child: ScopedCount(
+            setting: SettingKeys.suggestCount,
+            at: _app,
+            title: tr.settings.suggestRepliesCount,
+            stops: SettingKeys.suggestCountStops,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Settings > Image Generation: the model behind the agent's

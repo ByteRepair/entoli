@@ -3,6 +3,7 @@ import "dart:typed_data";
 
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
+import "package:entoli_core/view/widgets/reply_chip.dart";
 // `RenderParagraph`, which material does not re-export.
 import "package:flutter/rendering.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -16,6 +17,7 @@ import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/model/quote.dart";
 import "package:entoli_core/model/reaction.dart";
@@ -46,6 +48,7 @@ class _Driver implements TurnDriver {
     this.onEdit,
     this.onRegenerate,
     this.onReact,
+    this.onSend,
   });
 
   final ValueChanged<int>? onStep;
@@ -53,6 +56,7 @@ class _Driver implements TurnDriver {
   final ValueChanged<String>? onEdit;
   final VoidCallback? onRegenerate;
   final ValueChanged<Reaction>? onReact;
+  final ValueChanged<String>? onSend;
 
   @override
   Future<void> stepThread(String messageId, int step) async =>
@@ -67,6 +71,13 @@ class _Driver implements TurnDriver {
 
   @override
   Future<void> regenerate(String messageId) async => onRegenerate?.call();
+
+  @override
+  Future<void> send(
+    String text, {
+    List<Attachment> attachments = const [],
+    bool queue = false,
+  }) async => onSend?.call(text);
 
   @override
   Future<void> react(String messageId, Reaction reaction) async =>
@@ -106,6 +117,8 @@ void main() {
     ValueChanged<Reaction>? onReact,
     List<String> reactions = const [],
     bool running = false,
+    List<String> suggestions = const [],
+    ValueChanged<String>? onReplyTo,
   }) {
     final actions =
         [
@@ -114,6 +127,7 @@ void main() {
               onEdit,
               onRegenerate,
               onReact,
+              onReplyTo,
             ].any((c) => c != null) ||
             running
         ? MessageActions(
@@ -124,10 +138,12 @@ void main() {
               onEdit: onEdit,
               onRegenerate: onRegenerate,
               onReact: onReact,
+              onSend: onReplyTo,
             ),
             running: running,
             last: true,
             threads: threads,
+            suggested: SuggestedReplies(message.id, suggestions),
           )
         : null;
     return app.pump(
@@ -2551,6 +2567,68 @@ void main() {
       find.descendant(of: sheet, matching: find.textContaining("cyprus")),
       findsOneWidget,
     );
+  });
+
+  testWidgets("a suggested reply under an answer is sent when tapped", (
+    tester,
+  ) async {
+    final sent = <String>[];
+    await pump(
+      tester,
+      _message(MessageRole.assistant, [const TextPart(text: "Fixed it.")]),
+      suggestions: const ["Add a test", "Why?"],
+      onReplyTo: sent.add,
+    );
+
+    await tester.tap(find.widgetWithText(ReplyChip, "Why?"));
+    await tester.pumpAndSettle();
+
+    expect(sent, ["Why?"]);
+  });
+
+  testWidgets(
+    "a suggestion too long for a phone's line wraps, all of it shown",
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      // Tests draw every glyph a 14px square, twice a real font's width, so
+      // this is two lines here as an 80-character reply is on a phone.
+      const long = "Add a test for the empty input too?";
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [const TextPart(text: "Fixed it.")]),
+        suggestions: const [long, "Why?"],
+        onReplyTo: (_) {},
+      );
+
+      final label = tester.renderObject<RenderParagraph>(find.text(long));
+      final oneLine = tester.renderObject<RenderParagraph>(find.text("Why?"));
+      expect(label.size.height, greaterThan(oneLine.size.height));
+      expect(label.didExceedMaxLines, isFalse);
+      expect(
+        tester.getRect(find.widgetWithText(ReplyChip, long)).right,
+        lessThanOrEqualTo(360),
+      );
+    },
+  );
+
+  testWidgets("while a turn runs the suggestions stay, and cannot be picked", (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      _message(MessageRole.assistant, [const TextPart(text: "Fixed it.")]),
+      suggestions: const ["Add a test"],
+      onReplyTo: (_) {},
+      running: true,
+      isWaiting: true,
+    );
+
+    final chip = tester.widget<ReplyChip>(
+      find.widgetWithText(ReplyChip, "Add a test"),
+    );
+    expect(chip.onPressed, isNull);
   });
 }
 

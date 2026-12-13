@@ -3,7 +3,6 @@ import "dart:convert";
 import "package:freezed_annotation/freezed_annotation.dart";
 
 import "models.dart";
-import "shell.dart";
 import "wired_skill.dart";
 
 part "chat_log.freezed.dart";
@@ -525,20 +524,7 @@ Chat chatFrom(ChatState state, List<ChatRecord> records) {
 /// the rule the live room reads when a turn ends, so a reload and the room
 /// offer the same turns. False for a `!` command and a wired callback that
 /// runs no model, neither of which has a reply to append to.
-bool carriesOn(Message prompt) {
-  if (shellBypassCommand(prompt.plainText) != null) return false;
-  // A wired-callback turn (`/compact`) appends nothing either — unless it
-  // handed the work to a model (`/goal <objective>`), whose reply is any
-  // reply. Matched by name alone rather than against the library: this runs
-  // on a reload, where what the skill's frontmatter says today is not what it
-  // said when the turn was sent, and a name in the enum is the closed set the
-  // dispatch reads. The one cost is a user's own template skill shadowing a
-  // wired name — its interrupted turn is then not offered, where it would
-  // have been resumable; a name in the enum is the app's own, and shadowing
-  // one is not a state worth a stamp on every message for.
-  return wiredSkillFromText(prompt.plainText) == null ||
-      wiredRunsModel(prompt.plainText);
-}
+bool carriesOn(Message prompt) => answeredByModel(prompt.plainText);
 
 /// Whether the log stops in the middle of a turn: the last message of the
 /// thread being read is a reply, and nothing closed it. See "Carrying on an

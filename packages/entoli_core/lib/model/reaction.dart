@@ -70,6 +70,9 @@ extension Reactions on Message {
   ReactionPart? get reaction => role == MessageRole.user
       ? parts.whereType<ReactionPart>().firstOrNull
       : null;
+
+  /// Something the user said, rather than a reaction to what was.
+  bool get isPrompt => role == MessageRole.user && reaction == null;
 }
 
 /// The reactions on [messages] not taken back, oldest first — to the message

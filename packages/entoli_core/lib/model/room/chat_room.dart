@@ -10,6 +10,7 @@ import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../goal.dart";
 import "../models.dart";
+import "../reply_suggestions.dart";
 import "../shell_job.dart" show ChatShellJobs, EndedJob, jobEndedNotification;
 import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
@@ -109,22 +110,40 @@ class ChatRoom {
   /// read as neither running nor ended.
   Future<void> _jobEnded(EndedJob ended) async {
     final (:callId, :command, :end) = ended;
-    final data = end.toJson();
-    unawaited(
-      _append([
-        ChatRecord.callEvent(callId: callId, kind: jobEndedEvent, data: data),
-      ]),
-    );
+    // On screen as ended before the wake's turn reads it.
+    await _lateEvent(callId, jobEndedEvent, end.toJson());
+    await _wake(end, command);
+  }
+
+  /// Keep [suggested] under its answer.
+  Future<void> suggest(SuggestedReplies suggested) => _lateEvent(
+    suggested.answerId,
+    SuggestedReplies.eventKind,
+    suggested.toJson(),
+  );
+
+  /// An event about [id] arriving after its turn: on the log through the one
+  /// queue every turn's writes take, and on the chat on screen. Done once
+  /// the log has it.
+  Future<void> _lateEvent(
+    String id,
+    String kind,
+    Map<String, dynamic> data,
+  ) async {
+    final written = _append([
+      ChatRecord.callEvent(callId: id, kind: kind, data: data),
+    ]);
     // After the load, which may have read the log before this line landed.
     if (!_loaded) await _ready;
     final chat = state.chat;
-    if (_disposed || chat == null) return;
-    _view = state.copyWith(
-      chat: chat.copyWith(
-        callEvents: withCallEvent(chat.callEvents, callId, jobEndedEvent, data),
-      ),
-    );
-    await _wake(end, command);
+    if (!_disposed && chat != null) {
+      _view = state.copyWith(
+        chat: chat.copyWith(
+          callEvents: withCallEvent(chat.callEvents, id, kind, data),
+        ),
+      );
+    }
+    await written;
   }
 
   /// Tell the agent a job of its own ended, where nothing else will: a turn

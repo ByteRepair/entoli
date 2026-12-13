@@ -12,6 +12,7 @@ import "../../../transcript/activity.dart" show activityCatalogProvider;
 import "../../../transcript/message.dart";
 import "../../../transcript/transcript.dart"
     show DeleteQuestion, MessageActions;
+import "../../widgets/reply_chip.dart";
 import "../../widgets/action_icon.dart";
 import "../../widgets/agent_picture.dart" show AgentPictureImage;
 import "../../widgets/attachment_chip.dart";
@@ -281,9 +282,39 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
               ),
             ),
             _actions(theme),
+            _suggestions(),
           ],
         ),
       ),
+    );
+  }
+
+  /// The replies suggested under this answer. Grown into rather than shown,
+  /// so a list following the end is pushed up as they arrive.
+  Widget _suggestions() {
+    final can = _can;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      alignment: Alignment.topLeft,
+      child: can.suggestions.isEmpty
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final reply in can.suggestions)
+                    ReplyChip(
+                      label: reply,
+                      onPressed: can.canReplyWith
+                          ? () => can.replyWith(reply)
+                          : null,
+                    ),
+                ],
+              ),
+            ),
     );
   }
 

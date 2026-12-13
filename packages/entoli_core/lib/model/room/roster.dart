@@ -3,7 +3,6 @@ import "../models.dart";
 import "../reaction.dart";
 import "../prompt_library.dart"
     show mentionedAgents, mentionsIn, nameOf, PromptLibrary;
-import "../shell.dart" show shellBypassCommand;
 import "../wired_skill.dart";
 
 /// Who is in the room, and who a message addresses. A room is a list of
@@ -88,8 +87,3 @@ class Roster {
 
   static bool _notSaid(Message message) => isCommand(message.plainText);
 }
-
-/// A `!` command or a callback `/skill` rather than something said: neither
-/// addresses anyone, and neither steers a running turn.
-bool isCommand(String text) =>
-    shellBypassCommand(text) != null || wiredSkillFromText(text) != null;

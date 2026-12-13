@@ -27,6 +27,8 @@ class AppSettings {
     String? defaultProviderId,
     String? titleModelId,
     String? titleProviderId,
+    String? suggestModelId,
+    String? suggestProviderId,
     String? classifierModelId,
     String? classifierProviderId,
     String? imageModelId,
@@ -104,6 +106,8 @@ class AppSettings {
       ..set(SettingKeys.defaultProviderId, defaultProviderId)
       ..set(SettingKeys.titleModelId, titleModelId)
       ..set(SettingKeys.titleProviderId, titleProviderId)
+      ..set(SettingKeys.suggestModelId, suggestModelId)
+      ..set(SettingKeys.suggestProviderId, suggestProviderId)
       ..set(SettingKeys.classifierModelId, classifierModelId)
       ..set(SettingKeys.classifierProviderId, classifierProviderId)
       ..set(SettingKeys.imageModelId, imageModelId)
@@ -191,6 +195,11 @@ class AppSettings {
 
   String? get titleModelId => doc.read(SettingKeys.titleModelId);
   set titleModelId(String? value) => doc.set(SettingKeys.titleModelId, value);
+
+  String? get suggestModelId => doc.read(SettingKeys.suggestModelId);
+  String? get suggestProviderId => doc.read(SettingKeys.suggestProviderId);
+  int get suggestCount => doc.of(SettingKeys.suggestCount);
+  set suggestCount(int value) => doc.set(SettingKeys.suggestCount, value);
 
   String? get titleProviderId => doc.read(SettingKeys.titleProviderId);
   set titleProviderId(String? value) =>

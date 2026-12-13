@@ -25,6 +25,7 @@ import "project_folder.dart";
 import "project_settings.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
+import "reply_suggestions.dart";
 import "shell.dart";
 import "offline_project.dart";
 import "sync/chat_merge.dart";
@@ -438,6 +439,11 @@ class ChatRepository {
     );
     return answer == null ? null : cleanTitle(answer);
   }
+
+  /// What suggests replies under an answer, as the settings stand; null
+  /// where that is off.
+  ReplySuggester? get replySuggester =>
+      ReplySuggester.from(_settings(), _backend);
 
   Future<ChatMeta> loadMeta(String chatId) async =>
       remote?.metaOf(chatId) ?? await _store.loadMeta(chatId);

@@ -784,6 +784,41 @@ repository composes them.
 is one of the prompt's instructions being ignored — a quoted title, a `Title:`
 prefix, an explanation on the next line, thirty words instead of twenty.
 
+### Suggested replies
+
+A short ask beside naming, and two objects in `reply_suggestions.dart`.
+`ReplySuggester` is the asking: built from the settings (Settings > LLMs >
+Suggest replies, a role filled per provider like the title's, Off where there
+is none, so no suggester), it holds every rule of when to ask (`wants`: the
+thread ends in an answer, five prompts in, the last one a model answered;
+a reaction is not a prompt) and the prompt, the last ten messages and at
+most `suggestCount` replies back as JSON. "A model answered" is
+`answeredByModel`, the rule Continue reads too: not a `!` command, nor a
+callback that hands nothing to a model, so `/goal <objective>` gets
+suggestions and `/compact` does not, and the model is shown a goal's
+objective rather than the command. The controller asks it once
+a turn ends `done` and nothing runs, a queued message drained into the next
+turn being something still being written.
+
+`SuggestedReplies` is what comes back: parsed out of whatever the model
+wrapped its JSON in, held to the count, and dropping a reply over `maxChars`
+(80, two lines of a chip on a phone) or one starting with `!`, which a tap
+would run on the user's machine. It is kept on the log as a `callEvent` of its
+`eventKind` keyed by the answer's message id: a late event about a reply,
+which an older build or peer keeps without reading, where a record of its own
+would stop its reader at that line. So it stays under its answer on a reload
+and on a mirror, and `SuggestedReplies.of` reads it back.
+
+The bubble draws it as `ReplyChip`s under the answer
+(`MessageActions.suggested`), grown in so a following list is pushed up. Not
+Material's chip, whose label holds one line: a tap sends what the chip says,
+so a long one wraps to two lines rather than being cut. `pick` says where a
+tapped one goes, a `PickedReply`: on the end where the answer is the last
+thing said to, else beside the prompt said after it, as an edit of that
+prompt is, its files included. `MessageActions.replyWith` carries it out
+with `send` or `editAndResend`, so a local chat and a mirror do the same, and
+nothing new crosses the wire.
+
 ## Skills and agents
 
 `PromptLibrary` is the whole of what the composer's `/` and `@` menus offer,
