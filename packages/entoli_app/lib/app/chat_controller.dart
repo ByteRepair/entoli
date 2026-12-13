@@ -405,8 +405,7 @@ final subAgentRoomsProvider = Provider<SubAgentRooms>((ref) {
 
 /// A chat's sub-agents at work, which its room lists and its Stop reaches.
 final chatSubAgentsProvider = Provider.family<ChatSubAgents, String>(
-  (ref, chatId) =>
-      ref.watch(subAgentRoomsProvider).of(ConversationRef.chat(chatId)),
+  (ref, chatId) => ref.watch(subAgentRoomsProvider).of(chatId),
 );
 
 /// Stop whatever turns are running the way the app going away stops them:

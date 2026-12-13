@@ -79,13 +79,13 @@ class AgentCapabilities {
        );
 
   /// What a sub-agent runs under: unattended, so it asks nothing and
-  /// publishes nothing — there is no viewer to open what it made — and fans
-  /// out only where it [delegates], not yet as deep as sub-agents may nest.
-  AgentCapabilities unattended({bool delegates = false}) => AgentCapabilities(
+  /// publishes nothing — there is no viewer to open what it made — and
+  /// starts no sub-agents of its own.
+  AgentCapabilities unattended() => AgentCapabilities(
     commands: commands,
     webSearch: webSearch,
     ask: false,
-    task: task && delegates,
+    task: false,
     artifact: false,
     createSkill: false,
     trigger: false,

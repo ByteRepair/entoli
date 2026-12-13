@@ -304,7 +304,7 @@ class BuiltinBackend implements AgentBackend {
     SteerInbox? steers,
   }) async {
     final chatId = conversation.chatId;
-    final seat = TurnSeat.of(conversation, options);
+    final seat = TurnSeat.of(conversation);
     final project = settings.project;
     // Registered up front and removed by key in the finally: a parallel
     // round runs several turns of one chat, and a chat-keyed map would drop
@@ -402,7 +402,6 @@ class BuiltinBackend implements AgentBackend {
           disabled: settings.disabled,
           browser: browser.configured,
         ),
-        agent: AgentDefinition.of(file),
       );
       // Read once per turn: a switch flipped or a permission taken back
       // mid-turn reaches the next one.

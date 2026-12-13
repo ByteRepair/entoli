@@ -128,7 +128,7 @@ void main() {
 
   /// Completes once [id] is listed as at work in the chat.
   Future<void> working(String id) {
-    final running = rooms.of(chat).running;
+    final running = rooms.of(chatId).running;
     final listed = Completer<void>();
     void check() {
       if (running.value.any((r) => r.id == id) && !listed.isCompleted) {
@@ -195,8 +195,8 @@ void main() {
       expect(result.exceptionInfo, contains("no output"));
     });
 
-    test("is offered delegation one level down and messaging its parent, "
-        "and nothing that would ask the user", () async {
+    test("is offered messaging its parent, and no task, session or "
+        "question: sub-agents do not nest", () async {
       await wire([
         [saidOnly("done")],
       ]);
@@ -204,28 +204,29 @@ void main() {
       await delegation().start(id: "s1", agent: "general", prompt: "look");
 
       final tools = toolsOn(0);
-      expect(tools, containsAll(["task", "send_message"]));
-      expect(tools, isNot(contains("ask_user")));
-      expect(tools, isNot(contains("start_session")));
-    });
-
-    test("one as deep as sub-agents nest is offered no task, but can still "
-        "message its parent", () async {
-      await wire([
-        [saidOnly("done")],
-      ]);
-
-      await delegation(
-        ref: chat.child("s1"),
-      ).start(id: "s2", agent: "general", prompt: "look");
-
-      final tools = toolsOn(0);
-      expect(tools, isNot(contains("task")));
       expect(tools, contains("send_message"));
+      expect(tools, isNot(contains("task")));
+      expect(tools, isNot(contains("start_session")));
+      expect(tools, isNot(contains("ask_user")));
     });
 
-    test("runs under its agent's own tools, and one so limited starts no "
-        "sub-agent of its own", () async {
+    test("can message nobody but its parent", () async {
+      await wire([
+        [saidOnly("one")],
+        [saidOnly("two")],
+      ]);
+      await delegation().start(id: "s1", agent: "general", prompt: "look");
+      await delegation().start(id: "s2", agent: "general", prompt: "look");
+
+      final result = await delegation(
+        ref: const ConversationRef.subAgent(chatId, "s2"),
+      ).message("s1", "hi", callId: "m1");
+
+      expect(result.returnCode, -1);
+      expect(result.exceptionInfo, contains('only "parent"'));
+    });
+
+    test("runs under its agent's own tools", () async {
       await wire(
         [
           [bashCall("ls | grep x", id: "c1")],
@@ -390,12 +391,12 @@ void main() {
       );
       await working("s1");
 
-      await rooms.of(chat).stop("s1");
+      await rooms.of(chatId).stop("s1");
 
       final report = await posted as SubAgentReport;
       expect(report.stopped, isTrue);
       expect(report.notification, isNull);
-      expect(rooms.of(chat).running.value, isEmpty);
+      expect(rooms.of(chatId).running.value, isEmpty);
     });
   });
 
@@ -565,7 +566,7 @@ void main() {
         .toList();
 
     await listed;
-    expect(rooms.of(chat).running.value.single.prompt, "count files");
+    expect(rooms.of(chatId).running.value.single.prompt, "count files");
     hold.complete();
     final events = await turn;
 
@@ -574,6 +575,6 @@ void main() {
         .singleWhere((e) => e.result.callId == "t1")
         .result;
     expect(result.output, "three files");
-    expect(rooms.of(chat).running.value, isEmpty);
+    expect(rooms.of(chatId).running.value, isEmpty);
   });
 }

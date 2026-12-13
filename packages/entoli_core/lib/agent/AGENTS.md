@@ -930,9 +930,8 @@ tool's prompting is My Team's note
 contract is My Team's note" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 
 **A sub-agent is a conversation, run by the same room as a chat.** A turn is
-addressed by a `ConversationRef` (`model/conversation_ref.dart`): a chat id
-and the path of sub-agent ids under it, so `chat-1/s1/s2` is the sub-agent
-`s2` that `s1` started. The backend keys its sessions, its controllers and
+addressed by a `ConversationRef` (`model/conversation_ref.dart`): a chat, or
+one of its sub-agents by id. The backend keys its sessions, its controllers and
 its running turns by it, and `SubAgentRooms` (`model/room/sub_agent_rooms.dart`)
 holds a `ChatRoom` for each sub-agent, the one class a chat's page uses, with
 a host that answers as the sub-agent's agent alone and that nobody watches.
@@ -947,15 +946,16 @@ fan-out of 75 voters is not usable if each stops on a banner), over one-shot
 commands, with no memory, instruction files, goal, profile, triggers or
 background jobs. It shares the parent's model, shell and workspace.
 
-**The work flows down, and answers flow up.** A sub-agent starts sub-agents
-of its own while it is shallower than `BuiltinOptions.maxSubAgentDepth` (2:
-the chat's sub-agents delegate, theirs do not), and only where its agent has
-no `tools:` list, since one it started would run past that list. It can
-`send_message` to `parent`, which posts a `ParentMessage` to its parent's
-inbox and goes on working; the parent hears it at its next step and answers
-with `send_message` to the sub-agent's id. Nothing goes sideways: siblings
-cannot message each other, which keeps every exchange on the tree's edges
-where its parent sees it.
+**Sub-agents do not nest**, as in Claude Code: a sub-agent has no `task`, so
+the work is one level deep and a sub-agent that needs more help says so in
+its answer. A depth cap was tried and removed: a level below the first had
+nowhere to send what it said once its own parent had gone idle. What a
+sub-agent can do is `send_message` to `parent`, which posts a `ParentMessage`
+to the chat's inbox and goes on working; the chat hears it at its next step
+and answers with `send_message` to the sub-agent's id. Nothing goes sideways:
+siblings cannot message each other, so every exchange is one the chat sees.
+The two halves are `Delegation`'s two implementations: a chat's turn
+delegates, a sub-agent's only reports up.
 
 A sub-agent's id is the id of the `task` call that started it, and the
 result says it. `send_message` to that id says something to it, as a user

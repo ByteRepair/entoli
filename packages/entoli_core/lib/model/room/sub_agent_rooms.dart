@@ -19,12 +19,12 @@ import "chat_room.dart";
 import "room_state.dart";
 import "roster.dart";
 
-/// Every sub-agent's room, by its conversation: built the first time one is
-/// started or spoken to, and kept while its chat is, so one in the background
-/// outlives the turn that started it and a message to it later finds what it
-/// said. A sub-agent's room is a [ChatRoom] like a chat's, its host this
-/// registry rather than a page. See "Sub-agents" in
-/// `packages/entoli_core/lib/agent/AGENTS.md`.
+/// Every sub-agent's room: built the first time one is started or spoken to,
+/// and kept while its chat is, so one in the background outlives the turn
+/// that started it and a message to it later finds what it said. A
+/// sub-agent's room is a [ChatRoom] like a chat's, its host this registry
+/// rather than a page. Sub-agents do not nest: each is its chat's. See
+/// "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`.
 class SubAgentRooms {
   SubAgentRooms(this._repo, {required this.openChat});
 
@@ -35,29 +35,31 @@ class SubAgentRooms {
   final void Function(String chatId) openChat;
 
   final _rooms = <ConversationRef, _SubAgent>{};
-  final _children = <ConversationRef, _Children>{};
+  final _children = <String, _Children>{};
 
-  /// [parent]'s sub-agents at work.
-  ChatSubAgents of(ConversationRef parent) => _childrenOf(parent);
+  /// Chat [chatId]'s sub-agents at work.
+  ChatSubAgents of(String chatId) => _childrenOf(chatId);
 
-  _Children _childrenOf(ConversationRef parent) =>
-      _children.putIfAbsent(parent, _Children.new);
+  _Children _childrenOf(String chatId) =>
+      _children.putIfAbsent(chatId, _Children.new);
 
-  /// What [ref]'s turn hands work to. [conversation] is that turn's, up to
-  /// and including what it was asked, for a fork to copy; [sessions] are
-  /// the chat's, where the turn is a chat's.
+  /// What [ref]'s turn hands work to: a chat's delegates, a sub-agent's
+  /// only reports to its chat. [conversation] is the turn's, up to and
+  /// including what it was asked, for a fork to copy.
   Delegation delegationFor(
     ConversationRef ref, {
     required String? project,
     required List<Message> conversation,
     SubSessions? sessions,
-  }) => _TurnDelegation(
-    this,
-    ref,
-    project: project,
-    conversation: conversation,
-    sessions: ref.isChat ? sessions : null,
-  );
+  }) => ref.isChat
+      ? _ChatDelegation(
+          this,
+          ref.chatId,
+          project: project,
+          conversation: conversation,
+          sessions: sessions,
+        )
+      : _SubAgentDelegation(this, ref);
 
   /// Sub-agent [ref], running as `@`[agent], its room loaded; its
   /// transcript is begun with [forked] where there is none yet.
@@ -111,16 +113,14 @@ class SubAgentRooms {
 
   static const _general = "general";
 
-  void _changed(ConversationRef ref, ChatViewState state) {
-    final parent = ref.parent!;
-    _childrenOf(parent).track(ref.agentId!, running: state.isRunning);
-  }
+  void _changed(ConversationRef ref, ChatViewState state) =>
+      _childrenOf(ref.chatId).track(ref.agentId!, running: state.isRunning);
 
-  /// Post [report] to [parent]'s inbox, and see that someone hears it.
-  void _report(ConversationRef parent, BackgroundReport report) {
+  /// Post [report] to chat [chatId]'s inbox, and see that someone hears it.
+  void _report(String chatId, BackgroundReport report) {
     // Opened first, so the room is listening as the report lands.
-    if (parent.isChat) openChat(parent.chatId);
-    _repo.inboxOf(parent).post(report);
+    openChat(chatId);
+    _repo.inboxOf(ConversationRef.chat(chatId)).post(report);
   }
 
   /// Let go of every room in [chatId]: the chat is gone.
@@ -134,7 +134,7 @@ class SubAgentRooms {
       await room.abort();
       room.dispose();
     }
-    _children.removeWhere((ref, _) => ref.chatId == chatId);
+    _children.remove(chatId);
   }
 }
 
@@ -148,8 +148,8 @@ class _SubAgent {
   Future<_SubAgent> get ready => room.loaded.then((_) => this);
 }
 
-/// One conversation's sub-agents at work: what its room shows and what its
-/// Stop reaches.
+/// One chat's sub-agents at work: what its room shows and what its Stop
+/// reaches.
 class _Children implements ChatSubAgents {
   @override
   final ValueNotifier<List<RunningSubAgent>> running = ValueNotifier(const []);
@@ -192,7 +192,7 @@ class _Children implements ChatSubAgents {
 }
 
 /// A sub-agent's room's host: nobody watches it, it answers as its agent
-/// alone, and what it does reaches its parent through the registry.
+/// alone, and what it does reaches its chat through the registry.
 class _SubAgentHost implements RoomHost {
   _SubAgentHost(this._rooms, this._ref, this._agent);
 
@@ -231,21 +231,22 @@ class _SubAgentHost implements RoomHost {
   void settledDone() {}
 
   @override
-  ChatSubAgents get subAgents => _rooms.of(_ref);
+  ChatSubAgents get subAgents => const NoSubAgents();
 }
 
-/// What one turn in [_ref] hands work to, over the registry's rooms.
-class _TurnDelegation implements Delegation {
-  _TurnDelegation(
+/// What one turn of chat [_chatId] hands work to: its sub-agents, over the
+/// registry's rooms, and its sub-sessions.
+class _ChatDelegation implements Delegation {
+  _ChatDelegation(
     this._rooms,
-    this._ref, {
+    this._chatId, {
     required this.project,
     required this.conversation,
     this.sessions,
   });
 
   final SubAgentRooms _rooms;
-  final ConversationRef _ref;
+  final String _chatId;
   final String? project;
   final List<Message> conversation;
   final SubSessions? sessions;
@@ -258,7 +259,9 @@ class _TurnDelegation implements Delegation {
   bool get startsSessions => sessions != null;
 
   @override
-  bool get hasParent => !_ref.isChat;
+  bool get hasParent => false;
+
+  ConversationRef _subAgent(String id) => ConversationRef.subAgent(_chatId, id);
 
   @override
   Future<ShellResult> start({
@@ -269,7 +272,7 @@ class _TurnDelegation implements Delegation {
     bool background = false,
   }) async {
     final sub = await _rooms._open(
-      _ref.child(id),
+      _subAgent(id),
       agent: _rooms._agentName(agent, project),
       forked: fork ? forkOf(conversation) : const [],
     );
@@ -283,7 +286,6 @@ class _TurnDelegation implements Delegation {
     required String callId,
     bool background = false,
   }) async {
-    if (to == parentAddress) return _tellParent(text);
     final sessions = this.sessions;
     if (sessions != null &&
         (await sessions.list()).any((chat) => chat.id == to)) {
@@ -295,7 +297,7 @@ class _TurnDelegation implements Delegation {
             "report.",
       );
     }
-    final sub = await _rooms._reopen(_ref.child(to));
+    final sub = await _rooms._reopen(_subAgent(to));
     if (sub == null) return ShellResult.failed(_unknown(to));
     if (sub.room.state.isRunning) {
       // Read at its next step: the call is answered now, and what it says
@@ -319,31 +321,6 @@ class _TurnDelegation implements Delegation {
     );
   }
 
-  /// Say [text] to whoever started this sub-agent: a report in its inbox,
-  /// heard at its next step or, where it is idle, as a wake.
-  ShellResult _tellParent(String text) {
-    final parent = _ref.parent;
-    if (parent == null) {
-      return const ShellResult.failed(
-        "This conversation is not a sub-agent's: it has no parent to message.",
-      );
-    }
-    _rooms._report(
-      parent,
-      ParentMessage(
-        agentId: _ref.agentId!,
-        agent: _rooms._rooms[_ref]?.agent ?? SubAgentRooms._general,
-        text: text,
-      ),
-    );
-    return const ShellResult(
-      returnCode: 0,
-      output:
-          "Sent to the agent that started you. What it answers reaches you "
-          "at your next step.",
-    );
-  }
-
   @override
   Future<ChatState> startSession({
     required String title,
@@ -353,7 +330,7 @@ class _TurnDelegation implements Delegation {
 
   @override
   Future<ShellResult?> resume(String id, {required String callId}) async {
-    final sub = await _rooms._reopen(_ref.child(id));
+    final sub = await _rooms._reopen(_subAgent(id));
     final chat = sub?.room.state.chat;
     if (sub == null || chat == null) return null;
     final room = sub.room;
@@ -364,7 +341,7 @@ class _TurnDelegation implements Delegation {
       return null;
     }
     _rooms
-        ._childrenOf(_ref)
+        ._childrenOf(_chatId)
         .asked(
           RunningSubAgent(id: id, callId: callId, agent: sub.agent, prompt: ""),
           room,
@@ -389,7 +366,7 @@ class _TurnDelegation implements Delegation {
     required bool background,
   }) async {
     final _SubAgent(:room, :agent) = sub;
-    final children = _rooms._childrenOf(_ref);
+    final children = _rooms._childrenOf(_chatId);
     children.asked(
       RunningSubAgent(
         id: id,
@@ -414,7 +391,7 @@ class _TurnDelegation implements Delegation {
         answer.then((reply) {
           final result = _resultOf(reply, id: id);
           _rooms._report(
-            _ref,
+            _chatId,
             SubAgentReport(
               agentId: id,
               agent: agent,
@@ -455,9 +432,9 @@ class _TurnDelegation implements Delegation {
   }
 
   String _unknown(String id) {
-    final known = _rooms._childrenOf(_ref)._asked.keys.toList();
+    final known = _rooms._childrenOf(_chatId)._asked.keys.toList();
     return "No sub-agent is called $id."
-        "${known.isEmpty ? "" : " This conversation's are: "
+        "${known.isEmpty ? "" : " This chat's are: "
                   "${known.join(", ")}."}";
   }
 
@@ -467,6 +444,76 @@ class _TurnDelegation implements Delegation {
     _waitedOn.clear();
     await Future.wait(waited.map((room) => room.abort()));
   }
+}
+
+/// What one turn of sub-agent [_ref] hands on: nothing, since sub-agents do
+/// not nest, but a word to its chat.
+class _SubAgentDelegation implements Delegation {
+  _SubAgentDelegation(this._rooms, this._ref);
+
+  final SubAgentRooms _rooms;
+  final ConversationRef _ref;
+
+  @override
+  bool get startsSessions => false;
+
+  @override
+  bool get hasParent => true;
+
+  @override
+  Future<ShellResult> start({
+    required String id,
+    required String agent,
+    required String prompt,
+    bool fork = false,
+    bool background = false,
+  }) => throw UnsupportedError("A sub-agent is offered no task.");
+
+  /// [text] to the chat, as a report heard at its next step or, where it is
+  /// idle, as a wake. Nobody else is reachable: sub-agents do not talk to
+  /// each other.
+  @override
+  Future<ShellResult> message(
+    String to,
+    String text, {
+    required String callId,
+    bool background = false,
+  }) async {
+    if (to != parentAddress) {
+      return ShellResult.failed(
+        'A sub-agent can message only "$parentAddress", the agent that '
+        "started it.",
+      );
+    }
+    _rooms._report(
+      _ref.chatId,
+      ParentMessage(
+        agentId: _ref.agentId!,
+        agent: _rooms._rooms[_ref]?.agent ?? SubAgentRooms._general,
+        text: text,
+      ),
+    );
+    return const ShellResult(
+      returnCode: 0,
+      output:
+          "Sent to the agent that started you. What it answers reaches you "
+          "at your next step.",
+    );
+  }
+
+  @override
+  Future<ChatState> startSession({
+    required String title,
+    required String prompt,
+    bool fork = false,
+  }) => throw UnsupportedError("A sub-agent starts no sessions.");
+
+  @override
+  Future<ShellResult?> resume(String id, {required String callId}) async =>
+      null;
+
+  @override
+  Future<void> cancel() async {}
 }
 
 /// What sub-agent [id] answers to a call it got in the background: the

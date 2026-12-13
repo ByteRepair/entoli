@@ -1,51 +1,36 @@
-import "package:flutter/foundation.dart" show immutable, listEquals;
+import "package:flutter/foundation.dart" show immutable;
 
-/// Where a conversation is: a chat, or a sub-agent's transcript inside one.
-/// A sub-agent is addressed by the path of sub-agents down to it, since what
-/// it may do — delegate further, message whoever started it — depends on how
-/// deep it is. Its transcript is `subagents/<agentId>.jsonl` in the chat
-/// whatever the depth: an id is the `task` call that started it, unique in
-/// the chat.
+/// Where a conversation is: a chat, or one of its sub-agents, whose
+/// transcript is `subagents/<agentId>.jsonl` in the chat. Sub-agents do not
+/// nest, so a sub-agent's parent is always its chat.
 @immutable
 class ConversationRef {
-  const ConversationRef.chat(this.chatId) : agents = const [];
+  const ConversationRef.chat(this.chatId) : agentId = null;
 
-  const ConversationRef._(this.chatId, this.agents);
+  const ConversationRef.subAgent(this.chatId, String this.agentId);
 
   final String chatId;
 
-  /// The sub-agent ids from the chat down to this one, outermost first;
-  /// empty for the chat itself.
-  final List<String> agents;
+  /// The sub-agent's id: the `task` call that started it, unique in the
+  /// chat. Null for the chat.
+  final String? agentId;
 
-  bool get isChat => agents.isEmpty;
+  bool get isChat => agentId == null;
 
-  /// How many sub-agents down from the chat: 0 for the chat.
-  int get depth => agents.length;
-
-  /// The sub-agent's id; null for the chat.
-  String? get agentId => isChat ? null : agents.last;
-
-  /// Sub-agent [id], started by this conversation.
-  ConversationRef child(String id) =>
-      ConversationRef._(chatId, [...agents, id]);
-
-  /// Whoever started this one; null for the chat.
-  ConversationRef? get parent => isChat
-      ? null
-      : ConversationRef._(chatId, agents.sublist(0, agents.length - 1));
+  /// The chat a sub-agent answers to; null for the chat itself.
+  ConversationRef? get parent => isChat ? null : ConversationRef.chat(chatId);
 
   /// One string per conversation, for a map's key.
-  String get key => [chatId, ...agents].join("/");
+  String get key => isChat ? chatId : "$chatId/$agentId";
 
   @override
   bool operator ==(Object other) =>
       other is ConversationRef &&
       other.chatId == chatId &&
-      listEquals(other.agents, agents);
+      other.agentId == agentId;
 
   @override
-  int get hashCode => Object.hash(chatId, Object.hashAll(agents));
+  int get hashCode => Object.hash(chatId, agentId);
 
   @override
   String toString() => key;

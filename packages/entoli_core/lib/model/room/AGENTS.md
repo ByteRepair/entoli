@@ -28,7 +28,7 @@ The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.
 
 **A sub-agent is a room too.** A room is built over a `ConversationRef`, a
-chat's or a sub-agent's under it, and `SubAgentRooms` holds one per sub-agent
+chat's or one of its sub-agents', and `SubAgentRooms` holds one per sub-agent
 with a host of its own: a roster led by the sub-agent's agent alone, no
 retries, no Omada, nobody watching. What it is asked arrives by `ask`, which
 says a message the way `send` does (queued, or steered into a turn under way)
