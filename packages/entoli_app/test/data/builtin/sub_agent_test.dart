@@ -123,6 +123,8 @@ void main() {
     ShellResult Function(String)? respond,
     List<PromptDocument> agents = const [],
     ApproveMode approveMode = ApproveMode.never,
+    int maxInBackground = 8,
+    int totalContext = 256000,
   }) async {
     config = tempConfig("agent_chat_subagents_");
     client = FakeLlmClient(turns);
@@ -185,11 +187,16 @@ void main() {
         defaultProviderId: "fake",
         defaultModelId: "fake-model",
         approveMode: approveMode,
+        totalContext: totalContext,
       ),
       config,
       libraryFor: (_) => library,
     );
-    rooms = SubAgentRooms(repo, openChat: opened.add);
+    rooms = SubAgentRooms(
+      repo,
+      openChat: opened.add,
+      maxInBackground: maxInBackground,
+    );
     await store.saveState(makeState(chatId));
     addTearDown(() async {
       for (final hold in client.holds.values) {
@@ -1052,5 +1059,101 @@ void main() {
       records.whereType<CompactionRecord>().single.summary,
       "It was built.",
     );
+  });
+
+  group("past what one turn holds", () {
+    test("a sub-agent compacts between its turns, as a chat does", () async {
+      // Past the default share of the smallest window a reply's own
+      // system prompt fills.
+      await wire([
+        [saidOnly("done")],
+        [saidOnly("It looked and was done.")],
+      ], totalContext: AppSettings.minTotalContext);
+      final compacted = repo.subAgentAppends.firstWhere(
+        (a) => a.agentId == "s1" && a.records.any((r) => r is CompactionRecord),
+      );
+
+      await delegation().start(id: "s1", agent: "general", prompt: "look");
+      await compacted;
+
+      final records = await repo.subAgentRecords(chatId, "s1");
+      expect(
+        records.whereType<CompactionRecord>().single.summary,
+        contains("It looked and was done."),
+      );
+    });
+
+    test("background ones past the cap wait for a place", () async {
+      await wire([
+        [saidOnly("first")],
+        [saidOnly("second")],
+      ], maxInBackground: 1);
+      final hold = client.holds[0] = Completer<void>();
+      final d = delegation();
+      await d.start(id: "s1", agent: "general", prompt: "a", background: true);
+      await working("s1");
+
+      await d.start(id: "s2", agent: "general", prompt: "b", background: true);
+      final waiting = [for (final r in rooms.of(chatId).running.value) r.id];
+      final second = working("s2");
+      hold.complete();
+      await second;
+
+      expect(waiting, ["s1"]);
+    });
+
+    test("one left working when the app went is carried on at the chat's "
+        "next turn, and reports", () async {
+      await wire([
+        [saidOnly("half")],
+        [saidOnly("all green")],
+      ]);
+      final hold = client.holds[0] = Completer<void>();
+      await delegation().start(
+        id: "s1",
+        agent: "general",
+        prompt: "run the tests",
+        background: true,
+      );
+      await working("s1");
+      await rooms.leave(() async {});
+      hold.complete();
+      // A new launch's registry, over the same chat.
+      rooms = SubAgentRooms(repo, openChat: opened.add);
+      final reported = repo.inboxOf(chat).posted.first;
+      final history = [
+        said("u1", MessageRole.user, "test it"),
+        Message(
+          id: "a1",
+          role: MessageRole.assistant,
+          createdAt: DateTime.utc(2026),
+          parts: [
+            const MessagePart.toolCall(
+              toolCall: ToolCall(
+                id: "s1",
+                name: "task",
+                argumentsJson:
+                    '{"agent":"general","prompt":"run the tests",'
+                    '"background":true}',
+              ),
+            ),
+            MessagePart.toolResult(
+              result: ToolResult(
+                callId: "s1",
+                returnCode: 0,
+                output: startedInBackground("s1", "general"),
+              ),
+            ),
+          ],
+        ),
+      ];
+
+      delegation(conversation: history);
+      final report = await reported as SubAgentReport;
+
+      expect(report.agentId, "s1");
+      expect(report.output, contains("all green"));
+      expect(report.failed, isFalse);
+    });
   });
 }

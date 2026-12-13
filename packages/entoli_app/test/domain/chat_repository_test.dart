@@ -1422,7 +1422,8 @@ void main() {
       );
       await expectLater(
         repo.compact(
-          id,
+          ConversationRef.chat(id),
+          viewer: "athena",
           history: const [],
           compactions: const [],
           instructions: null,

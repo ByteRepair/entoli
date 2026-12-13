@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:math" show min;
 import "dart:typed_data";
 
 import "package:file/file.dart" show FileSystemException;
@@ -450,13 +451,13 @@ class ChatRepository {
     final merge = ChatMerge(ours: await readRecords(chatId), theirs: theirs);
     if (merge.records.isEmpty) return;
     await append(chatId, merge.records);
-    await _backend.resetSession(chatId);
+    await _backend.resetSession(ConversationRef.chat(chatId));
   }
 
   /// A copy's files were written anew: nothing read of them before is held.
   Future<void> rewritten(String chatId) async {
     cards.forget(chatId);
-    await _backend.resetSession(chatId);
+    await _backend.resetSession(ConversationRef.chat(chatId));
   }
 
   /// A title change on its own — the title and nothing else. The conversation
@@ -602,7 +603,7 @@ class ChatRepository {
     GoalReader? goal,
   }) async* {
     if (replaces && conversation.isChat) {
-      await _backend.resetSession(conversation.chatId);
+      await _backend.resetSession(conversation);
     }
     yield* _backend.sendPrompt(
       conversation,
@@ -637,23 +638,45 @@ class ChatRepository {
     );
   }
 
+  /// The context chat [chatId]'s model reads: its own window held to Total
+  /// Context, or Total Context where the catalog does not know it.
+  Future<int> contextWindowOf(String chatId) async {
+    final settings = _settings();
+    final window = _backend.contextWindowOf(
+      chatModelOf(await loadMeta(chatId), settings),
+    );
+    return window == null
+        ? settings.totalContext
+        : min(window, settings.totalContext);
+  }
+
+  /// The context past which a conversation in chat [chatId] compacts on its
+  /// own, or null where auto-compact is off.
+  Future<int?> compactThreshold(String chatId) async {
+    final settings = _settings();
+    if (!settings.autoCompact) return null;
+    return settings.autoCompactPercent * await contextWindowOf(chatId) ~/ 100;
+  }
+
   /// Summarize the conversation through the backend, resolved under the same
   /// settings a turn in this chat would run. The boundary is the one the
   /// summarizer actually read to — the caller's last message, or newer after
   /// a ladder halve — and the answer is the pair a [CompactionRecord] is made
   /// of, or why there is none.
   Future<CompactOutcome> compact(
-    String chatId, {
+    ConversationRef conversation, {
     required List<Message> history,
     required List<ConversationCompaction> compactions,
     required String? instructions,
+    required String viewer,
   }) async {
     return _backend.compact(
-      chatId,
+      conversation,
       history: history,
       compactions: compactions,
-      settings: await _turnSettings(chatId),
+      settings: await _turnSettings(conversation.chatId),
       instructions: instructions,
+      viewer: viewer,
     );
   }
 
@@ -662,15 +685,19 @@ class ChatRepository {
   /// change takes, session rebuild included. One caller cannot forget the
   /// reset: the repository is the one place a session is told what the
   /// conversation is.
-  Future<Chat> appendCompaction(String chatId, ConversationCompaction marker) {
-    return _rethread(
-      chatId,
-      ChatRecord.compaction(
-        upToMessageId: marker.upToMessageId,
-        summary: marker.summary,
-        chatTokens: marker.chatTokens,
-      ),
+  Future<Chat> appendCompaction(
+    ConversationRef conversation,
+    ConversationCompaction marker,
+  ) async {
+    final record = ChatRecord.compaction(
+      upToMessageId: marker.upToMessageId,
+      summary: marker.summary,
+      chatTokens: marker.chatTokens,
     );
+    if (conversation.isChat) return _rethread(conversation.chatId, record);
+    await appendTo(conversation, [record]);
+    await _backend.resetSession(conversation);
+    return openConversation(conversation);
   }
 
   /// The chat's own choice wins, else the app default, else whatever the
@@ -982,7 +1009,7 @@ class ChatRepository {
     // A session is the conversation the model has seen, and which conversation
     // that is has just changed — markers included, since a rewind past one
     // un-applies it.
-    await _backend.resetSession(chatId);
+    await _backend.resetSession(ConversationRef.chat(chatId));
     return now;
   }
 

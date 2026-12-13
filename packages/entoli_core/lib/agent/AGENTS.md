@@ -982,6 +982,10 @@ what it had said by then (`Answer.resultFor`). A message read by a turn
 already under way is answered by that turn, so only the original call
 reports it; one that missed the turn opens its own and reports that.
 
+A sub-agent compacts between its turns as a chat does, past the same Auto
+Compact share of its chat's window (`ChatRoom.compactIfFull`), read off its
+last reply's context; its next turn waits for the summary to land.
+
 Two options on `task`, separate questions:
 
 - **`fork`**: fresh or forked is what the sub-agent starts from. Fresh, the
@@ -996,7 +1000,12 @@ Two options on `task`, separate questions:
 - **`background`**: whether the call waits. In the background the call is
   answered at once with the sub-agent's id, the sub-agent works on past the
   turn (the turn's stop leaves it, being the chat's, not the turn's), and its
-  answer is a `SubAgentReport`; see "Hearing what was left running".
+  answer is a `SubAgentReport`; see "Hearing what was left running". A chat
+  runs at most that same cap of them at once (`SubAgentRooms.maxInBackground`),
+  the rest waiting their turn: a batch's cap bounds only what it waits on.
+  One the app's going left unfinished is carried on at the chat's next turn
+  (`_carryOnBackground`): a `task` call answered at once whose transcript
+  ends open resumes its turn, and reports as it would have.
 
 The tools reach the rooms through `Delegation` (`model/delegation.dart`), the
 port a turn holds: the tools sit below the loop, and a sub-agent's room drives

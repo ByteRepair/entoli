@@ -5,12 +5,16 @@ import "chat_log.dart" show TurnEnd;
 enum TurnOutcome {
   done,
   error,
+
+  /// It ran out of steps: nothing broke, and Continue carries it on.
+  stepLimit,
   aborted;
 
   /// How a turn that ended for [reason] went; null is a turn that never ran.
   static TurnOutcome of(TurnEnd? reason) => switch (reason) {
     TurnEnd.done => done,
-    TurnEnd.error || TurnEnd.stepLimit => error,
+    TurnEnd.error => error,
+    TurnEnd.stepLimit => stepLimit,
     TurnEnd.aborted || null => aborted,
   };
 }

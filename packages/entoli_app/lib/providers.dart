@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:math" show min;
 
 import "package:clock/clock.dart";
 import "package:collection/collection.dart" show IterableExtension;
@@ -1801,8 +1800,8 @@ final contextWindowProvider = FutureProvider.autoDispose.family<int, String>((
   chatId,
 ) async {
   final repo = ref.watch(chatRepositoryProvider);
-  final settings = ref.watch(appSettingsProvider);
-  final backend = ref.watch(agentBackendProvider);
+  // Rebuilt for Total Context, which the window is held to.
+  ref.watch(appSettingsProvider);
   final sub = repo.changes.listen((event) {
     if (event is MetaChanged && event.chatId == chatId) ref.invalidateSelf();
   });
@@ -1812,11 +1811,7 @@ final contextWindowProvider = FutureProvider.autoDispose.family<int, String>((
     sub.cancel();
     ModelCatalog.notifier.removeListener(catalogChanged);
   });
-  final meta = await repo.loadMeta(chatId);
-  final window = backend.contextWindowOf(chatModelOf(meta, settings));
-  return window == null
-      ? settings.totalContext
-      : min(window, settings.totalContext);
+  return repo.contextWindowOf(chatId);
 });
 
 /// The same models in the one order every picker lists them in. Sorted here

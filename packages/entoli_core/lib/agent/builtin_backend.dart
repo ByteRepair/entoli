@@ -1287,18 +1287,20 @@ class BuiltinBackend implements AgentBackend {
   /// log too, since the chat draws it and a log is what gets sent.
   @override
   Future<CompactOutcome> compact(
-    String chatId, {
+    ConversationRef conversation, {
     required List<Message> history,
     required List<ConversationCompaction> compactions,
     required TurnSettings settings,
     required String? instructions,
+    required String viewer,
   }) async {
+    final chatId = conversation.chatId;
     NotCompacted fail(String reason) {
       logFailure("compact", "$chatId: $reason");
       return NotCompacted(reason);
     }
 
-    if (_running.any(ConversationRef.chat(chatId))) {
+    if (_running.any(conversation)) {
       return fail("A turn is running in this chat, so it was not compacted.");
     }
     final target = _resolveModel(settings.model, settings.provider);
@@ -1317,7 +1319,7 @@ class BuiltinBackend implements AgentBackend {
     final projected = await _projected(
       chatId,
       history,
-      viewer: athena,
+      viewer: viewer,
       compactions: compactions,
     );
     if (projected.isEmpty) return fail("There is nothing to summarize yet.");
@@ -1388,7 +1390,7 @@ class BuiltinBackend implements AgentBackend {
     final after = await _projected(
       chatId,
       history,
-      viewer: athena,
+      viewer: viewer,
       compactions: [...compactions, marker],
     );
     return Compacted(marker.copyWith(chatTokens: estimateTokens(after)));
@@ -1842,10 +1844,9 @@ class BuiltinBackend implements AgentBackend {
       Future.wait(_running.of(chatId).map(abort));
 
   @override
-  Future<void> resetSession(String chatId) async {
-    final chat = ConversationRef.chat(chatId);
-    await _running.stopAll(chat);
-    _sessions.remove(chat);
+  Future<void> resetSession(ConversationRef conversation) async {
+    await _running.stopAll(conversation);
+    _sessions.remove(conversation);
   }
 
   @override

@@ -982,10 +982,11 @@ class ChatRoom {
       result = chat == null
           ? null
           : await _repo.compact(
-              chatId,
+              conversation,
               history: chat.messages,
               compactions: chat.compactions,
               instructions: instructions,
+              viewer: _roster(chat).lead,
             );
     } catch (e) {
       logFailure("compact", "compact failed for $chatId", e);
@@ -1002,10 +1003,31 @@ class ChatRoom {
       case Compacted(:final marker):
         // The wrapper's own guard is the reentrancy flag, and it sets the chat
         // on the way through — so nothing to hand back here.
-        await _rethread((repo) => repo.appendCompaction(chatId, marker));
+        await _rethread((repo) => repo.appendCompaction(conversation, marker));
         _view = state.copyWith(clearCompactFailure: true);
         return null;
     }
+  }
+
+  /// Compact where the last reply's context reached the auto-compact share of
+  /// the model's window: a sub-agent's room, between its turns. A chat's
+  /// controller does the same off the backend's newest usage.
+  Future<void> compactIfFull() async {
+    // Read first: the turn that asks for this is settling still.
+    final threshold = await _repo.compactThreshold(chatId);
+    final chat = state.chat;
+    if (threshold == null || chat == null || state.isRunning) return;
+    final used = chat.messages
+        .lastWhereOrNull((m) => m.role == MessageRole.assistant)
+        ?.context
+        ?.total;
+    if (used == null || used < threshold) return;
+    // Not twice over the same last message: the marker is the record.
+    if (chat.compactions.lastOrNull?.upToMessageId ==
+        chat.messages.lastOrNull?.id) {
+      return;
+    }
+    await compact(instructions: null, recheck: true);
   }
 
   /// Open a turn: put the prompt, where it is not on the log yet, and the

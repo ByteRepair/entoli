@@ -986,7 +986,8 @@ class FakeBackend implements AgentBackend {
   final List<String> resets = [];
 
   @override
-  Future<void> resetSession(String chatId) async => resets.add(chatId);
+  Future<void> resetSession(ConversationRef conversation) async =>
+      resets.add(conversation.chatId);
 
   /// What `compact` answers. Null is a summarizer that said nothing; set a
   /// record for a scripted summary, whose `upToMessageId` is the history's
@@ -1004,11 +1005,12 @@ class FakeBackend implements AgentBackend {
 
   @override
   Future<CompactOutcome> compact(
-    String chatId, {
+    ConversationRef conversation, {
     required List<Message> history,
     required List<ConversationCompaction> compactions,
     required TurnSettings settings,
     required String? instructions,
+    required String viewer,
   }) async {
     compactionCalls.add((
       instructions: instructions,

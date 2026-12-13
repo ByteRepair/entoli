@@ -669,12 +669,15 @@ abstract class AgentBackend {
   /// running, a conversation the ladder could not bring under the budget, a
   /// summarizer that failed. The reason is the user's to read, in red where
   /// the marker would have been, as well as the log's.
+  /// [viewer] is who reads the summary: the chat's Athena, or the agent a
+  /// sub-agent runs as.
   Future<CompactOutcome> compact(
-    String chatId, {
+    ConversationRef conversation, {
     required List<Message> history,
     required List<ConversationCompaction> compactions,
     required TurnSettings settings,
     required String? instructions,
+    required String viewer,
   });
 
   /// Send a user prompt; stream events until the turn completes.
@@ -731,7 +734,7 @@ abstract class AgentBackend {
   /// Drop the chat's live sessions: the conversation they hold is no longer
   /// the one being read. Each participant's next turn fills afresh from the
   /// history it is sent with.
-  Future<void> resetSession(String chatId);
+  Future<void> resetSession(ConversationRef conversation);
 
   /// Release everything this backend holds. Called when the app exits.
   Future<void> shutdown();

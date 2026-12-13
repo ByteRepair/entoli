@@ -30,9 +30,19 @@ import "roster.dart";
 /// registry rather than a page. See "Sub-agents" in
 /// `packages/entoli_core/lib/agent/AGENTS.md`.
 class SubAgentRooms {
-  SubAgentRooms(this._repo, {required this.openChat});
+  SubAgentRooms(this._repo, {required this.openChat, this.maxInBackground = 8});
 
   final ChatRepository _repo;
+
+  /// How many of a chat's sub-agents run in the background at once; the rest
+  /// wait their turn. A batch's cap bounds the ones it waits on, and a call
+  /// in the background returns at once, so that cap never reached these.
+  final int maxInBackground;
+
+  final _slots = <String, _Slots>{};
+
+  _Slots _slotsOf(String chatId) =>
+      _slots.putIfAbsent(chatId, () => _Slots(maxInBackground));
 
   /// Opens a chat's room where none is, so a report posted while nobody had
   /// the chat open still wakes its agent.
@@ -58,6 +68,9 @@ class SubAgentRooms {
   /// and including what it was asked, for a fork to copy; [parentChat] is
   /// the chat that started [ref]'s chat as a sub-session. Sub-sessions go
   /// one level down: only a chat no other started is given [sessions].
+  ///
+  /// A chat's first turn since launch carries on the sub-agents it left
+  /// working in the background when the app went.
   Delegation delegationFor(
     ConversationRef ref, {
     required String? project,
@@ -65,19 +78,28 @@ class SubAgentRooms {
     List<ConversationCompaction> compactions = const [],
     String? parentChat,
     SubSessions? sessions,
-  }) => _TurnDelegation(
-    this,
-    ref,
-    project: project,
-    conversation: conversation,
-    compactions: compactions,
-    parent: switch (ref.parent) {
-      _? => _ParentAgent(this, ref),
-      null when parentChat != null => _ParentSession(this, ref, parentChat),
-      null => null,
-    },
-    sessions: ref.isChat && parentChat == null ? sessions : null,
-  );
+  }) {
+    final delegation = _TurnDelegation(
+      this,
+      ref,
+      project: project,
+      conversation: conversation,
+      compactions: compactions,
+      parent: switch (ref.parent) {
+        _? => _ParentAgent(this, ref),
+        null when parentChat != null => _ParentSession(this, ref, parentChat),
+        null => null,
+      },
+      sessions: ref.isChat && parentChat == null ? sessions : null,
+    );
+    if (ref.isChat && _carriedOn.add(ref.chatId)) {
+      unawaited(delegation._carryOnBackground());
+    }
+    return delegation;
+  }
+
+  /// The chats whose background sub-agents were carried on since launch.
+  final _carriedOn = <String>{};
 
   /// Sub-agent [ref], running as `@`[agent], its room loaded; its
   /// transcript is begun with [forked] where there is none yet.
@@ -178,6 +200,36 @@ class SubAgentRooms {
       room.dispose();
     }
     _children.removeWhere((ref, _) => ref.chatId == chatId);
+    _slots.remove(chatId);
+  }
+}
+
+/// A fixed number of places, handed out in the order they were asked for.
+class _Slots {
+  _Slots(this._size);
+
+  final int _size;
+  var _taken = 0;
+  final _waiting = <Completer<void>>[];
+
+  /// [run], once a place is free; the place is given back when it is done.
+  Future<T> hold<T>(Future<T> Function() run) async {
+    if (_taken < _size) {
+      _taken++;
+    } else {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    try {
+      return await run();
+    } finally {
+      if (_waiting.isEmpty) {
+        _taken--;
+      } else {
+        _waiting.removeAt(0).complete();
+      }
+    }
   }
 }
 
@@ -196,17 +248,35 @@ class _SubAgent {
 
   Future<_SubAgent> get ready => room.loaded.then((_) => this);
 
+  /// The compaction its last turn left running, which its next waits for: a
+  /// turn started under it would send the session it is about to replace.
+  Future<void>? _compacting;
+
+  /// Compacted between its turns, as a chat is, so one carried on with many
+  /// follow-ups stays within its model's window.
+  void compactIfFull() {
+    final mine = _compacting = room.compactIfFull().catchError((Object e) {
+      logFailure("compact", "auto-compact failed for $id", e);
+    });
+    mine.whenComplete(() {
+      if (identical(_compacting, mine)) _compacting = null;
+    });
+  }
+
   /// Say [text] to it as the call [callId], and its answer once the turn
   /// writing it is over.
-  Future<Answer> ask(String callId, String text) => room.ask(
-    Message(
-      id: callId,
-      role: MessageRole.user,
-      createdAt: DateTime.now(),
-      parts: [MessagePart.text(text: text)],
-      addressees: ["@$agent"],
-    ),
-  );
+  Future<Answer> ask(String callId, String text) async {
+    await _compacting;
+    return room.ask(
+      Message(
+        id: callId,
+        role: MessageRole.user,
+        createdAt: DateTime.now(),
+        parts: [MessagePart.text(text: text)],
+        addressees: ["@$agent"],
+      ),
+    );
+  }
 }
 
 /// One conversation's sub-agents at work: what its room shows and what its
@@ -327,7 +397,7 @@ class _SubAgentHost implements RoomHost {
   Future<void> turnEnded(TurnEnd? reason, String errorLine) async {}
 
   @override
-  void settledDone() {}
+  void settledDone() => _rooms._rooms[_ref]?.compactIfFull();
 
   @override
   ChatSubAgents get subAgents => _rooms._childrenOf(_ref);
@@ -559,6 +629,36 @@ class _TurnDelegation implements Delegation {
     return _waitFor(sub, sub.room.resumeAnswering(callId));
   }
 
+  /// Carry on, in the background, each sub-agent whose call was answered at
+  /// once but whose transcript the app's going left open: its answer is the
+  /// report it would have been. One whose call was never answered is the
+  /// foreground's, which [resume] carries on.
+  Future<void> _carryOnBackground() async {
+    final answered = {
+      for (final message in conversation)
+        for (final part in message.parts.whereType<ToolResultPart>())
+          part.result.callId,
+    };
+    for (final id in _started.where(answered.contains)) {
+      final sub = await _reopenChild(id);
+      final chat = sub?.room.state.chat;
+      if (sub == null || chat == null || sub.room.state.isRunning) continue;
+      if (!chat.unfinished || chat.messages.length < 2) continue;
+      final asked = chat.messages[chat.messages.length - 2];
+      _children.asked(
+        RunningSubAgent(
+          id: id,
+          callId: asked.id,
+          agent: sub.agent,
+          prompt: asked.plainText,
+          background: true,
+        ),
+        sub.room,
+      );
+      _inBackground(sub, asked.id, () => sub.room.resumeAnswering(asked.id));
+    }
+  }
+
   /// [text] said to [sub] as the call [callId], and its answer as the
   /// call's result — or, in the [background], word that it started, the
   /// answer posted to this conversation's inbox when it lands.
@@ -579,20 +679,29 @@ class _TurnDelegation implements Delegation {
       ),
       sub.room,
     );
-    final answer = sub.ask(callId, text);
-    if (!inBackground) return _waitFor(sub, answer);
-    unawaited(
-      answer.then((answer) => _postReport(sub, callId, answer)).catchError((
-        Object e,
-      ) {
-        logFailure("subagents", "no report from ${sub.id}", e);
-      }),
-    );
+    if (!inBackground) return _waitFor(sub, sub.ask(callId, text));
+    _inBackground(sub, callId, () => sub.ask(callId, text));
     return ShellResult(
       returnCode: 0,
       output: startedInBackground(sub.id, sub.agent),
     );
   }
+
+  /// [answer], run in one of the chat's background places, reported to this
+  /// conversation as the answer to [callId] once it lands.
+  void _inBackground(
+    _SubAgent sub,
+    String callId,
+    Future<Answer> Function() answer,
+  ) => unawaited(
+    _rooms
+        ._slotsOf(_ref.chatId)
+        .hold(answer)
+        .then((answer) => _postReport(sub, callId, answer))
+        .catchError((Object e) {
+          logFailure("subagents", "no report from ${sub.id}", e);
+        }),
+  );
 
   /// [answer] as the result of a call that waits on [sub], whom this turn's
   /// stop stops meanwhile.

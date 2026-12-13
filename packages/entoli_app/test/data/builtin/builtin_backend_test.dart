@@ -2061,7 +2061,7 @@ void main() {
       await first;
 
       // The resend: the log's thread, with the stopped call unanswered.
-      await backend.resetSession(chatId);
+      await backend.resetSession(ConversationRef.chat(chatId));
       final second = auto(
         "two",
         history: [
@@ -2107,7 +2107,7 @@ void main() {
         [finish],
       ]);
       await send(backend, "first");
-      await backend.resetSession(chatId);
+      await backend.resetSession(ConversationRef.chat(chatId));
       await send(
         backend,
         "and 3+3?",
@@ -2294,7 +2294,7 @@ void main() {
       final backend = backendOver([
         [finish],
       ]);
-      await backend.resetSession(chatId);
+      await backend.resetSession(ConversationRef.chat(chatId));
       await send(
         backend,
         "again",
@@ -2750,7 +2750,8 @@ void main() {
       ];
 
       final outcome = await backend.compact(
-        chatId,
+        ConversationRef.chat(chatId),
+        viewer: "athena",
         history: history,
         compactions: const [
           ConversationCompaction(upToMessageId: "m9", summary: "earlier work"),
@@ -2791,7 +2792,8 @@ void main() {
       ]);
 
       final outcome = await backend.compact(
-        chatId,
+        ConversationRef.chat(chatId),
+        viewer: "athena",
         history: [said(0, "hi"), said(1, "start${"x" * 40000}end")],
         compactions: const [],
         settings: settings,
@@ -2815,7 +2817,8 @@ void main() {
       ]);
 
       final outcome = await backend.compact(
-        chatId,
+        ConversationRef.chat(chatId),
+        viewer: "athena",
         history: [said(0, "hi"), said(1, "hello")],
         compactions: const [],
         settings: settings,
