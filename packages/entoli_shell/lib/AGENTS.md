@@ -10,7 +10,7 @@ its own, since nothing in the core asks for one.
 `entoli_shell.dart` is the one entry point. Where commands run is a
 `TerminalEnvironment` (`terminal_environment.dart`): `HostTerminal` on a
 desktop, `ProotTerminal` on Android, `EmulatedTerminal` on iOS. Each says
-whether it runs on this device and opens into a
+whether it runs on this device, how its commands are confined, and opens into a
 `Terminal`: the `LinuxHost` Settings describes, the shell turns run in, and the
 CLI providers' guest. `EntoliApp.terminals` lists the ones an app carries, and
 `AppSession.start` opens the first that runs here. The rest (`openRootfsStore`,

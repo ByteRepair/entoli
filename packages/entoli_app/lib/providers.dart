@@ -294,12 +294,12 @@ final byteRepairToolVersionsProvider = FutureProvider<Map<String, String?>>((
 final setupCompleteProvider = Provider.family<bool, String?>((ref, project) {
   final spec = builtinProjectOf(project);
   if (spec?.requiresSetup != true) return true;
-  ref.watch(appSettingsProvider.select((s) => s.rootfsId));
+  final rootfsId = ref.watch(appSettingsProvider.select((s) => s.rootfsId));
   return setupComplete(
     ref.watch(appConfigProvider),
     project,
     ref.watch(byteRepairBinDirProvider),
-    linux: ref.watch(linuxHostProvider),
+    runsCommands: ref.watch(linuxHostProvider).runsCommandsWith(rootfsId),
   );
 });
 
@@ -424,7 +424,7 @@ final appVersionProvider = Provider<String?>((ref) => null);
 
 /// What keeps commands in while no Linux is picked: the session's terminal
 /// environment's answer.
-final hostConfinementProvider = Provider<Confinement>(
+final terminalConfinementProvider = Provider<Confinement>(
   (ref) => Confinement.none,
 );
 

@@ -20,7 +20,6 @@ import "package:entoli_core/model/intent_action.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/file_watches.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
-import "package:entoli_core/model/rootfs.dart" show LinuxHost;
 import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/secret_store.dart";
 import "package:entoli_core/model/shell.dart";
@@ -138,17 +137,15 @@ String? byteRepairBinDir(String cacheDir) =>
 /// the chat page asks it in a build.
 ///
 /// On the host the binary must be there too: the tools live in a cache the OS
-/// may empty. Where [linux] has no shell with the picked Linux, there is
-/// nowhere to stand the setup up again in.
+/// may empty. Where nothing [runsCommands], there is nowhere to stand the
+/// setup up again in.
 bool setupComplete(
   AppConfig config,
   String? project,
   String? binDir, {
-  required LinuxHost linux,
+  required bool runsCommands,
 }) {
-  if (!linux.runsCommandsWith(AppSettings.load(config).rootfsId)) {
-    return false;
-  }
+  if (!runsCommands) return false;
   if (!File(config.setupCompleteFile(project: project)).existsSync()) {
     return false;
   }

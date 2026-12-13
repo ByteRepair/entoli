@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:ui" show AppExitResponse;
 
 import "package:file/local.dart";
+import "package:flutter/foundation.dart" show defaultTargetPlatform;
 import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -244,7 +245,13 @@ class AppSession {
     final voiceModels = platform.createVoiceModelStore(cache);
     final voice = platform.createVoice(voiceModels, cache);
     final apple = await appleFm;
-    final environment = terminals.firstWhere((t) => t.runsHere);
+    final environment = terminals.firstWhere(
+      (t) => t.runsHere,
+      orElse: () => throw StateError(
+        "None of the app's terminal environments runs on "
+        "${defaultTargetPlatform.name}.",
+      ),
+    );
     final terminal = environment.open(
       TerminalSetup(
         config: config,
@@ -393,7 +400,7 @@ class AppSession {
         ),
         linuxHostProvider.overrideWithValue(linux),
         appVersionProvider.overrideWithValue(await version),
-        hostConfinementProvider.overrideWithValue(environment.confinement),
+        terminalConfinementProvider.overrideWithValue(environment.confinement),
         appUpdateHostProvider.overrideWithValue(
           platform.createAppUpdateHost(cache),
         ),

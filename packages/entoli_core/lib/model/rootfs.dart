@@ -162,9 +162,9 @@ abstract class LinuxHost {
   bool get hasHostShell => false;
 
   /// Whether commands have somewhere to run with [rootfsId] picked: a Linux
-  /// this device offers, or the machine's own shell.
+  /// this device offers and runs, or the machine's own shell.
   bool runsCommandsWith(String? rootfsId) =>
-      hasHostShell || offered(rootfsId) != null;
+      hasHostShell || runsLinux && offered(rootfsId) != null;
 }
 
 /// Android, whose Linux runs under the proot this build carries for [abi].

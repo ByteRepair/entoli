@@ -98,6 +98,14 @@ class TerminalSetup {
 
   /// Where the tools an emulated guest hands the host live: `HostTools`.
   final String? hostToolsDir;
+
+  /// The picked Linux and its directory, where [linux] offers it and it is
+  /// installed.
+  ({Rootfs rootfs, String dir})? installedOn(LinuxHost linux) {
+    final rootfs = linux.offered(rootfsId());
+    final dir = rootfs == null ? null : rootfsStore.directoryOfSync(rootfs.id);
+    return dir == null ? null : (rootfs: rootfs!, dir: dir);
+  }
 }
 
 /// A desktop: commands run in the machine's own shell, confined by Landlock
@@ -143,11 +151,15 @@ class HostTerminal extends TerminalEnvironment {
                   "${setup.loginPath ?? Platform.environment["PATH"] ?? ""}",
             }
           : null,
-      sandboxHelper: Platform.isLinux
-          ? LandlockSandboxHelper(cacheDir: landlockCacheDir(setup.config))
-          : Platform.isMacOS
-          ? SeatbeltSandboxHelper()
-          : null,
+      sandboxHelper: switch (confinement) {
+        // In the data directory rather than the OS cache, so a cache clear
+        // does not cost the compile again.
+        Confinement.landlock => LandlockSandboxHelper(
+          cacheDir: p.join(setup.config.dataDir, "landlock"),
+        ),
+        Confinement.seatbelt => SeatbeltSandboxHelper(),
+        _ => null,
+      },
       // A desktop launch's inherited PATH misses what the user's profile adds
       // (`~/.local/bin`); null leaves the inherited one standing.
       loginPath: setup.loginPath,
@@ -173,30 +185,23 @@ class ProotTerminal extends TerminalEnvironment {
   Terminal open(TerminalSetup setup) {
     final abi = setup.abi;
     final proot = setup.tools?.proot;
-    if (abi == null || proot == null) {
-      // A fault of the APK, which the Terminal page says rather than
-      // describing a device that cannot run one.
-      return Terminal(
-        linux: MissingProotLinux(abi ?? ""),
-        shell: LocalShell(
-          environment: setup.environment,
-          driver: ({String? project}) => null,
-          withoutDriver: _noLinux,
-        ),
-      );
-    }
+    final carried = abi != null && proot != null;
     return Terminal(
-      linux: ProotLinux(abi),
+      // A missing proot is a fault of the APK, which the Terminal page says
+      // rather than describing a device that cannot run one.
+      linux: carried ? ProotLinux(abi) : MissingProotLinux(abi ?? ""),
       shell: LocalShell(
         environment: setup.environment,
         driver: ({String? project}) => driverFor(setup, project: project),
         withoutDriver: _noLinux,
       ),
-      cliGuest: ProotCliGuest(
-        proot: proot,
-        store: setup.rootfsStore,
-        rootfsId: setup.rootfsId,
-      ),
+      cliGuest: carried
+          ? ProotCliGuest(
+              proot: proot,
+              store: setup.rootfsStore,
+              rootfsId: setup.rootfsId,
+            )
+          : null,
     );
   }
 
@@ -207,12 +212,11 @@ class ProotTerminal extends TerminalEnvironment {
   /// What the next command runs under: the picked Linux where it is
   /// installed, else nothing.
   ShellDriver? driverFor(TerminalSetup setup, {String? project}) {
+    final abi = setup.abi;
     final proot = setup.tools?.proot;
-    final rootfs = rootfsById(setup.rootfsId());
-    final rootfsDir = rootfs == null
-        ? null
-        : setup.rootfsStore.directoryOfSync(rootfs.id);
-    if (proot == null || rootfs == null || rootfsDir == null) return null;
+    if (abi == null || proot == null) return null;
+    final picked = setup.installedOn(ProotLinux(abi));
+    if (picked == null) return null;
     final config = setup.config;
     // proot refuses a binding whose host path is missing ("can't sanitize
     // binding"), and a project's skill dirs exist only after a setup or a
@@ -221,8 +225,8 @@ class ProotTerminal extends TerminalEnvironment {
         Directory(path).existsSync() ? path : null;
     return prootDriver(
       proot: proot,
-      rootfs: rootfs,
-      rootfsDir: rootfsDir,
+      rootfs: picked.rootfs,
+      rootfsDir: picked.dir,
       defaultSkillsBundledDir: config.bundledSkillsDir(),
       defaultUserSkillsDir: config.promptsDir(CompletionKind.skill),
       projectSkillsBundledDir: project == null
@@ -233,7 +237,7 @@ class ProotTerminal extends TerminalEnvironment {
           : bindIfThere(
               config.promptsDir(CompletionKind.skill, project: project),
             ),
-      abi: setup.abi,
+      abi: abi,
     );
   }
 }
@@ -259,32 +263,23 @@ class EmulatedTerminal extends TerminalEnvironment {
 
   @override
   Terminal open(TerminalSetup setup) {
+    const linux = EmulatedLinux();
     final dataDir = setup.config.dataDir;
-    String? rootfsDir() {
-      final rootfs = const EmulatedLinux().offered(setup.rootfsId());
-      return rootfs == null
-          ? null
-          : setup.rootfsStore.directoryOfSync(rootfs.id);
-    }
-
+    String? rootfsDir() => setup.installedOn(linux)?.dir;
     return Terminal(
-      linux: const EmulatedLinux(),
+      linux: linux,
       shell: IshShell(
         rootfsDir: () => rootfsDir() ?? "",
         dataDir: dataDir,
         environment: setup.environment,
         hostToolsDir: setup.hostToolsDir,
         transport: IshWorker.new,
-        platformDescription: () => rootfsDir() != null
-            ? rootfsById(setup.rootfsId())!.describe(EmulatedLinux.key)
-            : "iOS, with no Linux installed. Install one from the Terminal "
-                  "settings to run commands.",
+        platformDescription: () =>
+            setup.installedOn(linux)?.rootfs.describe(EmulatedLinux.key) ??
+            "iOS, with no Linux installed. Install one from the Terminal "
+                "settings to run commands.",
       ),
       cliGuest: IshCliGuest(rootfsDir: rootfsDir, dataDir: dataDir),
     );
   }
 }
-
-/// Where the Landlock helper is compiled: the data directory rather than the
-/// OS cache, so a cache clear does not cost the compile again.
-String landlockCacheDir(AppConfig config) => p.join(config.dataDir, "landlock");
