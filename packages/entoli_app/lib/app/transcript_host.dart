@@ -6,6 +6,7 @@ import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/plan.dart" show PlanSection;
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/shell_job.dart" show ShellJob;
+import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/transcript/activity.dart" show LiveMessage;
 import "package:entoli_core/transcript/host.dart";
 
@@ -32,6 +33,16 @@ class AppTranscriptHost implements TranscriptHost {
   @override
   ProviderListenable<LiveMessage> subAgent(SubAgentCall call) =>
       subAgentLiveProvider(call);
+
+  @override
+  ProviderListenable<RunningSubAgent?> runningSubAgent(
+    String chatId,
+    String id,
+  ) => chatViewProvider(chatId).select((v) => v.runningSubAgents[id]);
+
+  @override
+  Future<void> stopSubAgent(String chatId, String id) =>
+      _ref.read(agentBackendProvider).subAgentsOf(chatId).stop(id);
 
   @override
   ProviderListenable<AsyncValue<AgentFace?>> face({

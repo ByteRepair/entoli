@@ -3218,8 +3218,27 @@ class _StubSandboxHelper implements SandboxHelper {
 /// Makes `task` offered; never run by the tests that pass it.
 class _NoSubAgents implements SubAgents {
   @override
-  Future<ShellResult> run(String agentName, String prompt, {String? callId}) =>
-      throw UnimplementedError();
+  Future<ShellResult> start({
+    required String id,
+    required String agent,
+    required String prompt,
+    bool fork = false,
+    bool background = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShellResult> message(
+    String id,
+    String message, {
+    required String callId,
+    bool background = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<bool> has(String id) async => false;
+
+  @override
+  Future<List<String>> ids() async => const [];
 
   @override
   Future<void> cancel() async {}

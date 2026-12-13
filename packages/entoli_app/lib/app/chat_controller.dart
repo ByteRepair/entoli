@@ -86,8 +86,13 @@ class ChatController extends Notifier<ChatViewState>
       ..hold(
         chatId,
         keepAlive: ref.keepAlive,
+        // What it left running is still to report back, and only a room
+        // that is open hears it.
         working: () =>
-            _inFlight > 0 || state.isRunning || state.runningJobs.isNotEmpty,
+            _inFlight > 0 ||
+            state.isRunning ||
+            state.runningJobs.isNotEmpty ||
+            state.runningSubAgents.isNotEmpty,
       );
     // Kept alive past its page: clear a controller that outlived it, or its id re-opens the deleted chat from memory.
     final deletionSub = ref.read(chatRepositoryProvider).changes.listen((

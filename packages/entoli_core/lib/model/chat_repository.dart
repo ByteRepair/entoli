@@ -29,7 +29,9 @@ import "reply_suggestions.dart";
 import "shell.dart";
 import "offline_project.dart";
 import "sync/chat_merge.dart";
+import "background_report.dart" show ChatInbox;
 import "shell_job.dart" show ChatShellJobs;
+import "sub_agents.dart" show ChatSubAgents, forkOf;
 import "temp_chat_ttl.dart";
 import "tristate.dart";
 
@@ -183,9 +185,12 @@ class ChatRepository {
     String? title,
     String? project,
     ChatMeta? meta,
+    String? parent,
   }) async {
     final base = await _backend.createChat(title: title);
-    final chat = base.copyWith(state: base.state.copyWith(project: project));
+    final chat = base.copyWith(
+      state: base.state.copyWith(project: project, parent: parent),
+    );
     // Only where there is a meta to place: the store learns where a chat lives
     // from its first `saveState`, and a meta written before that goes under
     // the default project whatever [project] says. With none, this write is
@@ -195,6 +200,36 @@ class ChatRepository {
       await _store.saveMeta(chat.state.id, meta);
     }
     return chat.copyWith(state: await saveState(chat.state));
+  }
+
+  /// Copy [from]'s conversation into [into], an empty chat: [forkOf] it, so
+  /// the turn under way is left out, with the files attached to it saved
+  /// again under [into]'s own `resources/`.
+  Future<void> forkInto(String from, String into) async {
+    final copied = <Message>[];
+    for (final message in forkOf((await openChat(from)).messages)) {
+      copied.add(
+        message.copyWith(
+          parts: [
+            for (final part in message.parts)
+              if (part is FilePart)
+                part.copyWith(resource: await _copyResource(from, into, part))
+              else
+                part,
+          ],
+        ),
+      );
+    }
+    await append(into, recordsOf(copied));
+  }
+
+  /// [part]'s file saved under [into], or its old name where it is gone:
+  /// the projection names a file it cannot load.
+  Future<String> _copyResource(String from, String into, FilePart part) async {
+    final bytes = await _store.readResource(from, part.resource);
+    return bytes == null
+        ? part.resource
+        : _store.saveResource(into, part.filename, bytes);
   }
 
   Future<List<String>> listProjects() => _store.listProjects();
@@ -496,17 +531,24 @@ class ChatRepository {
   /// [chatId]'s background jobs.
   ChatShellJobs jobsOf(String chatId) => _backend.jobsOf(chatId);
 
+  /// [chatId]'s sub-agents at work.
+  ChatSubAgents subAgentsOf(String chatId) => _backend.subAgentsOf(chatId);
+
+  /// What [chatId]'s background work has reported.
+  ChatInbox inboxOf(String chatId) => _backend.inboxOf(chatId);
+
   /// Every running sub-agent's appends to its transcript, as they land.
   Stream<SubAgentAppend> get subAgentAppends => _backend.subAgents.appends;
 
-  /// A sub-agent's transcript: what memory holds while it runs, the file once
-  /// it is over. Read whole and then followed through [subAgentAppends].
+  /// Sub-agent [agentId]'s transcript: what memory holds while it runs, the
+  /// file once it is over. Read whole and then followed through
+  /// [subAgentAppends].
   Future<List<ChatRecord>> subAgentRecords(
     String chatId,
-    String callId,
+    String agentId,
   ) async =>
-      _backend.subAgents.held(chatId, callId) ??
-      await _store.readSubAgentRecords(chatId, callId);
+      _backend.subAgents.held(chatId, agentId) ??
+      await _store.readSubAgentRecords(chatId, agentId);
 
   /// [history] is what was said before this prompt, for a backend that is not
   /// holding the chat's session — see `AgentBackend.sendPrompt`. It comes from

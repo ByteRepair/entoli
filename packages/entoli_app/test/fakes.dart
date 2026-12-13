@@ -35,7 +35,9 @@ import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/model/clipboard_files.dart";
 import "package:entoli_core/model/backup_handoff.dart";
+import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/shell_job.dart";
+import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -757,6 +759,11 @@ class _IncomingBytes extends IncomingFile {
 
 /// A chat's background jobs as a test sets them.
 class FakeShellJobs implements ChatShellJobs {
+  FakeShellJobs(this.inbox);
+
+  /// The chat's, where a job's end goes as the backend would post it.
+  final ChatInbox inbox;
+
   @override
   final ValueNotifier<List<ShellJob>> jobs = ValueNotifier(const []);
 
@@ -766,33 +773,34 @@ class FakeShellJobs implements ChatShellJobs {
   /// The jobs [stop] was asked to stop.
   final List<int> stopped = [];
 
-  /// Where a test ends a job.
-  final endings = StreamController<EndedJob>.broadcast(sync: true);
-
-  @override
-  Stream<EndedJob> get ended => endings.stream;
+  /// Where a test ends a job: what it ran and how it went, to the inbox.
+  JobReport end({
+    required String callId,
+    required String command,
+    required JobEnd end,
+  }) {
+    final report = JobReport(callId: callId, command: command, end: end);
+    inbox.post(report);
+    return report;
+  }
 
   @override
   Future<void> stop(int id) async => stopped.add(id);
 
   @override
   Stream<String> log(ShellJob job) => Stream.value(logs[job.id] ?? "");
+}
 
-  /// The jobs whose end the agent was told of by a wake.
-  final List<int> toldOf = [];
+/// A chat's sub-agents at work, as a test sets them.
+class FakeSubAgents implements ChatSubAgents {
+  @override
+  final ValueNotifier<List<RunningSubAgent>> running = ValueNotifier(const []);
+
+  /// The sub-agents [stop] was asked to stop.
+  final List<String> stopped = [];
 
   @override
-  void told(int id) => toldOf.add(id);
-
-  /// The ends the agent has not heard, as a test sets them; a wake's
-  /// [told] takes one out.
-  final List<EndedJob> unheardEnds = [];
-
-  @override
-  List<EndedJob> get unheard => [
-    for (final ended in unheardEnds)
-      if (!toldOf.contains(ended.end.jobId)) ended,
-  ];
+  Future<void> stop(String id) async => stopped.add(id);
 }
 
 class FakeBackend implements AgentBackend {
@@ -821,7 +829,20 @@ class FakeBackend implements AgentBackend {
 
   @override
   FakeShellJobs jobsOf(String chatId) =>
-      jobs.putIfAbsent(chatId, FakeShellJobs.new);
+      jobs.putIfAbsent(chatId, () => FakeShellJobs(inboxOf(chatId)));
+
+  /// Each chat's sub-agents at work, set by a test the way the backend would.
+  final Map<String, FakeSubAgents> subAgentsByChat = {};
+
+  @override
+  FakeSubAgents subAgentsOf(String chatId) =>
+      subAgentsByChat.putIfAbsent(chatId, FakeSubAgents.new);
+
+  /// The real thing: what a report is and how it is heard is the inbox's own.
+  final ChatInboxes inboxes = ChatInboxes();
+
+  @override
+  ChatInbox inboxOf(String chatId) => inboxes.forChat(chatId);
 
   @override
   Future<Chat> createChat({String? title}) async {

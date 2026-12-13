@@ -7,10 +7,13 @@ import "../model/agent_face.dart";
 import "../model/plan.dart" show PlanSection;
 import "../model/room/room_state.dart" show ChatViewState;
 import "../model/shell_job.dart" show ShellJob;
+import "../model/sub_agents.dart" show RunningSubAgent;
 import "activity.dart" show LiveMessage;
 
-/// Which sub-agent: the chat, and the `task` call that spawned it.
-typedef SubAgentCall = ({String chatId, String callId});
+/// One exchange with a sub-agent: the chat, the sub-agent's id — the `task`
+/// call that started it — and the call it answered, that `task` or a
+/// `send_message` carrying it on.
+typedef SubAgentCall = ({String chatId, String agentId, String callId});
 
 /// What drawing a conversation reads about its chat beyond the messages it is
 /// handed, and the one thing it does to it. The transcript depends on this
@@ -26,6 +29,14 @@ abstract interface class TranscriptHost {
 
   /// Sub-agent [call]'s transcript, as a detail follows it.
   ProviderListenable<LiveMessage> subAgent(SubAgentCall call);
+
+  /// Sub-agent [id] while it is at work in [chatId]; null when it is not.
+  ProviderListenable<RunningSubAgent?> runningSubAgent(
+    String chatId,
+    String id,
+  );
+
+  Future<void> stopSubAgent(String chatId, String id);
 
   /// The face of member [name] in [project]; null where it has none.
   ProviderListenable<AsyncValue<AgentFace?>> face({

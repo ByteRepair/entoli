@@ -29,7 +29,6 @@ import "../model/permission.dart";
 import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
-import "../model/sub_agent_log.dart";
 import "../model/tool_arg.dart";
 import "../model/web_search.dart";
 import "../store/file_sub_agent_log.dart";
@@ -37,6 +36,9 @@ import "../store/linked_instructions_store.dart";
 import "../store/prompts/prompt_sources.dart" show promptDirsOf;
 import "../store/prompts/skill_package.dart";
 import "background_jobs.dart";
+import "../model/background_report.dart";
+import "../model/sub_agents.dart" show ChatSubAgents;
+import "../model/sub_sessions.dart" show SubSessionsFactory;
 import "builtin_agent.dart";
 import "compact_prompt.dart";
 import "templates.dart" show summarizedTurnText;
@@ -73,6 +75,7 @@ class BuiltinBackend implements AgentBackend {
     this.integrations,
     required this.store,
     this.triggerRegistry,
+    this.subSessions,
     this.editSettings,
     this.options = const BuiltinOptions(),
   });
@@ -92,6 +95,10 @@ class BuiltinBackend implements AgentBackend {
   /// where the app runs no trigger manager — every turn is then offered the
   /// trio nowhere, the same answer a missing artifact store is.
   final TriggerRegistryFactory? triggerRegistry;
+
+  /// A chat's sub-sessions, built where a turn asks for them. Null where the
+  /// front end binds none, and then no turn is offered `start_session`.
+  final SubSessionsFactory? subSessions;
 
   /// What the customization tools write the app's settings through. Null
   /// withholds them.
@@ -139,10 +146,22 @@ class BuiltinBackend implements AgentBackend {
   @override
   final SubAgentFeed subAgents = SubAgentFeed();
 
-  late final BackgroundJobs _jobs = BackgroundJobs(config.fs);
+  /// What each chat's background work reports to its agent.
+  final ChatInboxes _inboxes = ChatInboxes();
+
+  late final BackgroundJobs _jobs = BackgroundJobs(config.fs, _inboxes);
+
+  /// Each chat's sub-agents at work, which outlive a turn in the background.
+  late final SubAgentRegistry _subAgents = SubAgentRegistry(_inboxes);
 
   @override
   ChatShellJobs jobsOf(String chatId) => _jobs.forChat(chatId);
+
+  @override
+  ChatSubAgents subAgentsOf(String chatId) => _subAgents.forChat(chatId);
+
+  @override
+  ChatInbox inboxOf(String chatId) => _inboxes.forChat(chatId);
 
   /// Limits and timeouts for every turn.
   final BuiltinOptions options;
@@ -432,6 +451,8 @@ class BuiltinBackend implements AgentBackend {
         integrations: reachable,
         rateLimitGate: rateLimitGate,
         log: subAgentLog,
+        live: _subAgents.forChat(chatId),
+        conversation: [...history, ?prompt],
         caps: caps,
         sharedWorkspace: settings.sharedWorkspace,
         policy: settings.policy,
@@ -552,12 +573,7 @@ class BuiltinBackend implements AgentBackend {
       // Before the session is built, so the revived results are in the history
       // it is projected from rather than patched in afterwards.
       if (prompt == null) {
-        history = await _reviveSubAgents(
-          history,
-          runner,
-          subAgentLog,
-          controller,
-        );
+        history = await _reviveSubAgents(history, runner, controller);
       }
       final session = await _sessionOf(
         chatId,
@@ -627,6 +643,8 @@ class BuiltinBackend implements AgentBackend {
         approve: _awaitApproval,
         answer: _awaitAnswers,
         subAgents: runner,
+        subSessions: subSessions?.call(chatId, project),
+        inbox: _inboxes.forChat(chatId),
         webSearch: webSearch,
         browser: caps.browser
             ? (browser.tab(chatId)
@@ -1139,21 +1157,22 @@ class BuiltinBackend implements AgentBackend {
   }
 
   /// Carry on the sub-agents the interrupted turn left in flight. A `task`
-  /// call whose result never landed is answered by reviving the sub-agent that
-  /// was running it, rather than by the projection's "this was interrupted" —
-  /// the parent asked for that work and is owed the answer, and the sub-agent's
-  /// own transcript is right there to carry on from.
+  /// or `send_message` call to a sub-agent whose result never landed is
+  /// answered by reviving the sub-agent that was answering it, rather than by
+  /// the projection's "this was interrupted" — the parent asked for that work
+  /// and is owed the answer, and the sub-agent's own transcript is right
+  /// there to carry on from.
   ///
   /// Nothing asks the user, and nothing asks the model. Only the top of the
   /// conversation is the user's to resume; a sub-agent is machinery inside a
   /// turn they have already said to continue.
   ///
-  /// A call with no transcript is left alone: it never started, so there is
-  /// nothing to carry on and the projection's wording is the honest answer.
+  /// A call whose sub-agent never wrote this call's answer is left alone: it
+  /// never started, so there is nothing to carry on and the projection's
+  /// wording is the honest answer.
   Future<List<Message>> _reviveSubAgents(
     List<Message> history,
     SubAgentRunner runner,
-    SubAgentLog log,
     StreamController<AgentEvent> controller,
   ) async {
     final reply = history.lastOrNull;
@@ -1163,24 +1182,25 @@ class BuiltinBackend implements AgentBackend {
         .whereType<ToolResultPart>()
         .map((p) => p.result.callId)
         .toSet();
-    final pending = reply.parts
-        .whereType<ToolCallPart>()
-        .where(
-          (p) =>
-              p.toolCall.name == taskToolName &&
-              !answered.contains(p.toolCall.id),
-        )
-        .toList();
+    final pending = <String, String>{
+      for (final part in reply.parts.whereType<ToolCallPart>())
+        if (!answered.contains(part.toolCall.id))
+          part.toolCall.id: ?_subAgentOf(part.toolCall),
+    };
     if (pending.isEmpty) return history;
 
     final revived = await Future.wait(
-      pending.map((part) async {
-        final callId = part.toolCall.id;
-        final agent = stringArg(part.toolCall.argumentsJson, "agent");
-        if (agent == null || !await log.isResumable(callId)) return null;
-        final result = await runner.resume(agent, callId);
+      pending.entries.map((call) async {
+        final said = await runner.log.read(call.value);
+        // Only where the sub-agent's last message is this call's answer, cut
+        // off: a call queued behind another never began its own.
+        if (said.lastOrNull?.id != call.key ||
+            !await runner.log.isResumable(call.value)) {
+          return null;
+        }
+        final result = await runner.resume(call.value);
         return ToolResult(
-          callId: callId,
+          callId: call.key,
           returnCode: result.returnCode,
           output: result.output,
           exceptionInfo: result.exceptionInfo,
@@ -1205,6 +1225,14 @@ class BuiltinBackend implements AgentBackend {
       ),
     ];
   }
+
+  /// The sub-agent [call] was answered by: a `task`'s own, or the one a
+  /// `send_message` names. A message to a sub-session is nothing to revive.
+  static String? _subAgentOf(ToolCall call) => switch (call.name) {
+    taskToolName => call.id,
+    sendMessageToolName => stringArg(call.argumentsJson, "to"),
+    _ => null,
+  };
 
   void _fail(
     StreamController<AgentEvent> controller,
@@ -1811,6 +1839,8 @@ class BuiltinBackend implements AgentBackend {
     shell.closeSession(config.workspaceDir(chatId, project: project));
     await abort(chatId);
     await _jobs.closeChat(chatId);
+    await _subAgents.closeChat(chatId);
+    await _inboxes.closeChat(chatId);
     _sessions.remove(chatId);
     _usage.remove(chatId);
   }
@@ -1846,6 +1876,8 @@ class BuiltinBackend implements AgentBackend {
   Future<void> shutdown() async {
     await Future.wait(_running.value.toList().map(abort));
     await _jobs.close();
+    await _subAgents.close();
+    await _inboxes.close();
     _sessions.clear();
     registry.close();
     webSearch.close();

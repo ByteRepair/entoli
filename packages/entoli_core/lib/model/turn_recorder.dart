@@ -200,8 +200,6 @@ class TurnRecorder {
           );
         }
       case QuestionRequestEvent():
-      case SubAgentStartEvent():
-      case SubAgentEndEvent():
       case RetryEvent():
       case StatusEvent():
       case ShellOutputEvent():

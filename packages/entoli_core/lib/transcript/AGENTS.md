@@ -23,7 +23,9 @@ knowing only the one below:
   `description` where the model gave one (see "The command's label" in
   `packages/entoli_shell/lib/AGENTS.md`), and is the job once a call started one
   (`JobActivity`); `TaskActivity` is a `SubAgentActivity`, whose detail holds
-  the sub-agent's own transcript; the web tools show the query or URL.
+  the sub-agent's own transcript, and so is `SendMessageActivity` where its
+  `to` is a sub-agent of the chat (the exchange it asked for); the web tools
+  show the query or URL.
   `JobActivity` and `SubAgentActivity` hold what they are drawn from, so a
   running pill opens the same detail with no call in hand. A call is matched by
   the name the log recorded, never by what this device offers; a test checks

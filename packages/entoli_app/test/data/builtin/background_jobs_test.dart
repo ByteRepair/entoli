@@ -7,6 +7,7 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/agent/background_jobs.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/shell.dart";
@@ -18,7 +19,15 @@ import "builtin_fakes.dart";
 void main() {
   late FakeShell shell;
   late BackgroundJobs jobs;
+  late ChatInboxes inboxes;
   late String workspace;
+
+  /// Each job's end, as the chat's inbox hears it.
+  Stream<JobReport> endsOf(String chatId) =>
+      inboxes.forChat(chatId).posted.cast<JobReport>();
+
+  BackgroundJobs jobsOver() =>
+      BackgroundJobs(const LocalFileSystem(), inboxes = ChatInboxes());
 
   final finish = saidOnly("done");
 
@@ -35,7 +44,7 @@ void main() {
       respond ?? (_) => ok("output"),
       canRunInBackground: background,
     );
-    jobs = BackgroundJobs(const LocalFileSystem());
+    jobs = jobsOver();
     return BuiltinAgent(
       fs: const LocalFileSystem(),
       session: BuiltinSession(),
@@ -48,6 +57,7 @@ void main() {
       approve: (_) async => ApprovalResponse.allow,
       answer: (request) => Future.value(request.unanswered),
       backgroundJobs: background ? jobs.forChat("chat-1") : null,
+      inbox: inboxes.forChat("chat-1"),
     );
   }
 
@@ -130,7 +140,7 @@ void main() {
         // Ended past reading its log, which is real I/O: waited on, not
         // given one event-queue turn, so the next call hears it.
         final chat = jobs.forChat("chat-1");
-        final ended = chat.ended.first;
+        final ended = endsOf("chat-1").first;
         await chat.stop(1);
         await ended;
         await pumpEventQueue();
@@ -144,7 +154,7 @@ void main() {
     expect(third.notes, isEmpty);
     expect(jobs.forChat("chat-1").jobs.value, isEmpty);
     // Heard, so nothing is left for the room to wake the agent with.
-    expect(jobs.forChat("chat-1").unheard, isEmpty);
+    expect(inboxes.forChat("chat-1").unheard, isEmpty);
   });
 
   test("a command killed at its timeout keeps what it printed, and is "
@@ -177,13 +187,13 @@ void main() {
   });
 
   test("a job's id is not reused after it ends", () async {
-    jobs = BackgroundJobs(const LocalFileSystem());
+    jobs = jobsOver();
     shell = FakeShell((_) => ok(""), canRunInBackground: true);
     final chat = jobs.forChat("chat-1");
     ShellRun spawn(String script) =>
         shell.start(script, cwd: "/w", home: "/w", timeout: Duration.zero);
     // Ended past reading its log, which is real I/O, and off the list after.
-    final ended = chat.ended.first;
+    final ended = endsOf("chat-1").first;
     await chat.start("a", callId: "c1", workspace: "/w", spawn: spawn);
     await ended;
     await pumpEventQueue();
@@ -200,24 +210,26 @@ void main() {
   test(
     "an end is unheard until a call carries it or a wake tells it",
     () async {
-      jobs = BackgroundJobs(const LocalFileSystem());
+      jobs = jobsOver();
       shell = FakeShell((_) => ok(""), canRunInBackground: true);
       final chat = jobs.forChat("chat-1");
       ShellRun spawn(String script) =>
           shell.start(script, cwd: "/w", home: "/w", timeout: Duration.zero);
+      final ends = <JobReport>[];
       for (final id in ["c1", "c2"]) {
-        final ended = chat.ended.first;
+        final ended = endsOf("chat-1").first;
         await chat.start("make $id", callId: id, workspace: "/w", spawn: spawn);
-        await ended;
+        ends.add(await ended);
       }
 
-      expect([for (final e in chat.unheard) e.callId], ["c1", "c2"]);
-      chat.told(1);
-      expect([for (final e in chat.unheard) e.callId], ["c2"]);
-      expect(chat.takeNotes(), [
+      final inbox = inboxes.forChat("chat-1");
+      expect(inbox.unheard, ends);
+      inbox.told(ends.first);
+      expect(inbox.unheard, [ends.last]);
+      expect(inbox.takeNotes(), [
         "Background job 2 (`make c2`) exited with code 0.",
       ]);
-      expect(chat.unheard, isEmpty);
+      expect(inbox.unheard, isEmpty);
     },
   );
 
@@ -230,9 +242,10 @@ void main() {
     ]);
     final agent = agentOver(client);
     shell.hang.add(backgroundScript("call-1", "serve"));
-    final ended = jobs.forChat("chat-1").ended.toList();
+    final ended = endsOf("chat-1").toList();
     await agent.run(userMessage("go")).toList();
     await jobs.closeChat("chat-1");
+    await inboxes.closeChat("chat-1");
     expect(shell.killed, [backgroundScript("call-1", "serve")]);
     // Killed with the chat: no end to record.
     expect(await ended, isEmpty);
@@ -240,7 +253,7 @@ void main() {
   });
 
   test("the log tail reads the end of the file", () async {
-    jobs = BackgroundJobs(const LocalFileSystem());
+    jobs = jobsOver();
     final tempDir = Directory.systemTemp.createTempSync("background-log");
     addTearDown(() => tempDir.deleteSync(recursive: true));
     File(p.join(tempDir.path, backgroundLog("c1")))
@@ -265,7 +278,7 @@ void main() {
   });
 
   test("a job that ends says how, with the end of its log", () async {
-    jobs = BackgroundJobs(const LocalFileSystem());
+    jobs = jobsOver();
     final tempDir = Directory.systemTemp.createTempSync("background-end");
     addTearDown(() => tempDir.deleteSync(recursive: true));
     File(p.join(tempDir.path, backgroundLog("c1")))
@@ -279,8 +292,8 @@ void main() {
     // Whether the job was still listed as its end went out: the chat must
     // never read it as neither.
     bool? listed;
-    chat.ended.listen((_) => listed = chat.jobs.value.isNotEmpty);
-    final ended = chat.ended.first;
+    endsOf("c").listen((_) => listed = chat.jobs.value.isNotEmpty);
+    final ended = endsOf("c").first;
     await chat.start(
       "x",
       callId: "c1",
@@ -292,7 +305,7 @@ void main() {
         timeout: Duration.zero,
       ),
     );
-    final (:callId, :command, :end) = await ended;
+    final JobReport(:callId, :command, :end) = await ended;
     expect(callId, "c1");
     expect(command, isNotEmpty);
     expect(end.jobId, 1);

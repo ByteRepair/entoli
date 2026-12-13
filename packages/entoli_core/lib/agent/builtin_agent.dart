@@ -32,6 +32,8 @@ import "../model/web_search.dart";
 import "../model/app_settings.dart";
 import "approval_gate.dart";
 import "background_jobs.dart";
+import "../model/background_report.dart" show ChatInbox;
+import "../model/sub_sessions.dart" show SubSessions;
 import "compact_prompt.dart" show estimateTokens;
 import "saved_output.dart";
 import "goal_reviewer.dart";
@@ -48,7 +50,7 @@ import "tools/grant_nudge.dart";
 import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
 import "tools/skill_tool.dart" show skillToolName;
-import "tools/task_tool.dart" show TaskTool;
+import "tools/delegation_tools.dart" show TaskTool;
 import "tools/turn.dart";
 import "builtin_options.dart";
 import "system_prompt.dart";
@@ -212,6 +214,8 @@ class BuiltinAgent implements Turn {
     this.outputLimit = const LlmOutputLimit(),
     this.provider,
     this.subAgents,
+    this.subSessions,
+    this.inbox,
     this.rateLimitGate,
     this.caps = AgentCapabilities.full,
     this.sharedWorkspace = true,
@@ -446,6 +450,16 @@ class BuiltinAgent implements Turn {
   @override
   final SubAgents? subAgents;
 
+  /// Starts the chats `start_session` asks for, or null, which withholds it:
+  /// a sub-agent, or a front end that binds none.
+  @override
+  final SubSessions? subSessions;
+
+  /// What the chat's background work reported, which each tool result says
+  /// the unheard of: a job's end, a background sub-agent's answer, a
+  /// sub-session's reply. Null on a sub-agent, which started none of it.
+  final ChatInbox? inbox;
+
   /// Bounds in-flight `LlmClient.stream` calls across the parent and its
   /// sub-agents and coordinates 429 backoff. Null where the agent is built
   /// directly against a raw [LlmClient] (tests); the per-agent
@@ -676,6 +690,7 @@ class BuiltinAgent implements Turn {
     oneShot: oneShot,
     sandboxed: gate.helper != null,
     background: backgroundJobs != null,
+    sessions: subSessions != null,
     participants: roomParticipants,
     mayDecline: mayDecline,
     customizing: _customizing,
@@ -1417,13 +1432,13 @@ class BuiltinAgent implements Turn {
   }
 
   /// [event] with what its result should also say carried on it — the
-  /// workspace variable its call's path named, where it succeeded, and how
-  /// the background jobs that ended since the last call ended: on the
-  /// result, so a reload words it the same.
+  /// workspace variable its call's path named, where it succeeded, and what
+  /// the background work reported since the last call: on the result, so a
+  /// reload words it the same.
   ToolResultEvent _withNotes(ToolResultEvent event, String? pathNote) {
     final notes = [
       if (event.result.returnCode == 0) ?pathNote,
-      ...?backgroundJobs?.takeNotes(),
+      ...?inbox?.takeNotes(),
     ];
     return notes.isEmpty
         ? event

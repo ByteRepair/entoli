@@ -150,6 +150,12 @@ abstract class ChatState with _$ChatState {
     /// they trust it. See "A shared chat" in
     /// packages/entoli_app/lib/ui/chat/AGENTS.md.
     @Default(false) bool imported,
+
+    /// The chat whose agent started this one as a sub-session, which the
+    /// sidebar draws it inside. On the state rather than in `meta.json` for
+    /// the reason [pinned] is: the list reads it off every row. A parent no
+    /// longer in the list leaves the chat standing on its own.
+    String? parent,
   }) = _ChatState;
 
   factory ChatState.fromJson(Map<String, dynamic> json) =>

@@ -1,4 +1,5 @@
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/chat_search.dart";
 import "package:entoli_core/model/models.dart";
 
 import "../core/l10n/translation.dart";
@@ -6,15 +7,74 @@ import "../core/l10n/translation.dart";
 /// The heading pinned chats sit under, ahead of every date group.
 final pinnedHeading = Phrase((tr) => tr.shell.pinned);
 
-/// The chats under one of the sidebar's headings.
-class ChatGroup {
-  const ChatGroup(this.heading, this.chats);
+/// A chat and the sub-sessions its agent started, which the sidebar draws
+/// inside it.
+class ChatFamily {
+  const ChatFamily(this.chat, [this.sessions = const []]);
 
-  final String heading;
-  final List<ChatState> chats;
+  final ChatState chat;
+
+  /// Newest first.
+  final List<ChatState> sessions;
+
+  /// When anything in it was last touched: a sub-session at work keeps the
+  /// chat that started it near the top.
+  DateTime get updatedAt => sessions.fold(
+    chat.updatedAt,
+    (newest, s) => s.updatedAt.isAfter(newest) ? s.updatedAt : newest,
+  );
+
+  /// What [needle] leaves of it: all of it where its own chat's title
+  /// matches, the sessions that match where only those do, and null where
+  /// nothing does. [needle] is already through [searchNeedle].
+  ChatFamily? matching(String needle) {
+    if (titleMatches(chat, needle)) return this;
+    final found = [
+      for (final s in sessions)
+        if (titleMatches(s, needle)) s,
+    ];
+    return found.isEmpty ? null : ChatFamily(chat, found);
+  }
 }
 
-/// [chats] newest first, under the period their last change puts them in.
+/// [chats] gathered into families, each sub-session under the chat that
+/// started it. One whose parent is not among [chats] — deleted, or moved to
+/// another project — stands on its own, so nothing is lost from the list.
+List<ChatFamily> familiesOf(Iterable<ChatState> chats) {
+  final ids = {for (final chat in chats) chat.id};
+  final sessions = <String, List<ChatState>>{};
+  final heads = <ChatState>[];
+  for (final chat in chats) {
+    final parent = chat.parent;
+    if (parent != null && parent != chat.id && ids.contains(parent)) {
+      sessions.putIfAbsent(parent, () => []).add(chat);
+    } else {
+      heads.add(chat);
+    }
+  }
+  return [
+    for (final head in heads)
+      ChatFamily(
+        head,
+        (sessions[head.id] ?? [])
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
+      ),
+  ];
+}
+
+/// The chats under one of the sidebar's headings.
+class ChatGroup {
+  const ChatGroup(this.heading, this.families);
+
+  final String heading;
+  final List<ChatFamily> families;
+
+  /// The chats the rows stand for, a sub-session under its parent.
+  List<ChatState> get chats => [for (final f in families) f.chat];
+}
+
+/// [chats] newest first, gathered into families ([familiesOf]) and narrowed
+/// to what [query] matches, under the period their last change puts them in.
 ///
 /// [now] is a parameter rather than read here so a test can say where the
 /// boundaries fall; the sidebar passes the real clock.
@@ -29,20 +89,23 @@ List<ChatGroup> groupChatsByDate(
   Iterable<ChatState> chats, {
   required DateTime now,
   required Translations tr,
+  String query = "",
 }) {
-  final sorted = chats.toList()
-    ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-  final pinned = sorted.where((c) => c.pinned).toList();
-  final rest = sorted.where((c) => !c.pinned).toList();
-  final groups = <String, List<ChatState>>{};
-  for (final chat in rest) {
-    final heading = _heading(chat.updatedAt.toLocal(), now.toLocal(), tr);
-    groups.putIfAbsent(heading, () => []).add(chat);
+  final needle = searchNeedle(query);
+  final sorted = [
+    for (final family in familiesOf(chats)) ?family.matching(needle),
+  ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  final pinned = sorted.where((f) => f.chat.pinned).toList();
+  final rest = sorted.where((f) => !f.chat.pinned).toList();
+  final groups = <String, List<ChatFamily>>{};
+  for (final family in rest) {
+    final heading = _heading(family.updatedAt.toLocal(), now.toLocal(), tr);
+    groups.putIfAbsent(heading, () => []).add(family);
   }
   return [
     if (pinned.isNotEmpty) ChatGroup(pinnedHeading.said(tr), pinned),
-    for (final MapEntry(key: heading, value: chats) in groups.entries)
-      ChatGroup(heading, chats),
+    for (final MapEntry(key: heading, value: families) in groups.entries)
+      ChatGroup(heading, families),
   ];
 }
 

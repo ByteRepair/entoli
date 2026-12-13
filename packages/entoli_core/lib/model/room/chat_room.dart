@@ -10,8 +10,10 @@ import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../goal.dart";
 import "../models.dart";
+import "../background_report.dart";
 import "../reply_suggestions.dart";
-import "../shell_job.dart" show ChatShellJobs, EndedJob, jobEndedNotification;
+import "../shell_job.dart" show ChatShellJobs;
+import "../sub_agents.dart";
 import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
 import "../integration_request.dart";
@@ -88,31 +90,46 @@ abstract interface class RoomHost {
 class ChatRoom {
   ChatRoom(this.chatId, this._repo, this._host) {
     _ready = _load();
-    _jobs.jobs.addListener(_jobsChanged);
-    _jobEnds = _jobs.ended.listen(_jobEnded);
-    // Not from here: the holder is still building on this call.
-    unawaited(_ready.then((_) => _jobsChanged()));
-  }
-
-  late final ChatShellJobs _jobs = _repo.jobsOf(chatId);
-  late final StreamSubscription<void> _jobEnds;
-
-  void _jobsChanged() {
-    if (_disposed) return;
-    _view = state.copyWith(
-      runningJobs: {for (final job in _jobs.jobs.value) job.callId: job},
+    _jobs.jobs.addListener(_backgroundChanged);
+    _subAgents.running.addListener(_backgroundChanged);
+    _reports = _inbox.posted.listen(_reported);
+    // Not from here: the holder is still building on this call. A report
+    // posted while no room was open is heard once this one is.
+    unawaited(
+      _ready.then((_) {
+        _backgroundChanged();
+        _wakeForUnheard();
+      }),
     );
   }
 
-  /// A background job ended, likely between turns: kept on the log through
-  /// the one queue every turn's writes take, and on the chat on screen —
-  /// at once, ahead of the backend dropping it from its list, so it is never
-  /// read as neither running nor ended.
-  Future<void> _jobEnded(EndedJob ended) async {
-    final (:callId, :command, :end) = ended;
-    // On screen as ended before the wake's turn reads it.
-    await _lateEvent(callId, jobEndedEvent, end.toJson());
-    await _wake(end, command);
+  late final ChatShellJobs _jobs = _repo.jobsOf(chatId);
+  late final ChatSubAgents _subAgents = _repo.subAgentsOf(chatId);
+  late final ChatInbox _inbox = _repo.inboxOf(chatId);
+  late final StreamSubscription<void> _reports;
+
+  void _backgroundChanged() {
+    if (_disposed) return;
+    _view = state.copyWith(
+      runningJobs: {for (final job in _jobs.jobs.value) job.callId: job},
+      runningSubAgents: {
+        for (final agent in _subAgents.running.value) agent.id: agent,
+      },
+    );
+  }
+
+  /// Something a turn left running is over, likely between turns. A job's
+  /// end is also kept on the log and on the chat on screen — at once, ahead
+  /// of the backend dropping it from its list, so it is never read as neither
+  /// running nor ended.
+  Future<void> _reported(BackgroundReport report) async {
+    if (report case JobReport(:final callId, :final end)) {
+      // On screen as ended before the wake's turn reads it.
+      await _lateEvent(callId, jobEndedEvent, end.toJson());
+    } else if (!_loaded) {
+      await _ready;
+    }
+    await _wake(report);
   }
 
   /// Keep [suggested] under its answer.
@@ -146,41 +163,35 @@ class ChatRoom {
     await written;
   }
 
-  /// Tell the agent a job of its own ended, where nothing else will: a turn
-  /// running now reads the end on its next tool result, but between turns
-  /// nothing came — the agent said "it's building" and the build failed with
-  /// nobody looking. So the end starts a turn of its own, said as the app's
-  /// notification. A job that was stopped wakes nobody: whoever stopped it
-  /// knows. One end is one wake, so a watcher that keeps dying cannot loop.
+  /// Tell the agent what it left running came to, where nothing else will:
+  /// a turn running now reads the report on its next tool result, but
+  /// between turns nothing came — the agent said "it's building" and the
+  /// build failed with nobody looking. So the report starts a turn of its
+  /// own, said as the app's notification. One that says nothing
+  /// ([BackgroundReport.notification] null: a job stopped, a sub-agent
+  /// stopped) wakes nobody, and one report is one wake, so a watcher that
+  /// keeps dying cannot loop.
   ///
-  /// An end that lands while a turn runs is left to the jobs, which hold it
-  /// as unheard: that turn may make no call after it — its last reply
-  /// already being written — and then nothing would ever have said it.
-  /// [_wakeForUnheard] asks once the turn is over.
-  Future<void> _wake(JobEnd end, String command) async {
-    final code = end.exitCode;
-    if (code == null || state.isRunning) return;
-    _jobs.told(end.jobId);
-    await _prompt(
-      jobEndedNotification(
-        jobId: end.jobId,
-        command: command,
-        exitCode: code,
-        tail: end.tail,
-      ),
-    );
+  /// A report that lands while a turn runs is left in the inbox, unheard:
+  /// that turn may make no call after it — its last reply already being
+  /// written — and then nothing would ever have said it. [_wakeForUnheard]
+  /// asks once the turn is over.
+  Future<void> _wake(BackgroundReport report) async {
+    final notification = report.notification;
+    if (notification == null || state.isRunning || _disposed) return;
+    _inbox.told(report);
+    await _prompt(notification);
   }
 
-  /// The first end the agent has not heard — no call carried its note —
+  /// The first report the agent has not heard — no call carried its note —
   /// wakes it, now the room is quiet. The rest wait for the end of that
-  /// turn, which asks again; any its calls read are heard by then. A job
-  /// that was stopped wakes nobody, here as between turns.
+  /// turn, which asks again; any its calls read are heard by then.
   void _wakeForUnheard() {
     if (state.isRunning || _disposed) return;
-    final first = _jobs.unheard.firstWhereOrNull(
-      (ended) => ended.end.exitCode != null,
+    final first = _inbox.unheard.firstWhereOrNull(
+      (report) => report.notification != null,
     );
-    if (first != null) unawaited(_wake(first.end, first.command));
+    if (first != null) unawaited(_wake(first));
   }
 
   bool _loaded = false;
@@ -211,8 +222,9 @@ class ChatRoom {
   void dispose() {
     _disposed = true;
     unawaited(_repo.cards.unload(chatId));
-    _jobs.jobs.removeListener(_jobsChanged);
-    unawaited(_jobEnds.cancel());
+    _jobs.jobs.removeListener(_backgroundChanged);
+    _subAgents.running.removeListener(_backgroundChanged);
+    unawaited(_reports.cancel());
     for (final turn in _turns.values) {
       turn.sub?.cancel();
       turn.recorder.dispose();
@@ -1274,23 +1286,6 @@ class ChatRoom {
             turn.replyId: [...state.questions[turn.replyId] ?? [], request],
           },
         );
-      case SubAgentStartEvent():
-        _view = state.copyWith(
-          runningSubAgents: {
-            ...state.runningSubAgents,
-            turn.replyId: [
-              ...(state.runningSubAgents[turn.replyId] ?? []),
-              event,
-            ],
-          },
-        );
-      case SubAgentEndEvent(:final id):
-        _view = state.copyWith(
-          runningSubAgents: {
-            for (final entry in state.runningSubAgents.entries)
-              entry.key: entry.value.where((s) => s.id != id).toList(),
-          },
-        );
       case RetryEvent(:final attempt, :final message):
         _view = state.copyWith(retry: "Attempt $attempt failed: $message");
       case ShellOutputEvent(:final text):
@@ -1383,7 +1378,6 @@ class ChatRoom {
         retry: "Retrying (${turn.round}/$rounds) — ${turn.errorLine}",
         approvals: _withoutTurn(state.approvals, turn.replyId),
         questions: _withoutTurn(state.questions, turn.replyId),
-        runningSubAgents: _withoutTurn(state.runningSubAgents, turn.replyId),
       );
       // The stop is what ends the wait, not something it waits out: this
       // branch is the turn's `finishing`, which the stop awaits.
@@ -1446,7 +1440,6 @@ class ChatRoom {
       isRunning: _turns.isNotEmpty,
       approvals: _withoutTurn(state.approvals, turn.replyId),
       questions: _withoutTurn(state.questions, turn.replyId),
-      runningSubAgents: _withoutTurn(state.runningSubAgents, turn.replyId),
       clearRetry: _turns.isEmpty,
       clearStatus: _turns.isEmpty,
       shellOutput: _withoutTurn(state.shellOutput, turn.replyId),

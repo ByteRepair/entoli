@@ -68,6 +68,10 @@ class FakeLlmClient implements LlmClient {
   final Set<int> silences = {};
   int dropped = 0;
 
+  /// Calls that wait on their completer before answering, for a test to
+  /// hold a run mid-turn; complete any left in tearDown.
+  final Map<int, Completer<void>> holds = {};
+
   @override
   Stream<LlmChunk> stream(
     List<LlmMessage> messages, {
@@ -86,6 +90,7 @@ class FakeLlmClient implements LlmClient {
       reasoningEffort: reasoningEffort,
       outputLimit: outputLimit,
     ));
+    await holds[at]?.future;
     final failure = failures[at];
     if (failure != null) throw failure;
     if (silences.contains(at)) {

@@ -25,6 +25,7 @@ const toolActivities = <ToolActivity>[
   WeatherActivity(),
   ShowCardActivity(),
   TaskActivity(),
+  SendMessageActivity(),
   AskActivity(),
   ArtifactToolActivity(),
   IntegrationEnableToolActivity(),

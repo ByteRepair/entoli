@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart"
@@ -95,10 +96,11 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  Future<(ChatRoom, _Host)> openRoom() async {
-    final chat = await app.repo.createChat();
+  /// A room over a new chat, or over [chatId] where one is named.
+  Future<(ChatRoom, _Host)> openRoom({String? chatId}) async {
+    final id = chatId ?? (await app.repo.createChat()).state.id;
     final host = _Host();
-    return (ChatRoom(chat.state.id, app.repo, host), host);
+    return (ChatRoom(id, app.repo, host), host);
   }
 
   test("a send runs a turn and tells the host each step", () async {
@@ -258,11 +260,9 @@ void main() {
       await room.send("hello");
       await room.turnDone;
       const end = JobEnd(jobId: 1, exitCode: 0, tail: "done");
-      app.backend.jobsOf(room.chatId).endings.add((
-        callId: "c1",
-        command: "make",
-        end: end,
-      ));
+      app.backend
+          .jobsOf(room.chatId)
+          .end(callId: "c1", command: "make", end: end);
       await waitFor(
         () => room.state.chat?.jobEndOf("c1") != null,
         what: "the end on the chat",
@@ -326,11 +326,11 @@ void main() {
       final jobs = app.backend.jobsOf(room.chatId);
       jobs.jobs.value = [job];
 
-      jobs.endings.add((
+      jobs.end(
         callId: "c1",
         command: job.command,
         end: const JobEnd(jobId: 3, exitCode: 1, tail: "Error: no pubspec"),
-      ));
+      );
       await waitFor(() => app.backend.prompts.length == 2, what: "the wake");
 
       final said = app.backend.prompts.last.prompt.plainText;
@@ -338,9 +338,11 @@ void main() {
       expect(said, contains("Background job 3 (`flutter run --profile`)"));
       expect(said, contains("exited with code 1"));
       expect(said, contains("Error: no pubspec"));
-      expect(jobs.toldOf, [
-        3,
-      ], reason: "the next tool result does not say it a second time");
+      expect(
+        jobs.inbox.unheard,
+        isEmpty,
+        reason: "the next tool result does not say it a second time",
+      );
       // The woken turn runs to its end before the app goes.
       await waitFor(() => !room.state.isRunning, what: "the woken turn");
     });
@@ -350,11 +352,11 @@ void main() {
       final jobs = app.backend.jobsOf(room.chatId);
       jobs.jobs.value = [job];
 
-      jobs.endings.add((
+      jobs.end(
         callId: "c1",
         command: "make",
         end: const JobEnd(jobId: 3, tail: ""),
-      ));
+      );
       await waitFor(
         () => room.state.chat?.jobEndOf("c1") != null,
         what: "the end on the chat",
@@ -378,18 +380,18 @@ void main() {
         final jobs = app.backend.jobsOf(room.chatId);
         jobs.jobs.value = [job];
 
-        jobs.endings.add((
+        jobs.end(
           callId: "c1",
           command: "make",
           end: const JobEnd(jobId: 3, exitCode: 0, tail: ""),
-        ));
+        );
         await waitFor(
           () => room.state.chat?.jobEndOf("c1") != null,
           what: "the end on the chat",
         );
 
         expect(app.backend.prompts.length, lessThan(2));
-        expect(jobs.toldOf, isEmpty);
+        expect(jobs.inbox.unheard, hasLength(1), reason: "left to the turn");
         await room.abort();
       },
     );
@@ -403,21 +405,24 @@ void main() {
       final jobs = app.backend.jobsOf(room.chatId);
       // Job 2's end rode a later call of the turn; job 3's came after its
       // last call, while its reply was being written.
-      final ends = [
-        for (final id in [2, 3])
-          (
-            callId: "c$id",
-            command: job.command,
-            end: JobEnd(jobId: id, exitCode: 1, tail: "Error $id"),
-          ),
-      ];
-      jobs.unheardEnds.add(ends.last);
-      ends.forEach(jobs.endings.add);
+      final heard = jobs.end(
+        callId: "c2",
+        command: job.command,
+        end: const JobEnd(jobId: 2, exitCode: 1, tail: "Error 2"),
+      );
+      jobs.inbox.told(heard);
+      final unheard = jobs.end(
+        callId: "c3",
+        command: job.command,
+        end: const JobEnd(jobId: 3, exitCode: 1, tail: "Error 3"),
+      );
       await waitFor(
         () => room.state.chat?.jobEndOf("c3") != null,
         what: "the ends on the chat",
       );
-      expect(jobs.toldOf, isEmpty, reason: "no wake while the turn runs");
+      expect(jobs.inbox.unheard, [
+        unheard,
+      ], reason: "no wake while the turn runs");
 
       app.backend.hold = null;
       hold.complete();
@@ -427,8 +432,64 @@ void main() {
       expect(isSystemNotification(said), isTrue);
       expect(said, contains("Background job 3 (`flutter run --profile`)"));
       expect(said, isNot(contains("Background job 2")));
-      expect(jobs.toldOf, [3]);
+      expect(jobs.inbox.unheard, isEmpty);
       await waitFor(() => !room.state.isRunning, what: "the woken turn");
+    });
+  });
+
+  group("a sub-agent that reports between turns", () {
+    SubAgentReport report({bool stopped = false}) => SubAgentReport(
+      agentId: "s1",
+      agent: "explore",
+      callId: "s1",
+      output: "found the parser in lib/parse.dart",
+      failed: false,
+      stopped: stopped,
+    );
+
+    test("wakes the agent with what it found", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      final inbox = app.backend.inboxOf(room.chatId);
+
+      inbox.post(report());
+      await waitFor(() => app.backend.prompts.length == 2, what: "the wake");
+
+      final said = app.backend.prompts.last.prompt.plainText;
+      expect(isSystemNotification(said), isTrue);
+      expect(said, contains("found the parser in lib/parse.dart"));
+      expect(inbox.unheard, isEmpty);
+      await waitFor(() => !room.state.isRunning, what: "the woken turn");
+    });
+
+    test("but not where it was stopped", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      final inbox = app.backend.inboxOf(room.chatId);
+
+      final stopped = report(stopped: true);
+      inbox.post(stopped);
+
+      expect(app.backend.prompts, hasLength(1));
+      expect(inbox.unheard, [stopped], reason: "left for the next call");
+    });
+
+    test("before the chat was open wakes it once it is", () async {
+      final (room, host) = await openRoom();
+      await room.send("look for the parser");
+      await waitFor(() => host.settled == 1, what: "the settle");
+      room.dispose();
+      app.backend.inboxOf(room.chatId).post(report());
+
+      final (reopened, _) = await openRoom(chatId: room.chatId);
+      await waitFor(() => app.backend.prompts.length == 2, what: "the wake");
+      expect(
+        app.backend.prompts.last.prompt.plainText,
+        contains("found the parser"),
+      );
+      await waitFor(() => !reopened.state.isRunning, what: "the woken turn");
     });
   });
 
@@ -442,7 +503,7 @@ void main() {
     expect(room.state.jobOf("c1"), const JobRunning(job));
 
     const end = JobEnd(jobId: 1, exitCode: 0, tail: "");
-    jobs.endings.add((callId: "c1", command: "make", end: end));
+    jobs.end(callId: "c1", command: "make", end: end);
     jobs.jobs.value = const [];
     expect(room.state.jobOf("c1"), const JobEnded(end));
     expect(room.state.runningJobs, isEmpty);

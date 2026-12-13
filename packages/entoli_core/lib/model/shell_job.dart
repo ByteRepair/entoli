@@ -71,7 +71,8 @@ final class JobUnheard extends JobState {
   const JobUnheard();
 }
 
-/// One chat's running background jobs, as the room reaches them.
+/// One chat's running background jobs, as the room reaches them. How one
+/// ended goes to the chat's `ChatInbox` as a `JobReport`.
 abstract class ChatShellJobs {
   /// The jobs still running; one leaves the list when it ends.
   ValueListenable<List<ShellJob>> get jobs;
@@ -80,24 +81,7 @@ abstract class ChatShellJobs {
 
   /// The end of [job]'s log as it grows, closing once the job has ended.
   Stream<String> log(ShellJob job);
-
-  /// Each job as it ends, by the call that started it. Not one the app
-  /// killed on its way out: that one has no end to record.
-  Stream<EndedJob> get ended;
-
-  /// The agent has been told how job [id] ended some other way — the turn
-  /// its end woke — so the note its next tool result would carry goes.
-  void told(int id) {}
-
-  /// The ends the agent has not heard yet — no tool result carried their
-  /// note and no wake told it — oldest first. What the room asks after once
-  /// a turn is over: an end that landed while the turn ran and that no later
-  /// call of it read wakes the agent then.
-  List<EndedJob> get unheard;
 }
-
-/// A job as it ended: the call that started it, what it ran, and how it went.
-typedef EndedJob = ({String callId, String command, JobEnd end});
 
 /// What wakes the agent when its background job [jobId], started as
 /// [command], ends between turns: how it ended and the last lines of its log.

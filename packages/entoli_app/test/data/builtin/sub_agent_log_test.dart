@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 
 import "package:file/local.dart";
@@ -5,6 +6,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_sub_agent_log.dart";
 import "package:entoli_core/agent/sub_agent.dart";
+import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
@@ -44,6 +46,8 @@ void main() {
   SubAgentRunner runnerOver(
     FakeLlmClient client, {
     ShellResult Function(String)? respond,
+    LiveSubAgents? live,
+    List<Message> conversation = const [],
   }) => SubAgentRunner(
     fs: const LocalFileSystem(),
     client: client,
@@ -53,10 +57,25 @@ void main() {
     model: "fake-model",
     library: libraryWithGeneral(),
     log: log,
+    live: live,
+    conversation: conversation,
   );
 
+  Message said(String id, MessageRole role, String text) => Message(
+    id: id,
+    role: role,
+    createdAt: DateTime.utc(2026),
+    parts: [MessagePart.text(text: text)],
+  );
+
+  /// Every text the model was shown on its [call]th call.
+  List<String> shown(FakeLlmClient client, int call) => [
+    for (final m in client.sent[call]) m.text,
+  ];
+
   group("a sub-agent's own transcript", () {
-    test("is written under the call that spawned it", () async {
+    test("is written under its id, the asking message before the "
+        "answer", () async {
       final runner = runnerOver(
         FakeLlmClient([
           [bashCall("ls")],
@@ -64,24 +83,15 @@ void main() {
         ]),
       );
 
-      await runner.run("general", "look around", callId: "call-7");
+      await runner.start(id: "call-7", agent: "general", prompt: "look around");
 
       expect(File(config.subAgentFile(chatId, "call-7")).existsSync(), isTrue);
-      final messages = await log.read("call-7");
-      expect(messages.single.parts.whereType<ToolCallPart>(), hasLength(1));
-      expect(messages.single.plainText, contains("all done"));
-    });
-
-    test("nothing is written for a call with no id", () async {
-      final runner = runnerOver(
-        FakeLlmClient([
-          [saidOnly("done")],
-        ]),
-      );
-
-      await runner.run("general", "look around");
-
-      expect(Directory(config.subAgentsDir(chatId)).existsSync(), isFalse);
+      final [asked, answer] = await log.read("call-7");
+      expect(asked.role, MessageRole.user);
+      expect(asked.plainText, "look around");
+      expect(answer.id, "call-7");
+      expect(answer.parts.whereType<ToolCallPart>(), hasLength(1));
+      expect(answer.plainText, contains("all done"));
     });
 
     test("one that finished is not offered to be carried on", () async {
@@ -91,7 +101,7 @@ void main() {
         ]),
       );
 
-      await runner.run("general", "look around", callId: "call-7");
+      await runner.start(id: "call-7", agent: "general", prompt: "look around");
 
       expect(await log.isResumable("call-7"), isFalse);
     });
@@ -118,7 +128,7 @@ void main() {
           [saidOnly("and finished")],
         ]),
       );
-      final result = await runner.resume("general", "call-9");
+      final result = await runner.resume("call-9");
 
       expect(result.returnCode, 0);
       // Both halves. The `task` call that asked for this gets one answer, and
@@ -155,7 +165,7 @@ void main() {
           FakeLlmClient([
             [saidOnly("and finished")],
           ]),
-        ).resume("general", "call-9");
+        ).resume("call-9");
         await Future<void>.delayed(Duration.zero);
 
         expect(appends.first.from, onDisk.length);
@@ -181,10 +191,183 @@ void main() {
       final client = FakeLlmClient([
         [saidOnly("done")],
       ]);
-      await runnerOver(client).resume("general", "call-9");
+      await runnerOver(client).resume("call-9");
 
       final sent = client.sent.single;
       expect(sent.any((m) => m.text.contains("I counted three files")), isTrue);
     });
+  });
+
+  group("carrying one on", () {
+    test("a message is the next exchange in the transcript it already "
+        "has", () async {
+      final client = FakeLlmClient([
+        [saidOnly("three files")],
+        [saidOnly("two directories")],
+      ]);
+      final runner = runnerOver(client);
+      await runner.start(id: "s1", agent: "general", prompt: "count files");
+      final result = await runner.message(
+        "s1",
+        "and the directories?",
+        callId: "m1",
+      );
+
+      expect(result.output, "two directories");
+      expect(
+        shown(client, 1),
+        containsAllInOrder([
+          contains("count files"),
+          contains("three files"),
+          contains("and the directories?"),
+        ]),
+      );
+      final messages = await log.read("s1");
+      expect(messages[1].id, "s1");
+      expect(messages.last.id, "m1", reason: "named for the call it answers");
+      expect(messages, hasLength(4));
+    });
+
+    test("a message to an id that never ran fails, naming those that "
+        "did", () async {
+      final runner = runnerOver(
+        FakeLlmClient([
+          [saidOnly("done")],
+        ]),
+      );
+      await runner.start(id: "s1", agent: "general", prompt: "look");
+
+      final result = await runner.message("s9", "hello", callId: "m1");
+
+      expect(result.returnCode, -1);
+      expect(result.exceptionInfo, contains("No sub-agent is called s9"));
+      expect(result.exceptionInfo, contains("s1"));
+    });
+
+    test("a message to a busy one waits for the answer it is giving", () async {
+      final client = FakeLlmClient([
+        [saidOnly("three files")],
+        [saidOnly("two directories")],
+      ]);
+      final hold = client.holds[0] = Completer<void>();
+      addTearDown(() => hold.isCompleted ? null : hold.complete());
+      final runner = runnerOver(client);
+      final first = runner.start(
+        id: "s1",
+        agent: "general",
+        prompt: "count files",
+        background: true,
+      );
+      expect((await first).output, startedInBackground("s1", "general"));
+      final second = runner.message("s1", "and the directories?", callId: "m1");
+
+      hold.complete();
+
+      expect((await second).output, "two directories");
+      expect(
+        shown(client, 1),
+        contains("three files"),
+        reason: "asked after the first answer was in the transcript",
+      );
+    });
+  });
+
+  group("in the background", () {
+    test("its answer is posted to the chat's inbox, and its call answered "
+        "at once", () async {
+      final inbox = ChatInbox();
+      final runner = runnerOver(
+        FakeLlmClient([
+          [saidOnly("all green")],
+        ]),
+        live: LiveSubAgents(inbox),
+      );
+      final posted = inbox.posted.first;
+
+      final result = await runner.start(
+        id: "s1",
+        agent: "general",
+        prompt: "run the tests",
+        background: true,
+      );
+
+      expect(result.output, startedInBackground("s1", "general"));
+      final report = await posted as SubAgentReport;
+      expect(report.agentId, "s1");
+      expect(report.output, "all green");
+      expect(report.failed, isFalse);
+      expect(inbox.unheard, [report]);
+      expect(report.notification, contains("all green"));
+    });
+
+    test("one stopped is posted with nothing to wake the chat with", () async {
+      final inbox = ChatInbox();
+      final live = LiveSubAgents(inbox);
+      final client = FakeLlmClient([
+        [saidOnly("never")],
+      ])..silences.add(0);
+      final runner = runnerOver(client, live: live);
+      final posted = inbox.posted.first;
+      final working = Completer<void>();
+      void listed() {
+        if (live.running.value.isNotEmpty && !working.isCompleted) {
+          working.complete();
+        }
+      }
+
+      live.running.addListener(listed);
+      await runner.start(
+        id: "s1",
+        agent: "general",
+        prompt: "watch the logs",
+        background: true,
+      );
+      await working.future;
+      await live.stop("s1");
+
+      final report = await posted as SubAgentReport;
+      expect(report.stopped, isTrue);
+      expect(report.notification, isNull);
+      expect(live.running.value, isEmpty);
+    });
+  });
+
+  test("a fork opens on the parent's conversation up to its question, "
+      "and keeps it in its transcript", () async {
+    final client = FakeLlmClient([
+      [saidOnly("looks fine")],
+    ]);
+    final runner = runnerOver(
+      client,
+      conversation: [
+        said("u1", MessageRole.user, "build the app"),
+        said("a1", MessageRole.assistant, "built it"),
+        said("u2", MessageRole.user, "now check it"),
+        said("a2", MessageRole.assistant, "forking a reviewer"),
+      ],
+    );
+
+    await runner.start(
+      id: "s1",
+      agent: "general",
+      prompt: "review the build",
+      fork: true,
+    );
+
+    final texts = shown(client, 0);
+    expect(
+      texts,
+      containsAllInOrder([
+        contains("build the app"),
+        contains("built it"),
+        contains("now check it"),
+        contains("review the build"),
+      ]),
+    );
+    expect(texts.join(), isNot(contains("forking a reviewer")));
+    expect(
+      [for (final m in await log.read("s1")) m.id],
+      ["u1", "a1", "u2", isNotEmpty, "s1"],
+    );
   });
 }

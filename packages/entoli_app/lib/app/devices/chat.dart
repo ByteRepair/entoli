@@ -81,8 +81,8 @@ abstract class DeviceChat {
     return now.runsOn == runsOn && ref.watch(now.access) == Access.full;
   });
 
-  /// What the sub-agent of one of its calls wrote.
-  SubAgentRecords subAgent(String callId);
+  /// What sub-agent [agentId] wrote: its whole transcript.
+  SubAgentRecords subAgent(String agentId);
 
   /// An attachment's bytes.
   Future<Uint8List?> readResource(String name);
@@ -134,8 +134,8 @@ class LocalChat extends DeviceChat {
   );
 
   @override
-  SubAgentRecords subAgent(String callId) =>
-      LocalSubAgentRecords(_ref.read(chatRepositoryProvider), id, callId);
+  SubAgentRecords subAgent(String agentId) =>
+      LocalSubAgentRecords(_ref.read(chatRepositoryProvider), id, agentId);
 
   @override
   Future<Uint8List?> readResource(String name) =>
@@ -216,8 +216,8 @@ class MirroredChat extends DeviceChat {
   );
 
   @override
-  SubAgentRecords subAgent(String callId) =>
-      MirroredSubAgentRecords(_ref.read(syncHubProvider), id, callId);
+  SubAgentRecords subAgent(String agentId) =>
+      MirroredSubAgentRecords(_ref.read(syncHubProvider), id, agentId);
 
   @override
   Future<Uint8List?> readResource(String name) =>

@@ -57,7 +57,11 @@ void main() {
         [saidOnly("The answer is hello.")],
       ]);
       final runner = runnerOver(subClient);
-      final result = await runner.run("general", "say hello");
+      final result = await runner.start(
+        id: "s1",
+        agent: "general",
+        prompt: "say hello",
+      );
 
       expect(result.returnCode, 0);
       expect(result.output, contains("The answer is hello."));
@@ -72,7 +76,11 @@ void main() {
         [saidOnly("done")],
       ]);
       final runner = runnerOver(subClient);
-      final result = await runner.run("nonexistent", "do something");
+      final result = await runner.start(
+        id: "s1",
+        agent: "nonexistent",
+        prompt: "do something",
+      );
 
       expect(result.returnCode, 0);
       expect(result.output, contains("done"));
@@ -84,7 +92,11 @@ void main() {
         [saidOnly("")],
       ]);
       final runner = runnerOver(subClient, respond: (c) => ok(""));
-      final result = await runner.run("general", "do something");
+      final result = await runner.start(
+        id: "s1",
+        agent: "general",
+        prompt: "do something",
+      );
 
       expect(result.returnCode, -1);
       expect(result.exceptionInfo, contains("no output"));
@@ -95,7 +107,11 @@ void main() {
         [bashCall("echo hi")],
       ])..failures[0] = const LlmException("bad key", statusCode: 401);
       final runner = runnerOver(subClient);
-      final result = await runner.run("general", "do something");
+      final result = await runner.start(
+        id: "s1",
+        agent: "general",
+        prompt: "do something",
+      );
 
       expect(result.returnCode, -1);
       expect(result.exceptionInfo, contains("bad key"));
@@ -106,11 +122,16 @@ void main() {
         [saidOnly("done")],
       ]);
       final runner = runnerOver(subClient);
-      await runner.run("general", "do something");
+      await runner.start(id: "s1", agent: "general", prompt: "do something");
 
       final tools = subClient.calls.single.tools.map((t) => t.name).toSet();
       expect(tools, contains("bash"));
-      expect(tools, isNot(contains("task")));
+      expect(
+        tools,
+        isNot(anyOf(contains("task"), contains("send_message"))),
+        reason: "the work flows down: a sub-agent delegates nothing",
+      );
+      expect(tools, isNot(contains("start_session")));
       expect(tools, isNot(contains("ask_user")));
     });
   });
@@ -170,7 +191,8 @@ void main() {
       expect(toolResult.returnCode, 0);
     });
 
-    test("start and end events fire around the sub-agent", () async {
+    test("a sub-agent is listed as at work while it runs, and its answer "
+        "names its id", () async {
       final parent = FakeLlmClient([
         [taskCall("general", "do it", id: "t1")],
         [done],
@@ -178,18 +200,88 @@ void main() {
       final sub = FakeLlmClient([
         [saidOnly("done")],
       ]);
+      final agent = agentOver(parent, sub);
+      final live = (agent.subAgents! as SubAgentRunner).live;
+      final listed = <List<String>>[];
+      live.running.addListener(
+        () => listed.add([for (final r in live.running.value) r.id]),
+      );
+      final events = await agent.run(userMessage("delegate")).toList();
+
+      expect(listed, [
+        ["t1"],
+        <String>[],
+      ]);
+      final result = events.whereType<ToolResultEvent>().first.result;
+      expect(result.notes.single, contains("Sub-agent id: t1"));
+    });
+
+    test("send_message carries a sub-agent on, its answer the call's "
+        "result", () async {
+      final parent = FakeLlmClient([
+        [taskCall("general", "count files", id: "t1")],
+        [
+          fileCall(sendMessageToolName, {
+            "to": "t1",
+            "message": "and directories?",
+          }, id: "m1"),
+        ],
+        [done],
+      ]);
+      final sub = FakeLlmClient([
+        [saidOnly("three files")],
+        [saidOnly("two directories")],
+      ]);
       final events = await agentOver(
         parent,
         sub,
-      ).run(userMessage("delegate")).toList();
+      ).run(userMessage("count")).toList();
 
-      final start = events.whereType<SubAgentStartEvent>().single;
-      expect(start.id, "t1");
-      expect(start.agent, "general");
-      final end = events.whereType<SubAgentEndEvent>().single;
-      expect(end.id, "t1");
-      expect(end.failed, isFalse);
+      final [_, followUp] = events
+          .whereType<ToolResultEvent>()
+          .map((e) => e.result)
+          .toList();
+      expect(followUp.callId, "m1");
+      expect(followUp.output, contains("two directories"));
     });
+
+    test("send_message to an id no sub-agent has fails, saying so", () async {
+      final parent = FakeLlmClient([
+        [
+          fileCall(sendMessageToolName, {
+            "to": "t9",
+            "message": "hello?",
+          }, id: "m1"),
+        ],
+        [done],
+      ]);
+      final sub = FakeLlmClient([]);
+      final events = await agentOver(
+        parent,
+        sub,
+      ).run(userMessage("ask")).toList();
+
+      final result = events.whereType<ToolResultEvent>().single.result;
+      expect(result.exceptionInfo, contains("No sub-agent is called t9"));
+      expect(sub.calls, isEmpty);
+    });
+
+    test(
+      "start_session is offered only where the chat can start one",
+      () async {
+        final parent = FakeLlmClient([
+          [done],
+        ]);
+        await agentOver(
+          parent,
+          FakeLlmClient([]),
+        ).run(userMessage("hi")).toList();
+
+        final tools = {for (final t in parent.calls.single.tools) t.name};
+        expect(tools, containsAll(["task", "send_message"]));
+        expect(tools, isNot(contains("start_session")));
+      },
+    );
 
     test("a task call with bad arguments is rejected", () async {
       final parent = FakeLlmClient([
@@ -219,7 +311,7 @@ void main() {
       expect(result.callId, "t1");
       expect(result.exceptionInfo, contains("task"));
       // No sub-agent was started.
-      expect(events.whereType<SubAgentStartEvent>(), isEmpty);
+      expect(sub.calls, isEmpty);
     });
 
     // The projection reads a turn's calls back in the order their parts are in,
@@ -466,11 +558,11 @@ void main() {
 
         final events = await agent.run(userMessage("fan out")).toList();
 
-        // All three sub-agents finished despite the first's 429.
-        final ends = events.whereType<SubAgentEndEvent>().toList();
-        expect(ends, hasLength(3));
-        // The first sub-agent recovered (the 429 was retried through the gate).
-        expect(ends.every((e) => !e.failed), isTrue);
+        // All three sub-agents finished despite the first's 429, the first
+        // recovering through the gate.
+        final answers = events.whereType<ToolResultEvent>().toList();
+        expect(answers, hasLength(3));
+        expect(answers.every((e) => e.result.returnCode == 0), isTrue);
       },
     );
 
@@ -636,7 +728,9 @@ void main() {
         final client = FakeLlmClient([
           [saidOnly("done")],
         ]);
-        await runnerFor(client).run("looker", "look");
+        await runnerFor(
+          client,
+        ).start(id: "s1", agent: "looker", prompt: "look");
 
         final tools = client.calls.first.tools;
         expect([for (final tool in tools) tool.name], ["read", "bash"]);
@@ -655,7 +749,9 @@ void main() {
           [bashCall("grep x > out.txt", id: "c3")],
           [saidOnly("done")],
         ]);
-        await runnerFor(client).run("looker", "look");
+        await runnerFor(
+          client,
+        ).start(id: "s1", agent: "looker", prompt: "look");
 
         expect(shell.ran, ["ls | grep x"]);
         final results = [
@@ -674,7 +770,9 @@ void main() {
         final client = FakeLlmClient([
           [saidOnly("done")],
         ]);
-        await runnerFor(client).run("general", "work");
+        await runnerFor(
+          client,
+        ).start(id: "s1", agent: "general", prompt: "work");
 
         final names = [for (final tool in client.calls.first.tools) tool.name];
         expect(names, containsAll(["read", "write", "edit", "bash"]));

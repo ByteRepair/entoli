@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart" show ValueListenable;
 
 import "app_settings.dart" show AppSettings, ImageQuality, ReasoningEffort;
 import "ask.dart";
+import "background_report.dart" show ChatInbox;
 import "shell_job.dart";
 import "builtin_project.dart";
 import "chat_log.dart";
@@ -16,6 +17,7 @@ import "sandbox_grant.dart";
 import "profile.dart";
 import "project_folder.dart" show ProjectFolder;
 import "sub_agent_log.dart";
+import "sub_agents.dart" show ChatSubAgents;
 import "tone.dart";
 export "sub_agent_log.dart" show SubAgentFeed, SubAgentAppend;
 
@@ -187,30 +189,17 @@ class DoneEvent extends AgentEvent {
   final bool aborted;
 }
 
-/// A sub-agent started running a delegated `task` call. Turn-scoped view
-/// state like [RetryEvent]: the call/result pair is what persists in
-/// `conv.jsonl`, and this exists only to drive the sub-agent activity strip.
 /// The tool that spawns a sub-agent: the chat draws its calls as the
 /// sub-agent's drawer.
 const taskToolName = "task";
 
-class SubAgentStartEvent extends AgentEvent {
-  const SubAgentStartEvent({
-    required this.id,
-    required this.agent,
-    required this.prompt,
-  });
-  final String id;
-  final String agent;
-  final String prompt;
-}
+/// The tool that carries on a sub-agent or a sub-session: the chat draws a
+/// call to a sub-agent as that sub-agent's drawer too.
+const sendMessageToolName = "send_message";
 
-/// A sub-agent finished. Pairs with [SubAgentStartEvent] by [id].
-class SubAgentEndEvent extends AgentEvent {
-  const SubAgentEndEvent({required this.id, this.failed = false});
-  final String id;
-  final bool failed;
-}
+/// The tool that starts a sub-session: a chat of its own, nested under this
+/// one in the sidebar.
+const startSessionToolName = "start_session";
 
 /// What the turn is doing right now, for the row the spinner is on. Null means
 /// it is no longer worth saying — the reply has started, and the caret says the
@@ -623,6 +612,13 @@ abstract class AgentBackend {
 
   /// [chatId]'s background jobs. See [ShellJob].
   ChatShellJobs jobsOf(String chatId);
+
+  /// [chatId]'s sub-agents at work.
+  ChatSubAgents subAgentsOf(String chatId);
+
+  /// What [chatId]'s background work has reported and the agent has yet to
+  /// hear.
+  ChatInbox inboxOf(String chatId);
 
   /// What the chat's model last reported a request cost, in context tokens —
   /// the auto-compact threshold's input. Null where nothing has reported:

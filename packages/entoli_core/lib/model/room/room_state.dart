@@ -1,8 +1,8 @@
-import "../agent_backend.dart";
 import "../ask.dart";
 import "../l10n/translation.dart";
 import "../models.dart";
 import "../shell_job.dart";
+import "../sub_agents.dart";
 
 /// Per-chat state container exposed to the UI.
 class ChatViewState {
@@ -33,11 +33,11 @@ class ChatViewState {
   /// call and the answers are what the conversation keeps.
   final Map<String, List<AskRequest>> questions;
 
-  /// Sub-agents spawned by `task` calls that are still running — delegated
-  /// participants at work, shown as room activity. Turn-scoped view state like
-  /// [approvals]: the call/result pair is what persists, and these exist only
-  /// to drive the activity strip. Keyed by the reply that fanned them out.
-  final Map<String, List<SubAgentStartEvent>> runningSubAgents;
+  /// The chat's sub-agents at work, by id: the backend's list, like
+  /// [runningJobs], since one in the background outlives its turn. Only the
+  /// running strip and the live transcript read it; the call and its result
+  /// are what the log keeps.
+  final Map<String, RunningSubAgent> runningSubAgents;
 
   /// Set while the backend is retrying a failed attempt. Transient: it belongs
   /// to the running turn, not to the conversation, so it is never persisted.
@@ -101,7 +101,7 @@ class ChatViewState {
     bool? isRunning,
     Map<String, List<ToolApproval>>? approvals,
     Map<String, List<AskRequest>>? questions,
-    Map<String, List<SubAgentStartEvent>>? runningSubAgents,
+    Map<String, RunningSubAgent>? runningSubAgents,
     String? retry,
     bool clearRetry = false,
     String? status,

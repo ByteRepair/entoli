@@ -320,41 +320,15 @@ workspace. It used to start in the workspace, so a `flutter run` after a
 `cd` into a checkout found no `pubspec.yaml`.
 
 `BackgroundJobs` holds them per chat on the backend, so a job outlives its
-turn. How one ended rides the agent's next tool result in that chat, this
-turn or a later one, as `ToolResult.notes`: beside the output rather than in
-it, since an answered question's output is data, and the projection words
-the notes ahead of the result for every tool. The same end goes to the chat
-as `ChatShellJobs.ended`, with the last lines of the log (`jobTail`: ten
-lines, cut from the top to a kilobyte), for the room to keep on the log as a
-`jobEnded` call event — not for the model, which already has the note. It
-goes out synchronously and before the job leaves `jobs`, so the chat never
-sees a job neither running nor ended. A job the app killed on its
-way out has no end; that absence is what "ended with the app" reads.
-Each is killed after `timeout`; deleting the chat
-or quitting the app kills them, and ids are never reused while the app runs,
-since the model stops a job by its id.
-
-**A job that ends between turns wakes the agent.** The note on the next tool
-result only reaches a turn that is running; between turns nothing came, and
-the agent's "it's building now" was the last word on a build that then
-failed with nobody looking. So the room, on a job's end with no turn running,
-starts a turn whose prompt is a `<system-notification>` naming the job, its
-exit code and its log's tail (`jobEndedNotification`), and tells the jobs the
-agent knows (`ChatShellJobs.told`), so the next tool result does not say it
-twice. A job that was stopped wakes nobody — whoever stopped it knows — and
-one end is one wake, so a watcher that keeps dying cannot loop.
-
-An end that lands while a turn runs is held rather than dropped: the turn
-reads it on its next tool result if there is one, but the end often comes
-while the last reply is being written, and then no call follows. When the
-turn is over and the room quiet, the first end the agent has not heard wakes
-it the same way. The jobs are the one record of that: `ChatJobs` keeps each
-end until a tool result carries its note or a wake tells it
-(`ChatShellJobs.unheard`), and the room keeps no list of its own. A turn
-that was stopped or failed wakes nothing then: the end waits for the next
-call, or for the next turn that ends settled. The chat
-draws that prompt as the app's note, not the user's; see "When a turn is
-over" in `packages/entoli_core/lib/model/room/AGENTS.md`.
+turn. How one ended is a `JobReport` posted to the chat's inbox, with the last
+lines of the log (`jobTail`: ten lines, cut from the top to a kilobyte): the
+agent hears it as every background report is heard (see "Hearing what was
+left running"), and the room keeps it on the log as a `jobEnded` call event.
+It is posted before the job leaves `jobs`, so the chat never sees a job
+neither running nor ended. A job the app killed on its way out has no end;
+that absence is what "ended with the app" reads. Each is killed after
+`timeout`; deleting the chat or quitting the app kills them, and ids are never
+reused while the app runs, since the model stops a job by its id.
 
 Offered where `Shell.canRunInBackground` (the machine's shell, a guest under
 proot included), never to a sub-agent: nobody would hear how its job ended. The
@@ -910,84 +884,125 @@ at the ends rather than wrapping, the way the thread arrows under a message do
 a single segment with two arrows that can only be dead is the `1/1` the thread
 counter leaves out, for the same reason.
 
-## Sub-agents (the `task` tool)
+## Hearing what was left running
+
+A job, a sub-agent sent off with `background: true` and a sub-session all
+finish after the call that started them was answered. Each finish is a
+`BackgroundReport` (`model/background_report.dart`), posted to the chat's
+`ChatInbox`, which the backend holds per chat; the inbox is the one record of
+what the agent has not heard, and nothing else keeps a list of its own.
+
+A report is heard one of two ways, and only once. While a turn runs, the next
+tool result carries every unheard report's `note` (`ToolResult.notes`, beside
+the output rather than in it, since an answered question's output is data).
+Between turns the room wakes the agent: on a report with no turn running, it
+starts a turn whose prompt is the report's `notification`, a
+`<system-notification>`, and marks it told. A report that lands while the last
+reply is being written has no call after it, so once a turn is over and the
+room quiet, the first unheard report wakes it the same way; a turn that was
+stopped or failed wakes nothing, and the report waits for the next call or the
+next turn that ends settled. The room does the same right after it loads,
+which is how a sub-session's report reaches a parent nobody had open.
+
+**What was stopped wakes nobody**: a job stopped, a sub-agent stopped, a
+sub-session whose turn was aborted. Whoever stopped it knows, and its
+`notification` is null. One report is one wake, so a watcher that keeps dying
+cannot loop. The chat draws the wake's prompt as the app's note, not the
+user's; see "When a turn is over" in
+`packages/entoli_core/lib/model/room/AGENTS.md`.
+
+The agent has no tool to wait with. Polling for a background sub-agent or
+session would spend turns on nothing; being woken is the whole of waiting.
+
+## Sub-agents (the `task` and `send_message` tools)
 
 In the room's terms (see "The room and its participants" in
 `packages/entoli_core/lib/model/room/AGENTS.md`), a `task` call has the
 **answering participant schedule delegated turns**: each sub-agent is a
-participant with the full per-participant shape — its own `BuiltinSession`, its
-transcript per call id, revived through `projectionOf` — and what makes it sub
-is the reply route, enforced structurally below: its events never reach the
-controller that writes `conv.jsonl`, so it cannot address the room. That route
-is the one thing Omada will change: in an Omada-on project the named member is
-promoted to address the room directly, and `task` goes away. The room contract
-that replaces the tool's prompting is not this file's business — it is the
-project's bundled note, My Team's
-(`assets/prompts/projects/my-team/system/instructions.md`), which the repository
-hands every Omada turn; see "The room contract is My Team's note" in
-`packages/entoli_core/lib/model/room/AGENTS.md`.
+participant with the full per-participant shape — its own `BuiltinSession`,
+its own transcript, revived through `projectionOf` — and what makes it sub is
+the reply route: its events never reach the controller that writes
+`conv.jsonl`, so it cannot address the room. That route is the one thing Omada
+will change: in an Omada-on project the named member is promoted to address
+the room directly, and `task` goes away. The room contract that replaces the
+tool's prompting is My Team's note
+(`assets/prompts/projects/my-team/system/instructions.md`); see "The room
+contract is My Team's note" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 
-`task` spawns a sub-agent with its own session under the named `@agent`'s
-prompt, runs it to completion headless, and returns its final text as the tool
-result. That text is read off the session when the run ends rather than
-collected from the deltas as they stream — the session is the sub-agent's whole
-transcript, so one carried on after an interruption answers with both halves,
-which is what the single `task` call that asked for it is owed. Collecting the
-deltas answered with the half after the interruption, and the empty-buffer
-fallback underneath it reached into the session and answered with the half
-before; which of the two you got turned on whether the second half said
-anything. See "One accumulation". The sub-agent shares the parent's model,
-shell, and workspace, but
-sees nothing of the parent's conversation — the prompt is its whole task. It
-has no `task` (sub-agents do not fan out), no `ask_user` (nobody answers), and
+**The work flows down.** A main agent with sub-agents does better than a team
+of peers, so the shape is a tree: the agent asks, a sub-agent answers, and
+nothing goes sideways. A sub-agent has no `task`, `send_message` or
+`start_session` (it delegates nothing), no `ask_user` (nobody answers), and
 runs under `ApproveMode.never`: a fan-out of 75 voters is not usable if each
-one stops on a banner.
+one stops on a banner. It shares the parent's model, shell and workspace.
 
-`SubAgentRunner` holds the running agents so `cancel` reaches them — a turn
-aborted while sub-agents are running kills every one, not just the parent's
-loop. It is reached through `SubAgents`, the interface beside `Turn`: the
-tools sit below the loop that spawns sub-agents, and a sub-agent is that loop
-again, so the tools and the turn hold the interface and the backend binds the
-runner. `TaskTool.runAll` runs the calls concurrently, capped by
+A sub-agent's id is the id of the `task` call that started it, and the
+result says it. `send_message` to that id is a follow-up: the sub-agent
+answers it over a session projected from its own transcript, so it has
+everything it said before in front of it, and its answer is the call's
+result. A follow-up to one still working is queued behind what it is doing
+(`LiveSubAgents.queued`) rather than steered into it, which would race the
+end of its turn; it is answered after, with that answer in front of it. One
+the chat has no sub-agent by fails with the ids it does have.
+
+Two options on `task`, separate questions:
+
+- **`fork`**: fresh or forked is what the sub-agent starts from. Fresh, the
+  prompt is its whole task. Forked, its transcript opens on the parent's
+  conversation up to the message that started this turn (`forkOf`): the reply
+  under way is left out, since it ends in the very call that forks and a copy
+  would have to answer it, and what the parent found in it is what the prompt
+  is for. The parent's replies reach the fork labelled as the parent's, so it
+  never reads another agent's words as its own.
+- **`background`**: whether the call waits. In the background the call is
+  answered at once with the sub-agent's id, the sub-agent works on past the
+  turn (the turn's stop leaves it, being the chat's, not the turn's), and its
+  answer is a `SubAgentReport`; see "Hearing what was left running".
+
+`SubAgentRunner` is reached through `SubAgents`, the interface beside `Turn`:
+the tools sit below the loop that spawns sub-agents, and a sub-agent is that
+loop again, so the tools and the turn hold the interface and the backend binds
+the runner. The ones at work are `LiveSubAgents`, the chat's `ChatSubAgents`,
+which outlives the turn so a background one stays listed and stoppable; the
+room reads its `running` the way it reads the jobs, and `RunningStrip` draws
+them as pills. A turn's stop stops the ones it is waiting on.
+`DelegationTool` (`tools/delegation_tools.dart`) is what `task`,
+`send_message` and `start_session` share: a batch runs concurrently, capped by
 `BuiltinOptions.maxConcurrentSubAgents` (8 by default — deep-research can fan
-out to 75, and 8 concurrent keeps provider rate limits in view). Events
-stream out as each sub-agent resolves, but the session messages are answered
-in the calls' original order, so the tool results pair up with the calls.
+out to 75, and 8 keeps provider rate limits in view), and the results are
+answered in the calls' order, so they pair up with the calls.
 
-Non-`task` calls in the same message run first, in order, so a command before
-the fan-out is done before it starts and one after waits for it. The
+Non-delegation calls in the same message run first, in order, so a command
+before the fan-out is done before it starts and one after waits for it. The
 alternative — interleaving a sub-agent with a command it might depend on —
 would race the two.
 
-`SubAgentStartEvent` / `SubAgentEndEvent` are turn-scoped view state (like
-approvals and questions), so `conv.jsonl` keeps the call/result pair and
-nothing more; a reloaded chat draws the run from the call's arguments alone
-(`TaskUI.view`). `RunningStrip` shows the running ones as pills above the
-composer.
+An answer is read off the recorded message when the run ends rather than
+collected from the deltas as they stream, so one carried on after an
+interruption answers with both halves, which is what the call that asked for
+it is owed. See "One accumulation".
 
 ### Their own transcripts
 
-A sub-agent writes one, at `<chat>/subagents/<callId>.jsonl`, and it is a
+A sub-agent writes one, at `<chat>/subagents/<id>.jsonl`, and it is a
 `ChatRecord` log exactly like `conv.jsonl`. That is the whole design: `replay`
 reads it, `projectionOf` puts it back in front of a model, and a missing
-`turnEnd` means what it means anywhere else. A status file would have served
-the reporting and been thrown away the day sub-agent transcripts became
-something to look at.
+`turnEnd` means what it means anywhere else.
 
-The call id is the only id there is. The transcript holds one message — a
-sub-agent's whole run is one turn — and it is named after the call that spawned
-it, which the parent's own log already holds. So nothing has to be written down
-to pair the two, and carrying one on adds to that message rather than writing a
-second beside it.
+Each exchange is two messages: what it was asked, a user message addressed to
+the `@agent`, and its answer, authored by it and named after the call it
+answers — the `task` call, or a `send_message` one. So the parent's log and
+the transcript pair up by call id with nothing written down to pair them
+(`exchangeIn`), and the projection is the sub-agent's own (`viewer` is its
+name). A fork's transcript opens with the copied conversation. A transcript
+from before follow-ups is one unauthored message named after the `task` call;
+it reads the same way, an unauthored reply being the viewer's own.
 
 `TurnRecorder` is what writes it, the same class `ChatController` uses for the
-conversation. It was pulled out of the controller for this: turning a turn's
-events into parts and records is the same job either way, and a sub-agent with
-its own weaker version would be one whose kill leaves a file nothing can read.
-The controller keeps the seven lines that mirror the parts into Riverpod state
-and passes them as a callback; a sub-agent passes none. The one thing the
-recorder does not write is the record opening the message — one level up that is
-`send`'s job, and for a sub-agent it is `_recorderFor`'s.
+conversation: turning a turn's events into parts and records is the same job
+either way, and a sub-agent with its own weaker version would be one whose kill
+leaves a file nothing can read. The record opening the answer is
+`_recorderFor`'s, as one level up it is `send`'s.
 
 `SubAgentLog` is a port rather than a call on `ChatStore` because the backend is
 the only thing that sees a sub-agent's events at all: they never reach the
@@ -1002,7 +1017,8 @@ holds a running transcript in memory, seeded from disk for one being carried
 on, and announces each append numbered by where it starts. The repository
 hands that stream on as `subAgentAppends`, which the drawer and the sync hub
 both listen to; a run whose log has closed is let go and read off the file
-from then on (`ChatStore.readSubAgentRecords`).
+from then on (`ChatStore.readSubAgentRecords`). An append's `callId` is the
+sub-agent's id on the wire, the name it had when an id was one call's.
 
 **The number is the whole of the consistency.** A reader takes a snapshot
 and subscribes at two moments, and a broadcast stream delivers later than it
@@ -1016,10 +1032,12 @@ record is written. The drawer is following the log, not the tokens.
 ### Carrying one on
 
 `BuiltinBackend._reviveSubAgents` runs before the resumed session is built. A
-`task` call in the interrupted reply whose result never landed is answered by
-running its sub-agent on, over a session rebuilt from its own transcript — which
-is `BuiltinAgent.resume` and `projectionOf`, the same three steps the user's
-Continue takes one level up, so there is one mechanism and not two.
+`task` or `send_message` call in the interrupted reply whose result never
+landed is answered by running its sub-agent on, over a session rebuilt from
+its own transcript — which is `BuiltinAgent.resume` and `projectionOf`, the
+same three steps the user's Continue takes one level up, so there is one
+mechanism and not two. Only where the transcript's last message is that
+call's: a follow-up that never started has nothing to carry on.
 
 **Nothing asks, and nobody is told.** "Carrying on an interrupted turn" says
 nothing resumes on its own and the three routes out are the user's — that is
@@ -1038,6 +1056,29 @@ rather than patched afterwards.
 A call with no transcript is left alone. It never started, so there is nothing
 to carry on and the projection's "this was interrupted" is the honest answer —
 which is also why the two have to stay side by side.
+
+## Sub-sessions (the `start_session` tool)
+
+A sub-agent is a worker inside a turn; a **sub-session** is a chat of its own
+that the agent starts for a piece of work the user may want to open, steer and
+keep: an ordinary chat whose `ChatState.parent` names the chat that started
+it, drawn inside that chat's row in the sidebar (see
+`packages/entoli_app/lib/ui/sidebar/AGENTS.md`). Being a chat, it runs as any
+does, with the user free to say something in it.
+
+`start_session` takes a title, a prompt and `fork`, which copies the parent's
+conversation in the way a forked sub-agent's is (`ChatRepository.forkInto`,
+its attachments saved again under the new chat's `resources/`). The call is
+answered as soon as the chat exists; the turn runs through the app's
+`TurnSender`, as a Shortcut's does. `send_message` to a sub-session's chat id
+says something in it. How a turn the parent started there ended is a
+`SessionReport` in the parent's inbox, and the parent's room is opened to hear
+it; a turn the user drove in it reports nothing, being theirs.
+
+The tools reach this through `SubSessions` on `Turn`, which `ChildSessions`
+implements over the repository and the sender; the backend takes a factory for
+it, bound in `AppSession`, since only the app has the sender. A chat with no
+factory, and a sub-agent, has no `start_session`.
 
 ## Web search (the `websearch` / `webfetch` tools)
 

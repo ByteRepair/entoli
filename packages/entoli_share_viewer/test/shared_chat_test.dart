@@ -69,7 +69,8 @@ Future<Uint8List> _shared() async {
   _put(
     config.subAgentFile("c1", "call1"),
     utf8.encode(
-      encodeLog(recordsOf([_said("s1", MessageRole.assistant, "sub done")])),
+      // The answer is named after the call it answers.
+      encodeLog(recordsOf([_said("call1", MessageRole.assistant, "sub done")])),
     ),
   );
   _put(
@@ -204,7 +205,7 @@ void main() {
     });
 
     test("replays a sub-agent's transcript, ended", () async {
-      final call = (chatId: "c1", callId: "call1");
+      final call = (chatId: "c1", agentId: "call1", callId: "call1");
       final done = Completer<LiveMessage>();
       final sub = container.listen(host.subAgent(call), (_, next) {
         if (next.message != null && !done.isCompleted) done.complete(next);
@@ -213,7 +214,7 @@ void main() {
 
       final live = await done.future;
 
-      expect(live.message!.id, "s1");
+      expect(live.message!.plainText, "sub done");
       expect(live.running, isFalse);
     });
 

@@ -110,6 +110,7 @@ class ToolOffer {
     this.oneShot = false,
     this.sandboxed = false,
     this.background = false,
+    this.sessions = false,
     this.participants,
     this.mayDecline = false,
     this.customizing = false,
@@ -154,6 +155,9 @@ class ToolOffer {
 
   /// The shell can leave a run going, and this turn hears how it ended.
   final bool background;
+
+  /// The turn can start sub-sessions: chats of their own, under this one.
+  final bool sessions;
 
   /// The room's members, on an Omada turn; null on any other.
   final List<PromptDocument>? participants;

@@ -1,0 +1,192 @@
+import "dart:async";
+
+import "package:uuid/uuid.dart";
+
+import "models.dart" show JobEnd;
+import "shell_job.dart" show firstLine, jobEndedNotification;
+import "system_notification.dart";
+import "turn_sender.dart" show TurnOutcome;
+
+/// What a turn left running, said back to the agent once it is over: a
+/// background job's end, a background sub-agent's answer, a sub-session's
+/// reply. Each kind says for itself how it reads on the next tool result
+/// ([note]) and what it says when it wakes the agent between turns
+/// ([notification]), so the inbox and the room never ask which kind it is.
+/// See "Hearing what was left running" in `packages/entoli_core/lib/agent/AGENTS.md`.
+sealed class BackgroundReport {
+  const BackgroundReport();
+
+  /// Unique within its chat: a report a wake told is not noted again.
+  String get key;
+
+  /// The line the next tool result carries.
+  String get note;
+
+  /// What a wake between turns says, or null where this wakes nobody.
+  String? get notification;
+}
+
+/// A background job ended. One that was stopped wakes nobody: whoever
+/// stopped it knows.
+final class JobReport extends BackgroundReport {
+  const JobReport({
+    required this.callId,
+    required this.command,
+    required this.end,
+  });
+
+  /// The `bash` call that started the job.
+  final String callId;
+  final String command;
+  final JobEnd end;
+
+  @override
+  String get key => "job:${end.jobId}";
+
+  @override
+  String get note =>
+      "Background job ${end.jobId} (`${firstLine(command)}`) "
+      "${end.exitCode == null ? "was stopped" : "exited with code ${end.exitCode}"}.";
+
+  @override
+  String? get notification => switch (end.exitCode) {
+    null => null,
+    final code => jobEndedNotification(
+      jobId: end.jobId,
+      command: command,
+      exitCode: code,
+      tail: end.tail,
+    ),
+  };
+}
+
+/// A sub-agent run in the background answered the call [callId] — the
+/// `task` that started it, or a `send_message` that carried it on. One
+/// that was stopped wakes nobody, as a job does.
+final class SubAgentReport extends BackgroundReport {
+  const SubAgentReport({
+    required this.agentId,
+    required this.agent,
+    required this.callId,
+    required this.output,
+    this.failed = false,
+    this.stopped = false,
+  });
+
+  final String agentId;
+
+  /// The `@agent` it runs as, sigil off.
+  final String agent;
+  final String callId;
+  final String output;
+  final bool failed;
+  final bool stopped;
+
+  @override
+  String get key => "agent:$callId";
+
+  String get _headline => stopped
+      ? "Sub-agent $agentId (@$agent) was stopped."
+      : failed
+      ? "Sub-agent $agentId (@$agent) failed."
+      : "Sub-agent $agentId (@$agent) finished.";
+
+  @override
+  String get note =>
+      [_headline, if (output.trim().isNotEmpty) output.trim()].join("\n");
+
+  @override
+  String? get notification => stopped
+      ? null
+      : systemNotification([
+          _headline,
+          if (output.trim().isNotEmpty) ...["Its report:", output.trim()],
+        ]);
+}
+
+/// A sub-session ended a turn the agent started in it, with [reply] as what
+/// it said last. A turn the user drove there themselves reports nothing: the
+/// parent did not ask for it.
+final class SessionReport extends BackgroundReport {
+  SessionReport({
+    required this.chatId,
+    required this.title,
+    required this.outcome,
+    required this.reply,
+  }) : key = "session:${const Uuid().v4()}";
+
+  final String chatId;
+  final String title;
+  final TurnOutcome outcome;
+  final String reply;
+
+  /// Its own, since a sub-session reports once for every turn it is sent.
+  @override
+  final String key;
+
+  String get _headline =>
+      "Sub-session $chatId (\"$title\") ${switch (outcome) {
+        TurnOutcome.done => "finished its turn",
+        TurnOutcome.error => "stopped on an error",
+        TurnOutcome.aborted => "was stopped",
+      }}.";
+
+  @override
+  String get note =>
+      [_headline, if (reply.trim().isNotEmpty) reply.trim()].join("\n");
+
+  @override
+  String? get notification => outcome == TurnOutcome.aborted
+      ? null
+      : systemNotification([
+          _headline,
+          if (reply.trim().isNotEmpty) ...["Its last reply:", reply.trim()],
+        ]);
+}
+
+/// One chat's reports, held by the backend so they outlive the turn that
+/// started what they report on. A report is unheard until a tool result
+/// carries its note or a wake tells it; the room asks after the unheard ones
+/// once a turn is over.
+class ChatInbox {
+  /// By key, oldest first.
+  final _unheard = <String, BackgroundReport>{};
+
+  // Synchronous, so a listener has the report before whoever posted it moves
+  // on: a job's end reaches the chat before the job leaves the running list.
+  final _posted = StreamController<BackgroundReport>.broadcast(sync: true);
+
+  /// Each report as it is posted.
+  Stream<BackgroundReport> get posted => _posted.stream;
+
+  void post(BackgroundReport report) {
+    _unheard[report.key] = report;
+    if (!_posted.isClosed) _posted.add(report);
+  }
+
+  /// The reports the agent has not heard yet, oldest first.
+  List<BackgroundReport> get unheard => [..._unheard.values];
+
+  /// The agent was told [report] some other way: a wake.
+  void told(BackgroundReport report) => _unheard.remove(report.key);
+
+  /// Every unheard report's note, once each: what the next tool result says.
+  List<String> takeNotes() {
+    final notes = [for (final report in _unheard.values) report.note];
+    _unheard.clear();
+    return notes;
+  }
+
+  Future<void> close() => _posted.close();
+}
+
+/// Every chat's [ChatInbox], held for as long as the app runs.
+class ChatInboxes {
+  final _chats = <String, ChatInbox>{};
+
+  ChatInbox forChat(String chatId) => _chats.putIfAbsent(chatId, ChatInbox.new);
+
+  Future<void> closeChat(String chatId) async => _chats.remove(chatId)?.close();
+
+  Future<void> close() => Future.wait([..._chats.keys].map(closeChat));
+}

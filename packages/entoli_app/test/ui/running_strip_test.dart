@@ -2,9 +2,9 @@ import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/shell_job.dart";
 import "package:entoli_app/app/devices/chat.dart" show chatViewProvider;
@@ -129,11 +129,11 @@ void main() {
     await open(tester, "make");
 
     // The end, then the backend dropping it, as the backend sends them.
-    jobs.endings.add((
+    jobs.end(
       callId: "c1",
       command: "make",
       end: const JobEnd(jobId: 1, exitCode: 0, tail: "built"),
-    ));
+    );
     jobs.jobs.value = const [];
     await tester.pump();
     expect(find.text("Exited with code 0"), findsOneWidget);
@@ -177,13 +177,12 @@ void main() {
             chat: chat,
             runningJobs: {"c9": job(9, "npm run dev")},
             runningSubAgents: {
-              "r1": [
-                const SubAgentStartEvent(
-                  id: "c1",
-                  agent: "explore",
-                  prompt: "find the",
-                ),
-              ],
+              "c1": const RunningSubAgent(
+                id: "c1",
+                callId: "c1",
+                agent: "explore",
+                prompt: "find the parser",
+              ),
             },
           ),
         ),
@@ -196,7 +195,6 @@ void main() {
     await open(tester, "1 sub-agent running");
     await open(tester, "@explore");
     expect(find.text("Sub-agent @explore"), findsOneWidget);
-    // The call's prompt, followed from the reply, not the event's cut one.
     expect(find.text("find the parser"), findsOneWidget);
   });
 }
