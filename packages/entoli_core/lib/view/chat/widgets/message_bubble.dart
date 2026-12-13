@@ -300,16 +300,25 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
           ? const SizedBox.shrink()
           : Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 8),
-              child: Wrap(
+              // One row sharing the width: a sentence each, wrapped they
+              // stacked a line apiece.
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 8,
-                runSpacing: 8,
                 children: [
                   for (final reply in can.suggestions)
-                    ActionChip(
-                      label: Text(reply),
-                      onPressed: can.canReplyWith
-                          ? () => can.replyWith(reply)
-                          : null,
+                    Flexible(
+                      child: ActionChip(
+                        label: Text(
+                          reply,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        tooltip: reply,
+                        onPressed: can.canReplyWith
+                            ? () => can.replyWith(reply)
+                            : null,
+                      ),
                     ),
                 ],
               ),
