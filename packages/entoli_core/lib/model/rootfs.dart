@@ -135,8 +135,9 @@ const rootfsCatalog = [alpine, alpineEmulated];
 /// How this device runs a Linux, if it does: what decides the distributions
 /// it is offered, which image of each it downloads, and whether one
 /// installed can run anything. One answer per launch, from what the device
-/// is and what this build carries.
-sealed class LinuxHost {
+/// is and what this build carries. Each terminal environment says which it
+/// is, so a new environment can describe its own.
+abstract class LinuxHost {
   const LinuxHost();
 
   /// The distributions this device is offered, the first being the one a

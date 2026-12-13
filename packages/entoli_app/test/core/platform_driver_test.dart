@@ -6,10 +6,20 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
 import "package:entoli_app/core/platform/host.dart"
-    show byteRepairBinDir, platformDriver, setupComplete;
+    show byteRepairBinDir, setupComplete;
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
-import "package:entoli_shell/entoli_shell.dart" show Proot, ShellDriver;
+import "package:entoli_core/model/rootfs.dart";
+import "package:entoli_core/model/rootfs_store.dart";
+import "package:entoli_shell/entoli_shell.dart"
+    show
+        HostCliGuest,
+        HostTerminal,
+        Proot,
+        ProotTerminal,
+        ShellDriver,
+        TerminalSetup,
+        Toolset;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -31,15 +41,31 @@ void main() {
 
   const binDir = "/cache/entoli/byte-repair/bin";
 
+  const proot = Proot(
+    binary: "/data/app/pkg/lib/arm/libproot.so",
+    loader: "/data/app/pkg/lib/arm/libproot-loader.so",
+    tmpDir: "/cache/entoli/tools/tmp",
+    resolvConf: "/cache/entoli/tools/etc/resolv.conf",
+  );
+
+  TerminalSetup setupOf({
+    String? bin,
+    String? loginPath,
+    String? rootfsId,
+    RootfsStore? store,
+  }) => TerminalSetup(
+    config: config,
+    environment: () => const {},
+    rootfsId: () => rootfsId,
+    rootfsStore: store ?? FakeRootfsStore(),
+    tools: const Toolset(environment: {}, proot: proot),
+    abi: "x86_64",
+    loginPath: loginPath,
+    byteRepairBinDir: bin,
+  );
+
   ShellDriver? driverOf({String? project, String? bin = binDir}) =>
-      platformDriver(
-        defaultSkillsBundledDir: config.bundledSkillsDir(),
-        defaultUserSkillsDir: config.promptsDir(CompletionKind.skill),
-        rootfsId: null,
-        project: project,
-        config: config,
-        byteRepairBinDir: bin,
-      );
+      const HostTerminal().driverFor(setupOf(bin: bin), project: project);
 
   test("PATH injection happens for setup projects with a bin", () {
     final path = driverOf(project: "byte-repair")!.environment["PATH"];
@@ -62,13 +88,9 @@ void main() {
   test(
     "the bin directory goes ahead of the login PATH, not the inherited one",
     () {
-      final driver = platformDriver(
-        defaultSkillsBundledDir: config.bundledSkillsDir(),
-        defaultUserSkillsDir: config.promptsDir(CompletionKind.skill),
+      final driver = const HostTerminal().driverFor(
+        setupOf(bin: binDir, loginPath: "/home/u/.local/bin:/usr/bin"),
         project: "byte-repair",
-        config: config,
-        byteRepairBinDir: binDir,
-        loginPath: "/home/u/.local/bin:/usr/bin",
       );
       expect(
         driver!.environment["PATH"],
@@ -78,22 +100,10 @@ void main() {
   );
 
   test("all proot projects run the same selected rootfs", () {
-    const proot = Proot(
-      binary: "/data/app/pkg/lib/arm/libproot.so",
-      loader: "/data/app/pkg/lib/arm/libproot-loader.so",
-      tmpDir: "/cache/entoli/tools/tmp",
-      resolvConf: "/cache/entoli/tools/etc/resolv.conf",
-    );
     final store = FakeRootfsStore(installed: {"alpine"});
-    ShellDriver? forProject(String project) => platformDriver(
-      defaultSkillsBundledDir: config.bundledSkillsDir(),
-      defaultUserSkillsDir: config.promptsDir(CompletionKind.skill),
-      proot: proot,
-      store: store,
-      rootfsId: "alpine",
-      abi: "x86_64",
+    ShellDriver? forProject(String project) => const ProotTerminal().driverFor(
+      setupOf(rootfsId: "alpine", store: store),
       project: project,
-      config: config,
     );
     List<String> command(String project) =>
         forProject(project)!.commandFor("/workspace/chats/chat", "/workspace");
@@ -110,12 +120,6 @@ void main() {
   test("the guest binds a project's skill directories only where they exist "
       "on disk", () {
     final project = ByteRepairProject().dir;
-    const proot = Proot(
-      binary: "/data/app/pkg/lib/arm/libproot.so",
-      loader: "/data/app/pkg/lib/arm/libproot-loader.so",
-      tmpDir: "/cache/entoli/tools/tmp",
-      resolvConf: "/cache/entoli/tools/etc/resolv.conf",
-    );
     final home = config.projectWorkspaceDir(project: project);
     final cwd = p.join(home, "chats", "abc-123");
     // The value of the argument after [flag], as in `proot_test.dart`.
@@ -130,20 +134,12 @@ void main() {
     // Neither directory is written yet: byte-repair ships agents alone, and
     // a turn has not run to make the rest. proot refuses a binding to a
     // path that is not there, so the driver binds none of byte-repair's.
-    ShellDriver? guest() => platformDriver(
-      defaultSkillsBundledDir: config.bundledSkillsDir(),
-      defaultUserSkillsDir: config.promptsDir(CompletionKind.skill),
-      projectSkillsBundledDir: config.bundledSkillsDir(project: project),
-      projectUserSkillsDir: config.promptsDir(
-        CompletionKind.skill,
-        project: project,
+    ShellDriver? guest() => const ProotTerminal().driverFor(
+      setupOf(
+        rootfsId: "alpine",
+        store: FakeRootfsStore(installed: {"alpine"}),
       ),
-      proot: proot,
-      store: FakeRootfsStore(installed: {"alpine"}),
-      rootfsId: "alpine",
-      abi: "x86_64",
       project: project,
-      config: config,
     );
 
     expect(
@@ -222,5 +218,26 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  test("an Android build with no proot in it says so, and runs nothing", () {
+    final terminal = const ProotTerminal().open(
+      TerminalSetup(
+        config: config,
+        environment: () => const {},
+        rootfsId: () => "alpine",
+        rootfsStore: FakeRootfsStore(installed: {"alpine"}),
+        abi: "arm64-v8a",
+      ),
+    );
+    expect(terminal.linux, isA<MissingProotLinux>());
+    expect(terminal.shell.canRunCommands, isFalse);
+    expect(terminal.cliGuest, isNull);
+  });
+
+  test("a desktop runs commands and CLIs in the machine's own shell", () {
+    final terminal = const HostTerminal().open(setupOf());
+    expect(terminal.linux, isA<NoLinux>());
+    expect(terminal.cliGuest, isA<HostCliGuest>());
   });
 }

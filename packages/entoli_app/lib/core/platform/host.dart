@@ -37,15 +37,11 @@ import "package:entoli_browser/entoli_browser.dart"
 export "package:entoli_shell/entoli_shell.dart"
     show
         captureLoginPath,
-        cliGuestOf,
         deleteTree,
         deviceAbi,
         hostConfinement,
         hostToolsDirIn,
         installBundledTools,
-        linuxHostOf,
-        platformDriver,
-        platformShell,
         readOnlyDirs;
 
 import "../../data/download.dart" show startDownload;
