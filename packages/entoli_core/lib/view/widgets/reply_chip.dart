@@ -10,7 +10,7 @@ class ReplyChip extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
-    this.maxLines = 3,
+    this.maxLines = 2,
   });
 
   final String label;

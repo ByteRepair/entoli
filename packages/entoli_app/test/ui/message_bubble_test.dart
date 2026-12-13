@@ -2589,8 +2589,8 @@ void main() {
       tester.view.physicalSize = const Size(360, 800);
       addTearDown(tester.view.reset);
       // Tests draw every glyph a 14px square, twice a real font's width, so
-      // this is the three lines an 80-character reply is two of on a phone.
-      const long = "Can you add a test for the empty input case too?";
+      // this is two lines here as an 80-character reply is on a phone.
+      const long = "Add a test for the empty input too?";
       await pump(
         tester,
         _message(MessageRole.assistant, [const TextPart(text: "Fixed it.")]),
