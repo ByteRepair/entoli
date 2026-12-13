@@ -288,7 +288,7 @@ final byteRepairToolVersionsProvider = FutureProvider<Map<String, String?>>((
 /// by the settings page after Run Setup or Delete.
 ///
 /// The marker, the host's binary check and the guests' env question are the
-/// platform side's (`platformSetupComplete`) — this watch is only for
+/// platform side's (`setupComplete`) — this watch is only for
 /// *rebuilds* on an env change, so switching the Terminal settings' pick
 /// moves the bar without a marker write.
 final setupCompleteProvider = Provider.family<bool, String?>((ref, project) {
@@ -299,6 +299,7 @@ final setupCompleteProvider = Provider.family<bool, String?>((ref, project) {
     ref.watch(appConfigProvider),
     project,
     ref.watch(byteRepairBinDirProvider),
+    linux: ref.watch(linuxHostProvider),
   );
 });
 
@@ -421,8 +422,8 @@ final linuxHostProvider = Provider<LinuxHost>((ref) => const NoLinux());
 /// where the bundle would not answer — see `appVersion` in `core/platform/`.
 final appVersionProvider = Provider<String?>((ref) => null);
 
-/// What keeps the host shell's commands in, from the platform. Overridden in
-/// `main` beside the rest of the platform ports.
+/// What keeps commands in while no Linux is picked: the session's terminal
+/// environment's answer.
 final hostConfinementProvider = Provider<Confinement>(
   (ref) => Confinement.none,
 );

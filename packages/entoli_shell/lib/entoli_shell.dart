@@ -4,7 +4,6 @@ import "dart:isolate";
 
 import "package:ffi/ffi.dart";
 import "package:path/path.dart" as p;
-import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/read_only_dirs.dart";
 import "package:entoli_core/model/rootfs_store.dart";
@@ -30,17 +29,6 @@ export "tree_ops.dart" show removeTree;
 /// image of a distribution it downloads.
 Future<String?> deviceAbi() =>
     Platform.isIOS ? Future.value(null) : BundledTools.abi();
-
-/// What keeps the host shell's commands in. Linux's is the Landlock helper
-/// [HostTerminal] is built with, macOS's the Seatbelt one; a phone's is the
-/// OS's own app sandbox.
-Confinement hostConfinement() => Platform.isLinux
-    ? Confinement.landlock
-    : Platform.isMacOS
-    ? Confinement.seatbelt
-    : Platform.isAndroid || Platform.isIOS
-    ? Confinement.appSandbox
-    : Confinement.none;
 
 /// The downloaded Linuxes, under `<cacheDir>/rootfs`, fetched by [download].
 /// On iOS the unpack is iSH's fakefsify, not the system tar, which the exec

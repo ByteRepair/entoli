@@ -2,6 +2,7 @@ import "dart:io";
 
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/rootfs_store.dart";
@@ -28,6 +29,13 @@ abstract class TerminalEnvironment {
 
   /// What commands run in on this device, built from [setup].
   Terminal open(TerminalSetup setup);
+
+  /// What keeps its commands in while no Linux is picked.
+  Confinement get confinement;
+
+  /// Where the CLI programs and their sessions' folders are kept.
+  String cliCacheRoot({required String cache, required String dataDir}) =>
+      cache;
 }
 
 /// The environments an app runs on when it names none of its own: the
@@ -101,6 +109,13 @@ class HostTerminal extends TerminalEnvironment {
   bool get runsHere => !Platform.isAndroid && !Platform.isIOS;
 
   @override
+  Confinement get confinement => Platform.isLinux
+      ? Confinement.landlock
+      : Platform.isMacOS
+      ? Confinement.seatbelt
+      : Confinement.none;
+
+  @override
   Terminal open(TerminalSetup setup) => Terminal(
     linux: const NoLinux(),
     shell: LocalShell(
@@ -150,6 +165,9 @@ class ProotTerminal extends TerminalEnvironment {
 
   @override
   bool get runsHere => Platform.isAndroid;
+
+  @override
+  Confinement get confinement => Confinement.appSandbox;
 
   @override
   Terminal open(TerminalSetup setup) {
@@ -229,6 +247,15 @@ class EmulatedTerminal extends TerminalEnvironment {
 
   @override
   bool get runsHere => Platform.isIOS;
+
+  @override
+  Confinement get confinement => Confinement.appSandbox;
+
+  /// Inside the data directory: the emulator sees that at its own path and
+  /// nothing else of the host.
+  @override
+  String cliCacheRoot({required String cache, required String dataDir}) =>
+      p.join(dataDir, "cli-cache");
 
   @override
   Terminal open(TerminalSetup setup) {

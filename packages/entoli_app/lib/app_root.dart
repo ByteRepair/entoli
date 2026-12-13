@@ -244,23 +244,22 @@ class AppSession {
     final voiceModels = platform.createVoiceModelStore(cache);
     final voice = platform.createVoice(voiceModels, cache);
     final apple = await appleFm;
-    final terminal = terminals
-        .firstWhere((environment) => environment.runsHere)
-        .open(
-          TerminalSetup(
-            config: config,
-            environment: () => AppSettings.load(config).environment,
-            rootfsId: () => AppSettings.load(config).rootfsId,
-            rootfsStore: rootfs,
-            tools: toolset,
-            abi: await abi,
-            loginPath: await loginPath,
-            byteRepairBinDir: byteRepairBin,
-            hostToolsDir: platform.hostToolsDirIn(cache),
-          ),
-        );
+    final environment = terminals.firstWhere((t) => t.runsHere);
+    final terminal = environment.open(
+      TerminalSetup(
+        config: config,
+        environment: () => AppSettings.load(config).environment,
+        rootfsId: () => AppSettings.load(config).rootfsId,
+        rootfsStore: rootfs,
+        tools: toolset,
+        abi: await abi,
+        loginPath: await loginPath,
+        byteRepairBinDir: byteRepairBin,
+        hostToolsDir: platform.hostToolsDirIn(cache),
+      ),
+    );
     final linux = terminal.linux;
-    CliProvider.cacheRoot = platform.cliCacheRoot(
+    CliProvider.cacheRoot = environment.cliCacheRoot(
       cache: cache,
       dataDir: config.dataDir,
     );
@@ -394,7 +393,7 @@ class AppSession {
         ),
         linuxHostProvider.overrideWithValue(linux),
         appVersionProvider.overrideWithValue(await version),
-        hostConfinementProvider.overrideWithValue(platform.hostConfinement()),
+        hostConfinementProvider.overrideWithValue(environment.confinement),
         appUpdateHostProvider.overrideWithValue(
           platform.createAppUpdateHost(cache),
         ),

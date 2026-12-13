@@ -1,7 +1,5 @@
 import "dart:io";
 
-import "package:flutter/foundation.dart"
-    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
@@ -179,45 +177,43 @@ void main() {
 
   test("setup reads as done only where the marker names a binary that is "
       "there, since the cache can be cleared between setups", () {
-    // The env clause the guests' answer carries is skipped here: this host
-    // is a desktop's, and the test's target is named so the check reads so
-    // — the flutter-test target default would have it guest-gate.
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    try {
-      final project = ByteRepairProject().dir;
-      final real = byteRepairBinDir(config.dataDir);
-      // No marker: gated whatever else is true.
-      expect(setupComplete(config, project, real), isFalse);
-      // Marker without the binary: the gate stays up, honestly.
-      File(config.setupCompleteFile(project: project))
-        ..createSync(recursive: true)
-        ..writeAsStringSync("done");
-      expect(setupComplete(config, project, real), isFalse);
-      // Both: through.
-      Directory(real!).createSync(recursive: true);
-      File(p.join(real, "esbmc")).writeAsStringSync("");
-      expect(setupComplete(config, project, real), isTrue);
-      // The binary alone is nothing without the marker.
-      expect(setupComplete(unmarked, project, real), isFalse);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    // A desktop's: the machine's own shell runs commands with no Linux
+    // picked.
+    const linux = NoLinux();
+    final project = ByteRepairProject().dir;
+    final real = byteRepairBinDir(config.dataDir);
+    // No marker: gated whatever else is true.
+    expect(setupComplete(config, project, real, linux: linux), isFalse);
+    // Marker without the binary: the gate stays up, honestly.
+    File(config.setupCompleteFile(project: project))
+      ..createSync(recursive: true)
+      ..writeAsStringSync("done");
+    expect(setupComplete(config, project, real, linux: linux), isFalse);
+    // Both: through.
+    Directory(real!).createSync(recursive: true);
+    File(p.join(real, "esbmc")).writeAsStringSync("");
+    expect(setupComplete(config, project, real, linux: linux), isTrue);
+    // The binary alone is nothing without the marker.
+    expect(setupComplete(unmarked, project, real, linux: linux), isFalse);
   });
 
   test("a guest env with no rootfs picked gates the marker alone too", () {
     // The env half of the same gate, at the seam it lives on: a phone with
     // no Linux picked has no shell to run a setup in, so a marker left from
     // an earlier one under a rootfs is not "done".
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    try {
-      final project = ByteRepairProject().dir;
-      File(config.setupCompleteFile(project: project))
-        ..createSync(recursive: true)
-        ..writeAsStringSync("done");
-      expect(setupComplete(config, project, null), isFalse);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    final project = ByteRepairProject().dir;
+    File(config.setupCompleteFile(project: project))
+      ..createSync(recursive: true)
+      ..writeAsStringSync("done");
+    expect(
+      setupComplete(
+        config,
+        project,
+        null,
+        linux: const ProotLinux("arm64-v8a"),
+      ),
+      isFalse,
+    );
   });
 
   test("an Android build with no proot in it says so, and runs nothing", () {
@@ -239,5 +235,16 @@ void main() {
     final terminal = const HostTerminal().open(setupOf());
     expect(terminal.linux, isA<NoLinux>());
     expect(terminal.cliGuest, isA<HostCliGuest>());
+  });
+
+  test("a desktop runs commands with or without a Linux picked; a phone "
+      "only with one it offers", () {
+    expect(const NoLinux().runsCommandsWith(null), isTrue);
+    expect(const NoLinux().runsCommandsWith("alpine"), isTrue);
+    const phone = ProotLinux("arm64-v8a");
+    expect(phone.runsCommandsWith(null), isFalse);
+    // Picked on iOS, which this phone does not run.
+    expect(phone.runsCommandsWith("alpine-arm64"), isFalse);
+    expect(phone.runsCommandsWith("alpine"), isTrue);
   });
 }

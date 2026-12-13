@@ -160,6 +160,11 @@ abstract class LinuxHost {
   /// picked: a desktop's. A phone has none to offer, so nothing picked there
   /// is no terminal.
   bool get hasHostShell => false;
+
+  /// Whether commands have somewhere to run with [rootfsId] picked: a Linux
+  /// this device offers, or the machine's own shell.
+  bool runsCommandsWith(String? rootfsId) =>
+      hasHostShell || offered(rootfsId) != null;
 }
 
 /// Android, whose Linux runs under the proot this build carries for [abi].
