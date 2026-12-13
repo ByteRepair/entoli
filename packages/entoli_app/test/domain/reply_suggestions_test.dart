@@ -64,6 +64,20 @@ void main() {
       expect(suggester().wants(thread), isFalse);
     });
 
+    test("answers a goal's work, and not a callback no model ran", () {
+      expect(suggester().wants(_thread(5, last: "/goal make it pass")), isTrue);
+      expect(suggester().wants(_thread(5, last: "/goal resume")), isTrue);
+      expect(suggester().wants(_thread(5, last: "/compact")), isFalse);
+      expect(suggester().wants(_thread(5, last: "/goal clear")), isFalse);
+    });
+
+    test("shows the model a goal's objective, not the command", () {
+      final prompt = suggester().prompt(_thread(5, last: "/goal make it pass"));
+
+      expect(prompt, contains("User:\nmake it pass"));
+      expect(prompt, isNot(contains("/goal")));
+    });
+
     test("leaves a command's output alone", () async {
       expect(await suggester().suggest(_thread(5, last: "!ls")), isNull);
       expect(backend.questions, isEmpty);

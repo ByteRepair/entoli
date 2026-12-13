@@ -57,6 +57,19 @@ bool wiredRunsModel(String text) => switch (wiredSkillFromText(text)) {
   _ => false,
 };
 
+/// Whether a model answers the turn [text] opens: anything but a `!` command
+/// and a callback that hands nothing to a model (`/compact`, `/goal clear`).
+/// What Continue carries on and replies are suggested under.
+///
+/// Matched by name alone rather than against the library: this runs on a
+/// reload, where what the skill's frontmatter says today is not what it said
+/// when the turn was sent, and a name in the enum is the closed set the
+/// dispatch reads. The one cost is a user's own template skill shadowing a
+/// wired name, whose turn then reads as a callback's.
+bool answeredByModel(String text) =>
+    shellBypassCommand(text) == null &&
+    (wiredSkillFromText(text) == null || wiredRunsModel(text));
+
 /// A `!` command or a callback `/skill` rather than something said: neither
 /// addresses anyone, and neither steers a running turn.
 bool isCommand(String text) =>

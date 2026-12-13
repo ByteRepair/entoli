@@ -790,9 +790,13 @@ A short ask beside naming, and two objects in `reply_suggestions.dart`.
 `ReplySuggester` is the asking: built from the settings (Settings > LLMs >
 Suggest replies, a role filled per provider like the title's, Off where there
 is none, so no suggester), it holds every rule of when to ask (`wants`: the
-thread ends in an answer, five prompts in, the last not a `!` command or a
-callback; a reaction is not a prompt) and the prompt, the last ten messages
-and at most `suggestCount` replies back as JSON. The controller asks it once
+thread ends in an answer, five prompts in, the last one a model answered;
+a reaction is not a prompt) and the prompt, the last ten messages and at
+most `suggestCount` replies back as JSON. "A model answered" is
+`answeredByModel`, the rule Continue reads too: not a `!` command, nor a
+callback that hands nothing to a model, so `/goal <objective>` gets
+suggestions and `/compact` does not, and the model is shown a goal's
+objective rather than the command. The controller asks it once
 a turn ends `done` and nothing runs, a queued message drained into the next
 turn being something still being written.
 

@@ -7,7 +7,8 @@ import "formatting.dart" show safeCut;
 import "app_settings.dart";
 import "models.dart";
 import "reaction.dart" show Reactions;
-import "wired_skill.dart" show isCommand;
+import "goal.dart" show GoalSet, goalCommandOf;
+import "wired_skill.dart" show answeredByModel, wiredSkillFromText;
 
 /// The replies suggested under one answer, kept on the log as a `callEvent`
 /// keyed by the answer's id: an older build or peer keeps it unread, where a
@@ -142,12 +143,12 @@ final class ReplySuggester {
   final int _count;
 
   /// Whether [thread] ends in an answer worth suggesting under: a model's,
-  /// to a prompt rather than a command or callback, five prompts in.
+  /// to a prompt it answered, five prompts in.
   bool wants(List<Message> thread) {
     if (thread.lastOrNull?.role != MessageRole.assistant) return false;
     final prompts = thread.reversed.where((m) => m.isPrompt);
     return prompts.take(_afterPrompts).length == _afterPrompts &&
-        !isCommand(prompts.first.plainText);
+        answeredByModel(prompts.first.plainText);
   }
 
   /// Suggestions under [thread]'s last answer, or null where it is not
@@ -193,15 +194,28 @@ ${shown.join("\n\n")}""";
   /// [m] as the prompt shows it, or null where it said nothing to show.
   static String? _turnOf(Message m) {
     final (who, text) = switch (m.role) {
-      MessageRole.user when m.isPrompt => ("User", m.plainText),
+      MessageRole.user when m.isPrompt => ("User", _userSaid(m.plainText)),
       MessageRole.assistant => ("Assistant", m.finalText),
       _ => ("", ""),
     };
-    final said = text.trim();
+    final said = text?.trim() ?? "";
     if (said.isEmpty) return null;
     final cut = said.length > _messageLimit
         ? "${safeCut(said, _messageLimit)}…"
         : said;
     return "$who:\n$cut";
+  }
+
+  /// [text] as the model is shown it: a goal's objective rather than the
+  /// command, and nothing of a command no model answered.
+  static String? _userSaid(String text) {
+    if (!answeredByModel(text)) return null;
+    return switch (wiredSkillFromText(text)) {
+      null => text,
+      final wired => switch (goalCommandOf(wired.arguments)) {
+        GoalSet(:final objective) => objective,
+        _ => null,
+      },
+    };
   }
 }
