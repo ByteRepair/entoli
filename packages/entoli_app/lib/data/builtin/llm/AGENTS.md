@@ -102,8 +102,8 @@ start with, how packages go in, and how a process is started; every start —
 a session, a status check, a sign-in, a package install — goes through
 `CliProvider.run` to it. The guests are `entoli_shell`'s
 (`packages/entoli_shell/lib/cli_guest.dart`, `proot.dart`, `ish_pipe.dart`).
-`main` sets `CliProvider.platformGuest` once, from the device's `LinuxHost`
-(`cliGuestOf` in `entoli_shell.dart`): a
+`main` sets `CliProvider.platformGuest` once, from the device's terminal
+environment (`Terminal.cliGuest`, in `terminal_environment.dart`): a
 `HostCliGuest` on a desktop, whose programs are this machine's processes
 with its environment as the subclass's `inherits` passes it on; a
 `ProotCliGuest` on Android; an `IshCliGuest` on iOS; none on an Android
@@ -167,7 +167,7 @@ here has run on one.
 `IshCliGuest` starts it inside the emulator (`GuestCliProcess`, the iSH
 bridge's pipe session): its builds are the arm64 ones, as proot's are. The
 emulator sees the app's data directory at its own path,
-which is why iOS keeps the programs' cache there (`cliCacheRoot`) rather
+which is why iOS keeps the programs' cache there (`EmulatedTerminal.cliCacheRoot`) rather
 than in the OS cache, and why nothing needs binding.
 
 **The split is interface against lifecycle.** `CliProvider` owns what every
