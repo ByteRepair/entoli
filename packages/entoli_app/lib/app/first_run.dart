@@ -57,12 +57,8 @@ class SetupPlan {
   final bool firstRun;
 }
 
-/// The plan this device runs. Every device fetches models.dev's catalog
-/// first. A phone then gets Alpine as where commands run — proot on Android,
-/// the emulator on iOS. A desktop gets Helium as the browser its agent
-/// drives, where the agent drives one the app launches rather than its own
-/// WebView. A CLI program is none of it: it is installed when the provider
-/// that runs it is connected, by the sign-in that connecting starts.
+/// The plan this device runs: the steps of each of the app's
+/// [setupSourcesProvider], in order.
 ///
 /// Once the tour is finished only the steps that [SetupStep.repeats] are
 /// left, so a launch whose catalog has gone fetches it again, and one whose
@@ -71,29 +67,86 @@ final setupPlanProvider = Provider<SetupPlan>((ref) {
   final firstRun = !ref.watch(
     appSettingsProvider.select((s) => s.licenceAccepted),
   );
-  final linux = ref.watch(linuxHostProvider);
-  final replaceLinux = ref.watch(
-    appSettingsProvider.select(
-      (s) => s.rootfsId != null && linux.offered(s.rootfsId) == null,
-    ),
-  );
-  final browser = ref.watch(agentBrowserProvider);
-  final steps = <SetupStep>[
-    const ModelCatalogSetup(),
-    if (linux.runsLinux)
-      AlpineSetup(linux, repeats: replaceLinux)
-    else if (browser.available && !browser.inApp)
-      const HeliumSetup(),
+  final steps = [
+    for (final source in ref.watch(setupSourcesProvider))
+      ...source.stepsFor(ref),
   ];
   return SetupPlan(
     [
       for (final step in steps)
         if (firstRun || step.repeats) step,
     ],
-    progress: linux.runsLinux ? const StepProgress() : const PlanProgress(),
+    progress: ref.watch(linuxHostProvider).runsLinux
+        ? const StepProgress()
+        : const PlanProgress(),
     firstRun: firstRun,
   );
 });
+
+/// Something a launch may have to set up before the app is used: the steps it
+/// adds to this device's plan.
+abstract class SetupSource {
+  const SetupSource();
+
+  /// Its steps on this device, none where it needs nothing. Read through
+  /// [ref], so the plan is built again when what they depend on changes.
+  Iterable<SetupStep> stepsFor(Ref ref);
+}
+
+/// The sources an app sets up from when it names none of its own. A CLI
+/// program is none of them: it is installed when the provider that runs it is
+/// connected, by the sign-in that connecting starts.
+const builtInSetupSources = <SetupSource>[
+  ModelCatalogSource(),
+  LinuxSource(),
+  AgentBrowserSource(),
+];
+
+/// The sources the plan is built from, in order. Overridden with the app's
+/// own list.
+final setupSourcesProvider = Provider<List<SetupSource>>(
+  (ref) => builtInSetupSources,
+);
+
+/// models.dev's catalog, which every device fetches first.
+class ModelCatalogSource extends SetupSource {
+  const ModelCatalogSource();
+
+  @override
+  Iterable<SetupStep> stepsFor(Ref ref) => const [ModelCatalogSetup()];
+}
+
+/// Alpine, where this device runs a Linux (proot on Android, the emulator on
+/// iOS): where a phone's commands run.
+class LinuxSource extends SetupSource {
+  const LinuxSource();
+
+  @override
+  Iterable<SetupStep> stepsFor(Ref ref) {
+    final linux = ref.watch(linuxHostProvider);
+    if (!linux.runsLinux) return const [];
+    final replace = ref.watch(
+      appSettingsProvider.select(
+        (s) => s.rootfsId != null && linux.offered(s.rootfsId) == null,
+      ),
+    );
+    return [AlpineSetup(linux, repeats: replace)];
+  }
+}
+
+/// Helium, where the agent drives a browser the app launches rather than its
+/// own WebView: the desktops.
+class AgentBrowserSource extends SetupSource {
+  const AgentBrowserSource();
+
+  @override
+  Iterable<SetupStep> stepsFor(Ref ref) {
+    final browser = ref.watch(agentBrowserProvider);
+    return browser.available && !browser.inApp
+        ? const [HeliumSetup()]
+        : const [];
+  }
+}
 
 /// One thing a [SetupPlan] installs and makes the setting it is for. Picking
 /// it is what makes it [done], so the page has no Next.
@@ -106,8 +159,13 @@ abstract class SetupStep {
   /// What it is for, after "Installing [name], so".
   Phrase get purpose;
 
-  /// What becomes of it when skipped, after "Skipped, ".
-  Phrase get whenSkipped;
+  /// What becomes of it when skipped, after "Skipped, ". Null where the app
+  /// does not go on without it: a failure then offers Retry alone, and the
+  /// setup is not left until it is done. To hold on later launches too, such
+  /// a step [repeats].
+  Phrase? get whenSkipped;
+
+  bool get skippable => whenSkipped != null;
 
   /// Whether it runs again on a later launch where it is not [done], rather
   /// than on the first alone.
@@ -249,7 +307,7 @@ class ModelCatalogSetup extends SetupStep {
   Phrase get purpose => Phrase((tr) => tr.devices.thePickersCanSayWhat);
 
   @override
-  Phrase get whenSkipped => Phrase((tr) => tr.devices.itIsFetchedAgainOn);
+  Phrase? get whenSkipped => Phrase((tr) => tr.devices.itIsFetchedAgainOn);
 
   @override
   bool get repeats => true;
@@ -315,7 +373,7 @@ class AlpineSetup extends DownloadSetupStep {
   Phrase get purpose => Phrase((tr) => tr.devices.theAgentHasATerminal);
 
   @override
-  Phrase get whenSkipped => Phrase((tr) => tr.devices.installLaterInTerminal);
+  Phrase? get whenSkipped => Phrase((tr) => tr.devices.installLaterInTerminal);
 
   @override
   ProviderListenable<DownloadState> get downloads => rootfsDownloadsProvider;
@@ -357,7 +415,7 @@ class HeliumSetup extends DownloadSetupStep {
   Phrase get purpose => Phrase((tr) => tr.devices.theAgentHasABrowser);
 
   @override
-  Phrase get whenSkipped =>
+  Phrase? get whenSkipped =>
       Phrase((tr) => tr.devices.installLaterInAgentBrowser);
 
   @override
@@ -442,7 +500,7 @@ class FirstRunSetup extends Notifier<SetupState> {
   void retry() => state.step?.start(ref);
 
   void skip() {
-    if (state.step case final step?) {
+    if (state.step case final step? when step.skippable) {
       _skipped.add(step);
       state = _current();
     }

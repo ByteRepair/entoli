@@ -5,6 +5,8 @@ import "package:file/memory.dart";
 
 import "package:file/local.dart";
 import "package:entoli_app/app/app_menus.dart";
+import "package:entoli_app/app/first_run.dart"
+    show SetupSource, builtInSetupSources, setupSourcesProvider;
 import "package:clock/clock.dart";
 import "package:flutter/gestures.dart" show PointerDeviceKind;
 import "package:flutter/material.dart";
@@ -224,6 +226,7 @@ class TestApp {
     List<CliProvider>? clis,
     AppleFm? appleFm,
     AppConfig? config,
+    List<SetupSource> setupSources = builtInSetupSources,
   }) {
     config ??= tempConfig();
     if (modelCatalogCached) seedCatalog(testProviderModels);
@@ -294,6 +297,7 @@ class TestApp {
       work: work,
       container: ProviderContainer(
         overrides: [
+          setupSourcesProvider.overrideWithValue(setupSources),
           appTranslationOverride,
           chatStoreProvider.overrideWithValue(chats),
           agentBackendProvider.overrideWithValue(backend),
