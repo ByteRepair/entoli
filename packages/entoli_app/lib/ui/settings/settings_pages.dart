@@ -1,5 +1,5 @@
 import "package:entoli_core/view/translation.dart";
-import "package:entoli_core/transcript/reader.dart" show WidgetReader;
+import "package:entoli_core/transcript/reader.dart" show RefReader;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -52,9 +52,14 @@ SettingsCategoryPage settingsPageOf(SettingsCategory category, {Key? key}) =>
 extension OfferedCategory on SettingsCategory {
   /// Whether the category is listed and opened: its page passes the
   /// filters, and so does one of its sections.
-  bool offered(WidgetRef ref) =>
-      settingsPageOf(this).verdict(WidgetReader(ref)).shown;
+  bool offered(WidgetRef ref) => ref.watch(_offeredProvider(this));
 }
+
+/// A provider of its own, so the list rebuilds when a category's answer
+/// changes, not on every write to a setting a row reads.
+final _offeredProvider = Provider.family<bool, SettingsCategory>(
+  (ref, category) => settingsPageOf(category).verdict(RefReader(ref)).shown,
+);
 
 /// The profile, as the draft page its card opens.
 class _ProfileSettings extends SettingsCategoryPage {

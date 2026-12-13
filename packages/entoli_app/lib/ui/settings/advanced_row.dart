@@ -1,9 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart"
-    show ProviderListenable, ProviderOrFamily;
 import "package:entoli_core/transcript/reader.dart"
-    show SettingReader, WidgetReader;
+    show ContainerReader, SettingReader, WidgetReader;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -138,9 +136,14 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   void deactivate() {
     if (_drawnForChange && _heldId == null) {
       try {
-        final reader = _Reading(ref);
+        final reader = ContainerReader(
+          ProviderScope.containerOf(context, listen: false),
+        );
         final (_, verdict) = _judge(reader, scopeAt(reader, widget.at));
-        if (!verdict.shown) _sayHidden(verdict);
+        if (!verdict.shown) {
+          _sayHidden(verdict);
+          _drawnForChange = false;
+        }
       } catch (e) {
         // The level may have gone with the page, a project deleted.
         logFailure("ui", "a row going could not be judged", e);
@@ -161,7 +164,7 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
     );
     return (
       sight,
-      _SeenRow(widget.values, sight, at: widget.at).verdict(reader),
+      _SeenRow(widget.values, sight.drawn, at: widget.at).verdict(reader),
     );
   }
 
@@ -221,32 +224,13 @@ class _Inside extends InheritedWidget {
   bool updateShouldNotify(_Inside oldWidget) => false;
 }
 
-/// A row whose sight is already worked out, so the filters reuse it.
+/// A row whose sight is already worked out, so the filters reuse it. It
+/// keeps itself drawn while held, and says so when let go.
 class _SeenRow extends SettingsRow {
-  const _SeenRow(super.values, this.seen, {super.at});
+  const _SeenRow(super.values, this.drawn, {super.at});
 
-  final AdvancedSight seen;
-
-  @override
-  AdvancedSight sight(SettingReader reader) => seen;
-
-  // The row keeps itself drawn while held, and says so when let go.
-  @override
-  bool advancedDrawn(SettingReader reader) => seen.drawn;
-}
-
-/// Reads without watching, for a widget being taken away.
-final class _Reading implements SettingReader {
-  const _Reading(this.ref);
-
-  final WidgetRef ref;
+  final bool drawn;
 
   @override
-  T watch<T>(ProviderListenable<T> provider) => ref.read(provider);
-
-  @override
-  T read<T>(ProviderListenable<T> provider) => ref.read(provider);
-
-  @override
-  void invalidate(ProviderOrFamily provider) => ref.invalidate(provider);
+  bool advancedDrawn(SettingReader reader) => drawn;
 }

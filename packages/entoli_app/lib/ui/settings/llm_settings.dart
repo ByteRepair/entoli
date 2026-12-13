@@ -176,7 +176,7 @@ class _ClassifierRow extends SettingsRowWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => ScopedModel(
     keys: classifierRole,
-    at: _app,
+    at: at,
     title: context.tr.settings.classifierLlm,
     nullLabel: context.tr.common.off,
     defaultOf: LlmProviderConfig.lightDefaultOf,
@@ -224,22 +224,20 @@ Widget _turnsHeader(BuildContext context) =>
     SectionHeader(context.tr.settings.turns);
 
 /// Off is the switch; the slider is the count.
-class _RetriesRow extends SettingsRowWidget {
+class _RetriesRow extends OneSettingRow<int> {
   const _RetriesRow();
 
   @override
-  List<AdvancedValue> get values => const [
-    AdvancedSetting(SettingKeys.turnRetries),
-  ];
+  Setting<int> get setting => SettingKeys.turnRetries;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final scope = scopeOf(ref, _app);
-    final retries = scope.resolve(SettingKeys.turnRetries)!;
+    final scope = scopeOf(ref, at);
+    final retries = scope.resolve(setting)!;
     final retrying = retries > 0;
     void write(int value) =>
-        guarded(context, () => scope.write(SettingKeys.turnRetries, value));
+        guarded(context, () => scope.write(setting, value));
     return AdvancedRow(
       title: tr.settings.retryFailedTurns,
       values: values,
@@ -296,13 +294,11 @@ class _MaxStepsRow extends OneSettingRow<int> {
   );
 }
 
-class _TotalContextRow extends SettingsRowWidget {
+class _TotalContextRow extends OneSettingRow<int> {
   const _TotalContextRow();
 
   @override
-  List<AdvancedValue> get values => const [
-    AdvancedSetting(SettingKeys.totalContext),
-  ];
+  DefaultedSetting<int> get setting => SettingKeys.totalContext;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => AdvancedRow(
@@ -311,7 +307,7 @@ class _TotalContextRow extends SettingsRowWidget {
     at: at,
     ownReset: true,
     child: _TokenCountTile(
-      setting: SettingKeys.totalContext,
+      setting: setting,
       title: context.tr.settings.totalContext,
       hint: context.tr.settings.theMostContextAChat,
       min: SettingKeys.minTotalContext,
@@ -333,7 +329,7 @@ class _AutoCompactRow extends SettingsRowWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final scope = scopeOf(ref, _app);
+    final scope = scopeOf(ref, at);
     final compacting = scope.resolve(SettingKeys.autoCompact)!;
     final percent = scope.resolve(SettingKeys.autoCompactPercent)!;
     final total = scope.resolve(SettingKeys.totalContext)!;
@@ -349,14 +345,14 @@ class _AutoCompactRow extends SettingsRowWidget {
           children: [
             ScopedSwitch(
               setting: SettingKeys.autoCompact,
-              at: _app,
+              at: at,
               title: tr.settings.summarizeLongConversations,
             ),
             EnabledRows(
               enabled: compacting,
               child: ScopedCount(
                 setting: SettingKeys.autoCompactPercent,
-                at: _app,
+                at: at,
                 title: tr.settings.compactAt,
                 stops: SettingKeys.autoCompactPercentStops,
               ),
@@ -392,7 +388,7 @@ class _ResponseLengthRow extends SettingsRowWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final scope = scopeOf(ref, _app);
+    final scope = scopeOf(ref, at);
     final capped = scope.resolve(SettingKeys.capResponseLength)!;
     final length = scope.resolve(SettingKeys.responseLength)!;
     return AdvancedRow(
@@ -407,7 +403,7 @@ class _ResponseLengthRow extends SettingsRowWidget {
           children: [
             ScopedSwitch(
               setting: SettingKeys.capResponseLength,
-              at: _app,
+              at: at,
               title: tr.settings.applyAMaximumResponseLength,
             ),
             _TokenCountTile(

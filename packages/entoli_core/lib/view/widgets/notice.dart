@@ -26,12 +26,8 @@ void say(BuildContext context, Object error) =>
 /// it is under now: for a failure that can arrive after its page has closed,
 /// like a mirror refusing a message.
 void Function(Object error) sayLater(BuildContext context) {
-  final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  return (error) {
-    if (overlay != null && overlay.mounted) {
-      _showIn(overlay, "$error", error: true);
-    }
-  };
+  final show = _later(context);
+  return (error) => show("$error", error: true);
 }
 
 /// A [notify] that still lands once [context] is gone, through the root
@@ -39,10 +35,17 @@ void Function(Object error) sayLater(BuildContext context) {
 void Function(String message, {NoticeAction? action}) notifyLater(
   BuildContext context,
 ) {
+  final show = _later(context);
+  return (message, {action}) => show(message, error: false, action: action);
+}
+
+/// [_showIn] the root overlay [context] is under now, while it lasts.
+void Function(String message, {required bool error, NoticeAction? action})
+_later(BuildContext context) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  return (message, {action}) {
+  return (message, {required error, action}) {
     if (overlay != null && overlay.mounted) {
-      _showIn(overlay, message, error: false, action: action);
+      _showIn(overlay, message, error: error, action: action);
     }
   };
 }

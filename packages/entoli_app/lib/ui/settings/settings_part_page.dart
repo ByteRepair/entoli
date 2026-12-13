@@ -67,7 +67,10 @@ class SettingsSection with SettingsPart {
 
   final WidgetBuilder? header;
 
-  Widget get child => _child ?? _Rows(header: header, rows: rows);
+  Widget get child {
+    assert(_child != null || rows.isNotEmpty, "a section of rows has rows");
+    return _child ?? _Rows(header: header, rows: rows);
+  }
 
   /// The rows it is made of, judged before it is built.
   final List<SettingsRowWidget> rows;
@@ -114,22 +117,15 @@ class _Rows extends ConsumerWidget {
 }
 
 /// [child] where [part] passes the filters, nothing where it does not.
-class Filtered extends ConsumerStatefulWidget {
+class Filtered extends ConsumerWidget {
   const Filtered({super.key, required this.part, required this.child});
 
   final SettingsPart part;
   final Widget child;
 
   @override
-  ConsumerState<Filtered> createState() => _FilteredState();
-}
-
-class _FilteredState extends ConsumerState<Filtered> {
-  @override
-  Widget build(BuildContext context) =>
-      widget.part.verdict(WidgetReader(ref)).shown
-      ? widget.child
-      : const SizedBox.shrink();
+  Widget build(BuildContext context, WidgetRef ref) =>
+      part.verdict(WidgetReader(ref)).shown ? child : const SizedBox.shrink();
 }
 
 /// [sections] as one list, a divider between each two.
@@ -139,14 +135,19 @@ class _SectionList extends StatelessWidget {
   final List<SettingsSection> sections;
 
   // A screen reader counts the sections, not the dividers between them.
+  // Keyed, so a section coming or going leaves the others' state alone.
   @override
   Widget build(BuildContext context) => ListView(
     addSemanticIndexes: false,
     semanticChildCount: sections.length,
     children: [
       for (final (i, section) in sections.indexed) ...[
-        if (i > 0) const Divider(),
-        IndexedSemantics(index: i, child: section.child),
+        if (i > 0) Divider(key: ValueKey("${section.id} divider")),
+        IndexedSemantics(
+          key: ValueKey(section.id),
+          index: i,
+          child: section.child,
+        ),
       ],
     ],
   );

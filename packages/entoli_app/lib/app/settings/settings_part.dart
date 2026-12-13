@@ -46,16 +46,13 @@ mixin SettingsRowPart on SettingsPart {
   @override
   String get id => values.map((v) => v.id).join(",");
 
-  /// How the row stands with Advanced Settings.
-  AdvancedSight sight(SettingReader reader) => AdvancedSight.of(
-    values,
-    scopeAt(reader, at),
-    showAll: reader.watch(showAdvancedProvider),
-  );
-
   @override
   bool advancedDrawn(SettingReader reader) =>
-      sight(reader).drawn ||
+      AdvancedSight.of(
+        values,
+        scopeAt(reader, at),
+        showAll: reader.watch(showAdvancedProvider),
+      ).drawn ||
       reader.watch(heldRowsProvider.select((held) => held.contains(id)));
 }
 
@@ -81,7 +78,10 @@ class HeldRows extends Notifier<Set<String>> {
 
   void hold(String id) => state = {...state, id};
 
-  void release(String id) => state = {...state}..remove(id);
+  void release(String id) {
+    // A row let go as the app's state is torn down.
+    if (ref.mounted) state = {...state}..remove(id);
+  }
 }
 
 /// Whether a part is drawn, and the [notice] that says why not, given the
