@@ -276,9 +276,7 @@ class ChatController extends Notifier<ChatViewState>
     ref.invalidate(chatListProvider);
   }
 
-  /// Suggest what the user might say next under the answer the room settled
-  /// on. Kept under that answer whatever was said meanwhile: it is a thread
-  /// of its own to start from there.
+  /// Suggest replies under the answer the room settled on.
   Future<void> _maybeSuggestReplies() async {
     if (!ref.mounted) return;
     final suggester = ref.read(chatRepositoryProvider).replySuggester;

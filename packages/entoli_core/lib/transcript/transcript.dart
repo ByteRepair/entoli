@@ -118,7 +118,8 @@ final class MessageRow extends TranscriptRow {
     status: view.status,
     notice: view.retry,
     shellOutput: view.shellOutput[message.id],
-    canRetry: MessageActions.of(this, view, driver).canRegenerate,
+    // MessageActions.canRegenerate, without building a row's actions per token.
+    canRetry: driver != null && !view.isRunning,
     answers: answers,
     cardStates: cardStates,
     writeCard: driver?.setCardState,
@@ -365,8 +366,6 @@ class MessageActions {
     if (canRegenerate) await driver!.regenerate(message.id);
   }
 
-  /// Drawn whether or not they can be picked now, so a turn starting does not
-  /// move every answer above it.
   bool get canReplyWith => _mutable;
 
   /// Send [reply], one of [suggestions]: a new thread where something was

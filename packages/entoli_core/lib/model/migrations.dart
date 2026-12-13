@@ -168,10 +168,8 @@ Future<void> _rewriteJson<T>(
   await writeThroughRename(fs, path, utf8.encode(jsonEncode(json)));
 }
 
-/// 9.10.0: suggested replies have a model of their own, which a provider fills
-/// as it is added; one added before had nothing to fill it, and unset is Off.
-/// The title model is the same kind of short ask, so an install that names
-/// one takes it for suggestions too.
+/// 9.10.0: a provider added before suggested replies left their model unset,
+/// which is Off; an install with a title model takes it for them too.
 Future<void> _suggestFromTitle(FileSystem fs, String dataDir) =>
     _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
       json,

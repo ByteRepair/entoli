@@ -1,10 +1,7 @@
 import "package:flutter/material.dart";
 
-/// A tappable chip whose label wraps, up to [maxLines], where `ActionChip`
-/// holds one line and fades the rest. Material's chip sizes its height from
-/// the label measured at the full width and lays it out narrower, so a
-/// wrapped label there loses its last line. A tap sends what is on it, so
-/// it has to show all of it.
+/// A chip whose label wraps up to [maxLines]. Not `ActionChip`, which holds
+/// one line and drops a wrapped label's last.
 class ReplyChip extends StatelessWidget {
   const ReplyChip({
     super.key,

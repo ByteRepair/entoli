@@ -3,6 +3,7 @@ import "dart:convert";
 import "package:collection/collection.dart";
 
 import "agent_backend.dart";
+import "formatting.dart" show safeCut;
 import "app_settings.dart";
 import "models.dart";
 import "reaction.dart" show Reactions;
@@ -86,7 +87,7 @@ final class SuggestedReplies {
     final at = thread.indexWhere((m) => m.id == answerId);
     final next = at < 0
         ? null
-        : thread.skip(at + 1).firstWhereOrNull(_isPrompt);
+        : thread.skip(at + 1).firstWhereOrNull((m) => m.isPrompt);
     return next == null ? ReplyOnTheEnd(reply) : ReplyBeside(reply, next.id);
   }
 }
@@ -144,9 +145,9 @@ final class ReplySuggester {
   /// to a prompt rather than a command or callback, five prompts in.
   bool wants(List<Message> thread) {
     if (thread.lastOrNull?.role != MessageRole.assistant) return false;
-    final prompts = thread.where(_isPrompt).toList();
-    return prompts.length >= _afterPrompts &&
-        !isCommand(prompts.last.plainText);
+    final prompts = thread.reversed.where((m) => m.isPrompt);
+    return prompts.take(_afterPrompts).length == _afterPrompts &&
+        !isCommand(prompts.first.plainText);
   }
 
   /// Suggestions under [thread]'s last answer, or null where it is not
@@ -192,18 +193,15 @@ ${shown.join("\n\n")}""";
   /// [m] as the prompt shows it, or null where it said nothing to show.
   static String? _turnOf(Message m) {
     final (who, text) = switch (m.role) {
-      MessageRole.user when _isPrompt(m) => ("User", m.plainText),
+      MessageRole.user when m.isPrompt => ("User", m.plainText),
       MessageRole.assistant => ("Assistant", m.finalText),
       _ => ("", ""),
     };
     final said = text.trim();
     if (said.isEmpty) return null;
     final cut = said.length > _messageLimit
-        ? "${said.substring(0, _messageLimit)}…"
+        ? "${safeCut(said, _messageLimit)}…"
         : said;
     return "$who:\n$cut";
   }
 }
-
-/// Something the user said, rather than a reaction to what was.
-bool _isPrompt(Message m) => m.role == MessageRole.user && m.reaction == null;
