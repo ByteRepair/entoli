@@ -688,7 +688,8 @@ class ChatRepository {
     final settings = _settings();
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
-    if ((await loadState(chatId))?.imported ?? false) {
+    final state = await loadState(chatId);
+    if (state?.imported ?? false) {
       throw StateError("an imported chat runs nothing until it is enabled");
     }
     final meta = await loadMeta(chatId);
@@ -733,6 +734,7 @@ class ChatRepository {
       model: model.modelId,
       provider: model.providerId,
       project: project,
+      parentChat: state?.parent,
       imageProvider: settings.imageProviderId,
       imageModel: settings.imageModelId,
       imageQuality: settings.imageQuality,

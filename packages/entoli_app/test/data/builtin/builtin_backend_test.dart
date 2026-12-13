@@ -73,8 +73,9 @@ void main() {
       webSearch: FakeWebSearch(),
       store: FileChatStore(config),
       options: options,
-      delegation: (_, {required project, required conversation}) =>
-          UnusedDelegation(),
+      delegation:
+          (_, {required project, required conversation, required parentChat}) =>
+              UnusedDelegation(),
       registry: LlmRegistry(
         endpoints: () => [
           for (final p in providers) FakeProvider(p, (_, _) => client),

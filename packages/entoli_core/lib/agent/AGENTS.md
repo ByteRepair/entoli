@@ -1085,16 +1085,25 @@ does, with the user free to say something in it.
 `start_session` takes a title, a prompt and `fork`, which copies the parent's
 conversation in the way a forked sub-agent's is (`ChatRepository.forkInto`,
 its attachments saved again under the new chat's `resources/`). The call is
-answered as soon as the chat exists; the turn runs through the app's
-`TurnSender`, as a Shortcut's does. `send_message` to a sub-session's chat id
-says something in it. How a turn the parent started there ended is a
-`SessionReport` in the parent's inbox, and the parent's room is opened to hear
-it; a turn the user drove in it reports nothing, being theirs.
+answered as soon as the chat exists. How a turn the parent started there
+ended is a `SessionReport` in the parent's inbox, and the parent's room is
+opened to hear it; a turn the user drove in it reports nothing, being theirs.
 
-The tools reach this through `SubSessions` on `Turn`, which `ChildSessions`
-implements over the repository and the sender; the backend takes a factory for
-it, bound in `AppSession`, since only the app has the sender. A chat with no
-factory, and a sub-agent, has no `start_session`.
+**What a sub-agent can do, a sub-session can, the same way**, as in Claude
+Code, where a sub-agent and a side session are one idea at two sizes. A
+message to one goes through its room's `ChatRoom.ask` (`AskChat`, bound in
+`AppSession` to the chat's controller), so a sub-session at work reads it at
+its next step as a sub-agent does, and an idle one runs a turn on it. It can
+`send_message` to `parent`: its turn's settings carry the chat that started
+it (`TurnSettings.parentChat`), and the message reaches that chat as the same
+`ParentMessage` a sub-agent's does, worded by who sent it. A fork of either is
+offered exactly what a fresh one is. `sub_agent_test.dart` holds all of this
+over real rooms.
+
+The tools reach this through `SubSessions` on the turn's `Delegation`, which
+`ChildSessions` implements over the repository and the ask; it is bound in
+`AppSession`, since only the app holds the chats' controllers. A sub-agent has
+no `start_session`.
 
 ## Web search (the `websearch` / `webfetch` tools)
 

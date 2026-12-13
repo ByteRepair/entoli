@@ -17,7 +17,8 @@ abstract interface class Delegation {
   /// a sub-agent's.
   bool get startsSessions;
 
-  /// Whether this conversation is a sub-agent, with a parent to message.
+  /// Whether another conversation started this one, a sub-agent or a
+  /// sub-session, so it has a parent to message.
   bool get hasParent;
 
   /// Start sub-agent [id] as `@`[agent] on [prompt], over a copy of this
@@ -31,11 +32,10 @@ abstract interface class Delegation {
     bool background = false,
   });
 
-  /// Say [text] to [to]: a sub-agent this conversation started, a
-  /// sub-session, or [parentAddress]. A sub-agent at work is steered by it
-  /// and an idle one answers it, [callId] naming the message in its
-  /// transcript; a sub-session takes it as its next turn; the parent hears
-  /// it as a report.
+  /// Say [text] to [to]: a sub-agent or sub-session this conversation
+  /// started, or [parentAddress]. One at work is steered by it and an idle
+  /// one answers it, [callId] naming the message in a sub-agent's
+  /// transcript; the parent hears it as a report.
   Future<ShellResult> message(
     String to,
     String text, {
@@ -61,10 +61,12 @@ abstract interface class Delegation {
 
 /// What [ref]'s turn hands work to, for a turn in [project] whose
 /// conversation, up to and including what it was asked, is [conversation]:
-/// what a fork copies.
+/// what a fork copies. [parentChat] is the chat that started [ref]'s chat
+/// as a sub-session, if one did.
 typedef DelegationFactory =
     Delegation Function(
       ConversationRef ref, {
       required String? project,
       required List<Message> conversation,
+      required String? parentChat,
     });

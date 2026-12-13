@@ -434,6 +434,7 @@ class BuiltinBackend implements AgentBackend {
         conversation,
         project: project,
         conversation: [...history, ?prompt],
+        parentChat: settings.parentChat,
       );
       // Before revival, which runs sub-agents ahead of the agent's own cancel.
       unawaited(stop.future.then((_) => delegation?.cancel()));

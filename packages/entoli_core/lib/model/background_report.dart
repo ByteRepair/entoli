@@ -106,30 +106,27 @@ final class SubAgentReport extends BackgroundReport {
         ]);
 }
 
-/// A sub-agent at work said something to the conversation that started it,
-/// with `send_message` to its parent: a question it is stuck on, or word of
-/// what it found so far. Heard mid-turn on the next tool result, or as a wake
+/// A sub-agent or sub-session at work said something to the conversation
+/// that started it, with `send_message` to its parent: a question it is stuck
+/// on, or word of what it found so far. Heard mid-turn on the next tool result, or as a wake
 /// where the parent is idle, as any report is.
 final class ParentMessage extends BackgroundReport {
-  ParentMessage({
-    required this.agentId,
-    required this.agent,
-    required this.text,
-  }) : key = "message:${const Uuid().v4()}";
+  ParentMessage({required this.from, required this.id, required this.text})
+    : key = "message:${const Uuid().v4()}";
 
-  final String agentId;
+  /// Who said it, as the parent knows them: `Sub-agent s1 (@explore)`.
+  final String from;
 
-  /// The `@agent` it runs as, sigil off.
-  final String agent;
+  /// What `send_message` answers it by.
+  final String id;
   final String text;
 
-  /// Its own: a sub-agent may say several things.
+  /// Its own: a child may say several things.
   @override
   final String key;
 
   String get _headline =>
-      "Sub-agent $agentId (@$agent) says, while it works "
-      "(`send_message` to $agentId to answer):";
+      "$from says, while it works (`send_message` to $id to answer):";
 
   @override
   String get note => "$_headline\n${text.trim()}";

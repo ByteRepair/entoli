@@ -220,21 +220,19 @@ class SendMessageTool extends DelegationTool {
   @override
   String get description => [
     if (offer.caps.task)
-      "Send a message to a sub-agent or a sub-session this conversation "
-          "started, by the id `$taskToolName`{{#$startSessionToolName}} or "
-          "`$startSessionToolName`{{/$startSessionToolName}} answered with. A "
-          "sub-agent that is working reads it at its next step, and its "
-          "answer reaches you as a report; an idle one carries on with its "
-          "earlier work in front of it, and its answer is the result. "
-          "{{#$startSessionToolName}}A sub-session is sent the message as its "
-          "next turn, and how that turn ends reaches you as a report. "
-          "{{/$startSessionToolName}}A fresh `$taskToolName` starts from "
+      "Send a message to a sub-agent{{#$startSessionToolName}} or "
+          "sub-session{{/$startSessionToolName}} this conversation started, "
+          "by its id. One that is working reads it at its next step, and its "
+          "answer reaches you as a report. An idle sub-agent carries on with "
+          "its earlier work in front of it, and its answer is the result"
+          "{{#$startSessionToolName}}; an idle sub-session runs a turn on it, "
+          "and how that turn ends reaches you as a report"
+          "{{/$startSessionToolName}}. A new `$taskToolName` starts from "
           "nothing; this keeps what it already knows.",
     if (offer.parent)
-      "You are a sub-agent. Send to `$parentAddress` to tell the agent that "
-          "started you something while you work: a question you cannot go on "
-          "without, or a finding it needs now. It answers with "
-          "`$sendMessageToolName` to you, which you read at your next step. "
+      "Another agent started you. Send to `$parentAddress` to tell it "
+          "something while you work: a question you cannot go on without, or "
+          "a finding it needs now. Its answer reaches you at your next step. "
           "Your final reply reaches it anyway; do not send that.",
   ].join(" ");
 
@@ -245,7 +243,9 @@ class SendMessageTool extends DelegationTool {
       "to": {
         "type": "string",
         "description": [
-          if (offer.caps.task) "The sub-agent's or sub-session's id.",
+          if (offer.caps.task)
+            "The sub-agent's{{#$startSessionToolName}} or sub-session's"
+                "{{/$startSessionToolName}} id.",
           if (offer.parent) '"$parentAddress" for the agent that started you.',
         ].join(" "),
       },

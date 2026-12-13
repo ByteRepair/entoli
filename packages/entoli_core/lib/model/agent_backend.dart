@@ -417,6 +417,10 @@ class TurnSettings {
   /// Which project's files the turn works in. Null is the default one.
   final String? project;
 
+  /// The chat that started this one as a sub-session, which it may message;
+  /// null for a chat of the user's own.
+  final String? parentChat;
+
   /// A mode this turn keeps whatever the chat is set to; null reads the
   /// chat's from [policy] at every call, so a change lands mid-turn.
   final ApproveMode? approveMode;
@@ -505,6 +509,7 @@ class TurnSettings {
     this.model,
     this.provider,
     this.project,
+    this.parentChat,
     this.approveMode,
     this.imageProvider,
     this.imageModel,

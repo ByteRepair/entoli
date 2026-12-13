@@ -17,16 +17,62 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/omada_ordering.dart";
+import "package:entoli_core/model/room/chat_room.dart";
+import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/model/room/roster.dart";
 import "package:entoli_core/model/room/sub_agent_rooms.dart";
 import "package:entoli_core/model/shell.dart";
+import "package:entoli_core/model/sub_agents.dart";
+import "package:entoli_core/model/sub_sessions.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 
 import "../../harness.dart";
 import "builtin_fakes.dart";
 
-/// Sub-agents as the app runs them: the real backend, repository and rooms
-/// over a chat on disk, with only the model and the shell faked. Each runs in
-/// a `ChatRoom` of its own over `subagents/<id>.jsonl`.
+/// A chat's room hosted the way `ChatController` hosts one, with nobody
+/// watching: what a sub-session runs in.
+class _ChatHost implements RoomHost {
+  _ChatHost(this._repo, this._rooms, this._chatId, this._states);
+
+  final ChatRepository _repo;
+  final SubAgentRooms _rooms;
+  final String _chatId;
+  final StreamController<ChatViewState> _states;
+
+  @override
+  Roster roster(String? project) =>
+      Roster(omada: false, library: _repo.libraryOf(project));
+
+  @override
+  OmadaOrdering ordering(String? project) => defaultOmadaOrdering;
+
+  @override
+  int maxGenerations(String? project) => 0;
+
+  @override
+  int get turnRetries => 0;
+
+  @override
+  void stateChanged(ChatViewState state) => _states.add(state);
+
+  @override
+  void firstSaid(String text) {}
+
+  @override
+  Future<void> turnEnded(TurnEnd? reason, String errorLine) async {}
+
+  @override
+  void settledDone() {}
+
+  @override
+  ChatSubAgents get subAgents => _rooms.of(_chatId);
+}
+
+/// Sub-agents and sub-sessions as the app runs them: the real backend,
+/// repository and rooms over a chat on disk, with only the model and the
+/// shell faked. A sub-agent runs in a `ChatRoom` of its own over
+/// `subagents/<id>.jsonl`, a sub-session in its chat's.
 void main() {
   const chatId = "chat-1";
   final chat = ConversationRef.chat(chatId);
@@ -38,6 +84,19 @@ void main() {
   late SubAgentRooms rooms;
   late List<String> opened;
 
+  /// The sub-sessions' rooms, by chat id, and every state they show.
+  late Map<String, ChatRoom> chats;
+  late StreamController<ChatViewState> sessionStates;
+
+  ChatRoom chatRoom(String id) => chats.putIfAbsent(
+    id,
+    () => ChatRoom(
+      ConversationRef.chat(id),
+      repo,
+      _ChatHost(repo, rooms, id, sessionStates),
+    ),
+  );
+
   /// Everything wired the way `AppSession` wires it, over [turns].
   Future<void> wire(
     List<List<LlmChunk>> turns, {
@@ -48,6 +107,8 @@ void main() {
     client = FakeLlmClient(turns);
     shell = FakeShell(respond ?? (_) => ok(""));
     opened = [];
+    chats = {};
+    sessionStates = StreamController.broadcast(sync: true);
     final store = FileChatStore(config);
     final library = PromptLibrary([
       for (final name in ["athena", "general"])
@@ -74,8 +135,25 @@ void main() {
         lookupEnv: (_) => null,
         lookupKey: (_) => null,
       ),
-      delegation: (ref, {required project, required conversation}) => rooms
-          .delegationFor(ref, project: project, conversation: conversation),
+      delegation:
+          (
+            ref, {
+            required project,
+            required conversation,
+            required parentChat,
+          }) => rooms.delegationFor(
+            ref,
+            project: project,
+            conversation: conversation,
+            parentChat: parentChat,
+            sessions: ChildSessions(
+              repo,
+              (id, say) => chatRoom(id).ask(say),
+              ref.chatId,
+              project,
+              open: opened.add,
+            ),
+          ),
     )..setLibrary(null, library);
     repo = ChatRepository(
       store,
@@ -95,18 +173,24 @@ void main() {
         if (!hold.isCompleted) hold.complete();
       }
       await rooms.closeChat(chatId);
+      for (final room in chats.values) {
+        await room.abort();
+        room.dispose();
+      }
+      await sessionStates.close();
       await backend.shutdown();
     });
   }
 
-  /// What the chat's turn hands work to.
+  /// What the chat's turn hands work to, as the backend would build it.
   Delegation delegation({
     ConversationRef? ref,
     List<Message> conversation = const [],
-  }) => rooms.delegationFor(
+  }) => backend.delegation!(
     ref ?? chat,
     project: null,
     conversation: conversation,
+    parentChat: null,
   );
 
   Future<List<Message>> transcript(String id) async =>
@@ -415,7 +499,8 @@ void main() {
     );
 
     final message = await posted as ParentMessage;
-    expect(message.agentId, "s1");
+    expect(message.id, "s1");
+    expect(message.from, "Sub-agent s1 (@general)");
     expect(message.text, "which branch?");
     expect(message.notification, contains("which branch?"));
     expect(result.output, "done");
@@ -576,5 +661,108 @@ void main() {
         .result;
     expect(result.output, "three files");
     expect(rooms.of(chatId).running.value, isEmpty);
+  });
+
+  group("sub-agents, sub-sessions and forks alike", () {
+    Future<ChatState> startSession({bool fork = false}) =>
+        delegation().startSession(title: "docs", prompt: "go", fork: fork);
+
+    /// The reports [count] children post to the chat, in order.
+    Future<List<BackgroundReport>> reports(int count) =>
+        repo.inboxOf(chat).posted.take(count).toList();
+
+    test("a sub-session is offered what a chat of the user's is, its "
+        "`send_message` reaching its parent as well", () async {
+      await wire([
+        [saidOnly("hello")],
+        [saidOnly("on it")],
+      ]);
+      await repo
+          .sendPrompt(
+            chat,
+            said("u1", MessageRole.user, "hi"),
+            participant: "athena",
+          )
+          .toList();
+      final reported = reports(1);
+
+      await startSession();
+      await reported;
+
+      expect(toolsOn(1), toolsOn(0));
+      String sendMessageOn(int call) => client.calls[call].tools
+          .singleWhere((t) => t.name == "send_message")
+          .description;
+      expect(sendMessageOn(0), isNot(contains("Another agent started you")));
+      expect(sendMessageOn(1), contains("Another agent started you"));
+    });
+
+    test("a fork is offered what a fresh one is", () async {
+      await wire([
+        [saidOnly("fresh agent")],
+        [saidOnly("forked agent")],
+        [saidOnly("fresh session")],
+        [saidOnly("forked session")],
+      ]);
+      final d = delegation(
+        conversation: [said("u1", MessageRole.user, "build the app")],
+      );
+
+      await d.start(id: "s1", agent: "general", prompt: "look");
+      await d.start(id: "s2", agent: "general", prompt: "look", fork: true);
+      final reported = reports(1);
+      await startSession();
+      await reported;
+      final forkReported = reports(1);
+      await startSession(fork: true);
+      await forkReported;
+
+      expect(toolsOn(1), toolsOn(0), reason: "a forked sub-agent");
+      expect(toolsOn(3), toolsOn(2), reason: "a forked sub-session");
+    });
+
+    test("a message to a sub-session at work is read at its next step, and "
+        "its answer comes back as a report, as a sub-agent's does", () async {
+      await wire([
+        [saidOnly("one")],
+        [saidOnly("two")],
+      ]);
+      final hold = client.holds[0] = Completer<void>();
+      final running = sessionStates.stream.firstWhere((s) => s.isRunning);
+      final reported = reports(2);
+      final started = await startSession();
+      await running;
+
+      final result = await delegation().message(
+        started.id,
+        "and the changelog",
+        callId: "m1",
+      );
+      hold.complete();
+
+      expect(result.returnCode, 0);
+      final [first, second] = [
+        for (final report in await reported) report as SessionReport,
+      ];
+      expect((first.chatId, first.reply), (started.id, "one"));
+      expect((second.chatId, second.reply), (started.id, "two"));
+      expect(shown(1), contains(contains("and the changelog")));
+    });
+
+    test("a sub-session can tell the chat that started it something while "
+        "it works, as a sub-agent can", () async {
+      await wire([
+        [sendMessageCall(parentAddress, "which branch?")],
+        [saidOnly("done")],
+      ]);
+      final posted = repo.inboxOf(chat).posted.first;
+
+      final started = await startSession();
+
+      final message = await posted as ParentMessage;
+      expect(message.id, started.id);
+      expect(message.from, 'Sub-session ${started.id} ("docs")');
+      expect(message.notification, contains("which branch?"));
+    });
   });
 }

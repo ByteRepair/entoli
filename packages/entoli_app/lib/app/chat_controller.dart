@@ -183,6 +183,10 @@ class ChatController extends Notifier<ChatViewState>
 
   String get replyText => _room.replyText;
 
+  /// See [ChatRoom.ask]: what a sub-session is told by the chat that
+  /// started it.
+  Future<Message?> ask(Message say) => _room.ask(say);
+
   void applyState(ChatState written) => _room.applyState(written);
 
   void applyTitle(String title) => _room.applyTitle(title);

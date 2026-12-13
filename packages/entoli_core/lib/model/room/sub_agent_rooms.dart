@@ -45,11 +45,13 @@ class SubAgentRooms {
 
   /// What [ref]'s turn hands work to: a chat's delegates, a sub-agent's
   /// only reports to its chat. [conversation] is the turn's, up to and
-  /// including what it was asked, for a fork to copy.
+  /// including what it was asked, for a fork to copy; [parentChat] is the
+  /// chat that started this one as a sub-session.
   Delegation delegationFor(
     ConversationRef ref, {
     required String? project,
     required List<Message> conversation,
+    String? parentChat,
     SubSessions? sessions,
   }) => ref.isChat
       ? _ChatDelegation(
@@ -57,6 +59,7 @@ class SubAgentRooms {
           ref.chatId,
           project: project,
           conversation: conversation,
+          parentChat: parentChat,
           sessions: sessions,
         )
       : _SubAgentDelegation(this, ref);
@@ -115,6 +118,22 @@ class SubAgentRooms {
 
   void _changed(ConversationRef ref, ChatViewState state) =>
       _childrenOf(ref.chatId).track(ref.agentId!, running: state.isRunning);
+
+  /// Say [text] to chat [chatId] as [from], who is answered by [id].
+  ShellResult _tellParent(
+    String chatId, {
+    required String from,
+    required String id,
+    required String text,
+  }) {
+    _report(chatId, ParentMessage(from: from, id: id, text: text));
+    return const ShellResult(
+      returnCode: 0,
+      output:
+          "Sent to the agent that started you. What it answers reaches you "
+          "at your next step.",
+    );
+  }
 
   /// Post [report] to chat [chatId]'s inbox, and see that someone hears it.
   void _report(String chatId, BackgroundReport report) {
@@ -242,12 +261,14 @@ class _ChatDelegation implements Delegation {
     this._chatId, {
     required this.project,
     required this.conversation,
+    this.parentChat,
     this.sessions,
   });
 
   final SubAgentRooms _rooms;
   final String _chatId;
   final String? project;
+  final String? parentChat;
   final List<Message> conversation;
   final SubSessions? sessions;
 
@@ -259,7 +280,7 @@ class _ChatDelegation implements Delegation {
   bool get startsSessions => sessions != null;
 
   @override
-  bool get hasParent => false;
+  bool get hasParent => parentChat != null;
 
   ConversationRef _subAgent(String id) => ConversationRef.subAgent(_chatId, id);
 
@@ -286,6 +307,16 @@ class _ChatDelegation implements Delegation {
     required String callId,
     bool background = false,
   }) async {
+    final parentChat = this.parentChat;
+    if (to == parentAddress && parentChat != null) {
+      final title = (await _rooms._repo.loadState(_chatId))?.title ?? "";
+      return _rooms._tellParent(
+        parentChat,
+        from: 'Sub-session $_chatId ("$title")',
+        id: _chatId,
+        text: text,
+      );
+    }
     final sessions = this.sessions;
     if (sessions != null &&
         (await sessions.list()).any((chat) => chat.id == to)) {
@@ -485,19 +516,13 @@ class _SubAgentDelegation implements Delegation {
         "started it.",
       );
     }
-    _rooms._report(
+    final id = _ref.agentId!;
+    final agent = _rooms._rooms[_ref]?.agent ?? SubAgentRooms._general;
+    return _rooms._tellParent(
       _ref.chatId,
-      ParentMessage(
-        agentId: _ref.agentId!,
-        agent: _rooms._rooms[_ref]?.agent ?? SubAgentRooms._general,
-        text: text,
-      ),
-    );
-    return const ShellResult(
-      returnCode: 0,
-      output:
-          "Sent to the agent that started you. What it answers reaches you "
-          "at your next step.",
+      from: "Sub-agent $id (@$agent)",
+      id: id,
+      text: text,
     );
   }
 

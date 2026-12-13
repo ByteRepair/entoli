@@ -17,7 +17,10 @@ import "../harness.dart";
 void main() {
   late ChatRepository repo;
   late FakeBackend backend;
-  late FakeTurnSender sender;
+  late List<({String chatId, String prompt})> asked;
+
+  /// What the session's room answers each message with; null, stopped.
+  late Message? answer;
   late Completer<String> opened;
   late String parentId;
 
@@ -37,14 +40,22 @@ void main() {
       AppSettings.new,
       config,
     );
-    sender = FakeTurnSender();
+    asked = [];
+    answer = Message(
+      id: "r1",
+      role: MessageRole.assistant,
+      createdAt: DateTime.utc(2026),
+    );
     opened = Completer();
     parentId = (await repo.createChat(title: "parent")).state.id;
   });
 
   ChildSessions sessions() => ChildSessions(
     repo,
-    sender,
+    (chatId, say) async {
+      asked.add((chatId: chatId, prompt: say.plainText));
+      return answer;
+    },
     parentId,
     null,
     open: (id) => opened.isCompleted ? null : opened.complete(id),
@@ -66,10 +77,7 @@ void main() {
     );
 
     expect(started.parent, parentId);
-    expect(sender.calls.single, (
-      chatId: started.id,
-      prompt: "document the API",
-    ));
+    expect(asked.single, (chatId: started.id, prompt: "document the API"));
     expect(await sessions().list(), [
       isA<ChatState>().having((c) => c.id, "id", started.id),
     ]);
@@ -79,9 +87,12 @@ void main() {
   test(
     "how its turn ended reaches the parent, and opens it to hear it",
     () async {
-      sender
-        ..outcome = TurnOutcome.done
-        ..snippet = "Documented all twelve endpoints.";
+      answer = said(
+        "r1",
+        MessageRole.assistant,
+        "Documented all twelve "
+            "endpoints.",
+      );
       final report = reported();
 
       final started = await sessions().start(title: "docs", prompt: "go");
@@ -96,8 +107,22 @@ void main() {
     },
   );
 
+  test("a turn that failed in the session says so", () async {
+    answer = Message(
+      id: "r1",
+      role: MessageRole.assistant,
+      createdAt: DateTime.utc(2026),
+      parts: const [MessagePart.error(message: "no model")],
+    );
+    final report = reported();
+
+    await sessions().start(title: "docs", prompt: "go");
+
+    expect((await report).outcome, TurnOutcome.error);
+  });
+
   test("a turn stopped in the session wakes no one", () async {
-    sender.outcome = TurnOutcome.aborted;
+    answer = null;
     final report = reported();
 
     await sessions().start(title: "docs", prompt: "go");
@@ -112,10 +137,7 @@ void main() {
     await sessions().message(started.id, "and the changelog");
 
     await second;
-    expect(sender.calls.last, (
-      chatId: started.id,
-      prompt: "and the changelog",
-    ));
+    expect(asked.last, (chatId: started.id, prompt: "and the changelog"));
   });
 
   test(
