@@ -1,5 +1,4 @@
 import "../model/models.dart";
-import "../model/reply_suggestions.dart";
 import "../model/reaction.dart";
 
 /// What a page needs of whatever is driving its turn. `ChatController` for a
@@ -33,7 +32,7 @@ abstract interface class TurnDriver {
   Future<void> regenerate(String messageId);
 
   /// Say [text], a reply suggested under the answer [answerId]: on the end
-  /// where the answer is last, else as a new thread. See [branchForReply].
+  /// where the answer is last, else as a new thread. See `branchForReply`.
   Future<void> replyTo(String answerId, String text);
 
   /// React to any message, the user's own included — said to whoever wrote

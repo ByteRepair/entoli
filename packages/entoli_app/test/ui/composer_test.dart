@@ -9,7 +9,7 @@ import "package:entoli_core/model/attachment_picker.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/quote.dart";
-import "package:entoli_core/model/room/roster.dart" show isCommand;
+import "package:entoli_core/model/wired_skill.dart" show isCommand;
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/chat/widgets/composer_controller.dart";
 import "package:entoli_app/ui/chat/widgets/composer_embed.dart";

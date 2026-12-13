@@ -110,47 +110,36 @@ class ChatRoom {
   /// read as neither running nor ended.
   Future<void> _jobEnded(EndedJob ended) async {
     final (:callId, :command, :end) = ended;
-    final data = end.toJson();
-    unawaited(
-      _append([
-        ChatRecord.callEvent(callId: callId, kind: jobEndedEvent, data: data),
-      ]),
-    );
-    // After the load, which may have read the log before this line landed.
-    if (!_loaded) await _ready;
-    final chat = state.chat;
-    if (_disposed || chat == null) return;
-    _view = state.copyWith(
-      chat: chat.copyWith(
-        callEvents: withCallEvent(chat.callEvents, callId, jobEndedEvent, data),
-      ),
-    );
+    // On screen as ended before the wake's turn reads it.
+    await _lateEvent(callId, jobEndedEvent, end.toJson());
     await _wake(end, command);
   }
 
-  /// Replies the user might send next under the answer [messageId], kept on
-  /// the log through the one queue every turn's writes take.
-  Future<void> suggestReplies(String messageId, List<String> replies) async {
-    final data = {"replies": replies};
+  /// Replies the user might send next under the answer [messageId].
+  Future<void> suggestReplies(String messageId, List<String> replies) =>
+      _lateEvent(messageId, suggestedRepliesEvent, {"replies": replies});
+
+  /// An event about [id] arriving after its turn: on the log through the one
+  /// queue every turn's writes take, and on the chat on screen. Done once
+  /// the log has it.
+  Future<void> _lateEvent(
+    String id,
+    String kind,
+    Map<String, dynamic> data,
+  ) async {
     final written = _append([
-      ChatRecord.callEvent(
-        callId: messageId,
-        kind: suggestedRepliesEvent,
-        data: data,
-      ),
+      ChatRecord.callEvent(callId: id, kind: kind, data: data),
     ]);
+    // After the load, which may have read the log before this line landed.
+    if (!_loaded) await _ready;
     final chat = state.chat;
-    if (_disposed || chat == null) return written;
-    _view = state.copyWith(
-      chat: chat.copyWith(
-        callEvents: withCallEvent(
-          chat.callEvents,
-          messageId,
-          suggestedRepliesEvent,
-          data,
+    if (!_disposed && chat != null) {
+      _view = state.copyWith(
+        chat: chat.copyWith(
+          callEvents: withCallEvent(chat.callEvents, id, kind, data),
         ),
-      ),
-    );
+      );
+    }
     await written;
   }
 

@@ -992,8 +992,9 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   }
 
   /// Where the device has its own model for the short asks (titles,
-  /// suggestions, verdicts), those stay on it: [providerId] takes new chats alone. Otherwise they take
-  /// [modelId], or the provider's suggestion where it has one.
+  /// suggestions, verdicts), those stay on it: [providerId] takes new chats
+  /// alone. Otherwise they take [modelId], or the provider's suggestion where
+  /// it has one.
   void _answerWith(AppSettings s, String providerId, [String? modelId]) {
     final choice = (providerId: providerId, modelId: modelId);
     assignRole(s, defaultRole, choice);

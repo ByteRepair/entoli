@@ -449,8 +449,7 @@ class ChatRepository {
     if (provider == null || !worthSuggesting(thread)) return const [];
     // A command's output or a callback's is not a model's answer to talk to.
     final said = thread.lastWhere((m) => m.role == MessageRole.user).plainText;
-    if (shellBypassCommand(said) != null) return const [];
-    if (wiredSkillFromText(said) != null) return const [];
+    if (isCommand(said)) return const [];
     final count = settings.suggestCount;
     final answer = await _backend.ask(
       suggestionsPrompt(thread, count: count),

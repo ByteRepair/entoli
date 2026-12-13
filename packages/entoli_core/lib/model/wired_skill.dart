@@ -1,5 +1,6 @@
 import "goal.dart";
 import "prompt_library.dart";
+import "shell.dart" show shellBypassCommand;
 
 /// A skill whose frontmatter says `invocation: callback` runs code rather than
 /// expanding its body as a prompt template — the same one `/` namespace the
@@ -55,3 +56,8 @@ bool wiredRunsModel(String text) => switch (wiredSkillFromText(text)) {
   ).runsModel,
   _ => false,
 };
+
+/// A `!` command or a callback `/skill` rather than something said: neither
+/// addresses anyone, and neither steers a running turn.
+bool isCommand(String text) =>
+    shellBypassCommand(text) != null || wiredSkillFromText(text) != null;

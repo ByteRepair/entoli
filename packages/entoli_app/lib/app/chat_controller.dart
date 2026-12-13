@@ -6,6 +6,7 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/reply_suggestions.dart" show worthSuggesting;
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, defaultOmadaOrdering;
@@ -286,13 +287,15 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> _maybeSuggestReplies() async {
     if (!ref.mounted) return;
     final thread = state.chat?.messages ?? const <Message>[];
-    final answer = thread.lastOrNull;
-    if (answer == null || await _isHeadless() || !ref.mounted) return;
+    // Before the meta read: most settles are too early in a chat to ask.
+    if (!worthSuggesting(thread) || await _isHeadless() || !ref.mounted) {
+      return;
+    }
     final replies = await ref
         .read(chatRepositoryProvider)
         .suggestReplies(thread);
     if (!ref.mounted || replies.isEmpty) return;
-    await _room.suggestReplies(answer.id, replies);
+    await _room.suggestReplies(thread.last.id, replies);
   }
 
   /// Compacts when the session has grown past the configured share of the

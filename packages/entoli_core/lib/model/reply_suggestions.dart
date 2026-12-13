@@ -5,7 +5,7 @@ import "package:collection/collection.dart";
 import "models.dart";
 
 /// Below this many user messages the topic is too thin to guess the next one.
-const suggestAfterUserMessages = 5;
+const _suggestAfterUserMessages = 5;
 
 /// How much of the conversation the model is shown.
 const _historyMessages = 10;
@@ -19,20 +19,20 @@ const maxSuggestionChars = 80;
 /// Whether [thread] has gone on long enough to suggest replies under its end.
 bool worthSuggesting(List<Message> thread) =>
     thread.lastOrNull?.role == MessageRole.assistant &&
-    thread.where((m) => m.role == MessageRole.user).length >=
-        suggestAfterUserMessages;
+    thread
+            .where((m) => m.role == MessageRole.user)
+            .take(_suggestAfterUserMessages)
+            .length ==
+        _suggestAfterUserMessages;
 
 /// What the suggestion model is asked: the end of the conversation, and at
 /// most [count] replies back as JSON.
 String suggestionsPrompt(List<Message> thread, {required int count}) {
   final shown = [
-    for (final m in thread)
+    for (final m in thread.reversed)
       if (_said(m) case final text?) (role: m.role, text: text),
-  ];
+  ].take(_historyMessages).toList().reversed;
   final history = shown
-      .skip(
-        shown.length > _historyMessages ? shown.length - _historyMessages : 0,
-      )
       .map(
         (m) =>
             "${m.role == MessageRole.user ? "User" : "Assistant"}:\n${m.text}",
