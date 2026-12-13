@@ -491,12 +491,14 @@ rule's old `writes` key, reset rather than carried over, it drops. 8.9.0's marks
 every paired device's name the user's (`renamed`), since a record from before
 could not say, except a phone's bare "localhost". 8.10.0's drops the palette
 keys (`primaryColour`, `secondaryColour`, `cornerRadius`, `systemPalette`) from
-`settings.json`, the palette being fixed. The last, `arm64-linux`, runs on iOS
+`settings.json`, the palette being fixed. `arm64-linux` runs on iOS
 alone, whose Linux became an arm64 one: it deletes every CLI provider, moves the
 roles they held to a provider that is left, and turns `providerSet` off, so the
 next launch asks for a provider (see "How Settings is built" in
 `packages/entoli_app/lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
 programs are `deleteX86Leftovers`', beside the chain, which no launch waits on.
+The last, 9.10.0's, gives an install with a title model the same model for
+suggested replies, unset being Off.
 Taking an old name out of a reader is safe against sync only because every build
 on the current `SyncIdentity.protocolVersion` already writes today's name: a
 peer sends `toJson`, never a file, so the day one does not, the protocol is
