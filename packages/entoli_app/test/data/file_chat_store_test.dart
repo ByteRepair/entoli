@@ -3,6 +3,8 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:archive/archive.dart";
+import "package:file/file.dart" as files;
+import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
@@ -377,6 +379,20 @@ void main() {
       expect(listed.where((c) => c.id == "p8"), hasLength(1));
     });
 
+    test(
+      "a chat moved between being seen and read is listed where it went",
+      () async {
+        final fs = _BeforeRead(config.stateFile("p9"));
+        final moving = FileChatStore(
+          AppConfig.forDirectory(fs, config.dataDir),
+        );
+        await moving.saveState(makeState("p9"));
+        fs.before = () => moving.moveChat("p9", "work");
+
+        expect((await moving.list()).single.project, "work");
+      },
+    );
+
     // The UI can be holding a copy from before the move; saving it must not
     // write the chat back where it used to be.
     test("saving a stale copy does not put the chat back", () async {
@@ -588,4 +604,48 @@ void main() {
       expect(await store.readArtifactZip("a1", "nope"), isNull);
     });
   });
+}
+
+/// The disk, but the next read of [watched] runs [before] first: the moment
+/// between the store seeing a file and reading it.
+class _BeforeRead extends files.ForwardingFileSystem {
+  _BeforeRead(this.watched) : super(const LocalFileSystem());
+
+  final String watched;
+  Future<void> Function()? before;
+
+  @override
+  files.File file(dynamic path) {
+    final found = delegate.file(path);
+    return found.path == watched ? _HookedFile(this, found) : found;
+  }
+}
+
+class _HookedFile extends files.ForwardingFileSystemEntity<files.File, File>
+    with files.ForwardingFile {
+  _HookedFile(this.fileSystem, this.delegate);
+
+  @override
+  final _BeforeRead fileSystem;
+
+  @override
+  final File delegate;
+
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) async {
+    final before = fileSystem.before;
+    fileSystem.before = null;
+    await before?.call();
+    return delegate.readAsString(encoding: encoding);
+  }
+
+  @override
+  files.File wrapFile(File delegate) => fileSystem.file(delegate.path);
+
+  @override
+  files.Directory wrapDirectory(Directory delegate) =>
+      fileSystem.directory(delegate.path);
+
+  @override
+  files.Link wrapLink(Link delegate) => fileSystem.link(delegate.path);
 }

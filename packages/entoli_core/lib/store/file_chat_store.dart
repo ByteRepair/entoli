@@ -8,6 +8,7 @@ import "package:uuid/uuid.dart";
 
 import "../model/config.dart";
 import "../model/read_only_dirs.dart";
+import "../model/file_errors.dart";
 import "../model/log.dart";
 import "zip.dart" show archiveOf;
 import "../model/chat_log.dart";
@@ -84,8 +85,13 @@ class FileChatStore implements ChatStore {
     final chats = <ChatState>[];
     await for (final entity in dir.list()) {
       if (entity is! Directory) continue;
-      final state = await _readState(p.basename(entity.path), project);
-      if (state != null) chats.add(state);
+      try {
+        final state = await _readState(p.basename(entity.path), project);
+        if (state != null) chats.add(state);
+      } on FileSystemException catch (e) {
+        // Moved since it was seen, which [list] looks again for.
+        if (!e.isNotFound) rethrow;
+      }
     }
     return chats;
   }
