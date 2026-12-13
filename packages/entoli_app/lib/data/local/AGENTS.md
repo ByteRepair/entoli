@@ -125,7 +125,7 @@ showing the loader's error — where a fallback to PATH would have blessed
 the stale install.
 
 On every desktop the fetched tools reach their turns through the driver:
-`platformDriver`
+`HostTerminal.driverFor`
 prefixes the bin directory onto `PATH` for projects that require setup,
 separated by `:` except on Windows, whose is `;`. A user-set `PATH` in the command
 environment still wins over it. The chat page's setup gate asks after the

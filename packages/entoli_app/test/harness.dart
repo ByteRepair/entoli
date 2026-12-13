@@ -387,7 +387,7 @@ class TestApp {
             () => InstalledLocalModels(localModels),
           ),
           linuxHostProvider.overrideWithValue(linuxHost),
-          hostConfinementProvider.overrideWithValue(hostConfinement),
+          terminalConfinementProvider.overrideWithValue(hostConfinement),
           appVersionProvider.overrideWithValue(testAppVersion),
           backgroundWorkProvider.overrideWithValue(work),
           if (hub != null) syncHubProvider.overrideWithValue(hub),

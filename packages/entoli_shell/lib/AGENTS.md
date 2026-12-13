@@ -7,10 +7,15 @@ the core's `Shell`, `SandboxHelper`, `SandboxFolders` and `RootfsStore`, and
 the CLI providers' `CliGuest`, the place their program runs. What a command
 runs under — `ShellDriver`, `Toolset` and `Proot`, in `shell_driver.dart` — is
 its own, since nothing in the core asks for one.
-`entoli_shell.dart` is the one entry point: `platformShell`, `platformDriver`,
-`cliGuestOf`, `openRootfsStore` and the rest, each a function of what the app
-holds (settings, the data and cache directories, the download). The app binds
-them in `packages/entoli_app/lib/core/platform/host.dart`.
+`entoli_shell.dart` is the one entry point. Where commands run is a
+`TerminalEnvironment` (`terminal_environment.dart`): `HostTerminal` on a
+desktop, `ProotTerminal` on Android, `EmulatedTerminal` on iOS. Each says
+whether it runs on this device, how its commands are confined, and opens into a
+`Terminal`: the `LinuxHost` Settings describes, the shell turns run in, and the
+CLI providers' guest. `EntoliApp.terminals` lists the ones an app carries, and
+`AppSession.start` opens the first that runs here. The rest (`openRootfsStore`,
+`installBundledTools` and so on) are functions of what the app holds, bound in
+`packages/entoli_app/lib/core/platform/host.dart`.
 
 The iSH XCFramework and the Android binaries are the app's native build (`ios/`,
 `android/`, `tool/`); the Dart here finds them by name
@@ -35,12 +40,13 @@ has no `/bin` at all. It was `/bin/bash` or `/bin/sh`, which meant a phone was
 offered the `bash` tool and then failed every command it ran, one at a time.
 Nothing found is a null driver and `canRunCommands: false`, which is the honest
 answer: the loop stops offering a tool there is nothing behind. The other driver
-is the guest — see "A whole Linux under proot" below — and `platformDriver`
-picks between the two per command. **Android gets the guest or nothing.** Its
+is the guest — see "A whole Linux under proot" below. A desktop's
+`HostTerminal` runs the first and Android's `ProotTerminal` the second, each
+resolving its driver per command. **Android gets the guest or nothing.** Its
 own shell was offered as "Host" until the Linux became what everything leans on
 — package installs, Byte Repair's setup, the CLI programs — and a turn run on
 toybox with no `/bin` only failed further in. With no Linux picked,
-`platformDriver` is null there, as iOS's shell is with none installed,
+`ProotTerminal.driverFor` is null there, as iOS's shell is with none installed,
 `LocalShell.withoutDriver` tells the model why, and the first-run setup is what
 installs one. `LocalShell` runs whichever it is handed, since to it both are a
 command that ends in a shell, and that is the whole of what a new driver owes
@@ -363,9 +369,9 @@ path. The rest of the device is not there. Skills are bound at
 `/opt/skills-bundled` and `/opt/skills` so their scripts are reachable, with a
 project's own two skills dirs beside them at `/opt/skills-bundled-project` and
 `/opt/skills-project` — and only where each directory exists on disk, proot
-refusing a binding to a path that is not there (`platformDriver` drops one at
-resolution, which is asked per command). The file tools translate `~` and guest
-paths back to the host's, since they use the host filesystem.
+refusing a binding to a path that is not there (`ProotTerminal.driverFor` drops
+one at resolution, which is asked per command). The file tools translate `~`
+and guest paths back to the host's, since they use the host filesystem.
 `ShellDriver.commandFor` builds the proot invocation per chat, because the bind
 mounts and `-w` need the chat's own `cwd` and `home`. The `-w` flag takes the
 guest path of the chat workspace (e.g. `/root/chats/<id>`), not `.` — proot
@@ -415,7 +421,7 @@ still win over it, which is the rule that was already there.
 **Which one commands run in is read per command**, through the same seam
 `LocalShell` re-reads `environment` through, so installing a Linux or going back
 to Android reaches the next command rather than the next launch. That is why
-`platformDriver` is synchronous and `RootfsStore` has a `directoryOfSync`: it is
+`driverFor` is synchronous and `RootfsStore` has a `directoryOfSync`: it is
 asked before every command, and on this side of the app that is one `stat`.
 
 **Android keeps no `/etc/resolv.conf`**, and a guest program reads nothing else

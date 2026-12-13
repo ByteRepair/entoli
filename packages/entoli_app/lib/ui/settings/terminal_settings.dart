@@ -127,10 +127,7 @@ class TerminalSection extends ConsumerWidget {
     }
     final installed = ref.watch(installedRootfsProvider);
     final selected = ref.watch(appSettingsProvider.select((s) => s.rootfsId));
-    final unpackagedAbi = switch (linux) {
-      MissingProotLinux(:final abi) => abi,
-      _ => null,
-    };
+    final missingProot = linux is MissingProotLinux ? linux : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -143,14 +140,19 @@ class TerminalSection extends ConsumerWidget {
         // An APK built without proot looks exactly like the feature having
         // been removed. Only whoever built it can reach this, so the banner
         // names the two commands.
-        if (unpackagedAbi != null)
+        if (missingProot != null)
           SettingsWarningBanner(
             icon: Icons.warning_amber_rounded,
             color: Theme.of(context).colorScheme.error,
-            text:
-                "This build has no proot in it for $unpackagedAbi. Run "
-                "tool/android/build.sh $unpackagedAbi and "
-                "tool/android/stage.sh, then build the APK again.",
+            text: switch (missingProot.abi) {
+              final abi? =>
+                "This build has no proot in it for $abi. Run "
+                    "tool/android/build.sh $abi and "
+                    "tool/android/stage.sh, then build the APK again.",
+              null =>
+                "This build could not read the device's ABI, so it cannot "
+                    "tell which proot to run.",
+            },
           ),
         InstalledPicker(
           label: context.tr.settings.commandsRunOn,
