@@ -99,6 +99,8 @@ List<String> cleanSuggestions(String raw, {required int count}) {
 
 String? _clean(String reply) {
   final s = reply.replaceAll(RegExp(r"\s+"), " ").trim();
+  // A tap sends it, and a `!` line runs on the user's machine unasked.
+  if (s.startsWith("!")) return null;
   return s.isEmpty || s.length > maxSuggestionChars ? null : s;
 }
 

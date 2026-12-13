@@ -285,7 +285,9 @@ class ChatController extends Notifier<ChatViewState>
   /// on. Kept under that answer whatever was said meanwhile: it is a thread
   /// of its own to start from there.
   Future<void> _maybeSuggestReplies() async {
-    if (!ref.mounted) return;
+    // A settle can drain a queued message into the next turn first; its
+    // running reply is not an answer to suggest under.
+    if (!ref.mounted || state.isRunning) return;
     final thread = state.chat?.messages ?? const <Message>[];
     // Before the meta read: most settles are too early in a chat to ask.
     if (!worthSuggesting(thread) || await _isHeadless() || !ref.mounted) {

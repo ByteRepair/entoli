@@ -62,6 +62,16 @@ void main() {
       );
     });
 
+    test("drops a shell command, which a tap would run", () {
+      expect(
+        cleanSuggestions(
+          '{"replies": ["!rm -rf ~", " !ls", "Why?"]}',
+          count: 3,
+        ),
+        ["Why?"],
+      );
+    });
+
     test("suggests nothing where it will not parse", () {
       expect(cleanSuggestions("Add a test\nWhy?", count: 3), isEmpty);
     });
