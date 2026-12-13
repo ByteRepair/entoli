@@ -57,7 +57,7 @@ class Proot {
 /// The machine's own shell is a driver too, which is what lets a guest, an
 /// emulator or a container arrive as a new value the shell does not have to
 /// learn about: the session machinery runs whatever [commandFor] ends in, and
-/// `platformDriver` picks one per command.
+/// the terminal environment's `driverFor` picks one per command.
 class ShellDriver {
   const ShellDriver({
     required this.commandFor,

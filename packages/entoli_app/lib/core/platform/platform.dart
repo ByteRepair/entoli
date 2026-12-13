@@ -11,7 +11,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/trigger_manager.dart"
     show TriggerRegistryFactory;
-import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/builtin_backend.dart";
@@ -23,7 +22,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/store/prompts/prompt_sources.dart";
 import "package:entoli_core/agent/builtin_options.dart";
-import "package:entoli_shell/entoli_shell.dart" show Toolset;
+import "package:entoli_core/model/shell.dart";
 
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../data/local/local_engine.dart";
@@ -41,7 +40,6 @@ export "host.dart"
         createAppUpdateHost,
         createByteRepairStore,
         cliCacheRoot,
-        cliGuestOf,
         createAssistantLaunch,
         createCloudBoard,
         createFileWatches,
@@ -58,7 +56,6 @@ export "host.dart"
         deviceHostname,
         hostConfinement,
         installBundledTools,
-        linuxHostOf,
         listenForIntents,
         readOnlyDirs,
         setupComplete;
@@ -72,18 +69,13 @@ export "host.dart"
 /// project — the default's is the base set every other project inherits. The
 /// agent expands references itself, against the project's library. [store] is
 /// the chat store, which the agent needs to write artifacts to the chat's
-/// `artifacts/` dir.
+/// `artifacts/` dir, and [shell] is where its commands run.
 BuiltinBackend createBackend(
   AppConfig config,
   Map<String?, PromptLibrary> libraries,
   ChatStore store, {
-  Toolset? tools,
-  RootfsStore? rootfs,
-  String? abi,
-  String? byteRepairBinDir,
-  String? hostToolsDir,
+  required Shell shell,
   required AppSecrets secrets,
-  String? loginPath,
   TriggerRegistryFactory? triggerRegistry,
   SettingsEditor? editSettings,
   AgentBrowser browser = const UnavailableAgentBrowser(),
@@ -94,39 +86,7 @@ BuiltinBackend createBackend(
   AppSettings settings() => AppSettings.load(config);
   final backend = BuiltinBackend(
     config: config,
-    shell: platformShell(
-      environment: () => settings().environment,
-      // Resolved per command rather than once: a Linux installed from the
-      // settings page reaches the next command, and one deleted stops being
-      // where commands run without the app having to be restarted.
-      driver: ({String? project}) => platformDriver(
-        defaultSkillsBundledDir: config.bundledSkillsDir(),
-        defaultUserSkillsDir: config.promptsDir(CompletionKind.skill),
-        projectSkillsBundledDir: project == null
-            ? null
-            : config.bundledSkillsDir(project: project),
-        projectUserSkillsDir: project == null
-            ? null
-            : config.promptsDir(CompletionKind.skill, project: project),
-        tools: tools,
-        proot: tools?.proot,
-        store: rootfs,
-        rootfsId: settings().rootfsId,
-        abi: abi,
-        project: project,
-        config: config,
-        byteRepairBinDir: byteRepairBinDir,
-        loginPath: loginPath,
-      ),
-      // iOS resolves its own shell (IshShell, not LocalShell) from these —
-      // the driver callback above is exec-based and iOS denies a child
-      // process. The id rides in as a thunk there too, so an install or a
-      // deletion on the Terminal page reaches the next command.
-      dataDir: config.dataDir,
-      rootfsStore: rootfs,
-      rootfsId: () => settings().rootfsId,
-      hostToolsDir: hostToolsDir,
-    ),
+    shell: shell,
     webSearch: DuckDuckGoSearch(),
     browser: browser,
     integrations: integrations,

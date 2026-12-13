@@ -36,6 +36,8 @@ import "package:entoli_menu/entoli_menu.dart" show nativeMenuBar;
 import "package:entoli_scanner/entoli_scanner.dart" show PluginCodeScanner;
 import "package:entoli_share/entoli_share.dart" show PluginShareSheet;
 import "package:entoli_sync_transport/entoli_sync_transport.dart" show RtcLink;
+import "package:entoli_shell/entoli_shell.dart"
+    show TerminalEnvironment, TerminalSetup, builtInTerminals;
 import "package:entoli_webview/entoli_webview.dart" show PluginWebView;
 import "package:flutter_localizations/flutter_localizations.dart";
 
@@ -104,7 +106,7 @@ List<Override> overridesOver(List<Override> app, List<Override> own) {
 /// all reached through. One per run of the app — and a second one when a backup
 /// is restored, which is what makes the restore land: see [AppRoot].
 class AppSession {
-  AppSession._(this.container, this._sweep, this.overrides);
+  AppSession._(this.container, this._sweep, this.overrides, this.terminals);
 
   final ProviderContainer container;
   final Timer _sweep;
@@ -113,10 +115,15 @@ class AppSession {
   /// restore starts.
   final List<Override> overrides;
 
-  /// [overrides] replace the session's own for the same providers.
+  /// The environments the app carries, for the session a restore starts.
+  final List<TerminalEnvironment> terminals;
+
+  /// [overrides] replace the session's own for the same providers. The first
+  /// of [terminals] that runs on this device is where commands run.
   static Future<AppSession> start(
     AppRestart relaunch, {
     List<Override> overrides = const [],
+    List<TerminalEnvironment> terminals = builtInTerminals,
   }) async {
     // Started here and awaited below: on Android it is a channel round trip
     // that nothing between depends on.
@@ -237,33 +244,33 @@ class AppSession {
     final voiceModels = platform.createVoiceModelStore(cache);
     final voice = platform.createVoice(voiceModels, cache);
     final apple = await appleFm;
-    // Where a CLI provider's program runs: here on a desktop, found on the
-    // PATH the user's shell has as a command is, and in the device's Linux
-    // on a phone.
-    final linux = platform.linuxHostOf(abi: await abi, tools: toolset);
+    final terminal = terminals
+        .firstWhere((environment) => environment.runsHere)
+        .open(
+          TerminalSetup(
+            config: config,
+            environment: () => AppSettings.load(config).environment,
+            rootfsId: () => AppSettings.load(config).rootfsId,
+            rootfsStore: rootfs,
+            tools: toolset,
+            abi: await abi,
+            loginPath: await loginPath,
+            byteRepairBinDir: byteRepairBin,
+            hostToolsDir: platform.hostToolsDirIn(cache),
+          ),
+        );
+    final linux = terminal.linux;
     CliProvider.cacheRoot = platform.cliCacheRoot(
       cache: cache,
       dataDir: config.dataDir,
     );
-    CliProvider.platformGuest = platform.cliGuestOf(
-      linux,
-      proot: toolset?.proot,
-      store: rootfs,
-      rootfsId: () => AppSettings.load(config).rootfsId,
-      dataDir: config.dataDir,
-      loginPath: await loginPath,
-    );
+    CliProvider.platformGuest = terminal.cliGuest;
     final backend = platform.createBackend(
       config,
       libraries,
       store,
-      tools: toolset,
-      rootfs: rootfs,
-      abi: await abi,
-      byteRepairBinDir: byteRepairBin,
-      hostToolsDir: platform.hostToolsDirIn(cache),
+      shell: terminal.shell,
       secrets: secrets,
-      loginPath: await loginPath,
       triggerRegistry: (chatId, project) => triggerRegistry(chatId, project),
       editSettings: (change) => editSettings(change),
       endpoints: () => endpoints(),
@@ -485,6 +492,7 @@ class AppSession {
       container,
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),
       overrides,
+      terminals,
     );
   }
 
@@ -561,6 +569,7 @@ class _AppRootState extends State<AppRoot> {
       final next = await AppSession.start(
         widget.relaunch,
         overrides: old.overrides,
+        terminals: old.terminals,
       );
       if (!mounted) {
         await next.dispose();

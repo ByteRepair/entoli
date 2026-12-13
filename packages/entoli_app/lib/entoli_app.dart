@@ -3,6 +3,8 @@
 library;
 
 import "package:entoli_core/view/fonts.dart";
+import "package:entoli_shell/entoli_shell.dart"
+    show TerminalEnvironment, builtInTerminals;
 import "package:entoli_voice/entoli_voice.dart"
     show registerVoice, sherpaWorkers;
 import "package:flutter/widgets.dart";
@@ -26,6 +28,11 @@ class EntoliApp {
   /// every session it starts.
   @protected
   List<Override> get overrides => const [];
+
+  /// Where commands can run, in order: the first that runs on this device is
+  /// the one its sessions use.
+  @protected
+  List<TerminalEnvironment> get terminals => builtInTerminals;
 
   /// Runs the app under [tlsClient], so every `http.Client()` in the core is
   /// the one with the bundled trust behind the system's.
@@ -52,7 +59,11 @@ class EntoliApp {
     final relaunch = AppRelaunch();
     runApp(
       AppRoot(
-        session: await AppSession.start(relaunch, overrides: overrides),
+        session: await AppSession.start(
+          relaunch,
+          overrides: overrides,
+          terminals: terminals,
+        ),
         relaunch: relaunch,
       ),
     );
