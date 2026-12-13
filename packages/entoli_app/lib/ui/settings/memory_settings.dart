@@ -8,7 +8,6 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/model_role.dart";
-import "../../app/settings/advanced.dart";
 import "../../app/settings/model_roles.dart" show memoryRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
@@ -79,23 +78,19 @@ class _NestedRow extends OneSettingRow<bool> {
   );
 }
 
-class _ExcludesRow extends SettingsRowWidget {
+class _ExcludesRow extends OneSettingRow<List<String>> {
   const _ExcludesRow();
 
   @override
-  List<AdvancedValue> get values => const [
-    AdvancedSetting(SettingKeys.instructionExcludes),
-  ];
+  Setting<List<String>> get setting => SettingKeys.instructionExcludes;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final scope = scopeOf(ref, _app);
-    final excludes = scope.resolve(SettingKeys.instructionExcludes)!;
-    Future<void> setExcludes(List<String> patterns) => guarded(
-      context,
-      () => scope.write(SettingKeys.instructionExcludes, patterns),
-    );
+    final scope = scopeOf(ref, at);
+    final excludes = scope.resolve(setting)!;
+    Future<void> setExcludes(List<String> patterns) =>
+        guarded(context, () => scope.write(setting, patterns));
     return AdvancedRow(
       title: tr.settings.excludedFiles,
       values: values,

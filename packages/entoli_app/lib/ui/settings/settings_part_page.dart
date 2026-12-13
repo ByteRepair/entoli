@@ -38,6 +38,10 @@ abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
       for (final section in sections)
         if (section.verdict(reader).shown) section,
     ];
+    assert(
+      sections.map((s) => s.id).toSet().length == sections.length,
+      "a page's sections have ids of their own, which key them",
+    );
     if (!scrolls) {
       assert(sections.length == 1, "a page that scrolls itself is one section");
       return passing.isEmpty ? const SizedBox.shrink() : passing.single.child;
@@ -73,7 +77,11 @@ class SettingsSection with SettingsPart {
   final List<SettingsRowWidget> rows;
 
   @override
-  List<SettingsPart> get parts => rows;
+  List<SettingsPart> get parts {
+    // No parts would pass it as a leaf.
+    assert(_child != null || rows.isNotEmpty, "a section of rows has rows");
+    return rows;
+  }
 }
 
 /// A row of Settings as a widget, judged by what it sets before it is
@@ -114,22 +122,15 @@ class _Rows extends ConsumerWidget {
 }
 
 /// [child] where [part] passes the filters, nothing where it does not.
-class Filtered extends ConsumerStatefulWidget {
+class Filtered extends ConsumerWidget {
   const Filtered({super.key, required this.part, required this.child});
 
   final SettingsPart part;
   final Widget child;
 
   @override
-  ConsumerState<Filtered> createState() => _FilteredState();
-}
-
-class _FilteredState extends ConsumerState<Filtered> {
-  @override
-  Widget build(BuildContext context) =>
-      widget.part.verdict(WidgetReader(ref)).shown
-      ? widget.child
-      : const SizedBox.shrink();
+  Widget build(BuildContext context, WidgetRef ref) =>
+      part.verdict(WidgetReader(ref)).shown ? child : const SizedBox.shrink();
 }
 
 /// [sections] as one list, a divider between each two.
@@ -139,6 +140,7 @@ class _SectionList extends StatelessWidget {
   final List<SettingsSection> sections;
 
   // A screen reader counts the sections, not the dividers between them.
+  // Keyed, so a section coming or going leaves the others' state alone.
   @override
   Widget build(BuildContext context) => ListView(
     addSemanticIndexes: false,
@@ -146,7 +148,11 @@ class _SectionList extends StatelessWidget {
     children: [
       for (final (i, section) in sections.indexed) ...[
         if (i > 0) const Divider(),
-        IndexedSemantics(index: i, child: section.child),
+        IndexedSemantics(
+          key: ValueKey(section.id),
+          index: i,
+          child: section.child,
+        ),
       ],
     ],
   );

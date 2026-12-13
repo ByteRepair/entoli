@@ -160,13 +160,11 @@ class _IcloudRow extends OneSettingRow<bool> {
   );
 }
 
-class _RelayRow extends SettingsRowWidget {
+class _RelayRow extends OneSettingRow<String> {
   const _RelayRow();
 
   @override
-  List<AdvancedValue> get values => const [
-    AdvancedSetting(SettingKeys.syncRelayUrl),
-  ];
+  Setting<String> get setting => SettingKeys.syncRelayUrl;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -16,6 +16,40 @@ abstract interface class SettingReader {
   void invalidate(ProviderOrFamily provider);
 }
 
+/// A provider's [Ref] as a [SettingReader].
+final class RefReader implements SettingReader {
+  const RefReader(this.ref);
+
+  final Ref ref;
+
+  @override
+  T watch<T>(ProviderListenable<T> provider) => ref.watch(provider);
+
+  @override
+  T read<T>(ProviderListenable<T> provider) => ref.read(provider);
+
+  @override
+  void invalidate(ProviderOrFamily provider) {
+    if (ref.mounted) ref.invalidate(provider);
+  }
+}
+
+/// A container as a reader outside any build: [watch] only reads.
+final class ContainerReader implements SettingReader {
+  const ContainerReader(this.container);
+
+  final ProviderContainer container;
+
+  @override
+  T watch<T>(ProviderListenable<T> provider) => container.read(provider);
+
+  @override
+  T read<T>(ProviderListenable<T> provider) => container.read(provider);
+
+  @override
+  void invalidate(ProviderOrFamily provider) => container.invalidate(provider);
+}
+
 /// A widget's [WidgetRef] as a [SettingReader].
 final class WidgetReader implements SettingReader {
   const WidgetReader(this.ref);

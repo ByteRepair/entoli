@@ -10,27 +10,8 @@ import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_app/providers.dart";
-import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart"
-    show ProviderListenable, ProviderOrFamily;
 
 import "../harness.dart";
-
-/// The container as a reader, outside any build: [watch] only reads.
-final class ContainerReader implements SettingReader {
-  const ContainerReader(this.container);
-
-  final ProviderContainer container;
-
-  @override
-  T watch<T>(ProviderListenable<T> provider) => container.read(provider);
-
-  @override
-  T read<T>(ProviderListenable<T> provider) => container.read(provider);
-
-  @override
-  void invalidate(ProviderOrFamily provider) => container.invalidate(provider);
-}
 
 void main() {
   late TestApp app;

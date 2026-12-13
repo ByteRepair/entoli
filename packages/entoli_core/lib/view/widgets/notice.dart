@@ -26,23 +26,25 @@ void say(BuildContext context, Object error) =>
 /// it is under now: for a failure that can arrive after its page has closed,
 /// like a mirror refusing a message.
 void Function(Object error) sayLater(BuildContext context) {
-  final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  return (error) {
-    if (overlay != null && overlay.mounted) {
-      _showIn(overlay, "$error", error: true);
-    }
-  };
+  final show = _later(context, error: true);
+  return (error) => show("$error");
 }
 
 /// A [notify] that still lands once [context] is gone, through the root
 /// overlay it is under now: for what is said as a widget is taken away.
 void Function(String message, {NoticeAction? action}) notifyLater(
   BuildContext context,
-) {
+) => _later(context, error: false);
+
+/// [_showIn] the root overlay [context] is under now, while it lasts.
+void Function(String message, {NoticeAction? action}) _later(
+  BuildContext context, {
+  required bool error,
+}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   return (message, {action}) {
     if (overlay != null && overlay.mounted) {
-      _showIn(overlay, message, error: false, action: action);
+      _showIn(overlay, message, error: error, action: action);
     }
   };
 }
@@ -52,12 +54,7 @@ void _show(
   String message, {
   bool error = false,
   NoticeAction? action,
-}) {
-  final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  if (overlay != null) {
-    _showIn(overlay, message, error: error, action: action);
-  }
-}
+}) => _later(context, error: error)(message, action: action);
 
 void _showIn(
   OverlayState overlay,

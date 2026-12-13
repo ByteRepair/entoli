@@ -4,26 +4,9 @@ import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/transcript/reader.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart"
-    show ProviderListenable, ProviderOrFamily;
 import "package:flutter_test/flutter_test.dart";
 
 import "../../harness.dart";
-
-final class _Reader implements SettingReader {
-  const _Reader(this.container);
-
-  final ProviderContainer container;
-
-  @override
-  T watch<T>(ProviderListenable<T> provider) => container.read(provider);
-
-  @override
-  T read<T>(ProviderListenable<T> provider) => container.read(provider);
-
-  @override
-  void invalidate(ProviderOrFamily provider) => container.invalidate(provider);
-}
 
 class _Part with SettingsPart {
   const _Part(this.id, {this.parts = const [], this.canDo = true});
@@ -61,7 +44,7 @@ void main() {
 
   setUp(() {
     app = TestApp.create(showAdvanced: null);
-    reader = _Reader(app.container);
+    reader = ContainerReader(app.container);
   });
   tearDown(() => app.dispose());
 
@@ -103,7 +86,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    final reader = _Reader(container);
+    final reader = ContainerReader(container);
     const parent = _Part("parent", parts: [_Part("plain")]);
     expect(const _Part("plain").verdict(reader).shown, isFalse);
     expect(parent.verdict(reader).shown, isFalse);
@@ -122,7 +105,7 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
-      final reader = _Reader(container);
+      final reader = ContainerReader(container);
       const add = SettingsRow([AdvancedAction("onDevice.addModel")]);
       const other = SettingsRow([AdvancedAction("other")]);
       expect(add.id, "onDevice.addModel");

@@ -17,7 +17,8 @@ abstract mixin class SettingsPart {
   /// The parts inside it, none for a row.
   List<SettingsPart> get parts => const [];
 
-  /// Whether this device can do what the part is for.
+  /// Whether this device can do what the part is for. What it depends on is
+  /// read through [reader]: a category's answer is kept until that changes.
   bool supported(SettingReader reader) => true;
 
   /// Whether the part is drawn as Advanced Settings stands. Only rows, and
@@ -81,7 +82,10 @@ class HeldRows extends Notifier<Set<String>> {
 
   void hold(String id) => state = {...state, id};
 
-  void release(String id) => state = {...state}..remove(id);
+  void release(String id) {
+    // A row let go as the app's state is torn down.
+    if (ref.mounted) state = {...state}..remove(id);
+  }
 }
 
 /// Whether a part is drawn, and the [notice] that says why not, given the
