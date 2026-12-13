@@ -13,8 +13,8 @@ const _historyMessages = 10;
 /// Per message: a reply can be a whole file, and every token is paid for.
 const _messageLimit = 1500;
 
-/// One sentence, not an answer.
-const _maxChars = 160;
+/// One short sentence, not an answer: two lines of a chip on a phone.
+const maxSuggestionChars = 80;
 
 /// Whether [thread] has gone on long enough to suggest replies under its end.
 bool worthSuggesting(List<Message> thread) =>
@@ -45,7 +45,8 @@ replies the user is likely to send next.
 Suggest at most $count. Only suggest a reply if the user would realistically
 type it, or if it is a genuinely interesting follow-up. Fewer is better than
 filler; none is fine. Write each one as the user would, in the user's language,
-one sentence at most. Nothing the assistant already did or offered to skip.
+one short sentence of at most $maxSuggestionChars characters. Nothing the
+assistant already did or offered to skip.
 
 Answer with JSON alone, in this shape:
 
@@ -98,7 +99,7 @@ List<String> cleanSuggestions(String raw, {required int count}) {
 
 String? _clean(String reply) {
   final s = reply.replaceAll(RegExp(r"\s+"), " ").trim();
-  return s.isEmpty || s.length > _maxChars ? null : s;
+  return s.isEmpty || s.length > maxSuggestionChars ? null : s;
 }
 
 /// Where a reply picked under [answerId] goes: null on the end of [thread],

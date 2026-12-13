@@ -799,7 +799,10 @@ answer's message id: a late event about a reply, which an older build or peer
 keeps without reading, where a record of its own would stop its reader at that
 line. So they stay under their answer on a reload and on a mirror, and are
 drawn as chips under it in the bubble (`MessageActions.suggestions`), grown in
-so a following list is pushed up. A tap sends: on the end where the answer is
+so a following list is pushed up. A chip is a `ReplyChip`, not Material's,
+whose label holds one line: a tap sends what the chip says, so a long one
+wraps to three lines rather than being cut, and a reply over
+`maxSuggestionChars` (80, two lines on a phone) is dropped. A tap sends: on the end where the answer is
 the last message, else as a new thread beside what was said after it
 (`branchForReply`, `TurnDriver.replyTo`), carrying none of that message's
 files. A mirror composes it from `send` and `editAndResend`, so no new request

@@ -14,6 +14,7 @@ import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/widgets/reply_chip.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/model/project_settings.dart";
@@ -744,7 +745,7 @@ void main() {
       );
       await open(tester, chat.state.id);
       Rect chip(String reply) =>
-          tester.getRect(find.widgetWithText(ActionChip, reply));
+          tester.getRect(find.widgetWithText(ReplyChip, reply));
       final widths = {for (final r in replies) r: chip(r).width};
 
       // Two fit side by side; the third goes to the next line.

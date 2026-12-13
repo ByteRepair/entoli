@@ -3,6 +3,7 @@ import "dart:typed_data";
 
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
+import "package:entoli_core/view/widgets/reply_chip.dart";
 // `RenderParagraph`, which material does not re-export.
 import "package:flutter/rendering.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -2575,11 +2576,38 @@ void main() {
       onReplyTo: sent.add,
     );
 
-    await tester.tap(find.widgetWithText(ActionChip, "Why?"));
+    await tester.tap(find.widgetWithText(ReplyChip, "Why?"));
     await tester.pumpAndSettle();
 
     expect(sent, ["Why?"]);
   });
+
+  testWidgets(
+    "a suggestion too long for a phone's line wraps, all of it shown",
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      // Tests draw every glyph a 14px square, twice a real font's width, so
+      // this is the three lines an 80-character reply is two of on a phone.
+      const long = "Can you add a test for the empty input case too?";
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [const TextPart(text: "Fixed it.")]),
+        suggestions: const [long, "Why?"],
+        onReplyTo: (_) {},
+      );
+
+      final label = tester.renderObject<RenderParagraph>(find.text(long));
+      final oneLine = tester.renderObject<RenderParagraph>(find.text("Why?"));
+      expect(label.size.height, greaterThan(oneLine.size.height));
+      expect(label.didExceedMaxLines, isFalse);
+      expect(
+        tester.getRect(find.widgetWithText(ReplyChip, long)).right,
+        lessThanOrEqualTo(360),
+      );
+    },
+  );
 
   testWidgets("while a turn runs the suggestions stay, and cannot be picked", (
     tester,
@@ -2593,8 +2621,8 @@ void main() {
       isWaiting: true,
     );
 
-    final chip = tester.widget<ActionChip>(
-      find.widgetWithText(ActionChip, "Add a test"),
+    final chip = tester.widget<ReplyChip>(
+      find.widgetWithText(ReplyChip, "Add a test"),
     );
     expect(chip.onPressed, isNull);
   });

@@ -12,6 +12,7 @@ import "../../../transcript/activity.dart" show activityCatalogProvider;
 import "../../../transcript/message.dart";
 import "../../../transcript/transcript.dart"
     show DeleteQuestion, MessageActions;
+import "../../widgets/reply_chip.dart";
 import "../../widgets/action_icon.dart";
 import "../../widgets/agent_picture.dart" show AgentPictureImage;
 import "../../widgets/attachment_chip.dart";
@@ -305,8 +306,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                 runSpacing: 8,
                 children: [
                   for (final reply in can.suggestions)
-                    ActionChip(
-                      label: Text(reply),
+                    ReplyChip(
+                      label: reply,
                       onPressed: can.canReplyWith
                           ? () => can.replyWith(reply)
                           : null,
