@@ -369,9 +369,9 @@ path. The rest of the device is not there. Skills are bound at
 `/opt/skills-bundled` and `/opt/skills` so their scripts are reachable, with a
 project's own two skills dirs beside them at `/opt/skills-bundled-project` and
 `/opt/skills-project` — and only where each directory exists on disk, proot
-refusing a binding to a path that is not there (`ProotTerminal.driverFor` drops one at
-resolution, which is asked per command). The file tools translate `~` and guest
-paths back to the host's, since they use the host filesystem.
+refusing a binding to a path that is not there (`ProotTerminal.driverFor` drops
+one at resolution, which is asked per command). The file tools translate `~`
+and guest paths back to the host's, since they use the host filesystem.
 `ShellDriver.commandFor` builds the proot invocation per chat, because the bind
 mounts and `-w` need the chat's own `cwd` and `home`. The `-w` flag takes the
 guest path of the chat workspace (e.g. `/root/chats/<id>`), not `.` — proot

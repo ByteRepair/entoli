@@ -10,6 +10,7 @@ import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_shell/entoli_shell.dart"
     show
+        EmulatedTerminal,
         HostCliGuest,
         HostTerminal,
         Proot,
@@ -17,6 +18,9 @@ import "package:entoli_shell/entoli_shell.dart"
         ShellDriver,
         TerminalSetup,
         Toolset;
+
+import "package:entoli_shell/ish_pipe.dart" show IshCliGuest;
+import "package:entoli_shell/proot.dart" show ProotCliGuest;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -45,18 +49,22 @@ void main() {
     resolvConf: "/cache/entoli/tools/etc/resolv.conf",
   );
 
-  /// Alpine picked and installed, which the host's terminal ignores.
+  /// Alpine picked and installed by default, which the host's terminal
+  /// ignores.
   TerminalSetup setupOf({
     String? bin,
     String? loginPath,
     Proot? withProot = proot,
+    String? abi = "x86_64",
+    String? rootfsId = "alpine",
+    Set<String> installed = const {"alpine"},
   }) => TerminalSetup(
     config: config,
     environment: () => const {},
-    rootfsId: () => "alpine",
-    rootfsStore: FakeRootfsStore(installed: {"alpine"}),
+    rootfsId: () => rootfsId,
+    rootfsStore: FakeRootfsStore(installed: installed),
     tools: Toolset(environment: const {}, proot: withProot),
-    abi: "x86_64",
+    abi: abi,
     loginPath: loginPath,
     byteRepairBinDir: bin,
   );
@@ -206,6 +214,53 @@ void main() {
     expect(terminal.linux, isA<MissingProotLinux>());
     expect(terminal.shell.canRunCommands, isFalse);
     expect(terminal.cliGuest, isNull);
+  });
+
+  test(
+    "an Android build that cannot read its ABI says so, and runs nothing",
+    () {
+      final terminal = const ProotTerminal().open(setupOf(abi: null));
+      expect(
+        terminal.linux,
+        isA<MissingProotLinux>().having((l) => l.abi, "abi", isNull),
+      );
+      expect(terminal.shell.canRunCommands, isFalse);
+      expect(terminal.cliGuest, isNull);
+    },
+  );
+
+  test("an Android build with proot runs the picked Linux, CLIs included", () {
+    final terminal = const ProotTerminal().open(setupOf());
+    expect(terminal.linux, isA<ProotLinux>());
+    expect(terminal.shell.canRunCommands, isTrue);
+    expect(terminal.cliGuest, isA<ProotCliGuest>());
+  });
+
+  test("proot drives nothing for a Linux not installed, or one this device "
+      "does not offer", () {
+    expect(
+      const ProotTerminal().driverFor(setupOf(installed: const {})),
+      isNull,
+    );
+    // iOS's Alpine, as a backup restored from an iPhone would pick.
+    expect(
+      const ProotTerminal().driverFor(
+        setupOf(rootfsId: "alpine-arm64", installed: const {"alpine-arm64"}),
+      ),
+      isNull,
+    );
+  });
+
+  test("iOS runs the emulator's Linux and keeps the CLI cache where the "
+      "emulator sees it", () {
+    const environment = EmulatedTerminal();
+    final terminal = environment.open(setupOf());
+    expect(terminal.linux, isA<EmulatedLinux>());
+    expect(terminal.cliGuest, isA<IshCliGuest>());
+    expect(
+      environment.cliCacheRoot(cache: "/cache", dataDir: config.dataDir),
+      p.join(config.dataDir, "cli-cache"),
+    );
   });
 
   test("a desktop runs commands and CLIs in the machine's own shell", () {

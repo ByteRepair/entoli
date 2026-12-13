@@ -189,7 +189,7 @@ class ProotTerminal extends TerminalEnvironment {
     return Terminal(
       // A missing proot is a fault of the APK, which the Terminal page says
       // rather than describing a device that cannot run one.
-      linux: carried ? ProotLinux(abi) : MissingProotLinux(abi ?? ""),
+      linux: carried ? ProotLinux(abi) : MissingProotLinux(abi),
       shell: LocalShell(
         environment: setup.environment,
         driver: ({String? project}) => driverFor(setup, project: project),

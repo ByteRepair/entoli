@@ -59,6 +59,18 @@ void main() {
     expect(find.text("Alpine Linux 3.24.1"), findsNothing);
   });
 
+  testWidgets("a build that cannot read the device's ABI says that, with no "
+      "blank in the build command", (tester) async {
+    app = TestApp.create(linuxHost: const MissingProotLinux(null));
+    await pumpTerminal(tester);
+
+    expect(
+      find.textContaining("could not read the device's ABI"),
+      findsOneWidget,
+    );
+    expect(find.textContaining("tool/android/build.sh"), findsNothing);
+  });
+
   testWidgets("where it can run one, the catalog is offered with its size", (
     tester,
   ) async {
