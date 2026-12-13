@@ -10,6 +10,7 @@ import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../goal.dart";
 import "../models.dart";
+import "../reply_suggestions.dart";
 import "../shell_job.dart" show ChatShellJobs, EndedJob, jobEndedNotification;
 import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
@@ -125,6 +126,32 @@ class ChatRoom {
       ),
     );
     await _wake(end, command);
+  }
+
+  /// Replies the user might send next under the answer [messageId], kept on
+  /// the log through the one queue every turn's writes take.
+  Future<void> suggestReplies(String messageId, List<String> replies) async {
+    final data = {"replies": replies};
+    final written = _append([
+      ChatRecord.callEvent(
+        callId: messageId,
+        kind: suggestedRepliesEvent,
+        data: data,
+      ),
+    ]);
+    final chat = state.chat;
+    if (_disposed || chat == null) return written;
+    _view = state.copyWith(
+      chat: chat.copyWith(
+        callEvents: withCallEvent(
+          chat.callEvents,
+          messageId,
+          suggestedRepliesEvent,
+          data,
+        ),
+      ),
+    );
+    await written;
   }
 
   /// Tell the agent a job of its own ended, where nothing else will: a turn
@@ -1124,6 +1151,19 @@ class ChatRoom {
     // A reaction is not text to edit: rebuilt from text it would be lost.
     if (prompt == null || prompt.reaction != null) return;
     await _prompt(text, files: prompt.files.toList(), replacing: prompt);
+  }
+
+  /// Say [text], picked from the replies suggested under [answerId]. Where
+  /// something was said after the answer it branches there, like an edit,
+  /// though without the files the message it stands beside carried.
+  Future<void> replyTo(String answerId, String text) async {
+    final chat = state.chat;
+    if (chat == null || state.isRunning) return;
+    final branch = branchForReply(chat.messages, answerId);
+    if (branch == null) return send(text);
+    final prompt = _promptFor(chat, branch);
+    if (prompt == null) return;
+    await _prompt(text, replacing: prompt);
   }
 
   /// Run the turn again, as another thread beside the reply already there.

@@ -1,60 +1,114 @@
-/// What the title model is shown of each side: a reply can be a whole file,
-/// and the light model is charged for every token of it.
-const _promptLimit = 3000;
+import "dart:convert";
 
-const maxSuggestions = 3;
+import "package:collection/collection.dart";
 
-/// A chip, not a message: one that runs longer is the model writing an answer.
-const _maxChars = 80;
+import "models.dart";
 
-/// What the title model is asked once a turn is over: what the user might say
-/// next, in their voice, one per line.
-String suggestionsPrompt({required String said, required String reply}) =>
-    """
-Here is the end of a conversation between a user and an assistant. Suggest up
-to $maxSuggestions short replies the user might send next.
+/// Below this many user messages the topic is too thin to guess the next one.
+const suggestAfterUserMessages = 5;
 
-Write each as the user would type it, in the user's language, under 8 words.
-Make them different from each other: a follow-up question, a next step, a
-request to change something. Nothing the assistant already did.
+/// How much of the conversation the model is shown.
+const _historyMessages = 10;
 
-Reply with one suggestion per line and nothing else: no numbering, no quotes,
-no explanation.
+/// Per message: a reply can be a whole file, and every token is paid for.
+const _messageLimit = 1500;
 
-The user said:
+/// One sentence, not an answer.
+const _maxChars = 160;
 
-${_cut(said)}
+/// Whether [thread] has gone on long enough to suggest replies under its end.
+bool worthSuggesting(List<Message> thread) =>
+    thread.lastOrNull?.role == MessageRole.assistant &&
+    thread.where((m) => m.role == MessageRole.user).length >=
+        suggestAfterUserMessages;
 
-The assistant replied:
+/// What the suggestion model is asked: the end of the conversation, and at
+/// most [count] replies back as JSON.
+String suggestionsPrompt(List<Message> thread, {required int count}) {
+  final shown = [
+    for (final m in thread)
+      if (_said(m) case final text?) (role: m.role, text: text),
+  ];
+  final history = shown
+      .skip(
+        shown.length > _historyMessages ? shown.length - _historyMessages : 0,
+      )
+      .map(
+        (m) =>
+            "${m.role == MessageRole.user ? "User" : "Assistant"}:\n${m.text}",
+      )
+      .join("\n\n");
+  return """
+Here is the end of a conversation between a user and an assistant. Suggest
+replies the user is likely to send next.
 
-${_cut(reply)}""";
+Suggest at most $count. Only suggest a reply if the user would realistically
+type it, or if it is a genuinely interesting follow-up. Fewer is better than
+filler; none is fine. Write each one as the user would, in the user's language,
+one sentence at most. Nothing the assistant already did or offered to skip.
 
-String _cut(String text) => text.length > _promptLimit
-    ? "…${text.substring(text.length - _promptLimit)}"
-    : text;
+Answer with JSON alone, in this shape:
 
-/// The suggestions as they can be shown. Every rule here is one of the
-/// instructions above being ignored, which light models do.
-List<String> cleanSuggestions(String raw) {
-  final seen = <String>{};
-  return [
-    for (final line in raw.split("\n"))
-      if (_clean(line) case final s?)
-        if (seen.add(s.toLowerCase())) s,
-  ].take(maxSuggestions).toList();
+{"replies": ["...", "..."]}
+
+The conversation:
+
+$history""";
 }
 
-String? _clean(String line) {
-  final s = line
-      .trim()
-      // A list marker, numbered or not, then the quotes around it.
-      .replaceFirst(RegExp(r"""^(?:[-*•]|\d+[.)])\s*"""), "")
-      .replaceFirst(RegExp(r"""^["“'*]+"""), "")
-      .replaceFirst(RegExp(r"""["”'*]+$"""), "")
-      .replaceAll(RegExp(r"\s+"), " ")
-      .trim();
-  if (s.isEmpty || s.length > _maxChars) return null;
-  // A preamble ("Here are some suggestions:") is not one.
-  if (s.endsWith(":")) return null;
-  return s;
+String? _said(Message m) {
+  final text = switch (m.role) {
+    MessageRole.user => m.plainText,
+    MessageRole.assistant => m.finalText,
+    _ => "",
+  }.trim();
+  if (text.isEmpty) return null;
+  return text.length > _messageLimit
+      ? "${text.substring(0, _messageLimit)}…"
+      : text;
+}
+
+/// The replies as they can be shown, at most [count]. The model is asked for
+/// JSON and often wraps it in a code fence or a sentence, so the object is
+/// read out of whatever surrounds it; one that will not parse suggests
+/// nothing.
+List<String> cleanSuggestions(String raw, {required int count}) {
+  final start = raw.indexOf(RegExp(r"[\[{]"));
+  final end = raw.lastIndexOf(RegExp(r"[\]}]"));
+  if (start < 0 || end < start) return const [];
+  final Object? json;
+  try {
+    json = jsonDecode(raw.substring(start, end + 1));
+  } on FormatException {
+    return const [];
+  }
+  final list = switch (json) {
+    {"replies": final List<dynamic> replies} => replies,
+    final List<dynamic> replies => replies,
+    _ => const [],
+  };
+  final seen = <String>{};
+  return [
+    for (final item in list)
+      if (item is String)
+        if (_clean(item) case final s?)
+          if (seen.add(s.toLowerCase())) s,
+  ].take(count).toList();
+}
+
+String? _clean(String reply) {
+  final s = reply.replaceAll(RegExp(r"\s+"), " ").trim();
+  return s.isEmpty || s.length > _maxChars ? null : s;
+}
+
+/// Where a reply picked under [answerId] goes: null on the end of [thread],
+/// where the answer is the last thing said to; otherwise the user message
+/// said after it, which the reply stands beside as a new thread.
+String? branchForReply(List<Message> thread, String answerId) {
+  final at = thread.indexWhere((m) => m.id == answerId);
+  if (at < 0) return null;
+  return thread
+      .skip(at + 1)
+      .firstWhereOrNull((m) => m.role == MessageRole.user)
+      ?.id;
 }

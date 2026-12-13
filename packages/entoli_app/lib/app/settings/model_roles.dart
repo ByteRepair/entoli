@@ -19,6 +19,12 @@ const ModelRoleKeys titleRole = (
   model: SettingKeys.titleModelId,
 );
 
+/// What suggests replies under an answer.
+const ModelRoleKeys suggestRole = (
+  provider: SettingKeys.suggestProviderId,
+  model: SettingKeys.suggestModelId,
+);
+
 /// What classifies a command in auto mode.
 const ModelRoleKeys classifierRole = (
   provider: SettingKeys.classifierProviderId,

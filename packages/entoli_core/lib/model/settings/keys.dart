@@ -205,13 +205,27 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
-  /// Whether a finished turn offers replies the user might send next, asked of
-  /// the title model. Off where there is no title model, whatever this says.
-  static const suggestReplies = DefaultedSetting<bool>(
-    "suggestReplies",
-    BoolCodec(),
-    fallback: true,
+  /// What suggests the replies a user might send next, under an answer.
+  /// Both halves or neither: with nothing here no replies are suggested.
+  static const suggestModelId = Setting<String>(
+    "suggestModelId",
+    StringCodec(),
   );
+
+  static const suggestProviderId = Setting<String>(
+    "suggestProviderId",
+    StringCodec(),
+  );
+
+  /// How many replies are suggested at most.
+  static const suggestCount = DefaultedSetting<int>(
+    "suggestCount",
+    IntCodec(min: 1, max: 5),
+    fallback: 3,
+    advancedAt: _advancedInApp,
+  );
+
+  static const suggestCountStops = [1, 2, 3, 4, 5];
 
   /// What classifies a command as safe enough to run without asking, when
   /// [approveMode] is [ApproveMode.auto]. Both halves or neither: with nothing

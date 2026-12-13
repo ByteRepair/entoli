@@ -334,6 +334,12 @@ abstract class GoalMark with _$GoalMark {
 /// The `callEvent` kind saying a background job ended, its data a [JobEnd].
 const jobEndedEvent = "jobEnded";
 
+/// The `callEvent` kind holding the replies suggested under an answer, keyed
+/// by the answer's message id rather than a call's: a late event about a
+/// reply, which an older build keeps without reading where a record of its
+/// own would stop its reader. Its data is `{"replies": [...]}`.
+const suggestedRepliesEvent = "suggestedReplies";
+
 /// [events] with [data] as the call [callId]'s event of [kind], the last of
 /// a kind standing: the one rule replay and a room writing live both fold by.
 Map<String, Map<String, Map<String, dynamic>>> withCallEvent(
@@ -351,6 +357,14 @@ final _jobEnds = Expando<JobEnd>();
 
 /// The call events this build reads, typed.
 extension CallEvents on Chat {
+  /// The replies suggested under the answer [messageId], where any were.
+  List<String> suggestedRepliesOf(String messageId) =>
+      switch (callEvents[messageId]?[suggestedRepliesEvent]) {
+        {"replies": final List<dynamic> replies} =>
+          replies.whereType<String>().toList(),
+        _ => const [],
+      };
+
   /// How the background job [callId] started ended, where the log says.
   JobEnd? jobEndOf(String callId) {
     final data = callEvents[callId]?[jobEndedEvent];

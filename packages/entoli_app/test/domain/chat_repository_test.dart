@@ -686,44 +686,63 @@ void main() {
   });
 
   group("suggesting replies", () {
-    ChatRepository repoWithTitleModel() => repoWith(
-      AppSettings(titleProviderId: "anthropic", titleModelId: "claude-haiku-3"),
-    );
+    ChatRepository repoWithSuggestModel({int? count}) {
+      final settings = AppSettings(
+        suggestProviderId: "anthropic",
+        suggestModelId: "claude-haiku-3",
+      );
+      if (count != null) settings.suggestCount = count;
+      return repoWith(settings);
+    }
 
-    test("with no title model configured, nothing is asked", () async {
+    /// [turns] exchanges, the last user message saying [last].
+    List<Message> thread(int turns, {String last = "and now?"}) => [
+      for (var n = 1; n <= turns; n++) ...[
+        Message(
+          id: "u$n",
+          role: MessageRole.user,
+          createdAt: DateTime(2026),
+          parts: [MessagePart.text(text: n == turns ? last : "question $n")],
+        ),
+        Message(
+          id: "a$n",
+          role: MessageRole.assistant,
+          createdAt: DateTime(2026),
+          parts: [MessagePart.text(text: "answer $n")],
+        ),
+      ],
+    ];
+
+    test("with no suggestion model set, nothing is asked", () async {
       final repo = repoWith(AppSettings());
 
-      expect(await repo.suggestReplies(said: "hi", reply: "hello"), isEmpty);
+      expect(await repo.suggestReplies(thread(5)), isEmpty);
       expect(backend.questions, isEmpty);
     });
 
-    test("switched off, nothing is asked", () async {
-      final repo = repoWith(
-        AppSettings(titleProviderId: "anthropic")..suggestReplies = false,
-      );
+    test("before the fifth user message, nothing is asked", () async {
+      final repo = repoWithSuggestModel();
 
-      expect(await repo.suggestReplies(said: "hi", reply: "hello"), isEmpty);
+      expect(await repo.suggestReplies(thread(4)), isEmpty);
       expect(backend.questions, isEmpty);
     });
 
-    test("the title model is shown the exchange", () async {
-      final repo = repoWithTitleModel();
-      backend.scriptedAnswer = "Add a test\nShow me the diff";
+    test("the suggestion model is asked, and held to the count", () async {
+      final repo = repoWithSuggestModel(count: 1);
+      backend.scriptedAnswer = '{"replies": ["Add a test", "Why?"]}';
 
-      expect(
-        await repo.suggestReplies(said: "fix the parser", reply: "Fixed it."),
-        ["Add a test", "Show me the diff"],
-      );
+      expect(await repo.suggestReplies(thread(5)), ["Add a test"]);
       final question = backend.questions.single;
-      expect(question.prompt, contains("fix the parser"));
-      expect(question.prompt, contains("Fixed it."));
+      expect(question.prompt, contains("answer 5"));
+      expect(question.prompt, contains("at most 1"));
+      expect(question.provider, "anthropic");
       expect(question.model, "claude-haiku-3");
     });
 
     test("a command's output is not answered", () async {
-      final repo = repoWithTitleModel();
+      final repo = repoWithSuggestModel();
 
-      expect(await repo.suggestReplies(said: "!ls", reply: "a.txt"), isEmpty);
+      expect(await repo.suggestReplies(thread(5, last: "!ls")), isEmpty);
       expect(backend.questions, isEmpty);
     });
   });

@@ -19,7 +19,6 @@ export "package:entoli_core/transcript/turn_driver.dart";
 import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "open_chats.dart";
-import "suggested_replies.dart";
 
 /// A chat on this device: the [ChatRoom] that drives it, held by Riverpod.
 /// What is here is what the room is not — the settings it reads, and the
@@ -105,8 +104,6 @@ class ChatController extends Notifier<ChatViewState>
         unawaited(_autoCompact());
       }
     });
-    // Held while the controller is: the page may come back to the chat.
-    ref.listen(suggestedRepliesProvider(chatId), (_, _) {});
     ref.onDispose(() {
       open.dropped(chatId);
       room.dispose();
@@ -211,6 +208,10 @@ class ChatController extends Notifier<ChatViewState>
       _turn(() => _room.regenerate(messageId));
 
   @override
+  Future<void> replyTo(String answerId, String text) =>
+      _turn(() => _room.replyTo(answerId, text));
+
+  @override
   Future<void> react(String messageId, Reaction reaction) =>
       _room.react(messageId, reaction);
 
@@ -279,26 +280,19 @@ class ChatController extends Notifier<ChatViewState>
     ref.invalidate(chatListProvider);
   }
 
-  /// Offer what the user might say next to the answer the room settled on.
-  /// Dropped if anything was said or started while the model was asked.
+  /// Suggest what the user might say next under the answer the room settled
+  /// on. Kept under that answer whatever was said meanwhile: it is a thread
+  /// of its own to start from there.
   Future<void> _maybeSuggestReplies() async {
     if (!ref.mounted) return;
-    final suggestions = ref.read(suggestedRepliesProvider(chatId).notifier);
-    suggestions.offer(null);
-    final exchange = SuggestedReplies.lastExchange(
-      state.chat?.messages ?? const [],
-    );
-    if (exchange == null || await _isHeadless() || !ref.mounted) return;
+    final thread = state.chat?.messages ?? const <Message>[];
+    final answer = thread.lastOrNull;
+    if (answer == null || await _isHeadless() || !ref.mounted) return;
     final replies = await ref
         .read(chatRepositoryProvider)
-        .suggestReplies(
-          said: exchange.said.plainText,
-          reply: exchange.answer.finalText,
-        );
+        .suggestReplies(thread);
     if (!ref.mounted || replies.isEmpty) return;
-    final offered = SuggestedReplies(exchange.answer.id, replies);
-    if (offered.shownIn(state).isEmpty) return;
-    suggestions.offer(offered);
+    await _room.suggestReplies(answer.id, replies);
   }
 
   /// Compacts when the session has grown past the configured share of the

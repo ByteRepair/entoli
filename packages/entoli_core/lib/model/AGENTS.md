@@ -786,14 +786,25 @@ prefix, an explanation on the next line, thirty words instead of twenty.
 
 ### Suggested replies
 
-The title model's other job. When a turn ends `done` (`settledDone`), the
-controller asks `suggestReplies` for up to three things the user might say next,
-from the last user message and the answer, and the chat page draws them as chips
-above the composer. A tap fills the composer rather than sending: the next turn
-may run commands. They are not in the log (`suggestedRepliesProvider`, held by
-the controller) and show only while their answer is the last message and
-nothing runs. Off with Settings > LLMs > Suggest replies, and whenever there is
-no title model; a `!` command or a callback gets none, for the reasons above.
+A short ask beside naming. When a turn ends `done` (`settledDone`) and the
+thread has at least five user messages, the controller asks `suggestReplies`
+of the suggestion model (Settings > LLMs > Suggest replies, a role filled per
+provider like the title's and the classifier's, Off where there is none) for
+at most `suggestCount` replies (advanced, 1 to 5). It is shown the last ten
+messages and answers in JSON; `cleanSuggestions` reads the object out of
+whatever the model wrapped it in and holds it to the count.
+
+They are on the log as a `callEvent` of kind `suggestedReplies` keyed by the
+answer's message id: a late event about a reply, which an older build or peer
+keeps without reading, where a record of its own would stop its reader at that
+line. So they stay under their answer on a reload and on a mirror, and are
+drawn as chips under it in the bubble (`MessageActions.suggestions`), grown in
+so a following list is pushed up. A tap sends: on the end where the answer is
+the last message, else as a new thread beside what was said after it
+(`branchForReply`, `TurnDriver.replyTo`), carrying none of that message's
+files. A mirror composes it from `send` and `editAndResend`, so no new request
+crosses the wire, and there the files do go along. A `!` command or a callback
+gets none, for the reasons above.
 
 ## Skills and agents
 

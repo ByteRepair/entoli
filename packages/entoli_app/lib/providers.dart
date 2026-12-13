@@ -991,8 +991,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     await _update((s) => _answerWith(s, providerId, modelId));
   }
 
-  /// Where the device has its own model for titles and verdicts, those two
-  /// stay on it: [providerId] takes new chats alone. Otherwise they take
+  /// Where the device has its own model for the short asks (titles,
+  /// suggestions, verdicts), those stay on it: [providerId] takes new chats alone. Otherwise they take
   /// [modelId], or the provider's suggestion where it has one.
   void _answerWith(AppSettings s, String providerId, [String? modelId]) {
     final choice = (providerId: providerId, modelId: modelId);
@@ -1124,7 +1124,11 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
 }
 
 /// The roles a device's own small model answers where it has one.
-const List<ModelRoleKeys> _shortAskRoles = [titleRole, classifierRole];
+const List<ModelRoleKeys> _shortAskRoles = [
+  titleRole,
+  suggestRole,
+  classifierRole,
+];
 
 /// Every setting that names a model, with what a provider suggests for it. A
 /// new provider fills each one still unset that it suggests a model for, so

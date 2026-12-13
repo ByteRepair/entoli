@@ -278,6 +278,7 @@ class MessageActions {
     required this.running,
     required this.last,
     this.threads,
+    this.suggestions = const [],
   });
 
   /// No driver: a transcript shown read-only, a sub-agent's.
@@ -285,7 +286,8 @@ class MessageActions {
     : driver = null,
       running = false,
       last = false,
-      threads = null;
+      threads = null,
+      suggestions = const [];
 
   final Message message;
   final TurnDriver? driver;
@@ -295,6 +297,9 @@ class MessageActions {
   /// The threads written where this message is, oldest first and including
   /// it; null where nothing was branched here.
   final List<String>? threads;
+
+  /// The replies suggested under this message, kept on its log.
+  final List<String> suggestions;
 
   /// While a turn runs, the controller refuses every edit.
   bool get _mutable => driver != null && !running;
@@ -352,6 +357,16 @@ class MessageActions {
     if (canRegenerate) await driver!.regenerate(message.id);
   }
 
+  /// Drawn whether or not they can be picked now, so a turn starting does not
+  /// move every answer above it.
+  bool get canReplyWith => _mutable;
+
+  /// Send [reply], one of [suggestions]: a new thread where something was
+  /// already said after this message.
+  Future<void> replyWith(String reply) async {
+    if (canReplyWith) await driver!.replyTo(message.id, reply);
+  }
+
   /// Any message, the user's own included; not the reply still being
   /// written.
   bool get canReact => driver != null && !(running && last);
@@ -371,5 +386,8 @@ class MessageActions {
     running: view.isRunning,
     last: row.last,
     threads: driver == null ? null : view.chat?.branches[row.message.id],
+    suggestions: driver == null
+        ? const []
+        : view.chat?.suggestedRepliesOf(row.message.id) ?? const [],
   );
 }

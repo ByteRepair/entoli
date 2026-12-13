@@ -46,6 +46,7 @@ class _Driver implements TurnDriver {
     this.onEdit,
     this.onRegenerate,
     this.onReact,
+    this.onReplyTo,
   });
 
   final ValueChanged<int>? onStep;
@@ -53,6 +54,7 @@ class _Driver implements TurnDriver {
   final ValueChanged<String>? onEdit;
   final VoidCallback? onRegenerate;
   final ValueChanged<Reaction>? onReact;
+  final ValueChanged<String>? onReplyTo;
 
   @override
   Future<void> stepThread(String messageId, int step) async =>
@@ -67,6 +69,10 @@ class _Driver implements TurnDriver {
 
   @override
   Future<void> regenerate(String messageId) async => onRegenerate?.call();
+
+  @override
+  Future<void> replyTo(String answerId, String text) async =>
+      onReplyTo?.call(text);
 
   @override
   Future<void> react(String messageId, Reaction reaction) async =>
@@ -106,6 +112,8 @@ void main() {
     ValueChanged<Reaction>? onReact,
     List<String> reactions = const [],
     bool running = false,
+    List<String> suggestions = const [],
+    ValueChanged<String>? onReplyTo,
   }) {
     final actions =
         [
@@ -114,6 +122,7 @@ void main() {
               onEdit,
               onRegenerate,
               onReact,
+              onReplyTo,
             ].any((c) => c != null) ||
             running
         ? MessageActions(
@@ -124,10 +133,12 @@ void main() {
               onEdit: onEdit,
               onRegenerate: onRegenerate,
               onReact: onReact,
+              onReplyTo: onReplyTo,
             ),
             running: running,
             last: true,
             threads: threads,
+            suggestions: suggestions,
           )
         : null;
     return app.pump(
@@ -2551,6 +2562,41 @@ void main() {
       find.descendant(of: sheet, matching: find.textContaining("cyprus")),
       findsOneWidget,
     );
+  });
+
+  testWidgets("a suggested reply under an answer is sent when tapped", (
+    tester,
+  ) async {
+    final sent = <String>[];
+    await pump(
+      tester,
+      _message(MessageRole.assistant, [const TextPart(text: "Fixed it.")]),
+      suggestions: const ["Add a test", "Why?"],
+      onReplyTo: sent.add,
+    );
+
+    await tester.tap(find.widgetWithText(ActionChip, "Why?"));
+    await tester.pumpAndSettle();
+
+    expect(sent, ["Why?"]);
+  });
+
+  testWidgets("while a turn runs the suggestions stay, and cannot be picked", (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      _message(MessageRole.assistant, [const TextPart(text: "Fixed it.")]),
+      suggestions: const ["Add a test"],
+      onReplyTo: (_) {},
+      running: true,
+      isWaiting: true,
+    );
+
+    final chip = tester.widget<ActionChip>(
+      find.widgetWithText(ActionChip, "Add a test"),
+    );
+    expect(chip.onPressed, isNull);
   });
 }
 
