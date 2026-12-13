@@ -11,6 +11,8 @@ import "package:flutter/widgets.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:http/http.dart" as http;
 
+import "app/first_run.dart"
+    show SetupSource, builtInSetupSources, setupSourcesProvider;
 import "app_root.dart";
 import "core/binding.dart";
 import "data/local/mlx_engine.dart" show mlxChannel;
@@ -33,6 +35,10 @@ class EntoliApp {
   /// the one its sessions use.
   @protected
   List<TerminalEnvironment> get terminals => builtInTerminals;
+
+  /// What a launch sets up before the app is used, in order.
+  @protected
+  List<SetupSource> get setupSources => builtInSetupSources;
 
   /// Runs the app under [tlsClient], so every `http.Client()` in the core is
   /// the one with the bundled trust behind the system's.
@@ -61,7 +67,10 @@ class EntoliApp {
       AppRoot(
         session: await AppSession.start(
           relaunch,
-          overrides: overrides,
+          overrides: [
+            setupSourcesProvider.overrideWithValue(setupSources),
+            ...overrides,
+          ],
           terminals: terminals,
         ),
         relaunch: relaunch,

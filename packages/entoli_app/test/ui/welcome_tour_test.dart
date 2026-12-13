@@ -2,7 +2,9 @@ import "dart:async";
 import "dart:io";
 
 import "package:flutter/material.dart";
+import "package:flutter/services.dart" show MethodChannel;
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
@@ -16,6 +18,7 @@ import "package:entoli_core/model/agent_browser.dart"
     show EmbeddedBrowser, embeddedBrowserId;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/download.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_registry.dart" show ModelCatalog;
 import "package:entoli_core/model/models.dart";
@@ -613,6 +616,67 @@ void main() {
       expect(plan.steps, [isA<ModelCatalogSetup>(), isA<AlpineSetup>()]);
     });
 
+    test("a phone whose agent browses in its own WebView installs no "
+        "browser", () {
+      app = TestApp.create(
+        linuxHost: const ProotLinux("arm64-v8a"),
+        browser: (config) => CdpBrowser(
+          browserDir: p.join(config.dataDir, "browser"),
+          picked: () => null,
+          visible: () => false,
+          environment: () => const {},
+          embedded: FakeHelium(),
+          webViews: const MethodChannel("test/browser"),
+        ),
+      );
+      final plan = app.container.read(setupPlanProvider);
+      expect(plan.steps, [isA<ModelCatalogSetup>(), isA<AlpineSetup>()]);
+      expect(plan.progress, isA<StepProgress>());
+    });
+
+    test("a desktop's plan is the model catalog, then Helium", () {
+      app = TestApp.create(
+        browser: (config) => CdpBrowser(
+          browserDir: p.join(config.dataDir, "browser"),
+          picked: () => null,
+          visible: () => false,
+          environment: () => const {},
+          embedded: FakeHelium(),
+        ),
+      );
+      final plan = app.container.read(setupPlanProvider);
+      expect(plan.steps, [isA<ModelCatalogSetup>(), isA<HeliumSetup>()]);
+      expect(plan.progress, isA<PlanProgress>());
+    });
+
+    test("an app's own sources run in the order it lists them", () {
+      app = TestApp.create(
+        setupSources: const [_RequiredSource(), ...builtInSetupSources],
+      );
+      final plan = app.container.read(setupPlanProvider);
+      expect(plan.steps, [isA<_RequiredStep>(), isA<ModelCatalogSetup>()]);
+    });
+
+    testWidgets("a step the app cannot go without offers Retry alone", (
+      tester,
+    ) async {
+      app = TestApp.create(setupSources: const [_RequiredSource()]);
+      await app.pump(tester, const _Shell(), settle: false);
+      await settleUntil(
+        tester,
+        () => find.text("Retry").evaluate().isNotEmpty,
+        what: "the failure",
+      );
+      expect(find.text("The server did not answer."), findsOneWidget);
+      expect(find.text("Skip"), findsNothing);
+      expect(find.textContaining("Skipped"), findsNothing);
+
+      await tester.tap(find.text("Retry"));
+      await tester.pump();
+      expect(find.byType(WelcomePage), findsNothing);
+      expect(find.text("Retry"), findsOneWidget);
+    });
+
     testWidgets("a first launch with no catalog fetches it before the tour", (
       tester,
     ) async {
@@ -734,4 +798,48 @@ class FakeHelium implements EmbeddedBrowser {
 
   @override
   Future<void> remove() async => installedVersion = null;
+}
+
+/// A step the app cannot go without, whose server never answers.
+class _RequiredStep extends SetupStep {
+  const _RequiredStep();
+
+  @override
+  Phrase get name => const Verbatim("the settings");
+
+  @override
+  Phrase get purpose => const Verbatim("the app can start");
+
+  @override
+  Phrase get whenSkipped => const Verbatim("never");
+
+  @override
+  bool get skippable => false;
+
+  @override
+  bool get counts => false;
+
+  @override
+  ProviderListenable<bool> get done => _never;
+
+  @override
+  ProviderListenable<Object?> get changes => _never;
+
+  @override
+  DownloadProgress? progressOf(Ref ref) => null;
+
+  @override
+  Phrase? failureOf(Ref ref) => const Verbatim("The server did not answer.");
+
+  @override
+  void start(Ref ref) {}
+}
+
+final _never = Provider<bool>((ref) => false);
+
+class _RequiredSource extends SetupSource {
+  const _RequiredSource();
+
+  @override
+  Iterable<SetupStep> stepsFor(Ref ref) => const [_RequiredStep()];
 }
