@@ -2,51 +2,183 @@ import "dart:convert";
 
 import "package:collection/collection.dart";
 
+import "agent_backend.dart";
+import "app_settings.dart";
 import "models.dart";
+import "reaction.dart" show Reactions;
+import "wired_skill.dart" show isCommand;
 
-/// Below this many user messages the topic is too thin to guess the next one.
-const _suggestAfterUserMessages = 5;
+/// The replies suggested under one answer, kept on the log as a `callEvent`
+/// keyed by the answer's id: an older build or peer keeps it unread, where a
+/// record type of its own would stop their reader.
+final class SuggestedReplies {
+  SuggestedReplies(this.answerId, Iterable<String> replies)
+    : replies = List.unmodifiable(replies);
 
-/// How much of the conversation the model is shown.
-const _historyMessages = 10;
+  /// The `callEvent` kind they are logged as.
+  static const eventKind = "suggestedReplies";
 
-/// Per message: a reply can be a whole file, and every token is paid for.
-const _messageLimit = 1500;
+  /// One short sentence, not an answer: two lines of a chip on a phone.
+  static const maxChars = 80;
 
-/// One short sentence, not an answer: two lines of a chip on a phone.
-const maxSuggestionChars = 80;
+  final String answerId;
+  final List<String> replies;
 
-/// Whether [thread] has gone on long enough to suggest replies under its end.
-bool worthSuggesting(List<Message> thread) =>
-    thread.lastOrNull?.role == MessageRole.assistant &&
-    thread
-            .where((m) => m.role == MessageRole.user)
-            .take(_suggestAfterUserMessages)
-            .length ==
-        _suggestAfterUserMessages;
+  Map<String, dynamic> toJson() => {"replies": replies};
 
-/// What the suggestion model is asked: the end of the conversation, and at
-/// most [count] replies back as JSON.
-String suggestionsPrompt(List<Message> thread, {required int count}) {
-  final shown = [
-    for (final m in thread.reversed)
-      if (_said(m) case final text?) (role: m.role, text: text),
-  ].take(_historyMessages).toList().reversed;
-  final history = shown
-      .map(
-        (m) =>
-            "${m.role == MessageRole.user ? "User" : "Assistant"}:\n${m.text}",
-      )
-      .join("\n\n");
-  return """
+  /// The ones logged under [answerId] in [chat], or null.
+  static SuggestedReplies? of(Chat chat, String answerId) {
+    final data = chat.callEvents[answerId]?[eventKind];
+    if (data == null) return null;
+    // Read once per event: the bubble asks on every streamed token.
+    return _read[data] ??= switch (data) {
+      {"replies": final List<dynamic> replies} => SuggestedReplies(
+        answerId,
+        replies.whereType<String>(),
+      ),
+      _ => SuggestedReplies(answerId, const []),
+    };
+  }
+
+  static final _read = Expando<SuggestedReplies>();
+
+  /// Read out of the model's [answer], at most [count]: it is asked for JSON
+  /// and often wraps it in a code fence or a sentence. Null where nothing
+  /// usable is in it.
+  static SuggestedReplies? parse(
+    String answerId,
+    String answer, {
+    required int count,
+  }) {
+    final start = answer.indexOf("{");
+    final end = answer.lastIndexOf("}");
+    if (start < 0 || end < start) return null;
+    final Object? json;
+    try {
+      json = jsonDecode(answer.substring(start, end + 1));
+    } on FormatException {
+      return null;
+    }
+    if (json case {"replies": final List<dynamic> said}) {
+      final seen = <String>{};
+      final replies = said
+          .whereType<String>()
+          .map(_shown)
+          .nonNulls
+          .where((r) => seen.add(r.toLowerCase()))
+          .take(count)
+          .toList();
+      if (replies.isNotEmpty) return SuggestedReplies(answerId, replies);
+    }
+    return null;
+  }
+
+  /// [reply] on one line, or null where it cannot be offered: too long for
+  /// a chip, or a `!` command, which a tap would run on the user's machine.
+  static String? _shown(String reply) {
+    final r = reply.replaceAll(RegExp(r"\s+"), " ").trim();
+    if (r.isEmpty || r.length > maxChars || r.startsWith("!")) return null;
+    return r;
+  }
+
+  /// Where [reply], picked from these, is said in [thread].
+  PickedReply pick(String reply, List<Message> thread) {
+    final at = thread.indexWhere((m) => m.id == answerId);
+    final next = at < 0
+        ? null
+        : thread.skip(at + 1).firstWhereOrNull(_isPrompt);
+    return next == null ? ReplyOnTheEnd(reply) : ReplyBeside(reply, next.id);
+  }
+}
+
+/// A suggested reply the user picked, and where it goes.
+sealed class PickedReply {
+  const PickedReply(this.text);
+  final String text;
+}
+
+/// Said next: nothing was said after the answer it was suggested under.
+final class ReplyOnTheEnd extends PickedReply {
+  const ReplyOnTheEnd(super.text);
+}
+
+/// A new thread beside [messageId], what the user said after the answer,
+/// as an edit of that message is.
+final class ReplyBeside extends PickedReply {
+  const ReplyBeside(super.text, this.messageId);
+  final String messageId;
+}
+
+/// Asks a light model what the user might say next under an answer, once
+/// the chat has gone on long enough to guess from.
+final class ReplySuggester {
+  ReplySuggester._(this._backend, this._provider, this._model, this._count);
+
+  /// Null where suggestions are off.
+  static ReplySuggester? from(AppSettings settings, AgentBackend backend) {
+    final provider = settings.suggestProviderId;
+    if (provider == null) return null;
+    return ReplySuggester._(
+      backend,
+      provider,
+      settings.suggestModelId,
+      settings.suggestCount,
+    );
+  }
+
+  /// Below this many prompts the topic is too thin to guess the next one.
+  static const _afterPrompts = 5;
+
+  /// How much of the conversation the model is shown.
+  static const _history = 10;
+
+  /// Per message: a reply can be a whole file, and every token is paid for.
+  static const _messageLimit = 1500;
+
+  final AgentBackend _backend;
+  final String _provider;
+  final String? _model;
+  final int _count;
+
+  /// Whether [thread] ends in an answer worth suggesting under: a model's,
+  /// to a prompt rather than a command or callback, five prompts in.
+  bool wants(List<Message> thread) {
+    if (thread.lastOrNull?.role != MessageRole.assistant) return false;
+    final prompts = thread.where(_isPrompt).toList();
+    return prompts.length >= _afterPrompts &&
+        !isCommand(prompts.last.plainText);
+  }
+
+  /// Suggestions under [thread]'s last answer, or null where it is not
+  /// [wants]ed or the model offered nothing usable.
+  Future<SuggestedReplies?> suggest(List<Message> thread) async {
+    if (!wants(thread)) return null;
+    final answer = await _backend.ask(
+      prompt(thread),
+      model: _model,
+      provider: _provider,
+    );
+    if (answer == null) return null;
+    return SuggestedReplies.parse(thread.last.id, answer, count: _count);
+  }
+
+  /// What the model is asked: the end of [thread], and replies back as JSON.
+  String prompt(List<Message> thread) {
+    final shown = thread.reversed
+        .map(_turnOf)
+        .nonNulls
+        .take(_history)
+        .toList()
+        .reversed;
+    return """
 Here is the end of a conversation between a user and an assistant. Suggest
 replies the user is likely to send next.
 
-Suggest at most $count. Only suggest a reply if the user would realistically
+Suggest at most $_count. Only suggest a reply if the user would realistically
 type it, or if it is a genuinely interesting follow-up. Fewer is better than
 filler; none is fine. Write each one as the user would, in the user's language,
-one short sentence of at most $maxSuggestionChars characters. Nothing the
-assistant already did or offered to skip.
+one short sentence of at most ${SuggestedReplies.maxChars} characters. Nothing
+the assistant already did or offered to skip.
 
 Answer with JSON alone, in this shape:
 
@@ -54,64 +186,24 @@ Answer with JSON alone, in this shape:
 
 The conversation:
 
-$history""";
-}
-
-String? _said(Message m) {
-  final text = switch (m.role) {
-    MessageRole.user => m.plainText,
-    MessageRole.assistant => m.finalText,
-    _ => "",
-  }.trim();
-  if (text.isEmpty) return null;
-  return text.length > _messageLimit
-      ? "${text.substring(0, _messageLimit)}…"
-      : text;
-}
-
-/// The replies as they can be shown, at most [count]. The model is asked for
-/// JSON and often wraps it in a code fence or a sentence, so the object is
-/// read out of whatever surrounds it; one that will not parse suggests
-/// nothing.
-List<String> cleanSuggestions(String raw, {required int count}) {
-  final start = raw.indexOf(RegExp(r"[\[{]"));
-  final end = raw.lastIndexOf(RegExp(r"[\]}]"));
-  if (start < 0 || end < start) return const [];
-  final Object? json;
-  try {
-    json = jsonDecode(raw.substring(start, end + 1));
-  } on FormatException {
-    return const [];
+${shown.join("\n\n")}""";
   }
-  final list = switch (json) {
-    {"replies": final List<dynamic> replies} => replies,
-    final List<dynamic> replies => replies,
-    _ => const [],
-  };
-  final seen = <String>{};
-  return [
-    for (final item in list)
-      if (item is String)
-        if (_clean(item) case final s?)
-          if (seen.add(s.toLowerCase())) s,
-  ].take(count).toList();
+
+  /// [m] as the prompt shows it, or null where it said nothing to show.
+  static String? _turnOf(Message m) {
+    final (who, text) = switch (m.role) {
+      MessageRole.user when _isPrompt(m) => ("User", m.plainText),
+      MessageRole.assistant => ("Assistant", m.finalText),
+      _ => ("", ""),
+    };
+    final said = text.trim();
+    if (said.isEmpty) return null;
+    final cut = said.length > _messageLimit
+        ? "${said.substring(0, _messageLimit)}…"
+        : said;
+    return "$who:\n$cut";
+  }
 }
 
-String? _clean(String reply) {
-  final s = reply.replaceAll(RegExp(r"\s+"), " ").trim();
-  // A tap sends it, and a `!` line runs on the user's machine unasked.
-  if (s.startsWith("!")) return null;
-  return s.isEmpty || s.length > maxSuggestionChars ? null : s;
-}
-
-/// Where a reply picked under [answerId] goes: null on the end of [thread],
-/// where the answer is the last thing said to; otherwise the user message
-/// said after it, which the reply stands beside as a new thread.
-String? branchForReply(List<Message> thread, String answerId) {
-  final at = thread.indexWhere((m) => m.id == answerId);
-  if (at < 0) return null;
-  return thread
-      .skip(at + 1)
-      .firstWhereOrNull((m) => m.role == MessageRole.user)
-      ?.id;
-}
+/// Something the user said, rather than a reaction to what was.
+bool _isPrompt(Message m) => m.role == MessageRole.user && m.reaction == null;

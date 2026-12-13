@@ -17,6 +17,7 @@ import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/model/quote.dart";
 import "package:entoli_core/model/reaction.dart";
@@ -47,7 +48,7 @@ class _Driver implements TurnDriver {
     this.onEdit,
     this.onRegenerate,
     this.onReact,
-    this.onReplyTo,
+    this.onSend,
   });
 
   final ValueChanged<int>? onStep;
@@ -55,7 +56,7 @@ class _Driver implements TurnDriver {
   final ValueChanged<String>? onEdit;
   final VoidCallback? onRegenerate;
   final ValueChanged<Reaction>? onReact;
-  final ValueChanged<String>? onReplyTo;
+  final ValueChanged<String>? onSend;
 
   @override
   Future<void> stepThread(String messageId, int step) async =>
@@ -72,8 +73,11 @@ class _Driver implements TurnDriver {
   Future<void> regenerate(String messageId) async => onRegenerate?.call();
 
   @override
-  Future<void> replyTo(String answerId, String text) async =>
-      onReplyTo?.call(text);
+  Future<void> send(
+    String text, {
+    List<Attachment> attachments = const [],
+    bool queue = false,
+  }) async => onSend?.call(text);
 
   @override
   Future<void> react(String messageId, Reaction reaction) async =>
@@ -134,12 +138,12 @@ void main() {
               onEdit: onEdit,
               onRegenerate: onRegenerate,
               onReact: onReact,
-              onReplyTo: onReplyTo,
+              onSend: onReplyTo,
             ),
             running: running,
             last: true,
             threads: threads,
-            suggestions: suggestions,
+            suggested: SuggestedReplies(message.id, suggestions),
           )
         : null;
     return app.pump(

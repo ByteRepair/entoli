@@ -8,6 +8,7 @@ import "../model/models.dart";
 import "../model/prompt_library.dart" show nameOf;
 import "../model/integration_request.dart" show integrationAnswers;
 import "../model/reaction.dart";
+import "../model/reply_suggestions.dart";
 import "../model/room/room_state.dart" show ChatViewState;
 import "reader.dart" show SettingReader;
 import "turn_driver.dart";
@@ -278,7 +279,8 @@ class MessageActions {
     required this.running,
     required this.last,
     this.threads,
-    this.suggestions = const [],
+    this.suggested,
+    this.conversation = const [],
   });
 
   /// No driver: a transcript shown read-only, a sub-agent's.
@@ -287,7 +289,8 @@ class MessageActions {
       running = false,
       last = false,
       threads = null,
-      suggestions = const [];
+      suggested = null,
+      conversation = const [];
 
   final Message message;
   final TurnDriver? driver;
@@ -299,7 +302,12 @@ class MessageActions {
   final List<String>? threads;
 
   /// The replies suggested under this message, kept on its log.
-  final List<String> suggestions;
+  final SuggestedReplies? suggested;
+
+  /// The thread being read, which a picked reply is said in.
+  final List<Message> conversation;
+
+  List<String> get suggestions => suggested?.replies ?? const [];
 
   /// While a turn runs, the controller refuses every edit.
   bool get _mutable => driver != null && !running;
@@ -362,9 +370,17 @@ class MessageActions {
   bool get canReplyWith => _mutable;
 
   /// Send [reply], one of [suggestions]: a new thread where something was
-  /// already said after this message.
+  /// already said after this message, as an edit of that is.
   Future<void> replyWith(String reply) async {
-    if (canReplyWith) await driver!.replyTo(message.id, reply);
+    final suggested = this.suggested;
+    if (!canReplyWith || suggested == null) return;
+    await switch (suggested.pick(reply, conversation)) {
+      ReplyOnTheEnd(:final text) => driver!.send(text),
+      ReplyBeside(:final text, :final messageId) => driver!.editAndResend(
+        messageId,
+        text,
+      ),
+    };
   }
 
   /// Any message, the user's own included; not the reply still being
@@ -386,8 +402,13 @@ class MessageActions {
     running: view.isRunning,
     last: row.last,
     threads: driver == null ? null : view.chat?.branches[row.message.id],
-    suggestions: driver == null
-        ? const []
-        : view.chat?.suggestedRepliesOf(row.message.id) ?? const [],
+    suggested: switch (view.chat) {
+      final chat? when driver != null => SuggestedReplies.of(
+        chat,
+        row.message.id,
+      ),
+      _ => null,
+    },
+    conversation: view.chat?.messages ?? const [],
   );
 }

@@ -334,10 +334,6 @@ abstract class GoalMark with _$GoalMark {
 /// The `callEvent` kind saying a background job ended, its data a [JobEnd].
 const jobEndedEvent = "jobEnded";
 
-/// The `callEvent` kind holding the replies suggested under an answer, keyed
-/// by its message id. Its data is `{"replies": [...]}`.
-const suggestedRepliesEvent = "suggestedReplies";
-
 /// [events] with [data] as the call [callId]'s event of [kind], the last of
 /// a kind standing: the one rule replay and a room writing live both fold by.
 Map<String, Map<String, Map<String, dynamic>>> withCallEvent(
@@ -352,22 +348,9 @@ Map<String, Map<String, Map<String, dynamic>>> withCallEvent(
 
 // Decoded once per event: a label reads its job's end on every streamed token.
 final _jobEnds = Expando<JobEnd>();
-final _suggested = Expando<List<String>>();
 
 /// The call events this build reads, typed.
 extension CallEvents on Chat {
-  /// The replies suggested under the answer [messageId], where any were.
-  List<String> suggestedRepliesOf(String messageId) {
-    final data = callEvents[messageId]?[suggestedRepliesEvent];
-    if (data == null) return const [];
-    return _suggested[data] ??= switch (data) {
-      {"replies": final List<dynamic> replies} => List.unmodifiable(
-        replies.whereType<String>(),
-      ),
-      _ => const [],
-    };
-  }
-
   /// How the background job [callId] started ended, where the log says.
   JobEnd? jobEndOf(String callId) {
     final data = callEvents[callId]?[jobEndedEvent];

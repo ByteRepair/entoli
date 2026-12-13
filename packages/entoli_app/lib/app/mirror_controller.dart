@@ -3,7 +3,6 @@ import "dart:async";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/wired_skill.dart" show isCommand;
 import "package:entoli_core/model/room/room_state.dart";
@@ -149,14 +148,6 @@ class MirrorChatController extends Notifier<ChatViewState>
   @override
   Future<void> editAndResend(String messageId, String text) =>
       _hub.editRemote(chatId, messageId, text);
-
-  /// Composed of what a peer already answers, so no new request crosses the
-  /// wire; a branch carries the files of the message it stands beside.
-  @override
-  Future<void> replyTo(String answerId, String text) {
-    final branch = branchForReply(state.chat?.messages ?? const [], answerId);
-    return branch == null ? send(text) : editAndResend(branch, text);
-  }
 
   @override
   Future<void> regenerate(String messageId) =>

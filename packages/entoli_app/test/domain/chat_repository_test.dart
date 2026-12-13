@@ -685,68 +685,6 @@ void main() {
     });
   });
 
-  group("suggesting replies", () {
-    ChatRepository repoWithSuggestModel({int? count}) {
-      final settings = AppSettings(
-        suggestProviderId: "anthropic",
-        suggestModelId: "claude-haiku-3",
-      );
-      if (count != null) settings.suggestCount = count;
-      return repoWith(settings);
-    }
-
-    /// [turns] exchanges, the last user message saying [last].
-    List<Message> thread(int turns, {String last = "and now?"}) => [
-      for (var n = 1; n <= turns; n++) ...[
-        Message(
-          id: "u$n",
-          role: MessageRole.user,
-          createdAt: DateTime(2026),
-          parts: [MessagePart.text(text: n == turns ? last : "question $n")],
-        ),
-        Message(
-          id: "a$n",
-          role: MessageRole.assistant,
-          createdAt: DateTime(2026),
-          parts: [MessagePart.text(text: "answer $n")],
-        ),
-      ],
-    ];
-
-    test("with no suggestion model set, nothing is asked", () async {
-      final repo = repoWith(AppSettings());
-
-      expect(await repo.suggestReplies(thread(5)), isEmpty);
-      expect(backend.questions, isEmpty);
-    });
-
-    test("before the fifth user message, nothing is asked", () async {
-      final repo = repoWithSuggestModel();
-
-      expect(await repo.suggestReplies(thread(4)), isEmpty);
-      expect(backend.questions, isEmpty);
-    });
-
-    test("the suggestion model is asked, and held to the count", () async {
-      final repo = repoWithSuggestModel(count: 1);
-      backend.scriptedAnswer = '{"replies": ["Add a test", "Why?"]}';
-
-      expect(await repo.suggestReplies(thread(5)), ["Add a test"]);
-      final question = backend.questions.single;
-      expect(question.prompt, contains("answer 5"));
-      expect(question.prompt, contains("at most 1"));
-      expect(question.provider, "anthropic");
-      expect(question.model, "claude-haiku-3");
-    });
-
-    test("a command's output is not answered", () async {
-      final repo = repoWithSuggestModel();
-
-      expect(await repo.suggestReplies(thread(5, last: "!ls")), isEmpty);
-      expect(backend.questions, isEmpty);
-    });
-  });
-
   test("an attachment saved as a part reads back with its bytes", () async {
     final repo = repoWith(AppSettings());
     final chat = await repo.createChat();

@@ -440,24 +440,10 @@ class ChatRepository {
     return answer == null ? null : cleanTitle(answer);
   }
 
-  /// Replies the user might send next under [thread]'s last answer. Empty
-  /// where no suggestion model is set, and before the conversation has gone
-  /// on long enough to guess from (see [worthSuggesting]).
-  Future<List<String>> suggestReplies(List<Message> thread) async {
-    final settings = _settings();
-    final provider = settings.suggestProviderId;
-    if (provider == null || !worthSuggesting(thread)) return const [];
-    // A command's output or a callback's is not a model's answer to talk to.
-    final said = thread.lastWhere((m) => m.role == MessageRole.user).plainText;
-    if (isCommand(said)) return const [];
-    final count = settings.suggestCount;
-    final answer = await _backend.ask(
-      suggestionsPrompt(thread, count: count),
-      model: settings.suggestModelId,
-      provider: provider,
-    );
-    return answer == null ? const [] : cleanSuggestions(answer, count: count);
-  }
+  /// What suggests replies under an answer, as the settings stand; null
+  /// where that is off.
+  ReplySuggester? get replySuggester =>
+      ReplySuggester.from(_settings(), _backend);
 
   Future<ChatMeta> loadMeta(String chatId) async =>
       remote?.metaOf(chatId) ?? await _store.loadMeta(chatId);

@@ -115,9 +115,12 @@ class ChatRoom {
     await _wake(end, command);
   }
 
-  /// Replies the user might send next under the answer [messageId].
-  Future<void> suggestReplies(String messageId, List<String> replies) =>
-      _lateEvent(messageId, suggestedRepliesEvent, {"replies": replies});
+  /// Keep [suggested] under its answer.
+  Future<void> suggest(SuggestedReplies suggested) => _lateEvent(
+    suggested.answerId,
+    SuggestedReplies.eventKind,
+    suggested.toJson(),
+  );
 
   /// An event about [id] arriving after its turn: on the log through the one
   /// queue every turn's writes take, and on the chat on screen. Done once
@@ -1140,19 +1143,6 @@ class ChatRoom {
     // A reaction is not text to edit: rebuilt from text it would be lost.
     if (prompt == null || prompt.reaction != null) return;
     await _prompt(text, files: prompt.files.toList(), replacing: prompt);
-  }
-
-  /// Say [text], picked from the replies suggested under [answerId]. Where
-  /// something was said after the answer it branches there, like an edit,
-  /// though without the files the message it stands beside carried.
-  Future<void> replyTo(String answerId, String text) async {
-    final chat = state.chat;
-    if (chat == null || state.isRunning) return;
-    final branch = branchForReply(chat.messages, answerId);
-    if (branch == null) return send(text);
-    final prompt = _promptFor(chat, branch);
-    if (prompt == null) return;
-    await _prompt(text, replacing: prompt);
   }
 
   /// Run the turn again, as another thread beside the reply already there.

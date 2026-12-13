@@ -14,6 +14,7 @@ import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/view/widgets/reply_chip.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
@@ -738,7 +739,7 @@ void main() {
         () => app.repo.append(chat.state.id, [
           const ChatRecord.callEvent(
             callId: "m9",
-            kind: suggestedRepliesEvent,
+            kind: SuggestedReplies.eventKind,
             data: {"replies": replies},
           ),
         ]),

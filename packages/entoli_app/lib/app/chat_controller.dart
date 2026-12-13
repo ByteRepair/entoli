@@ -6,7 +6,6 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/reply_suggestions.dart" show worthSuggesting;
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, defaultOmadaOrdering;
@@ -209,10 +208,6 @@ class ChatController extends Notifier<ChatViewState>
       _turn(() => _room.regenerate(messageId));
 
   @override
-  Future<void> replyTo(String answerId, String text) =>
-      _turn(() => _room.replyTo(answerId, text));
-
-  @override
   Future<void> react(String messageId, Reaction reaction) =>
       _room.react(messageId, reaction);
 
@@ -285,19 +280,18 @@ class ChatController extends Notifier<ChatViewState>
   /// on. Kept under that answer whatever was said meanwhile: it is a thread
   /// of its own to start from there.
   Future<void> _maybeSuggestReplies() async {
-    // A settle can drain a queued message into the next turn first; its
-    // running reply is not an answer to suggest under.
-    if (!ref.mounted || state.isRunning) return;
+    if (!ref.mounted) return;
+    final suggester = ref.read(chatRepositoryProvider).replySuggester;
     final thread = state.chat?.messages ?? const <Message>[];
-    // Before the meta read: most settles are too early in a chat to ask.
-    if (!worthSuggesting(thread) || await _isHeadless() || !ref.mounted) {
+    // A settle can drain a queued message into the next turn first, whose
+    // reply is still being written. Checked before the meta read, which
+    // most settles need not pay for.
+    if (suggester == null || state.isRunning || !suggester.wants(thread)) {
       return;
     }
-    final replies = await ref
-        .read(chatRepositoryProvider)
-        .suggestReplies(thread);
-    if (!ref.mounted || replies.isEmpty) return;
-    await _room.suggestReplies(thread.last.id, replies);
+    if (await _isHeadless() || !ref.mounted) return;
+    final suggested = await suggester.suggest(thread);
+    if (ref.mounted && suggested != null) await _room.suggest(suggested);
   }
 
   /// Compacts when the session has grown past the configured share of the

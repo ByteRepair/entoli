@@ -10,6 +10,8 @@ import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/transcript/transcript.dart" show MessageActions;
+import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/model/room/chat_room.dart" show retryWait;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -130,9 +132,27 @@ void main() {
       }
       await waitFor(() async {
         final chat = await app.repo.openChat(id);
-        return chat.suggestedRepliesOf(chat.messages.last.id).isNotEmpty;
+        return SuggestedReplies.of(chat, chat.messages.last.id) != null;
       }, what: "the suggestions reaching the log");
       return (id, controller);
+    }
+
+    /// Tap [reply] under [answer], as its bubble would.
+    Future<void> pick(
+      ChatController controller,
+      String id,
+      Message answer,
+      String reply,
+    ) {
+      final chat = chatOf(id);
+      return MessageActions(
+        message: answer,
+        driver: controller,
+        running: false,
+        last: false,
+        suggested: SuggestedReplies.of(chat, answer.id),
+        conversation: chat.messages,
+      ).replyWith(reply);
     }
 
     test("the fifth answer gets them, kept on the log", () async {
@@ -140,16 +160,22 @@ void main() {
 
       expect(app.backend.questions, hasLength(1));
       final answer = messagesOf(id).last;
-      expect(chatOf(id).suggestedRepliesOf(answer.id), ["Add a test", "Why?"]);
+      expect(SuggestedReplies.of(chatOf(id), answer.id)?.replies, [
+        "Add a test",
+        "Why?",
+      ]);
       final reloaded = await app.repo.openChat(id);
-      expect(reloaded.suggestedRepliesOf(answer.id), ["Add a test", "Why?"]);
+      expect(SuggestedReplies.of(reloaded, answer.id)?.replies, [
+        "Add a test",
+        "Why?",
+      ]);
     });
 
     test("one picked under the last answer is said on the end", () async {
       final (id, controller) = await chatOfFive();
       final answer = messagesOf(id).last;
 
-      await controller.replyTo(answer.id, "Why?");
+      await pick(controller, id, answer, "Why?");
       await waitIdle(id);
 
       final messages = messagesOf(id);
@@ -161,10 +187,10 @@ void main() {
     test("one picked under an earlier answer starts a new thread", () async {
       final (id, controller) = await chatOfFive();
       final answer = messagesOf(id).last;
-      await controller.replyTo(answer.id, "Why?");
+      await pick(controller, id, answer, "Why?");
       await waitIdle(id);
 
-      await controller.replyTo(answer.id, "Add a test");
+      await pick(controller, id, answer, "Add a test");
       await waitIdle(id);
 
       final messages = messagesOf(id);

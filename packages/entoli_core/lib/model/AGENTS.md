@@ -786,28 +786,34 @@ prefix, an explanation on the next line, thirty words instead of twenty.
 
 ### Suggested replies
 
-A short ask beside naming. When a turn ends `done` (`settledDone`) and the
-thread has at least five user messages, the controller asks `suggestReplies`
-of the suggestion model (Settings > LLMs > Suggest replies, a role filled per
-provider like the title's and the classifier's, Off where there is none) for
-at most `suggestCount` replies (advanced, 1 to 5). It is shown the last ten
-messages and answers in JSON; `cleanSuggestions` reads the object out of
-whatever the model wrapped it in and holds it to the count.
+A short ask beside naming, and two objects in `reply_suggestions.dart`.
+`ReplySuggester` is the asking: built from the settings (Settings > LLMs >
+Suggest replies, a role filled per provider like the title's, Off where there
+is none, so no suggester), it holds every rule of when to ask (`wants`: the
+thread ends in an answer, five prompts in, the last not a `!` command or a
+callback; a reaction is not a prompt) and the prompt, the last ten messages
+and at most `suggestCount` replies back as JSON. The controller asks it once
+a turn ends `done` and nothing runs, a queued message drained into the next
+turn being something still being written.
 
-They are on the log as a `callEvent` of kind `suggestedReplies` keyed by the
-answer's message id: a late event about a reply, which an older build or peer
-keeps without reading, where a record of its own would stop its reader at that
-line. So they stay under their answer on a reload and on a mirror, and are
-drawn as chips under it in the bubble (`MessageActions.suggestions`), grown in
-so a following list is pushed up. A chip is a `ReplyChip`, not Material's,
-whose label holds one line: a tap sends what the chip says, so a long one
-wraps to two lines rather than being cut, and a reply over
-`maxSuggestionChars` (80, two lines on a phone) is dropped. A tap sends: on the end where the answer is
-the last message, else as a new thread beside what was said after it
-(`branchForReply`, `TurnDriver.replyTo`), carrying none of that message's
-files. A mirror composes it from `send` and `editAndResend`, so no new request
-crosses the wire, and there the files do go along. A `!` command or a callback
-gets none, for the reasons above.
+`SuggestedReplies` is what comes back: parsed out of whatever the model
+wrapped its JSON in, held to the count, and dropping a reply over `maxChars`
+(80, two lines of a chip on a phone) or one starting with `!`, which a tap
+would run on the user's machine. It is kept on the log as a `callEvent` of its
+`eventKind` keyed by the answer's message id: a late event about a reply,
+which an older build or peer keeps without reading, where a record of its own
+would stop its reader at that line. So it stays under its answer on a reload
+and on a mirror, and `SuggestedReplies.of` reads it back.
+
+The bubble draws it as `ReplyChip`s under the answer
+(`MessageActions.suggested`), grown in so a following list is pushed up. Not
+Material's chip, whose label holds one line: a tap sends what the chip says,
+so a long one wraps to two lines rather than being cut. `pick` says where a
+tapped one goes, a `PickedReply`: on the end where the answer is the last
+thing said to, else beside the prompt said after it, as an edit of that
+prompt is, its files included. `MessageActions.replyWith` carries it out
+with `send` or `editAndResend`, so a local chat and a mirror do the same, and
+nothing new crosses the wire.
 
 ## Skills and agents
 
