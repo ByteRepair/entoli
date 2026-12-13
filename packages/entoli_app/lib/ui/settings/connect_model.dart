@@ -14,6 +14,7 @@ import "cli_sign_in_dialog.dart" show showCliSignIn;
 import "llm_settings.dart" show newChatModelField, titleModelField;
 import "providers_editor.dart" show connectProvider;
 import "settings_category.dart";
+import "settings_pages.dart" show OfferedCategory;
 import "slide.dart";
 
 /// The tour's [ModelSlide] on its own, for a launch past the tour that has

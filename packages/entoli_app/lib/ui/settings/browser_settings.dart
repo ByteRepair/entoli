@@ -5,6 +5,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -19,6 +20,8 @@ import "../widgets/section_header.dart";
 import "../widgets/catalog.dart";
 import "../widgets/enabled_rows.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 const _app = AppAddress();
 
@@ -26,10 +29,37 @@ const _app = AppAddress();
 const _chooseBrowser = "\u0000choose";
 
 /// Settings > Agent Browser: which browser the `browser_*` tools drive, how
-/// far they may go unasked, and the embedded one to download. Drawn only
-/// where [AgentBrowser.available].
-class BrowserSettings extends ConsumerWidget {
+/// far they may go unasked, and the embedded one to download.
+class BrowserSettings extends SettingsCategoryPage {
   const BrowserSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.agentBrowser;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("agentBrowser.browser", _BrowserSection()),
+    _EmbeddedPart(),
+  ];
+
+  /// Only where this device can drive a browser at all.
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(agentBrowserProvider).available;
+}
+
+/// The embedded browser, which the phones' in-app WebView has no use for.
+class _EmbeddedPart extends SettingsSection {
+  const _EmbeddedPart()
+    : super("agentBrowser.embedded", const _EmbeddedSection());
+
+  @override
+  bool supported(SettingReader reader) =>
+      !reader.watch(agentBrowserProvider).inApp;
+}
+
+class _BrowserSection extends ConsumerWidget {
+  const _BrowserSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,7 +68,8 @@ class BrowserSettings extends ConsumerWidget {
     // The browser reads its pick off disk; watching the setting is what
     // redraws the switch once it changes.
     ref.watch(appSettingsProvider.select((s) => s.agentBrowser));
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           tr.settings.agentBrowser,
@@ -115,14 +146,6 @@ class BrowserSettings extends ConsumerWidget {
             child: Text(tr.common.delete),
           ),
         ),
-        if (!browser.inApp) ...[
-          const Divider(),
-          SectionHeader(
-            tr.settings.embeddedBrowser,
-            description: tr.settings.heliumAChromiumBrowserThat,
-          ),
-          const _Helium(),
-        ],
       ],
     );
   }
@@ -278,4 +301,20 @@ class _Helium extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _EmbeddedSection extends StatelessWidget {
+  const _EmbeddedSection();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHeader(
+        context.tr.settings.embeddedBrowser,
+        description: context.tr.settings.heliumAChromiumBrowserThat,
+      ),
+      const _Helium(),
+    ],
+  );
 }

@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 
@@ -19,127 +20,208 @@ import "../widgets/section_header.dart";
 import "../widgets/opener_row.dart";
 import "advanced_row.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 import "paired_device_page.dart";
 import "sync_pairing.dart";
 
 /// The Sync category: this device's name, then how to pair a new device, the
 /// paired-device list, and the relay and TURN rows for reaching peers over
 /// the internet.
-class SyncSettings extends ConsumerWidget {
+class SyncSettings extends SettingsCategoryPage {
   const SyncSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.sync;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("sync.device", _DeviceSection()),
+    SettingsSection("sync.pairing", _PairingSection()),
+    SettingsSection("sync.paired", _PairedDevices()),
+    SettingsSection("sync.offline", _OfflineSection()),
+    _KeepAlivePart(),
+    SettingsSection.ofRows(
+      "sync.advanced",
+      rows: [_AutoConnectRow(), _IcloudRow(), _RelayRow(), _TurnRow()],
+    ),
+  ];
+}
+
+/// The phones freeze the process with the screen, so only they have a
+/// keep-alive to switch.
+class _KeepAlivePart extends SettingsSection {
+  const _KeepAlivePart() : super("sync.keepAlive", const _KeepAliveSection());
+
+  @override
+  bool supported(SettingReader reader) => isPhone;
+}
+
+class _DeviceSection extends ConsumerWidget {
+  const _DeviceSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHeader(
+        context.tr.settings.sync,
+        description: context.tr.devices.pairWithAnotherDeviceTo,
+      ),
+      // The name the other device would file this one under with nothing
+      // typed here, rather than a stand-in for it.
+      _SettingText(
+        context.tr.devices.deviceName,
+        SettingKeys.deviceName,
+        hint: ref.watch(syncHubProvider).defaultDeviceName,
+      ),
+    ],
+  );
+}
+
+/// Always here: a pairing in flight is its own screen, so pairing another
+/// device is always one button away.
+class _PairingSection extends ConsumerWidget {
+  const _PairingSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHeader(
+        context.tr.devices.pairANewDevice,
+        description: context.tr.devices.openAWindowAndShow,
+      ),
+      PairingControls(flow: ref.watch(pairingFlowProvider)),
+    ],
+  );
+}
+
+class _OfflineSection extends StatelessWidget {
+  const _OfflineSection();
+
+  @override
+  Widget build(BuildContext context) => ScopedSwitch(
+    setting: SettingKeys.keepChatsOffline,
+    at: const AppAddress(),
+    title: context.tr.devices.keepChatsOffline,
+    subtitle: context.tr.devices.keepChatsOfflineHelp(
+      megabytes: SettingKeys.keepOfflineMaxMegabytes,
+    ),
+  );
+}
+
+class _KeepAliveSection extends StatelessWidget {
+  const _KeepAliveSection();
+
+  @override
+  Widget build(BuildContext context) => ScopedSwitch(
+    setting: SettingKeys.syncKeepAlive,
+    at: const AppAddress(),
+    title: context.tr.devices.keepConnectedOffScreen,
+    subtitle: isAndroid
+        ? context.tr.devices.holdOpenWithNotification
+        : context.tr.devices.holdOpenWithLiveActivity,
+  );
+}
+
+class _AutoConnectRow extends OneSettingRow<bool> {
+  const _AutoConnectRow();
+
+  @override
+  Setting<bool> get setting => SettingKeys.syncAutoConnect;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ScopedSwitch(
+    setting: setting,
+    at: at,
+    title: context.tr.devices.connectAutomatically,
+    subtitle: context.tr.devices.connectPairedDevicesWhen,
+  );
+}
+
+/// Only where this build can reach iCloud.
+class _IcloudRow extends OneSettingRow<bool> {
+  const _IcloudRow();
+
+  @override
+  Setting<bool> get setting => SettingKeys.icloudSync;
+
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(syncHubProvider).cloud != null;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ScopedSwitch(
+    setting: setting,
+    at: at,
+    title: context.tr.devices.enableIcloudSync,
+    subtitle: context.tr.devices.pairYourAppleDevices,
+  );
+}
+
+class _RelayRow extends SettingsRowWidget {
+  const _RelayRow();
+
+  @override
+  List<AdvancedValue> get values => const [
+    AdvancedSetting(SettingKeys.syncRelayUrl),
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
     final settings = ref.watch(appSettingsProvider);
-    final hub = ref.watch(syncHubProvider);
-    return ListView(
-      children: [
-        SectionHeader(
-          tr.settings.sync,
-          description: tr.devices.pairWithAnotherDeviceTo,
-        ),
-        // The name the other device would file this one under with nothing
-        // typed here, rather than a stand-in for it.
-        _SettingText(
-          tr.devices.deviceName,
-          SettingKeys.deviceName,
-          hint: hub.defaultDeviceName,
-        ),
-        const Divider(),
-        // Always here: a pairing in flight is its own screen, so pairing
-        // another device is always one button away.
-        SectionHeader(
-          tr.devices.pairANewDevice,
-          description: tr.devices.openAWindowAndShow,
-        ),
-        PairingControls(flow: ref.watch(pairingFlowProvider)),
-        const Divider(),
-        const _PairedDevices(),
-        const Divider(),
-        ScopedSwitch(
-          setting: SettingKeys.keepChatsOffline,
-          at: const AppAddress(),
-          title: tr.devices.keepChatsOffline,
-          subtitle: tr.devices.keepChatsOfflineHelp(
-            megabytes: SettingKeys.keepOfflineMaxMegabytes,
-          ),
-        ),
-        // The phones freeze the process with the screen, so only they have a
-        // keep-alive to switch.
-        if (isPhone) ...[
-          const Divider(),
-          ScopedSwitch(
-            setting: SettingKeys.syncKeepAlive,
-            at: const AppAddress(),
-            title: tr.devices.keepConnectedOffScreen,
-            subtitle: isAndroid
-                ? tr.devices.holdOpenWithNotification
-                : tr.devices.holdOpenWithLiveActivity,
-          ),
-        ],
-        AdvancedHeader(
-          values: [_autoConnect, _icloud, _relay, ..._turn],
-          at: AppAddress(),
-          child: Divider(),
-        ),
-        ScopedSwitch(
-          setting: SettingKeys.syncAutoConnect,
-          at: const AppAddress(),
-          title: tr.devices.connectAutomatically,
-          subtitle: tr.devices.connectPairedDevicesWhen,
-        ),
-        if (hub.cloud != null)
-          ScopedSwitch(
-            setting: SettingKeys.icloudSync,
-            at: const AppAddress(),
-            title: tr.devices.enableIcloudSync,
-            subtitle: tr.devices.pairYourAppleDevices,
-          ),
-        AdvancedRow(
-          title: tr.devices.internetRelay,
-          values: const [_relay],
-          at: const AppAddress(),
-          child: OpenerRow(
-            title: tr.devices.internetRelay,
-            subtitle: settings.syncRelayUrl ?? tr.shell.notSet,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const RelaySettingsPage()),
-            ),
-          ),
-        ),
-        AdvancedRow(
-          title: tr.devices.turnServer,
-          values: _turn,
-          at: const AppAddress(),
-          // The password goes with the server it was for.
-          reset: () async {
-            await ref.read(appSettingsProvider.notifier).putAll({
-              SettingKeys.turnUrl: null,
-              SettingKeys.turnUsername: null,
-            });
-            await ref.read(appSecretsProvider).setTurnPassword(null);
-          },
-          child: OpenerRow(
-            title: tr.devices.turnServer,
-            subtitle: settings.turnUrl ?? tr.shell.notSet,
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
-          ),
-        ),
-      ],
+    return AdvancedRow(
+      title: tr.devices.internetRelay,
+      values: values,
+      at: at,
+      child: OpenerRow(
+        title: tr.devices.internetRelay,
+        subtitle: settings.syncRelayUrl ?? tr.shell.notSet,
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const RelaySettingsPage())),
+      ),
     );
   }
 }
 
-const _autoConnect = AdvancedSetting(SettingKeys.syncAutoConnect);
-const _icloud = AdvancedSetting(SettingKeys.icloudSync);
-const _relay = AdvancedSetting(SettingKeys.syncRelayUrl);
-const _turn = [
-  AdvancedSetting(SettingKeys.turnUrl),
-  AdvancedSetting(SettingKeys.turnUsername),
-];
+class _TurnRow extends SettingsRowWidget {
+  const _TurnRow();
+
+  @override
+  List<AdvancedValue> get values => const [
+    AdvancedSetting(SettingKeys.turnUrl),
+    AdvancedSetting(SettingKeys.turnUsername),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
+    final settings = ref.watch(appSettingsProvider);
+    return AdvancedRow(
+      title: tr.devices.turnServer,
+      values: values,
+      at: at,
+      // The password goes with the server it was for.
+      reset: () async {
+        await ref.read(appSettingsProvider.notifier).putAll({
+          SettingKeys.turnUrl: null,
+          SettingKeys.turnUsername: null,
+        });
+        await ref.read(appSecretsProvider).setTurnPassword(null);
+      },
+      child: OpenerRow(
+        title: tr.devices.turnServer,
+        subtitle: settings.turnUrl ?? tr.shell.notSet,
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const TurnSettingsPage())),
+      ),
+    );
+  }
+}
 
 /// An app-level text setting under its caption, unset where it is empty.
 class _SettingText extends ConsumerStatefulWidget {

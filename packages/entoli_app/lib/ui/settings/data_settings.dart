@@ -14,12 +14,26 @@ import "../widgets/add_button_row.dart";
 import "../widgets/live_log.dart";
 import "../widgets/section_header.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 /// Settings > Data: everything as one file, out and back in. The work is
 /// [BackupBusy]'s; this is the two buttons and the confirm between picking a
 /// backup and restoring it.
-class DataSettings extends ConsumerWidget {
+class DataSettings extends SettingsCategoryPage {
   const DataSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.data;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("data.backup", _BackupSection()),
+  ];
+}
+
+class _BackupSection extends ConsumerWidget {
+  const _BackupSection();
 
   Future<void> _export(BuildContext context, WidgetRef ref) async {
     final size = await ref
@@ -63,7 +77,10 @@ class DataSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final busy = ref.watch(backupBusyProvider);
-    return ListView(
+    // Stretched, as the list it was drawn in did, so the log keeps the
+    // page's width.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
           context.tr.devices.backup,

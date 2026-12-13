@@ -4,6 +4,8 @@ import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_core/model/sandbox_grant.dart";
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
@@ -19,6 +21,8 @@ import "../widgets/section_header.dart";
 import "../widgets/settings_warning_banner.dart";
 import "permissions_section.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 /// The default project's: the tier every other project inherits before its
 /// own, shown on the app's page beside what it governs.
@@ -26,25 +30,80 @@ const _defaultProject = ProjectAddress(null);
 
 /// The Terminal category: where commands run, whether they are sandboxed,
 /// the default project's rules, and the Linux catalog.
-class TerminalSettings extends StatelessWidget {
+///
+/// The one category advanced as a whole, the automatic setup having picked
+/// its driver: listed while Advanced Settings is shown, while the Linux
+/// picked is not the setup's (none on a phone whose setup failed, the
+/// catalog being the way to install one), or while anything it sets in the
+/// default project differs from the default.
+class TerminalSettings extends SettingsCategoryPage {
   const TerminalSettings({super.key});
 
   @override
-  Widget build(BuildContext context) => ListView(
+  SettingsCategory get category => SettingsCategory.terminal;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("terminal.driver", _DriverSection()),
+    SettingsSection("terminal.rules", _RulesSection()),
+    _CatalogPart(),
+  ];
+
+  @override
+  bool advancedDrawn(SettingReader reader) {
+    if (reader.watch(showAdvancedProvider)) return true;
+    final rootfs = reader.watch(appSettingsProvider.select((s) => s.rootfsId));
+    final linux = reader.watch(linuxHostProvider);
+    // The setup's pick is the first in a phone's catalog; a desktop has none.
+    final setUp = linux.runsLinux ? linux.catalog.first.id : null;
+    final defaultProject = scopeAt(reader, _defaultProject);
+    return rootfs != setUp || _settings.any(defaultProject.offersReset);
+  }
+}
+
+/// What Terminal sets in the default project.
+const _settings = <Setting>[
+  SettingKeys.sandbox,
+  SettingKeys.permissions,
+  SettingKeys.sandboxTemps,
+  SettingKeys.sandboxCaches,
+  SettingKeys.sandboxToolchains,
+  SettingKeys.sandboxGit,
+];
+
+class _DriverSection extends StatelessWidget {
+  const _DriverSection();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [TerminalSection(), SandboxStatusCard()],
+  );
+}
+
+class _RulesSection extends StatelessWidget {
+  const _RulesSection();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const TerminalSection(),
-      const SandboxStatusCard(),
-      const Divider(),
       PermissionRulesSection(
         at: _defaultProject,
         description: context.tr.settings.standingRulesConsultedBeforeThe,
       ),
       const SandboxSettings(at: _defaultProject),
-      // Draws its own divider, since a build with no proot in it has no
-      // catalog to put under one.
-      const RootfsCatalogSection(),
     ],
   );
+}
+
+/// The catalog, where this device could run a Linux with one installed.
+class _CatalogPart extends SettingsSection {
+  const _CatalogPart() : super("terminal.catalog", const _CatalogSection());
+
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(linuxHostProvider).runsLinux;
 }
 
 /// Where the agent's commands run: the host driver, or, where this build
@@ -207,27 +266,21 @@ class SandboxSettings extends ConsumerWidget {
   }
 }
 
-/// The catalog, or nothing at all where this device could not run a Linux
-/// even with one installed.
-class RootfsCatalogSection extends ConsumerWidget {
-  const RootfsCatalogSection({super.key});
+class _CatalogSection extends ConsumerWidget {
+  const _CatalogSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final linux = ref.watch(linuxHostProvider);
-    if (!linux.runsLinux) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Divider(),
-        SectionHeader(
-          context.tr.settings.available,
-          description: context.tr.settings.downloadedOnceAndKeptOutside,
-        ),
-        for (final rootfs in linux.catalog) RootfsTile(rootfs: rootfs),
-      ],
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionHeader(
+        context.tr.settings.available,
+        description: context.tr.settings.downloadedOnceAndKeptOutside,
+      ),
+      for (final rootfs in ref.watch(linuxHostProvider).catalog)
+        RootfsTile(rootfs: rootfs),
+    ],
+  );
 }
 
 /// One distribution as a row: what it is, what it costs, and the single

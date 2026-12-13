@@ -21,6 +21,8 @@ import "../widgets/add_button_row.dart";
 import "../widgets/install_destination.dart";
 import "../widgets/section_header.dart";
 import "copy_install_link.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 const _skillFiles = FileTypes(
   label: "Skill",
@@ -28,6 +30,22 @@ const _skillFiles = FileTypes(
   mimeTypes: ["application/zip"],
   uniformTypeIdentifiers: ["public.zip-archive"],
 );
+
+/// The Skills category: the default project's skills.
+class SkillsSettingsPage extends SettingsCategoryPage {
+  const SkillsSettingsPage({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.skills;
+
+  @override
+  bool get scrolls => false;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("skills.list", SkillsSettings()),
+  ];
+}
 
 /// What the agent can be told to do by name, at [at]: the default project's
 /// on the app's page, a project's on its own. Every row opens the skill's

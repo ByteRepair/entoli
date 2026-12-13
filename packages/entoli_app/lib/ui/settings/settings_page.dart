@@ -112,7 +112,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             title: initial.label.said(context.tr),
             actions: _actions,
           ),
-          body: _host(_categoryBody(initial)),
+          body: _host(settingsPageOf(initial)),
         ),
       );
     }
@@ -158,7 +158,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             });
           },
         ),
-        child: _host(_categoryBody(category, key: ValueKey(category))),
+        child: _host(settingsPageOf(category, key: ValueKey(category))),
       ),
     );
   }
@@ -182,9 +182,6 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
         PageBar(title: title, onBack: onBack, actions: actions),
   );
 }
-
-Widget _categoryBody(SettingsCategory category, {Key? key}) =>
-    settingsCategoryBody(category, key: key);
 
 /// The categories as a list: beside the page where there is room for one, and
 /// the page itself where there is not. Material, not Scaffold, since the

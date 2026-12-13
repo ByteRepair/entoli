@@ -1,4 +1,3 @@
-import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/setting.dart";
 
 import "model_roles.dart" show ModelRoleKeys;
@@ -9,6 +8,12 @@ import "scope.dart";
 /// default back.
 sealed class AdvancedValue {
   const AdvancedValue();
+
+  /// The settings it writes.
+  Iterable<Setting> get settings;
+
+  /// Its name in a row's id, for a filter to name the row by.
+  String get id => settings.map((s) => s.key).join(",");
 
   bool isAdvancedAt(SettingScope level);
 
@@ -25,6 +30,9 @@ final class AdvancedSetting extends AdvancedValue {
   final Setting setting;
 
   @override
+  Iterable<Setting> get settings => [setting];
+
+  @override
   bool isAdvancedAt(SettingScope level) => setting.advancedAt.contains(level);
 
   @override
@@ -39,14 +47,12 @@ final class AdvancedSetting extends AdvancedValue {
 /// provider fills in: so a role is changed where the user picked a model, or
 /// picked Off while a provider suggests one.
 final class AdvancedModel extends AdvancedValue {
-  const AdvancedModel(this.keys, this._suggested);
+  const AdvancedModel(this.keys);
 
   final ModelRoleKeys keys;
 
-  /// What the app would pick now, asked only where the row is advanced.
-  final ModelChoice Function() _suggested;
-
-  ModelChoice get suggested => _suggested();
+  @override
+  Iterable<Setting> get settings => [keys.provider, keys.model];
 
   @override
   bool isAdvancedAt(SettingScope level) =>
@@ -55,11 +61,11 @@ final class AdvancedModel extends AdvancedValue {
   @override
   bool isDefaultAt(SettingsScope scope) =>
       (providerId: scope.own(keys.provider), modelId: scope.own(keys.model)) ==
-      _suggested();
+      scope.roleDefault(keys);
 
   @override
   Map<Setting, Object?> defaultAt(SettingsScope scope) {
-    final suggested = _suggested();
+    final suggested = scope.roleDefault(keys);
     return {keys.provider: suggested.providerId, keys.model: suggested.modelId};
   }
 }
@@ -67,7 +73,14 @@ final class AdvancedModel extends AdvancedValue {
 /// A control that opens something rather than holding a value, such as a
 /// page to add a model: advanced at the app's level, and never changed.
 final class AdvancedAction extends AdvancedValue {
-  const AdvancedAction();
+  const AdvancedAction(this.id);
+
+  /// Stable and unique, as it holds no setting to be named by.
+  @override
+  final String id;
+
+  @override
+  Iterable<Setting> get settings => const [];
 
   @override
   bool isAdvancedAt(SettingScope level) => level == SettingScope.app;
@@ -92,21 +105,24 @@ final class AdvancedSight {
         if (v.isAdvancedAt(scope.level)) v,
     ];
     return AdvancedSight._(
+      values,
+      scope,
       advanced: advanced.isNotEmpty,
       changed: advanced.any((v) => !v.isDefaultAt(scope)),
-      offersReset: values.any((v) => !v.isDefaultAt(scope)),
-      hasReset: values.any((v) => v is! AdvancedAction),
       showAll: showAll,
     );
   }
 
-  const AdvancedSight._({
+  const AdvancedSight._(
+    this._values,
+    this._scope, {
     required this.advanced,
     required this.changed,
-    required this.offersReset,
-    required this.hasReset,
     required this.showAll,
   });
+
+  final List<AdvancedValue> _values;
+  final SettingsScope _scope;
 
   /// Whether any value is advanced at this level.
   final bool advanced;
@@ -115,12 +131,14 @@ final class AdvancedSight {
   final bool changed;
 
   /// Whether the reset is live: the level holds something of the row's,
-  /// advanced here or not.
-  final bool offersReset;
+  /// advanced here or not. Asked only of a row that draws one, since a
+  /// value's default can be costly or undefined at a level it is not
+  /// advanced at.
+  bool get offersReset => _values.any((v) => !v.isDefaultAt(_scope));
 
   /// Whether the row has a reset's place: it stands for something a level
   /// can hold, not only actions.
-  final bool hasReset;
+  bool get hasReset => _values.any((v) => v is! AdvancedAction);
 
   /// Whether Advanced Settings is shown.
   final bool showAll;

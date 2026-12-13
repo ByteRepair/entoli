@@ -4,6 +4,7 @@ import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
@@ -19,18 +20,34 @@ import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "scoped.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 const _app = AppAddress();
 
 /// Settings > Voice: which two models voice mode uses, picked on the same
 /// catalog page as every other model, and where Android's assistant gesture
 /// lands. Downloading is Settings > On-device's.
-class VoiceSettings extends StatelessWidget {
+class VoiceSettings extends SettingsCategoryPage {
   const VoiceSettings({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      ListView(children: const [_VoiceSection(), _AssistantSection()]);
+  SettingsCategory get category => SettingsCategory.voice;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("voice.voiceMode", _VoiceSection()),
+    _AssistantPart(),
+  ];
+}
+
+/// Where the system's assistant gesture lands, on a platform that has one.
+class _AssistantPart extends SettingsSection {
+  const _AssistantPart() : super("voice.assistant", const _AssistantSection());
+
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(assistantLaunchProvider).hasGesture;
 }
 
 class _VoiceSection extends ConsumerWidget {
@@ -343,9 +360,6 @@ class _AssistantSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(assistantLaunchProvider).hasGesture) {
-      return const SizedBox.shrink();
-    }
     final scope = scopeOf(ref, _app);
     void setProject(String? project) => guarded(
       context,
@@ -354,7 +368,6 @@ class _AssistantSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(),
         SectionHeader(
           context.tr.settings.assistant,
           description: context.tr.settings.androidsAssistantGestureOpensEntoli,
