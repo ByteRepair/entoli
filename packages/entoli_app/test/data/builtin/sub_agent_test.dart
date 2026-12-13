@@ -245,20 +245,6 @@ void main() {
     return listed.future.whenComplete(() => running.removeListener(check));
   }
 
-  /// Completes once the backend lists a turn of chat [id] as running: past
-  /// where a stop could land before the turn has begun.
-  Future<void> backendRuns(String id) {
-    final running = backend.runningTurns;
-    final listed = Completer<void>();
-    void check() {
-      if (running.value.contains(id) && !listed.isCompleted) listed.complete();
-    }
-
-    running.addListener(check);
-    check();
-    return listed.future.whenComplete(() => running.removeListener(check));
-  }
-
   const settings = TurnSettings(
     model: "fake-model",
     provider: "fake",
@@ -818,8 +804,9 @@ void main() {
         background: true,
       );
       await working("s1");
+      final running = sessionStates.stream.firstWhere((s) => s.isRunning);
       final started = await startSession();
-      await backendRuns(started.id);
+      await running;
 
       final stopAgent = await delegation().stop("s1");
       final stopSession = await delegation().stop(started.id);

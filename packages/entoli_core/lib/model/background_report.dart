@@ -159,12 +159,15 @@ final class SessionReport extends BackgroundReport {
   @override
   final String key;
 
-  String get _headline =>
-      "Sub-session $chatId (\"$title\") ${switch (outcome) {
-        TurnOutcome.done => asked ? "finished its turn" : "finished a turn",
-        TurnOutcome.error => "stopped on an error",
-        TurnOutcome.aborted => "was stopped",
-      }}${asked ? "" : ", in a turn you did not start"}.";
+  String get _headline {
+    final ended = switch (outcome) {
+      TurnOutcome.done => "finished",
+      TurnOutcome.error => "stopped on an error in",
+      TurnOutcome.aborted => "was stopped in",
+    };
+    final turn = asked ? "the turn you started" : "a turn you did not start";
+    return 'Sub-session $chatId ("$title") $ended $turn.';
+  }
 
   @override
   String get note =>

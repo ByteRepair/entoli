@@ -255,10 +255,12 @@ class BuiltinBackend implements AgentBackend {
     steers: steers,
   );
 
-  /// The stream is returned rather than yielded, so the caller is listening
-  /// before the turn starts: closing a controller nobody listens to never
-  /// completes. A resumed turn is never [mayDecline]: it is carrying on a
-  /// reply, not choosing whether to give one.
+  /// The turn starts when its stream is listened to, so the caller is
+  /// listening before it starts (closing a controller nobody listens to never
+  /// completes), and a caller stopped before it listened, still resolving the
+  /// turn's settings, leaves no turn running behind its back. A resumed turn
+  /// is never [mayDecline]: it is carrying on a reply, not choosing whether
+  /// to give one.
   Stream<AgentEvent> _start(
     ConversationRef conversation,
     Message? prompt, {
@@ -270,21 +272,23 @@ class BuiltinBackend implements AgentBackend {
     SteerInbox? steers,
   }) {
     final controller = StreamController<AgentEvent>();
-    (_controllers[conversation] ??= {}).add(controller);
-    _drained[controller] = Completer();
-    unawaited(
-      _runTurn(
-        conversation,
-        prompt,
-        controller,
-        participant: participant,
-        mayDecline: mayDecline,
-        history: history,
-        compactions: compactions,
-        settings: settings,
-        steers: steers,
-      ),
-    );
+    controller.onListen = () {
+      (_controllers[conversation] ??= {}).add(controller);
+      _drained[controller] = Completer();
+      unawaited(
+        _runTurn(
+          conversation,
+          prompt,
+          controller,
+          participant: participant,
+          mayDecline: mayDecline,
+          history: history,
+          compactions: compactions,
+          settings: settings,
+          steers: steers,
+        ),
+      );
+    };
     return controller.stream;
   }
 

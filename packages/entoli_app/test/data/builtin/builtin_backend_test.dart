@@ -1924,6 +1924,19 @@ void main() {
       ]);
     });
 
+    test("a turn starts only once listened to, so a caller stopped before "
+        "it listened leaves nothing running", () async {
+      final backend = backendOver([
+        [finish],
+      ]);
+
+      final turn = asking(backend, "hi");
+
+      expect(backend.runningTurns.value, isEmpty);
+      expect(client.calls, isEmpty);
+      expect(await turn.last, isA<DoneEvent>());
+    });
+
     test(
       "aborting says so on the way out, so the turn is not logged as done",
       () async {

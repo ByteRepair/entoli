@@ -205,7 +205,7 @@ class TaskTool extends DelegationTool {
 }
 
 /// Talks to the conversations around this one: a sub-agent or a sub-session
-/// it started, or — from a sub-agent — the conversation that started it. A
+/// it started, or the conversation that started it. A
 /// sub-agent at work is steered by what it is sent, read at its next step;
 /// an idle one carries on with its earlier work in front of it.
 class SendMessageTool extends DelegationTool {
