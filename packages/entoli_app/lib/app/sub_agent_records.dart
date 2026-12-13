@@ -46,7 +46,7 @@ class LocalSubAgentRecords implements SubAgentRecords {
     }
 
     _appends = _repo.subAgentAppends
-        .where((a) => a.chatId == _chatId && a.callId == _agentId)
+        .where((a) => a.chatId == _chatId && a.agentId == _agentId)
         .listen((a) {
           final grown = growTranscript(records, a.from, a.records);
           grown == null ? unawaited(read()) : set(grown);
@@ -79,7 +79,7 @@ class MirroredSubAgentRecords implements SubAgentRecords {
   void follow(void Function() changed) {
     _hub.followSubAgent(_chatId, _agentId);
     _updates = _hub.subAgentUpdates
-        .where((u) => u == (chatId: _chatId, callId: _agentId))
+        .where((u) => u == (chatId: _chatId, agentId: _agentId))
         .listen((_) => changed());
   }
 

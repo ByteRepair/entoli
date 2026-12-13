@@ -1,4 +1,4 @@
-import "package:flutter/foundation.dart" show ValueListenable;
+import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 
 import "models.dart";
 
@@ -25,11 +25,54 @@ class RunningSubAgent {
 
   /// Its call has been answered already, and its report wakes the agent.
   final bool background;
+
+  /// What a paired device is sent of it, in the turn's state.
+  Map<String, dynamic> toJson() => {
+    "id": id,
+    "callId": callId,
+    "agent": agent,
+    "prompt": prompt,
+    "background": background,
+  };
+
+  factory RunningSubAgent.fromJson(Map<String, dynamic> json) =>
+      RunningSubAgent(
+        id: json["id"] as String,
+        callId: json["callId"] as String,
+        agent: json["agent"] as String,
+        prompt: json["prompt"] as String? ?? "",
+        background: json["background"] as bool? ?? false,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RunningSubAgent &&
+      other.id == id &&
+      other.callId == callId &&
+      other.agent == agent &&
+      other.prompt == prompt &&
+      other.background == background;
+
+  @override
+  int get hashCode => Object.hash(id, callId, agent, prompt, background);
 }
 
-/// One chat's sub-agents at work, as the room reaches them. Held by the
-/// backend rather than by a turn, since one run in the background outlives
-/// the turn that started it.
+/// No sub-agents, nothing to stop: a mirror's, or a chat with none bound.
+class NoSubAgents implements ChatSubAgents {
+  const NoSubAgents();
+
+  static final _none = ValueNotifier<List<RunningSubAgent>>(const []);
+
+  @override
+  ValueListenable<List<RunningSubAgent>> get running => _none;
+
+  @override
+  Future<void> stop(String id) async {}
+}
+
+/// One conversation's sub-agents at work, as its room reaches them. Held
+/// apart from any turn, since one run in the background outlives the turn
+/// that started it.
 abstract interface class ChatSubAgents {
   /// The ones at work now; one leaves the list when it answers.
   ValueListenable<List<RunningSubAgent>> get running;

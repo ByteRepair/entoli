@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -57,7 +58,11 @@ void main() {
       final chat = await repo.createChat();
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       final settings = backend.prompts.single.settings;
@@ -72,7 +77,11 @@ void main() {
       final chat = await repo.createChat(project: "proj");
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       final settings = backend.prompts.single.settings;
@@ -88,7 +97,11 @@ void main() {
       final chat = await repo.createChat(project: "proj");
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       expect(backend.prompts.single.settings.citations, isFalse);

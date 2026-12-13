@@ -134,6 +134,7 @@ class RemoteTurnDriver implements RemoteTurns {
       view.retry,
       [for (final a in approvals) a.id],
       [for (final a in asks) a.id],
+      [for (final a in view.runningSubAgents.values) "${a.id}:${a.callId}"],
     ].join("\u0000");
     if (_published[chatId] == signature) return;
     _published[chatId] = signature;
@@ -147,6 +148,7 @@ class RemoteTurnDriver implements RemoteTurns {
       ],
       status: view.status,
       retry: view.retry,
+      subAgents: view.runningSubAgents.values.toList(),
     );
   }
 
@@ -163,6 +165,10 @@ class RemoteTurnDriver implements RemoteTurns {
 
   @override
   void abort(String chatId) => _of(chatId).abort();
+
+  @override
+  void stopSubAgent(String chatId, String agentId) =>
+      unawaited(_ref.read(chatSubAgentsProvider(chatId)).stop(agentId));
 
   @override
   void approve(String chatId, String approvalId, bool allow) =>

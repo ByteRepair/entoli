@@ -12,6 +12,7 @@ import "package:entoli_core/model/models.dart"
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sub_agent_log.dart" show SubAgentAppend;
+import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/channel.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
@@ -288,6 +289,7 @@ class SyncHub implements ArtifactBytes {
     SyncChatStart() ||
     SyncTurnResume() ||
     SyncTurnAbort() ||
+    SyncSubAgentStop() ||
     SyncApprovalRespond() ||
     SyncQuestionsRespond() ||
     SyncEditResend() ||
@@ -416,6 +418,8 @@ class SyncHub implements ArtifactBytes {
 
   Future<void> resumeRemote(String chatId) => _turns.resume(chatId);
   Future<void> abortRemote(String chatId) => _turns.abort(chatId);
+  Future<void> stopSubAgentRemote(String chatId, String agentId) =>
+      _turns.stopSubAgent(chatId, agentId);
   Future<void> respondRemoteApproval(
     String chatId,
     String approvalId,
@@ -450,6 +454,7 @@ class SyncHub implements ArtifactBytes {
     List<SyncAsk> asks = const [],
     String? status,
     String? retry,
+    List<RunningSubAgent> subAgents = const [],
   }) => _turns.publish(
     chatId,
     running: running,
@@ -457,6 +462,7 @@ class SyncHub implements ArtifactBytes {
     asks: asks,
     status: status,
     retry: retry,
+    subAgents: subAgents,
   );
 
   /// Any message straight to the chat's home device, for a test of what that
@@ -467,14 +473,14 @@ class SyncHub implements ArtifactBytes {
 
   // ------------------------------------------------------------ sub-agents
 
-  Stream<({String chatId, String callId})> get subAgentUpdates =>
+  Stream<({String chatId, String agentId})> get subAgentUpdates =>
       _subAgents.updates;
-  List<ChatRecord>? subAgentRecords(String chatId, String callId) =>
-      _subAgents.recordsOf(chatId, callId);
-  void followSubAgent(String chatId, String callId) =>
-      _subAgents.follow(chatId, callId);
-  void unfollowSubAgent(String chatId, String callId) =>
-      _subAgents.unfollow(chatId, callId);
+  List<ChatRecord>? subAgentRecords(String chatId, String agentId) =>
+      _subAgents.recordsOf(chatId, agentId);
+  void followSubAgent(String chatId, String agentId) =>
+      _subAgents.follow(chatId, agentId);
+  void unfollowSubAgent(String chatId, String agentId) =>
+      _subAgents.unfollow(chatId, agentId);
 
   // ------------------------------------------------------------ projects
 

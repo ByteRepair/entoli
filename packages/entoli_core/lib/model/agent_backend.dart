@@ -17,8 +17,9 @@ import "sandbox_grant.dart";
 import "profile.dart";
 import "project_folder.dart" show ProjectFolder;
 import "sub_agent_log.dart";
-import "sub_agents.dart" show ChatSubAgents;
+import "conversation_ref.dart";
 import "tone.dart";
+export "conversation_ref.dart";
 export "sub_agent_log.dart" show SubAgentFeed, SubAgentAppend;
 
 /// Streamed events from an agent turn. The UI renders these as they arrive.
@@ -593,7 +594,8 @@ abstract class AgentBackend {
   /// made when it is first used, so one that is never used costs nothing.
   Future<Chat> createChat({String? title});
 
-  /// The chats with a turn running, as it changes: a chat is in it from
+  /// The chats with a turn running, a sub-agent's counting as its chat's, as
+  /// it changes: a chat is in it from
   /// [sendPrompt] or [resumeTurn] until that turn's event stream has closed,
   /// which is later than the agent stopping — the caller is still writing the
   /// turn's last records. Ids rather than a count, because its readers act on
@@ -613,12 +615,9 @@ abstract class AgentBackend {
   /// [chatId]'s background jobs. See [ShellJob].
   ChatShellJobs jobsOf(String chatId);
 
-  /// [chatId]'s sub-agents at work.
-  ChatSubAgents subAgentsOf(String chatId);
-
-  /// What [chatId]'s background work has reported and the agent has yet to
-  /// hear.
-  ChatInbox inboxOf(String chatId);
+  /// What [conversation]'s background work has reported and its agent has
+  /// yet to hear.
+  ChatInbox inboxOf(ConversationRef conversation);
 
   /// What the chat's model last reported a request cost, in context tokens —
   /// the auto-compact threshold's input. Null where nothing has reported:
@@ -693,8 +692,12 @@ abstract class AgentBackend {
   /// never where the say was the participant's alone to answer. [steers] is
   /// what the user says to the turn while it runs, read at each step
   /// boundary.
+  ///
+  /// [conversation] is the chat's own, or a sub-agent's inside it: the same
+  /// turn under a sub-agent's rules — unattended, one-shot commands, and
+  /// delegation only to the depth the options allow.
   Stream<AgentEvent> sendPrompt(
-    String chatId,
+    ConversationRef conversation,
     Message prompt, {
     required String participant,
     bool mayDecline,
@@ -709,7 +712,7 @@ abstract class AgentBackend {
   /// [sendPrompt] this rebuilds the session from [history] whether or not one
   /// is already held.
   Stream<AgentEvent> resumeTurn(
-    String chatId, {
+    ConversationRef conversation, {
     required String participant,
     List<Message> history,
     List<ConversationCompaction> compactions,
@@ -725,7 +728,12 @@ abstract class AgentBackend {
   /// Release everything this backend holds. Called when the app exits.
   Future<void> shutdown();
 
-  Future<void> abort(String chatId);
+  /// Stop [conversation]'s turns. A sub-agent's are its own: stopping the
+  /// chat stops those its turn waits on through the agent, not through here.
+  Future<void> abort(ConversationRef conversation);
+
+  /// Stop every turn in [chatId]: its own and every sub-agent's.
+  Future<void> abortChat(String chatId);
 
   Future<void> respondApproval(
     String chatId,

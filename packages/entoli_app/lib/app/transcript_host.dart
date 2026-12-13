@@ -11,6 +11,7 @@ import "package:entoli_core/transcript/activity.dart" show LiveMessage;
 import "package:entoli_core/transcript/host.dart";
 
 import "../providers.dart";
+import "chat_controller.dart" show chatSubAgentsProvider;
 import "devices/chat.dart";
 import "plan.dart" show planProvider;
 import "sub_agent_transcript.dart" show subAgentLiveProvider;
@@ -42,7 +43,9 @@ class AppTranscriptHost implements TranscriptHost {
 
   @override
   Future<void> stopSubAgent(String chatId, String id) =>
-      _ref.read(agentBackendProvider).subAgentsOf(chatId).stop(id);
+      _ref.read(chatRepositoryProvider).isMirrored(chatId)
+      ? _ref.read(syncHubProvider).stopSubAgentRemote(chatId, id)
+      : _ref.read(chatSubAgentsProvider(chatId)).stop(id);
 
   @override
   ProviderListenable<AsyncValue<AgentFace?>> face({

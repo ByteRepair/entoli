@@ -11,7 +11,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/trigger_manager.dart"
     show TriggerRegistryFactory;
-import "package:entoli_core/model/sub_sessions.dart" show SubSessionsFactory;
+import "package:entoli_core/model/delegation.dart" show DelegationFactory;
 import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
@@ -86,7 +86,7 @@ BuiltinBackend createBackend(
   required AppSecrets secrets,
   String? loginPath,
   TriggerRegistryFactory? triggerRegistry,
-  SubSessionsFactory? subSessions,
+  DelegationFactory? delegation,
   SettingsEditor? editSettings,
   AgentBrowser browser = const UnavailableAgentBrowser(),
   DeviceIntegrations? integrations,
@@ -134,7 +134,7 @@ BuiltinBackend createBackend(
     integrations: integrations,
     store: store,
     triggerRegistry: triggerRegistry,
-    subSessions: subSessions,
+    delegation: delegation,
     editSettings: editSettings,
     registry: LlmRegistry(
       endpoints: endpoints,

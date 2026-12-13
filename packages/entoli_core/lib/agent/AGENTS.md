@@ -929,21 +929,43 @@ tool's prompting is My Team's note
 (`assets/prompts/projects/my-team/system/instructions.md`); see "The room
 contract is My Team's note" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 
-**The work flows down.** A main agent with sub-agents does better than a team
-of peers, so the shape is a tree: the agent asks, a sub-agent answers, and
-nothing goes sideways. A sub-agent has no `task`, `send_message` or
-`start_session` (it delegates nothing), no `ask_user` (nobody answers), and
-runs under `ApproveMode.never`: a fan-out of 75 voters is not usable if each
-one stops on a banner. It shares the parent's model, shell and workspace.
+**A sub-agent is a conversation, run by the same room as a chat.** A turn is
+addressed by a `ConversationRef` (`model/conversation_ref.dart`): a chat id
+and the path of sub-agent ids under it, so `chat-1/s1/s2` is the sub-agent
+`s2` that `s1` started. The backend keys its sessions, its controllers and
+its running turns by it, and `SubAgentRooms` (`model/room/sub_agent_rooms.dart`)
+holds a `ChatRoom` for each sub-agent, the one class a chat's page uses, with
+a host that answers as the sub-agent's agent alone and that nobody watches.
+So a sub-agent's turn is queued, steered, stopped, recorded and carried on
+by exactly the code a chat's is, and nothing about a turn exists twice.
+
+**Where a turn sits is the one difference.** `TurnSeat` (`turn_seat.dart`)
+is that difference, sealed: a `ChatSeat` has the user beside it, a
+`SubAgentSeat` does not, so it has no `ask_user` (nobody answers), no
+`start_session` (a chat is the user's), runs under `ApproveMode.never` (a
+fan-out of 75 voters is not usable if each stops on a banner), over one-shot
+commands, with no memory, instruction files, goal, profile, triggers or
+background jobs. It shares the parent's model, shell and workspace.
+
+**The work flows down, and answers flow up.** A sub-agent starts sub-agents
+of its own while it is shallower than `BuiltinOptions.maxSubAgentDepth` (2:
+the chat's sub-agents delegate, theirs do not), and only where its agent has
+no `tools:` list, since one it started would run past that list. It can
+`send_message` to `parent`, which posts a `ParentMessage` to its parent's
+inbox and goes on working; the parent hears it at its next step and answers
+with `send_message` to the sub-agent's id. Nothing goes sideways: siblings
+cannot message each other, which keeps every exchange on the tree's edges
+where its parent sees it.
 
 A sub-agent's id is the id of the `task` call that started it, and the
-result says it. `send_message` to that id is a follow-up: the sub-agent
-answers it over a session projected from its own transcript, so it has
-everything it said before in front of it, and its answer is the call's
-result. A follow-up to one still working is queued behind what it is doing
-(`LiveSubAgents.queued`) rather than steered into it, which would race the
-end of its turn; it is answered after, with that answer in front of it. One
-the chat has no sub-agent by fails with the ids it does have.
+result says it. `send_message` to that id says something to it, as a user
+message named after the call and addressed to its agent (`ChatRoom.ask`). An
+idle one answers it over its own transcript, so it has everything it said
+before in front of it, and its answer is the call's result. One still working
+is steered: it reads the message at its next step, the call is answered at
+once, and what it says back reaches the parent as a `SubAgentReport`. A
+sub-agent whose room is gone (the app restarted) is found again by its
+transcript. One the chat has no sub-agent by fails with the ids it does have.
 
 Two options on `task`, separate questions:
 
@@ -959,11 +981,11 @@ Two options on `task`, separate questions:
   turn (the turn's stop leaves it, being the chat's, not the turn's), and its
   answer is a `SubAgentReport`; see "Hearing what was left running".
 
-`SubAgentRunner` is reached through `SubAgents`, the interface beside `Turn`:
-the tools sit below the loop that spawns sub-agents, and a sub-agent is that
-loop again, so the tools and the turn hold the interface and the backend binds
-the runner. The ones at work are `LiveSubAgents`, the chat's `ChatSubAgents`,
-which outlives the turn so a background one stays listed and stoppable; the
+The tools reach the rooms through `Delegation` (`model/delegation.dart`), the
+port a turn holds: the tools sit below the loop, and a sub-agent's room drives
+that loop again, so the backend is handed a `DelegationFactory` that `main`
+binds to the rooms. The ones at work are each conversation's `ChatSubAgents`,
+which outlive the turn so a background one stays listed and stoppable; the
 room reads its `running` the way it reads the jobs, and `RunningStrip` draws
 them as pills. A turn's stop stops the ones it is waiting on.
 `DelegationTool` (`tools/delegation_tools.dart`) is what `task`,
@@ -998,27 +1020,21 @@ name). A fork's transcript opens with the copied conversation. A transcript
 from before follow-ups is one unauthored message named after the `task` call;
 it reads the same way, an unauthored reply being the viewer's own.
 
-`TurnRecorder` is what writes it, the same class `ChatController` uses for the
-conversation: turning a turn's events into parts and records is the same job
-either way, and a sub-agent with its own weaker version would be one whose kill
-leaves a file nothing can read. The record opening the answer is
-`_recorderFor`'s, as one level up it is `send`'s.
-
-`SubAgentLog` is a port rather than a call on `ChatStore` because the backend is
-the only thing that sees a sub-agent's events at all: they never reach the
-controller that writes `conv.jsonl`, so the store's owner never has them.
+It is written by the sub-agent's room, through
+`ChatRepository.appendTo(ref, ...)`, the call a chat's room writes `conv.jsonl`
+with; a sub-agent's state is its transcript, so there is no `state.json` for
+one.
 
 ### Following one while it runs
 
 The `task` drawer draws the transcript, and it follows the records the log
-already writes rather than a second stream of events. `FileSubAgentLog`
-appends into the backend's `SubAgentFeed` as it writes the file: the feed
+already writes rather than a second stream of events. `appendTo` appends
+into the repository's `SubAgentFeed` as it writes the file: the feed
 holds a running transcript in memory, seeded from disk for one being carried
-on, and announces each append numbered by where it starts. The repository
-hands that stream on as `subAgentAppends`, which the drawer and the sync hub
+on, and announces each append numbered by where it starts, as
+`subAgentAppends`, which the drawer and the sync hub
 both listen to; a run whose log has closed is let go and read off the file
-from then on (`ChatStore.readSubAgentRecords`). An append's `callId` is the
-sub-agent's id on the wire, the name it had when an id was one call's.
+from then on (`ChatStore.readSubAgentRecords`).
 
 **The number is the whole of the consistency.** A reader takes a snapshot
 and subscribes at two moments, and a broadcast stream delivers later than it
@@ -1033,11 +1049,11 @@ record is written. The drawer is following the log, not the tokens.
 
 `BuiltinBackend._reviveSubAgents` runs before the resumed session is built. A
 `task` or `send_message` call in the interrupted reply whose result never
-landed is answered by running its sub-agent on, over a session rebuilt from
-its own transcript — which is `BuiltinAgent.resume` and `projectionOf`, the
-same three steps the user's Continue takes one level up, so there is one
-mechanism and not two. Only where the transcript's last message is that
-call's: a follow-up that never started has nothing to carry on.
+landed is answered by `Delegation.resume`: the sub-agent's room carries its
+own cut-off reply on (`ChatRoom.resume`), which is the user's Continue one
+level down, so there is one mechanism and not two. Only where the
+transcript's last message is that call's answer: a follow-up that never
+started has nothing to carry on.
 
 **Nothing asks, and nobody is told.** "Carrying on an interrupted turn" says
 nothing resumes on its own and the three routes out are the user's — that is

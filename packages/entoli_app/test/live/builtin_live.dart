@@ -107,7 +107,7 @@ void main() {
     final reply = StringBuffer();
     final thinking = StringBuffer();
     await for (final event in backend.sendPrompt(
-      chat.state.id,
+      ConversationRef.chat(chat.state.id),
       participant: "athena",
       Message(
         id: "u1",

@@ -25,10 +25,16 @@ The room is plain Dart, in pieces that each answer one question:
   `TurnDriver` over it.
 
 The user is not a class: nothing in the room calls them. Their verbs are the
-room's public methods, reached through `TurnDriver`. Sub-agents are not
-rooms either — they share `TurnRecorder` with the room and nothing else, and
-their transcript deliberately leaves the task unlogged (see "Their own
-transcripts" in `packages/entoli_core/lib/agent/AGENTS.md`).
+room's public methods, reached through `TurnDriver`.
+
+**A sub-agent is a room too.** A room is built over a `ConversationRef`, a
+chat's or a sub-agent's under it, and `SubAgentRooms` holds one per sub-agent
+with a host of its own: a roster led by the sub-agent's agent alone, no
+retries, no Omada, nobody watching. What it is asked arrives by `ask`, which
+says a message the way `send` does (queued, or steered into a turn under way)
+and completes with the reply that answers it. Its log is
+`subagents/<id>.jsonl` rather than `conv.jsonl`, and it has no `state.json`.
+See "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`.
 
 **A room is a list of participants.** A direct chat — Omada off, the
 default — holds one: Athena (`athena`, a bundled agent like any other,

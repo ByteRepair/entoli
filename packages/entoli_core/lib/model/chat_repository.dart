@@ -31,7 +31,7 @@ import "offline_project.dart";
 import "sync/chat_merge.dart";
 import "background_report.dart" show ChatInbox;
 import "shell_job.dart" show ChatShellJobs;
-import "sub_agents.dart" show ChatSubAgents, forkOf;
+import "sub_agents.dart" show forkOf;
 import "temp_chat_ttl.dart";
 import "tristate.dart";
 
@@ -146,6 +146,9 @@ class ChatRepository {
   final PromptLibrary Function(String? project) _libraryFor;
 
   late final _write = RenameWriter(_config.fs);
+
+  /// The skills and agents a turn in [project] can name.
+  PromptLibrary libraryOf(String? project) => _libraryFor(project);
 
   final _changes = StreamController<RepoEvent>.broadcast();
 
@@ -278,7 +281,7 @@ class ChatRepository {
   Future<void> moveChat(String chatId, String? project) async {
     final from = await _store.projectOf(chatId);
     if (from != project) {
-      await abort(chatId);
+      await abortChat(chatId);
       _backend.closeChatShell(chatId, project: from);
     }
     await _store.moveChat(chatId, project);
@@ -288,6 +291,33 @@ class ChatRepository {
       ).repair(under: _config.workspaceDir(chatId, project: project));
     }
     _changes.add(Moved(chatId, project));
+  }
+
+  /// [conversation] as a room holds it: the chat, or a sub-agent's
+  /// transcript under the chat's state, which says the project its turns run
+  /// in and which a sub-agent's room never writes.
+  Future<Chat> openConversation(ConversationRef conversation) async {
+    final agentId = conversation.agentId;
+    if (agentId == null) return openChat(conversation.chatId);
+    final state = await loadState(conversation.chatId);
+    if (state == null) throw StateError("no chat ${conversation.chatId}");
+    return chatFrom(state, await subAgentRecords(conversation.chatId, agentId));
+  }
+
+  /// Add to [conversation]'s log: the chat's, or a sub-agent's transcript,
+  /// held by the backend's feed while it runs.
+  Future<void> appendTo(
+    ConversationRef conversation,
+    List<ChatRecord> records,
+  ) async {
+    final agentId = conversation.agentId;
+    if (agentId == null) return append(conversation.chatId, records);
+    final (chatId, feed) = (conversation.chatId, _backend.subAgents);
+    if (!feed.holds(chatId, agentId)) {
+      feed.open(chatId, agentId, await subAgentRecords(chatId, agentId));
+    }
+    await _store.appendSubAgentRecords(chatId, agentId, records);
+    feed.add(chatId, agentId, records);
   }
 
   Future<Chat> openChat(String id) async {
@@ -531,11 +561,9 @@ class ChatRepository {
   /// [chatId]'s background jobs.
   ChatShellJobs jobsOf(String chatId) => _backend.jobsOf(chatId);
 
-  /// [chatId]'s sub-agents at work.
-  ChatSubAgents subAgentsOf(String chatId) => _backend.subAgentsOf(chatId);
-
-  /// What [chatId]'s background work has reported.
-  ChatInbox inboxOf(String chatId) => _backend.inboxOf(chatId);
+  /// What [conversation]'s background work has reported.
+  ChatInbox inboxOf(ConversationRef conversation) =>
+      _backend.inboxOf(conversation);
 
   /// Every running sub-agent's appends to its transcript, as they land.
   Stream<SubAgentAppend> get subAgentAppends => _backend.subAgents.appends;
@@ -562,7 +590,7 @@ class ChatRepository {
   /// told" call is one a caller can forget, and forgetting it is silent, the
   /// model answering fluently from the turn the user has just left.
   Stream<AgentEvent> sendPrompt(
-    String chatId,
+    ConversationRef conversation,
     Message prompt, {
     List<Message> history = const [],
     List<ConversationCompaction> compactions = const [],
@@ -572,17 +600,17 @@ class ChatRepository {
     SteerInbox? steers,
     GoalReader? goal,
   }) async* {
-    if (replaces) {
-      await _backend.resetSession(chatId);
+    if (replaces && conversation.isChat) {
+      await _backend.resetSession(conversation.chatId);
     }
     yield* _backend.sendPrompt(
-      chatId,
+      conversation,
       prompt,
       history: history,
       compactions: compactions,
       participant: participant,
       mayDecline: mayDecline,
-      settings: await _turnSettings(chatId, goal: goal),
+      settings: await _turnSettings(conversation.chatId, goal: goal),
       steers: steers,
     );
   }
@@ -591,7 +619,7 @@ class ChatRepository {
   /// runs under whatever the chat's settings are now, not whatever they were
   /// when the turn was cut off: the same rule an edit or a regenerate follows.
   Stream<AgentEvent> resumeTurn(
-    String chatId, {
+    ConversationRef conversation, {
     List<Message> history = const [],
     List<ConversationCompaction> compactions = const [],
     required String participant,
@@ -599,11 +627,11 @@ class ChatRepository {
     GoalReader? goal,
   }) async* {
     yield* _backend.resumeTurn(
-      chatId,
+      conversation,
       history: history,
       compactions: compactions,
       participant: participant,
-      settings: await _turnSettings(chatId, goal: goal),
+      settings: await _turnSettings(conversation.chatId, goal: goal),
       steers: steers,
     );
   }
@@ -955,7 +983,11 @@ class ChatRepository {
     return now;
   }
 
-  Future<void> abort(String chatId) => _backend.abort(chatId);
+  Future<void> abort(ConversationRef conversation) =>
+      _backend.abort(conversation);
+
+  /// Stop everything running in [chatId], its sub-agents included.
+  Future<void> abortChat(String chatId) => _backend.abortChat(chatId);
 
   Future<void> deleteChat(String id) =>
       isMirrored(id) ? remote!.delete(id) : deleteHere(id);

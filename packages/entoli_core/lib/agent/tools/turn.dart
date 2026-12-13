@@ -6,7 +6,7 @@ import "../../model/ask.dart";
 import "../../model/file_tools.dart";
 import "../../model/permission.dart" show ApproveMode;
 import "../../model/shell.dart";
-import "../../model/sub_sessions.dart";
+import "../../model/delegation.dart";
 import "../../model/todo.dart";
 import "../../model/trigger_manager.dart" show TriggerRegistry;
 import "../../model/web_search.dart";
@@ -118,8 +118,9 @@ abstract interface class Turn {
   TriggerRegistry? get registerTrigger;
   ChatJobs? get backgroundJobs;
   SettingsEditor? get editSettings;
-  SubAgents? get subAgents;
-  SubSessions? get subSessions;
+
+  /// The conversations this turn may hand work to, or null for none.
+  Delegation? get delegation;
 
   /// Whether the turn was stopped.
   bool get cancelled;
@@ -142,40 +143,4 @@ abstract interface class Turn {
   /// [run]'s result, with its output reported as it prints and the run
   /// killed by a stop.
   Future<ShellResult> track(LlmToolCall call, ShellRun run);
-}
-
-/// What a turn asks of its sub-agents. The loop that spawns them implements
-/// it, above the tools; a tool only holds this.
-abstract interface class SubAgents {
-  /// Start sub-agent [id] — the `task` call's own id — as [agent] on
-  /// [prompt], or on this conversation and then [prompt] where it [fork]s.
-  /// Its final text is the result; in the [background] the result is word
-  /// that it started, and the text reaches the chat's inbox when it lands.
-  Future<ShellResult> start({
-    required String id,
-    required String agent,
-    required String prompt,
-    bool fork = false,
-    bool background = false,
-  });
-
-  /// Carry on sub-agent [id] with [message], answering the call [callId]:
-  /// after whatever it is answering now, with everything it said before in
-  /// front of it.
-  Future<ShellResult> message(
-    String id,
-    String message, {
-    required String callId,
-    bool background = false,
-  });
-
-  /// Whether [id] names one of this chat's sub-agents.
-  Future<bool> has(String id);
-
-  /// This chat's sub-agents' ids, the one last heard from last.
-  Future<List<String>> ids();
-
-  /// Stop every sub-agent this turn is waiting on. One in the background is
-  /// the chat's, and runs on.
-  Future<void> cancel();
 }

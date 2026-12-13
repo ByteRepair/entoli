@@ -10,6 +10,7 @@ class BuiltinOptions {
     this.maxAttempts = 4,
     this.retryBackoff = const Duration(seconds: 1),
     this.maxConcurrentSubAgents = 8,
+    this.maxSubAgentDepth = 2,
     this.maxConcurrentLlmRequests = 4,
     this.rateLimitRetryBudget = const Duration(minutes: 5),
   });
@@ -49,6 +50,11 @@ class BuiltinOptions {
   /// in-flight request count — one sub-agent makes up to [stepLimit] calls.
   final int maxConcurrentSubAgents;
 
+  /// How deep sub-agents nest: a chat's sub-agent is 1 deep, and one at this
+  /// depth is offered no `task`. Two lets a worker split its own work once
+  /// without a fan-out multiplying without end.
+  final int maxSubAgentDepth;
+
   /// How many [LlmClient.stream] calls may be in flight at once across the
   /// parent agent and every sub-agent it spawns. A [RateLimitGate] enforces
   /// it per turn; the gate also coordinates 429 backoff so a fan-out doesn't
@@ -67,6 +73,7 @@ class BuiltinOptions {
     maxAttempts: maxAttempts ?? this.maxAttempts,
     retryBackoff: retryBackoff,
     maxConcurrentSubAgents: maxConcurrentSubAgents,
+    maxSubAgentDepth: maxSubAgentDepth,
     maxConcurrentLlmRequests: maxConcurrentLlmRequests,
     rateLimitRetryBudget: rateLimitRetryBudget,
   );

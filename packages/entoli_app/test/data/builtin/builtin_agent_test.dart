@@ -6,10 +6,10 @@ import "dart:typed_data";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/delegation.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/goal_reviewer.dart";
 import "package:entoli_core/agent/tools/image_tool.dart";
-import "package:entoli_core/agent/tools/turn.dart" show SubAgents;
 import "package:entoli_core/agent/memory/instructions.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/agent/tools/memory_tools.dart";
@@ -68,7 +68,7 @@ void main() {
     bool seesImages = true,
     bool seesPdfs = false,
     bool attachments = false,
-    SubAgents? subAgents,
+    Delegation? delegation,
     LlmOutputLimit outputLimit = const LlmOutputLimit(),
     String? provider,
     GoalReader? goal,
@@ -118,7 +118,7 @@ void main() {
       seesPdfs: seesPdfs,
       attachmentsDir: attachments ? attachmentsDir : null,
       readOnlyDirs: attachments ? [attachmentsDir] : const [],
-      subAgents: subAgents,
+      delegation: delegation,
       goal: goal,
       goalReviewer: goalReviewer,
       oneShot: oneShot,
@@ -277,7 +277,7 @@ void main() {
       ]);
       await agentOver(
         client,
-        subAgents: _NoSubAgents(),
+        delegation: UnusedDelegation(),
       ).run(userMessage("look at it"), mentions: ["explore"]).toList();
 
       expect(client.sent.first.first.text, isNot(contains("@explore")));
@@ -1226,7 +1226,7 @@ void main() {
         ]);
         await agentOver(
           client,
-          subAgents: _NoSubAgents(),
+          delegation: UnusedDelegation(),
         ).resume(mentions: ["explore"]).toList();
 
         expect(client.sent.single.first.role, LlmRole.system);
@@ -3213,33 +3213,4 @@ class _StubSandboxHelper implements SandboxHelper {
     sandbox.workspace,
     "--",
   ];
-}
-
-/// Makes `task` offered; never run by the tests that pass it.
-class _NoSubAgents implements SubAgents {
-  @override
-  Future<ShellResult> start({
-    required String id,
-    required String agent,
-    required String prompt,
-    bool fork = false,
-    bool background = false,
-  }) => throw UnimplementedError();
-
-  @override
-  Future<ShellResult> message(
-    String id,
-    String message, {
-    required String callId,
-    bool background = false,
-  }) => throw UnimplementedError();
-
-  @override
-  Future<bool> has(String id) async => false;
-
-  @override
-  Future<List<String>> ids() async => const [];
-
-  @override
-  Future<void> cancel() async {}
 }

@@ -29,6 +29,13 @@ abstract class ChatStore {
   /// where there is none.
   Future<List<ChatRecord>> readSubAgentRecords(String chatId, String callId);
 
+  /// Add to sub-agent [agentId]'s transcript in [chatId].
+  Future<void> appendSubAgentRecords(
+    String chatId,
+    String agentId,
+    List<ChatRecord> records,
+  );
+
   /// The projects that exist, by name, sorted. The default project is not one
   /// of them: it is `null`, and it is always there.
   Future<List<String>> listProjects();

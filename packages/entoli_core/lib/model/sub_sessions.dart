@@ -2,6 +2,7 @@ import "dart:async";
 
 import "background_report.dart";
 import "chat_repository.dart";
+import "conversation_ref.dart";
 import "log.dart";
 import "models.dart";
 import "turn_sender.dart";
@@ -86,7 +87,7 @@ class ChildSessions implements SubSessions {
         .then((turn) async {
           final state = await _repo.loadState(chatId);
           _repo
-              .inboxOf(parentId)
+              .inboxOf(ConversationRef.chat(parentId))
               .post(
                 SessionReport(
                   chatId: chatId,
@@ -102,7 +103,3 @@ class ChildSessions implements SubSessions {
         }),
   );
 }
-
-/// A chat's [SubSessions], for the turn running in [chatId] in [project].
-typedef SubSessionsFactory =
-    SubSessions Function(String chatId, String? project);

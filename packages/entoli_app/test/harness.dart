@@ -124,6 +124,7 @@ class TestApp {
     required this.localRuntime,
     required this.prefill,
     required this.work,
+    required this.subAgents,
     required this.container,
   });
 
@@ -228,6 +229,7 @@ class TestApp {
     config ??= tempConfig();
     if (modelCatalogCached) seedCatalog(testProviderModels);
     final backend = FakeBackend();
+    final subAgents = <String, FakeSubAgents>{};
     final chooser = FakeFilePicker();
     final clipboard = FakeClipboardFiles();
     final files = handoff ?? FakeFileHandoff();
@@ -292,11 +294,15 @@ class TestApp {
       localRuntime: runtime,
       prefill: warmUp,
       work: work,
+      subAgents: subAgents,
       container: ProviderContainer(
         overrides: [
           appTranslationOverride,
           chatStoreProvider.overrideWithValue(chats),
           agentBackendProvider.overrideWithValue(backend),
+          chatSubAgentsProvider.overrideWith(
+            (ref, chatId) => subAgents.putIfAbsent(chatId, FakeSubAgents.new),
+          ),
           ...appTranscriptOverrides,
           shellProvider.overrideWithValue(shell ?? _defaultShell(linuxHost)),
           appConfigProvider.overrideWithValue(config),
@@ -437,6 +443,12 @@ class TestApp {
 
   final AppConfig config;
   final FakeBackend backend;
+
+  /// Each chat's sub-agents at work, set by a test the way a turn would.
+  final Map<String, FakeSubAgents> subAgents;
+
+  FakeSubAgents subAgentsOf(String chatId) =>
+      subAgents.putIfAbsent(chatId, FakeSubAgents.new);
   final FakeFilePicker chooser;
   final FakeClipboardFiles clipboard;
   final FakeFileHandoff handoff;

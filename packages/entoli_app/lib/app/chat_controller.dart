@@ -12,6 +12,9 @@ import "package:entoli_core/model/project_settings.dart"
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/room/roster.dart";
+import "package:entoli_core/model/room/sub_agent_rooms.dart";
+import "package:entoli_core/model/agent_backend.dart" show ConversationRef;
+import "package:entoli_core/model/sub_agents.dart" show ChatSubAgents;
 import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_core/transcript/turn_driver.dart";
 export "package:entoli_core/transcript/turn_driver.dart";
@@ -80,7 +83,11 @@ class ChatController extends Notifier<ChatViewState>
 
   @override
   ChatViewState build() {
-    _room = ChatRoom(chatId, ref.read(chatRepositoryProvider), this);
+    _room = ChatRoom(
+      ConversationRef.chat(chatId),
+      ref.read(chatRepositoryProvider),
+      this,
+    );
     final room = _room;
     final open = ref.read(openChatsProvider)
       ..hold(
@@ -158,6 +165,9 @@ class ChatController extends Notifier<ChatViewState>
   @override
   Future<void> turnEnded(TurnEnd? reason, String errorLine) =>
       _notifyFailure(reason, errorLine);
+
+  @override
+  ChatSubAgents get subAgents => ref.read(chatSubAgentsProvider(chatId));
 
   @override
   void settledDone() {
@@ -375,6 +385,29 @@ class ChatController extends Notifier<ChatViewState>
 /// Disposed once nothing listens and [OpenChats] lets it go.
 final chatControllerProvider = NotifierProvider.autoDispose
     .family<ChatController, ChatViewState, String>(ChatController.new);
+
+/// Every sub-agent's room, kept while its chat is: a deleted chat's go with
+/// it.
+final subAgentRoomsProvider = Provider<SubAgentRooms>((ref) {
+  final repo = ref.watch(chatRepositoryProvider);
+  // Built, a chat's room loads and hears the inbox; the open chats keep it
+  // while the turn a report wakes runs.
+  final rooms = SubAgentRooms(
+    repo,
+    openChat: (id) => ref.read(chatControllerProvider(id)),
+  );
+  final deleted = repo.changes.listen((event) {
+    if (event is Deleted) unawaited(rooms.closeChat(event.chatId));
+  });
+  ref.onDispose(deleted.cancel);
+  return rooms;
+});
+
+/// A chat's sub-agents at work, which its room lists and its Stop reaches.
+final chatSubAgentsProvider = Provider.family<ChatSubAgents, String>(
+  (ref, chatId) =>
+      ref.watch(subAgentRoomsProvider).of(ConversationRef.chat(chatId)),
+);
 
 /// Stop whatever turns are running the way the app going away stops them:
 /// **interrupted rather than aborted**. See "Carrying on an interrupted turn"

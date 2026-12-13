@@ -71,7 +71,11 @@ void main() {
       final chat = await repo.createChat();
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       final memory = backend.prompts.single.settings.memory;
@@ -95,7 +99,11 @@ void main() {
       final chat = await repo.createChat();
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       final memory = backend.prompts.single.settings.memory;
@@ -111,7 +119,11 @@ void main() {
       final chat = await repo.createChat();
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       final memory = backend.prompts.single.settings.memory;
@@ -121,7 +133,11 @@ void main() {
       // A project without its own toggle shares the default store.
       final other = await repo.createChat(project: "proj");
       await repo
-          .sendPrompt(participant: "athena", other.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(other.state.id),
+            userMessage("hi"),
+          )
           .toList();
       expect(
         backend.prompts.last.settings.memory.memoryDir,
@@ -136,7 +152,11 @@ void main() {
       final chat = await repo.createChat(project: "proj");
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       expect(
@@ -152,7 +172,11 @@ void main() {
       final chat = await repo.createChat(project: "proj");
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       expect(backend.prompts.single.settings.memory, MemorySettings.off);
@@ -169,7 +193,11 @@ void main() {
         final chat = await repo.createChat(project: "proj");
 
         await repo
-            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(chat.state.id),
+              userMessage("hi"),
+            )
             .toList();
 
         final memory = backend.prompts.single.settings.memory;
@@ -192,7 +220,11 @@ void main() {
         final chat = await repo.createChat();
 
         await repo
-            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(chat.state.id),
+              userMessage("hi"),
+            )
             .toList();
 
         final memory = backend.prompts.single.settings.memory;
@@ -206,7 +238,7 @@ void main() {
         await defaults
             .sendPrompt(
               participant: "athena",
-              other.state.id,
+              ConversationRef.chat(other.state.id),
               userMessage("hi"),
             )
             .toList();
@@ -228,7 +260,11 @@ void main() {
       final chat = await repo.createChat();
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       final memory = backend.prompts.single.settings.memory;
@@ -244,10 +280,18 @@ void main() {
         final on = await repo.createChat();
 
         await repo
-            .sendPrompt(participant: "athena", off.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(off.state.id),
+              userMessage("hi"),
+            )
             .toList();
         await repo
-            .sendPrompt(participant: "athena", on.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(on.state.id),
+              userMessage("hi"),
+            )
             .toList();
 
         expect(backend.prompts.first.settings.memory, MemorySettings.off);
@@ -269,7 +313,11 @@ void main() {
       );
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       expect(backend.prompts.single.settings.memory, MemorySettings.off);

@@ -168,11 +168,11 @@ void main() {
       caps: _with(commands: false, browser: true),
     ),
     "a sub-agent": _rich(
-      caps: AgentCapabilities.full.unattended,
+      caps: AgentCapabilities.full.unattended(),
       oneShot: true,
     ),
     "a sub-agent, plain": ToolOffer(
-      caps: AgentCapabilities.full.unattended,
+      caps: AgentCapabilities.full.unattended(),
       oneShot: true,
     ),
     "the anonymous project": _rich(

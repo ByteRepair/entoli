@@ -1,0 +1,70 @@
+import "conversation_ref.dart";
+import "models.dart" show ChatState, Message;
+import "shell.dart" show ShellResult;
+
+/// The name a sub-agent sends to, to reach whoever started it.
+const parentAddress = "parent";
+
+/// What one turn may hand to other conversations, and how it reaches them:
+/// the port the `task`, `send_message` and `start_session` tools speak to.
+/// A sub-agent and a sub-session are each a conversation of their own — a
+/// sub-agent's a transcript inside this chat, a sub-session's a chat of the
+/// user's — run by the same room a chat runs in, so what is said to one
+/// while it works steers it, and what it answers where nobody waits reaches
+/// this conversation's inbox. The app binds it per turn.
+abstract interface class Delegation {
+  /// Whether this conversation may start sub-sessions: a chat's turn, never
+  /// a sub-agent's.
+  bool get startsSessions;
+
+  /// Whether this conversation is a sub-agent, with a parent to message.
+  bool get hasParent;
+
+  /// Start sub-agent [id] as `@`[agent] on [prompt], over a copy of this
+  /// conversation where it [fork]s. Answers with its answer, or at once in
+  /// the [background], its answer reaching this conversation's inbox.
+  Future<ShellResult> start({
+    required String id,
+    required String agent,
+    required String prompt,
+    bool fork = false,
+    bool background = false,
+  });
+
+  /// Say [text] to [to]: a sub-agent this conversation started, a
+  /// sub-session, or [parentAddress]. A sub-agent at work is steered by it
+  /// and an idle one answers it, [callId] naming the message in its
+  /// transcript; a sub-session takes it as its next turn; the parent hears
+  /// it as a report.
+  Future<ShellResult> message(
+    String to,
+    String text, {
+    required String callId,
+    bool background = false,
+  });
+
+  /// Start a sub-session titled [title] on [prompt]. Answers the chat at once.
+  Future<ChatState> startSession({
+    required String title,
+    required String prompt,
+    bool fork = false,
+  });
+
+  /// Carry on sub-agent [id]'s answer to [callId], cut off when the app
+  /// went: null where there is nothing of it to carry on.
+  Future<ShellResult?> resume(String id, {required String callId});
+
+  /// Stop the sub-agents this turn is waiting on. One in the background
+  /// works on: it is the conversation's, not the turn's.
+  Future<void> cancel();
+}
+
+/// What [ref]'s turn hands work to, for a turn in [project] whose
+/// conversation, up to and including what it was asked, is [conversation]:
+/// what a fork copies.
+typedef DelegationFactory =
+    Delegation Function(
+      ConversationRef ref, {
+      required String? project,
+      required List<Message> conversation,
+    });

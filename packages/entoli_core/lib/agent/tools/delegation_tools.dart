@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "../../model/agent_backend.dart";
+import "../../model/delegation.dart" show parentAddress;
 import "../../model/l10n/translation.dart";
 import "../../model/shell.dart" show bashToolName;
 import "../../model/tool_arg.dart";
@@ -92,8 +93,6 @@ abstract class DelegationTool extends AgentTool {
   }
 }
 
-/// What every answer from a sub-agent carries beside its output: its id,
-/// which is how the model carries it on.
 List<String> _idNote(String id) => [
   "Sub-agent id: $id. `$sendMessageToolName` to it to carry it on.",
 ];
@@ -183,7 +182,7 @@ class TaskTool extends DelegationTool {
         'The $taskToolName tool takes {"agent": "...", "prompt": "..."}.',
       );
     }
-    final result = await turn.subAgents!.start(
+    final result = await turn.delegation!.start(
       id: call.id,
       agent: args.agent,
       prompt: args.prompt,
@@ -205,10 +204,10 @@ class TaskTool extends DelegationTool {
   }
 }
 
-/// Carries on what this chat's agent started: a sub-agent, with everything
-/// it said before in front of it, or a sub-session, as a message said there.
-/// Messages flow down the tree and reports come back up; nothing here reaches
-/// a chat this one did not start.
+/// Talks to the conversations around this one: a sub-agent or a sub-session
+/// it started, or — from a sub-agent — the conversation that started it. A
+/// sub-agent at work is steered by what it is sent, read at its next step;
+/// an idle one carries on with its earlier work in front of it.
 class SendMessageTool extends DelegationTool {
   SendMessageTool(super.offer);
 
@@ -216,35 +215,48 @@ class SendMessageTool extends DelegationTool {
   String get name => sendMessageToolName;
 
   @override
-  bool get offered => offer.caps.task;
+  bool get offered => offer.caps.task || offer.parent;
 
   @override
-  String get description =>
-      "Send a message to a sub-agent or a sub-session this chat started, by "
-      "the id `$taskToolName`{{#$startSessionToolName}} or "
-      "`$startSessionToolName`{{/$startSessionToolName}} answered with. A "
-      "sub-agent carries on with its earlier work in front of it, after "
-      "whatever it is answering now, and its answer is the result. "
-      "{{#$startSessionToolName}}A sub-session is sent the message as its "
-      "next turn, and how that turn ends reaches you as a report. "
-      "{{/$startSessionToolName}}A fresh `$taskToolName` starts from "
-      "nothing; this keeps what it already knows.";
+  String get description => [
+    if (offer.caps.task)
+      "Send a message to a sub-agent or a sub-session this conversation "
+          "started, by the id `$taskToolName`{{#$startSessionToolName}} or "
+          "`$startSessionToolName`{{/$startSessionToolName}} answered with. A "
+          "sub-agent that is working reads it at its next step, and its "
+          "answer reaches you as a report; an idle one carries on with its "
+          "earlier work in front of it, and its answer is the result. "
+          "{{#$startSessionToolName}}A sub-session is sent the message as its "
+          "next turn, and how that turn ends reaches you as a report. "
+          "{{/$startSessionToolName}}A fresh `$taskToolName` starts from "
+          "nothing; this keeps what it already knows.",
+    if (offer.parent)
+      "You are a sub-agent. Send to `$parentAddress` to tell the agent that "
+          "started you something while you work: a question you cannot go on "
+          "without, or a finding it needs now. It answers with "
+          "`$sendMessageToolName` to you, which you read at your next step. "
+          "Your final reply reaches it anyway; do not send that.",
+  ].join(" ");
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "to": {
         "type": "string",
-        "description": "The sub-agent's or sub-session's id.",
+        "description": [
+          if (offer.caps.task) "The sub-agent's or sub-session's id.",
+          if (offer.parent) '"$parentAddress" for the agent that started you.',
+        ].join(" "),
       },
       "message": {"type": "string", "description": "What to tell it."},
-      "background": {
-        "type": "boolean",
-        "description":
-            "For a sub-agent: answer at once instead of waiting, its report "
-            "reaching you when it finishes.",
-      },
+      if (offer.caps.task)
+        "background": {
+          "type": "boolean",
+          "description":
+              "For an idle sub-agent: answer at once instead of waiting, its "
+              "report reaching you when it finishes.",
+        },
     },
     "required": ["to", "message"],
   };
@@ -266,27 +278,13 @@ class SendMessageTool extends DelegationTool {
       );
     }
     final (:to, :message) = args;
-    final sessions = turn.subSessions;
-    if (sessions != null &&
-        (await sessions.list()).any((chat) => chat.id == to)) {
-      await sessions.message(to, message);
-      return toolOk(
-        call,
-        "Sent to sub-session $to. How its turn ends reaches you as a report.",
-      );
-    }
-    final result = await turn.subAgents!.message(
+    final result = await turn.delegation!.message(
       to,
       message,
       callId: call.id,
       background: boolArg(call.argumentsJson, "background"),
     );
-    return ToolResultEvent(
-      toolRan(
-        call,
-        result,
-      ).copyWith(notes: result.returnCode == 0 ? _idNote(to) : const []),
-    );
+    return ToolResultEvent(toolRan(call, result));
   }
 
   static ({String to, String message})? _argsOf(LlmToolCall call) {
@@ -364,7 +362,7 @@ class StartSessionTool extends AgentTool {
       );
       return;
     }
-    final chat = await turn.subSessions!.start(
+    final chat = await turn.delegation!.startSession(
       title: title,
       prompt: prompt,
       fork: boolArg(call.argumentsJson, "fork"),

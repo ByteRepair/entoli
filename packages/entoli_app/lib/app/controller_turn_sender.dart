@@ -84,7 +84,7 @@ class ChatControllerTurnControl implements TurnControl {
     if (_ref.exists(controller)) {
       await _ref.read(controller.notifier).abort();
     } else {
-      await _ref.read(chatRepositoryProvider).abort(chatId);
+      await _ref.read(chatRepositoryProvider).abortChat(chatId);
     }
     return true;
   }

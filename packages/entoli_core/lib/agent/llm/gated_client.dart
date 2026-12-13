@@ -6,9 +6,8 @@ import "rate_limit_gate.dart";
 /// Wraps an [LlmClient] so every [stream] call passes through a shared
 /// [RateLimitGate]: bounded concurrency and a coordinated 429 cooldown.
 ///
-/// One [GatedLlmClient] is built per turn in `BuiltinBackend.sendPrompt` and
-/// handed to the parent agent and the [SubAgentRunner], so the two share one
-/// gate. The [finally] block releases the slot on normal completion, a thrown
+/// Each turn's client is wrapped over its chat's gate, which the chat's
+/// sub-agents' turns share, so a fan-out is held to one chat's slots. The [finally] block releases the slot on normal completion, a thrown
 /// [LlmException], or cancel (the consumer stops listening).
 class GatedLlmClient implements LlmClient {
   GatedLlmClient(this.inner, this.gate);

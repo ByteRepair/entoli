@@ -11,8 +11,9 @@ import "../chat_repository.dart";
 import "../goal.dart";
 import "../models.dart";
 import "../background_report.dart";
+import "../sub_agent_log.dart" show replyTo;
 import "../reply_suggestions.dart";
-import "../shell_job.dart" show ChatShellJobs;
+import "../shell_job.dart" show ChatShellJobs, ShellJob;
 import "../sub_agents.dart";
 import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
@@ -74,10 +75,16 @@ abstract interface class RoomHost {
   /// A turn ended `done` and the room has dispatched what was said meanwhile.
   /// Nothing waits on the answer.
   void settledDone();
+
+  /// The sub-agents this room's conversation started, at work.
+  ChatSubAgents get subAgents;
 }
 
-/// A chat is a room: the user and its participants — Athena alone, or with
-/// Omada on every agent of the project's library. This owns everything about it that is not
+/// A conversation is a room: a chat, with the user and its participants —
+/// Athena alone, or with Omada on every agent of the project's library — or
+/// a sub-agent's, with the conversation that started it in the user's place.
+/// One engine for both: a sub-agent is steered, queued, retried and carried
+/// on the way a chat is. This owns everything about it that is not
 /// Riverpod's: the turns in flight, what was said while they ran, the order
 /// of speaking, and the log they all append to. See "The room and its
 /// participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
@@ -88,9 +95,9 @@ abstract interface class RoomHost {
 /// - A message's `addressees` is stamped once, where it is written, and the
 ///   room schedules off the stamp rather than re-reading the text.
 class ChatRoom {
-  ChatRoom(this.chatId, this._repo, this._host) {
+  ChatRoom(this.conversation, this._repo, this._host) {
     _ready = _load();
-    _jobs.jobs.addListener(_backgroundChanged);
+    _jobs?.jobs.addListener(_backgroundChanged);
     _subAgents.running.addListener(_backgroundChanged);
     _reports = _inbox.posted.listen(_reported);
     // Not from here: the holder is still building on this call. A report
@@ -103,15 +110,21 @@ class ChatRoom {
     );
   }
 
-  late final ChatShellJobs _jobs = _repo.jobsOf(chatId);
-  late final ChatSubAgents _subAgents = _repo.subAgentsOf(chatId);
-  late final ChatInbox _inbox = _repo.inboxOf(chatId);
+  /// Null in a sub-agent's room, whose commands run one-shot.
+  late final ChatShellJobs? _jobs = conversation.isChat
+      ? _repo.jobsOf(chatId)
+      : null;
+  late final ChatSubAgents _subAgents = _host.subAgents;
+  late final ChatInbox _inbox = _repo.inboxOf(conversation);
   late final StreamSubscription<void> _reports;
 
   void _backgroundChanged() {
     if (_disposed) return;
     _view = state.copyWith(
-      runningJobs: {for (final job in _jobs.jobs.value) job.callId: job},
+      runningJobs: {
+        for (final job in _jobs?.jobs.value ?? const <ShellJob>[])
+          job.callId: job,
+      },
       runningSubAgents: {
         for (final agent in _subAgents.running.value) agent.id: agent,
       },
@@ -196,7 +209,8 @@ class ChatRoom {
 
   bool _loaded = false;
 
-  final String chatId;
+  final ConversationRef conversation;
+  String get chatId => conversation.chatId;
   final ChatRepository _repo;
   final RoomHost _host;
   final _uuid = const Uuid();
@@ -221,8 +235,12 @@ class ChatRoom {
   /// and let go.
   void dispose() {
     _disposed = true;
-    unawaited(_repo.cards.unload(chatId));
-    _jobs.jobs.removeListener(_backgroundChanged);
+    for (final answer in _answers.values) {
+      answer.complete(null);
+    }
+    _answers.clear();
+    if (conversation.isChat) unawaited(_repo.cards.unload(chatId));
+    _jobs?.jobs.removeListener(_backgroundChanged);
     _subAgents.running.removeListener(_backgroundChanged);
     unawaited(_reports.cancel());
     for (final turn in _turns.values) {
@@ -248,18 +266,18 @@ class ChatRoom {
     final queued = _appendQueue;
     return _appendQueue =
         (queued == null
-                ? Future<void>.sync(() => _repo.append(chatId, records))
-                : queued.then((_) => _repo.append(chatId, records)))
+                ? Future<void>.sync(() => _repo.appendTo(conversation, records))
+                : queued.then((_) => _repo.appendTo(conversation, records)))
             .catchError((Object e) {
               // A failed line must not wedge the queue; the lost records get a line.
-              logFailure("chat", "could not append to $chatId", e);
+              logFailure("chat", "could not append to $conversation", e);
             });
   }
 
   /// A participant, reading the goal off this room's copy of the log — the
   /// one the goal records land in as they are written.
   Agent _agent(String handle) =>
-      Agent(_repo, chatId, handle, goal: () => state.chat?.goal);
+      Agent(_repo, conversation, handle, goal: () => state.chat?.goal);
 
   Roster _roster(Chat chat) => _host.roster(chat.state.project);
 
@@ -302,6 +320,9 @@ class ChatRoom {
   /// `RemoteTurnDriver` hands over a peer's — and a turn started before this
   /// lands finds no chat and silently does nothing.
   late final Future<void> _ready;
+
+  /// Completes once the conversation is read, so [state] holds it.
+  Future<void> get loaded => _ready;
 
   /// The reply being written. It is always the last message of a running turn.
   Message? get _reply {
@@ -348,12 +369,12 @@ class ChatRoom {
 
   Future<void> _load() async {
     try {
-      final chat = await _repo.openChat(chatId);
+      final chat = await _repo.openConversation(conversation);
       if (!_disposed) _view = state.copyWith(chat: chat);
     } catch (e) {
       // Deleted under us — swept for its TTL, or removed on a paired device.
       // Left unsaid the page keeps a spinner up with nothing behind it.
-      logFailure("chat", "could not open $chatId", e);
+      logFailure("chat", "could not open $conversation", e);
     }
     _loaded = true;
   }
@@ -404,6 +425,57 @@ class ChatRoom {
       return;
     }
     await _prompt(text, files: files, spoken: spoken);
+  }
+
+  /// Say [message], composed elsewhere — what the conversation that started
+  /// a sub-agent tells it — and complete with the reply that answers it once
+  /// that reply's turn is over. It steers the turn under way where there is
+  /// one, read at that turn's next step, and opens one where there is not.
+  /// Null where nothing answers it: the room was stopped first.
+  Future<Message?> ask(Message message) async {
+    await _ready;
+    final chat = state.chat;
+    if (chat == null) return null;
+    final answer = _awaiting(message.id);
+    final stamped = _stamped(message);
+    if (state.isRunning) {
+      if (!_steer(stamped)) await _sayLater(stamped);
+    } else {
+      await _schedulePrompt(chat, stamped);
+    }
+    return answer;
+  }
+
+  /// The reply that answers the say named [sayId], once the turn writing it
+  /// is over: what a sub-agent carried on after a restart owes its caller.
+  /// Null where nothing answers it.
+  Future<Message?> answerTo(String sayId) async {
+    await _ready;
+    final reply = replyTo(state.chat?.messages ?? const [], sayId);
+    if (reply == null || !_turns.containsKey(reply.id)) return reply;
+    return _awaiting(sayId);
+  }
+
+  /// Who waits on which say's answer, by the say's id.
+  final _answers = <String, Completer<Message?>>{};
+
+  Future<Message?> _awaiting(String sayId) =>
+      (_answers[sayId] ??= Completer<Message?>()).future;
+
+  /// Hand each say whose answer is no longer being written its answer: the
+  /// reply [replyId], where it answers the say, or — with [dropped], the
+  /// round stopped and what it had not reached thrown away — whatever there
+  /// is, null where nothing was begun.
+  void _answered({String? replyId, bool dropped = false}) {
+    final messages = state.chat?.messages ?? const <Message>[];
+    for (final id in [..._answers.keys]) {
+      final reply = replyTo(messages, id);
+      final writing = reply != null && _turns.containsKey(reply.id);
+      final answered = reply != null && reply.id == replyId;
+      if (answered || (dropped && !writing)) {
+        _answers.remove(id)!.complete(reply);
+      }
+    }
   }
 
   /// React to [messageId] with [reaction], or take it back where it is
@@ -982,7 +1054,8 @@ class ChatRoom {
     final agent = _agent(handle);
     final turn = _openTurnEntry(reply.id, agent);
     turn.generation = generation;
-    applyState(await _repo.saveState(updated.state));
+    // A sub-agent's room borrows its chat's state, and never writes it.
+    if (conversation.isChat) applyState(await _repo.saveState(updated.state));
     await turn.recorder.write(
       recordsOf(
         openingWithMode,
@@ -1448,6 +1521,7 @@ class ChatRoom {
           : null,
     );
     done.complete(reason);
+    _answered(replyId: turn.replyId);
     await _host.turnEnded(reason, turn.errorLine);
     if (reason == TurnEnd.aborted || reason == TurnEnd.error) {
       // An aborted round is a stopped one: the unsaid is dropped, and a
@@ -1455,6 +1529,7 @@ class ChatRoom {
       // round the user stopped.
       _said.clear();
       _schedule.clear();
+      _answered(dropped: true);
       return;
     }
 
@@ -1603,7 +1678,7 @@ class ChatRoom {
       if (!turn.stopped.isCompleted) turn.stopped.complete();
       mark(turn);
     }
-    await _repo.abort(chatId);
+    await _repo.abort(conversation);
     await Future.wait([for (final turn in turns) _finishTurn(turn)]);
   }
 

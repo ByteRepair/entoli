@@ -141,7 +141,7 @@ void main() {
           ToolOffer(
             customizing: true,
             switchable: [locationKind],
-            caps: AgentCapabilities.full.unattended,
+            caps: AgentCapabilities.full.unattended(),
           ),
         ),
         isNot(contains(integrationEnableName)),

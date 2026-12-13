@@ -23,6 +23,7 @@ import "package:entoli_core/model/project_settings.dart" show OmadaOrdering;
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/room/roster.dart";
+import "package:entoli_core/model/sub_agents.dart";
 
 import "../../fakes.dart";
 import "../../harness.dart";
@@ -47,6 +48,9 @@ class _Host implements RoomHost {
 
   @override
   int get turnRetries => 0;
+
+  @override
+  ChatSubAgents get subAgents => const NoSubAgents();
 
   @override
   void stateChanged(ChatViewState state) => states.add(state);
@@ -100,7 +104,7 @@ void main() {
   Future<(ChatRoom, _Host)> openRoom({String? chatId}) async {
     final id = chatId ?? (await app.repo.createChat()).state.id;
     final host = _Host();
-    return (ChatRoom(id, app.repo, host), host);
+    return (ChatRoom(ConversationRef.chat(id), app.repo, host), host);
   }
 
   test("a send runs a turn and tells the host each step", () async {
@@ -451,7 +455,7 @@ void main() {
       final (room, host) = await openRoom();
       await room.send("look for the parser");
       await waitFor(() => host.settled == 1, what: "the settle");
-      final inbox = app.backend.inboxOf(room.chatId);
+      final inbox = app.backend.inboxOf(room.conversation);
 
       inbox.post(report());
       await waitFor(() => app.backend.prompts.length == 2, what: "the wake");
@@ -467,7 +471,7 @@ void main() {
       final (room, host) = await openRoom();
       await room.send("look for the parser");
       await waitFor(() => host.settled == 1, what: "the settle");
-      final inbox = app.backend.inboxOf(room.chatId);
+      final inbox = app.backend.inboxOf(room.conversation);
 
       final stopped = report(stopped: true);
       inbox.post(stopped);
@@ -481,7 +485,7 @@ void main() {
       await room.send("look for the parser");
       await waitFor(() => host.settled == 1, what: "the settle");
       room.dispose();
-      app.backend.inboxOf(room.chatId).post(report());
+      app.backend.inboxOf(room.conversation).post(report());
 
       final (reopened, _) = await openRoom(chatId: room.chatId);
       await waitFor(() => app.backend.prompts.length == 2, what: "the wake");

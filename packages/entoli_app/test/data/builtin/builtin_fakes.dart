@@ -1,6 +1,8 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:entoli_core/model/delegation.dart";
+import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/agent/goal_reviewer.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
@@ -396,6 +398,25 @@ LlmCompletion taskCall(
   ),
 );
 
+/// One assistant turn that calls `send_message`: to a sub-agent's id, or to
+/// "parent" from a sub-agent.
+LlmCompletion sendMessageCall(
+  String to,
+  String message, {
+  String id = "message-1",
+}) => LlmCompletion(
+  message: LlmMessage(
+    role: LlmRole.assistant,
+    toolCalls: [
+      LlmToolCall(
+        id: id,
+        name: "send_message",
+        argumentsJson: jsonEncode({"to": to, "message": message}),
+      ),
+    ],
+  ),
+);
+
 /// One assistant turn that calls `websearch`.
 LlmCompletion searchCall(
   String query, {
@@ -636,4 +657,44 @@ class FakeGoalReviewer implements GoalReviewer {
     whileReading?.call();
     return _verdicts.removeAt(0);
   }
+}
+
+/// Makes `task` offered; never run by the tests that pass it.
+class UnusedDelegation implements Delegation {
+  @override
+  bool get startsSessions => false;
+
+  @override
+  bool get hasParent => false;
+
+  @override
+  Future<ShellResult> start({
+    required String id,
+    required String agent,
+    required String prompt,
+    bool fork = false,
+    bool background = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShellResult> message(
+    String to,
+    String text, {
+    required String callId,
+    bool background = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ChatState> startSession({
+    required String title,
+    required String prompt,
+    bool fork = false,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<ShellResult?> resume(String id, {required String callId}) async =>
+      null;
+
+  @override
+  Future<void> cancel() async {}
 }

@@ -240,6 +240,24 @@ class FileChatStore implements ChatStore {
   }
 
   @override
+  Future<void> appendSubAgentRecords(
+    String chatId,
+    String agentId,
+    List<ChatRecord> records,
+  ) async {
+    if (records.isEmpty) return;
+    final project = await projectOf(chatId);
+    // Unlike a chat's log, nothing has created this directory: a sub-agent's
+    // first record is the first thing to name it.
+    await config.fs
+        .directory(config.subAgentsDir(chatId, project: project))
+        .create(recursive: true);
+    await config.fs
+        .file(config.subAgentFile(chatId, agentId, project: project))
+        .writeAsString(encodeLog(records), mode: FileMode.append);
+  }
+
+  @override
   Future<List<ChatRecord>> readSubAgentRecords(
     String chatId,
     String callId,

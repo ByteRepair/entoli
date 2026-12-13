@@ -829,20 +829,13 @@ class FakeBackend implements AgentBackend {
 
   @override
   FakeShellJobs jobsOf(String chatId) =>
-      jobs.putIfAbsent(chatId, () => FakeShellJobs(inboxOf(chatId)));
-
-  /// Each chat's sub-agents at work, set by a test the way the backend would.
-  final Map<String, FakeSubAgents> subAgentsByChat = {};
-
-  @override
-  FakeSubAgents subAgentsOf(String chatId) =>
-      subAgentsByChat.putIfAbsent(chatId, FakeSubAgents.new);
+      jobs.putIfAbsent(chatId, () => FakeShellJobs(inboxes.forChat(chatId)));
 
   /// The real thing: what a report is and how it is heard is the inbox's own.
   final ChatInboxes inboxes = ChatInboxes();
 
   @override
-  ChatInbox inboxOf(String chatId) => inboxes.forChat(chatId);
+  ChatInbox inboxOf(ConversationRef conversation) => inboxes.of(conversation);
 
   @override
   Future<Chat> createChat({String? title}) async {
@@ -905,7 +898,7 @@ class FakeBackend implements AgentBackend {
 
   @override
   Stream<AgentEvent> sendPrompt(
-    String chatId,
+    ConversationRef conversation,
     Message prompt, {
     required String participant,
     bool mayDecline = false,
@@ -935,7 +928,7 @@ class FakeBackend implements AgentBackend {
 
   @override
   Stream<AgentEvent> resumeTurn(
-    String chatId, {
+    ConversationRef conversation, {
     required String participant,
     List<Message> history = const [],
     List<ConversationCompaction> compactions = const [],
@@ -1046,7 +1039,11 @@ class FakeBackend implements AgentBackend {
   final List<String> aborted = [];
 
   @override
-  Future<void> abort(String chatId) async {
+  Future<void> abort(ConversationRef conversation) =>
+      abortChat(conversation.chatId);
+
+  @override
+  Future<void> abortChat(String chatId) async {
     aborted.add(chatId);
     runningTurns.value = runningTurns.value.difference({chatId});
   }
@@ -1183,6 +1180,16 @@ class FakeChatStore implements ChatStore {
   /// A finished sub-agent's transcript, as [readSubAgentRecords] answers it.
   void stageSubAgent(String chatId, String callId, List<ChatRecord> records) =>
       _subAgents["$chatId/$callId"] = records;
+
+  @override
+  Future<void> appendSubAgentRecords(
+    String chatId,
+    String agentId,
+    List<ChatRecord> records,
+  ) async => _subAgents["$chatId/$agentId"] = [
+    ...?_subAgents["$chatId/$agentId"],
+    ...records,
+  ];
 
   @override
   Future<List<ChatRecord>> readSubAgentRecords(

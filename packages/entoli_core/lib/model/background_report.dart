@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:uuid/uuid.dart";
 
+import "conversation_ref.dart";
 import "models.dart" show JobEnd;
 import "shell_job.dart" show firstLine, jobEndedNotification;
 import "system_notification.dart";
@@ -60,9 +61,10 @@ final class JobReport extends BackgroundReport {
   };
 }
 
-/// A sub-agent run in the background answered the call [callId] — the
-/// `task` that started it, or a `send_message` that carried it on. One
-/// that was stopped wakes nobody, as a job does.
+/// A sub-agent answered the call [callId] — the `task` that started it, or
+/// a `send_message` that carried it on — where nobody was waiting for the
+/// answer: it ran in the background, or the message reached it while it
+/// worked. One that was stopped wakes nobody, as a job does.
 final class SubAgentReport extends BackgroundReport {
   const SubAgentReport({
     required this.agentId,
@@ -102,6 +104,38 @@ final class SubAgentReport extends BackgroundReport {
           _headline,
           if (output.trim().isNotEmpty) ...["Its report:", output.trim()],
         ]);
+}
+
+/// A sub-agent at work said something to the conversation that started it,
+/// with `send_message` to its parent: a question it is stuck on, or word of
+/// what it found so far. Heard mid-turn on the next tool result, or as a wake
+/// where the parent is idle, as any report is.
+final class ParentMessage extends BackgroundReport {
+  ParentMessage({
+    required this.agentId,
+    required this.agent,
+    required this.text,
+  }) : key = "message:${const Uuid().v4()}";
+
+  final String agentId;
+
+  /// The `@agent` it runs as, sigil off.
+  final String agent;
+  final String text;
+
+  /// Its own: a sub-agent may say several things.
+  @override
+  final String key;
+
+  String get _headline =>
+      "Sub-agent $agentId (@$agent) says, while it works "
+      "(`send_message` to $agentId to answer):";
+
+  @override
+  String get note => "$_headline\n${text.trim()}";
+
+  @override
+  String? get notification => systemNotification([_headline, text.trim()]);
 }
 
 /// A sub-session ended a turn the agent started in it, with [reply] as what
@@ -144,8 +178,8 @@ final class SessionReport extends BackgroundReport {
         ]);
 }
 
-/// One chat's reports, held by the backend so they outlive the turn that
-/// started what they report on. A report is unheard until a tool result
+/// One conversation's reports, held by the backend so they outlive the turn
+/// that started what they report on. A report is unheard until a tool result
 /// carries its note or a wake tells it; the room asks after the unheard ones
 /// once a turn is over.
 class ChatInbox {
@@ -180,13 +214,25 @@ class ChatInbox {
   Future<void> close() => _posted.close();
 }
 
-/// Every chat's [ChatInbox], held for as long as the app runs.
+/// Every conversation's [ChatInbox] — a chat's and each sub-agent's — held
+/// for as long as the app runs.
 class ChatInboxes {
-  final _chats = <String, ChatInbox>{};
+  final _inboxes = <ConversationRef, ChatInbox>{};
 
-  ChatInbox forChat(String chatId) => _chats.putIfAbsent(chatId, ChatInbox.new);
+  ChatInbox of(ConversationRef ref) => _inboxes.putIfAbsent(ref, ChatInbox.new);
 
-  Future<void> closeChat(String chatId) async => _chats.remove(chatId)?.close();
+  /// The chat's own inbox.
+  ChatInbox forChat(String chatId) => of(ConversationRef.chat(chatId));
 
-  Future<void> close() => Future.wait([..._chats.keys].map(closeChat));
+  /// Close the inboxes of [chatId] and of every sub-agent in it.
+  Future<void> closeChat(String chatId) async {
+    final refs = [
+      for (final ref in _inboxes.keys)
+        if (ref.chatId == chatId) ref,
+    ];
+    await Future.wait([for (final ref in refs) _inboxes.remove(ref)!.close()]);
+  }
+
+  Future<void> close() =>
+      Future.wait({for (final ref in _inboxes.keys) ref.chatId}.map(closeChat));
 }

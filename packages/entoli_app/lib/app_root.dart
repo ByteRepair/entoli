@@ -17,8 +17,8 @@ import "package:entoli_core/model/intent_action.dart" show IntentRegistry;
 import "package:entoli_core/model/app_settings.dart" show AppSettings;
 import "package:entoli_core/model/trigger_manager.dart"
     show TriggerRegistryFactory;
-import "package:entoli_core/model/sub_sessions.dart"
-    show ChildSessions, SubSessionsFactory;
+import "package:entoli_core/model/delegation.dart" show DelegationFactory;
+import "package:entoli_core/model/sub_sessions.dart" show ChildSessions;
 import "package:entoli_core/model/project.dart" show everyProject;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sync/identity.dart";
@@ -231,7 +231,7 @@ class AppSession {
     // [settingsHome] is: read only from a running app, after the container
     // exists.
     late final TriggerRegistryFactory triggerRegistry;
-    late final SubSessionsFactory subSessions;
+    late final DelegationFactory delegation;
     late final Future<void> Function(void Function(AppSettings)) editSettings;
     // The registry's providers are the container's one list of them.
     late final List<LlmProvider> Function() endpoints;
@@ -268,7 +268,8 @@ class AppSession {
       secrets: secrets,
       loginPath: await loginPath,
       triggerRegistry: (chatId, project) => triggerRegistry(chatId, project),
-      subSessions: (chatId, project) => subSessions(chatId, project),
+      delegation: (ref, {required project, required conversation}) =>
+          delegation(ref, project: project, conversation: conversation),
       editSettings: (change) => editSettings(change),
       endpoints: () => endpoints(),
       cutsUtterances: voice.hasModelCatalog,
@@ -417,15 +418,22 @@ class AppSession {
     settingsHome = container;
     triggerRegistry = (chatId, project) =>
         ProviderTriggerOwner(container).registryFor(chatId, project);
-    subSessions = (chatId, project) => ChildSessions(
-      container.read(chatRepositoryProvider),
-      container.read(turnSenderProvider),
-      chatId,
-      project,
-      // Built, its room loads and hears the inbox; the open chats keep it
-      // while the turn that wakes runs.
-      open: (id) => container.read(chatControllerProvider(id)),
-    );
+    delegation = (ref, {required project, required conversation}) => container
+        .read(subAgentRoomsProvider)
+        .delegationFor(
+          ref,
+          project: project,
+          conversation: conversation,
+          sessions: ChildSessions(
+            container.read(chatRepositoryProvider),
+            container.read(turnSenderProvider),
+            ref.chatId,
+            project,
+            // Built, its room loads and hears the inbox; the open chats
+            // keep it while the turn that wakes runs.
+            open: (id) => container.read(chatControllerProvider(id)),
+          ),
+        );
     editSettings = container.read(appSettingsProvider.notifier).edit;
     endpoints = () => container.read(modelProvidersProvider);
     // Before `ensureReady`, which starts listening: a peer that lands during

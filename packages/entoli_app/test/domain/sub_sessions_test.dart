@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
@@ -50,8 +51,11 @@ void main() {
   );
 
   /// The report the session's turn posts to the parent, once it lands.
-  Future<SessionReport> reported() =>
-      repo.inboxOf(parentId).posted.first.then((r) => r as SessionReport);
+  Future<SessionReport> reported() => repo
+      .inboxOf(ConversationRef.chat(parentId))
+      .posted
+      .first
+      .then((r) => r as SessionReport);
 
   test("a session is a chat of the parent's, its prompt sent there", () async {
     final report = reported();
@@ -86,7 +90,7 @@ void main() {
       expect(heard.title, "docs");
       expect(heard.reply, "Documented all twelve endpoints.");
       expect(heard.notification, contains("Documented all twelve endpoints."));
-      expect(repo.inboxOf(parentId).unheard, [heard]);
+      expect(repo.inboxOf(ConversationRef.chat(parentId)).unheard, [heard]);
       expect(await opened.future, parentId);
       expect(started.id, isNot(parentId));
     },

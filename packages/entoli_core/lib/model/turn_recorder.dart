@@ -7,12 +7,8 @@ import "models.dart";
 /// A turn's events, accumulated into the reply's parts and appended to a log as
 /// they arrive.
 ///
-/// Both things that run an agent keep one: `ChatController` for the
-/// conversation the user is reading, and `SubAgentRunner` for a `task` call's
-/// own transcript. They differ only in where the records go and in who wants to
-/// be told the parts changed — everything else about turning a stream of events
-/// into a log is the same job, and a sub-agent with a weaker version of it
-/// would be a sub-agent whose kill leaves a file nothing can read.
+/// `ChatRoom` keeps one per turn, a chat's and a sub-agent's alike, so a
+/// sub-agent's kill leaves a transcript read the way `conv.jsonl` is.
 class TurnRecorder {
   TurnRecorder({required this.append, this.onParts}) : _logs = true;
 

@@ -392,7 +392,7 @@ class ChatScreen extends Screen {
     final answered = {
       for (final e in events.whereType<ToolResultEvent>()) e.result.callId,
     };
-    app.backend.subAgentsOf(id).running.value = [
+    app.subAgentsOf(id).running.value = [
       for (final ToolCallEvent(:call) in events.whereType<ToolCallEvent>())
         if (call.name == taskToolName && !answered.contains(call.id))
           if (jsonDecode(call.argumentsJson!) case {
