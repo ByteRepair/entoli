@@ -167,8 +167,9 @@ here has run on one.
 `IshCliGuest` starts it inside the emulator (`GuestCliProcess`, the iSH
 bridge's pipe session): its builds are the arm64 ones, as proot's are. The
 emulator sees the app's data directory at its own path,
-which is why iOS keeps the programs' cache there (`EmulatedTerminal.cliCacheRoot`) rather
-than in the OS cache, and why nothing needs binding.
+which is why iOS keeps the programs' cache there
+(`EmulatedTerminal.cliCacheRoot`) rather than in the OS cache, and why nothing
+needs binding.
 
 **The split is interface against lifecycle.** `CliProvider` owns what every
 such program shares: finding it, its environment, and `CliClient` — the

@@ -1,7 +1,5 @@
 import "dart:io";
 
-import "package:flutter/foundation.dart"
-    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
@@ -10,9 +8,9 @@ import "package:entoli_app/core/platform/host.dart"
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/rootfs.dart";
-import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_shell/entoli_shell.dart"
     show
+        EmulatedTerminal,
         HostCliGuest,
         HostTerminal,
         Proot,
@@ -20,6 +18,9 @@ import "package:entoli_shell/entoli_shell.dart"
         ShellDriver,
         TerminalSetup,
         Toolset;
+
+import "package:entoli_shell/ish_pipe.dart" show IshCliGuest;
+import "package:entoli_shell/proot.dart" show ProotCliGuest;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -48,24 +49,34 @@ void main() {
     resolvConf: "/cache/entoli/tools/etc/resolv.conf",
   );
 
+  /// Alpine picked and installed by default, which the host's terminal
+  /// ignores.
   TerminalSetup setupOf({
     String? bin,
     String? loginPath,
-    String? rootfsId,
-    RootfsStore? store,
+    Proot? withProot = proot,
+    String? abi = "x86_64",
+    String? rootfsId = "alpine",
+    Set<String> installed = const {"alpine"},
   }) => TerminalSetup(
     config: config,
     environment: () => const {},
     rootfsId: () => rootfsId,
-    rootfsStore: store ?? FakeRootfsStore(),
-    tools: const Toolset(environment: {}, proot: proot),
-    abi: "x86_64",
+    rootfsStore: FakeRootfsStore(installed: installed),
+    tools: Toolset(environment: const {}, proot: withProot),
+    abi: abi,
     loginPath: loginPath,
     byteRepairBinDir: bin,
   );
 
-  ShellDriver? driverOf({String? project, String? bin = binDir}) =>
-      const HostTerminal().driverFor(setupOf(bin: bin), project: project);
+  ShellDriver? driverOf({
+    String? project,
+    String? bin = binDir,
+    String? loginPath,
+  }) => const HostTerminal().driverFor(
+    setupOf(bin: bin, loginPath: loginPath),
+    project: project,
+  );
 
   test("PATH injection happens for setup projects with a bin", () {
     final path = driverOf(project: "byte-repair")!.environment["PATH"];
@@ -88,9 +99,9 @@ void main() {
   test(
     "the bin directory goes ahead of the login PATH, not the inherited one",
     () {
-      final driver = const HostTerminal().driverFor(
-        setupOf(bin: binDir, loginPath: "/home/u/.local/bin:/usr/bin"),
+      final driver = driverOf(
         project: "byte-repair",
+        loginPath: "/home/u/.local/bin:/usr/bin",
       );
       expect(
         driver!.environment["PATH"],
@@ -100,11 +111,8 @@ void main() {
   );
 
   test("all proot projects run the same selected rootfs", () {
-    final store = FakeRootfsStore(installed: {"alpine"});
-    ShellDriver? forProject(String project) => const ProotTerminal().driverFor(
-      setupOf(rootfsId: "alpine", store: store),
-      project: project,
-    );
+    ShellDriver? forProject(String project) =>
+        const ProotTerminal().driverFor(setupOf(), project: project);
     List<String> command(String project) =>
         forProject(project)!.commandFor("/workspace/chats/chat", "/workspace");
 
@@ -134,13 +142,8 @@ void main() {
     // Neither directory is written yet: byte-repair ships agents alone, and
     // a turn has not run to make the rest. proot refuses a binding to a
     // path that is not there, so the driver binds none of byte-repair's.
-    ShellDriver? guest() => const ProotTerminal().driverFor(
-      setupOf(
-        rootfsId: "alpine",
-        store: FakeRootfsStore(installed: {"alpine"}),
-      ),
-      project: project,
-    );
+    ShellDriver? guest() =>
+        const ProotTerminal().driverFor(setupOf(), project: project);
 
     expect(
       guest()!.hostToGuestPaths.keys.any((k) => k.contains("byte-repair")),
@@ -179,65 +182,106 @@ void main() {
 
   test("setup reads as done only where the marker names a binary that is "
       "there, since the cache can be cleared between setups", () {
-    // The env clause the guests' answer carries is skipped here: this host
-    // is a desktop's, and the test's target is named so the check reads so
-    // — the flutter-test target default would have it guest-gate.
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    try {
-      final project = ByteRepairProject().dir;
-      final real = byteRepairBinDir(config.dataDir);
-      // No marker: gated whatever else is true.
-      expect(setupComplete(config, project, real), isFalse);
-      // Marker without the binary: the gate stays up, honestly.
-      File(config.setupCompleteFile(project: project))
-        ..createSync(recursive: true)
-        ..writeAsStringSync("done");
-      expect(setupComplete(config, project, real), isFalse);
-      // Both: through.
-      Directory(real!).createSync(recursive: true);
-      File(p.join(real, "esbmc")).writeAsStringSync("");
-      expect(setupComplete(config, project, real), isTrue);
-      // The binary alone is nothing without the marker.
-      expect(setupComplete(unmarked, project, real), isFalse);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    final project = ByteRepairProject().dir;
+    final real = byteRepairBinDir(config.dataDir);
+    // No marker: gated whatever else is true.
+    expect(setupComplete(config, project, real, runsCommands: true), isFalse);
+    // Marker without the binary: the gate stays up, honestly.
+    File(config.setupCompleteFile(project: project))
+      ..createSync(recursive: true)
+      ..writeAsStringSync("done");
+    expect(setupComplete(config, project, real, runsCommands: true), isFalse);
+    // Both: through.
+    Directory(real!).createSync(recursive: true);
+    File(p.join(real, "esbmc")).writeAsStringSync("");
+    expect(setupComplete(config, project, real, runsCommands: true), isTrue);
+    // The binary alone is nothing without the marker.
+    expect(setupComplete(unmarked, project, real, runsCommands: true), isFalse);
   });
 
-  test("a guest env with no rootfs picked gates the marker alone too", () {
-    // The env half of the same gate, at the seam it lives on: a phone with
-    // no Linux picked has no shell to run a setup in, so a marker left from
-    // an earlier one under a rootfs is not "done".
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    try {
-      final project = ByteRepairProject().dir;
-      File(config.setupCompleteFile(project: project))
-        ..createSync(recursive: true)
-        ..writeAsStringSync("done");
-      expect(setupComplete(config, project, null), isFalse);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+  test("with nowhere to run commands, a marker alone is not done", () {
+    // A phone with no Linux picked has no shell to run a setup in, so a
+    // marker left from an earlier one under a rootfs is not "done".
+    final project = ByteRepairProject().dir;
+    File(config.setupCompleteFile(project: project))
+      ..createSync(recursive: true)
+      ..writeAsStringSync("done");
+    expect(setupComplete(config, project, null, runsCommands: false), isFalse);
   });
 
   test("an Android build with no proot in it says so, and runs nothing", () {
-    final terminal = const ProotTerminal().open(
-      TerminalSetup(
-        config: config,
-        environment: () => const {},
-        rootfsId: () => "alpine",
-        rootfsStore: FakeRootfsStore(installed: {"alpine"}),
-        abi: "arm64-v8a",
-      ),
-    );
+    final terminal = const ProotTerminal().open(setupOf(withProot: null));
     expect(terminal.linux, isA<MissingProotLinux>());
     expect(terminal.shell.canRunCommands, isFalse);
     expect(terminal.cliGuest, isNull);
+  });
+
+  test(
+    "an Android build that cannot read its ABI says so, and runs nothing",
+    () {
+      final terminal = const ProotTerminal().open(setupOf(abi: null));
+      expect(
+        terminal.linux,
+        isA<MissingProotLinux>().having((l) => l.abi, "abi", isNull),
+      );
+      expect(terminal.shell.canRunCommands, isFalse);
+      expect(terminal.cliGuest, isNull);
+    },
+  );
+
+  test("an Android build with proot runs the picked Linux, CLIs included", () {
+    final terminal = const ProotTerminal().open(setupOf());
+    expect(terminal.linux, isA<ProotLinux>());
+    expect(terminal.shell.canRunCommands, isTrue);
+    expect(terminal.cliGuest, isA<ProotCliGuest>());
+  });
+
+  test("proot drives nothing for a Linux not installed, or one this device "
+      "does not offer", () {
+    expect(
+      const ProotTerminal().driverFor(setupOf(installed: const {})),
+      isNull,
+    );
+    // iOS's Alpine, as a backup restored from an iPhone would pick.
+    expect(
+      const ProotTerminal().driverFor(
+        setupOf(rootfsId: "alpine-arm64", installed: const {"alpine-arm64"}),
+      ),
+      isNull,
+    );
+  });
+
+  test("iOS runs the emulator's Linux and keeps the CLI cache where the "
+      "emulator sees it", () {
+    const environment = EmulatedTerminal();
+    final terminal = environment.open(setupOf());
+    expect(terminal.linux, isA<EmulatedLinux>());
+    expect(terminal.cliGuest, isA<IshCliGuest>());
+    expect(
+      environment.cliCacheRoot(cache: "/cache", dataDir: config.dataDir),
+      p.join(config.dataDir, "cli-cache"),
+    );
   });
 
   test("a desktop runs commands and CLIs in the machine's own shell", () {
     final terminal = const HostTerminal().open(setupOf());
     expect(terminal.linux, isA<NoLinux>());
     expect(terminal.cliGuest, isA<HostCliGuest>());
+  });
+
+  test("a desktop runs commands with or without a Linux picked; a phone "
+      "only with one it offers", () {
+    expect(const NoLinux().runsCommandsWith(null), isTrue);
+    expect(const NoLinux().runsCommandsWith("alpine"), isTrue);
+    const phone = ProotLinux("arm64-v8a");
+    expect(phone.runsCommandsWith(null), isFalse);
+    // Picked on iOS, which this phone does not run.
+    expect(phone.runsCommandsWith("alpine-arm64"), isFalse);
+    expect(phone.runsCommandsWith("alpine"), isTrue);
+    // A build with no proot runs none of what it offers.
+    expect(
+      const MissingProotLinux("arm64-v8a").runsCommandsWith("alpine"),
+      isFalse,
+    );
   });
 }

@@ -372,26 +372,10 @@ void main() {
 
     // The marker alone is not enough on Android: Byte Repair needs a rootfs
     // with a package manager, and with none picked there is no shell at
-    // all — a setup run under a rootfs leaves the marker on disk, so the
-    // unpicked env that follows is what
-    // the closing phase of the test below asserts. The `androidTest` wrapper
-    // sets the platform override the way `link_opener_test.dart` does, and
-    // undoes it before the tear-down.
-    void androidTest(
-      String description,
-      Future<void> Function(WidgetTester) body,
-    ) {
-      testWidgets(description, (tester) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        try {
-          await body(tester);
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
-        }
-      });
-    }
-
-    androidTest(
+    // all. A setup run under a rootfs leaves the marker on disk, so the
+    // unpicked env that follows is what the closing phase asserts. The
+    // device's `LinuxHost` is what decides, not the platform.
+    testWidgets(
       "a rootfs env on Android lets the composer through with the marker",
       (tester) async {
         app.dispose();
@@ -428,6 +412,33 @@ void main() {
         expect(find.byType(Composer), findsNothing);
       },
     );
+
+    // A build with no proot runs nothing, whatever the marker and the pick
+    // say: the bar stays up.
+    testWidgets("an Android build with no proot keeps the setup bar up", (
+      tester,
+    ) async {
+      app.dispose();
+      app = TestApp.create(
+        linuxHost: const MissingProotLinux("arm64-v8a"),
+        linuxes: const {"alpine"},
+      );
+      File(app.config.setupCompleteFile(project: ByteRepairProject().dir))
+        ..createSync(recursive: true)
+        ..writeAsStringSync("done");
+      await io(
+        tester,
+        () => app.container
+            .read(appSettingsProvider.notifier)
+            .setRootfs("alpine"),
+      );
+      await openEmpty(tester);
+
+      await pick(tester, byteRepairProjectLabel.english);
+
+      expect(find.byType(NeedsSetupBar), findsOneWidget);
+      expect(find.byType(Composer), findsNothing);
+    });
 
     // The built-in ships its own question, so picking it asks what the chat is.
     testWidgets("picking the built-in asks the question anonymously", (

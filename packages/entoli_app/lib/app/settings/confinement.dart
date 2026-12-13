@@ -9,7 +9,7 @@ final pickedConfinementProvider = Provider<Confinement>((ref) {
   final selected = ref.watch(appSettingsProvider.select((s) => s.rootfsId));
   final installed = ref.watch(installedRootfsProvider);
   return selected == null || !installed.contains(selected)
-      ? ref.watch(hostConfinementProvider)
+      ? ref.watch(terminalConfinementProvider)
       : Confinement.guest;
 });
 

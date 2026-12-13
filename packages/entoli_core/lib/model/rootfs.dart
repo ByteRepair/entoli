@@ -160,6 +160,11 @@ abstract class LinuxHost {
   /// picked: a desktop's. A phone has none to offer, so nothing picked there
   /// is no terminal.
   bool get hasHostShell => false;
+
+  /// Whether commands have somewhere to run with [rootfsId] picked: a Linux
+  /// this device offers and runs, or the machine's own shell.
+  bool runsCommandsWith(String? rootfsId) =>
+      hasHostShell || runsLinux && offered(rootfsId) != null;
 }
 
 /// Android, whose Linux runs under the proot this build carries for [abi].
@@ -178,19 +183,19 @@ final class ProotLinux extends LinuxHost {
   bool get runsLinux => true;
 }
 
-/// Android, from a build with no proot in it for [abi]: a fault of the APK,
-/// which the Terminal page says rather than describing a device that cannot
-/// run one.
+/// Android, from a build with no proot in it for [abi], or one that could
+/// not read the device's ABI (null) to find it: a fault of the APK, which the
+/// Terminal page says rather than describing a device that cannot run one.
 final class MissingProotLinux extends LinuxHost {
   const MissingProotLinux(this.abi);
 
-  final String abi;
+  final String? abi;
 
   @override
   List<Rootfs> get catalog => const [alpine];
 
   @override
-  String get imageKey => abi;
+  String? get imageKey => abi;
 
   @override
   bool get runsLinux => false;

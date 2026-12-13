@@ -39,7 +39,6 @@ export "package:entoli_shell/entoli_shell.dart"
         captureLoginPath,
         deleteTree,
         deviceAbi,
-        hostConfinement,
         hostToolsDirIn,
         installBundledTools,
         readOnlyDirs;
@@ -67,16 +66,9 @@ import "../../data/local/linux_reminder_alarms.dart";
 import "../../data/local/macos_reminder_alarms.dart";
 import "../../data/tls.dart" show tlsClient;
 import "../l10n/translation.dart";
-import "form_factor.dart" show isPhone;
 import "keyring_secret_store.dart";
 import "signaling_server.dart";
 import "update.dart";
-
-/// Where the CLI programs and their sessions' folders are kept: the cache,
-/// except on iOS, where the emulator sees the app's data directory at its
-/// own path and nothing else of the host.
-String cliCacheRoot({required String cache, required String dataDir}) =>
-    Platform.isIOS ? p.join(dataDir, "cli-cache") : cache;
 
 AppUpdateHost createAppUpdateHost(String cacheDir) {
   final flavour = Platform.isLinux
@@ -145,12 +137,15 @@ String? byteRepairBinDir(String cacheDir) =>
 /// the chat page asks it in a build.
 ///
 /// On the host the binary must be there too: the tools live in a cache the OS
-/// may empty. On a phone a rootfs must be picked, since without one there is
-/// no shell to stand the setup up again in.
-bool setupComplete(AppConfig config, String? project, String? binDir) {
-  if (isPhone && AppSettings.load(config).rootfsId == null) {
-    return false;
-  }
+/// may empty. Where nothing [runsCommands], there is nowhere to stand the
+/// setup up again in.
+bool setupComplete(
+  AppConfig config,
+  String? project,
+  String? binDir, {
+  required bool runsCommands,
+}) {
+  if (!runsCommands) return false;
   if (!File(config.setupCompleteFile(project: project)).existsSync()) {
     return false;
   }
