@@ -308,6 +308,7 @@ class _TotalContextRow extends OneSettingRow<int> {
     ownReset: true,
     child: _TokenCountTile(
       setting: setting,
+      at: at,
       title: context.tr.settings.totalContext,
       hint: context.tr.settings.theMostContextAChat,
       min: SettingKeys.minTotalContext,
@@ -408,6 +409,7 @@ class _ResponseLengthRow extends SettingsRowWidget {
             ),
             _TokenCountTile(
               setting: SettingKeys.responseLength,
+              at: at,
               title: tr.settings.maximumResponseLength,
               hint: tr.settings.tokensAtLeastMin(
                 min: SettingKeys.minResponseLength,
@@ -435,6 +437,7 @@ class _ResponseLengthRow extends SettingsRowWidget {
 class _TokenCountTile extends ConsumerWidget {
   const _TokenCountTile({
     required this.setting,
+    required this.at,
     required this.title,
     required this.hint,
     required this.min,
@@ -443,6 +446,7 @@ class _TokenCountTile extends ConsumerWidget {
   });
 
   final DefaultedSetting<int> setting;
+  final ScopeAddress at;
   final bool captioned;
   final String title;
   final String hint;
@@ -451,7 +455,7 @@ class _TokenCountTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scope = scopeOf(ref, _app);
+    final scope = scopeOf(ref, at);
     final value = scope.resolve(setting)!;
     return PromptedRow(
       label: title,

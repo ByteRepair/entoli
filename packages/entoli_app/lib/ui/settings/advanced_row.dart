@@ -9,7 +9,6 @@ import "package:entoli_core/view/widgets/notice.dart";
 
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
-import "../../providers.dart" show showAdvancedProvider;
 import "../widgets/resettable_field.dart";
 import "scope_of.dart";
 import "settings_part_page.dart";
@@ -69,7 +68,7 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   Widget build(BuildContext context) {
     if (_Inside.isAbove(context)) return widget.child;
     final scope = scopeOf(ref, widget.at);
-    final (sight, verdict) = _judge(WidgetReader(ref), scope);
+    final (sight, verdict) = _judge(WidgetReader(ref));
     final held = _heldId != null;
     final drawn = held || verdict.shown;
     if (!held) {
@@ -139,7 +138,7 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
         final reader = ContainerReader(
           ProviderScope.containerOf(context, listen: false),
         );
-        final (_, verdict) = _judge(reader, scopeAt(reader, widget.at));
+        final (_, verdict) = _judge(reader);
         if (!verdict.shown) {
           _sayHidden(verdict);
           _drawnForChange = false;
@@ -152,16 +151,9 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
     super.deactivate();
   }
 
-  /// How the row stands at [scope], and the filters' verdict on it.
-  (AdvancedSight, SettingsVerdict) _judge(
-    SettingReader reader,
-    SettingsScope scope,
-  ) {
-    final sight = AdvancedSight.of(
-      widget.values,
-      scope,
-      showAll: reader.watch(showAdvancedProvider),
-    );
+  /// How the row stands, and the filters' verdict on it.
+  (AdvancedSight, SettingsVerdict) _judge(SettingReader reader) {
+    final sight = SettingsRow(widget.values, at: widget.at).sight(reader);
     return (
       sight,
       _SeenRow(widget.values, sight.drawn, at: widget.at).verdict(reader),
@@ -225,7 +217,7 @@ class _Inside extends InheritedWidget {
 }
 
 /// A row whose sight is already worked out, so the filters reuse it. It
-/// keeps itself drawn while held, and says so when let go.
+/// leaves the hold out: the row holds itself, and says so when let go.
 class _SeenRow extends SettingsRow {
   const _SeenRow(super.values, this.drawn, {super.at});
 

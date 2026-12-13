@@ -29,7 +29,9 @@ final class RefReader implements SettingReader {
   T read<T>(ProviderListenable<T> provider) => ref.read(provider);
 
   @override
-  void invalidate(ProviderOrFamily provider) => ref.invalidate(provider);
+  void invalidate(ProviderOrFamily provider) {
+    if (ref.mounted) ref.invalidate(provider);
+  }
 }
 
 /// A container as a reader outside any build: [watch] only reads.

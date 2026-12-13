@@ -17,7 +17,8 @@ abstract mixin class SettingsPart {
   /// The parts inside it, none for a row.
   List<SettingsPart> get parts => const [];
 
-  /// Whether this device can do what the part is for.
+  /// Whether this device can do what the part is for. What it depends on is
+  /// read through [reader]: a category's answer is kept until that changes.
   bool supported(SettingReader reader) => true;
 
   /// Whether the part is drawn as Advanced Settings stands. Only rows, and
@@ -46,13 +47,16 @@ mixin SettingsRowPart on SettingsPart {
   @override
   String get id => values.map((v) => v.id).join(",");
 
+  /// How the row stands with Advanced Settings.
+  AdvancedSight sight(SettingReader reader) => AdvancedSight.of(
+    values,
+    scopeAt(reader, at),
+    showAll: reader.watch(showAdvancedProvider),
+  );
+
   @override
   bool advancedDrawn(SettingReader reader) =>
-      AdvancedSight.of(
-        values,
-        scopeAt(reader, at),
-        showAll: reader.watch(showAdvancedProvider),
-      ).drawn ||
+      sight(reader).drawn ||
       reader.watch(heldRowsProvider.select((held) => held.contains(id)));
 }
 

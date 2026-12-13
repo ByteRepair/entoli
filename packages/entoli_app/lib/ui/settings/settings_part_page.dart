@@ -38,6 +38,10 @@ abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
       for (final section in sections)
         if (section.verdict(reader).shown) section,
     ];
+    assert(
+      sections.map((s) => s.id).toSet().length == sections.length,
+      "a page's sections have ids of their own, which key them",
+    );
     if (!scrolls) {
       assert(sections.length == 1, "a page that scrolls itself is one section");
       return passing.isEmpty ? const SizedBox.shrink() : passing.single.child;
@@ -67,16 +71,17 @@ class SettingsSection with SettingsPart {
 
   final WidgetBuilder? header;
 
-  Widget get child {
-    assert(_child != null || rows.isNotEmpty, "a section of rows has rows");
-    return _child ?? _Rows(header: header, rows: rows);
-  }
+  Widget get child => _child ?? _Rows(header: header, rows: rows);
 
   /// The rows it is made of, judged before it is built.
   final List<SettingsRowWidget> rows;
 
   @override
-  List<SettingsPart> get parts => rows;
+  List<SettingsPart> get parts {
+    // No parts would pass it as a leaf.
+    assert(_child != null || rows.isNotEmpty, "a section of rows has rows");
+    return rows;
+  }
 }
 
 /// A row of Settings as a widget, judged by what it sets before it is
@@ -142,7 +147,7 @@ class _SectionList extends StatelessWidget {
     semanticChildCount: sections.length,
     children: [
       for (final (i, section) in sections.indexed) ...[
-        if (i > 0) Divider(key: ValueKey("${section.id} divider")),
+        if (i > 0) const Divider(),
         IndexedSemantics(
           key: ValueKey(section.id),
           index: i,
