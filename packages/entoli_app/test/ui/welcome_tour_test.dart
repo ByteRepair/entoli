@@ -4,7 +4,6 @@ import "dart:io";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart" show MethodChannel;
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
@@ -15,8 +14,9 @@ import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show CliProvider;
 import "package:entoli_shell/entoli_shell.dart" show HostCliGuest;
 import "package:entoli_core/model/agent_browser.dart"
-    show EmbeddedBrowser, embeddedBrowserId;
+    show AgentBrowser, EmbeddedBrowser, embeddedBrowserId;
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/config.dart" show AppConfig;
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -566,15 +566,7 @@ void main() {
       tester,
     ) async {
       final helium = FakeHelium()..installing = Completer();
-      app = TestApp.create(
-        browser: (config) => CdpBrowser(
-          browserDir: p.join(config.dataDir, "browser"),
-          picked: () => AppSettings.load(config).agentBrowser,
-          visible: () => false,
-          environment: () => const {},
-          embedded: helium,
-        ),
-      );
+      app = TestApp.create(browser: (config) => _cdp(config, helium));
       await app.pump(tester, const _Shell(), settle: false);
       await pumpUntil(tester, find.textContaining("Installing Helium"));
 
@@ -620,12 +612,9 @@ void main() {
         "browser", () {
       app = TestApp.create(
         linuxHost: const ProotLinux("arm64-v8a"),
-        browser: (config) => CdpBrowser(
-          browserDir: p.join(config.dataDir, "browser"),
-          picked: () => null,
-          visible: () => false,
-          environment: () => const {},
-          embedded: FakeHelium(),
+        browser: (config) => _cdp(
+          config,
+          FakeHelium(),
           webViews: const MethodChannel("test/browser"),
         ),
       );
@@ -635,15 +624,7 @@ void main() {
     });
 
     test("a desktop's plan is the model catalog, then Helium", () {
-      app = TestApp.create(
-        browser: (config) => CdpBrowser(
-          browserDir: p.join(config.dataDir, "browser"),
-          picked: () => null,
-          visible: () => false,
-          environment: () => const {},
-          embedded: FakeHelium(),
-        ),
-      );
+      app = TestApp.create(browser: (config) => _cdp(config, FakeHelium()));
       final plan = app.container.read(setupPlanProvider);
       expect(plan.steps, [isA<ModelCatalogSetup>(), isA<HeliumSetup>()]);
       expect(plan.progress, isA<PlanProgress>());
@@ -654,27 +635,35 @@ void main() {
         setupSources: const [_RequiredSource(), ...builtInSetupSources],
       );
       final plan = app.container.read(setupPlanProvider);
-      expect(plan.steps, [isA<_RequiredStep>(), isA<ModelCatalogSetup>()]);
+      expect(plan.steps, [isA<_RequiredCatalog>(), isA<ModelCatalogSetup>()]);
     });
 
     testWidgets("a step the app cannot go without offers Retry alone", (
       tester,
     ) async {
-      app = TestApp.create(setupSources: const [_RequiredSource()]);
+      app = TestApp.create(
+        modelCatalogCached: false,
+        setupSources: const [_RequiredSource()],
+      );
       await app.pump(tester, const _Shell(), settle: false);
       await settleUntil(
         tester,
         () => find.text("Retry").evaluate().isNotEmpty,
         what: "the failure",
       );
-      expect(find.text("The server did not answer."), findsOneWidget);
+      expect(find.text("models.dev did not send it."), findsOneWidget);
       expect(find.text("Skip"), findsNothing);
       expect(find.textContaining("Skipped"), findsNothing);
+      app.container.read(firstRunSetupProvider.notifier).skip();
 
+      // The fetch is tried again, fails again, and the page stays.
       await tester.tap(find.text("Retry"));
-      await tester.pump();
+      await settleUntil(
+        tester,
+        () => find.text("Retry").evaluate().isNotEmpty,
+        what: "the second failure",
+      );
       expect(find.byType(WelcomePage), findsNothing);
-      expect(find.text("Retry"), findsOneWidget);
     });
 
     testWidgets("a first launch with no catalog fetches it before the tour", (
@@ -800,46 +789,32 @@ class FakeHelium implements EmbeddedBrowser {
   Future<void> remove() async => installedVersion = null;
 }
 
-/// A step the app cannot go without, whose server never answers.
-class _RequiredStep extends SetupStep {
-  const _RequiredStep();
+/// The model catalog as a step the app cannot go without.
+class _RequiredCatalog extends ModelCatalogSetup {
+  const _RequiredCatalog();
 
   @override
-  Phrase get name => const Verbatim("the settings");
-
-  @override
-  Phrase get purpose => const Verbatim("the app can start");
-
-  @override
-  Phrase get whenSkipped => const Verbatim("never");
-
-  @override
-  bool get skippable => false;
-
-  @override
-  bool get counts => false;
-
-  @override
-  ProviderListenable<bool> get done => _never;
-
-  @override
-  ProviderListenable<Object?> get changes => _never;
-
-  @override
-  DownloadProgress? progressOf(Ref ref) => null;
-
-  @override
-  Phrase? failureOf(Ref ref) => const Verbatim("The server did not answer.");
-
-  @override
-  void start(Ref ref) {}
+  Phrase? get whenSkipped => null;
 }
-
-final _never = Provider<bool>((ref) => false);
 
 class _RequiredSource extends SetupSource {
   const _RequiredSource();
 
   @override
-  Iterable<SetupStep> stepsFor(Ref ref) => const [_RequiredStep()];
+  Iterable<SetupStep> stepsFor(Ref ref) => const [_RequiredCatalog()];
 }
+
+/// The agent's browser as the app launches it, or in its own WebView where
+/// [webViews] is given.
+AgentBrowser _cdp(
+  AppConfig config,
+  EmbeddedBrowser embedded, {
+  MethodChannel? webViews,
+}) => CdpBrowser(
+  browserDir: p.join(config.dataDir, "browser"),
+  picked: () => AppSettings.load(config).agentBrowser,
+  visible: () => false,
+  environment: () => const {},
+  embedded: embedded,
+  webViews: webViews,
+);

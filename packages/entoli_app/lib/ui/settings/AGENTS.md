@@ -267,7 +267,7 @@ its bar the whole plan (`PlanProgress`, each step an equal share and unpacking
 its `unpackShare` of that, so it only moves forward). The page runs the steps
 one after another, each started when the one before is done or skipped; a step
 is done when its setting is picked, so the page has no Next. A failure offers
-Retry, or a Skip that lasts the launch; a step that is not `skippable` offers
+Retry, or a Skip that lasts the launch; a step with no `whenSkipped` offers
 Retry alone, and the page is not left until it is done. A step subclass says
 what it is called, when it is done, how it is started, and where it has got; a
 `DownloadSetupStep` reads the last from the download catalog it installs

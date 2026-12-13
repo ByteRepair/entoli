@@ -27,7 +27,8 @@ class EntoliApp {
   const EntoliApp();
 
   /// Providers an app built on this package binds in place of Entoli's, in
-  /// every session it starts.
+  /// every session it starts. Setup sources go through [setupSources]
+  /// instead: the two would bind the same provider.
   @protected
   List<Override> get overrides => const [];
 

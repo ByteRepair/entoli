@@ -159,16 +159,17 @@ abstract class SetupStep {
   /// What it is for, after "Installing [name], so".
   Phrase get purpose;
 
-  /// What becomes of it when skipped, after "Skipped, ".
-  Phrase get whenSkipped;
+  /// What becomes of it when skipped, after "Skipped, ". Null where the app
+  /// does not go on without it: a failure then offers Retry alone, and the
+  /// setup is not left until it is done. To hold on later launches too, such
+  /// a step [repeats].
+  Phrase? get whenSkipped;
+
+  bool get skippable => whenSkipped != null;
 
   /// Whether it runs again on a later launch where it is not [done], rather
   /// than on the first alone.
   bool get repeats => false;
-
-  /// Whether the app goes on without it. Where not, a failure offers Retry
-  /// alone, and the setup is not left until it is done.
-  bool get skippable => true;
 
   /// Whether [progressOf] counts anything, for a bar to fill from.
   bool get counts => true;
@@ -306,7 +307,7 @@ class ModelCatalogSetup extends SetupStep {
   Phrase get purpose => Phrase((tr) => tr.devices.thePickersCanSayWhat);
 
   @override
-  Phrase get whenSkipped => Phrase((tr) => tr.devices.itIsFetchedAgainOn);
+  Phrase? get whenSkipped => Phrase((tr) => tr.devices.itIsFetchedAgainOn);
 
   @override
   bool get repeats => true;
@@ -372,7 +373,7 @@ class AlpineSetup extends DownloadSetupStep {
   Phrase get purpose => Phrase((tr) => tr.devices.theAgentHasATerminal);
 
   @override
-  Phrase get whenSkipped => Phrase((tr) => tr.devices.installLaterInTerminal);
+  Phrase? get whenSkipped => Phrase((tr) => tr.devices.installLaterInTerminal);
 
   @override
   ProviderListenable<DownloadState> get downloads => rootfsDownloadsProvider;
@@ -414,7 +415,7 @@ class HeliumSetup extends DownloadSetupStep {
   Phrase get purpose => Phrase((tr) => tr.devices.theAgentHasABrowser);
 
   @override
-  Phrase get whenSkipped =>
+  Phrase? get whenSkipped =>
       Phrase((tr) => tr.devices.installLaterInAgentBrowser);
 
   @override
