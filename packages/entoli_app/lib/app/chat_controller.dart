@@ -19,6 +19,7 @@ export "package:entoli_core/transcript/turn_driver.dart";
 import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "open_chats.dart";
+import "suggested_replies.dart";
 
 /// A chat on this device: the [ChatRoom] that drives it, held by Riverpod.
 /// What is here is what the room is not — the settings it reads, and the
@@ -104,6 +105,8 @@ class ChatController extends Notifier<ChatViewState>
         unawaited(_autoCompact());
       }
     });
+    // Held while the controller is: the page may come back to the chat.
+    ref.listen(suggestedRepliesProvider(chatId), (_, _) {});
     ref.onDispose(() {
       open.dropped(chatId);
       room.dispose();
@@ -155,7 +158,10 @@ class ChatController extends Notifier<ChatViewState>
       _notifyFailure(reason, errorLine);
 
   @override
-  void settledDone() => unawaited(_autoCompact());
+  void settledDone() {
+    unawaited(_autoCompact());
+    unawaited(_maybeSuggestReplies());
+  }
 
   // What the page drives.
 
@@ -271,6 +277,28 @@ class ChatController extends Notifier<ChatViewState>
     await repo.retitle(chatId, title);
     if (!ref.mounted) return;
     ref.invalidate(chatListProvider);
+  }
+
+  /// Offer what the user might say next to the answer the room settled on.
+  /// Dropped if anything was said or started while the model was asked.
+  Future<void> _maybeSuggestReplies() async {
+    if (!ref.mounted) return;
+    final suggestions = ref.read(suggestedRepliesProvider(chatId).notifier);
+    suggestions.offer(null);
+    final exchange = SuggestedReplies.lastExchange(
+      state.chat?.messages ?? const [],
+    );
+    if (exchange == null || await _isHeadless() || !ref.mounted) return;
+    final replies = await ref
+        .read(chatRepositoryProvider)
+        .suggestReplies(
+          said: exchange.said.plainText,
+          reply: exchange.answer.finalText,
+        );
+    if (!ref.mounted || replies.isEmpty) return;
+    final offered = SuggestedReplies(exchange.answer.id, replies);
+    if (offered.shownIn(state).isEmpty) return;
+    suggestions.offer(offered);
   }
 
   /// Compacts when the session has grown past the configured share of the

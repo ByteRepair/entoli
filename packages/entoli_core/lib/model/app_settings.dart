@@ -192,6 +192,9 @@ class AppSettings {
   String? get titleModelId => doc.read(SettingKeys.titleModelId);
   set titleModelId(String? value) => doc.set(SettingKeys.titleModelId, value);
 
+  bool get suggestReplies => doc.of(SettingKeys.suggestReplies);
+  set suggestReplies(bool value) => doc.set(SettingKeys.suggestReplies, value);
+
   String? get titleProviderId => doc.read(SettingKeys.titleProviderId);
   set titleProviderId(String? value) =>
       doc.set(SettingKeys.titleProviderId, value);

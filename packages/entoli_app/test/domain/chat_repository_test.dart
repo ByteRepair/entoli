@@ -685,6 +685,49 @@ void main() {
     });
   });
 
+  group("suggesting replies", () {
+    ChatRepository repoWithTitleModel() => repoWith(
+      AppSettings(titleProviderId: "anthropic", titleModelId: "claude-haiku-3"),
+    );
+
+    test("with no title model configured, nothing is asked", () async {
+      final repo = repoWith(AppSettings());
+
+      expect(await repo.suggestReplies(said: "hi", reply: "hello"), isEmpty);
+      expect(backend.questions, isEmpty);
+    });
+
+    test("switched off, nothing is asked", () async {
+      final repo = repoWith(
+        AppSettings(titleProviderId: "anthropic")..suggestReplies = false,
+      );
+
+      expect(await repo.suggestReplies(said: "hi", reply: "hello"), isEmpty);
+      expect(backend.questions, isEmpty);
+    });
+
+    test("the title model is shown the exchange", () async {
+      final repo = repoWithTitleModel();
+      backend.scriptedAnswer = "Add a test\nShow me the diff";
+
+      expect(
+        await repo.suggestReplies(said: "fix the parser", reply: "Fixed it."),
+        ["Add a test", "Show me the diff"],
+      );
+      final question = backend.questions.single;
+      expect(question.prompt, contains("fix the parser"));
+      expect(question.prompt, contains("Fixed it."));
+      expect(question.model, "claude-haiku-3");
+    });
+
+    test("a command's output is not answered", () async {
+      final repo = repoWithTitleModel();
+
+      expect(await repo.suggestReplies(said: "!ls", reply: "a.txt"), isEmpty);
+      expect(backend.questions, isEmpty);
+    });
+  });
+
   test("an attachment saved as a part reads back with its bytes", () async {
     final repo = repoWith(AppSettings());
     final chat = await repo.createChat();

@@ -436,6 +436,8 @@ settings.thisPermanentlyRemovesNChats.one,"Αυτό αφαιρεί μόνιμα 
 settings.thisPermanentlyRemovesNChats.other,"Αυτό αφαιρεί μόνιμα {n} συνομιλίες, μαζί με τους χώρους εργασίας τους. Δεν μπορεί να αναιρεθεί."
 settings.titleLlm,"LLM τίτλων"
 settings.namesAChatFromIts,"Δίνει όνομα σε μια συνομιλία από το πρώτο της μήνυμα. Όταν είναι ανενεργό, οι συνομιλίες μένουν «Νέα συνομιλία» μέχρι να τις μετονομάσετε."
+settings.suggestReplies,"Προτεινόμενες απαντήσεις"
+settings.offersRepliesYouMightSend,"Μετά από μια απάντηση, προτείνει μερικές απαντήσεις που ίσως θέλετε να στείλετε, γραμμένες από το LLM τίτλων."
 settings.newChats,"Νέες συνομιλίες"
 settings.howLongAModelThat,"Πόση ώρα σκέφτεται ένα μοντέλο με συλλογισμό πριν απαντήσει· περισσότερη ώρα σημαίνει πιο αργά και μεγαλύτερο κόστος. Τα μοντέλα χωρίς συλλογισμό δεν λαμβάνουν τίποτα."
 settings.imageGeneration,"Δημιουργία εικόνων"

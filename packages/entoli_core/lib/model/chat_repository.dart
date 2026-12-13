@@ -25,6 +25,7 @@ import "project_folder.dart";
 import "project_settings.dart";
 import "sandbox_grant.dart";
 import "prompt_library.dart";
+import "reply_suggestions.dart";
 import "shell.dart";
 import "offline_project.dart";
 import "sync/chat_merge.dart";
@@ -437,6 +438,28 @@ class ChatRepository {
       provider: provider,
     );
     return answer == null ? null : cleanTitle(answer);
+  }
+
+  /// Replies the user might send next, from the last thing said and its
+  /// answer. Empty where they are switched off or there is no title model:
+  /// they are the title model's, the light one already paid for naming chats.
+  Future<List<String>> suggestReplies({
+    required String said,
+    required String reply,
+  }) async {
+    final settings = _settings();
+    final provider = settings.titleProviderId;
+    if (!settings.suggestReplies || provider == null) return const [];
+    if (said.trim().isEmpty || reply.trim().isEmpty) return const [];
+    // A command's output or a callback's is not a model's answer to talk to.
+    if (shellBypassCommand(said) != null) return const [];
+    if (wiredSkillFromText(said) != null) return const [];
+    final answer = await _backend.ask(
+      suggestionsPrompt(said: said, reply: reply),
+      model: settings.titleModelId,
+      provider: provider,
+    );
+    return answer == null ? const [] : cleanSuggestions(answer);
   }
 
   Future<ChatMeta> loadMeta(String chatId) async =>

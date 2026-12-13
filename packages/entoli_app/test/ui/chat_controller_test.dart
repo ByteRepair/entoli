@@ -24,6 +24,7 @@ import "package:entoli_app/providers.dart"
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/controller_turn_sender.dart";
+import "package:entoli_app/app/suggested_replies.dart";
 import "package:entoli_core/transcript/transcript.dart"
     show Transcript, CompactionRow, MessageRow, ModeRow;
 
@@ -107,6 +108,42 @@ void main() {
       app.backend.prompts.single.prompt.createdAt,
       messages.first.createdAt,
     );
+  });
+
+  group("suggested replies", () {
+    SuggestedReplies? offeredIn(String id) =>
+        app.container.read(suggestedRepliesProvider(id));
+
+    test("a finished answer is offered the title model's replies", () async {
+      app.seedSettings(_withTitleModel);
+      app.backend.scriptedEvents = const [TextDelta("By name."), DoneEvent()];
+      app.backend.scriptedAnswer = "Sort by date\nShow me the code";
+      final (id, _) = await chatWithOneTurn("how do I sort a list?");
+      await waitFor(() => offeredIn(id) != null, what: "the suggestions");
+
+      expect(offeredIn(id)!.shownIn(viewOf(id)), [
+        "Sort by date",
+        "Show me the code",
+      ]);
+      expect(
+        app.backend.questions.map((q) => q.prompt),
+        contains(allOf(contains("how do I sort"), contains("By name."))),
+      );
+    });
+
+    test("they are not shown once something else is said", () async {
+      app.seedSettings(_withTitleModel);
+      app.backend.scriptedEvents = const [TextDelta("By name."), DoneEvent()];
+      app.backend.scriptedAnswer = "Sort by date";
+      final (id, controller) = await chatWithOneTurn("how do I sort?");
+      await waitFor(() => offeredIn(id) != null, what: "the suggestions");
+      final offered = offeredIn(id)!;
+
+      await controller.send("thanks");
+
+      expect(offered.shownIn(viewOf(id)), isEmpty);
+      await waitIdle(id);
+    });
   });
 
   group("a new chat", () {

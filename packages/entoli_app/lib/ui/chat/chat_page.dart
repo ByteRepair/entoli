@@ -21,6 +21,7 @@ import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
 import "chat_settings_page.dart";
 import "../../app/chat_controller.dart";
+import "../../app/suggested_replies.dart";
 import "../../app/chat_session.dart";
 import "../../app/devices/project.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
@@ -42,6 +43,7 @@ import "package:entoli_core/model/formatting.dart" show formatRemaining;
 import "widgets/composer.dart";
 import "widgets/turn_surface.dart";
 import "widgets/composer_controller.dart";
+import "widgets/suggested_reply_chips.dart";
 import "widgets/composer_embed.dart";
 import "widgets/paired_project_badges.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
@@ -719,13 +721,30 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     );
     return switch (slot) {
       ComposerReady(:final binding) => over(
-        Composer(key: _composer, model: _model, binding: binding),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SuggestedReplyChips(
+              chatId: widget.chatId,
+              view: view,
+              onPicked: _pickSuggestion,
+            ),
+            Composer(key: _composer, model: _model, binding: binding),
+          ],
+        ),
       ),
       ComposerAnswering() => over(TurnQuestions(view: view, notifier: driver!)),
       ComposerNeedsSetup() => const NeedsSetupBar(),
       ComposerImported() => ImportedBar(chat: view.chat!.state),
       ComposerViewOnly() || ComposerStarting() => const ViewOnlyBar(),
     };
+  }
+
+  /// A suggested reply, into the composer to be read before it goes; the
+  /// chips leave with it.
+  void _pickSuggestion(String reply) {
+    _composer.currentState?.fill(reply);
+    ref.read(suggestedRepliesProvider(widget.chatId).notifier).offer(null);
   }
 
   /// A passage being answered, into the composer — or, while a question

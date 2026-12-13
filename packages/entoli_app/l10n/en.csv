@@ -457,6 +457,8 @@ settings.thisPermanentlyRemovesNChats.one,"This permanently removes {n} chat, in
 settings.thisPermanentlyRemovesNChats.other,"This permanently removes {n} chats, including their workspaces. It cannot be undone."
 settings.titleLlm,"Title LLM"
 settings.namesAChatFromIts,"Names a chat from its first message. Off, chats stay ""New chat"" until you rename them."
+settings.suggestReplies,"Suggest replies"
+settings.offersRepliesYouMightSend,"After an answer, offers a few replies you might send next, written by the Title LLM."
 settings.newChats,"New chats"
 settings.howLongAModelThat,"How long a model that reasons thinks before it answers; longer is slower and costs more. Models that do not reason are sent nothing."
 settings.imageGeneration,"Image generation"

@@ -784,6 +784,17 @@ repository composes them.
 is one of the prompt's instructions being ignored — a quoted title, a `Title:`
 prefix, an explanation on the next line, thirty words instead of twenty.
 
+### Suggested replies
+
+The title model's other job. When a turn ends `done` (`settledDone`), the
+controller asks `suggestReplies` for up to three things the user might say next,
+from the last user message and the answer, and the chat page draws them as chips
+above the composer. A tap fills the composer rather than sending: the next turn
+may run commands. They are not in the log (`suggestedRepliesProvider`, held by
+the controller) and show only while their answer is the last message and
+nothing runs. Off with Settings > LLMs > Suggest replies, and whenever there is
+no title model; a `!` command or a callback gets none, for the reasons above.
+
 ## Skills and agents
 
 `PromptLibrary` is the whole of what the composer's `/` and `@` menus offer,

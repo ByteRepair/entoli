@@ -63,6 +63,7 @@ class LlmSettings extends StatelessWidget {
       SectionHeader(context.tr.settings.newChats),
       newChatModelField(context.tr),
       titleModelField(context.tr),
+      const _SuggestRepliesRow(),
       ScopedLevels(
         setting: SettingKeys.reasoningEffort,
         at: _app,
@@ -73,6 +74,22 @@ class LlmSettings extends StatelessWidget {
       const _AgentSection(),
       const _TurnsSection(),
     ],
+  );
+}
+
+/// Suggested replies are the title model's, so off with it.
+class _SuggestRepliesRow extends ConsumerWidget {
+  const _SuggestRepliesRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => EnabledRows(
+    enabled: scopeOf(ref, _app).resolve(SettingKeys.titleProviderId) != null,
+    child: ScopedSwitch(
+      setting: SettingKeys.suggestReplies,
+      at: _app,
+      title: context.tr.settings.suggestReplies,
+      subtitle: context.tr.settings.offersRepliesYouMightSend,
+    ),
   );
 }
 

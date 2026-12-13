@@ -205,6 +205,14 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
+  /// Whether a finished turn offers replies the user might send next, asked of
+  /// the title model. Off where there is no title model, whatever this says.
+  static const suggestReplies = DefaultedSetting<bool>(
+    "suggestReplies",
+    BoolCodec(),
+    fallback: true,
+  );
+
   /// What classifies a command as safe enough to run without asking, when
   /// [approveMode] is [ApproveMode.auto]. Both halves or neither: with nothing
   /// here auto mode falls back to asking for every command.

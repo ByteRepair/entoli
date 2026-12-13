@@ -218,6 +218,13 @@ class ComposerState extends ConsumerState<Composer> {
     _focus.requestFocus();
   }
 
+  /// Put [text] in the field in place of what is there, focused, so it can be
+  /// read and changed before it goes.
+  void fill(String text) {
+    _controller.message = text;
+    _focus.requestFocus();
+  }
+
   void _submit({bool queue = false}) => _model.submit(queue: queue);
 
   /// How many lines the field grows to before it scrolls: two more per embed,
