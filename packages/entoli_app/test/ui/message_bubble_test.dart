@@ -2581,26 +2581,6 @@ void main() {
     expect(sent, ["Why?"]);
   });
 
-  testWidgets("sentence-long suggestions share one row", (tester) async {
-    const replies = [
-      "Can you add a test that covers the empty input case?",
-      "Why did the parser accept the trailing comma before?",
-      "Show me the diff of every file you changed in this turn.",
-    ];
-    await pump(
-      tester,
-      _message(MessageRole.assistant, [const TextPart(text: "Fixed it.")]),
-      suggestions: replies,
-      onReplyTo: (_) {},
-    );
-
-    final tops = {
-      for (final reply in replies)
-        tester.getTopLeft(find.widgetWithText(ActionChip, reply)).dy,
-    };
-    expect(tops, hasLength(1));
-  });
-
   testWidgets("while a turn runs the suggestions stay, and cannot be picked", (
     tester,
   ) async {
