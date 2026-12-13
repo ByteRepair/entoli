@@ -4,6 +4,7 @@ import "package:entoli_core/model/date_words.dart" show shortDate, timeOfDay;
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/trigger.dart";
+import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart"
@@ -23,10 +24,30 @@ import "../widgets/temp_chat_ttl_field.dart";
 import "../widgets/opener_row.dart";
 import "../widgets/editable_row.dart";
 import "../widgets/enabled_rows.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 /// The Triggers category: a prompt that a schedule, a countdown or a file
-/// change sends to a chat. Where the platform has no clock to fire one the
-/// category is not listed.
+/// change sends to a chat.
+class TriggerSettings extends SettingsCategoryPage {
+  const TriggerSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.triggers;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("triggers.list", TriggersSection()),
+  ];
+
+  /// Where the platform has no clock to fire a trigger, the category is not
+  /// listed.
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(reminderAlarmsProvider).available;
+}
+
+/// The triggers, and a row to add one.
 class TriggersSection extends ConsumerWidget {
   const TriggersSection({super.key});
 

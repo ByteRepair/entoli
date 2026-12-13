@@ -1,9 +1,11 @@
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/transcript/reader.dart";
 
 import "../../providers.dart";
 import "../devices/project.dart";
+import "model_roles.dart" show ModelRoleKeys;
 
 /// Which level a setting is read and written at, as a value: what a page
 /// names when it asks for a scope.
@@ -61,6 +63,9 @@ sealed class SettingsScope {
   SettingsScope? get parent;
 
   SettingsDocument get document;
+
+  /// What the app would pick for the model role at [keys] now.
+  ModelChoice roleDefault(ModelRoleKeys keys) => root.roleDefault(keys);
 
   /// What this level holds, or null where it holds nothing.
   T? own<T extends Object>(Setting<T> setting) => document.read(setting);
@@ -124,6 +129,9 @@ final class AppScope extends SettingsScope {
 
   @override
   SettingsScope get root => this;
+
+  @override
+  ModelChoice roleDefault(ModelRoleKeys keys) => _notifier.roleDefault(keys);
 
   @override
   SettingsScope? get parent => null;

@@ -35,6 +35,8 @@ import "../widgets/prompt_field.dart";
 import "../widgets/section_header.dart";
 import "../widgets/unfolding_switch_tile.dart";
 import "copy_install_link.dart";
+import "settings_category.dart";
+import "settings_part_page.dart";
 
 const _agentFiles = FileTypes(
   label: "Agent",
@@ -42,6 +44,22 @@ const _agentFiles = FileTypes(
   mimeTypes: ["text/markdown"],
   uniformTypeIdentifiers: ["net.daringfireball.markdown"],
 );
+
+/// The Agents category: the default project's agents.
+class AgentsSettingsPage extends SettingsCategoryPage {
+  const AgentsSettingsPage({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.agents;
+
+  @override
+  bool get scrolls => false;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("agents.list", AgentsSettings()),
+  ];
+}
 
 /// The agents a message can address by name, at [at]: the default project's
 /// on the app's page, a project's on its own. A bundled or inherited agent

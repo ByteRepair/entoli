@@ -74,6 +74,62 @@ void main() {
     expect(find.textContaining("is an advanced setting"), findsOneWidget);
   });
 
+  testWidgets("a reset made elsewhere hides it and says so too", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1200, 1600));
+    await io(tester, () => notifier().put(SettingKeys.turnMaxSteps, 100));
+    await pumpSettings(tester, app, SettingsCategory.llms);
+    await scrollTo(tester, find.text("Max steps per turn"));
+
+    await io(tester, () => notifier().put(SettingKeys.turnMaxSteps, null));
+    await settleIo(tester);
+    expect(find.text("Turns"), findsNothing);
+    expect(find.textContaining("is an advanced setting"), findsOneWidget);
+  });
+
+  testWidgets("a row under a finger keeps its section until let go", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1200, 1600));
+    await io(tester, () => notifier().put(SettingKeys.turnMaxSteps, 100));
+    await pumpSettings(tester, app, SettingsCategory.llms);
+    await scrollTo(tester, find.text("Max steps per turn"));
+
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text("Max steps per turn")),
+    );
+    await io(tester, () => notifier().put(SettingKeys.turnMaxSteps, null));
+    await settleIo(tester);
+    expect(find.text("Max steps per turn"), findsOneWidget);
+    expect(find.text("Turns"), findsOneWidget);
+
+    await finger.up();
+    await settleIo(tester);
+    expect(find.text("Turns"), findsNothing);
+  });
+
+  testWidgets("a screen reader counts only the sections drawn", (tester) async {
+    useWindow(tester, const Size(1200, 1600));
+    final semantics = tester.ensureSemantics();
+    await pumpSettings(tester, app, SettingsCategory.memory);
+    // The list's own node, above a row's.
+    int count() {
+      var node = tester.getSemantics(find.text("Auto memory"));
+      while (node.scrollChildCount == null) {
+        node = node.parent!;
+      }
+      return node.scrollChildCount!;
+    }
+
+    expect(count(), 1);
+
+    await io(tester, () => notifier().put(SettingKeys.showAdvanced, true));
+    await settleIo(tester);
+    expect(count(), 2);
+    semantics.dispose();
+  });
+
   testWidgets("a held switch's reset clears it and hides it", (tester) async {
     useWindow(tester, const Size(1200, 1600));
     await io(

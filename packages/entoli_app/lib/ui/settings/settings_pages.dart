@@ -1,5 +1,7 @@
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../core/l10n/translation.dart";
 import "../profile/profile_page.dart";
@@ -15,52 +17,85 @@ import "memory_settings.dart";
 import "on_device_settings.dart";
 import "provider_settings.dart";
 import "settings_category.dart";
+import "settings_part_page.dart";
 import "skills_settings.dart";
 import "sync_settings.dart";
 import "terminal_settings.dart";
 import "trigger_settings.dart";
 import "voice_settings.dart";
 
-/// What [category] draws, in either of Settings' layouts.
-Widget settingsCategoryBody(SettingsCategory category, {Key? key}) =>
+/// [category]'s page, in either of Settings' layouts.
+SettingsCategoryPage settingsPageOf(SettingsCategory category, {Key? key}) =>
     switch (category) {
-      SettingsCategory.profile => ProfilePage.inSettings(key: key),
+      SettingsCategory.profile => _ProfileSettings(key: key),
       SettingsCategory.general => GeneralSettings(key: key),
+      SettingsCategory.providers => ProviderSettings(key: key),
+      SettingsCategory.onDevice => OnDeviceSettings(key: key),
       SettingsCategory.llms => LlmSettings(key: key),
       SettingsCategory.images => ImageSettings(key: key),
       SettingsCategory.memory => MemorySettings(key: key),
       SettingsCategory.voice => VoiceSettings(key: key),
-      SettingsCategory.agentBrowser => BrowserSettings(key: key),
+      SettingsCategory.triggers => TriggerSettings(key: key),
+      SettingsCategory.agents => AgentsSettingsPage(key: key),
+      SettingsCategory.skills => SkillsSettingsPage(key: key),
       SettingsCategory.integrations => IntegrationsSettings(key: key),
+      SettingsCategory.terminal => TerminalSettings(key: key),
+      SettingsCategory.agentBrowser => BrowserSettings(key: key),
       SettingsCategory.byteRepair => ByteRepairSettings(key: key),
+      SettingsCategory.sync => SyncSettings(key: key),
       SettingsCategory.data => DataSettings(key: key),
+      SettingsCategory.welcome => _WelcomeSettings(key: key),
       SettingsCategory.shortcuts => ShortcutsSettings(key: key),
       SettingsCategory.about => AboutSettings(key: key),
-      SettingsCategory.welcome => Builder(
-        key: key,
-        builder: (context) => Center(
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pushNamed(welcomeRoute),
-            child: Text(context.tr.settings.takeTheWelcomeTour),
-          ),
-        ),
-      ),
-      SettingsCategory.terminal => TerminalSettings(key: key),
-      // Skills and Agents scroll their own list, to keep their footers
-      // fixed to the bottom.
-      SettingsCategory.skills => SkillsSettings(key: key),
-      SettingsCategory.agents => AgentsSettings(key: key),
-      SettingsCategory.sync => SyncSettings(key: key),
-      SettingsCategory.providers => ListView(
-        key: key,
-        children: const [ProvidersSection()],
-      ),
-      SettingsCategory.onDevice => ListView(
-        key: key,
-        children: const [OnDeviceSection()],
-      ),
-      SettingsCategory.triggers => ListView(
-        key: key,
-        children: const [TriggersSection()],
-      ),
     };
+
+extension OfferedCategory on SettingsCategory {
+  /// Whether the category is listed and opened: its page passes the
+  /// filters, and so does one of its sections.
+  bool offered(WidgetRef ref) =>
+      settingsPageOf(this).verdict(WidgetReader(ref)).shown;
+}
+
+/// The profile, as the draft page its card opens.
+class _ProfileSettings extends SettingsCategoryPage {
+  const _ProfileSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.profile;
+
+  @override
+  bool get scrolls => false;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("profile", ProfilePage.inSettings()),
+  ];
+}
+
+/// The welcome tour, which is not settings and opens as a page of its own.
+class _WelcomeSettings extends SettingsCategoryPage {
+  const _WelcomeSettings({super.key});
+
+  @override
+  SettingsCategory get category => SettingsCategory.welcome;
+
+  @override
+  bool get scrolls => false;
+
+  @override
+  List<SettingsSection> get sections => const [
+    SettingsSection("welcome.tour", _TakeTheTour()),
+  ];
+}
+
+class _TakeTheTour extends StatelessWidget {
+  const _TakeTheTour();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: FilledButton(
+      onPressed: () => Navigator.of(context).pushNamed(welcomeRoute),
+      child: Text(context.tr.settings.takeTheWelcomeTour),
+    ),
+  );
+}

@@ -5,6 +5,7 @@ import "package:file/local.dart";
 import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show Override;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/migrations.dart" show deleteX86Leftovers;
@@ -83,16 +84,40 @@ var _updateChecked = false;
 /// The menu bar's, once per process: it answers the platform's channel.
 HostAppMenus? _menus;
 
+/// [own] with [app]'s in place of those for the same providers: a
+/// container that binds one twice fails.
+@visibleForTesting
+List<Override> overridesOver(List<Override> app, List<Override> own) {
+  // Riverpod marks `origin` for tests, but it is the only name an
+  // override has.
+  // ignore: invalid_use_of_visible_for_testing_member
+  Object providerOf(Override o) => o.origin;
+  final bound = app.map(providerOf).toSet();
+  return [
+    for (final o in own)
+      if (!bound.contains(providerOf(o))) o,
+    ...app,
+  ];
+}
+
 /// Everything the app reads out of the data directory, and the container it is
 /// all reached through. One per run of the app — and a second one when a backup
 /// is restored, which is what makes the restore land: see [AppRoot].
 class AppSession {
-  AppSession._(this.container, this._sweep);
+  AppSession._(this.container, this._sweep, this.overrides);
 
   final ProviderContainer container;
   final Timer _sweep;
 
-  static Future<AppSession> start(AppRestart relaunch) async {
+  /// What the app bound over the session's providers, for the session a
+  /// restore starts.
+  final List<Override> overrides;
+
+  /// [overrides] replace the session's own for the same providers.
+  static Future<AppSession> start(
+    AppRestart relaunch, {
+    List<Override> overrides = const [],
+  }) async {
     // Started here and awaited below: on Android it is a channel round trip
     // that nothing between depends on.
     final cacheDir = platform.cacheDir();
@@ -311,7 +336,7 @@ class AppSession {
     );
     const launcher = PluginLinkLauncher();
     final container = ProviderContainer(
-      overrides: [
+      overrides: overridesOver(overrides, [
         appTranslationOverride,
         chatStoreProvider.overrideWithValue(store),
         agentBackendProvider.overrideWithValue(backend),
@@ -383,7 +408,7 @@ class AppSession {
         ),
         syncHubProvider.overrideWithValue(syncHub),
         settingsSyncProvider.overrideWithValue(syncHub.settingsSync),
-      ],
+      ]),
     );
     settingsHome = container;
     triggerRegistry = (chatId, project) =>
@@ -459,6 +484,7 @@ class AppSession {
     return AppSession._(
       container,
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),
+      overrides,
     );
   }
 
@@ -532,7 +558,10 @@ class _AppRootState extends State<AppRoot> {
     } finally {
       // Even after a failed restore: with no session the app is a spinner
       // until it is killed.
-      final next = await AppSession.start(widget.relaunch);
+      final next = await AppSession.start(
+        widget.relaunch,
+        overrides: old.overrides,
+      );
       if (!mounted) {
         await next.dispose();
       } else {

@@ -1115,9 +1115,15 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// what it writes lands in the state this process holds.
   Future<void> edit(void Function(AppSettings) change) => _update(change);
 
-  Future<void> _update(void Function(AppSettings) change) async {
+  Future<void> _update(void Function(AppSettings) change) {
     final next = state.copy();
     change(next);
+    return commit(next);
+  }
+
+  /// Publishes [next] and saves it: every write ends here.
+  @protected
+  Future<void> commit(AppSettings next) async {
     state = next;
     await next.save(_config);
   }
@@ -2002,26 +2008,33 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   /// badges appear immediately.
   Future<void> setTempChatTtl(TempChatTtl? ttl) async {
     await _update((s) => s.tempChatTtl = ttl);
-    await ref.read(chatRepositoryProvider).reanchorProjectTtl(project);
-    ref.invalidate(chatListProvider);
+    await reanchor();
   }
 
   /// The whole of it at once, as a paired device sends it. A TTL change
   /// re-anchors the way [setTempChatTtl] does.
   Future<void> replace(ProjectSettings next) async {
     final ttlChanged = next.tempChatTtl != state.tempChatTtl;
-    state = next.copy();
-    final repo = ref.read(chatRepositoryProvider);
-    await repo.saveProjectSettings(project, state);
-    if (ttlChanged) {
-      await repo.reanchorProjectTtl(project);
-      ref.invalidate(chatListProvider);
-    }
+    await commit(next.copy());
+    if (ttlChanged) await reanchor();
   }
 
-  Future<void> _update(void Function(ProjectSettings) change) async {
+  /// Re-anchors the project's chats to a TTL just set.
+  @protected
+  Future<void> reanchor() async {
+    await ref.read(chatRepositoryProvider).reanchorProjectTtl(project);
+    ref.invalidate(chatListProvider);
+  }
+
+  Future<void> _update(void Function(ProjectSettings) change) {
     final next = state.copy();
     change(next);
+    return commit(next);
+  }
+
+  /// Publishes [next] and saves it: every write ends here.
+  @protected
+  Future<void> commit(ProjectSettings next) async {
     state = next;
     await ref.read(chatRepositoryProvider).saveProjectSettings(project, next);
   }
@@ -2041,13 +2054,10 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
 
   // The home device re-anchors its own chats.
   @override
-  Future<void> setTempChatTtl(TempChatTtl? ttl) =>
-      _update((s) => s.tempChatTtl = ttl);
+  Future<void> reanchor() async {}
 
   @override
-  Future<void> _update(void Function(ProjectSettings) change) async {
-    final next = state.copy();
-    change(next);
+  Future<void> commit(ProjectSettings next) async {
     state = next;
     // Refused or unanswered: back to what the device last said.
     if (!await ref.read(syncHubProvider).writeRemoteProject(at, next) &&

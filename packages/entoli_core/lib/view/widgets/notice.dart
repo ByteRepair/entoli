@@ -34,6 +34,19 @@ void Function(Object error) sayLater(BuildContext context) {
   };
 }
 
+/// A [notify] that still lands once [context] is gone, through the root
+/// overlay it is under now: for what is said as a widget is taken away.
+void Function(String message, {NoticeAction? action}) notifyLater(
+  BuildContext context,
+) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  return (message, {action}) {
+    if (overlay != null && overlay.mounted) {
+      _showIn(overlay, message, error: false, action: action);
+    }
+  };
+}
+
 void _show(
   BuildContext context,
   String message, {
