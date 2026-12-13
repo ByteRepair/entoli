@@ -6,7 +6,8 @@ import "shell.dart" show ShellResult;
 const parentAddress = "parent";
 
 /// What one turn may hand to other conversations, and how it reaches them:
-/// the port the `task`, `send_message` and `start_session` tools speak to.
+/// the port the `task`, `send_message`, `start_session` and `stop` tools
+/// speak to.
 /// A sub-agent and a sub-session are each a conversation of their own — a
 /// sub-agent's a transcript inside this chat, a sub-session's a chat of the
 /// user's — run by the same room a chat runs in, so what is said to one
@@ -49,6 +50,10 @@ abstract interface class Delegation {
     required String prompt,
     bool fork = false,
   });
+
+  /// Stop sub-agent or sub-session [id], one this conversation started, where
+  /// it is at work.
+  Future<ShellResult> stop(String id);
 
   /// Carry on sub-agent [id]'s answer to [callId], cut off when the app
   /// went: null where there is nothing of it to carry on.

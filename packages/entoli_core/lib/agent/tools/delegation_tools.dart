@@ -374,3 +374,49 @@ class StartSessionTool extends AgentTool {
     );
   }
 }
+
+/// Stops a sub-agent or a sub-session at work, as the user's stop button
+/// does: what it did so far stays, and `send_message` carries it on.
+class StopTool extends AgentTool {
+  StopTool(super.offer);
+
+  @override
+  ToolGroup? get group => null;
+
+  @override
+  String get name => stopToolName;
+
+  @override
+  bool get offered => offer.caps.task;
+
+  @override
+  String get description =>
+      "Stop a sub-agent{{#$startSessionToolName}} or sub-session"
+      "{{/$startSessionToolName}} at work, by its id, when its work is no "
+      "longer needed. What it did so far is kept.";
+
+  @override
+  Map<String, dynamic> get schema => {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description":
+            "The sub-agent's{{#$startSessionToolName}} or sub-session's"
+            "{{/$startSessionToolName}} id.",
+      },
+    },
+    "required": ["id"],
+  };
+
+  @override
+  Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
+    final id = stringArg(call.argumentsJson, "id");
+    yield toolCalled(call, id);
+    if (id == null) {
+      yield toolFailed(call, 'The $stopToolName tool takes {"id": "..."}.');
+      return;
+    }
+    yield ToolResultEvent(toolRan(call, await turn.delegation!.stop(id)));
+  }
+}

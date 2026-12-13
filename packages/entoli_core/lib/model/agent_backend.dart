@@ -202,6 +202,9 @@ const sendMessageToolName = "send_message";
 /// one in the sidebar.
 const startSessionToolName = "start_session";
 
+/// The tool that stops a sub-agent or a sub-session at work.
+const stopToolName = "stop";
+
 /// What the turn is doing right now, for the row the spinner is on. Null means
 /// it is no longer worth saying — the reply has started, and the caret says the
 /// rest.

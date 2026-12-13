@@ -25,6 +25,7 @@ import "package:entoli_core/model/room/sub_agent_rooms.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/sub_sessions.dart";
+import "package:entoli_core/model/turn_sender.dart" show TurnOutcome;
 import "package:entoli_core/store/file_chat_store.dart";
 
 import "../../harness.dart";
@@ -67,6 +68,25 @@ class _ChatHost implements RoomHost {
 
   @override
   ChatSubAgents get subAgents => _rooms.of(_chatId);
+}
+
+/// The sub-sessions' chats, each its room, as the app's controllers hold
+/// them.
+class _RoomChats implements SessionChats {
+  _RoomChats(this._room);
+
+  final ChatRoom Function(String chatId) _room;
+
+  @override
+  Future<Message?> ask(String chatId, Message say) => _room(chatId).ask(say);
+
+  @override
+  Future<bool> stop(String chatId) async {
+    final room = _room(chatId);
+    if (!room.state.isRunning) return false;
+    await room.abort();
+    return true;
+  }
 }
 
 /// Sub-agents and sub-sessions as the app runs them: the real backend,
@@ -148,7 +168,7 @@ void main() {
             parentChat: parentChat,
             sessions: ChildSessions(
               repo,
-              (id, say) => chatRoom(id).ask(say),
+              _RoomChats(chatRoom),
               ref.chatId,
               project,
               open: opened.add,
@@ -225,6 +245,20 @@ void main() {
     return listed.future.whenComplete(() => running.removeListener(check));
   }
 
+  /// Completes once the backend lists a turn of chat [id] as running: past
+  /// where a stop could land before the turn has begun.
+  Future<void> backendRuns(String id) {
+    final running = backend.runningTurns;
+    final listed = Completer<void>();
+    void check() {
+      if (running.value.contains(id) && !listed.isCompleted) listed.complete();
+    }
+
+    running.addListener(check);
+    check();
+    return listed.future.whenComplete(() => running.removeListener(check));
+  }
+
   const settings = TurnSettings(
     model: "fake-model",
     provider: "fake",
@@ -291,6 +325,7 @@ void main() {
       expect(tools, contains("send_message"));
       expect(tools, isNot(contains("task")));
       expect(tools, isNot(contains("start_session")));
+      expect(tools, isNot(contains("stop")));
       expect(tools, isNot(contains("ask_user")));
     });
 
@@ -380,7 +415,10 @@ void main() {
       final result = await d.message("s9", "hello", callId: "m1");
 
       expect(result.returnCode, -1);
-      expect(result.exceptionInfo, contains("No sub-agent is called s9"));
+      expect(
+        result.exceptionInfo,
+        contains("No sub-agent or sub-session is called s9"),
+      );
       expect(result.exceptionInfo, contains("s1"));
     });
 
@@ -763,6 +801,74 @@ void main() {
       expect(message.id, started.id);
       expect(message.from, 'Sub-session ${started.id} ("docs")');
       expect(message.notification, contains("which branch?"));
+    });
+
+    test("`stop` stops a sub-agent or a sub-session at work, and neither "
+        "wakes the chat", () async {
+      await wire([
+        [saidOnly("never")],
+        [saidOnly("never")],
+      ]);
+      client.silences.addAll([0, 1]);
+      final reported = reports(2);
+      await delegation().start(
+        id: "s1",
+        agent: "general",
+        prompt: "watch the logs",
+        background: true,
+      );
+      await working("s1");
+      final started = await startSession();
+      await backendRuns(started.id);
+
+      final stopAgent = await delegation().stop("s1");
+      final stopSession = await delegation().stop(started.id);
+
+      expect(stopAgent.output, "Stopped sub-agent s1.");
+      expect(stopSession.output, "Stopped sub-session ${started.id}.");
+      final posted = await reported;
+      final agent = posted.whereType<SubAgentReport>().single;
+      final session = posted.whereType<SessionReport>().single;
+      expect(agent.stopped, isTrue);
+      expect(session.outcome, TurnOutcome.aborted);
+      expect([agent.notification, session.notification], [null, null]);
+    });
+
+    test("`stop` on one that is idle, or that never ran, says so", () async {
+      await wire([
+        [saidOnly("done")],
+      ]);
+      await delegation().start(id: "s1", agent: "general", prompt: "look");
+
+      final idle = await delegation().stop("s1");
+      final unknown = await delegation().stop("nobody");
+
+      expect(idle.output, "Sub-agent s1 is idle.");
+      expect(unknown.returnCode, -1);
+      expect(unknown.exceptionInfo, contains("No sub-agent or sub-session"));
+    });
+
+    test("a sub-session's turn the chat asked for wakes it; one the user "
+        "drove there waits for its next step", () async {
+      await wire([
+        [saidOnly("started")],
+        [saidOnly("shorter now")],
+      ]);
+      final first = reports(1);
+      final started = await startSession();
+      final [asked] = await first;
+      final second = reports(1);
+
+      await chatRoom(started.id).send("make it shorter");
+
+      final [own] = await second;
+      asked as SessionReport;
+      own as SessionReport;
+      expect((asked.asked, asked.reply), (true, "started"));
+      expect(asked.notification, contains("started"));
+      expect((own.asked, own.reply), (false, "shorter now"));
+      expect(own.notification, isNull);
+      expect(own.note, contains("a turn you did not start"));
     });
   });
 }

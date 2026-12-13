@@ -20,6 +20,7 @@ import "../prompt_library.dart" show nameOf;
 import "../integration_request.dart";
 import "../reaction.dart";
 import "../turn_recorder.dart";
+import "../turn_sender.dart" show TurnOutcome;
 import "../wired_skill.dart";
 import "agent.dart";
 import "room_state.dart";
@@ -1521,6 +1522,7 @@ class ChatRoom {
           : null,
     );
     done.complete(reason);
+    _tellParent(turn, reason);
     _answered(replyId: turn.replyId);
     await _host.turnEnded(reason, turn.errorLine);
     if (reason == TurnEnd.aborted || reason == TurnEnd.error) {
@@ -1551,6 +1553,30 @@ class ChatRoom {
     // After the settle, whose handoffs are the room's own next turns: a
     // wake waits behind them rather than talking over them.
     _wakeForUnheard();
+  }
+
+  /// How a sub-session's turn ended, told to the chat that started it. Only
+  /// a turn that chat asked for wakes it; the user's own wait for its next
+  /// step.
+  void _tellParent(_RunningTurn turn, TurnEnd? reason) {
+    final chat = state.chat;
+    final parent = chat?.state.parent;
+    if (chat == null || parent == null || !conversation.isChat) return;
+    final messages = chat.messages;
+    final reply = messages.firstWhereOrNull((m) => m.id == turn.replyId);
+    _repo
+        .inboxOf(ConversationRef.chat(parent))
+        .post(
+          SessionReport(
+            chatId: chatId,
+            title: chat.state.title,
+            outcome: TurnOutcome.of(reason),
+            reply: reply?.plainText ?? "",
+            asked: _answers.keys.any(
+              (id) => replyTo(messages, id)?.id == turn.replyId,
+            ),
+          ),
+        );
   }
 
   /// A turn has ended: the room may hand off. Under the wave orderings the

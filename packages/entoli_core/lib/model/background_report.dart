@@ -135,15 +135,16 @@ final class ParentMessage extends BackgroundReport {
   String? get notification => systemNotification([_headline, text.trim()]);
 }
 
-/// A sub-session ended a turn the agent started in it, with [reply] as what
-/// it said last. A turn the user drove there themselves reports nothing: the
-/// parent did not ask for it.
+/// A sub-session ended a turn, with [reply] as what it said last. Only one
+/// the agent [asked] for wakes it; the rest, the turns the user drove there,
+/// wait for its next step.
 final class SessionReport extends BackgroundReport {
   SessionReport({
     required this.chatId,
     required this.title,
     required this.outcome,
     required this.reply,
+    required this.asked,
   }) : key = "session:${const Uuid().v4()}";
 
   final String chatId;
@@ -151,23 +152,26 @@ final class SessionReport extends BackgroundReport {
   final TurnOutcome outcome;
   final String reply;
 
+  /// Whether the parent asked for the turn, rather than the user.
+  final bool asked;
+
   /// Its own, since a sub-session reports once for every turn it is sent.
   @override
   final String key;
 
   String get _headline =>
       "Sub-session $chatId (\"$title\") ${switch (outcome) {
-        TurnOutcome.done => "finished its turn",
+        TurnOutcome.done => asked ? "finished its turn" : "finished a turn",
         TurnOutcome.error => "stopped on an error",
         TurnOutcome.aborted => "was stopped",
-      }}.";
+      }}${asked ? "" : ", in a turn you did not start"}.";
 
   @override
   String get note =>
       [_headline, if (reply.trim().isNotEmpty) reply.trim()].join("\n");
 
   @override
-  String? get notification => outcome == TurnOutcome.aborted
+  String? get notification => !asked || outcome == TurnOutcome.aborted
       ? null
       : systemNotification([
           _headline,

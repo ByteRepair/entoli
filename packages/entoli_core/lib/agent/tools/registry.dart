@@ -35,6 +35,7 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   TaskTool(offer),
   SendMessageTool(offer),
   StartSessionTool(offer),
+  StopTool(offer),
   WebSearchTool(offer),
   WebFetchTool(offer),
   WeatherTool(offer),

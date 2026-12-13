@@ -1,5 +1,6 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/models.dart" show Message;
+import "package:entoli_core/model/sub_sessions.dart";
 import "package:entoli_core/model/turn_sender.dart";
 
 import "../providers.dart";
@@ -34,19 +35,36 @@ class ChatControllerTurnSender implements TurnSender {
       final running = controller.turnDone;
       if (running != null) await running;
       await controller.send(prompt);
-      final reason = await controller.turnDone;
-      final outcome = switch (reason) {
-        TurnEnd.done => TurnOutcome.done,
-        TurnEnd.error => TurnOutcome.error,
-        TurnEnd.stepLimit => TurnOutcome.error,
-        TurnEnd.aborted => TurnOutcome.aborted,
-        null => TurnOutcome.aborted,
-      };
+      final outcome = TurnOutcome.of(await controller.turnDone);
       return (outcome: outcome, snippet: controller.replyText);
     } finally {
       hold.close();
     }
   }
+}
+
+/// The sub-sessions' chats through their controllers: what one is told is
+/// said in the room the user sees, and its stop is the page's.
+class ChatControllerSessionChats implements SessionChats {
+  ChatControllerSessionChats(this._container);
+
+  final ProviderContainer _container;
+
+  @override
+  Future<Message?> ask(String chatId, Message say) async {
+    // Held until answered: the turn ending can let go a chat nobody has open.
+    final chat = chatControllerProvider(chatId);
+    final hold = _container.listen(chat, (_, _) {});
+    try {
+      return await _container.read(chat.notifier).ask(say);
+    } finally {
+      hold.close();
+    }
+  }
+
+  @override
+  Future<bool> stop(String chatId) =>
+      _container.read(turnControlProvider).stop(chatId);
 }
 
 /// A chat's turn as its page would show it — waiting on an approval or an

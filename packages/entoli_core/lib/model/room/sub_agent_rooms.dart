@@ -360,6 +360,29 @@ class _ChatDelegation implements Delegation {
   }) => sessions!.start(title: title, prompt: prompt, fork: fork);
 
   @override
+  Future<ShellResult> stop(String id) async {
+    final children = _rooms._childrenOf(_chatId);
+    if (children._asked.containsKey(id)) {
+      if (!children.running.value.any((r) => r.id == id)) {
+        return ShellResult(returnCode: 0, output: "Sub-agent $id is idle.");
+      }
+      await children.stop(id);
+      return ShellResult(returnCode: 0, output: "Stopped sub-agent $id.");
+    }
+    final sessions = this.sessions;
+    if (sessions != null &&
+        (await sessions.list()).any((chat) => chat.id == id)) {
+      return ShellResult(
+        returnCode: 0,
+        output: await sessions.stop(id)
+            ? "Stopped sub-session $id."
+            : "Sub-session $id is idle.",
+      );
+    }
+    return ShellResult.failed(_unknown(id));
+  }
+
+  @override
   Future<ShellResult?> resume(String id, {required String callId}) async {
     final sub = await _rooms._reopen(_subAgent(id));
     final chat = sub?.room.state.chat;
@@ -464,7 +487,8 @@ class _ChatDelegation implements Delegation {
 
   String _unknown(String id) {
     final known = _rooms._childrenOf(_chatId)._asked.keys.toList();
-    return "No sub-agent is called $id."
+    return "No sub-agent${sessions == null ? "" : " or sub-session"} is "
+        "called $id."
         "${known.isEmpty ? "" : " This chat's are: "
                   "${known.join(", ")}."}";
   }
@@ -532,6 +556,10 @@ class _SubAgentDelegation implements Delegation {
     required String prompt,
     bool fork = false,
   }) => throw UnsupportedError("A sub-agent starts no sessions.");
+
+  @override
+  Future<ShellResult> stop(String id) =>
+      throw UnsupportedError("A sub-agent has nothing to stop.");
 
   @override
   Future<ShellResult?> resume(String id, {required String callId}) async =>

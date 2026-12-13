@@ -696,5 +696,8 @@ class UnusedDelegation implements Delegation {
       null;
 
   @override
+  Future<ShellResult> stop(String id) => throw UnimplementedError();
+
+  @override
   Future<void> cancel() async {}
 }

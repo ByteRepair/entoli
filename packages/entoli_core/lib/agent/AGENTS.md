@@ -906,7 +906,8 @@ which is how a sub-session's report reaches a parent nobody had open.
 
 **What was stopped wakes nobody**: a job stopped, a sub-agent stopped, a
 sub-session whose turn was aborted. Whoever stopped it knows, and its
-`notification` is null. One report is one wake, so a watcher that keeps dying
+`notification` is null. Nor does a sub-session's turn the user drove: the
+agent did not ask for it, and hears it at its next step. One report is one wake, so a watcher that keeps dying
 cannot loop. The chat draws the wake's prompt as the app's note, not the
 user's; see "When a turn is over" in
 `packages/entoli_core/lib/model/room/AGENTS.md`.
@@ -987,7 +988,8 @@ that loop again, so the backend is handed a `DelegationFactory` that `main`
 binds to the rooms. The ones at work are each conversation's `ChatSubAgents`,
 which outlive the turn so a background one stays listed and stoppable; the
 room reads its `running` the way it reads the jobs, and `RunningStrip` draws
-them as pills. A turn's stop stops the ones it is waiting on.
+them as pills. A turn's stop stops the ones it is waiting on, and the agent
+stops one it no longer needs with `stop`, as the user's pill does.
 `DelegationTool` (`tools/delegation_tools.dart`) is what `task`,
 `send_message` and `start_session` share: a batch runs concurrently, capped by
 `BuiltinOptions.maxConcurrentSubAgents` (8 by default — deep-research can fan
@@ -1085,15 +1087,21 @@ does, with the user free to say something in it.
 `start_session` takes a title, a prompt and `fork`, which copies the parent's
 conversation in the way a forked sub-agent's is (`ChatRepository.forkInto`,
 its attachments saved again under the new chat's `resources/`). The call is
-answered as soon as the chat exists. How a turn the parent started there
-ended is a `SessionReport` in the parent's inbox, and the parent's room is
-opened to hear it; a turn the user drove in it reports nothing, being theirs.
+answered as soon as the chat exists.
+
+How each turn there ended is a `SessionReport` in the parent's inbox, posted
+by the sub-session's own room (`ChatRoom._tellParent`), since only the room
+knows how a turn ended: a reply cut off by a stop still answers the ask. A
+turn the parent asked for wakes it, and the parent's room is opened to hear
+it; a turn the user drove there is noted without waking, heard at the
+parent's next step, as in Claude Code.
 
 **What a sub-agent can do, a sub-session can, the same way**, as in Claude
 Code, where a sub-agent and a side session are one idea at two sizes. A
-message to one goes through its room's `ChatRoom.ask` (`AskChat`, bound in
-`AppSession` to the chat's controller), so a sub-session at work reads it at
-its next step as a sub-agent does, and an idle one runs a turn on it. It can
+message to one goes through its room's `ChatRoom.ask` (`SessionChats`, bound
+in `AppSession` to the chats' controllers), so a sub-session at work reads it
+at its next step as a sub-agent does, and an idle one runs a turn on it;
+`stop` stops either, a sub-session as its stop button does. It can
 `send_message` to `parent`: its turn's settings carry the chat that started
 it (`TurnSettings.parentChat`), and the message reaches that chat as the same
 `ParentMessage` a sub-agent's does, worded by who sent it. A fork of either is
@@ -1101,7 +1109,8 @@ offered exactly what a fresh one is. `sub_agent_test.dart` holds all of this
 over real rooms.
 
 The tools reach this through `SubSessions` on the turn's `Delegation`, which
-`ChildSessions` implements over the repository and the ask; it is bound in
+`ChildSessions` implements over the repository and `SessionChats`; it is
+bound in
 `AppSession`, since only the app holds the chats' controllers. A sub-agent has
 no `start_session`.
 

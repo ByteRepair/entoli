@@ -18,7 +18,6 @@ import "package:entoli_core/model/app_settings.dart" show AppSettings;
 import "package:entoli_core/model/trigger_manager.dart"
     show TriggerRegistryFactory;
 import "package:entoli_core/model/delegation.dart" show DelegationFactory;
-import "package:entoli_core/model/models.dart" show Message;
 import "package:entoli_core/model/sub_sessions.dart" show ChildSessions;
 import "package:entoli_core/model/project.dart" show everyProject;
 import "package:entoli_core/model/prompt_library.dart";
@@ -429,19 +428,6 @@ class AppSession {
     settingsHome = container;
     triggerRegistry = (chatId, project) =>
         ProviderTriggerOwner(container).registryFor(chatId, project);
-    // A sub-session is told things the way a sub-agent is: steering its turn
-    // under way. Held until answered, since the turn ending can let go a chat
-    // nobody has open.
-    Future<Message?> askChat(String chatId, Message say) async {
-      final chat = chatControllerProvider(chatId);
-      final hold = container.listen(chat, (_, _) {});
-      try {
-        return await container.read(chat.notifier).ask(say);
-      } finally {
-        hold.close();
-      }
-    }
-
     delegation =
         (ref, {required project, required conversation, required parentChat}) =>
             container
@@ -453,7 +439,7 @@ class AppSession {
                   parentChat: parentChat,
                   sessions: ChildSessions(
                     container.read(chatRepositoryProvider),
-                    askChat,
+                    ChatControllerSessionChats(container),
                     ref.chatId,
                     project,
                     // Built, its room loads and hears the inbox; the open
