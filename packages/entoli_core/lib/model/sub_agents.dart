@@ -77,10 +77,10 @@ class NoSubAgents implements ChatSubAgents {
   Future<void> stop(String id) async {}
 
   @override
-  Future<void> carryOnBackground(
-    List<Message> conversation, {
-    String? project,
-  }) async {}
+  Future<void> interrupt() async {}
+
+  @override
+  Future<void> carryOnBackground(List<Message> conversation) async {}
 
   @override
   Future<bool> respondApproval(
@@ -100,9 +100,13 @@ abstract interface class ChatSubAgents {
   /// Stop sub-agent [id]: a background one reports that it was stopped.
   Future<void> stop(String id);
 
-  /// Carry on the ones a chat with [conversation], in [project], had
-  /// working in the background when the app went.
-  Future<void> carryOnBackground(List<Message> conversation, {String? project});
+  /// Interrupt the ones its turn waits on, their calls left open to carry
+  /// on; the background ones work on.
+  Future<void> interrupt();
+
+  /// Carry on the ones a chat with [conversation] had working in the
+  /// background when the app went.
+  Future<void> carryOnBackground(List<Message> conversation);
 
   /// What its sub-agents, at any depth, wait for the user to approve: a
   /// chat's banner asks for them, as for its own agent.

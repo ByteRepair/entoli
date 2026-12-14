@@ -446,10 +446,15 @@ void main() {
     });
 
     test("a chat a project's deletion took is let go of, its sub-agents "
-        "stopped", () async {
+        "stopped; a draft is not", () async {
       await wire([
         [saidOnly("never heard")],
       ]);
+      await repo.createProject("work");
+      await repo.moveChat(chatId, "work");
+      final heard = repo.changes.listen(rooms.hear);
+      addTearDown(heard.cancel);
+      final draft = rooms.of("draft-1");
       final hold = client.holds[0] = Completer<void>();
       final asking = client.started.firstWhere((at) => at == 0);
       await delegation().start(
@@ -460,14 +465,21 @@ void main() {
       );
       await asking;
 
-      await rooms.closeDeleted();
-      expect(rooms.of(chatId).running.value, hasLength(1));
+      await repo.createProject("other");
+      final children = rooms.of(chatId);
+      expect(children.running.value, hasLength(1));
 
-      await FileChatStore(config).delete(chatId);
-      await rooms.closeDeleted();
+      // Heard by the registry, which listened first, before this.
+      final told = repo.changes.firstWhere(
+        (e) => e is ProjectsChanged && e.deleted.isNotEmpty,
+      );
+      await repo.deleteProject("work");
+      await told;
       hold.complete();
 
-      expect(rooms.of(chatId).running.value, isEmpty);
+      expect(children.running.value, isEmpty);
+      expect(rooms.of(chatId), isNot(same(children)));
+      expect(rooms.of("draft-1"), same(draft));
     });
 
     test("one whose room is gone is found again by its transcript, where "
@@ -1327,6 +1339,92 @@ void main() {
     expect(answered.output, contains("three"));
   });
 
+  test("a chat interrupted with the app still running, waiting on a "
+      "sub-agent, leaves the call open, and Continue carries it on", () async {
+    await wire([
+      [taskCall("general", "count files", id: "t1")],
+      [saidOnly("never heard")],
+      [saidOnly("three")],
+      [saidOnly("There are three.")],
+    ]);
+    final hold = client.holds[1] = Completer<void>();
+    addTearDown(() {
+      if (!hold.isCompleted) hold.complete();
+    });
+    final room = chatRoom(chatId);
+    await room.loaded;
+    final listed = working("t1");
+    unawaited(room.send("how many files?"));
+    await listed;
+
+    await room.interrupt();
+    hold.complete();
+    await room.turnDone;
+    expect(
+      room.state.chat!.messages.last.parts.whereType<ToolResultPart>(),
+      isEmpty,
+    );
+
+    await room.resume();
+    await room.turnDone;
+
+    final answered = room.state.chat!.messages
+        .expand((m) => m.parts.whereType<ToolResultPart>())
+        .single
+        .result;
+    expect(answered.output, contains("three"));
+  });
+
+  test("a sub-agent that finished as its parent was cut off answers the "
+      "call carried on, rather than reading as cut off", () async {
+    await wire([
+      [saidOnly("three")],
+    ]);
+    await delegation().start(id: "t1", agent: "general", prompt: "count");
+    await rooms.leave(() async {});
+    rooms = SubAgentRooms(repo, openChat: opened.add);
+    final history = [
+      said("u1", MessageRole.user, "how many?"),
+      Message(
+        id: "a1",
+        role: MessageRole.assistant,
+        createdAt: DateTime.utc(2026),
+        parts: [
+          const MessagePart.toolCall(
+            toolCall: ToolCall(
+              id: "t1",
+              name: "task",
+              argumentsJson: '{"agent":"general","prompt":"count"}',
+            ),
+          ),
+        ],
+      ),
+    ];
+
+    final result = await delegation(
+      conversation: history,
+    ).resume("t1", callId: "t1");
+
+    expect(result?.returnCode, 0);
+    expect(result?.output, contains("three"));
+  });
+
+  test("a background start names the agent it started as", () {
+    ToolResult said(String output, {int code = 0}) =>
+        ToolResult(callId: "s1", returnCode: code, output: output);
+
+    expect(
+      startedAs("s1", said(startedInBackground("s1", "explore"))),
+      "explore",
+    );
+    expect(startedAs("s1", said(startedInBackground("s2", "explore"))), isNull);
+    expect(startedAs("s1", said("three files")), isNull);
+    expect(
+      startedAs("s1", said(startedInBackground("s1", "x"), code: 1)),
+      isNull,
+    );
+  });
+
   test("a fork carries the compaction that summarizes what it copies", () {
     final copied = [
       said("u1", MessageRole.user, "build it"),
@@ -1436,7 +1534,12 @@ void main() {
       final d = delegation();
       await d.start(id: "s1", agent: "general", prompt: "a", background: true);
       await first;
-      await d.start(id: "s2", agent: "general", prompt: "b", background: true);
+      await d.start(
+        id: "s2",
+        agent: "general",
+        prompt: "draw the plan",
+        background: true,
+      );
       final reports = repo.inboxOf(chat).posted.take(2).toList();
 
       final stopped = await d.stop("s2");
@@ -1458,6 +1561,62 @@ void main() {
           .carryOnBackground(startedInTheBackground(["s1", "s2"]));
 
       expect(rooms.of(chatId).running.value, isEmpty);
+
+      // Asked again, the model never reads what was stopped.
+      await delegation(
+        conversation: startedInTheBackground(["s1", "s2"]),
+      ).message("s2", "later", callId: "m2");
+      expect(
+        shown(client.sent.length - 1),
+        isNot(contains(contains("draw the plan"))),
+      );
+    });
+
+    test("one asked twice while it waits, given a second place mid-turn, "
+        "answers each in its own turn", () async {
+      await wire([
+        [saidOnly("a done")],
+        [saidOnly("x done")],
+        // A step to steer into, were the second asked mid-turn.
+        [bashCall("ls")],
+        [saidOnly("b done")],
+        [saidOnly("more done")],
+      ], maxInBackground: 2);
+      final holdA = client.holds[0] = Completer<void>();
+      final holdX = client.holds[1] = Completer<void>();
+      final holdB = client.holds[2] = Completer<void>();
+      addTearDown(() {
+        for (final hold in [holdA, holdX, holdB]) {
+          if (!hold.isCompleted) hold.complete();
+        }
+      });
+      final both = client.started.take(2).toList();
+      final b = client.started.firstWhere((at) => at == 2);
+      final d = delegation();
+      final reports = repo.inboxOf(chat).posted.take(4).toList();
+      final xDone = repo
+          .inboxOf(chat)
+          .posted
+          .firstWhere((r) => (r as SubAgentReport).callId == "x");
+      await d.start(id: "s1", agent: "general", prompt: "a", background: true);
+      await d.start(id: "x", agent: "general", prompt: "x", background: true);
+      await both;
+      await d.start(id: "s2", agent: "general", prompt: "b", background: true);
+      await d.message("s2", "more", callId: "m1", background: true);
+
+      holdA.complete();
+      await b;
+      holdX.complete();
+      // Its place given to the second ask while the first is mid-step.
+      await xDone;
+      await pumpEventQueue();
+      holdB.complete();
+      final told = (await reports).cast<SubAgentReport>();
+
+      final outputs = {for (final r in told) r.callId: r.output};
+      // s1 and x start together, so which reply each takes is not fixed.
+      expect({outputs["s1"], outputs["x"]}, {"a done", "x done"});
+      expect((outputs["s2"], outputs["m1"]), ("b done", "more done"));
     });
 
     test("one asked again while it waits for a place answers both, in "

@@ -803,10 +803,10 @@ class FakeSubAgents implements ChatSubAgents {
   Future<void> stop(String id) async => stopped.add(id);
 
   @override
-  Future<void> carryOnBackground(
-    List<Message> conversation, {
-    String? project,
-  }) async {}
+  Future<void> interrupt() async {}
+
+  @override
+  Future<void> carryOnBackground(List<Message> conversation) async {}
 
   @override
   final ValueNotifier<List<ToolApproval>> approvals = ValueNotifier(const []);

@@ -1011,18 +1011,26 @@ Two options on `task`, separate questions:
   runs at most that same cap of them at once (`SubAgentRooms.maxInBackground`,
   a `FifoLimit` per chat, the one `RateLimitGate` takes turns in too), the rest
   waiting their turn: a batch's cap bounds only what it waits on. A wait is
-  per call, so one sub-agent asked again while it waits answers both in turn.
-  One waiting is listed and stoppable like one at work, and stopped, it never
-  runs, reports that it was stopped, and its transcript says so (an aborted
-  turn), so no later launch asks it. One the app's going left unfinished is
+  per call, and one sub-agent's background asks run one after another
+  (`_SubAgent.inTurn`), so one asked again while it waits answers each in its
+  own turn rather than the second steering the first. One waiting is listed
+  and stoppable like one at work, and stopped, it never runs, reports that it
+  was stopped, and its transcript says so (`ChatRoom.withdraw`: the prompt
+  written as taken back before its turn, which the model never reads, or a
+  cut-off answer closed as aborted), so no later launch asks it. One the app's going left unfinished is
   carried on as its chat's room opens (`ChatSubAgents.carryOnBackground`): a
   `task` call answered as started in the background whose transcript ends
   open resumes its turn, one still waiting for a place, never asked, is asked
-  again, and either reports as it would have. A call the conversation still
+  again as the agent its result says it started as (`startedAs`), and either
+  reports as it would have. A call the conversation still
   owes an answer is left to the turn carrying that call on
   (`Delegation.resume`), so nothing is carried on twice: the app's going
-  answers no waited-on `task` or `send_message` call (the room drops its
-  result once the turn is interrupted), so Continue finds it open. A report
+  answers no waited-on `task` or `send_message` call, so Continue finds it
+  open: an interrupt — the app going, or voice mode taking the chat over —
+  interrupts the sub-agents its turn waits on before the stop reaches them
+  (`ChatSubAgents.interrupt`), and the room drops their results once the turn
+  is interrupted. One that finished just as the turn was cut off answers the
+  call carried on with what it said. A report
   posted but not yet heard is held in memory alone and goes with the app; what
   it said is in the sub-agent's transcript.
 

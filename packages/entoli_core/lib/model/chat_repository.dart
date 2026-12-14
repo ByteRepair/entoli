@@ -106,7 +106,10 @@ class Moved extends RepoEvent {
 /// A project made or deleted. The chats a deletion took with it are in the
 /// list this sends a mirror again, not a [Deleted] each.
 class ProjectsChanged extends RepoEvent {
-  const ProjectsChanged();
+  const ProjectsChanged({this.deleted = const []});
+
+  /// The chats a deletion took.
+  final List<String> deleted;
 }
 
 /// A project's own settings were saved.
@@ -258,14 +261,18 @@ class ChatRepository {
     if (!isProjectName(name)) {
       throw ArgumentError.value(name, "name", "not a project name");
     }
-    for (final chat in await listChats()) {
-      if (chat.project == name) await _backend.disposeChat(chat.id);
+    final deleted = [
+      for (final chat in await listChats())
+        if (chat.project == name) chat.id,
+    ];
+    for (final id in deleted) {
+      await _backend.disposeChat(id);
     }
     await _foldersOf(
       name,
     ).reap(under: _config.projectWorkspaceDir(project: name));
     await _store.deleteProject(name);
-    _changes.add(const ProjectsChanged());
+    _changes.add(ProjectsChanged(deleted: deleted));
   }
 
   /// File a chat under another project. Its own workspace travels with it; the

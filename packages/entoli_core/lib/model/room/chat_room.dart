@@ -113,12 +113,7 @@ class ChatRoom {
         _backgroundChanged();
         _wakeForUnheard();
         if (state.chat case final chat?) {
-          unawaited(
-            _subAgents.carryOnBackground(
-              chat.messages,
-              project: chat.state.project,
-            ),
-          );
+          unawaited(_subAgents.carryOnBackground(chat.messages));
         }
       }),
     );
@@ -485,6 +480,35 @@ class ChatRoom {
   /// that reply's turn is over. It steers the turn under way where there is
   /// one, read at that turn's next step, and opens one where there is not.
   /// Nothing answers it where the room was stopped first.
+  /// [say], asked of this idle conversation, taken back before its turn:
+  /// written down unread by the model, or its cut-off answer closed as
+  /// stopped, so nothing carries it on.
+  Future<void> withdraw(Message say) async {
+    await _ready;
+    final chat = state.chat;
+    if (chat == null || state.isRunning) return;
+    final last = chat.messages.lastOrNull;
+    if (chat.unfinished &&
+        last != null &&
+        replyTo(chat.messages, say.id) == last) {
+      await _append([
+        ChatRecord.turnEnd(messageId: last.id, reason: TurnEnd.aborted),
+      ]);
+      final now = state.chat!;
+      _view = state.copyWith(chat: now.copyWith(unfinished: false));
+    } else if (!chat.messages.any((m) => m.id == say.id)) {
+      final taken = say.copyWith(retraction: Retraction.beforeItsTurn);
+      await _append([
+        ...recordsOf([say]),
+        RetractRecord(messageId: say.id, retraction: Retraction.beforeItsTurn),
+      ]);
+      final now = state.chat!;
+      _view = state.copyWith(
+        chat: now.copyWith(messages: [...now.messages, taken]),
+      );
+    }
+  }
+
   Future<Answer> ask(Message message) async {
     await _ready;
     final chat = state.chat;
@@ -1805,19 +1829,27 @@ class ChatRoom {
   /// cancelling closes the stream, so [_finishTurn] can run from the `onDone`
   /// rather than from the line below, and it has to make the same decision
   /// whichever gets there first.
-  Future<void> interrupt() => _stopAll((turn) => turn.interrupted = true);
+  Future<void> interrupt() => _stopAll(
+    (turn) => turn.interrupted = true,
+    // Before the abort reaches them: theirs would end the calls for good.
+    first: _subAgents.interrupt,
+  );
 
   /// The round stops whole: every running turn is marked, then the agent is
   /// cancelled and each turn finished.
   ///
   /// Post: no turn is in flight.
-  Future<void> _stopAll(void Function(_RunningTurn) mark) async {
+  Future<void> _stopAll(
+    void Function(_RunningTurn) mark, {
+    Future<void> Function()? first,
+  }) async {
     final turns = List.of(_turns.values);
     if (turns.isEmpty) return;
     for (final turn in turns) {
       if (!turn.stopped.isCompleted) turn.stopped.complete();
       mark(turn);
     }
+    await first?.call();
     await _repo.abort(conversation);
     await Future.wait([for (final turn in turns) _finishTurn(turn)]);
   }

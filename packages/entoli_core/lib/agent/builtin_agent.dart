@@ -1441,7 +1441,8 @@ class BuiltinAgent implements Turn {
   ToolResultEvent _withNotes(ToolResultEvent event, String? pathNote) {
     final notes = [
       if (event.result.returnCode == 0) ?pathNote,
-      ...?inbox?.takeNotes(),
+      // A result after the stop may not be kept: the notes wait for a turn.
+      if (!_cancelled) ...?inbox?.takeNotes(),
     ];
     return notes.isEmpty
         ? event
