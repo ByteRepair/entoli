@@ -17,7 +17,7 @@ import "package:entoli_core/model/room/chat_room.dart" show retryWait;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
-import "package:entoli_core/model/todo.dart" show todoToolName;
+import "package:entoli_core/model/todo.dart" show ChatTodos, todoToolName;
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, ProjectSettings;
@@ -2369,7 +2369,7 @@ void main() {
     });
 
     test(
-      "a queued say leaves the turn's task list up until its own turn",
+      "a queued say leaves the task list up, and it outlives the turn",
       () async {
         app.backend
           ..scriptedRounds = [
@@ -2400,21 +2400,24 @@ void main() {
           ..hold = Completer<void>();
         addTearDown(() => app.backend.hold?.complete());
         final (id, controller) = await startTurn("take your time");
-        await waitFor(() => viewOf(id).todos != null, what: "the task list");
+        await waitFor(
+          () => viewOf(id).chat!.todos != null,
+          what: "the task list",
+        );
 
         // Said while the turn runs, so it is on the log at once with no reply
-        // behind it. It is queued rather than asked, and the list is the work in
-        // hand: the strip must not go the moment it lands.
+        // behind it. It is queued rather than asked, and the list is the work
+        // in hand: the strip must not go the moment it lands.
         await controller.send("one more thing", queue: true);
         expect(viewOf(id).isRunning, isTrue);
         expect(
-          viewOf(id).todos,
+          viewOf(id).chat!.todos,
           isNotNull,
           reason: "a queued say is not yet a prompt",
         );
 
-        // Its own turn opens at the settle, and the list goes with the turn it
-        // was the work of.
+        // Its own turn opens at the settle and leaves the list alone: it is
+        // the chat's, and nothing has replaced or cleared it.
         app.backend.hold?.complete();
         app.backend.hold = null;
         await waitFor(
@@ -2424,7 +2427,9 @@ void main() {
         );
         await waitIdle(id, limit: const Duration(seconds: 5));
 
-        expect(viewOf(id).todos, isNull);
+        final left = viewOf(id).chat!.todos;
+        expect(left, isNotNull, reason: "the chat's list, not the turn's");
+        expect(left!.items.last.content, "Run the tests");
       },
     );
 

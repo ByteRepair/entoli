@@ -69,8 +69,10 @@ abstract interface class Turn {
   /// each.
   GrantNudges get grantNudges;
 
-  /// The task list this turn's `todo` calls last wrote; null until one has,
-  /// so a list an earlier turn left is not this one's to finish.
+  /// The task list as this turn has it: what the chat's newest `todo` call
+  /// left, and what this turn's own calls last wrote. A list an earlier reply
+  /// left is this one's to carry on, not a new turn's to start afresh — and
+  /// null where the chat has none, or where the one there was cleared.
   TodoList? get todos;
   set todos(TodoList? list);
 

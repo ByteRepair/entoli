@@ -2,7 +2,6 @@ import "dart:convert";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart";
 
 String _args(List<(String, String)> items) => jsonEncode({
@@ -12,28 +11,29 @@ String _args(List<(String, String)> items) => jsonEncode({
   ],
 });
 
-Message _reply(String id, List<(String, String)> items, {int returnCode = 0}) =>
-    Message(
-      id: id,
-      role: MessageRole.assistant,
-      createdAt: DateTime(2026),
-      parts: [
-        MessagePart.toolCall(
-          toolCall: ToolCall(
-            id: "c-$id",
-            name: todoToolName,
-            argumentsJson: _args(items),
-          ),
-        ),
-        MessagePart.toolResult(
-          result: ToolResult(
-            callId: "c-$id",
-            returnCode: returnCode,
-            output: "",
-          ),
-        ),
-      ],
-    );
+Message _reply(
+  String id,
+  List<(String, String)> items, {
+  int returnCode = 0,
+  String? author,
+}) => Message(
+  id: id,
+  role: MessageRole.assistant,
+  createdAt: DateTime(2026),
+  author: author,
+  parts: [
+    MessagePart.toolCall(
+      toolCall: ToolCall(
+        id: "c-$id",
+        name: todoToolName,
+        argumentsJson: _args(items),
+      ),
+    ),
+    MessagePart.toolResult(
+      result: ToolResult(callId: "c-$id", returnCode: returnCode, output: ""),
+    ),
+  ],
+);
 
 Message _prompt(String id) => Message(
   id: id,
@@ -66,51 +66,60 @@ void main() {
     expect(list!.items.single.content, "first");
   });
 
-  test("a new prompt puts the last turn's list away", () {
+  test("a new prompt does not put the last list away", () {
     final earlier = _reply("a", [("one", "pending")]);
 
-    expect(TodoList.ofLastTurn([_prompt("p"), earlier]), isNotNull);
-    expect(TodoList.ofLastTurn([earlier, _prompt("p")]), isNull);
+    expect(
+      TodoList.latestIn([_prompt("p"), earlier])!.items.single.content,
+      "one",
+    );
+    expect(
+      TodoList.latestIn([earlier, _prompt("p")])!.items.single.content,
+      "one",
+    );
   });
 
-  test("a say queued behind a turn leaves the list up until its turn", () {
+  test("a say queued behind a turn leaves the list where it is", () {
     final earlier = _reply("a", [("one", "pending")]);
     // Said while the turn ran, so it landed behind the reply it is queued
     // behind — the log is the queue — and reads as a prompt nothing answered.
+    // The list is the chat's, so neither the say nor its own turn touching the
+    // log changes which list the chat has.
     final queued = [_prompt("p0"), earlier, _prompt("p1")];
 
-    // The turn it was said over is still being worked through: the list is
-    // the work in hand, not one the user moved past, so it stays.
-    expect(TodoList.ofLastTurn(queued, running: true), isNotNull);
-    // Nothing running, so it is the next prompt and the list goes.
-    expect(TodoList.ofLastTurn(queued), isNull);
-
-    // Its own turn opening is a reply landing behind it: the walk reaches it
-    // as a prompt then, and the list it belongs to is put away.
-    final opened = [...queued, _plain("b")];
-    expect(TodoList.ofLastTurn(opened, running: true), isNull);
+    expect(TodoList.latestIn(queued), isNotNull);
+    expect(TodoList.latestIn([...queued, _plain("b")]), isNotNull);
   });
 
-  test("the surface reads the list through what the room is doing", () {
-    final queued = [
+  test("the newest call replaces the list and an empty one clears it", () {
+    final messages = [
       _prompt("p0"),
-      _reply("a", [("one", "pending")]),
+      _reply("a", [("one", "completed"), ("two", "in_progress")]),
       _prompt("p1"),
+      _reply("b", [("three", "pending")]),
     ];
-    ChatViewState during({required bool running}) => ChatViewState(
-      chat: Chat(
-        state: ChatState(
-          id: "c",
-          title: "chat",
-          createdAt: DateTime(2026),
-          updatedAt: DateTime(2026),
-        ),
-        messages: queued,
-      ),
-      isRunning: running,
-    );
 
-    expect(during(running: true).todos, isNotNull);
-    expect(during(running: false).todos, isNull);
+    expect(TodoList.latestIn(messages)!.items.single.content, "three");
+
+    // A cleared list is an empty one, not the list behind it: nothing is left
+    // to work from, and the strip draws nothing.
+    final cleared = TodoList.latestIn([...messages, _reply("c", [])]);
+    expect(cleared, isNotNull);
+    expect(cleared!.isEmpty, isTrue);
+  });
+
+  test("a peer's list is not another participant's to finish", () {
+    final theirs = _reply("a", [("one", "pending")], author: "@scout");
+    final mine = _reply("b", [("two", "in_progress")], author: "@athena");
+    final log = [_prompt("p"), theirs, mine];
+
+    // What the chat shows is the newest, whoever wrote it.
+    expect(TodoList.latestIn(log)!.items.single.content, "two");
+    // What a participant carries on is its own, or one with no author at all.
+    expect(
+      TodoList.latestIn(log, viewer: "athena")!.items.single.content,
+      "two",
+    );
+    expect(TodoList.latestIn([_prompt("p"), theirs], viewer: "athena"), isNull);
   });
 }

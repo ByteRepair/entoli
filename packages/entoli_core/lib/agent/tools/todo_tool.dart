@@ -6,10 +6,11 @@ import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "turn.dart";
 
-/// The turn's checklist: the whole list in every call, and the list read back
+/// The chat's checklist: the whole list in every call, and the list read back
 /// as the result. What it is for is the model's own attention as much as the
 /// user's view — each call puts what is left in the newest part of the
-/// context — so the result repeats it rather than saying "ok".
+/// context, and the list outlives the reply that wrote it — so the result
+/// repeats it rather than saying "ok".
 ///
 /// It is the plan's light half: no approval, no details, no file. An approved
 /// plan is worked through with `plan_done` instead, and the description says
@@ -92,9 +93,11 @@ class TodoTool extends AgentTool {
     yield toolOk(call, list.summary);
   }
 
-  /// A turn that stops with its own list unfinished is told so, once: a stop
-  /// after the reminder is taken as meant. Only the list this turn wrote:
-  /// one an earlier turn left is the user's to pick up or not.
+  /// A turn that stops with the list unfinished is told so, once: a stop
+  /// after the reminder is taken as meant. The list is the chat's, so a reply
+  /// that carried on from an earlier one is told about what that left as much
+  /// as about its own calls — a list nobody finished is still work in hand,
+  /// and clearing it is how a turn says the user has moved on.
   @override
   int get stopNudges => 1;
 
@@ -106,8 +109,9 @@ class TodoTool extends AgentTool {
       "Your task list still has ${left.length} task(s) not completed:",
       for (final item in left) "- ${item.content}",
       "Carry on with them. If one turned out unnecessary, drop it from the "
-          "list; if you are stopping with tasks left, say in your reply "
-          "which and why.",
+          "list; if the work they track is over, clear it with an empty one; "
+          "if you are stopping with tasks left, say in your reply which and "
+          "why.",
     ]);
   }
 }

@@ -196,6 +196,7 @@ class BuiltinAgent implements Turn {
     required this.client,
     required this.shell,
     this.oneShot = false,
+    this.todos,
     required this.workspace,
     required this.projectWorkspace,
     this.environment = const {},
@@ -725,6 +726,10 @@ class BuiltinAgent implements Turn {
   @override
   final GrantNudges grantNudges = GrantNudges();
 
+  /// The list the turn opens on: the chat's newest, as this participant wrote
+  /// it, read off the history by the caller that holds the log — a turn
+  /// carries on what the reply before it left rather than starting from
+  /// nothing. Each `todo` call replaces it, and an empty one clears it.
   @override
   TodoList? todos;
 

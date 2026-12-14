@@ -46,13 +46,10 @@ import "templates.dart";
 /// still open. One written after [from] is read verbatim, and a finished one
 /// is nothing left to work from.
 TodoList? _carriedTodos(List<Message> messages, int from, String? viewer) {
-  bool mine(Message m) {
-    final author = nameOf(m.author);
-    return author == null || author == viewer;
+  if (TodoList.latestIn(messages.skip(from), viewer: viewer) != null) {
+    return null;
   }
-
-  if (TodoList.latestIn(messages.skip(from).where(mine)) != null) return null;
-  final list = TodoList.latestIn(messages.take(from).where(mine));
+  final list = TodoList.latestIn(messages.take(from), viewer: viewer);
   return list == null || list.unfinished.isEmpty ? null : list;
 }
 

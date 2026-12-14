@@ -1,5 +1,6 @@
 import "models.dart";
 import "plan.dart" show PlanTaskStatus;
+import "prompt_library.dart" show nameOf;
 import "tool_arg.dart";
 
 const todoToolName = "todo";
@@ -40,10 +41,16 @@ class TodoItem {
   bool get finished => status == TodoStatus.completed;
 }
 
-/// The model's checklist for the turn's work, as its newest `todo` call wrote
-/// it. Every call sends the whole list, so the newest call is the list and
+/// The model's checklist for the work, as its newest `todo` call wrote it.
+/// Every call sends the whole list, so the newest call is the list and
 /// nothing else is kept: the conversation log is where it lives, a rewind
 /// takes it back with the message, and a mirror has it with the reply.
+///
+/// It is the chat's list rather than a turn's: a reply that ends with tasks
+/// left leaves them for the next turn to carry on, and the newest call
+/// anywhere in the log is the list until a newer one replaces it or an empty
+/// one clears it. A finished list is still a list — it says the work ended
+/// where it did — so clearing it is the model's to do, not a turn boundary's.
 class TodoList {
   const TodoList(this.items);
 
@@ -70,30 +77,14 @@ class TodoList {
 
   /// The newest list [messages] hold: the last `todo` call that ran, read
   /// back from the newest reply. A call that was refused wrote nothing.
-  static TodoList? latestIn(Iterable<Message> messages) {
-    for (final message in messages.toList().reversed) {
-      if (lastOf(message) case final list?) return list;
-    }
-    return null;
-  }
-
-  /// The list the replies since the last prompt wrote: what the chat shows
-  /// while that turn is the latest. A new prompt puts it away until the turn
-  /// it starts writes one of its own.
   ///
-  /// [running] is whether a turn is under way. A say landed while one runs is
-  /// queued rather than asked — the log is the queue — so it is not yet a
-  /// prompt, and putting the list away for it would hide the work the running
-  /// turn is doing. It goes when that say's turn opens, which is a reply
-  /// landing behind it: the walk from the end then reaches it as a prompt.
-  static TodoList? ofLastTurn(List<Message> messages, {bool running = false}) {
-    var end = messages.length;
-    while (running && end > 0 && messages[end - 1].role == MessageRole.user) {
-      end--;
-    }
-    for (var i = end - 1; i >= 0; i--) {
-      final message = messages[i];
-      if (message.role == MessageRole.user) return null;
+  /// [viewer] keeps to the lists that participant wrote, a peer's list being
+  /// the peer's work rather than this turn's to finish. A message with no
+  /// author is everyone's, as the projection words one.
+  static TodoList? latestIn(Iterable<Message> messages, {String? viewer}) {
+    for (final message in messages.toList().reversed) {
+      final author = nameOf(message.author);
+      if (viewer != null && author != null && author != viewer) continue;
       if (lastOf(message) case final list?) return list;
     }
     return null;
@@ -165,6 +156,8 @@ class TodoList {
 }
 
 extension ChatTodos on Chat {
-  /// The task list the chat shows: the latest turn's.
-  TodoList? get todos => TodoList.ofLastTurn(messages);
+  /// The task list the chat shows: the newest one its log holds, whoever
+  /// wrote it and however many turns ago — until a newer call replaces it, an
+  /// empty one clears it, or a rewind takes it away with its message.
+  TodoList? get todos => TodoList.latestIn(messages);
 }

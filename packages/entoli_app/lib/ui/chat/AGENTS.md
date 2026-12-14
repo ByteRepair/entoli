@@ -113,17 +113,15 @@ their message.
 
 ## The task list, on screen
 
-The latest turn's `todo` list shows above the composer beside the goal's row —
+The chat's newest `todo` list shows above the composer beside the goal's row —
 `TodoStrip` — done over total and the core's `TodoWords.headline`, opening in
-place to every task. It is the list the replies since the last prompt wrote
-(`TodoList.ofLastTurn`), so a new prompt puts it away until that turn writes its
-own — an old list left on screen would claim work the user moved past. A
-finished list stays until then, saying it finished. **A say queued behind a
-running turn is not yet a prompt**, though it is on the log as soon as it is
-said: the strip reads `ChatViewState.todos` rather than the chat's own, so the
-room's `isRunning` is what says the say is still waiting, and the list stays up
-for the rest of the turn instead of vanishing the moment the user queues one.
-It goes when that say's turn opens. Each `todo` call in the
+place to every task. It is the chat's list, not the turn's (`ChatTodos.todos`
+over `TodoList.latestIn`), so it outlives the reply that wrote it: a new prompt
+leaves it up, and so does a say queued behind a running turn — which is the
+same fact, since nothing about a turn changes which list the chat has, and the
+strip has no reason to ask the room whether one is running. It goes when a
+newer call replaces it or an empty one clears it, and a finished list stays
+until then, saying it finished. Each `todo` call in the
 reply is a label (`TodoActivity`) reading as the task it moved to, "Task 2 of 5:
 …", opening to the list as that call wrote it; not spoken.
 

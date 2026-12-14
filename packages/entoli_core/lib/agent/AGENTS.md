@@ -1532,6 +1532,17 @@ so a rewind takes it away with its message, a mirror has it with the reply,
 and there is no file for a command to rewrite behind the tool's back. A call
 that was refused wrote nothing.
 
+**The list belongs to the chat, not to the turn.** A reply that stops with
+tasks left leaves them for the next one, and the newest call anywhere in the
+log is the list until a newer call replaces it or an empty one clears it. So a
+turn opens on what the reply before it left rather than on nothing: the
+backend hands it `TodoList.latestIn(history, viewer:)` — its own lists and the
+ones with no author, a peer's being the peer's work — and each call of its own
+replaces that. Clearing is the model's to do, never a turn boundary's: a
+finished list stays on screen saying it finished until the work it tracked is
+over and the model says so with an empty one. In an Omada room the strip shows
+the newest list whoever wrote it; a seat only carries on its own.
+
 **The result reads the list back** — what is in progress and what is left —
 rather than "ok". That is half of what the tool is for: each call puts what
 is left in the newest part of the context, where a long turn's original
@@ -1539,15 +1550,15 @@ request is far behind under command output. One task in progress at a time
 is the one rule enforced, the call refused otherwise, since it is what keeps
 a step from being passed over unmarked.
 
-**A turn that stops with its own list unfinished is told so once**, through
-`beforeStop` beside the plan's. Its own: `Turn.todos` is what this turn's
-calls wrote, null at the start, so a list an earlier turn left does not send
-this one back. Once: the loop keeps a budget per tool (`stopNudges`, the
-plan's two, the list's one) inside its own, so a stop after the reminder is
-taken as meant — the description asks
-the model to say in its reply which tasks were left and why. It is the
-model's own report and nothing checks it; the reminder and the open tasks
-still on screen are what keep it honest.
+**A turn that stops with the list unfinished is told so once**, through
+`beforeStop` beside the plan's. What it reads is the list as it stands, so a
+turn that inherited an earlier reply's open tasks is sent back about them as
+much as about its own; once, because the loop keeps a budget per tool
+(`stopNudges`, the plan's two, the list's one) inside its own, so a stop after
+the reminder is taken as meant. The reminder names the ways out — drop a task,
+clear the list, or say which are left and why — and the description asks for
+the same. It is the model's own report and nothing checks it; the reminder and
+the open tasks still on screen are what keep it honest.
 
 **Compaction carries an open list.** Where the newest list is behind the
 marker, has nothing written after it and still has tasks open, the summary
