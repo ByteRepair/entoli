@@ -3,7 +3,9 @@ import "dart:async";
 import "package:uuid/uuid.dart";
 
 import "chat_log.dart" show TurnEnd;
+import "chat_store.dart";
 import "conversation_ref.dart";
+import "log.dart";
 import "models.dart" show JobEnd;
 import "shell_job.dart" show firstLine, jobEndedNotification;
 import "system_notification.dart";
@@ -25,6 +27,36 @@ sealed class BackgroundReport {
 
   /// What a wake between turns says, or null where this wakes nobody.
   String? get notification;
+
+  /// What a later launch needs of it: how it reads, and whether it wakes.
+  Map<String, Object?> toJson() => {
+    "key": key,
+    "note": note,
+    "notification": notification,
+  };
+}
+
+/// A report a launch before this one received and nobody heard: its words,
+/// kept on disk until they are.
+final class KeptReport extends BackgroundReport {
+  const KeptReport({required this.key, required this.note, this.notification});
+
+  /// Null where [json] is not one.
+  static KeptReport? fromJson(Object? json) => switch (json) {
+    {"key": final String key, "note": final String note} => KeptReport(
+      key: key,
+      note: note,
+      notification: json["notification"] as String?,
+    ),
+    _ => null,
+  };
+
+  @override
+  final String key;
+  @override
+  final String note;
+  @override
+  final String? notification;
 }
 
 /// A background job ended. One that was stopped wakes nobody: whoever
@@ -191,10 +223,13 @@ final class SessionReport extends BackgroundReport {
 /// carries its note or a wake tells it; the room asks after the unheard ones
 /// once a turn is over.
 class ChatInbox {
-  ChatInbox();
+  ChatInbox([this._changed]);
+
+  /// Called as what is unheard changes, for it to be kept.
+  final void Function()? _changed;
 
   /// The inbox of a chat that is gone: what is posted to it reaches nobody.
-  ChatInbox.closed() {
+  ChatInbox.closed() : _changed = null {
     _posted.close();
   }
 
@@ -214,19 +249,34 @@ class ChatInbox {
   void post(BackgroundReport report) {
     if (closed) return;
     _unheard[report.key] = report;
+    _changed?.call();
     _posted.add(report);
+  }
+
+  /// [kept], from a launch before this one, unheard still: added under
+  /// what this one has, without being posted again.
+  void restore(List<BackgroundReport> kept) {
+    if (closed) return;
+    final had = {..._unheard};
+    _unheard
+      ..clear()
+      ..addAll({for (final report in kept) report.key: report})
+      ..addAll(had);
   }
 
   /// The reports the agent has not heard yet, oldest first.
   List<BackgroundReport> get unheard => [..._unheard.values];
 
   /// The agent was told [report] some other way: a wake.
-  void told(BackgroundReport report) => _unheard.remove(report.key);
+  void told(BackgroundReport report) {
+    if (_unheard.remove(report.key) != null) _changed?.call();
+  }
 
   /// Every unheard report's note, once each: what the next tool result says.
   List<String> takeNotes() {
     final notes = [for (final report in _unheard.values) report.note];
     _unheard.clear();
+    if (notes.isNotEmpty) _changed?.call();
     return notes;
   }
 
@@ -237,9 +287,19 @@ class ChatInbox {
 }
 
 /// Every conversation's [ChatInbox] — a chat's and each sub-agent's — held
-/// for as long as the app runs.
+/// for as long as the app runs, and what is unheard in a chat's kept in
+/// [_store] so a report a launch received outlives it.
 class ChatInboxes {
+  ChatInboxes([this._store]);
+
+  final ChatStore? _store;
   final _inboxes = <ConversationRef, ChatInbox>{};
+
+  /// The chats whose kept reports this launch has read back, or is reading.
+  final _restored = <String, Future<void>>{};
+
+  /// Each chat's last write, the next one after it.
+  final _saving = <String, Future<void>>{};
 
   /// The chats closed, whose inboxes are not made again: a report landing
   /// after its chat was deleted reaches nobody, and holds nothing.
@@ -247,7 +307,46 @@ class ChatInboxes {
 
   ChatInbox of(ConversationRef ref) => _gone.contains(ref.chatId)
       ? ChatInbox.closed()
-      : _inboxes.putIfAbsent(ref, ChatInbox.new);
+      : _inboxes.putIfAbsent(ref, () => ChatInbox(() => _save(ref.chatId)));
+
+  /// Read back what [chatId] had unheard when a launch before this one
+  /// went: once, before its rooms ask after it.
+  Future<void> restore(String chatId) {
+    final store = _store;
+    if (store == null) return Future.value();
+    return _restored[chatId] ??= store.loadUnheard(chatId).then((kept) {
+      if (_gone.contains(chatId)) return;
+      for (final MapEntry(:key, :value) in kept.entries) {
+        final [_, ...agents] = key.split("/");
+        final ref = agents.fold(
+          ConversationRef.chat(chatId),
+          (ref, id) => ref.child(id),
+        );
+        of(ref).restore([...value.map(KeptReport.fromJson).nonNulls]);
+      }
+    });
+  }
+
+  /// Keep what [chatId]'s conversations have unheard, after what was kept
+  /// before is read back, so this launch's reports do not write over it.
+  void _save(String chatId) {
+    final store = _store;
+    if (store == null) return;
+    final saved = (_saving[chatId] ?? Future.value())
+        .then((_) => restore(chatId))
+        .then((_) {
+          if (_gone.contains(chatId)) return null;
+          return store.saveUnheard(chatId, {
+            for (final MapEntry(key: ref, value: inbox) in _inboxes.entries)
+              if (ref.chatId == chatId && inbox.unheard.isNotEmpty)
+                ref.key: [for (final report in inbox.unheard) report.toJson()],
+          });
+        })
+        .catchError((Object e) {
+          logFailure("inbox", "could not keep $chatId's reports", e);
+        });
+    _saving[chatId] = saved;
+  }
 
   /// The chat's own inbox.
   ChatInbox forChat(String chatId) => of(ConversationRef.chat(chatId));
@@ -255,6 +354,8 @@ class ChatInboxes {
   /// Close the inboxes of [chatId] and of every sub-agent in it.
   Future<void> closeChat(String chatId) async {
     _gone.add(chatId);
+    // Landed before the chat's directory goes, not into it as it does.
+    await _saving.remove(chatId);
     final refs = [
       for (final ref in _inboxes.keys)
         if (ref.chatId == chatId) ref,
@@ -262,6 +363,11 @@ class ChatInboxes {
     await Future.wait([for (final ref in refs) _inboxes.remove(ref)!.close()]);
   }
 
-  Future<void> close() =>
-      Future.wait({for (final ref in _inboxes.keys) ref.chatId}.map(closeChat));
+  /// The app is going: what is being kept lands first.
+  Future<void> close() async {
+    await Future.wait(_saving.values);
+    await Future.wait(
+      {for (final ref in _inboxes.keys) ref.chatId}.map(closeChat),
+    );
+  }
 }

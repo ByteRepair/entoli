@@ -407,6 +407,39 @@ class FileChatStore implements ChatStore {
   }
 
   @override
+  Future<Map<String, List<Object?>>> loadUnheard(String chatId) async {
+    final text = await _readOrNull(
+      config.unheardFile(chatId, project: await projectOf(chatId)),
+    );
+    if (text == null) return const {};
+    try {
+      return {
+        for (final MapEntry(:key, :value)
+            in (jsonDecode(text) as Map<String, dynamic>).entries)
+          key: value as List<Object?>,
+      };
+    } on Object catch (e) {
+      logFailure("inbox", "$chatId's inbox.json did not parse", e);
+      return const {};
+    }
+  }
+
+  @override
+  Future<void> saveUnheard(
+    String chatId,
+    Map<String, List<Object?>> unheard,
+  ) async {
+    final file = config.unheardFile(chatId, project: await projectOf(chatId));
+    // A chat deleted while its save waited has no folder to put one back in.
+    if (!_fs.directory(p.dirname(file)).existsSync()) return;
+    if (unheard.isEmpty) {
+      if (_fs.file(file).existsSync()) await _fs.file(file).delete();
+      return;
+    }
+    await _write.write(file, jsonEncode(unheard));
+  }
+
+  @override
   Future<String> createArtifact(
     String chatId,
     String sourceDir,

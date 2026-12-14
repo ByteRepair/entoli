@@ -1807,6 +1807,38 @@ void main() {
       expect(client.calls, hasLength(1));
     });
 
+    test("what a chat had unheard when the app went is kept for the next "
+        "launch, until it is heard", () async {
+      await wire([]);
+      final store = FileChatStore(config);
+      const report = SubAgentReport(
+        agentId: "s1",
+        agent: "general",
+        callId: "s1",
+        output: "three files",
+      );
+      final first = ChatInboxes(store);
+      first.forChat(chatId).post(report);
+      first.of(chat.child("s1")).post(report);
+      await first.close();
+
+      final next = ChatInboxes(store);
+      await next.restore(chatId);
+      final [kept] = next.forChat(chatId).unheard;
+      expect(
+        (kept.key, kept.note, kept.notification),
+        (report.key, report.note, report.notification),
+      );
+      expect(next.of(chat.child("s1")).unheard, hasLength(1));
+      next.forChat(chatId).takeNotes();
+      next.of(chat.child("s1")).takeNotes();
+      await next.close();
+
+      final last = ChatInboxes(store);
+      await last.restore(chatId);
+      expect(last.forChat(chatId).unheard, isEmpty);
+    });
+
     test("a chat deleted is let go of", () async {
       await wire([]);
       final children = rooms.of(chatId);

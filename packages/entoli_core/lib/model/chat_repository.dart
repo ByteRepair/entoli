@@ -300,6 +300,7 @@ class ChatRepository {
   /// transcript under the chat's state, which says the project its turns run
   /// in and which a sub-agent's room never writes.
   Future<Chat> openConversation(ConversationRef conversation) async {
+    await _backend.restoreInboxes(conversation.chatId);
     final agentId = conversation.agentId;
     if (agentId == null) return openChat(conversation.chatId);
     final state = await loadState(conversation.chatId);

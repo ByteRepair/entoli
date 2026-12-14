@@ -627,6 +627,10 @@ abstract class AgentBackend {
   /// yet to hear.
   ChatInbox inboxOf(ConversationRef conversation);
 
+  /// Read back what [chatId]'s conversations had unheard when the app last
+  /// went, before a room asks after it.
+  Future<void> restoreInboxes(String chatId);
+
   /// What the chat's model last reported a request cost, in context tokens —
   /// the auto-compact threshold's input. Null where nothing has reported:
   /// no turn yet, a provider that says nothing, or the chat gone from the

@@ -1032,9 +1032,11 @@ Two options on `task`, separate questions:
   room drops their results once the turn is interrupted. The agent is
   cancelled before they answer, so what background work reported stays
   unheard for the next turn rather than riding a result that is dropped. One that finished just as the turn was cut off answers the
-  call carried on with what it said. A report
-  posted but not yet heard is held in memory alone and goes with the app; what
-  it said is in the sub-agent's transcript.
+  call carried on with what it said. A report posted but not yet heard
+  outlives the app: `ChatInboxes` keeps each chat's unheard ones in its
+  `inbox.json` (what each says, and whether it wakes, as a `KeptReport`),
+  written as they are posted and heard, read back as a conversation of the
+  chat is opened, before its room asks after them.
 
 The tools reach the rooms through `Delegation` (`model/delegation.dart`), the
 port a turn holds: the tools sit below the loop, and a sub-agent's room drives

@@ -295,7 +295,9 @@ folders (`writableDirs`), the machine paths every turn in it may write to — ke
 here although they are this machine's, a path from elsewhere granting nothing
 (see "Work folders" in `packages/entoli_app/lib/ui/settings/AGENTS.md`). A chat
 is `chats/<chat-id>/` with `state.json`, `conv.jsonl`, `meta.json`, `sm.json`
-(where its dynamic cards were moved to), `resources/` and `subagents/` in it;
+(where its dynamic cards were moved to), `inbox.json` (what background work
+reported that the agent has not heard yet, created on first use), `resources/`
+and `subagents/` in it;
 where its commands run is `workspace/chats/<chat-id>/`, inside the workspace the
 project shares rather than beside the conversation. Every project is a directory
 under `projects/`, the default one included.

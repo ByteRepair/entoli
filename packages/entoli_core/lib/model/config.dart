@@ -166,6 +166,10 @@ class AppConfig {
   String cardStatesFile(String chatId, {String? project}) =>
       p.join(chatDir(chatId, project: project), "sm.json");
 
+  /// What the chat's conversations had not heard yet; see `ChatInboxes`.
+  String unheardFile(String chatId, {String? project}) =>
+      p.join(chatDir(chatId, project: project), "inbox.json");
+
   String resourcesDir(String chatId, {String? project}) =>
       p.join(chatDir(chatId, project: project), "resources");
 

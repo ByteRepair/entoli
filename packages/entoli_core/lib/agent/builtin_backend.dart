@@ -147,7 +147,7 @@ class BuiltinBackend implements AgentBackend {
   final SubAgentFeed subAgents = SubAgentFeed();
 
   /// What each conversation's background work reports to its agent.
-  final ChatInboxes _inboxes = ChatInboxes();
+  late final ChatInboxes _inboxes = ChatInboxes(store);
 
   late final BackgroundJobs _jobs = BackgroundJobs(config.fs, _inboxes);
 
@@ -156,6 +156,9 @@ class BuiltinBackend implements AgentBackend {
 
   @override
   ChatInbox inboxOf(ConversationRef conversation) => _inboxes.of(conversation);
+
+  @override
+  Future<void> restoreInboxes(String chatId) => _inboxes.restore(chatId);
 
   /// Limits and timeouts for every turn.
   final BuiltinOptions options;

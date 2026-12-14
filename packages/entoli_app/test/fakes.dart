@@ -854,6 +854,9 @@ class FakeBackend implements AgentBackend {
   ChatInbox inboxOf(ConversationRef conversation) => inboxes.of(conversation);
 
   @override
+  Future<void> restoreInboxes(String chatId) async {}
+
+  @override
   Future<Chat> createChat({String? title}) async {
     final now = DateTime.now();
     return Chat(
@@ -1380,6 +1383,18 @@ class FakeChatStore implements ChatStore {
   @override
   Future<void> saveCardStates(String chatId, CardStates states) async =>
       cardStates[chatId] = states;
+
+  final unheard = <String, Map<String, List<Object?>>>{};
+
+  @override
+  Future<Map<String, List<Object?>>> loadUnheard(String chatId) async =>
+      unheard[chatId] ?? const {};
+
+  @override
+  Future<void> saveUnheard(
+    String chatId,
+    Map<String, List<Object?>> kept,
+  ) async => unheard[chatId] = kept;
 }
 
 /// Listening and speaking, with neither. [hear] is the user saying something
