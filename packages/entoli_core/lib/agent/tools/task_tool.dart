@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "../../model/agent_backend.dart";
+import "../../model/bounded.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/shell.dart" show bashToolName;
 import "../../model/tool_arg.dart";
@@ -140,23 +141,11 @@ class TaskTool extends AgentTool {
       controller.add(ToolResultEvent(toolRan(call, result)));
     }
 
-    // A bounded fan-out: maxConcurrentSubAgents workers, each taking the next
-    // call as it finishes one.
-    var next = 0;
-    Future<void> worker() async {
-      while (next < calls.length) {
-        await runOne(next++);
-      }
-    }
-
-    final allDone = Future.wait([
-      for (
-        var w = 0;
-        w < turn.options.maxConcurrentSubAgents && w < calls.length;
-        w++
-      )
-        worker(),
-    ]).whenComplete(controller.close);
+    final allDone = forEachBounded(
+      calls.length,
+      turn.options.maxConcurrentSubAgents,
+      runOne,
+    ).whenComplete(controller.close);
     yield* controller.stream;
     await allDone;
   }

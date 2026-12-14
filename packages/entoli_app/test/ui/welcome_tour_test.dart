@@ -285,7 +285,11 @@ void main() {
 
       expect(find.byType(AlertDialog), findsNothing);
       expect(settings().llmProviders, isEmpty);
-      await io(tester, () => claude.processes.single.exitCode);
+      await settleOn(
+        tester,
+        claude.processes.single.exitCode,
+        what: "the exit",
+      );
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
     testWidgets("an API service opens its preset's page alone", (tester) async {

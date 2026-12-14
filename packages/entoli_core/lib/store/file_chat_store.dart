@@ -6,6 +6,7 @@ import "package:file/file.dart";
 import "package:path/path.dart" as p;
 import "package:uuid/uuid.dart";
 
+import "../model/bounded.dart";
 import "../model/config.dart";
 import "../model/read_only_dirs.dart";
 import "../model/file_errors.dart";
@@ -68,41 +69,50 @@ class FileChatStore implements ChatStore {
     }
   }
 
+  /// How many `state.json` reads a listing has open at once: one per chat
+  /// would open a file per chat, past the descriptor limit of a large store.
+  static const _readers = 16;
+
   Future<List<ChatState>> _listAll() async {
+    final found = (await Future.wait([
+      for (final project in everyProject(await config.projectNames()))
+        _idsIn(project),
+    ])).expand((ids) => ids).toList();
     final chats = <ChatState>[];
-    for (final project in everyProject(await config.projectNames())) {
-      chats.addAll(await _listIn(project));
-    }
-    chats.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    return chats;
+    await forEachBounded(found.length, _readers, (i) async {
+      final (:id, :project) = found[i];
+      final state = await _unlessGone(() => _readState(id, project));
+      if (state != null) chats.add(state);
+    });
+    // By id where the dates tie, so the order does not depend on which read
+    // landed first.
+    return chats..sort(
+      (a, b) => switch (b.updatedAt.compareTo(a.updatedAt)) {
+        0 => a.id.compareTo(b.id),
+        final order => order,
+      },
+    );
   }
 
-  /// Where a chat was found wins over what its `state.json` says, so one moved
-  /// by hand is in the project it was moved to.
-  Future<List<ChatState>> _listIn(String? project) async {
+  /// The chats a project's directory holds. Where a chat was found wins over
+  /// what its `state.json` says, so one moved by hand is in the project it was
+  /// moved to.
+  Future<List<({String id, String? project})>> _idsIn(String? project) async {
     final dir = _fs.directory(config.chatsDir(project: project));
-    if (!dir.existsSync()) return const [];
-    final chats = <ChatState>[];
-    try {
-      await for (final entity in dir.list()) {
-        if (entity is! Directory) continue;
-        final id = p.basename(entity.path);
-        final state = await _unlessGone(_readState(id, project));
-        if (state != null) chats.add(state);
-      }
-    } on FileSystemException catch (e) {
-      // The project deleted since it was seen, its chats with it.
-      if (!e.isNotFound) rethrow;
-      return const [];
-    }
-    return chats;
+    return [
+      for (final entity
+          in await _unlessGone(() => dir.list().toList()) ?? const [])
+        if (entity is Directory)
+          (id: p.basename(entity.path), project: project),
+    ];
   }
 
-  /// A chat a listing found can be taken away before it is read: by a move,
-  /// which [list] looks again for, or by its deletion.
-  static Future<T?> _unlessGone<T>(Future<T?> read) async {
+  /// What a listing finds can be taken away before it is read: a chat by a
+  /// move, which [list] looks again for, or by its deletion or its project's.
+  /// A thunk, since memory's `list` throws before there is a future to catch.
+  static Future<T?> _unlessGone<T>(Future<T?> Function() read) async {
     try {
-      return await read;
+      return await read();
     } on FileSystemException catch (e) {
       if (e.isNotFound) return null;
       rethrow;
