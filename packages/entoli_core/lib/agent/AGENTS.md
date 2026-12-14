@@ -1021,7 +1021,7 @@ Two options on `task`, separate questions:
   carried on as its chat's room opens (`ChatSubAgents.carryOnBackground`): a
   `task` call answered as started in the background whose transcript ends
   open resumes its turn, one still waiting for a place, never asked, is asked
-  again as the agent its result says it started as (`startedAs`), and either
+  again as the agent its call named, and either
   reports as it would have. A call the conversation still
   owes an answer is left to the turn carrying that call on
   (`Delegation.resume`), so nothing is carried on twice: the app's going

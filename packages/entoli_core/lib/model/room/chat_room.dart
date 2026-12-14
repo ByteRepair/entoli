@@ -287,10 +287,7 @@ class ChatRoom {
   /// and let go.
   void dispose() {
     _disposed = true;
-    for (final answer in _answers.values) {
-      answer.complete(const Answer.none());
-    }
-    _answers.clear();
+    _asks.close();
     if (conversation.isChat) unawaited(_repo.cards.unload(chatId));
     _jobs?.jobs.removeListener(_backgroundChanged);
     _subAgents.running.removeListener(_backgroundChanged);
@@ -519,7 +516,7 @@ class ChatRoom {
     await _ready;
     final chat = state.chat;
     if (chat == null) return const Answer.none();
-    final answer = _awaiting(message.id);
+    final answer = _asks.awaiting(message.id);
     final stamped = _stamped(message);
     if (state.isRunning) {
       if (!_steer(stamped)) await _sayLater(stamped);
@@ -534,21 +531,17 @@ class ChatRoom {
   /// after a restart owes its caller.
   Future<Answer> resumeAnswering(String sayId) async {
     await _ready;
-    final answer = _awaiting(sayId);
+    final answer = _asks.awaiting(sayId);
     await resume();
     // Nothing was carried on: the answer is what the log holds, unfinished.
     if (!state.isRunning) {
       final reply = replyTo(state.chat?.messages ?? const [], sayId);
-      _answers.remove(sayId)?.complete(Answer(reply, null));
+      _asks.answer(sayId, Answer(reply, null));
     }
     return answer;
   }
 
-  /// Who waits on which say's answer, by the say's id.
-  final _answers = <String, Completer<Answer>>{};
-
-  Future<Answer> _awaiting(String sayId) =>
-      (_answers[sayId] ??= Completer<Answer>()).future;
+  final _asks = _Asks();
 
   /// Hand each say whose answer is no longer being written its answer, the
   /// turn having [end]ed: the reply [replyId], where it answers the say, or —
@@ -556,14 +549,15 @@ class ChatRoom {
   /// away — whatever there is.
   void _answered({String? replyId, bool dropped = false, TurnEnd? end}) {
     final messages = state.chat?.messages ?? const <Message>[];
-    for (final id in [..._answers.keys]) {
+    for (final id in _asks.waitedOn) {
       final reply = replyTo(messages, id);
       final writing = reply != null && _turns.containsKey(reply.id);
       final answered = reply != null && reply.id == replyId;
       if (answered || (dropped && !writing)) {
-        _answers
-            .remove(id)!
-            .complete(reply == null ? const Answer.none() : Answer(reply, end));
+        _asks.answer(
+          id,
+          reply == null ? const Answer.none() : Answer(reply, end),
+        );
       }
     }
   }
@@ -1705,34 +1699,9 @@ class ChatRoom {
     final chat = state.chat;
     final parent = chat?.state.parent;
     if (chat == null || parent == null || !conversation.isChat) return;
-    final messages = chat.messages;
-    final at = messages.indexWhere((m) => m.id == turn.replyId);
-    if (at < 0) return;
-    final reply = messages[at];
-    // Read off the log, so it holds after a restart: the say that opened
-    // the turn, or one steered into it. A wake turn is whoever's said what
-    // it carries on, so the app's wakes before it are passed over.
-    final opener = messages
-        .take(at)
-        .lastWhereOrNull(
-          (m) => m.role == MessageRole.user && m.sender != MessageSender.app,
-        );
-    const agent = MessageSender.parentAgent;
-    final asked =
-        opener?.sender == agent ||
-        reply.parts.whereType<SteerPart>().any(
-          (p) => p.message.sender == agent,
-        );
-    _host.report(
-      ConversationRef.chat(parent),
-      SessionReport(
-        chatId: chatId,
-        title: chat.state.title,
-        end: reason,
-        reply: reply.plainText,
-        asked: asked,
-      ),
-    );
+    if (SessionReport.ofTurn(chat, turn.replyId, reason) case final report?) {
+      _host.report(ConversationRef.chat(parent), report);
+    }
   }
 
   /// A turn has ended: the room may hand off. Under the wave orderings the
@@ -1843,11 +1812,6 @@ class ChatRoom {
 
   static void _interrupting(_RunningTurn turn) => turn.interrupted = true;
 
-  /// By the say they answer, stops for turns not begun yet: each applied as
-  /// its own turn begins, so one queued ahead of it is left alone. True
-  /// interrupts, false aborts.
-  final _stopsAsTheyBegin = <String, bool>{};
-
   /// Stop the turn answering [sayId] as [interrupt] or [abort] would: now
   /// where it runs, or as it begins where it has not. Another turn running
   /// meanwhile is not its to stop.
@@ -1855,19 +1819,23 @@ class ChatRoom {
     if (_turns.values.any((turn) => turn.answers == sayId)) {
       return interrupt ? this.interrupt() : abort();
     }
-    _stopsAsTheyBegin[sayId] = interrupt;
+    _asks.holdStop(sayId, interrupt: interrupt);
   }
 
   /// Whether a stop waits for the turn answering [sayId].
-  bool stopsAsItBegins(String sayId) => _stopsAsTheyBegin.containsKey(sayId);
+  bool stopsAsItBegins(String sayId) => _asks.holdsStop(sayId);
+
+  /// Completes as the next stop is held: a caller waiting on something else
+  /// before it asks looks again.
+  Future<void> get stopHeld => _asks.stopHeld;
 
   /// The stop held for [sayId], dropped: its wait is over.
-  void forgetStop(String sayId) => _stopsAsTheyBegin.remove(sayId);
+  void forgetStop(String sayId) => _asks.takeStop(sayId);
 
   /// End [turn] before its model is asked, where a stop waits for the say it
   /// answers.
   Future<bool> _stoppedAsItBegins(_RunningTurn turn) async {
-    final interrupt = _stopsAsTheyBegin.remove(turn.answers);
+    final interrupt = _asks.takeStop(turn.answers);
     if (interrupt == null) return false;
     if (!turn.stopped.isCompleted) turn.stopped.complete();
     interrupt ? _interrupting(turn) : _aborting(turn);
@@ -2019,4 +1987,44 @@ class _RunningTurn {
   /// and up for what agents handed to each other. The handoff that follows
   /// this turn reads it to know how deep the round has run.
   int generation = 0;
+}
+
+/// What callers of [ChatRoom.ask] wait on, by the say they asked with: its
+/// answer, and a stop held for a turn that has not begun.
+final class _Asks {
+  final _answers = <String, Completer<Answer>>{};
+
+  /// True interrupts, false aborts.
+  final _stops = <String, bool>{};
+  var _stopHeld = Completer<void>();
+
+  Future<Answer> awaiting(String sayId) =>
+      (_answers[sayId] ??= Completer<Answer>()).future;
+
+  /// The says still waiting on their answer.
+  List<String> get waitedOn => [..._answers.keys];
+
+  void answer(String sayId, Answer answer) =>
+      _answers.remove(sayId)?.complete(answer);
+
+  void holdStop(String sayId, {required bool interrupt}) {
+    _stops[sayId] = interrupt;
+    _stopHeld.complete();
+    _stopHeld = Completer<void>();
+  }
+
+  bool holdsStop(String sayId) => _stops.containsKey(sayId);
+
+  Future<void> get stopHeld => _stopHeld.future;
+
+  /// The stop held for [sayId], let go of; null where none was.
+  bool? takeStop(String? sayId) => _stops.remove(sayId);
+
+  /// Nobody is left to answer: every wait ends with nothing.
+  void close() {
+    for (final answer in _answers.values) {
+      answer.complete(const Answer.none());
+    }
+    _answers.clear();
+  }
 }

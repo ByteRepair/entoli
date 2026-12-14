@@ -1568,22 +1568,6 @@ void main() {
     expect(result?.output, contains("three"));
   });
 
-  test("a background start names the agent it started as", () {
-    ToolResult said(String output, {int code = 0}) =>
-        ToolResult(callId: "s1", returnCode: code, output: output);
-
-    expect(
-      startedAs("s1", said(startedInBackground("s1", "explore"))),
-      "explore",
-    );
-    expect(startedAs("s1", said(startedInBackground("s2", "explore"))), isNull);
-    expect(startedAs("s1", said("three files")), isNull);
-    expect(
-      startedAs("s1", said(startedInBackground("s1", "x"), code: 1)),
-      isNull,
-    );
-  });
-
   test("a fork carries the compaction that summarizes what it copies", () {
     final copied = [
       said("u1", MessageRole.user, "build it"),
@@ -1995,6 +1979,8 @@ void main() {
         {for (final r in reports) r.agentId: r.output},
         {"s1": contains("green"), "s2": contains("green")},
       );
+      // As the agent its call named.
+      expect(reports.singleWhere((r) => r.agentId == "s2").agent, "general");
       expect((await transcript("s2")).first.plainText, "run s2");
     });
 

@@ -1,12 +1,14 @@
 import "dart:async";
 
+import "package:collection/collection.dart";
 import "package:uuid/uuid.dart";
 
 import "chat_log.dart" show TurnEnd;
 import "chat_store.dart";
 import "conversation_ref.dart";
 import "log.dart";
-import "models.dart" show JobEnd;
+import "models.dart"
+    show Chat, JobEnd, MessageParts, MessageRole, MessageSender, SteerPart;
 import "shell_job.dart" show firstLine, jobEndedNotification;
 import "system_notification.dart";
 
@@ -181,6 +183,35 @@ final class SessionReport extends BackgroundReport {
     required this.reply,
     required this.asked,
   }) : key = "session:${const Uuid().v4()}";
+
+  /// How [chat]'s turn writing [replyId] ended with [end]; null where the
+  /// reply is not on its thread.
+  static SessionReport? ofTurn(Chat chat, String replyId, TurnEnd? end) {
+    final messages = chat.messages;
+    final at = messages.indexWhere((m) => m.id == replyId);
+    if (at < 0) return null;
+    final reply = messages[at];
+    // Read off the log, so it holds after a restart: the say that opened
+    // the turn, or one steered into it. A wake turn is whoever's said what
+    // it carries on, so the app's wakes before it are passed over.
+    final opener = messages
+        .take(at)
+        .lastWhereOrNull(
+          (m) => m.role == MessageRole.user && m.sender != MessageSender.app,
+        );
+    const agent = MessageSender.parentAgent;
+    return SessionReport(
+      chatId: chat.state.id,
+      title: chat.state.title,
+      end: end,
+      reply: reply.plainText,
+      asked:
+          opener?.sender == agent ||
+          reply.parts.whereType<SteerPart>().any(
+            (p) => p.message.sender == agent,
+          ),
+    );
+  }
 
   final String chatId;
   final String title;

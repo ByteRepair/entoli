@@ -237,18 +237,6 @@ class _SubAgent {
 
   Future<void> _inTurn = Future.value();
 
-  /// Completes as a stop is held for a call, so an ask waiting on a
-  /// compaction looks again.
-  var _stopHeld = Completer<void>();
-
-  /// Stop the turn answering [callId] the way the turn waiting on it was
-  /// stopped.
-  Future<void> stopFor(String callId, {required bool interrupt}) async {
-    await room.stopAnswering(callId, interrupt: interrupt);
-    _stopHeld.complete();
-    _stopHeld = Completer<void>();
-  }
-
   /// [answer], once what it was asked in the background before has been
   /// answered: two given places at once would otherwise be one turn, the
   /// second steered into the first.
@@ -318,7 +306,7 @@ class _SubAgent {
     while (!room.stopsAsItBegins(callId)) {
       final compacting = _compacting;
       if (compacting == null) return room.ask(_say(callId, text));
-      await Future.any([compacting, _stopHeld.future]);
+      await Future.any([compacting, room.stopHeld]);
     }
     return const Answer.none();
   }
@@ -445,17 +433,39 @@ class _Children implements ChatSubAgents {
     ToolResult answer,
     _SubAgent? opened,
   ) async {
+    // Started in the background, as the call asked: anything else was
+    // answered, or refused, where it was made.
+    if (answer.returnCode != 0) return;
     final args = jsonDecode(task.argumentsJson ?? "{}");
-    final prompt = args is Map ? args["prompt"] : null;
-    final named = startedAs(task.id, answer);
-    if (prompt is! String || named == null) return;
+    if (args case {
+      "agent": final String agent,
+      "prompt": final String prompt,
+      "background": true,
+    }) {
+      await _startAgain(task.id, agent, prompt, opened);
+    }
+  }
+
+  Future<void> _startAgain(
+    String id,
+    String agent,
+    String prompt,
+    _SubAgent? opened,
+  ) async {
     try {
+      final project = (await _registry._repo.loadState(
+        _parent.chatId,
+      ))?.project;
       final sub =
-          opened ?? await _registry._open(_parent.child(task.id), agent: named);
-      asked(sub, callId: task.id, prompt: prompt, background: true);
-      inBackground(sub, task.id, prompt, () => sub.ask(task.id, prompt));
+          opened ??
+          await _registry._open(
+            _parent.child(id),
+            agent: _registry._agentName(agent, project),
+          );
+      asked(sub, callId: id, prompt: prompt, background: true);
+      inBackground(sub, id, prompt, () => sub.ask(id, prompt));
     } catch (e) {
-      logFailure("subagents", "could not ask ${task.id} again", e);
+      logFailure("subagents", "could not ask $id again", e);
     }
   }
 
@@ -958,21 +968,6 @@ String startedInBackground(String id, String agent) =>
     "reaches you when it finishes; `$sendMessageToolName` to $id tells it "
     "more.";
 
-/// The agent [result] says sub-agent [id] started as in the background;
-/// null where it does not say that.
-String? startedAs(String id, ToolResult result) {
-  final head = "Sub-agent $id (@";
-  final tail = startedInBackground(id, "").substring(head.length);
-  final said = result.output;
-  if (result.returnCode != 0 ||
-      !said.startsWith(head) ||
-      !said.endsWith(tail) ||
-      said.length <= head.length + tail.length) {
-    return null;
-  }
-  return said.substring(head.length, said.length - tail.length);
-}
-
 /// The ids of the `task` calls in [conversation]: the sub-agents it started.
 Set<String> taskIds(List<Message> conversation) => {
   for (final message in conversation)
@@ -991,7 +986,7 @@ final class _Wait {
   /// Stop [sub]'s turn for this call, and return once the wait is over: a
   /// turn not begun yet is stopped as it begins, or the call never asked.
   Future<void> stop({required bool interrupt}) async {
-    await sub.stopFor(callId, interrupt: interrupt);
+    await sub.room.stopAnswering(callId, interrupt: interrupt);
     await _over.future;
   }
 
