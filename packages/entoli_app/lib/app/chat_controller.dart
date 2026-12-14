@@ -332,37 +332,13 @@ class ChatController extends Notifier<ChatViewState>
   /// summarizer's own budget, where a too-big ask is read in pieces, not here.
   Future<void> _maybeAutoCompact() async {
     if (!ref.mounted) return;
-    final settings = ref.read(appSettingsProvider);
-    if (!settings.autoCompact) return;
-    // The usage is the backend's one per-chat fact — the newest request's
-    // reading of the session — and the window the chat's model's, as the
-    // context page reads it.
+    // The backend's one per-chat fact: the newest request's reading of the
+    // session, which a model switch is measured against too.
     final used = ref.read(agentBackendProvider).usageFor(chatId);
     if (used == null) return;
     // Never throws: a turn waits on this, and must not fail for it.
-    final int window;
     try {
-      window = await ref.read(contextWindowProvider(chatId).future);
-    } catch (e) {
-      logFailure("compact", "auto-compact could not read the window", e);
-      return;
-    }
-    if (!ref.mounted) return;
-    if (used < settings.autoCompactPercent * window ~/ 100) {
-      return;
-    }
-    // Not twice without a turn below the threshold between: the log is the
-    // record — a marker covering the last thing said is the same fact, which
-    // a reload reads the same way and a failed attempt leaves unset (it wrote
-    // no marker, so the next settle may retry).
-    final chat = state.chat;
-    if (chat == null || state.isRunning) return;
-    if (chat.compactions.lastOrNull?.upToMessageId ==
-        chat.messages.lastOrNull?.id) {
-      return;
-    }
-    try {
-      await _room.compact(instructions: null, recheck: true);
+      await _room.compactIfFull(used: used);
     } catch (e) {
       logFailure("compact", "auto-compact failed", e);
     }

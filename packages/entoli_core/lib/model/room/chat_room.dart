@@ -160,7 +160,7 @@ class ChatRoom {
     } else if (!_loaded) {
       await _ready;
     }
-    await _wake(report);
+    _wakeForUnheard();
   }
 
   /// Keep [suggested] under its answer.
@@ -208,12 +208,9 @@ class ChatRoom {
   /// written — and then nothing would ever have said it. [_wakeForUnheard]
   /// asks once the turn is over.
   Future<void> _wake(BackgroundReport report) async {
-    final notification = report.notification;
-    if (notification == null || state.isRunning || _disposed) return;
-    if (_wakesSinceUser >= maxWakesInARow) return;
     _wakesSinceUser++;
     _inbox.told(report);
-    await _prompt(notification);
+    await _prompt(report.notification!);
   }
 
   /// How many turns reports may start before the user says something: what
@@ -224,22 +221,22 @@ class ChatRoom {
   var _wakesSinceUser = 0;
 
   /// A report waits to wake the agent: the room has to stay open to hear it.
-  bool get owesAWake =>
-      conversation.isChat &&
-      _inbox.unheard.any((report) => report.notification != null);
+  bool get owesAWake => _nextWake != null;
 
   /// The first report the agent has not heard — no call carried its note —
-  /// wakes it, now the room is quiet. The rest wait for the end of that
-  /// turn, which asks again; any its calls read are heard by then.
-  ///
-  /// Only a chat wakes: a sub-agent woken would answer nobody, and what it
-  /// was told waits for its next step.
+  /// and that may wake it. Only a chat wakes: a sub-agent woken would answer
+  /// nobody, and what it was told waits for its next step.
+  BackgroundReport? get _nextWake =>
+      !conversation.isChat || _wakesSinceUser >= maxWakesInARow
+      ? null
+      : _inbox.unheard.firstWhereOrNull((r) => r.notification != null);
+
+  /// Wake the agent for [_nextWake], now the room is quiet. The rest wait
+  /// for the end of that turn, which asks again; any its calls read are
+  /// heard by then.
   void _wakeForUnheard() {
-    if (state.isRunning || _disposed || !conversation.isChat) return;
-    final first = _inbox.unheard.firstWhereOrNull(
-      (report) => report.notification != null,
-    );
-    if (first != null) unawaited(_wake(first));
+    if (state.isRunning || _disposed) return;
+    if (_nextWake case final next?) unawaited(_wake(next));
   }
 
   bool _loaded = false;
@@ -1023,17 +1020,23 @@ class ChatRoom {
   /// Compact where the last reply's context reached the auto-compact share of
   /// the model's window: a sub-agent's room, between its turns. A chat's
   /// controller does the same off the backend's newest usage.
-  Future<void> compactIfFull() async {
-    // Read first: the turn that asks for this is settling still.
-    final threshold = await _repo.compactThreshold(chatId);
+  ///
+  /// [used] is the context the last request held, where the caller knows it
+  /// better than the last reply's record does.
+  Future<void> compactIfFull({int? used}) async {
+    final reading =
+        used ??
+        state.chat?.messages
+            .lastWhereOrNull((m) => m.role == MessageRole.assistant)
+            ?.context
+            ?.total;
+    // Read before the guards: the turn that asks for this is settling still.
+    if (reading == null || !await _repo.fillsContext(chatId, reading)) return;
     final chat = state.chat;
-    if (threshold == null || chat == null || state.isRunning) return;
-    final used = chat.messages
-        .lastWhereOrNull((m) => m.role == MessageRole.assistant)
-        ?.context
-        ?.total;
-    if (used == null || used < threshold) return;
-    // Not twice over the same last message: the marker is the record.
+    if (chat == null || state.isRunning) return;
+    // Not twice without a turn below the threshold between: a marker
+    // covering the last thing said is the record, which a failed attempt
+    // leaves unset.
     if (chat.compactions.lastOrNull?.upToMessageId ==
         chat.messages.lastOrNull?.id) {
       return;

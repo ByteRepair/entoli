@@ -210,21 +210,16 @@ class ChatRepository {
   /// the turn under way is left out, with the files attached to it saved
   /// again under [into]'s own `resources/`.
   Future<void> forkInto(String from, String into, ForkSource fork) async {
-    final copied = <Message>[];
-    for (final message in forkOf(fork.conversation)) {
-      copied.add(
-        message.copyWith(
-          parts: [
-            for (final part in message.parts)
-              if (part is FilePart)
-                part.copyWith(resource: await _copyResource(from, into, part))
-              else
-                part,
-          ],
-        ),
-      );
-    }
-    await append(into, forkRecords(copied, fork.compactions));
+    Future<MessagePart> copied(MessagePart part) async => part is FilePart
+        ? part.copyWith(resource: await _copyResource(from, into, part))
+        : part;
+    final messages = await Future.wait([
+      for (final message in forkOf(fork.conversation))
+        Future.wait(
+          message.parts.map(copied),
+        ).then((parts) => message.copyWith(parts: parts)),
+    ]);
+    await append(into, forkRecords(messages, fork.compactions));
   }
 
   /// [part]'s file saved under [into], or its old name where it is gone:
@@ -649,12 +644,13 @@ class ChatRepository {
         : min(window, settings.totalContext);
   }
 
-  /// The context past which a conversation in chat [chatId] compacts on its
-  /// own, or null where auto-compact is off.
-  Future<int?> compactThreshold(String chatId) async {
+  /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s
+  /// window, past which a conversation in it compacts on its own.
+  Future<bool> fillsContext(String chatId, int used) async {
     final settings = _settings();
-    if (!settings.autoCompact) return null;
-    return settings.autoCompactPercent * await contextWindowOf(chatId) ~/ 100;
+    if (!settings.autoCompact) return false;
+    return used >=
+        settings.autoCompactPercent * await contextWindowOf(chatId) ~/ 100;
   }
 
   /// Summarize the conversation through the backend, resolved under the same
@@ -688,15 +684,14 @@ class ChatRepository {
     ConversationRef conversation,
     ConversationCompaction marker,
   ) async {
-    final record = ChatRecord.compaction(
-      upToMessageId: marker.upToMessageId,
-      summary: marker.summary,
-      chatTokens: marker.chatTokens,
+    return _rethread(
+      conversation,
+      ChatRecord.compaction(
+        upToMessageId: marker.upToMessageId,
+        summary: marker.summary,
+        chatTokens: marker.chatTokens,
+      ),
     );
-    if (conversation.isChat) return _rethread(conversation.chatId, record);
-    await appendTo(conversation, [record]);
-    await _backend.resetSession(conversation);
-    return openConversation(conversation);
   }
 
   /// The chat's own choice wins, else the app default, else whatever the
@@ -978,8 +973,10 @@ class ChatRepository {
       _store.readArtifactZip(chatId, artifactId);
 
   /// Read [messageId] rather than the thread beside it that is on screen.
-  Future<Chat> selectThread(Chat chat, String messageId) =>
-      _rethread(chat.state.id, ChatRecord.select(messageId: messageId));
+  Future<Chat> selectThread(Chat chat, String messageId) => _rethread(
+    ConversationRef.chat(chat.state.id),
+    ChatRecord.select(messageId: messageId),
+  );
 
   /// Delete the thread [messageId] heads, and everything below it. The last one
   /// at a branch can go too: what is left is the conversation cut off there,
@@ -988,7 +985,7 @@ class ChatRepository {
   /// dropped.
   Future<Chat> deleteThread(Chat chat, String messageId) async {
     final now = await _rethread(
-      chat.state.id,
+      ConversationRef.chat(chat.state.id),
       ChatRecord.rewind(messageId: messageId),
     );
     final id = chat.state.id;
@@ -1002,13 +999,16 @@ class ChatRepository {
   /// what the log now says. Reading it again rather than working it out here:
   /// which messages a branch leaves live is `replayTree`'s to answer, and a
   /// second version of that walk is a second version to disagree.
-  Future<Chat> _rethread(String chatId, ChatRecord record) async {
-    await append(chatId, [record]);
-    final now = await openChat(chatId);
+  Future<Chat> _rethread(
+    ConversationRef conversation,
+    ChatRecord record,
+  ) async {
+    await appendTo(conversation, [record]);
+    final now = await openConversation(conversation);
     // A session is the conversation the model has seen, and which conversation
     // that is has just changed — markers included, since a rewind past one
     // un-applies it.
-    await _backend.resetSession(ConversationRef.chat(chatId));
+    await _backend.resetSession(conversation);
     return now;
   }
 

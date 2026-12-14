@@ -1054,7 +1054,8 @@ void main() {
       await last;
 
       expect(client.calls, hasLength(cap));
-      expect(room.owesAWake, isTrue);
+      expect(repo.inboxOf(chat).unheard, hasLength(1));
+      expect(room.owesAWake, isFalse, reason: "nothing holds it open");
 
       final heard = turnEnds().then((_) => turnEnds());
       await room.send("go on");
@@ -1183,17 +1184,115 @@ void main() {
         [saidOnly("second")],
       ], maxInBackground: 1);
       final hold = client.holds[0] = Completer<void>();
+      final first = client.started.firstWhere((at) => at == 0);
       final d = delegation();
       await d.start(id: "s1", agent: "general", prompt: "a", background: true);
-      await working("s1");
+      await first;
 
       await d.start(id: "s2", agent: "general", prompt: "b", background: true);
-      final waiting = [for (final r in rooms.of(chatId).running.value) r.id];
-      final second = working("s2");
+      final listed = [for (final r in rooms.of(chatId).running.value) r.id];
+      final calledMeanwhile = client.calls.length;
+      final second = client.started.firstWhere((at) => at == 1);
       hold.complete();
       await second;
 
-      expect(waiting, ["s1"]);
+      expect(listed, ["s1", "s2"], reason: "a waiting one is listed");
+      expect(calledMeanwhile, 1);
+    });
+
+    test("one stopped while it waits for a place never runs, and reports "
+        "that it was stopped", () async {
+      await wire([
+        [saidOnly("first")],
+      ], maxInBackground: 1);
+      final hold = client.holds[0] = Completer<void>();
+      final first = client.started.firstWhere((at) => at == 0);
+      final d = delegation();
+      await d.start(id: "s1", agent: "general", prompt: "a", background: true);
+      await first;
+      await d.start(id: "s2", agent: "general", prompt: "b", background: true);
+      final reports = repo.inboxOf(chat).posted.take(2).toList();
+
+      final stopped = await d.stop("s2");
+      hold.complete();
+      final [dropped, done] = (await reports).cast<SubAgentReport>();
+
+      expect(stopped.output, "Stopped sub-agent s2.");
+      expect((dropped.agentId, dropped.stopped), ("s2", true));
+      expect(dropped.notification, isNull);
+      expect((done.agentId, done.output), ("s1", "first"));
+      expect(client.calls, hasLength(1));
+    });
+
+    test("a message still owed an answer when the app went is carried on "
+        "once, as the call's result rather than a report", () async {
+      await wire([
+        [saidOnly("done")],
+        [saidOnly("never heard")],
+        [saidOnly("more done")],
+      ]);
+      final d = delegation();
+      final firstReport = repo.inboxOf(chat).posted.first;
+      await d.start(id: "s1", agent: "general", prompt: "go", background: true);
+      await firstReport;
+      final hold = client.holds[1] = Completer<void>();
+      addTearDown(hold.complete);
+      final asking = client.started.firstWhere((at) => at == 1);
+      unawaited(d.message("s1", "more", callId: "m1"));
+      await asking;
+      await rooms.leave(() async {});
+      rooms = SubAgentRooms(repo, openChat: opened.add);
+      ToolCall call(String id, String name, String args) =>
+          ToolCall(id: id, name: name, argumentsJson: args);
+      final history = [
+        said("u1", MessageRole.user, "test it"),
+        Message(
+          id: "a1",
+          role: MessageRole.assistant,
+          createdAt: DateTime.utc(2026),
+          parts: [
+            MessagePart.toolCall(
+              toolCall: call(
+                "s1",
+                "task",
+                '{"agent":"general","prompt":"go","background":true}',
+              ),
+            ),
+            MessagePart.toolResult(
+              result: ToolResult(
+                callId: "s1",
+                returnCode: 0,
+                output: startedInBackground("s1", "general"),
+              ),
+            ),
+            MessagePart.toolCall(
+              toolCall: call(
+                "m1",
+                "send_message",
+                '{"to":"s1","message":"more"}',
+              ),
+            ),
+          ],
+        ),
+      ];
+
+      final result = await delegation(
+        conversation: history,
+      ).resume("s1", callId: "m1");
+
+      // Whatever else the reopening set going has posted by now.
+      await pumpEventQueue();
+
+      expect(result?.output, contains("more done"));
+      expect(client.calls, hasLength(3));
+      expect(
+        repo
+            .inboxOf(chat)
+            .unheard
+            .whereType<SubAgentReport>()
+            .map((r) => r.callId),
+        ["s1"],
+      );
     });
 
     test("one left working when the app went is carried on at the chat's "
