@@ -923,7 +923,11 @@ class ChatRepository {
       ...files,
       MessagePart.text(text: text),
     ],
-    references: promptReferences(text, _libraryFor(project)),
+    // Only the user's own words name a member or a skill: what an agent or
+    // the app said in their place is text.
+    references: sender == null
+        ? promptReferences(text, _libraryFor(project))
+        : const [],
     spoken: spoken ? true : null,
     sender: sender,
   );

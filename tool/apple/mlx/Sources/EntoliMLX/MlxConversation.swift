@@ -219,7 +219,7 @@ actor MlxConversation {
             say(thinking.feed(chunk))
           case .toolCall(let call):
             let made = MlxToolCall(
-              id: "c\(calls.count)", name: call.function.name,
+              id: "c_\(UUID().uuidString)", name: call.function.name,
               arguments: Self.json(call.function.arguments))
             calls.append(made)
             emit(.toolCall(made))

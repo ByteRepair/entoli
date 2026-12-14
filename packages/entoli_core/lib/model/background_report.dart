@@ -107,8 +107,8 @@ final class SubAgentReport extends BackgroundReport {
 }
 
 /// A sub-agent or sub-session at work said something to the conversation
-/// that started it, with `send_message` to its parent: a question it is stuck
-/// on, or word of what it found so far. Heard mid-turn on the next tool result, or as a wake
+/// that started it, with `send_message` to its parent: a question, or word of
+/// what it found so far. Heard mid-turn on the next tool result, or as a wake
 /// where the parent is idle, as any report is.
 final class ParentMessage extends BackgroundReport {
   ParentMessage({required this.from, required this.id, required this.text})
@@ -191,6 +191,13 @@ final class SessionReport extends BackgroundReport {
 /// carries its note or a wake tells it; the room asks after the unheard ones
 /// once a turn is over.
 class ChatInbox {
+  ChatInbox();
+
+  /// The inbox of a chat that is gone: what is posted to it reaches nobody.
+  ChatInbox.closed() {
+    _posted.close();
+  }
+
   /// By key, oldest first.
   final _unheard = <String, BackgroundReport>{};
 
@@ -201,9 +208,13 @@ class ChatInbox {
   /// Each report as it is posted.
   Stream<BackgroundReport> get posted => _posted.stream;
 
+  /// Whether its chat is gone.
+  bool get closed => _posted.isClosed;
+
   void post(BackgroundReport report) {
+    if (closed) return;
     _unheard[report.key] = report;
-    if (!_posted.isClosed) _posted.add(report);
+    _posted.add(report);
   }
 
   /// The reports the agent has not heard yet, oldest first.
@@ -227,13 +238,20 @@ class ChatInbox {
 class ChatInboxes {
   final _inboxes = <ConversationRef, ChatInbox>{};
 
-  ChatInbox of(ConversationRef ref) => _inboxes.putIfAbsent(ref, ChatInbox.new);
+  /// The chats closed, whose inboxes are not made again: a report landing
+  /// after its chat was deleted reaches nobody, and holds nothing.
+  final _gone = <String>{};
+
+  ChatInbox of(ConversationRef ref) => _gone.contains(ref.chatId)
+      ? ChatInbox.closed()
+      : _inboxes.putIfAbsent(ref, ChatInbox.new);
 
   /// The chat's own inbox.
   ChatInbox forChat(String chatId) => of(ConversationRef.chat(chatId));
 
   /// Close the inboxes of [chatId] and of every sub-agent in it.
   Future<void> closeChat(String chatId) async {
+    _gone.add(chatId);
     final refs = [
       for (final ref in _inboxes.keys)
         if (ref.chatId == chatId) ref,

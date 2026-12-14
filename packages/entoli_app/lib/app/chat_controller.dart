@@ -7,6 +7,7 @@ import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/model/answer.dart";
+import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/project_settings.dart"
@@ -171,6 +172,10 @@ class ChatController extends Notifier<ChatViewState>
 
   @override
   ChatSubAgents get subAgents => ref.read(chatSubAgentsProvider(chatId));
+
+  @override
+  void report(ConversationRef to, BackgroundReport report) =>
+      ref.read(subAgentRoomsProvider).report(to, report);
 
   @override
   void settledDone() {

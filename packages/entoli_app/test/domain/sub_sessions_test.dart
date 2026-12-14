@@ -16,6 +16,7 @@ import "../harness.dart";
 /// answered by [answer], and which were stopped.
 class _FakeChats implements SessionChats {
   final asked = <({String chatId, String prompt})>[];
+  final says = <Message>[];
   final stopped = <String>[];
 
   /// Completes each ask; held open, a turn still running.
@@ -24,6 +25,7 @@ class _FakeChats implements SessionChats {
   @override
   Future<Answer> ask(String chatId, Message say) {
     asked.add((chatId: chatId, prompt: say.plainText));
+    says.add(say);
     return answer.future;
   }
 
@@ -39,7 +41,6 @@ class _FakeChats implements SessionChats {
 void main() {
   late ChatRepository repo;
   late _FakeChats chats;
-  late Completer<String> opened;
   late String parentId;
 
   Message said(String id, MessageRole role, String text) => Message(
@@ -56,19 +57,13 @@ void main() {
       FakeBackend(),
       AppSettings.new,
       config,
+      libraryFor: (_) => testLibrary(),
     );
     chats = _FakeChats();
-    opened = Completer();
     parentId = (await repo.createChat(title: "parent")).state.id;
   });
 
-  ChildSessions sessions() => ChildSessions(
-    repo,
-    chats,
-    parentId,
-    null,
-    open: (id) => opened.isCompleted ? null : opened.complete(id),
-  );
+  ChildSessions sessions() => ChildSessions(repo, chats, parentId, null);
 
   test("a session is a chat of the parent's, its prompt said there", () async {
     final started = await sessions().start(
@@ -85,18 +80,6 @@ void main() {
     expect(await sessions().has(parentId), isFalse);
   });
 
-  test("the parent is opened once the turn is answered, to hear its "
-      "report", () async {
-    await sessions().start(title: "docs", prompt: "go");
-    expect(opened.isCompleted, isFalse);
-
-    chats.answer.complete(
-      Answer(said("r1", MessageRole.assistant, "done"), TurnEnd.done),
-    );
-
-    expect(await opened.future, parentId);
-  });
-
   test("a message to one is said in that chat", () async {
     final started = await sessions().start(title: "docs", prompt: "go");
 
@@ -106,6 +89,22 @@ void main() {
       chatId: started.id,
       prompt: fromParentAgent("and the changelog"),
     ));
+  });
+
+  test("what the parent says there is the parent's, and names no member or "
+      "skill", () async {
+    final started = await sessions().start(title: "docs", prompt: "go");
+
+    await sessions().message(started.id, "ask @explore, then /review");
+
+    final say = chats.says.last;
+    expect(say.sender, MessageSender.parentAgent);
+    expect(say.references, isEmpty);
+    expect(
+      repo.composeUserPrompt("ask @explore, then /review").references,
+      isNotEmpty,
+      reason: "the same words, the user's, do",
+    );
   });
 
   test("stopping one stops its chat's turn", () async {

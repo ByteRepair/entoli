@@ -1854,9 +1854,10 @@ class BuiltinBackend implements AgentBackend {
     // Before the store forgets it: which project the chat's shell stood in.
     final project = await store.projectOf(chatId);
     shell.closeSession(config.workspaceDir(chatId, project: project));
+    // First: what the abort below cuts off reports to a chat that is gone.
+    await _inboxes.closeChat(chatId);
     await abortChat(chatId);
     await _jobs.closeChat(chatId);
-    await _inboxes.closeChat(chatId);
     _sessions.removeWhere((ref, _) => ref.chatId == chatId);
     _usage.remove(chatId);
   }

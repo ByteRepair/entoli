@@ -35,6 +35,9 @@ abstract interface class SubSessions {
   /// Whether [chatId] is one of this chat's sub-sessions.
   Future<bool> has(String chatId);
 
+  /// This chat's sub-sessions' ids. Reads every chat: for an error to list.
+  Future<List<String>> ids();
+
   /// Say [message] in sub-session [chatId]: read at its turn's next step
   /// where one is running, else the start of one.
   Future<void> message(String chatId, String message);
@@ -57,21 +60,11 @@ abstract interface class SessionChats {
 /// [SubSessions] over the chats on disk, each told things through [_chats],
 /// so the turn is the one the user sees if they open the chat while it runs.
 class ChildSessions implements SubSessions {
-  ChildSessions(
-    this._repo,
-    this._chats,
-    this.parentId,
-    this.project, {
-    required this.open,
-  });
+  ChildSessions(this._repo, this._chats, this.parentId, this.project);
 
   final ChatRepository _repo;
   final SessionChats _chats;
 
-  /// Opens a chat's room where none is: a report reaches a room through the
-  /// inbox, and one posted while nobody had the parent open must still wake
-  /// its agent.
-  final void Function(String chatId) open;
   final String parentId;
   final String? project;
 
@@ -96,6 +89,12 @@ class ChildSessions implements SubSessions {
       (await _repo.loadState(chatId))?.parent == parentId;
 
   @override
+  Future<List<String>> ids() async => [
+    for (final chat in await _repo.listChats())
+      if (chat.parent == parentId) chat.id,
+  ];
+
+  @override
   Future<void> message(String chatId, String message) async =>
       _say(chatId, message);
 
@@ -103,8 +102,7 @@ class ChildSessions implements SubSessions {
   Future<bool> stop(String chatId) => _chats.stop(chatId);
 
   /// Say [text] in [chatId] as this chat's agent. Its room reports how the
-  /// turn ends; the parent, where it is still there, is opened once it has,
-  /// to hear it.
+  /// turn ends, opening the parent to hear it.
   void _say(String chatId, String text) => unawaited(
     _chats
         .ask(
@@ -115,9 +113,7 @@ class ChildSessions implements SubSessions {
             sender: MessageSender.parentAgent,
           ),
         )
-        .then((_) async {
-          if (await _repo.loadState(parentId) != null) open(parentId);
-        })
+        .then<void>((_) {})
         .catchError((Object e) {
           logFailure("sessions", "could not run a turn in $chatId", e);
         }),

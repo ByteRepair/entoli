@@ -83,7 +83,7 @@ class ChannelGeneration {
           case "toolCall":
             calls.add(
               LlmToolCall(
-                id: args?["callId"] as String? ?? "c${calls.length}",
+                id: args?["callId"] as String? ?? freshCallId("c"),
                 name: args?["name"] as String? ?? "",
                 argumentsJson: args?["arguments"] as String? ?? "{}",
               ),

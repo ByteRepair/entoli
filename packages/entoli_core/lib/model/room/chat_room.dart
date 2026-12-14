@@ -79,6 +79,10 @@ abstract interface class RoomHost {
 
   /// The sub-agents this room's conversation started, at work.
   ChatSubAgents get subAgents;
+
+  /// Post [report] to [to], opening its room where it is a chat the report
+  /// wakes; nothing where [to]'s chat is gone.
+  void report(ConversationRef to, BackgroundReport report);
 }
 
 /// A conversation is a room: a chat, with the user and its participants —
@@ -109,7 +113,12 @@ class ChatRoom {
         _backgroundChanged();
         _wakeForUnheard();
         if (state.chat case final chat?) {
-          unawaited(_subAgents.carryOnBackground(chat.messages));
+          unawaited(
+            _subAgents.carryOnBackground(
+              chat.messages,
+              project: chat.state.project,
+            ),
+          );
         }
       }),
     );
@@ -209,7 +218,6 @@ class ChatRoom {
   /// written — and then nothing would ever have said it. [_wakeForUnheard]
   /// asks once the turn is over.
   Future<void> _wake(BackgroundReport report) async {
-    _wakesSinceUser++;
     _inbox.told(report);
     await _prompt(report.notification!, sender: MessageSender.app);
   }
@@ -219,7 +227,18 @@ class ChatRoom {
   /// waking each other for ever. Past it a report waits, read at the next
   /// step of the turn the user starts.
   static const maxWakesInARow = 25;
-  var _wakesSinceUser = 0;
+
+  /// The wakes since anyone else last said something here, read off the
+  /// log so a room let go and opened again counts on from where it was.
+  int get _wakesSinceUser {
+    var wakes = 0;
+    for (final message in (state.chat?.messages ?? const []).reversed) {
+      if (message.role != MessageRole.user) continue;
+      if (message.sender != MessageSender.app) break;
+      wakes++;
+    }
+    return wakes;
+  }
 
   /// A report waits to wake the agent: the room has to stay open to hear it.
   bool get owesAWake => _nextWake != null;
@@ -436,7 +455,6 @@ class ChatRoom {
   }) async {
     await _ready;
     if (state.chat == null) return;
-    _wakesSinceUser = 0;
     final wired = wiredSkillFromText(text);
     if (wired != null) {
       switch (wired.skill) {
@@ -1651,17 +1669,16 @@ class ChatRoom {
         reply.parts.whereType<SteerPart>().any(
           (p) => p.message.sender == agent,
         );
-    _repo
-        .inboxOf(ConversationRef.chat(parent))
-        .post(
-          SessionReport(
-            chatId: chatId,
-            title: chat.state.title,
-            end: reason,
-            reply: reply.plainText,
-            asked: asked,
-          ),
-        );
+    _host.report(
+      ConversationRef.chat(parent),
+      SessionReport(
+        chatId: chatId,
+        title: chat.state.title,
+        end: reason,
+        reply: reply.plainText,
+        asked: asked,
+      ),
+    );
   }
 
   /// A turn has ended: the room may hand off. Under the wave orderings the

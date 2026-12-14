@@ -463,9 +463,6 @@ class AppSession {
                 ChatControllerSessionChats(container),
                 ref.chatId,
                 project,
-                // Built, its room loads and hears the inbox; the open
-                // chats keep it while the turn that wakes runs.
-                open: (id) => container.read(chatControllerProvider(id)),
               ),
             );
     editSettings = container.read(appSettingsProvider.notifier).edit;

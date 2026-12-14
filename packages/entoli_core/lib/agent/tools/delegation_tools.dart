@@ -3,9 +3,10 @@ import "dart:async";
 import "../../model/agent_backend.dart";
 import "../../model/delegation.dart" show parentAddress;
 import "../../model/l10n/translation.dart";
-import "../../model/shell.dart" show bashToolName;
+import "../../model/shell.dart" show ShellResult, bashToolName;
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
+import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart"
     show notStarted, substitute, systemProse, turnStopped;
@@ -127,7 +128,8 @@ class TaskTool extends DelegationTool {
       "Run a sub-agent on a delegated task. The "
       "sub-agent has its own conversation, runs under the named agent's "
       "prompt, and returns its final output when it finishes, with its id, "
-      "which `$sendMessageToolName` carries it on by. Use it to fan "
+      "which `$sendMessageToolName` carries it on by; one stopped or cut off "
+      "fails, with what it had said by then. Use it to fan "
       "out work: each call runs independently, so several `task` calls in one "
       "message run concurrently. {{#$bashToolName}}The sub-agent can call "
       "`$bashToolName`{{#$websearchToolName}} and `$websearchToolName`"
@@ -367,16 +369,29 @@ class StartSessionTool extends AgentTool {
       );
       return;
     }
-    final chat = await turn.delegation!.startSession(
-      title: title,
-      prompt: prompt,
-      fork: boolArg(call.argumentsJson, "fork"),
-    );
-    yield toolOk(
+    // A chat of the user's, running turns of its own: asked for as a
+    // command is, under the same approve mode and rules.
+    final outcome = GateOutcome();
+    yield* turn.gate.decide(
       call,
-      "Started sub-session ${chat.id} (\"${chat.title}\"). How its turn ends "
-      "reaches you as a report.",
+      startSessionToolName,
+      () async {
+        final chat = await turn.delegation!.startSession(
+          title: title,
+          prompt: prompt,
+          fork: boolArg(call.argumentsJson, "fork"),
+        );
+        return ShellResult(
+          returnCode: 0,
+          output:
+              "Started sub-session ${chat.id} (\"${chat.title}\"). How its "
+              "turn ends reaches you as a report.",
+        );
+      },
+      outcome,
+      argumentsText: "$title: $prompt",
     );
+    yield ToolResultEvent(outcome.resultOf(call));
   }
 }
 
@@ -398,7 +413,8 @@ class StopTool extends AgentTool {
   String get description =>
       "Stop a sub-agent{{#$startSessionToolName}} or sub-session"
       "{{/$startSessionToolName}} at work, by its id, when its work is no "
-      "longer needed. What it did so far is kept.";
+      "longer needed. What it did so far is kept, `$sendMessageToolName` "
+      "carries it on, and no report of the stop reaches you.";
 
   @override
   Map<String, dynamic> get schema => {

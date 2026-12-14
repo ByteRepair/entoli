@@ -53,6 +53,9 @@ class _Host implements RoomHost {
   ChatSubAgents get subAgents => const NoSubAgents();
 
   @override
+  void report(ConversationRef to, BackgroundReport report) {}
+
+  @override
   void stateChanged(ChatViewState state) => states.add(state);
 
   @override

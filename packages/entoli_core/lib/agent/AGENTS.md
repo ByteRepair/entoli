@@ -910,7 +910,8 @@ sub-session whose turn was aborted. Whoever stopped it knows, and its
 agent did not ask for it, and hears it at its next step. One report is one wake, so a watcher that keeps dying
 cannot loop. Two conversations, or an agent and its own background work, can
 still wake each other, so reports start at most `ChatRoom.maxWakesInARow` (25)
-turns before the user says something; past it a report waits, read at the next
+turns before the user says something, counted off the log (`MessageSender.app`
+on each wake's prompt) so a room let go and opened again counts on; past it a report waits, read at the next
 step of the turn the user starts. The chat draws the wake's prompt as the app's note, not the
 user's; see "When a turn is over" in
 `packages/entoli_core/lib/model/room/AGENTS.md`.
@@ -1011,8 +1012,9 @@ Two options on `task`, separate questions:
   is listed and stoppable like one at work, and stopped, it never runs and
   reports that it was stopped. One the app's going left unfinished is carried
   on as its chat's room opens (`ChatSubAgents.carryOnBackground`): a `task`
-  call answered at once whose transcript ends open resumes its turn, and
-  reports as it would have. A call the conversation still owes an answer is
+  call answered at once whose transcript ends open resumes its turn, one
+  still waiting for a place, never asked, is asked again, and either reports
+  as it would have. A call the conversation still owes an answer is
   left to the turn carrying that call on (`Delegation.resume`), so nothing is
   carried on twice.
 
@@ -1136,10 +1138,18 @@ answers the ask. A turn the parent opened or steered, read off the log so it
 holds after a restart, wakes it; a wake turn there (`MessageSender.app`) is
 whoever's said what it carries on, and the parent's room is opened to hear it; a turn
 the user drove there is noted without waking, heard at the parent's next
-step, as in Claude Code.
+step. The report goes through `RoomHost.report`, the one way any room
+reports (`SubAgentRooms.report`), which opens the chat it wakes and posts
+nothing to a chat that is gone: deleting a chat closes its inboxes before
+its turns are aborted (`ChatInboxes.closeChat`), so what the abort cuts off
+reaches nobody. Starting one is asked for as a command is
+(`ApprovalGate.decide` under the chat's approve mode and rules), since it is
+a chat of the user's that runs turns of its own; and what the parent says
+there names no member or skill (`composeUserPrompt` reads references off
+the user's own words alone).
 
-**What a sub-agent can do, a sub-session can, the same way**, as in Claude
-Code, where a sub-agent and a side session are one idea at two sizes. A
+**What a sub-agent can do, a sub-session can, the same way**: a sub-agent
+and a side session are one idea at two sizes. A
 message to one goes through its room's `ChatRoom.ask` (`SessionChats`, bound
 in `AppSession` to the chats' controllers), so a sub-session at work reads it
 at its next step as a sub-agent does, and an idle one runs a turn on it;

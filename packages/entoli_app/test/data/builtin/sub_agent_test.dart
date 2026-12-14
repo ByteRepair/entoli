@@ -68,6 +68,10 @@ class _ChatHost implements RoomHost {
 
   @override
   ChatSubAgents get subAgents => _rooms.of(_chatId);
+
+  @override
+  void report(ConversationRef to, BackgroundReport report) =>
+      _rooms.report(to, report);
 }
 
 /// The sub-sessions' chats, each its room, as the app's controllers hold
@@ -176,7 +180,6 @@ void main() {
               _RoomChats(chatRoom),
               ref.chatId,
               project,
-              open: opened.add,
             ),
           ),
     )..setLibrary(null, library);
@@ -913,6 +916,38 @@ void main() {
       expect(own.note, contains("a turn you did not start"));
     });
 
+    test("a sub-session's turn its parent asked for opens the parent to hear "
+        "it, after a restart too; a deleted parent hears nothing", () async {
+      await wire([
+        [saidOnly("started")],
+        [saidOnly("carried on")],
+        [saidOnly("nobody hears")],
+      ]);
+      final first = reports(1);
+      final started = await startSession();
+      await first;
+      opened.clear();
+      Message asks(String text) => repo.composeUserPrompt(
+        fromParentAgent(text),
+        sender: MessageSender.parentAgent,
+      );
+
+      // Said straight to its room, as nothing that started it is left.
+      final told = reports(1);
+      await chatRoom(started.id).ask(asks("carry on"));
+      final [report] = await told;
+
+      expect((report as SessionReport).asked, isTrue);
+      expect(opened, [chatId]);
+
+      opened.clear();
+      await repo.deleteChat(chatId);
+      await chatRoom(started.id).ask(asks("still there?"));
+
+      expect(opened, isEmpty);
+      expect(repo.inboxOf(chat).closed, isTrue);
+    });
+
     test("the user's turn in a sub-session, steered by the chat that started "
         "it, is the chat's to hear", () async {
       await wire([
@@ -1086,12 +1121,20 @@ void main() {
       expect(repo.inboxOf(chat).unheard, hasLength(1));
       expect(room.owesAWake, isFalse, reason: "nothing holds it open");
 
+      // Let go and opened again, it counts on from the log.
+      chats.remove(chatId)!.dispose();
+      final again = chatRoom(chatId);
+      await again.loaded;
+      await pumpEventQueue();
+      expect(client.calls, hasLength(cap));
+      expect(again.owesAWake, isFalse);
+
       final heard = turnEnds().then((_) => turnEnds());
-      await room.send("go on");
+      await again.send("go on");
       await heard;
 
       expect(client.calls, hasLength(cap + 2));
-      expect(room.owesAWake, isFalse);
+      expect(again.owesAWake, isFalse);
     });
 
     test("its approvals are asked in the chat, naming it", () async {
@@ -1118,6 +1161,35 @@ void main() {
       expect(shell.ran, contains("rm -rf build"));
       expect(room.state.approvals.values.expand((a) => a), isEmpty);
     });
+  });
+
+  test("`start_session` is asked for as a command is: denied, no chat is "
+      "started", () async {
+    await wire([
+      [
+        fileCall("start_session", {
+          "title": "docs",
+          "prompt": "write them",
+        }, id: "ss1"),
+      ],
+      [saidOnly("then not")],
+    ], approveMode: ApproveMode.ask);
+    final room = chatRoom(chatId);
+    await room.loaded;
+    final asked = sessionStates.stream.firstWhere(
+      (s) => s.approvals.values.any((list) => list.isNotEmpty),
+    );
+    final chatsBefore = (await repo.listChats()).length;
+
+    final sent = room.send("start one");
+    final approval = (await asked).approvals.values.expand((a) => a).single;
+    await room.respondApproval(approval.id, ApprovalResponse.deny);
+    await sent;
+    await room.turnDone;
+
+    expect(approval.toolName, "start_session");
+    expect(await repo.listChats(), hasLength(chatsBefore));
+    expect(client.calls, hasLength(2));
   });
 
   test("a sub-session runs what its parent says as words, never as a `!` "
@@ -1322,6 +1394,97 @@ void main() {
             .map((r) => r.callId),
         ["s1"],
       );
+    });
+
+    /// A chat's history: the user asked, and the agent started [ids] in the
+    /// background, each call answered at once.
+    List<Message> startedInTheBackground(List<String> ids) => [
+      said("u1", MessageRole.user, "test it"),
+      Message(
+        id: "a1",
+        role: MessageRole.assistant,
+        createdAt: DateTime.utc(2026),
+        parts: [
+          for (final id in ids) ...[
+            MessagePart.toolCall(
+              toolCall: ToolCall(
+                id: id,
+                name: "task",
+                argumentsJson:
+                    '{"agent":"general","prompt":"run $id",'
+                    '"background":true}',
+              ),
+            ),
+            MessagePart.toolResult(
+              result: ToolResult(
+                callId: id,
+                returnCode: 0,
+                output: startedInBackground(id, "general"),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ];
+
+    test("one still waiting for a place when the app went is asked again "
+        "as its chat opens, and reports", () async {
+      await wire([
+        [saidOnly("never heard")],
+        [saidOnly("s1 green")],
+        [saidOnly("s2 green")],
+      ], maxInBackground: 1);
+      // Held for good: the launch that started it is gone.
+      final hold = client.holds[0] = Completer<void>();
+      addTearDown(hold.complete);
+      final asking = client.started.firstWhere((at) => at == 0);
+      for (final id in ["s1", "s2"]) {
+        await delegation().start(
+          id: id,
+          agent: "general",
+          prompt: "run $id",
+          background: true,
+        );
+      }
+      await asking;
+      await rooms.leave(() async {});
+      rooms = SubAgentRooms(repo, openChat: opened.add);
+      final reported = repo.inboxOf(chat).posted.take(2).toList();
+
+      await repo.append(
+        chatId,
+        recordsOf(startedInTheBackground(["s1", "s2"])),
+      );
+      chatRoom(chatId);
+
+      final reports = (await reported).cast<SubAgentReport>();
+      expect(
+        {for (final r in reports) r.agentId: r.output},
+        {"s1": contains("green"), "s2": contains("green")},
+      );
+      expect((await transcript("s2")).first.plainText, "run s2");
+    });
+
+    test("one from before a restart is idle to `stop`, and the ids an unknown "
+        "one is told of name the chat's sub-sessions too", () async {
+      await wire([
+        [saidOnly("done")],
+        [saidOnly("started")],
+      ]);
+      await delegation().start(id: "s1", agent: "general", prompt: "look");
+      final session = await delegation().startSession(
+        title: "docs",
+        prompt: "go",
+      );
+      await rooms.leave(() async {});
+      rooms = SubAgentRooms(repo, openChat: opened.add);
+      final history = startedInTheBackground(["s1"]);
+
+      final idle = await delegation(conversation: history).stop("s1");
+      final unknown = await delegation(conversation: history).stop("nobody");
+
+      expect(idle.output, "Sub-agent s1 is idle.");
+      expect(unknown.exceptionInfo, contains("s1, ${session.id}"));
     });
 
     test("one left working when the app went is carried on as its chat "

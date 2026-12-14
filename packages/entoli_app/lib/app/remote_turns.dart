@@ -251,6 +251,8 @@ class RemoteTurnDriver implements RemoteTurns {
     _ref.invalidate(chatListProvider);
   }
 
+  /// Its sub-agents' turns count: they write under the chat, which a copy
+  /// taken meanwhile would tear.
   @override
   bool isBusy(String chatId) =>
       _ref.read(agentBackendProvider).runningTurns.value.contains(chatId) ||

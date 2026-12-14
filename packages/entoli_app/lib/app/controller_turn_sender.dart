@@ -70,9 +70,9 @@ class ChatControllerSessionChats implements SessionChats {
 
 /// A chat's turn as its page would show it — waiting on an approval or an
 /// answer, running, or not — and its stop button, for Shortcuts. Asks the
-/// controller where one exists and the backend where none does: reading the
-/// notifier of a chat nobody has open would build one, and load a
-/// conversation nobody is looking at.
+/// controller where one exists, and none is idle: reading the notifier of a
+/// chat nobody has open would build one, and load a conversation nobody is
+/// looking at.
 class ChatControllerTurnControl implements TurnControl {
   ChatControllerTurnControl(this._ref);
 
@@ -93,20 +93,16 @@ class ChatControllerTurnControl implements TurnControl {
       // turn counts as the chat's.
       return state.isRunning ? TurnStatus.running : TurnStatus.idle;
     }
-    return _ref.read(agentBackendProvider).runningTurns.value.contains(chatId)
-        ? TurnStatus.running
-        : TurnStatus.idle;
+    // A chat's turn runs only under its controller: what the backend may
+    // still have running in it is its sub-agents', which are not the chat's
+    // turn to stop.
+    return TurnStatus.idle;
   }
 
   @override
   Future<bool> stop(String chatId) async {
     if (statusOf(chatId) == TurnStatus.idle) return false;
-    final controller = chatControllerProvider(chatId);
-    if (_ref.exists(controller)) {
-      await _ref.read(controller.notifier).abort();
-    } else {
-      await _ref.read(chatRepositoryProvider).abortChat(chatId);
-    }
+    await _ref.read(chatControllerProvider(chatId).notifier).abort();
     return true;
   }
 }
