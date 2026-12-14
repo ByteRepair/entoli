@@ -492,8 +492,8 @@ message's environment clause is worded by the store's `environmentDeletion`,
 asked off the disk rather than assumed off the platform, so a delete over a
 project whose setup left nothing behind names the workspace and the chats alone.
 **Sync** is paired devices — this device's name, the paired-device list, and the
-pairing controls. A pairing never renders inline: window, invite and pasted code
-all move to a screen of their own that ends on a paired screen naming the
+pairing controls. A pairing never renders inline: a window and a pasted code
+both move to a screen of their own that ends on a paired screen naming the
 device, with Pair another device on it — see "The pairing flows as pages" in
 `packages/entoli_app/lib/data/sync/AGENTS.md`. A paired device's row clicks
 through to its own page (Paired device page,

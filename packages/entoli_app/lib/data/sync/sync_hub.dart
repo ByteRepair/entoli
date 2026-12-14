@@ -129,9 +129,7 @@ class SyncHub implements ArtifactBytes {
   /// Ends a pairing in flight — the verb every pairing screen's back and
   /// Done is; [cancelPairingWindow] adds the window's own teardown.
   void cancelPairing() => _signaling.cancelPairing();
-  Future<String?> pairWith(String text) => _signaling.pairWith(text);
-  Future<String> createManualInvite() => _signaling.createManualInvite();
-  void cancelManualInvite() => _signaling.cancelManualInvite();
+  Future<void> pairWith(String text) => _signaling.pairWith(text);
   void confirmPairing(bool ok) => _signaling.confirmPairing(ok);
   Future<void> connect(String deviceId) => _signaling.connect(deviceId);
   void connectAll() => _signaling.connectAll();

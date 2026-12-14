@@ -11,7 +11,8 @@ import "package:flutter_webrtc/flutter_webrtc.dart" as webrtc;
 ///
 /// Negotiation is trickle-less — the local description is only handed over
 /// once gathering has finished — which costs a second or two and buys a
-/// single blob per side, the thing manual pairing pastes through a human.
+/// single blob per side, which is how the LAN and relay routes each carry it
+/// in one message.
 class RtcLink implements PeerLink {
   RtcLink._(this._pc);
 

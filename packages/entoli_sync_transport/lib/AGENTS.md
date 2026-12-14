@@ -11,9 +11,8 @@ in `packages/entoli_app/lib/data/sync/AGENTS.md`.
 
 **Negotiation is trickle-less.** The local description is handed over only
 once ICE gathering has finished, or after four seconds where a candidate
-never resolves. It costs a second or two and buys one blob per side, which
-is what manual pairing pastes through a human and what the LAN and relay
-routes send in one message.
+never resolves. It costs a second or two and buys one blob per side, which is
+what the LAN and relay routes each send in one message.
 
 **One data channel, ordered and binary.** The offering side creates it, labelled
 `entoli`; the answering side takes the first one `onDataChannel` delivers. SCTP

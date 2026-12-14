@@ -103,9 +103,7 @@ class SyncPairing {
   Future<PairingActivity> startPairingWindow() => _firstContact.startWindow();
   void cancelPairingWindow() => _firstContact.cancelWindow();
   void cancelPairing() => _firstContact.cancel();
-  Future<String?> pairWith(String text) => _firstContact.pairWith(text);
-  Future<String> createManualInvite() => _firstContact.createInvite();
-  void cancelManualInvite() => _firstContact.cancelInvite();
+  Future<void> pairWith(String text) => _firstContact.pairWith(text);
   void confirmPairing(bool ok) => _firstContact.confirmed(ok);
 
   // A paired device.

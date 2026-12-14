@@ -121,7 +121,7 @@ a control message can never be mistaken for a resource chunk. `SecureChannel`
 exposes `sendJson` / `jsonIncoming` for the NDJSON control protocol and
 `sendBinary` for 16KB resource chunks.
 
-## Three rendezvous transports
+## Two rendezvous transports
 
 1. **Same-LAN** (`signaling_server.dart`): HTTP server binding `0.0.0.0` on an
    ephemeral port. QR carries `{hosts, port, one-time code, psk}`. The joiner POSTs its offer;
@@ -136,11 +136,8 @@ exposes `sendJson` / `jsonIncoming` for the NDJSON control protocol and
    `wss://` URL and join the same room — derived from the pairing secret's
    SHA-256, so the relay learns nothing. A reference relay is
    `tool/sync/sync_relay_server.dart`.
-3. **Manual copy-paste**: the SDP rides in the pairing blob itself, pasted
-   through a human. Universal fallback; the only route that works with no
-   network beyond the data channel's own ICE.
 
-Two devices that are paired have a fourth, the cloud account they share; see
+Two devices that are paired have a third, the cloud account they share; see
 "Meeting through iCloud".
 
 `startPairingWindow` throws `FirstContact.noRoute` where neither the LAN nor
@@ -163,7 +160,7 @@ pieces and then the features, each one thing two devices do:
     the link, the routes' SDP swaps, the handshake, the hello and filing the
     peer, and the signaling server with its reconnect tokens.
   - **`FirstContact`** (`first_contact.dart`) — the pairing card, the window,
-    a code joined and a manual invite. It is the `PairingCard` a
+    a code joined. It is the `PairingCard` a
     `FirstPairing` meeting carries, which is how the handshake asks its users
     to compare codes without knowing who shows them.
   - **`Redial`** (`redial.dart`) — a paired device: one attempt at a time,
@@ -1055,10 +1052,10 @@ it, leaving nothing for it to stand in for.
 
 ## The pairing flows as pages
 
-Any pairing started — a window, a manual invite, a pasted or scanned code —
-goes to a screen of its own, and the Sync page's controls never move for any
-of it: pairing another device stays one button away on the page the whole
-time. There used to be an inline status that *replaced* the controls with
+Any pairing started — a window, or a pasted or scanned code — goes to a
+screen of its own, and the Sync page's controls never move for any of it:
+pairing another device stays one button away on the page the whole time.
+There used to be an inline status that *replaced* the controls with
 "Paired." while any pairing was in flight; that made the first pairing the
 last until something reset it, which is why nothing here renders the
 `PairingActivity` on the list page.
@@ -1073,38 +1070,29 @@ last until something reset it, which is why nothing here renders the
   wait it is pushed for is what is on screen. A throw with the activity still
   null (usually a code that decodes to nothing) is said and the page pops;
   otherwise the failed arm is on the page.
-- **Manual invite** (`ManualInvitePage`): the blob and the reply field until
-  the reply is handed over, then the same stage view. Back is one verb,
-  `cancelManualInvite` — a pending invite loses its held link, and, once the
-  reply is in, the completing pair's gate is answered no; the same
-  teardown-then-drop shape the window's verb has.
 
-The three build on `_PairingStageView` — confirm, paired, failed; the
+The two build on `_PairingStageView` — confirm, paired, failed; the
 connecting arm is the hosting page's own (the window's QR; a spinner
-elsewhere). Non-window screens take `watching(context, hub, waitLabel)`,
-the whole body harness shared once: spinner before the activity, then the
-stages, pair-another and Done wired. Back is one `_cancelOnBack` scope —
-the pop contract (cancel before dispose, tree unlocked) stated once, the
-per-screen verb its argument: `cancelPairing` on the joiner,
-`cancelPairingWindow` on the window, `cancelManualInvite` on the invite.
-"Pair another device" is every variant: the window's reopens in place; the
-other two push a fresh `PairingWindowPage` over themselves
+elsewhere). The joiner takes `watching(context, hub, waitLabel)`, the whole
+body harness shared once: spinner before the activity, then the stages,
+pair-another and Done wired. Back is one `_cancelOnBack` scope — the pop
+contract (cancel before dispose, tree unlocked) stated once, the per-screen
+verb its argument: `cancelPairing` on the joiner, `cancelPairingWindow` on the
+window. "Pair another device" is both variants: the window's reopens in place;
+the joiner pushes a fresh `PairingWindowPage` over itself
 (`PairingWindowPage.openAnother`, the same verb the Sync page's button is).
 
-**Both manual routes open the pairing card.** Creating an invite never did,
-nor accepting one — the inviter completing a reply, and the invited
-device answering one, each ran their handshake with `activity == null`, and
-`_note` no-ops into a null activity: the codes-matched gate paused, rendered
-nothing anywhere, and a *fresh* manual pairing hung on both ends at the same
-step. Every real route now opens a card first, which is the same rule
-`establishForTest`'s comment states for itself; a test cannot catch a
-hang-that-renders-nothing, and none of them did. The rule is now enforced
-rather than assumed: the gate (pinned by `pairingGateForTest`) refuses a
-*fresh* pair where the activity has gone — the arm whose human backed out
-while the dial was still connecting arrives with no screen to show codes on,
-and fails the handshake instead of arming a confirmation nobody can complete,
-which is what had the channel and its LivePeer leaking until some future
-pairing action completed the complement.
+**Every route opens the pairing card before its handshake.** A route that
+ran its handshake with `activity == null` found `_note` a no-op: the
+codes-matched gate paused, rendered nothing anywhere, and the pairing hung on
+both ends at the same step. A test cannot catch a hang-that-renders-nothing,
+and none of them did. The rule is enforced rather than assumed: the gate
+(pinned by `pairingGateForTest`) refuses a *fresh* pair where the activity has
+gone — the arm whose human backed out while the dial was still connecting
+arrives with no screen to show codes on, and fails the handshake instead of
+arming a confirmation nobody can complete, which is what had the channel and
+its LivePeer leaking until some future pairing action completed the
+complement.
 
 Going back cancels through a `PopScope` rather than `dispose`: `dispose` runs
 with the widget tree locked, and the activity notifier's

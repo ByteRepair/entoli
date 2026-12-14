@@ -4,7 +4,6 @@ import "package:flutter/foundation.dart";
 
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 
 import "connections.dart";
@@ -12,7 +11,6 @@ import "handshake.dart";
 import "meeting.dart";
 import "signaling/lan_signaler.dart" show SignalingException;
 import "signaling/pairing_payload.dart";
-import "signaling/relay_signaler.dart";
 
 /// What a pairing looks like while it is open. Replaced wholesale on every
 /// change, so listeners see an immutable snapshot.
@@ -26,8 +24,7 @@ class PairingActivity {
     this.error,
   });
 
-  /// The `entoli-pair:` string behind the QR / paste field. Null when this
-  /// device is only receiving a manual answer.
+  /// The `entoli-pair:` string behind the QR / paste field.
   final String? qr;
   final String? code;
   final PairingStage stage;
@@ -60,9 +57,9 @@ class PairingActivity {
 
 enum PairingStage { connecting, confirming, done, failed }
 
-/// Two devices meeting for the first time: a pairing window showing a code,
-/// a code scanned or pasted, or an invite carried across by hand — and the
-/// card every one of them is shown on, where the users compare codes.
+/// Two devices meeting for the first time: a pairing window showing a code, or
+/// a code scanned or pasted — and the card every one of them is shown on, where
+/// the users compare codes.
 ///
 /// Exactly one pairing is in flight at a time, and every route opens the
 /// card before its handshake: the codes gate asks on it, and a gate with no
@@ -86,8 +83,6 @@ class FirstContact implements PairingCard {
   /// The relay wait a window opened, cancelled with it.
   StreamSubscription<Map<String, dynamic>>? _relayWindow;
   RelaySignaling? _relaySocket;
-
-  _PendingInvite? _pendingInvite;
 
   /// Why there is no window to open.
   static const noRoute =
@@ -181,13 +176,11 @@ class FirstContact implements PairingCard {
 
   // ------------------------------------------------------------- joining
 
-  /// A joiner reads [text] — scanned or pasted — and completes its half. A
-  /// manual invite cannot finish alone: the reply returned must go back to
-  /// the inviting device before either side connects.
+  /// A joiner reads [text] — scanned or pasted — and completes its half.
   ///
   /// Throws [HandshakeException] or [SignalingException] with a message
   /// meant for the screen.
-  Future<String?> pairWith(String text) async {
+  Future<void> pairWith(String text) async {
     final offer = PairingOffer.decode(text);
     if (offer == null) {
       throw const SignalingException("that is not an Entoli pairing code");
@@ -201,7 +194,7 @@ class FirstContact implements PairingCard {
             meeting: FirstPairing(offer.psk, this),
           ),
         );
-        return null;
+        return;
       case PairingOffer.relayKind:
         await _join(
           () => _connections.dialViaRelay(
@@ -210,14 +203,7 @@ class FirstContact implements PairingCard {
             weOffer: true,
           ),
         );
-        return null;
-      case PairingOffer.offerKind:
-        return _acceptInvite(offer);
-      case PairingOffer.answerKind:
-        // The other half of [createInvite]: this device made the offer and
-        // is handed the reply, so there is nothing to send back.
-        await _completeInvite(offer);
-        return null;
+        return;
       default:
         throw SignalingException(
           "that code asks for ${offer.kind}, not pairing",
@@ -233,81 +219,6 @@ class FirstContact implements PairingCard {
       failed(error);
       rethrow;
     }
-  }
-
-  // ------------------------------------------------------- a manual invite
-
-  /// The inviting device's half: an invite to carry across, its connection
-  /// held open until the reply comes back through [pairWith].
-  Future<String> createInvite() async {
-    final psk = generatePsk();
-    final link = await _connections.createLink();
-    final sdp = await link.offer();
-    _pendingInvite = _PendingInvite(link, psk);
-    return PairingOffer(
-      kind: PairingOffer.offerKind,
-      psk: psk,
-      name: _connections.deviceName,
-      sdp: sdp,
-      tag: RelaySignaler.roomFor(psk),
-    ).encode();
-  }
-
-  /// The invited device's half: answer the invite and hand back what to
-  /// carry to the inviting device, whose taking it completes the pair.
-  Future<String> _acceptInvite(PairingOffer invite) async {
-    final link = await _connections.createLink();
-    final answerSdp = await link.answer(invite.sdp);
-    activity.value = const PairingActivity();
-    unawaited(
-      _connections
-          .establish(
-            link: await link.open(),
-            weOffered: false,
-            meeting: FirstPairing(invite.psk, this),
-          )
-          .catchError((Object _) => link.close()),
-    );
-    return PairingOffer(
-      kind: PairingOffer.answerKind,
-      psk: "",
-      name: _connections.deviceName,
-      sdp: answerSdp,
-      tag: invite.tag,
-    ).encode();
-  }
-
-  Future<void> _completeInvite(PairingOffer answer) async {
-    final pending = _pendingInvite;
-    if (pending == null) {
-      throw const SignalingException("no invite waiting for an answer");
-    }
-    if (pending.tag != answer.tag) {
-      throw const SignalingException("that answer belongs to another invite");
-    }
-    _pendingInvite = null;
-    activity.value = const PairingActivity();
-    try {
-      await pending.link.acceptAnswer(answer.sdp);
-      await _connections.establish(
-        link: await pending.link.open(),
-        weOffered: true,
-        meeting: FirstPairing(pending.psk, this),
-      );
-    } catch (_) {
-      unawaited(pending.link.close());
-      rethrow;
-    }
-  }
-
-  /// Drops a pending invite, closing the connection it held open, and ends a
-  /// pairing in flight beside it: the invite page's back and Done is one call
-  /// either way.
-  void cancelInvite() {
-    final pending = _pendingInvite;
-    _pendingInvite = null;
-    if (pending != null) unawaited(pending.link.close());
-    cancel();
   }
 
   // ------------------------------------------------------------ the card
@@ -371,12 +282,4 @@ class FirstContact implements PairingCard {
       peerName: peerName,
     );
   }
-}
-
-class _PendingInvite {
-  _PendingInvite(this.link, this.psk);
-
-  final PeerLink link;
-  final String psk;
-  String get tag => RelaySignaler.roomFor(psk);
 }
