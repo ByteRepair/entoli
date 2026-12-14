@@ -314,17 +314,24 @@ class ChatInboxes {
   Future<void> restore(String chatId) {
     final store = _store;
     if (store == null) return Future.value();
-    return _restored[chatId] ??= store.loadUnheard(chatId).then((kept) {
-      if (_gone.contains(chatId)) return;
-      for (final MapEntry(:key, :value) in kept.entries) {
-        final [_, ...agents] = key.split("/");
-        final ref = agents.fold(
-          ConversationRef.chat(chatId),
-          (ref, id) => ref.child(id),
-        );
-        of(ref).restore([...value.map(KeptReport.fromJson).nonNulls]);
-      }
-    });
+    return _restored[chatId] ??= store
+        .loadUnheard(chatId)
+        .catchError((Object e) {
+          // Unread, it is written over by what this launch keeps.
+          logFailure("inbox", "could not read $chatId's kept reports", e);
+          return const <String, List<Object?>>{};
+        })
+        .then((kept) {
+          if (_gone.contains(chatId)) return;
+          for (final MapEntry(:key, :value) in kept.entries) {
+            final [_, ...agents] = key.split("/");
+            final ref = agents.fold(
+              ConversationRef.chat(chatId),
+              (ref, id) => ref.child(id),
+            );
+            of(ref).restore([...value.map(KeptReport.fromJson).nonNulls]);
+          }
+        });
   }
 
   /// Keep what [chatId]'s conversations have unheard, after what was kept

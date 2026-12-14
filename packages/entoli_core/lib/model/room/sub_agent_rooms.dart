@@ -144,6 +144,7 @@ class SubAgentRooms {
     _children[ref.parent!]?.list(ref.agentId!);
     final sub = _rooms[ref];
     if (sub == null) return;
+    if (state.isRunning) sub.stopPending();
     _children[ConversationRef.chat(ref.chatId)]?.asking(sub, [
       for (final list in state.approvals.values)
         for (final approval in list)
@@ -236,6 +237,30 @@ class _SubAgent {
   String get who => "Sub-agent $id (@$agent)";
 
   Future<void> _inTurn = Future.value();
+
+  /// How the turn waiting on it was stopped before its own turn began:
+  /// applied as that turn starts. True interrupts, false aborts.
+  bool? _pendingStop;
+
+  /// Stop its turn the way the turn waiting on it was stopped: now where it
+  /// runs, or as it starts where it was asked and has not begun.
+  Future<void> stopFor({required bool interrupt}) {
+    if (!room.state.isRunning) {
+      _pendingStop = interrupt;
+      return Future.value();
+    }
+    return interrupt ? room.interrupt() : room.abort();
+  }
+
+  void stopPending() {
+    final interrupt = _pendingStop;
+    if (interrupt == null) return;
+    _pendingStop = null;
+    // A turn is marked running a step before it is in place to stop.
+    unawaited(
+      Future.microtask(() => interrupt ? room.interrupt() : room.abort()),
+    );
+  }
 
   /// [answer], once what it was asked in the background before has been
   /// answered: two given places at once would otherwise be one turn, the
@@ -715,7 +740,11 @@ class _TurnDelegation implements Delegation {
 
   /// The sub-agents this turn waits on, which its stop stops. One in the
   /// background is the conversation's, not the turn's, and runs on.
-  final _waitedOn = <ChatRoom>{};
+  final _waitedOn = <_SubAgent>{};
+
+  /// Set as this turn is stopped: a sub-agent it would ask after that is
+  /// never asked.
+  bool _stopped = false;
 
   _Children get _children => _rooms._childrenOf(_ref);
 
@@ -841,7 +870,7 @@ class _TurnDelegation implements Delegation {
     final sub = await _reopenChild(id);
     if (sub == null) return null;
     if (sub.cutOff case final asked? when asked.id == callId) {
-      return _waitFor(sub, _children.carryOn(sub, asked));
+      return _waitFor(sub, () => _children.carryOn(sub, asked));
     }
     // Finished as the turn waiting on it was cut off.
     return (await sub.answered(_rooms._repo, callId))?.resultFor(sub.who);
@@ -863,7 +892,7 @@ class _TurnDelegation implements Delegation {
       prompt: text,
       background: inBackground,
     );
-    if (!inBackground) return _waitFor(sub, sub.ask(callId, text));
+    if (!inBackground) return _waitFor(sub, () => sub.ask(callId, text));
     _children.inBackground(sub, callId, text, () => sub.ask(callId, text));
     return ShellResult(
       returnCode: 0,
@@ -873,12 +902,19 @@ class _TurnDelegation implements Delegation {
 
   /// [answer] as the result of a call that waits on [sub], whom this turn's
   /// stop stops meanwhile.
-  Future<ShellResult> _waitFor(_SubAgent sub, Future<Answer> answer) async {
-    _waitedOn.add(sub.room);
+  Future<ShellResult> _waitFor(
+    _SubAgent sub,
+    Future<Answer> Function() answer,
+  ) async {
+    if (_stopped) {
+      return ShellResult.failed("${sub.who} was not asked: the turn stopped.");
+    }
+    _waitedOn.add(sub);
     try {
-      return (await answer).resultFor(sub.who);
+      return (await answer()).resultFor(sub.who);
     } finally {
-      _waitedOn.remove(sub.room);
+      _waitedOn.remove(sub);
+      sub._pendingStop = null;
     }
   }
 
@@ -905,15 +941,11 @@ class _TurnDelegation implements Delegation {
   /// carrying this turn on carries them on.
   @override
   Future<void> cancel() async {
+    _stopped = true;
+    final interrupt = _rooms._leaving || _children.interrupts;
     final waited = [..._waitedOn];
     _waitedOn.clear();
-    await Future.wait(
-      waited.map(
-        (room) => _rooms._leaving || _children.interrupts
-            ? room.interrupt()
-            : room.abort(),
-      ),
-    );
+    await Future.wait(waited.map((sub) => sub.stopFor(interrupt: interrupt)));
   }
 }
 

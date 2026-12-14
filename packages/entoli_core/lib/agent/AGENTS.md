@@ -1029,14 +1029,20 @@ Two options on `task`, separate questions:
   open: an interrupt — the app going, or voice mode taking the chat over —
   stops its turn under `ChatSubAgents.interrupting`, so the turn's cancel
   interrupts the sub-agents it waits on rather than stopping them, and the
-  room drops their results once the turn is interrupted. The agent is
-  cancelled before they answer, so what background work reported stays
+  room drops their results once the turn is interrupted. A sub-agent asked
+  for but not yet at work is stopped too: one the turn has not asked yet is
+  never asked, and one whose turn is still starting is stopped as it starts,
+  before its model is called. The agent is cancelled before they answer, so what background work reported stays
   unheard for the next turn rather than riding a result that is dropped. One that finished just as the turn was cut off answers the
   call carried on with what it said. A report posted but not yet heard
   outlives the app: `ChatInboxes` keeps each chat's unheard ones in its
   `inbox.json` (what each says, and whether it wakes, as a `KeptReport`),
   written as they are posted and heard, read back as a conversation of the
-  chat is opened, before its room asks after them.
+  chat is opened, before its room asks after them. The launch opens each chat
+  a kept report would wake (`ChatRepository.chatsOwedAWake`), as nothing else
+  would; the file is this device's, never synced, and a mirror reads none. A
+  chat whose turn was cut off is not woken: the wake would end that turn, so
+  the report waits for the one Continue carries on.
 
 The tools reach the rooms through `Delegation` (`model/delegation.dart`), the
 port a turn holds: the tools sit below the loop, and a sub-agent's room drives

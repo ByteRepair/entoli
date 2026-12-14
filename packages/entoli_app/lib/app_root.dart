@@ -533,6 +533,15 @@ class AppSession {
     // Started, not awaited: catch-up can run turns, and startup must not wait
     // on a model. Whatever it finds overdue was already stamped fired.
     unawaited(container.read(triggerManagerProvider).start());
+    // What background work reported before the last launch went wakes its
+    // chat, which nothing else would open.
+    unawaited(
+      container.read(chatRepositoryProvider).chatsOwedAWake().then((ids) {
+        for (final id in ids) {
+          container.read(chatControllerProvider(id));
+        }
+      }),
+    );
     return AppSession._(
       container,
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),

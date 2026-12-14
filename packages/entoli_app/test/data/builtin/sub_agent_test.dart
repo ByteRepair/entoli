@@ -1309,9 +1309,10 @@ void main() {
     });
     final room = chatRoom(chatId);
     await room.loaded;
-    final listed = working("t1");
+    // Mid-call: its model asked, the answer held.
+    final asking = client.started.firstWhere((at) => at == 1);
     unawaited(room.send("how many files?"));
-    await listed;
+    await asking;
 
     await rooms.leave(room.interrupt);
     hold.complete();
@@ -1353,9 +1354,10 @@ void main() {
     });
     final room = chatRoom(chatId);
     await room.loaded;
-    final listed = working("t1");
+    // Mid-call: its model asked, the answer held.
+    final asking = client.started.firstWhere((at) => at == 1);
     unawaited(room.send("how many files?"));
-    await listed;
+    await asking;
 
     // Unheard as the turn is cut off: a stopped one wakes nobody.
     const unheard = SubAgentReport(
@@ -1365,16 +1367,28 @@ void main() {
       output: "",
       stopped: true,
     );
-    repo.inboxOf(chat).post(unheard);
+    // And one that would wake it, which waits for the turn carried on.
+    const waking = SubAgentReport(
+      agentId: "w2",
+      agent: "general",
+      callId: "w2",
+      output: "done",
+    );
+    repo.inboxOf(chat)
+      ..post(unheard)
+      ..post(waking);
 
     await room.interrupt();
     hold.complete();
     await room.turnDone;
+    await pumpEventQueue();
     expect(
       room.state.chat!.messages.last.parts.whereType<ToolResultPart>(),
       isEmpty,
     );
-    expect(repo.inboxOf(chat).unheard, [unheard]);
+    expect(repo.inboxOf(chat).unheard, [unheard, waking]);
+    expect(room.state.chat!.unfinished, isTrue);
+    expect(client.calls, hasLength(2));
 
     await room.resume();
     await room.turnDone;
@@ -1837,6 +1851,98 @@ void main() {
       final last = ChatInboxes(store);
       await last.restore(chatId);
       expect(last.forChat(chatId).unheard, isEmpty);
+    });
+
+    test("a kept file that cannot be read is written over, and the chat "
+        "still opens", () async {
+      await wire([]);
+      final store = FileChatStore(config);
+      // Not UTF-8: the read itself throws.
+      File(config.unheardFile(chatId)).writeAsBytesSync([0xff, 0xfe, 0xfd]);
+
+      final inboxes = ChatInboxes(store);
+      await inboxes.restore(chatId);
+      expect(inboxes.forChat(chatId).unheard, isEmpty);
+
+      inboxes
+          .forChat(chatId)
+          .post(
+            const SubAgentReport(
+              agentId: "s1",
+              agent: "general",
+              callId: "s1",
+              output: "",
+            ),
+          );
+      await inboxes.close();
+      final next = ChatInboxes(store);
+      await next.restore(chatId);
+      expect(next.forChat(chatId).unheard, hasLength(1));
+    });
+
+    test("a chat a kept report would wake is one to open at launch; one "
+        "that wakes nobody is not", () async {
+      await wire([]);
+      final store = FileChatStore(config);
+      Future<void> keep(SubAgentReport report) async {
+        final inboxes = ChatInboxes(store);
+        inboxes.forChat(chatId).post(report);
+        await inboxes.close();
+      }
+
+      await keep(
+        const SubAgentReport(
+          agentId: "s1",
+          agent: "general",
+          callId: "s1",
+          output: "",
+          stopped: true,
+        ),
+      );
+      expect(await repo.chatsOwedAWake(), isEmpty);
+
+      await keep(
+        const SubAgentReport(
+          agentId: "s2",
+          agent: "general",
+          callId: "s2",
+          output: "done",
+        ),
+      );
+      expect(await repo.chatsOwedAWake(), [chatId]);
+    });
+
+    test(
+      "a turn stopped while its sub-agent's room opens never asks it",
+      () async {
+        await wire([
+          [saidOnly("never asked")],
+        ]);
+        final d = delegation();
+        final result = d.start(id: "s1", agent: "general", prompt: "go");
+
+        await d.cancel();
+
+        expect((await result).exceptionInfo, contains("was not asked"));
+        expect(client.calls, isEmpty);
+      },
+    );
+
+    test("a turn stopped as its sub-agent's turn starts stops that turn "
+        "before the model is asked", () async {
+      await wire([
+        [saidOnly("never asked")],
+      ]);
+      final d = delegation();
+      final listed = working("s1");
+      final result = d.start(id: "s1", agent: "general", prompt: "go");
+      await listed;
+
+      await d.cancel();
+      await result;
+      await pumpEventQueue();
+
+      expect(client.calls, isEmpty);
     });
 
     test("a chat deleted is let go of", () async {

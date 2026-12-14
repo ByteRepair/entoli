@@ -240,9 +240,13 @@ class ChatRoom {
 
   /// The first report the agent has not heard — no call carried its note —
   /// and that may wake it. Only a chat wakes: a sub-agent woken would answer
-  /// nobody, and what it was told waits for its next step.
+  /// nobody, and what it was told waits for its next step. Nor does one whose
+  /// turn was cut off: a wake would end it, and the report waits for the turn
+  /// Continue carries on.
   BackgroundReport? get _nextWake =>
-      !conversation.isChat || _wakesSinceUser >= maxWakesInARow
+      !conversation.isChat ||
+          (state.chat?.unfinished ?? false) ||
+          _wakesSinceUser >= maxWakesInARow
       ? null
       : _inbox.unheard.firstWhereOrNull((r) => r.notification != null);
 
@@ -1213,6 +1217,8 @@ class ChatRoom {
         }
       case null:
     }
+    // Stopped while it was being written down: the stop has ended it.
+    if (turn.stopped.isCompleted) return;
     _listen(
       turn,
       agent.take(

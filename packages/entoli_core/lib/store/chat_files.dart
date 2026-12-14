@@ -35,6 +35,8 @@ class ChatFiles {
     "chat/state.json",
     "chat/meta.json",
     "chat/conv.jsonl",
+    // What this device's agent has not heard: another's would hear it twice.
+    "chat/inbox.json",
   };
 
   /// The hash of a file with nothing in it.

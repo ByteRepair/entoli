@@ -30,7 +30,7 @@ import "reply_suggestions.dart";
 import "shell.dart";
 import "offline_project.dart";
 import "sync/chat_merge.dart";
-import "background_report.dart" show ChatInbox;
+import "background_report.dart" show ChatInbox, KeptReport;
 import "shell_job.dart" show ChatShellJobs;
 import "sub_agents.dart" show ForkSource, forkOf, forkRecords;
 import "temp_chat_ttl.dart";
@@ -296,11 +296,29 @@ class ChatRepository {
     _changes.add(Moved(chatId, project));
   }
 
+  /// The chats a report kept from the last launch would wake: nothing else
+  /// opens them, and a room hears what is kept as it loads.
+  Future<List<String>> chatsOwedAWake() async {
+    final owed = <String>[];
+    for (final chat in await listChats()) {
+      if (isMirrored(chat.id)) continue;
+      final kept = await _store
+          .loadUnheard(chat.id)
+          .catchError((Object _) => const <String, List<Object?>>{});
+      final own = (kept[chat.id] ?? const []).map(KeptReport.fromJson);
+      if (own.any((report) => report?.notification != null)) owed.add(chat.id);
+    }
+    return owed;
+  }
+
   /// [conversation] as a room holds it: the chat, or a sub-agent's
   /// transcript under the chat's state, which says the project its turns run
   /// in and which a sub-agent's room never writes.
   Future<Chat> openConversation(ConversationRef conversation) async {
-    await _backend.restoreInboxes(conversation.chatId);
+    // A mirror's agent runs on its home, which keeps what it has unheard.
+    if (!isMirrored(conversation.chatId)) {
+      await _backend.restoreInboxes(conversation.chatId);
+    }
     final agentId = conversation.agentId;
     if (agentId == null) return openChat(conversation.chatId);
     final state = await loadState(conversation.chatId);
