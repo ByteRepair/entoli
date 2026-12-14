@@ -28,20 +28,21 @@ class TodoTool extends AgentTool {
 
   @override
   String get fragment =>
-      "`$todoToolName` to keep a task list for work of "
-      "several steps";
+      "`$todoToolName` to break the work into steps the user can follow "
+      "along with";
 
   @override
   String get description =>
-      "Write the task list for the work you are doing, shown to the user as "
-      "you go. Use it for work of three or more steps, or whenever the user "
-      "gives you several things to do; not for a question, a single edit, or "
-      "anything a few tool calls finish. Send the whole list every time: "
-      "write it before you start, mark a task in_progress before you begin "
-      "it (only one at a time) and completed as soon as it is done, and add "
-      "or drop tasks as the work changes. Finish every task or, if you stop "
-      "with tasks left, say in your reply which and why. Under an approved "
-      "plan, use $planDoneToolName instead.";
+      "Break the work down into steps the user can follow along with, and "
+      "keep the list current: the user watches it, and each call hands you "
+      "back what is left. Write one when the work runs past a couple of "
+      "calls — not for a question you can answer in one, or a single edit. "
+      "Send the whole list every time: write it before you start, mark a "
+      "task in_progress before you begin it (only one at a time) and "
+      "completed as soon as it is done, and add or drop tasks as the work "
+      "changes. Finish every task or, if you stop with tasks left, say in "
+      "your reply which and why. Under an approved plan, use "
+      "$planDoneToolName instead.";
 
   @override
   Map<String, dynamic> get schema => {
