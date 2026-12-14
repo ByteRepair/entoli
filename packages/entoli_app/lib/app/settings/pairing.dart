@@ -23,7 +23,7 @@ class PairingFlow {
   void closeWindow() => _hub.cancelPairingWindow();
 
   /// Pairs with the code the other device gave.
-  Future<void> join(String code) => _hub.pairWith(code.trim());
+  Future<void> join(String code) => _hub.pairWith(code);
 
   /// Whether the codes both devices show match.
   void confirm(bool match) => _hub.confirmPairing(match);

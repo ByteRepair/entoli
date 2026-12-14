@@ -1073,9 +1073,9 @@ last until something reset it, which is why nothing here renders the
 
 The two build on `_PairingStageView` — confirm, paired, failed; the
 connecting arm is the hosting page's own (the window's QR; a spinner
-elsewhere). The joiner takes `watching(context, hub, waitLabel)`, the whole
-body harness shared once: spinner before the activity, then the stages,
-pair-another and Done wired. Back is one `_cancelOnBack` scope — the pop
+elsewhere). `PairingJoinPage` builds its whole body with
+`watching(context, flow, waitLabel)`: spinner before the activity, then the
+stages, pair-another and Done wired. Back is one `_cancelOnBack` scope — the pop
 contract (cancel before dispose, tree unlocked) stated once, the per-screen
 verb its argument: `cancelPairing` on the joiner, `cancelPairingWindow` on the
 window. "Pair another device" is both variants: the window's reopens in place;

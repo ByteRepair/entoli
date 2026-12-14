@@ -653,7 +653,8 @@ abstract final class SettingKeys {
   static const deviceName = Setting<String>("deviceName", StringCodec());
 
   /// A user-supplied WebSocket relay endpoint for pairing over the internet.
-  /// Empty or null means relay is off and only LAN / manual paste work.
+  /// Empty or null means relay is off and only pairing over the local network
+  /// works.
   static const syncRelayUrl = Setting<String>(
     "syncRelayUrl",
     StringCodec(),

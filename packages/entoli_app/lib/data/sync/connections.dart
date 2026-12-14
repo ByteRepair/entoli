@@ -197,9 +197,6 @@ class PeerConnections {
     return servers;
   }
 
-  /// A fresh link for a route that negotiates by hand.
-  Future<PeerLink> createLink() => _createLink(iceServers: iceServers());
-
   /// Answers [sdp], an offer that reached this device, with the reply going
   /// back the way it came.
   Future<void> answerOffer(String sdp, Meeting meeting, Reply reply) =>
@@ -278,7 +275,7 @@ class PeerConnections {
   Future<void> open(Meeting meeting, Negotiation negotiate) async {
     PeerLink? link;
     Future<PeerLink> create() async {
-      final created = link = await createLink();
+      final created = link = await _createLink(iceServers: iceServers());
       meeting.closeOnStop(created.close);
       return created;
     }

@@ -39,15 +39,13 @@ class PairingActivity {
   /// it was: the notes carry a snapshot's facts forward, so a copy that did
   /// not would drop one at every stage.
   PairingActivity copyWith({
-    String? qr,
-    String? code,
     PairingStage? stage,
     String? sas,
     String? peerName,
     String? error,
   }) => PairingActivity(
-    qr: qr ?? this.qr,
-    code: code ?? this.code,
+    qr: qr,
+    code: code,
     stage: stage ?? this.stage,
     sas: sas ?? this.sas,
     peerName: peerName ?? this.peerName,

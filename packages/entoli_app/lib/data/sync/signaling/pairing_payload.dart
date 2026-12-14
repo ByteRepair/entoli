@@ -72,7 +72,7 @@ class PairingOffer {
 
   /// What the QR holds.
   String encode() =>
-      "$prefix${base64Url.encode(utf8.encode(jsonEncode(toJson()))).replaceAll("=", "")}";
+      "$prefix${encodeLinkBytes(utf8.encode(jsonEncode(toJson())))}";
 
   static const prefix = "entoli-pair:";
 
@@ -80,9 +80,10 @@ class PairingOffer {
     final trimmed = text.trim();
     if (!trimmed.startsWith(prefix)) return null;
     try {
-      final normalized = base64Url.normalize(trimmed.substring(prefix.length));
       return PairingOffer.fromJson(
-        jsonDecode(utf8.decode(base64Url.decode(normalized)))
+        jsonDecode(
+              utf8.decode(decodeLinkBytes(trimmed.substring(prefix.length))),
+            )
             as Map<String, dynamic>,
       );
     } catch (_) {

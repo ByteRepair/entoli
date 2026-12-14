@@ -51,16 +51,10 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton(
-                onPressed: () =>
-                    PairingWindowPage.openAnother(context, widget.flow),
-                child: Text(context.tr.devices.openPairingWindow),
-              ),
-            ],
+          child: FilledButton(
+            onPressed: () =>
+                PairingWindowPage.openAnother(context, widget.flow),
+            child: Text(context.tr.devices.openPairingWindow),
           ),
         ),
         LabelledField(
@@ -231,12 +225,11 @@ class _PairingStageView extends StatelessWidget {
     };
   }
 
-  /// The harness a pairing screen that is not the window's one shares: it
-  /// shows a spinner before the activity arrives (the pairing is being
-  /// opened), then the stages, with the contract all three pages state once
-  /// here — "Pair another device" is a fresh window pushed over this screen,
-  /// and Done cancels what is left of the pairing on the way back to the
-  /// Sync page.
+  /// The joiner's whole body: a spinner before the activity arrives (the
+  /// pairing is being opened), then the stages, carrying the contract every
+  /// pairing page states once here — "Pair another device" is a fresh window
+  /// pushed over this screen, and Done cancels what is left of the pairing on
+  /// the way back to the Sync page.
   static Widget watching(
     BuildContext context,
     PairingFlow flow,
@@ -489,8 +482,8 @@ class _PairingCodeBody extends StatelessWidget {
   }
 }
 
-/// The bordered monospace block a pairing code is shown in, selectable so it
-/// can be copied by hand; the window page's.
+/// The window page's bordered monospace block for the pairing code, selectable
+/// so it can be copied by hand.
 // ignore: non_constant_identifier_names
 Widget _CodeBox(BuildContext context, String text) => Container(
   padding: const EdgeInsets.all(12),
@@ -505,7 +498,7 @@ Widget _CodeBox(BuildContext context, String text) => Container(
 );
 
 /// The failure row, selectable so the error can be copied into an issue.
-/// Drawn by both the window page and the inline status, so the styling lives
+/// Drawn by the window page and by the scanner's refusal, so the styling lives
 /// once rather than twice.
 Widget _pairingFailed(BuildContext context, String? error) => Padding(
   padding: const EdgeInsets.all(24),
