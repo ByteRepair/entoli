@@ -5,6 +5,7 @@ import "dart:typed_data";
 import "package:archive/archive.dart";
 import "package:file/file.dart" as files;
 import "package:file/local.dart";
+import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
@@ -149,6 +150,16 @@ void main() {
 
     expect((await store.list()).map((c) => c.id), ids.toList()..sort());
   });
+
+  test(
+    "list reads a project with no chats directory as empty, in memory too",
+    () async {
+      final memory = FileChatStore(
+        AppConfig.forDirectory(MemoryFileSystem(), "/data"),
+      );
+      expect(await memory.list(), isEmpty);
+    },
+  );
 
   test("list reads only the dirs that carry a state.json", () async {
     // Nothing written: nothing.

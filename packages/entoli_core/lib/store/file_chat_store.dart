@@ -78,14 +78,15 @@ class FileChatStore implements ChatStore {
       for (final project in everyProject(await config.projectNames()))
         _idsIn(project),
     ])).expand((ids) => ids).toList();
-    final states = List<ChatState?>.filled(found.length, null);
+    final chats = <ChatState>[];
     await forEachBounded(found.length, _readers, (i) async {
       final (:id, :project) = found[i];
-      states[i] = await _unlessGone(_readState(id, project));
+      final state = await _unlessGone(() => _readState(id, project));
+      if (state != null) chats.add(state);
     });
-    // By id where the dates tie: neither the sort nor a directory's order is
-    // stable.
-    return states.nonNulls.toList()..sort(
+    // By id where the dates tie, so the order does not depend on which read
+    // landed first.
+    return chats..sort(
       (a, b) => switch (b.updatedAt.compareTo(a.updatedAt)) {
         0 => a.id.compareTo(b.id),
         final order => order,
@@ -99,7 +100,8 @@ class FileChatStore implements ChatStore {
   Future<List<({String id, String? project})>> _idsIn(String? project) async {
     final dir = _fs.directory(config.chatsDir(project: project));
     return [
-      for (final entity in await _unlessGone(dir.list().toList()) ?? const [])
+      for (final entity
+          in await _unlessGone(() => dir.list().toList()) ?? const [])
         if (entity is Directory)
           (id: p.basename(entity.path), project: project),
     ];
@@ -107,9 +109,10 @@ class FileChatStore implements ChatStore {
 
   /// What a listing finds can be taken away before it is read: a chat by a
   /// move, which [list] looks again for, or by its deletion or its project's.
-  static Future<T?> _unlessGone<T>(Future<T?> read) async {
+  /// A thunk, since memory's `list` throws before there is a future to catch.
+  static Future<T?> _unlessGone<T>(Future<T?> Function() read) async {
     try {
-      return await read;
+      return await read();
     } on FileSystemException catch (e) {
       if (e.isNotFound) return null;
       rethrow;
