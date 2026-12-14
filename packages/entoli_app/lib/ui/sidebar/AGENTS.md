@@ -114,6 +114,20 @@ kept here leave the list, and its projects with none kept the switcher
 (`openableRemotesProvider`): all but the chat being read, until it is left. See
 "A chat kept offline" in `packages/entoli_app/lib/data/sync/AGENTS.md`.
 
+## The combined project view
+
+Settings > General > Combined project view, on by default, makes a project of
+one name one project across this device and the paired ones: one badge for it
+on the start page with no line per device, one row for it in the switcher, and
+every device's chats of it in one sidebar list. Off, each device's projects are
+listed apart under it, as the sections around this one describe.
+
+It is `ProjectListing` (`packages/entoli_app/lib/app/project_groups.dart`) and
+nothing else: the start page, the switcher and the sidebar read its
+`ProjectGroup`s, and only how it groups depends on the setting. A group is
+selected by its `home`, this device's project where there is one, so a new chat
+in it is made here; a name only a paired device has is that device's.
+
 ## The project palette
 
 The switcher at the top of the sidebar opens `project_palette.dart`, and so does
@@ -124,8 +138,9 @@ resized — `openPalette`
 the centre anchor, which the share dialog is framed in too. The default project
 and the built-ins sit above a rule, the user's projects below it, other devices'
 projects under their own heading; each row is a spinner slot, the icon, the name
-and its chat count. Below another rule are the chats of every project, each
-tagged with its own: running ones first, then by when each was last touched.
+and its chat count. Below another rule are the chats of every project, the
+paired devices' included whichever way projects are listed, each tagged with
+its own: running ones first, then by when each was last touched.
 Typing narrows both, projects by name and chats by title, the chats kept in the
 same order. Picking a chat switches to its project first, since the sidebar
 lists one project and would otherwise deny the chat on screen.

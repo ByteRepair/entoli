@@ -410,6 +410,8 @@ settings.showCommandChipsInStart,"Εμφάνιση chip εντολών στην 
 settings.namesTheCommandsAndAgents,"Δείχνει τις εντολές και τους πράκτορες με τους οποίους μπορεί να ξεκινήσει μια νέα συνομιλία, κάτω από την ερώτησή της. Όταν είναι ανενεργό, εμφανίζονται πληκτρολογώντας / ή @ στο πεδίο σύνταξης."
 settings.showChapterRailButton,"Εμφάνιση κουμπιού κεφαλαίων σε στενές οθόνες"
 settings.opensTheChapterRail,"Ανοίγει τη στήλη κεφαλαίων όπου δεν χωρά δίπλα στη συνομιλία."
+settings.combinedProjectView,"Συνδυασμένη προβολή έργων"
+settings.listsProjectsOfOneName,"Εμφανίζει τα έργα με το ίδιο όνομα σε αυτή και στις συζευγμένες συσκευές ως ένα έργο: τις συνομιλίες του σε μία λίστα και ένα chip για αυτό στην αρχική σελίδα."
 settings.omada,"Omada"
 settings.teamChatsSeveralNamedAgents,"Ομαδικές συνομιλίες: αρκετοί επώνυμοι πράκτορες συμμετέχουν στις απαντήσεις ενός έργου, μαζί με τον κύριο."
 settings.onByDefaultForNew,"Ενεργό από προεπιλογή για νέα έργα"

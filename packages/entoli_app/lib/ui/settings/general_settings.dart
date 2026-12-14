@@ -90,6 +90,12 @@ class _AppearanceSection extends StatelessWidget {
         subtitle: context.tr.settings.namesTheCommandsAndAgents,
       ),
       ScopedSwitch(
+        setting: SettingKeys.combinedProjectView,
+        at: _app,
+        title: context.tr.settings.combinedProjectView,
+        subtitle: context.tr.settings.listsProjectsOfOneName,
+      ),
+      ScopedSwitch(
         setting: SettingKeys.showChapterRailButton,
         at: _app,
         title: context.tr.settings.showChapterRailButton,

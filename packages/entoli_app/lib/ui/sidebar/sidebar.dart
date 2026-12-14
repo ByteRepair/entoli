@@ -7,7 +7,9 @@ import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/devices/project.dart";
+import "../../app/project_groups.dart";
 import "../../core/l10n/translation.dart";
+import "../../data/sync/sync_hub.dart" show RemoteChatEntry;
 import "../../providers.dart";
 import "../app_command.dart";
 import "../chat_actions.dart";
@@ -129,17 +131,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               ),
             ),
             Expanded(
-              child: selected.device != null
-                  ? _RemoteChatList(
-                      scope: selected,
-                      query: _query,
-                      search: _search,
-                    )
-                  : _LocalChatList(
-                      project: selected.project,
-                      query: _query,
-                      search: _search,
-                    ),
+              child: _ProjectChatList(query: _query, search: _search),
             ),
             // The menu bar holds the app's pages where it is always on screen,
             // which leaves nothing at the bottom.
@@ -199,97 +191,85 @@ class _Searchable extends ConsumerWidget {
   }
 }
 
-/// This device's chats in the project being shown. Its own widget so that
-/// [chatListProvider] — which re-reads every chat's `state.json` when it is
-/// invalidated, and every local turn invalidates it — is watched only while
-/// this is on screen, rather than behind a paired device's list as well.
-class _LocalChatList extends ConsumerWidget {
-  const _LocalChatList({
-    required this.project,
-    required this.query,
-    required this.search,
-  });
+/// The chats of the project being shown: this device's where it is here, and
+/// the paired devices' it holds. [chatListProvider] — which re-reads
+/// every chat's `state.json` when it is invalidated, and every local turn
+/// invalidates it — is watched only where the group is here, and the paired
+/// devices' chats only where it is elsewhere too.
+class _ProjectChatList extends ConsumerWidget {
+  const _ProjectChatList({required this.query, required this.search});
 
-  final String? project;
   final ValueNotifier<String> query;
   final TextEditingController search;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref
-        .watch(chatListProvider)
-        .when(
-          data: (all) {
-            // Expired chats are hidden here and deleted by the sweep; showing
-            // one in the list that is about to vanish reads as a deletion on
-            // the next refresh.
-            final chats = all
-                .where((c) => c.project == project && !c.isExpired())
-                .toList();
-            return _Searchable(
-              search: search,
-              nothing: Phrase((tr) => tr.shell.noChatsInThisProject),
-              list: chats.isEmpty
-                  ? null
-                  : _ChatList(chats: chats, query: query),
-            );
-          },
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text(context.tr.shell.errorE(e: e))),
-        );
-  }
-}
-
-/// One paired device's project, listed. Read-only by nature — the home device
-/// owns the log — so the rows carry none of a local chat's menu that would
-/// write to a disk this device does not have ([onPairedChat]).
-///
-/// With the device away, only what is kept of it here stays, and the chat
-/// being read, whose row says it is offline.
-class _RemoteChatList extends ConsumerWidget {
-  const _RemoteChatList({
-    required this.scope,
-    required this.query,
-    required this.search,
-  });
-
-  final ProjectRef scope;
-  final ValueNotifier<String> query;
-  final TextEditingController search;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final entries = {
-      for (final entry in ref.watch(openableRemotesProvider))
-        if (entry.project == scope) entry.chatId: entry,
+    final group = ref.watch(shownProjectProvider);
+    final mirrored = {
+      if (group.elsewhere.isNotEmpty)
+        for (final entry in ref.watch(openableRemotesProvider))
+          if (group.holds(entry.project)) entry.chatId: entry,
     };
-    final chats = [for (final entry in entries.values) entry.state];
+    final local = group.here
+        ? ref.watch(chatListProvider)
+        : const AsyncData(<ChatState>[]);
+    final all = local.value;
+    if (all == null && mirrored.isEmpty) {
+      return local.hasError
+          ? Center(child: Text(context.tr.shell.errorE(e: local.error!)))
+          : const Center(child: CircularProgressIndicator());
+    }
+    // Expired chats are hidden here and deleted by the sweep; showing one in
+    // the list that is about to vanish reads as a deletion on the next
+    // refresh.
+    final chats = [
+      for (final chat in all ?? const <ChatState>[])
+        if (chat.project == group.name && !chat.isExpired()) chat,
+      for (final entry in mirrored.values) entry.state,
+    ];
     return _Searchable(
       search: search,
-      nothing: Phrase((tr) => tr.shell.nothingMirroredFromThisDevice),
+      nothing: group.here
+          ? Phrase((tr) => tr.shell.noChatsInThisProject)
+          : Phrase((tr) => tr.shell.nothingMirroredFromThisDevice),
       list: chats.isEmpty
           ? null
           : _ChatList(
               chats: chats,
               query: query,
-              tile: (chat) {
-                final entry = entries[chat.id]!;
-                final theme = Theme.of(context);
-                return _ChatTile(
-                  chat: chat,
-                  mutable: entry.usable,
-                  remote: true,
-                  kept: entry.kept,
-                  subtitle: entry.usable
-                      ? null
-                      : Text(
-                          context.tr.shell.offline,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.error,
-                          ),
-                        ),
-                );
+              tile: (chat) => switch (mirrored[chat.id]) {
+                null => _ChatTile(chat: chat),
+                final entry => _MirroredChatTile(entry),
               },
+            ),
+    );
+  }
+}
+
+/// A paired device's chat. Read-only by nature — the home device owns the
+/// log — so the row carries none of a local chat's menu that would write to a
+/// disk this device does not have ([onPairedChat]). With the device away, the
+/// chat being read says it is offline.
+class _MirroredChatTile extends StatelessWidget {
+  const _MirroredChatTile(this.entry);
+
+  final RemoteChatEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _ChatTile(
+      chat: entry.state,
+      mutable: entry.usable,
+      remote: true,
+      kept: entry.kept,
+      subtitle: entry.usable
+          ? null
+          : Text(
+              context.tr.shell.offline,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
             ),
     );
   }
@@ -456,12 +436,10 @@ class _ProjectMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final selected = ref.watch(selectedProjectProvider);
-    final project = ref.watch(projectProvider(selected));
-    // The label alone, not the list behind it: watching the list redrew this
-    // button on every state diff from every mirrored chat.
-    final label = ref.watch(project.label);
-    final omada = ref.watch(project.omada);
+    // The group stands still while a mirrored chat changes, which watching
+    // the lists behind it would not.
+    final group = ref.watch(shownProjectProvider);
+    final bool omada = group.omada ?? ref.watch(omadaOnProvider(group.name));
     return Tooltip(
       message: context.tr.shell.switchProject,
       child: InkWell(
@@ -472,15 +450,13 @@ class _ProjectMenu extends ConsumerWidget {
           child: Row(
             children: [
               Icon(
-                project.filesHere
-                    ? projectGlyph(selected.project)
-                    : remoteGlyph,
+                group.device == null ? projectGlyph(group.name) : remoteGlyph,
                 size: 22,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  label,
+                  group.label(context.tr),
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.bold)

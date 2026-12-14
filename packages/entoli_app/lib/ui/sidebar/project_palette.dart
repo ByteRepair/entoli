@@ -1,5 +1,7 @@
 import "dart:async";
 
+import "package:collection/collection.dart";
+
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
@@ -18,6 +20,7 @@ import "../widgets/search_field.dart";
 import "../widgets/nothing.dart";
 import "../../app/devices/device.dart";
 import "../../app/palette.dart";
+import "../../app/project_groups.dart";
 import "../../app/remote_projects.dart";
 export "../../app/palette.dart";
 import "../app_routes.dart";
@@ -159,11 +162,18 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
   Widget build(BuildContext context) {
     final selected = ref.watch(selectedProjectProvider);
     final selectedChat = ref.watch(selectedChatIdProvider);
-    final named = ref.watch(projectListProvider).value ?? const <String>[];
     final chats = (ref.watch(chatListProvider).value ?? const <ChatState>[])
         .where((c) => !c.isExpired())
         .toList();
-    final remotes = ref.watch(remoteEntriesProvider);
+    final projects = ref.watch(projectListingProvider);
+    final countsElsewhere = {
+      for (final entry in ref.watch(remoteEntriesProvider))
+        entry.scope: entry.count,
+    };
+    final pairedChats = {
+      for (final entry in ref.watch(openableRemotesProvider))
+        if (!entry.state.isExpired()) entry.chatId: entry,
+    };
     final running = ref.watch(busyChatsProvider);
 
     return ValueListenableBuilder<Set<String>>(
@@ -171,36 +181,29 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
       builder: (context, runningIds, _) {
         final (:counts, :busy) = projectCounts(chats, runningIds);
 
-        _Choice local(String? p) => _Choice(
+        _Choice grouped(ProjectGroup g) => _Choice(
           build: (active) => _Row(
             active: active,
-            current: selected == localProject(p),
-            running: busy.contains(p),
-            icon: projectGlyph(p),
-            label: projectName(context.tr, p),
-            omada: ref.watch(omadaOnProvider(p)),
-            trailing: _Count(counts[p] ?? 0),
+            current: g.holds(selected),
+            running: g.here && busy.contains(g.name),
+            icon: g.device == null ? projectGlyph(g.name) : remoteGlyph,
+            label: g.label(context.tr),
+            omada: g.omada ?? ref.watch(omadaOnProvider(g.name)),
+            trailing: _Count(
+              (g.here ? counts[g.name] ?? 0 : 0) +
+                  g.elsewhere.map((at) => countsElsewhere[at] ?? 0).sum,
+            ),
           ),
-          action: (_, ref) => selectProject(ref, localProject(p)),
-        );
-        _Choice mirrored(RemoteEntry e) => _Choice(
-          build: (active) => _Row(
-            active: active,
-            current: e.scope == selected,
-            running: false,
-            icon: remoteGlyph,
-            label: e.label,
-            omada: e.omada,
-            trailing: _Count(e.count),
-          ),
-          action: (_, ref) => selectProject(ref, e.scope),
+          action: (_, ref) => selectProject(ref, g.home),
         );
 
         final listing = paletteListing(
           tr: context.tr,
-          named: named,
-          chats: chats,
-          remotes: remotes,
+          listing: projects,
+          chats: [
+            ...chats,
+            for (final entry in pairedChats.values) entry.state,
+          ],
           query: _query,
           running: runningIds,
         );
@@ -214,23 +217,23 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             index++;
           }
 
-          for (final p in listing.projects) {
-            add(local(p), isCurrent: selected == localProject(p));
+          for (final g in listing.projects) {
+            add(grouped(g), isCurrent: g.holds(selected));
           }
           items.add(const _Rule());
-          for (final p in listing.mine) {
-            add(local(p), isCurrent: selected == localProject(p));
+          for (final g in listing.mine) {
+            add(grouped(g), isCurrent: g.holds(selected));
           }
           if (listing.devices.isNotEmpty) {
             items.add(_Heading(Phrase((tr) => tr.shell.otherDevices)));
-            for (final e in listing.devices) {
-              add(mirrored(e), isCurrent: e.scope == selected);
+            for (final g in listing.devices) {
+              add(grouped(g), isCurrent: g.holds(selected));
             }
           }
         } else {
           final projects = [
-            for (final p in listing.projects) local(p),
-            for (final e in listing.devices) mirrored(e),
+            for (final g in listing.projects) grouped(g),
+            for (final g in listing.devices) grouped(g),
           ];
           if (projects.isNotEmpty) {
             items
@@ -243,6 +246,8 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
         if (found.isNotEmpty) {
           if (items.isNotEmpty) items.add(const _Rule());
           for (final chat in found) {
+            final at =
+                pairedChats[chat.id]?.project ?? localProject(chat.project);
             items.add(
               _Choice(
                 build: (active) => _Row(
@@ -250,10 +255,12 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
                   current: chat.id == selectedChat,
                   running: runningIds.contains(chat.id),
                   label: chat.title.titled(context.tr),
-                  trailing: _ProjectTag(projectName(context.tr, chat.project)),
+                  trailing: _ProjectTag(projects.groupOf(at).label(context.tr)),
                 ),
                 action: (context, ref) {
-                  ref.read(selectedChatIdProvider.notifier).reveal(chat);
+                  ref
+                      .read(selectedChatIdProvider.notifier)
+                      .reveal(chat, at: projects.placeOf(at) ?? at);
                   closeNavDrawer(context);
                 },
               ),

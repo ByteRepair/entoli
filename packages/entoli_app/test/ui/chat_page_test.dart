@@ -233,6 +233,7 @@ void main() {
           ),
         },
       );
+      app.listDevicesApart();
       app.container.read(selectedProjectProvider.notifier).select((
         device: "phone",
         project: null,
@@ -1711,6 +1712,7 @@ void main() {
     Future<void> openEmpty(WidgetTester tester, List<RemoteChatEntry> remotes) {
       app.dispose();
       app = TestApp.create(remotes: remotes);
+      app.listDevicesApart();
       return openNew(tester);
     }
 
