@@ -3,6 +3,7 @@ import "../ask.dart";
 import "../l10n/translation.dart";
 import "../models.dart";
 import "../shell_job.dart";
+import "../todo.dart";
 
 /// Per-chat state container exposed to the UI.
 class ChatViewState {
@@ -87,6 +88,13 @@ class ChatViewState {
     if (end != null) return JobEnded(end);
     return mirrored ? const JobUnheard() : const JobLost();
   }
+
+  /// The task list above the composer: the latest turn's, read off the log as
+  /// the strip is. [isRunning] is what the chat's own [ChatTodos.todos] cannot
+  /// know — a say queued behind a running turn is on the log but is not yet a
+  /// prompt, so the list it belongs to stays up until that say's turn opens.
+  TodoList? get todos =>
+      TodoList.ofLastTurn(chat?.messages ?? const [], running: isRunning);
 
   /// Who may speak now — see [RoomPhase], whose facts "The room's phase is
   /// one answer" in `packages/entoli_core/lib/model/room/AGENTS.md` owns.

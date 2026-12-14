@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 import "package:entoli_core/model/goal.dart" show ChatGoals;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
-import "package:entoli_core/model/todo.dart";
 
 import "../../../app/approvals.dart";
 import "../../../app/turn_surface.dart";
@@ -60,7 +59,7 @@ class TurnSurface extends StatelessWidget {
           ),
         if (chat != null) BrowserPrompts(chatId: chat.state.id),
         GoalStrip(goal: chat?.goal, onCommand: notifier.send),
-        TodoStrip(list: chat?.todos),
+        TodoStrip(list: view.todos),
         RunningStrip(view: view),
         SteerStrip(
           steering: view.steering,

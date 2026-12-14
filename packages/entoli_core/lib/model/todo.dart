@@ -80,8 +80,19 @@ class TodoList {
   /// The list the replies since the last prompt wrote: what the chat shows
   /// while that turn is the latest. A new prompt puts it away until the turn
   /// it starts writes one of its own.
-  static TodoList? ofLastTurn(List<Message> messages) {
-    for (final message in messages.reversed) {
+  ///
+  /// [running] is whether a turn is under way. A say landed while one runs is
+  /// queued rather than asked — the log is the queue — so it is not yet a
+  /// prompt, and putting the list away for it would hide the work the running
+  /// turn is doing. It goes when that say's turn opens, which is a reply
+  /// landing behind it: the walk from the end then reaches it as a prompt.
+  static TodoList? ofLastTurn(List<Message> messages, {bool running = false}) {
+    var end = messages.length;
+    while (running && end > 0 && messages[end - 1].role == MessageRole.user) {
+      end--;
+    }
+    for (var i = end - 1; i >= 0; i--) {
+      final message = messages[i];
       if (message.role == MessageRole.user) return null;
       if (lastOf(message) case final list?) return list;
     }

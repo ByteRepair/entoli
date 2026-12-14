@@ -118,7 +118,12 @@ The latest turn's `todo` list shows above the composer beside the goal's row —
 place to every task. It is the list the replies since the last prompt wrote
 (`TodoList.ofLastTurn`), so a new prompt puts it away until that turn writes its
 own — an old list left on screen would claim work the user moved past. A
-finished list stays until then, saying it finished. Each `todo` call in the
+finished list stays until then, saying it finished. **A say queued behind a
+running turn is not yet a prompt**, though it is on the log as soon as it is
+said: the strip reads `ChatViewState.todos` rather than the chat's own, so the
+room's `isRunning` is what says the say is still waiting, and the list stays up
+for the rest of the turn instead of vanishing the moment the user queues one.
+It goes when that say's turn opens. Each `todo` call in the
 reply is a label (`TodoActivity`) reading as the task it moved to, "Task 2 of 5:
 …", opening to the list as that call wrote it; not spoken.
 
