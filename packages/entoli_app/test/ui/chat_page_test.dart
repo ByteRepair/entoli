@@ -278,12 +278,19 @@ void main() {
       expect(find.byType(ViewOnlyBar), findsOneWidget);
     });
 
+    /// The project list is read with no spinner to settle on, so a badge
+    /// is waited for by name.
+    Future<void> badgeOf(WidgetTester tester, String project) =>
+        pumpUntil(tester, find.widgetWithText(ChoiceChip, project));
+
     Future<void> openWithProject(WidgetTester tester) async {
       await io(tester, () => app.repo.createProject("work"));
       await openEmpty(tester);
+      await badgeOf(tester, "work");
     }
 
     Future<void> pick(WidgetTester tester, String project) async {
+      await badgeOf(tester, project);
       await tester.tap(find.widgetWithText(ChoiceChip, project));
       await settleIo(tester);
     }
