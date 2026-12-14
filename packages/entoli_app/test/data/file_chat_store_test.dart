@@ -141,6 +141,15 @@ void main() {
     expect(summaries.last.id, "older");
   });
 
+  test("list reads every chat, and orders equal dates by id", () async {
+    final ids = [for (var i = 40; i > 0; i--) "c$i"];
+    for (final id in ids) {
+      await store.saveState(makeState(id, project: id == "c7" ? "work" : null));
+    }
+
+    expect((await store.list()).map((c) => c.id), ids.toList()..sort());
+  });
+
   test("list reads only the dirs that carry a state.json", () async {
     // Nothing written: nothing.
     expect(await store.list(), isEmpty);
