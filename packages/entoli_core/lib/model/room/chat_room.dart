@@ -1173,15 +1173,20 @@ class ChatRoom {
     final agent = _agent(handle);
     final turn = _openTurnEntry(reply.id, agent);
     turn.generation = generation;
-    // A sub-agent's room borrows its chat's state, and never writes it.
-    if (conversation.isChat) applyState(await _repo.saveState(updated.state));
-    await turn.recorder.write(
+    // A sub-agent's room borrows its chat's state, and never writes it. The
+    // opening is queued before the save is awaited, so a stop landing during
+    // the save closes the turn after it rather than above it.
+    final saving = conversation.isChat ? _repo.saveState(updated.state) : null;
+    final opening = turn.recorder.writeAfter(
+      saving,
       recordsOf(
         openingWithMode,
         siblingOf: replacing?.id,
         replacing: replacing != null && !chat.worthAThread(replacing),
       ),
     );
+    if (saving != null) applyState(await saving);
+    await opening;
     // Only the first message names the chat. The list is not refreshed here:
     // the chat was written, and listed, when it was created.
     if (isFirst) _host.firstSaid(prompt.plainText);

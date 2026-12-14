@@ -569,7 +569,13 @@ class BuiltinBackend implements AgentBackend {
       // Before the session is built, so the revived results are in the history
       // it is projected from rather than patched in afterwards.
       if (prompt == null && delegation != null) {
-        history = await _reviveSubAgents(history, delegation, controller);
+        history = await _reviveSubAgents(
+          history,
+          delegation,
+          controller,
+          inbox: _inboxes.of(conversation),
+          stopped: () => stop.isCompleted,
+        );
       }
       final session = await _sessionOf(
         conversation,
@@ -1181,11 +1187,16 @@ class BuiltinBackend implements AgentBackend {
   /// A call whose sub-agent never wrote this call's answer is left alone: it
   /// never started, so there is nothing to carry on and the projection's
   /// wording is the honest answer.
+  ///
+  /// What background work reported meanwhile rides the last of them, as it
+  /// would any call's result.
   Future<List<Message>> _reviveSubAgents(
     List<Message> history,
     Delegation delegation,
-    StreamController<AgentEvent> controller,
-  ) async {
+    StreamController<AgentEvent> controller, {
+    required ChatInbox inbox,
+    required bool Function() stopped,
+  }) async {
     final reply = history.lastOrNull;
     if (reply == null || reply.role != MessageRole.assistant) return history;
 
@@ -1216,6 +1227,12 @@ class BuiltinBackend implements AgentBackend {
 
     final results = revived.nonNulls.toList();
     if (results.isEmpty) return history;
+    // A result after the stop may not be kept: the notes wait for a turn.
+    final notes = stopped() ? const <String>[] : inbox.takeNotes();
+    if (notes.isNotEmpty) {
+      final last = results.removeLast();
+      results.add(last.copyWith(notes: [...last.notes, ...notes]));
+    }
     // Through the event stream like any other result, so the reply on screen
     // and the records in `conv.jsonl` both gain it without a second path.
     for (final result in results) {

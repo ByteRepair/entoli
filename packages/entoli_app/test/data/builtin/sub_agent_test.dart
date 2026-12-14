@@ -1340,6 +1340,35 @@ void main() {
     expect(answered.output, contains("three"));
   });
 
+  test("a turn stopped while its opening is saved closes below it", () async {
+    await wire([
+      [saidOnly("never said")],
+    ]);
+    final room = chatRoom(chatId);
+    await room.loaded;
+    // Marked running as the save begins: stop there.
+    final stopping = Completer<void>();
+    final sub = sessionStates.stream.listen((s) {
+      if (s.isRunning && !stopping.isCompleted) {
+        stopping.complete(Future.microtask(room.abort));
+      }
+    });
+    addTearDown(sub.cancel);
+
+    await room.send("hi");
+    await stopping.future;
+    await room.turnDone;
+
+    final kinds = [
+      for (final line in File(
+        "${config.chatDir(chatId)}/conv.jsonl",
+      ).readAsLinesSync())
+        (jsonDecode(line) as Map<String, Object?>)["runtimeType"],
+    ];
+    expect(kinds.last, "turnEnd");
+    expect(client.calls, isEmpty);
+  });
+
   test("a chat whose turn gave up is still woken by a report", () async {
     await wire([
       [saidOnly("never said")],
@@ -1427,6 +1456,10 @@ void main() {
         .single
         .result;
     expect(answered.output, contains("three"));
+    // What was reported meanwhile rides it, so nothing is left to wake for.
+    expect(answered.notes, [unheard.note, waking.note]);
+    expect(repo.inboxOf(chat).unheard, isEmpty);
+    expect(client.calls, hasLength(4));
   });
 
   test("a sub-agent that finished as its parent was cut off answers the "
@@ -1522,6 +1555,34 @@ void main() {
         records.whereType<CompactionRecord>().single.summary,
         contains("It looked and was done."),
       );
+    });
+
+    test("a turn stopped while its sub-agent compacts never asks it, and "
+        "does not wait for the compaction", () async {
+      await wire([
+        [saidOnly("done")],
+        [saidOnly("It looked and was done.")],
+        [saidOnly("never asked")],
+      ], totalContext: AppSettings.minTotalContext);
+      final hold = client.holds[1] = Completer<void>();
+      addTearDown(() {
+        if (!hold.isCompleted) hold.complete();
+      });
+      final compacting = client.started.firstWhere((at) => at == 1);
+      await delegation().start(id: "s1", agent: "general", prompt: "look");
+      await compacting;
+      final d = delegation();
+      final waited = d.message("s1", "and then?", callId: "m1");
+      await pumpEventQueue();
+
+      await d.cancel();
+      await waited;
+      final calledWhileCompacting = client.calls.length;
+      hold.complete();
+      await pumpEventQueue();
+
+      expect(calledWhileCompacting, 2);
+      expect(client.calls, hasLength(2));
     });
 
     test("background ones past the cap wait for a place", () async {

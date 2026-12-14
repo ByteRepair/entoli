@@ -212,6 +212,14 @@ class TurnRecorder {
   Future<void> write(List<ChatRecord> records) =>
       _enqueue(() => append(records));
 
+  /// [write], queued now but written once [first] is done: whatever the turn
+  /// writes meanwhile, its close included, goes after these.
+  Future<void> writeAfter(Future<void>? first, List<ChatRecord> records) =>
+      _enqueue(() async {
+        await first;
+        await append(records);
+      });
+
   /// Close the turn: the last of the reply and the record saying why it ended,
   /// in one write. The reason is returned because the caller has to agree with
   /// what a reload would now make of the log.

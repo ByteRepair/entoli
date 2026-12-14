@@ -238,28 +238,37 @@ class _SubAgent {
 
   Future<void> _inTurn = Future.value();
 
-  /// The stop of a turn that waited on call `callId` before that call's own
-  /// turn began: applied as it starts. `interrupt` false aborts.
-  ({String callId, bool interrupt})? _pendingStop;
+  /// By call, the stop of a turn that waited on it before the call's own
+  /// turn began: applied as it starts, or the call never asked.
+  final _pendingStops = <String, _PendingStop>{};
+
+  /// Completes as a stop becomes pending, so an ask waiting on a compaction
+  /// looks again.
+  var _stopLanded = Completer<void>();
 
   /// Stop the turn answering [callId] the way the turn waiting on it was
-  /// stopped: now where it runs, or as it starts where it has not begun. Not
-  /// waited for then, as a compaction may stand before it: a turn cut off
-  /// as it opens is left the way a quit leaves it.
+  /// stopped: now where it runs, or as it starts where it has not begun.
   Future<void> stopFor(String callId, {required bool interrupt}) {
     if (room.state.isRunning) {
       return interrupt ? room.interrupt() : room.abort();
     }
-    _pendingStop = (callId: callId, interrupt: interrupt);
-    return Future.value();
+    final pending = _pendingStops[callId] ??= _PendingStop(
+      interrupt: interrupt,
+    );
+    _stopLanded.complete();
+    _stopLanded = Completer<void>();
+    return pending.done.future;
   }
 
   void stopPending() {
-    final pending = _pendingStop;
-    if (pending == null || !_answering(pending.callId)) return;
-    _pendingStop = null;
+    final messages = room.state.chat?.messages ?? const <Message>[];
+    // The turn running answers the say above its reply: another, queued
+    // ahead of a stopped call, is no business of that call's stop.
+    if (messages.length < 2) return;
+    final pending = _pendingStops.remove(messages[messages.length - 2].id);
+    if (pending == null) return;
     // A turn is marked running a step before it is in place to stop.
-    unawaited(
+    pending.settle(
       Future.microtask(
         () => pending.interrupt ? room.interrupt() : room.abort(),
       ),
@@ -268,16 +277,10 @@ class _SubAgent {
 
   /// Its wait on [callId] is over: a stop still pending for it has nothing
   /// left to stop.
-  void waited(String callId) {
-    if (_pendingStop?.callId == callId) _pendingStop = null;
-  }
+  void waited(String callId) =>
+      _pendingStops.remove(callId)?.settle(Future.value());
 
-  /// Whether the turn running now answers [callId]: another, queued ahead
-  /// of it, is no business of its stop.
-  bool _answering(String callId) {
-    final messages = room.state.chat?.messages ?? const <Message>[];
-    return messages.length >= 2 && messages[messages.length - 2].id == callId;
-  }
+  bool _stopping(String callId) => _pendingStops.containsKey(callId);
 
   /// [answer], once what it was asked in the background before has been
   /// answered: two given places at once would otherwise be one turn, the
@@ -344,10 +347,13 @@ class _SubAgent {
   /// Say [text] to it as the call [callId], and its answer once the turn
   /// writing it is over.
   Future<Answer> ask(String callId, String text) async {
-    await _compacting;
     // Stopped while it waited: never asked.
-    if (_pendingStop?.callId == callId) return const Answer.none();
-    return room.ask(_say(callId, text));
+    while (!_stopping(callId)) {
+      final compacting = _compacting;
+      if (compacting == null) return room.ask(_say(callId, text));
+      await Future.any([compacting, _stopLanded.future]);
+    }
+    return const Answer.none();
   }
 
   Message _say(String callId, String text) => Message(
@@ -1004,3 +1010,16 @@ Set<String> taskIds(List<Message> conversation) => {
     for (final part in message.parts.whereType<ToolCallPart>())
       if (part.toolCall.name == taskToolName) part.toolCall.id,
 };
+
+/// A stop waiting for the turn answering its call to begin.
+final class _PendingStop {
+  _PendingStop({required this.interrupt});
+
+  /// True interrupts, false aborts.
+  final bool interrupt;
+
+  /// Completes once the stop is applied or has nothing left to stop.
+  final done = Completer<void>();
+
+  void settle(Future<void> stop) => unawaited(stop.whenComplete(done.complete));
+}

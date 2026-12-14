@@ -1031,8 +1031,9 @@ Two options on `task`, separate questions:
   interrupts the sub-agents it waits on rather than stopping them, and the
   room drops their results once the turn is interrupted. A sub-agent asked
   for but not yet at work is stopped too: one the turn has not asked yet is
-  never asked, and one whose turn is still starting is stopped as it starts,
-  before its model is called. The agent is cancelled before they answer, so what background work reported stays
+  never asked, one waiting on its own compaction stops waiting and is never
+  asked, and one whose turn is still starting is stopped as it starts,
+  before its model is called; the stop returns once each of them has. The agent is cancelled before they answer, so what background work reported stays
   unheard for the next turn rather than riding a result that is dropped. One that finished just as the turn was cut off answers the
   call carried on with what it said. A report posted but not yet heard
   outlives the app: `ChatInboxes` keeps each chat's unheard ones in its
@@ -1132,7 +1133,8 @@ The revived results go out as ordinary `ToolResultEvent`s before the agent's own
 events, so the reply on screen and the records in `conv.jsonl` both gain them
 through the path every other result takes. They are folded into the history
 first, so the session is projected from a conversation that already has them
-rather than patched afterwards.
+rather than patched afterwards. What background work reported while the turn was cut
+off rides the last of them as notes, as it would any call's result.
 
 A call with no transcript is left alone. It never started, so there is nothing
 to carry on and the projection's "this was interrupted" is the honest answer —
