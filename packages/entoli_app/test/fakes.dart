@@ -875,8 +875,15 @@ class FakeBackend implements AgentBackend {
   /// first, so a test setting either gets what it set.
   List<List<AgentEvent>> scriptedRounds = const [];
 
-  List<AgentEvent> _next() =>
-      scriptedRounds.isEmpty ? scriptedEvents : scriptedRounds.removeAt(0);
+  /// [scriptedRounds] per participant, read before them: turns run in
+  /// parallel reach the backend in either order.
+  Map<String, List<List<AgentEvent>>> scriptedFor = {};
+
+  List<AgentEvent> _next(String participant) {
+    final own = scriptedFor[participant];
+    if (own != null && own.isNotEmpty) return own.removeAt(0);
+    return scriptedRounds.isEmpty ? scriptedEvents : scriptedRounds.removeAt(0);
+  }
 
   /// When set, the turn stays open after the scripted events, the way a real
   /// one does while the backend is still working.
@@ -902,7 +909,7 @@ class FakeBackend implements AgentBackend {
       settings: settings,
     ));
     this.steers = steers;
-    yield* Stream.fromIterable(_next());
+    yield* Stream.fromIterable(_next(participant));
     yield* _held();
   }
 
@@ -927,7 +934,7 @@ class FakeBackend implements AgentBackend {
       settings: settings,
     ));
     this.steers = steers;
-    yield* Stream.fromIterable(_next());
+    yield* Stream.fromIterable(_next(participant));
     yield* _held();
   }
 

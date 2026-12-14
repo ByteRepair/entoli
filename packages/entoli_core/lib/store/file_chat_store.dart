@@ -83,17 +83,30 @@ class FileChatStore implements ChatStore {
     final dir = _fs.directory(config.chatsDir(project: project));
     if (!dir.existsSync()) return const [];
     final chats = <ChatState>[];
-    await for (final entity in dir.list()) {
-      if (entity is! Directory) continue;
-      try {
-        final state = await _readState(p.basename(entity.path), project);
+    try {
+      await for (final entity in dir.list()) {
+        if (entity is! Directory) continue;
+        final id = p.basename(entity.path);
+        final state = await _unlessGone(_readState(id, project));
         if (state != null) chats.add(state);
-      } on FileSystemException catch (e) {
-        // Moved since it was seen, which [list] looks again for.
-        if (!e.isNotFound) rethrow;
       }
+    } on FileSystemException catch (e) {
+      // The project deleted since it was seen, its chats with it.
+      if (!e.isNotFound) rethrow;
+      return const [];
     }
     return chats;
+  }
+
+  /// A chat a listing found can be taken away before it is read: by a move,
+  /// which [list] looks again for, or by its deletion.
+  static Future<T?> _unlessGone<T>(Future<T?> read) async {
+    try {
+      return await read;
+    } on FileSystemException catch (e) {
+      if (e.isNotFound) return null;
+      rethrow;
+    }
   }
 
   Future<ChatState?> _readState(String id, String? project) async {
