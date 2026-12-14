@@ -445,6 +445,31 @@ void main() {
       expect(result.exceptionInfo, contains("s1"));
     });
 
+    test("a chat a project's deletion took is let go of, its sub-agents "
+        "stopped", () async {
+      await wire([
+        [saidOnly("never heard")],
+      ]);
+      final hold = client.holds[0] = Completer<void>();
+      final asking = client.started.firstWhere((at) => at == 0);
+      await delegation().start(
+        id: "s1",
+        agent: "general",
+        prompt: "watch",
+        background: true,
+      );
+      await asking;
+
+      await rooms.closeDeleted();
+      expect(rooms.of(chatId).running.value, hasLength(1));
+
+      await FileChatStore(config).delete(chatId);
+      await rooms.closeDeleted();
+      hold.complete();
+
+      expect(rooms.of(chatId).running.value, isEmpty);
+    });
+
     test("one whose room is gone is found again by its transcript, where "
         "the conversation started it", () async {
       await wire([
@@ -948,6 +973,30 @@ void main() {
       expect(repo.inboxOf(chat).closed, isTrue);
     });
 
+    test("a parent deleted before this launch is not opened to hear its "
+        "sub-session", () async {
+      await wire([
+        [saidOnly("started")],
+        [saidOnly("nobody hears")],
+      ]);
+      final first = reports(1);
+      final started = await startSession();
+      await first;
+      opened.clear();
+      // Gone from the disk, as a run before this one left it.
+      await FileChatStore(config).delete(chatId);
+
+      await chatRoom(started.id).ask(
+        repo.composeUserPrompt(
+          fromParentAgent("still there?"),
+          sender: MessageSender.parentAgent,
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(opened, isEmpty);
+    });
+
     test("the user's turn in a sub-session, steered by the chat that started "
         "it, is the chat's to hear", () async {
       await wire([
@@ -1234,6 +1283,50 @@ void main() {
     },
   );
 
+  test("a chat whose turn the app's going cut off waiting on a sub-agent "
+      "leaves the call open, and Continue carries the sub-agent on", () async {
+    await wire([
+      [taskCall("general", "count files", id: "t1")],
+      [saidOnly("never heard")],
+      [saidOnly("three")],
+      [saidOnly("There are three.")],
+    ]);
+    final hold = client.holds[1] = Completer<void>();
+    addTearDown(() {
+      if (!hold.isCompleted) hold.complete();
+    });
+    final room = chatRoom(chatId);
+    await room.loaded;
+    final listed = working("t1");
+    unawaited(room.send("how many files?"));
+    await listed;
+
+    await rooms.leave(room.interrupt);
+    hold.complete();
+    await room.turnDone;
+
+    final reply = (await repo.openChat(chatId)).messages.last;
+    expect(reply.parts.whereType<ToolCallPart>().map((p) => p.toolCall.id), [
+      "t1",
+    ]);
+    expect(reply.parts.whereType<ToolResultPart>(), isEmpty);
+
+    // A new launch: the registry and the chat's room built again.
+    rooms = SubAgentRooms(repo, openChat: opened.add);
+    chats.remove(chatId)!.dispose();
+    final again = chatRoom(chatId);
+    await again.loaded;
+    await again.resume();
+    await again.turnDone;
+
+    final answered = (await repo.openChat(chatId)).messages
+        .expand((m) => m.parts.whereType<ToolResultPart>())
+        .single
+        .result;
+    expect(answered.callId, "t1");
+    expect(answered.output, contains("three"));
+  });
+
   test("a fork carries the compaction that summarizes what it copies", () {
     final copied = [
       said("u1", MessageRole.user, "build it"),
@@ -1301,10 +1394,42 @@ void main() {
       expect(calledMeanwhile, 1);
     });
 
+    /// A chat's history: the user asked, and the agent started [ids] in the
+    /// background, each call answered at once.
+    List<Message> startedInTheBackground(List<String> ids) => [
+      said("u1", MessageRole.user, "test it"),
+      Message(
+        id: "a1",
+        role: MessageRole.assistant,
+        createdAt: DateTime.utc(2026),
+        parts: [
+          for (final id in ids) ...[
+            MessagePart.toolCall(
+              toolCall: ToolCall(
+                id: id,
+                name: "task",
+                argumentsJson:
+                    '{"agent":"general","prompt":"run $id",'
+                    '"background":true}',
+              ),
+            ),
+            MessagePart.toolResult(
+              result: ToolResult(
+                callId: id,
+                returnCode: 0,
+                output: startedInBackground(id, "general"),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ];
+
     test("one stopped while it waits for a place never runs, and reports "
         "that it was stopped", () async {
       await wire([
         [saidOnly("first")],
+        [saidOnly("never asked")],
       ], maxInBackground: 1);
       final hold = client.holds[0] = Completer<void>();
       final first = client.started.firstWhere((at) => at == 0);
@@ -1323,6 +1448,47 @@ void main() {
       expect(dropped.notification, isNull);
       expect((done.agentId, done.output), ("s1", "first"));
       expect(client.calls, hasLength(1));
+
+      // Nor after a restart: its transcript says it was stopped. No places,
+      // so anything asked again would wait, listed.
+      await rooms.leave(() async {});
+      rooms = SubAgentRooms(repo, openChat: opened.add, maxInBackground: 0);
+      await rooms
+          .of(chatId)
+          .carryOnBackground(startedInTheBackground(["s1", "s2"]));
+
+      expect(rooms.of(chatId).running.value, isEmpty);
+    });
+
+    test("one asked again while it waits for a place answers both, in "
+        "turn", () async {
+      await wire([
+        [saidOnly("first")],
+        [saidOnly("b done")],
+        [saidOnly("more done")],
+      ], maxInBackground: 1);
+      final hold = client.holds[0] = Completer<void>();
+      final first = client.started.firstWhere((at) => at == 0);
+      final d = delegation();
+      await d.start(id: "s1", agent: "general", prompt: "a", background: true);
+      await first;
+      await d.start(id: "s2", agent: "general", prompt: "b", background: true);
+      await d.message("s2", "more", callId: "m1", background: true);
+      final reports = repo.inboxOf(chat).posted.take(3).toList();
+
+      hold.complete();
+      final told = (await reports).cast<SubAgentReport>();
+
+      expect(
+        {for (final r in told) r.callId: r.output},
+        {"s1": "first", "s2": "b done", "m1": "more done"},
+      );
+      expect(
+        (await transcript(
+          "s2",
+        )).where((m) => m.role == MessageRole.user).map((m) => m.plainText),
+        ["b", "more"],
+      );
     });
 
     test("a message still owed an answer when the app went is carried on "
@@ -1395,37 +1561,6 @@ void main() {
         ["s1"],
       );
     });
-
-    /// A chat's history: the user asked, and the agent started [ids] in the
-    /// background, each call answered at once.
-    List<Message> startedInTheBackground(List<String> ids) => [
-      said("u1", MessageRole.user, "test it"),
-      Message(
-        id: "a1",
-        role: MessageRole.assistant,
-        createdAt: DateTime.utc(2026),
-        parts: [
-          for (final id in ids) ...[
-            MessagePart.toolCall(
-              toolCall: ToolCall(
-                id: id,
-                name: "task",
-                argumentsJson:
-                    '{"agent":"general","prompt":"run $id",'
-                    '"background":true}',
-              ),
-            ),
-            MessagePart.toolResult(
-              result: ToolResult(
-                callId: id,
-                returnCode: 0,
-                output: startedInBackground(id, "general"),
-              ),
-            ),
-          ],
-        ],
-      ),
-    ];
 
     test("one still waiting for a place when the app went is asked again "
         "as its chat opens, and reports", () async {

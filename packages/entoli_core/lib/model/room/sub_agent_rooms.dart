@@ -8,7 +8,7 @@ import "package:collection/collection.dart";
 import "../agent_backend.dart" show sendMessageToolName, taskToolName;
 import "../answer.dart";
 import "../background_report.dart";
-import "../chat_log.dart" show ChatRecord, TurnEnd, replay;
+import "../chat_log.dart" show ChatRecord, TurnEnd, recordsOf, replay;
 import "../chat_repository.dart";
 import "../conversation_ref.dart";
 import "../delegation.dart";
@@ -154,12 +154,21 @@ class SubAgentRooms {
 
   /// Post [report] to [to]'s inbox, and see that someone hears it: a chat it
   /// wakes is opened, a sub-agent reads it at its next step. Nothing is
-  /// posted where the app is going or the chat is gone.
+  /// posted where the app is going or the chat is gone — deleted this run,
+  /// or before it, which only the disk knows.
   void report(ConversationRef to, BackgroundReport report) {
     if (_closedTo(to)) return;
-    // Opened first, so the room is listening as the report lands.
-    if (to.isChat && report.notification != null) openChat(to.chatId);
-    _repo.inboxOf(to).post(report);
+    if (!to.isChat || report.notification == null) {
+      return _repo.inboxOf(to).post(report);
+    }
+    unawaited(
+      _repo.loadState(to.chatId).then((chat) {
+        if (chat == null || _closedTo(to)) return;
+        // Opened first, so the room is listening as the report lands.
+        openChat(to.chatId);
+        _repo.inboxOf(to).post(report);
+      }),
+    );
   }
 
   bool _closedTo(ConversationRef to) => _leaving || _repo.inboxOf(to).closed;
@@ -178,6 +187,17 @@ class SubAgentRooms {
   }
 
   /// Let go of every room in [chatId]: the chat is gone.
+  /// Close the chats held here that are no longer on disk: a project's
+  /// deletion takes its chats with it, with no [Deleted] for each.
+  Future<void> closeDeleted() async {
+    final held = {
+      for (final ref in [..._rooms.keys, ..._children.keys]) ref.chatId,
+    };
+    for (final id in held) {
+      if (await _repo.loadState(id) == null) await closeChat(id);
+    }
+  }
+
   Future<void> closeChat(String chatId) async {
     final refs = [
       for (final ref in _rooms.keys)
@@ -235,6 +255,37 @@ class _SubAgent {
     return reply != null && chat.messages.last == reply;
   }
 
+  /// The call [callId] was stopped before it began answering [prompt]:
+  /// written down, so nothing carries it on.
+  Future<void> stoppedBefore(
+    ChatRepository repo,
+    String callId,
+    String prompt,
+  ) async {
+    final messages = room.state.chat?.messages ?? const <Message>[];
+    if (cutOff case final asked? when asked.id == callId) {
+      await repo.appendTo(ref, [
+        ChatRecord.turnEnd(
+          messageId: messages.last.id,
+          reason: TurnEnd.aborted,
+        ),
+      ]);
+    } else if (!asks(callId)) {
+      await repo.appendTo(
+        ref,
+        recordsOf([
+          Message(
+            id: callId,
+            role: MessageRole.user,
+            createdAt: DateTime.now(),
+            parts: [MessagePart.text(text: prompt)],
+            addressees: ["@$agent"],
+          ),
+        ]),
+      );
+    }
+  }
+
   /// Whether it was ever asked the call [callId].
   bool asks(String callId) =>
       room.state.chat?.messages.any((m) => m.id == callId) ?? false;
@@ -267,7 +318,10 @@ class _SubAgent {
 /// Stop reaches, and the ones it left running in the background.
 class _Children implements ChatSubAgents {
   _Children(this._registry, this._parent) {
-    slots = FifoLimit(_registry.maxInBackground, changed: list);
+    slots = FifoLimit(
+      _registry.maxInBackground,
+      changed: (wait) => list(wait.id),
+    );
   }
 
   final SubAgentRooms _registry;
@@ -276,9 +330,12 @@ class _Children implements ChatSubAgents {
   @override
   final ValueNotifier<List<RunningSubAgent>> running = ValueNotifier(const []);
 
-  /// The places its sub-agents in the background take turns for: only a
+  /// The places its sub-agents in the background take turns for, one wait
+  /// per call — one sub-agent may be asked twice while it waits: only a
   /// chat's run any there.
-  late final FifoLimit<String> slots;
+  late final FifoLimit<({String id, String callId})> slots;
+
+  bool _waits(String id) => slots.waiting.any((wait) => wait.id == id);
 
   /// What each was last asked, by id: what the list shows of one at work.
   final _asked = <String, RunningSubAgent>{};
@@ -330,11 +387,12 @@ class _Children implements ChatSubAgents {
   }) async {
     if (!_parent.isChat || _carriedOn || _registry._leaving) return;
     _carriedOn = true;
-    final answered = {
+    final results = {
       for (final message in conversation)
         for (final part in message.parts.whereType<ToolResultPart>())
-          part.result.callId,
+          part.result.callId: part.result,
     };
+    final answered = results.keys.toSet();
     final tasks = [
       for (final message in conversation)
         for (final part in message.parts.whereType<ToolCallPart>())
@@ -351,56 +409,73 @@ class _Children implements ChatSubAgents {
           prompt: asked.plainText,
           background: true,
         );
-        inBackground(sub, asked.id, () => sub.room.resumeAnswering(asked.id));
+        inBackground(
+          sub,
+          asked.id,
+          asked.plainText,
+          () => sub.room.resumeAnswering(asked.id),
+        );
       } else if (sub == null || !sub.asks(task.id)) {
-        _askAgain(task, sub, project);
+        await _askAgain(task, results[task.id]!, sub, project);
       }
     }
   }
 
-  /// [task], a call in the background whose sub-agent never began it —
-  /// still waiting for a place when the app went — asked again.
-  void _askAgain(ToolCall task, _SubAgent? opened, String? project) {
+  /// [task], a call started in the background — answered so — whose
+  /// sub-agent never began it, still waiting for a place when the app went,
+  /// asked again. A wait stopped is written down as it ends, so only one the
+  /// app's going cut off is here.
+  Future<void> _askAgain(
+    ToolCall task,
+    ToolResult answer,
+    _SubAgent? opened,
+    String? project,
+  ) async {
     final args = jsonDecode(task.argumentsJson ?? "{}");
-    if (args is! Map || args["background"] != true) return;
+    if (args is! Map) return;
     final prompt = args["prompt"];
-    if (prompt is! String) return;
-    unawaited(
-      Future(() async {
-        final sub =
-            opened ??
-            await _registry._open(
-              _parent.child(task.id),
-              agent: _registry._agentName("${args["agent"]}", project),
-            );
-        asked(sub, callId: task.id, prompt: prompt, background: true);
-        inBackground(sub, task.id, () => sub.ask(task.id, prompt));
-      }).catchError((Object e) {
-        logFailure("subagents", "could not ask ${task.id} again", e);
-      }),
-    );
+    final agent = args["agent"];
+    if (prompt is! String || agent is! String) return;
+    final named = _registry._agentName(agent, project);
+    if (answer.returnCode != 0 ||
+        answer.output != startedInBackground(task.id, named)) {
+      return;
+    }
+    try {
+      final sub =
+          opened ?? await _registry._open(_parent.child(task.id), agent: named);
+      asked(sub, callId: task.id, prompt: prompt, background: true);
+      inBackground(sub, task.id, prompt, () => sub.ask(task.id, prompt));
+    } catch (e) {
+      logFailure("subagents", "could not ask ${task.id} again", e);
+    }
   }
 
-  /// [answer], run in one of the chat's background places, reported to
-  /// [_parent] as the answer to [callId] once it lands. One whose wait was
-  /// taken away reports that it was stopped.
+  /// [answer], to [prompt] asked as [callId], run in one of the chat's
+  /// background places and reported to [_parent] once it lands. One whose
+  /// wait was taken away reports that it was stopped, and its transcript
+  /// says so, so a later launch does not carry it on.
   void inBackground(
     _SubAgent sub,
     String callId,
+    String prompt,
     Future<Answer> Function() answer,
   ) => unawaited(
     slots
         // Not begun where its chat went while it waited.
         .hold(
-          sub.id,
+          (id: sub.id, callId: callId),
           () => _registry._closedTo(_parent)
               ? Future.value(const Answer.none())
               : answer(),
         )
-        .catchError(
-          (Object _) => const Answer.none(),
-          test: (e) => e is WaitDropped,
-        )
+        .catchError((Object _) async {
+          // The app's going drops every wait too: that one carries on later.
+          if (!_registry._leaving) {
+            await sub.stoppedBefore(_registry._repo, callId, prompt);
+          }
+          return const Answer.none();
+        }, test: (e) => e is WaitDropped)
         .then((answer) => report(sub, callId, answer))
         .catchError((Object e) {
           logFailure("subagents", "no report from ${sub.id}", e);
@@ -443,8 +518,7 @@ class _Children implements ChatSubAgents {
     ];
     final info = _asked[id];
     final listed =
-        info != null &&
-        ((_rooms[id]?.state.isRunning ?? false) || slots.isWaiting(id));
+        info != null && ((_rooms[id]?.state.isRunning ?? false) || _waits(id));
     running.value = listed ? [...rest, info] : rest;
   }
 
@@ -484,7 +558,7 @@ class _Children implements ChatSubAgents {
 
   @override
   Future<void> stop(String id) async {
-    if (slots.drop(id)) return;
+    if (slots.dropWhere((wait) => wait.id == id)) return;
     final room = _rooms[id];
     if (room == null || !room.state.isRunning) return;
     await room.abort();
@@ -775,7 +849,7 @@ class _TurnDelegation implements Delegation {
       background: inBackground,
     );
     if (!inBackground) return _waitFor(sub, sub.ask(callId, text));
-    _children.inBackground(sub, callId, () => sub.ask(callId, text));
+    _children.inBackground(sub, callId, text, () => sub.ask(callId, text));
     return ShellResult(
       returnCode: 0,
       output: startedInBackground(sub.id, sub.agent),

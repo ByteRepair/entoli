@@ -414,7 +414,8 @@ class StopTool extends AgentTool {
       "Stop a sub-agent{{#$startSessionToolName}} or sub-session"
       "{{/$startSessionToolName}} at work, by its id, when its work is no "
       "longer needed. What it did so far is kept, `$sendMessageToolName` "
-      "carries it on, and no report of the stop reaches you.";
+      "carries it on. Its stop is noted on your next tool result; it does "
+      "not wake you.";
 
   @override
   Map<String, dynamic> get schema => {

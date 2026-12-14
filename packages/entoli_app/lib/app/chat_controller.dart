@@ -392,7 +392,13 @@ final subAgentRoomsProvider = Provider<SubAgentRooms>((ref) {
     maxInBackground: const BuiltinOptions().maxConcurrentSubAgents,
   );
   final deleted = repo.changes.listen((event) {
-    if (event is Deleted) unawaited(rooms.closeChat(event.chatId));
+    switch (event) {
+      case Deleted(:final chatId):
+        unawaited(rooms.closeChat(chatId));
+      case ProjectsChanged():
+        unawaited(rooms.closeDeleted());
+      default:
+    }
   });
   ref.onDispose(deleted.cancel);
   return rooms;

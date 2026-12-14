@@ -230,6 +230,13 @@ void main() {
         "Background job 2 (`make c2`) exited with code 0.",
       ]);
       expect(inbox.unheard, isEmpty);
+
+      // A chat deleted: what it had not heard goes with it.
+      final others = ChatInboxes();
+      final deleted = others.forChat("chat-2")..post(ends.first);
+      await others.closeChat("chat-2");
+      expect(deleted.unheard, isEmpty);
+      expect(deleted.takeNotes(), isEmpty);
     },
   );
 

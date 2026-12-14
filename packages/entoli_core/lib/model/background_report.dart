@@ -230,7 +230,10 @@ class ChatInbox {
     return notes;
   }
 
-  Future<void> close() => _posted.close();
+  Future<void> close() {
+    _unheard.clear();
+    return _posted.close();
+  }
 }
 
 /// Every conversation's [ChatInbox] — a chat's and each sub-agent's — held

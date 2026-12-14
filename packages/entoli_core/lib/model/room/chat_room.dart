@@ -1380,6 +1380,18 @@ class ChatRoom {
 
   void _onEvent(_RunningTurn turn, AgentEvent event) {
     if (_reply == null) return;
+    if (event case ToolCallEvent(
+      :final call,
+    ) when call.name == taskToolName || call.name == sendMessageToolName) {
+      turn.delegations.add(call.id);
+    }
+    // A sub-agent's call, cut off by the app's going: left unanswered, so
+    // Continue carries the sub-agent on rather than reading it as over.
+    if (event case ToolResultEvent(
+      :final result,
+    ) when turn.interrupted && turn.delegations.contains(result.callId)) {
+      return;
+    }
 
     turn.recorder.handle(event);
     switch (event) {
@@ -1896,6 +1908,9 @@ class _RunningTurn {
 
   /// This turn is being stopped rather than ended — see [ChatRoom.interrupt].
   bool interrupted = false;
+
+  /// The ids of its calls to sub-agents.
+  final delegations = <String>{};
 
   /// The finish in flight once [ChatRoom._finishTurn] has begun, which a
   /// second reach awaits.

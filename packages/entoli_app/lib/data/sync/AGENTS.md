@@ -420,7 +420,10 @@ differs. `copyStale` is the home saying to ask again. A lost answer is asked
 for again, so every step is safe to repeat. Neither message is awaited in
 `_dispatch`: both wait on the peer's chunks, behind them in the same queue. A
 turn on either end is let finish first, and one that starts while a request is
-out has it made again.
+out has it made again. A sub-agent's turn counts (`RemoteTurnDriver.isBusy`),
+the background's too: it writes under the chat, which a copy taken meanwhile
+would tear, so a long watcher in the background holds the copy back until it
+ends or is stopped.
 
 **While its files cross, the strip says how far they have got**
 (`CopyTransfers`), in bytes: down to the keeping device, or back up from it.

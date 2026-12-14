@@ -17,6 +17,9 @@ class FifoLimit<K extends Object> {
 
   bool isWaiting(K key) => _waiting.containsKey(key);
 
+  /// Who waits now, in the order they asked.
+  Iterable<K> get waiting => _waiting.keys;
+
   /// A place, once one is free; [release] gives it back. Throws
   /// [WaitDropped] where [drop] or [close] took the wait away.
   Future<void> acquire(K key) async {
@@ -59,12 +62,12 @@ class FifoLimit<K extends Object> {
     return true;
   }
 
+  /// Every wait [test] picks ends without a place; false where none did.
+  bool dropWhere(bool Function(K key) test) =>
+      [..._waiting.keys.where(test)].map(drop).fold(false, (a, b) => a || b);
+
   /// Every wait ends without a place.
-  void close() {
-    for (final key in [..._waiting.keys]) {
-      drop(key);
-    }
-  }
+  void close() => dropWhere((_) => true);
 }
 
 /// A wait for a place, taken away before it got one.

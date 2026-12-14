@@ -905,8 +905,10 @@ next turn that ends settled. The room does the same right after it loads,
 which is how a sub-session's report reaches a parent nobody had open.
 
 **What was stopped wakes nobody**: a job stopped, a sub-agent stopped, a
-sub-session whose turn was aborted. Whoever stopped it knows, and its
-`notification` is null. Nor does a sub-session's turn the user drove: the
+sub-session whose turn was aborted. Whoever stopped it knows — the agent
+stopping one by its own `stop`, the user by their own hand — so its
+`notification` is null and the agent hears of a stop the user made only as a
+note on its next tool result. Nor does a sub-session's turn the user drove: the
 agent did not ask for it, and hears it at its next step. One report is one wake, so a watcher that keeps dying
 cannot loop. Two conversations, or an agent and its own background work, can
 still wake each other, so reports start at most `ChatRoom.maxWakesInARow` (25)
@@ -1008,15 +1010,21 @@ Two options on `task`, separate questions:
   answer is a `SubAgentReport`; see "Hearing what was left running". A chat
   runs at most that same cap of them at once (`SubAgentRooms.maxInBackground`,
   a `FifoLimit` per chat, the one `RateLimitGate` takes turns in too), the rest
-  waiting their turn: a batch's cap bounds only what it waits on. One waiting
-  is listed and stoppable like one at work, and stopped, it never runs and
-  reports that it was stopped. One the app's going left unfinished is carried
-  on as its chat's room opens (`ChatSubAgents.carryOnBackground`): a `task`
-  call answered at once whose transcript ends open resumes its turn, one
-  still waiting for a place, never asked, is asked again, and either reports
-  as it would have. A call the conversation still owes an answer is
-  left to the turn carrying that call on (`Delegation.resume`), so nothing is
-  carried on twice.
+  waiting their turn: a batch's cap bounds only what it waits on. A wait is
+  per call, so one sub-agent asked again while it waits answers both in turn.
+  One waiting is listed and stoppable like one at work, and stopped, it never
+  runs, reports that it was stopped, and its transcript says so (an aborted
+  turn), so no later launch asks it. One the app's going left unfinished is
+  carried on as its chat's room opens (`ChatSubAgents.carryOnBackground`): a
+  `task` call answered as started in the background whose transcript ends
+  open resumes its turn, one still waiting for a place, never asked, is asked
+  again, and either reports as it would have. A call the conversation still
+  owes an answer is left to the turn carrying that call on
+  (`Delegation.resume`), so nothing is carried on twice: the app's going
+  answers no waited-on `task` or `send_message` call (the room drops its
+  result once the turn is interrupted), so Continue finds it open. A report
+  posted but not yet heard is held in memory alone and goes with the app; what
+  it said is in the sub-agent's transcript.
 
 The tools reach the rooms through `Delegation` (`model/delegation.dart`), the
 port a turn holds: the tools sit below the loop, and a sub-agent's room drives
