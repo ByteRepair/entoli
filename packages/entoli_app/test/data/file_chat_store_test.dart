@@ -393,6 +393,21 @@ void main() {
       },
     );
 
+    test(
+      "a project deleted while it is listed takes its chats along",
+      () async {
+        final fs = _BeforeRead(config.chatsDir(project: "work"));
+        final deleting = FileChatStore(
+          AppConfig.forDirectory(fs, config.dataDir),
+        );
+        await deleting.saveState(makeState("p10", project: "work"));
+        await deleting.saveState(makeState("p11"));
+        fs.before = () => deleting.deleteProject("work");
+
+        expect((await deleting.list()).map((c) => c.id), ["p11"]);
+      },
+    );
+
     // The UI can be holding a copy from before the move; saving it must not
     // write the chat back where it used to be.
     test("saving a stale copy does not put the chat back", () async {
@@ -606,8 +621,9 @@ void main() {
   });
 }
 
-/// The disk, but the next read of [watched] runs [before] first: the moment
-/// between the store seeing a file and reading it.
+/// The disk, but the next read of [watched], a file's or a directory's
+/// listing, runs [before] first: the moment between the store seeing it and
+/// reading it.
 class _BeforeRead extends files.ForwardingFileSystem {
   _BeforeRead(this.watched) : super(const LocalFileSystem());
 
@@ -619,10 +635,23 @@ class _BeforeRead extends files.ForwardingFileSystem {
     final found = delegate.file(path);
     return found.path == watched ? _HookedFile(this, found) : found;
   }
+
+  @override
+  files.Directory directory(dynamic path) {
+    final found = delegate.directory(path);
+    return found.path == watched ? _HookedDirectory(this, found) : found;
+  }
+
+  /// Taken once, so what [before] reads itself is the disk's.
+  Future<void> run() async {
+    final hook = before;
+    before = null;
+    await hook?.call();
+  }
 }
 
 class _HookedFile extends files.ForwardingFileSystemEntity<files.File, File>
-    with files.ForwardingFile {
+    with files.ForwardingFile, _Rewraps {
   _HookedFile(this.fileSystem, this.delegate);
 
   @override
@@ -633,19 +662,52 @@ class _HookedFile extends files.ForwardingFileSystemEntity<files.File, File>
 
   @override
   Future<String> readAsString({Encoding encoding = utf8}) async {
-    final before = fileSystem.before;
-    fileSystem.before = null;
-    await before?.call();
+    await fileSystem.run();
     return delegate.readAsString(encoding: encoding);
+  }
+}
+
+class _HookedDirectory
+    extends files.ForwardingFileSystemEntity<files.Directory, Directory>
+    with files.ForwardingDirectory<files.Directory>, _Rewraps {
+  _HookedDirectory(this.fileSystem, this.delegate);
+
+  @override
+  final _BeforeRead fileSystem;
+
+  @override
+  final Directory delegate;
+
+  @override
+  Stream<files.FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) async* {
+    await fileSystem.run();
+    yield* super.list(recursive: recursive, followLinks: followLinks);
   }
 
   @override
-  files.File wrapFile(File delegate) => fileSystem.file(delegate.path);
+  files.Directory childDirectory(String basename) =>
+      fileSystem.directory(p.join(path, basename));
 
   @override
+  files.File childFile(String basename) =>
+      fileSystem.file(p.join(path, basename));
+
+  @override
+  files.Link childLink(String basename) =>
+      fileSystem.link(p.join(path, basename));
+}
+
+/// What a hooked entity hands out stays on [_BeforeRead].
+mixin _Rewraps {
+  _BeforeRead get fileSystem;
+
+  files.File wrapFile(File delegate) => fileSystem.file(delegate.path);
+
   files.Directory wrapDirectory(Directory delegate) =>
       fileSystem.directory(delegate.path);
 
-  @override
   files.Link wrapLink(Link delegate) => fileSystem.link(delegate.path);
 }
