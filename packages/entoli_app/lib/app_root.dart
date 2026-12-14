@@ -535,12 +535,19 @@ class AppSession {
     unawaited(container.read(triggerManagerProvider).start());
     // What background work reported before the last launch went wakes its
     // chat, which nothing else would open.
+    // A restore may have let this session go by the time it answers.
     unawaited(
-      container.read(chatRepositoryProvider).chatsOwedAWake().then((ids) {
-        for (final id in ids) {
-          container.read(chatControllerProvider(id));
-        }
-      }),
+      container
+          .read(chatRepositoryProvider)
+          .chatsOwedAWake()
+          .then((ids) {
+            for (final id in ids) {
+              container.read(chatControllerProvider(id));
+            }
+          })
+          .catchError((Object e) {
+            logFailure("inbox", "could not wake chats at launch", e);
+          }),
     );
     return AppSession._(
       container,

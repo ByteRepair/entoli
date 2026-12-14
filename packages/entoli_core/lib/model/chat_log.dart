@@ -526,6 +526,7 @@ Chat chatFrom(ChatState state, List<ChatRecord> records) {
     messages: replayed.messages,
     branches: replayed.branches,
     unfinished: endsUnfinished(replayed.messages, records),
+    cutOff: endsCutOff(replayed.messages, records),
     compactions: replayed.compactions,
     callEvents: replayed.callEvents,
     goals: replayed.goals,
@@ -554,19 +555,35 @@ bool carriesOn(Message prompt) => answeredByModel(prompt.plainText);
 /// a model and hand it the conversation — the one thing the syntax exists to
 /// avoid. A `/skill` flagged `invocation: callback` is the same shape: a
 /// callback turn appends nothing either.
-bool endsUnfinished(List<Message> messages, List<ChatRecord> records) {
+bool endsUnfinished(List<Message> messages, List<ChatRecord> records) =>
+    switch (_lastEnd(messages, records)) {
+      null => false,
+      (ended: final ended) => ended?.resumable ?? true,
+    };
+
+/// Whether the log stops in a turn that never ended: cut off rather than
+/// given up.
+bool endsCutOff(List<Message> messages, List<ChatRecord> records) =>
+    switch (_lastEnd(messages, records)) {
+      null => false,
+      (ended: final ended) => ended == null,
+    };
+
+/// How the turn the log stops in ended, its end null where none was written;
+/// null itself where the log does not stop in one Continue could carry on.
+({TurnEnd? ended})? _lastEnd(List<Message> messages, List<ChatRecord> records) {
   final last = messages.lastOrNull;
-  if (last == null || last.role != MessageRole.assistant) return false;
+  if (last == null || last.role != MessageRole.assistant) return null;
   // A sub-agent's transcript is the reply alone, so there is not always one.
   final prompt = messages.length < 2 ? null : messages[messages.length - 2];
-  if (prompt != null && !carriesOn(prompt)) return false;
+  if (prompt != null && !carriesOn(prompt)) return null;
   TurnEnd? ended;
   for (final record in records) {
     if (record is TurnEndRecord && record.messageId == last.id) {
       ended = record.reason;
     }
   }
-  return ended?.resumable ?? true;
+  return (ended: ended);
 }
 
 /// The two parts an [AppendRecord] can land on, and what it does to them.

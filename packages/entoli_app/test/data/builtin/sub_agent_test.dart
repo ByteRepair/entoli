@@ -1340,6 +1340,35 @@ void main() {
     expect(answered.output, contains("three"));
   });
 
+  test("a chat whose turn gave up is still woken by a report", () async {
+    await wire([
+      [saidOnly("never said")],
+      [saidOnly("Heard it.")],
+    ]);
+    client.failures[0] = const LlmException("bad key", statusCode: 401);
+    final room = chatRoom(chatId);
+    await room.loaded;
+    await room.send("hi");
+    await room.turnDone;
+    expect(room.state.chat!.unfinished, isTrue);
+
+    final woke = client.started.firstWhere((at) => at == 1);
+    repo
+        .inboxOf(chat)
+        .post(
+          const SubAgentReport(
+            agentId: "w1",
+            agent: "general",
+            callId: "w1",
+            output: "bg done",
+          ),
+        );
+    await woke;
+    await room.turnDone;
+
+    expect(room.state.chat!.messages.last.plainText, "Heard it.");
+  });
+
   test("a chat interrupted with the app still running, waiting on a "
       "sub-agent, leaves the call open, and Continue carries it on", () async {
     await wire([
@@ -1927,6 +1956,26 @@ void main() {
         expect(client.calls, isEmpty);
       },
     );
+
+    test("a turn stopped while it starts a background sub-agent never "
+        "starts it", () async {
+      await wire([
+        [saidOnly("never asked")],
+      ]);
+      final d = delegation();
+      final result = d.start(
+        id: "s1",
+        agent: "general",
+        prompt: "go",
+        background: true,
+      );
+
+      await d.cancel();
+
+      expect((await result).exceptionInfo, contains("was not asked"));
+      await pumpEventQueue();
+      expect(client.calls, isEmpty);
+    });
 
     test("a turn stopped as its sub-agent's turn starts stops that turn "
         "before the model is asked", () async {

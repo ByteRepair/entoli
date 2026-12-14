@@ -272,6 +272,10 @@ abstract class Chat with _$Chat {
     /// persisted — the absence of a closing record is the whole of it.
     @Default(false) bool unfinished,
 
+    /// [unfinished] with no end at all: the turn was cut off rather than
+    /// given up, and Continue is its only way on.
+    @Default(false) bool cutOff,
+
     /// The compaction markers on the thread being read, oldest first — see
     /// [ConversationCompaction]. Derived by `replayTree` from the records, so
     /// a rewind past a boundary drops the marker the same way it drops the
@@ -442,7 +446,11 @@ extension Threads on Chat {
   /// reload reads back", which compares both the messages and the branches.
   Chat withTurn(List<Message> turn, {Message? replacing}) {
     if (replacing == null) {
-      return copyWith(messages: [...messages, ...turn], unfinished: false);
+      return copyWith(
+        messages: [...messages, ...turn],
+        unfinished: false,
+        cutOff: false,
+      );
     }
     final at = messages.indexWhere((m) => m.id == replacing.id);
     assert(at >= 0, "${replacing.id} is not on the thread being read");
@@ -457,6 +465,7 @@ extension Threads on Chat {
         if (threads.length > 1) turn.first.id: threads,
       },
       unfinished: false,
+      cutOff: false,
     );
   }
 }

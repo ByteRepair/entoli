@@ -46,7 +46,10 @@ final class KeptReport extends BackgroundReport {
     {"key": final String key, "note": final String note} => KeptReport(
       key: key,
       note: note,
-      notification: json["notification"] as String?,
+      notification: switch (json["notification"]) {
+        final String notification => notification,
+        _ => null,
+      },
     ),
     _ => null,
   };

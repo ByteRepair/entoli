@@ -242,10 +242,10 @@ class ChatRoom {
   /// and that may wake it. Only a chat wakes: a sub-agent woken would answer
   /// nobody, and what it was told waits for its next step. Nor does one whose
   /// turn was cut off: a wake would end it, and the report waits for the turn
-  /// Continue carries on.
+  /// Continue carries on. One that gave up still wakes.
   BackgroundReport? get _nextWake =>
       !conversation.isChat ||
-          (state.chat?.unfinished ?? false) ||
+          (state.chat?.cutOff ?? false) ||
           _wakesSinceUser >= maxWakesInARow
       ? null
       : _inbox.unheard.firstWhereOrNull((r) => r.notification != null);
@@ -491,7 +491,9 @@ class ChatRoom {
     if (chat.unfinished &&
         last != null &&
         replyTo(chat.messages, say.id) == last) {
-      _view = state.copyWith(chat: chat.copyWith(unfinished: false));
+      _view = state.copyWith(
+        chat: chat.copyWith(unfinished: false, cutOff: false),
+      );
       await _append([
         ChatRecord.turnEnd(messageId: last.id, reason: TurnEnd.aborted),
       ]);
@@ -1635,11 +1637,11 @@ class ChatRoom {
     final messages = state.chat?.messages ?? const <Message>[];
     final at = messages.indexWhere((m) => m.id == turn.replyId);
     final prompt = at < 1 ? null : messages[at - 1];
+    final carriesOnFrom = prompt == null || carriesOn(prompt);
     _view = state.copyWith(
       chat: state.chat?.copyWith(
-        unfinished:
-            (reason?.resumable ?? true) &&
-            (prompt == null || carriesOn(prompt)),
+        unfinished: (reason?.resumable ?? true) && carriesOnFrom,
+        cutOff: reason == null && carriesOnFrom,
       ),
       isRunning: _turns.isNotEmpty,
       approvals: _withoutTurn(state.approvals, turn.replyId),

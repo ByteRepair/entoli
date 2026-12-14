@@ -1042,7 +1042,8 @@ Two options on `task`, separate questions:
   a kept report would wake (`ChatRepository.chatsOwedAWake`), as nothing else
   would; the file is this device's, never synced, and a mirror reads none. A
   chat whose turn was cut off is not woken: the wake would end that turn, so
-  the report waits for the one Continue carries on.
+  the report waits for the one Continue carries on. One that gave up, on an
+  error or the step limit, is woken as any other.
 
 The tools reach the rooms through `Delegation` (`model/delegation.dart`), the
 port a turn holds: the tools sit below the loop, and a sub-agent's room drives
