@@ -1033,7 +1033,9 @@ Two options on `task`, separate questions:
   for but not yet at work is stopped too: one the turn has not asked yet is
   never asked, one waiting on its own compaction stops waiting and is never
   asked, and one whose turn is still starting is stopped as it starts,
-  before its model is called; the stop returns once each of them has. The agent is cancelled before they answer, so what background work reported stays
+  before its model is called (`ChatRoom.stopAsItBegins`, held by the say
+  that turn answers, so a turn queued ahead of it is left alone); the stop
+  returns once each of them has. The agent is cancelled before they answer, so what background work reported stays
   unheard for the next turn rather than riding a result that is dropped. One that finished just as the turn was cut off answers the
   call carried on with what it said. A report posted but not yet heard
   outlives the app: `ChatInboxes` keeps each chat's unheard ones in its

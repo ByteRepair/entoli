@@ -144,7 +144,6 @@ class SubAgentRooms {
     _children[ref.parent!]?.list(ref.agentId!);
     final sub = _rooms[ref];
     if (sub == null) return;
-    if (state.isRunning) sub.stopPending();
     _children[ConversationRef.chat(ref.chatId)]?.asking(sub, [
       for (final list in state.approvals.values)
         for (final approval in list)
@@ -238,49 +237,20 @@ class _SubAgent {
 
   Future<void> _inTurn = Future.value();
 
-  /// By call, the stop of a turn that waited on it before the call's own
-  /// turn began: applied as it starts, or the call never asked.
-  final _pendingStops = <String, _PendingStop>{};
-
-  /// Completes as a stop becomes pending, so an ask waiting on a compaction
-  /// looks again.
-  var _stopLanded = Completer<void>();
+  /// Completes as a stop is held for a call, so an ask waiting on a
+  /// compaction looks again.
+  var _stopHeld = Completer<void>();
 
   /// Stop the turn answering [callId] the way the turn waiting on it was
-  /// stopped: now where it runs, or as it starts where it has not begun.
-  Future<void> stopFor(String callId, {required bool interrupt}) {
+  /// stopped: now where it runs, or as it begins where it has not.
+  Future<void> stopFor(String callId, {required bool interrupt}) async {
     if (room.state.isRunning) {
       return interrupt ? room.interrupt() : room.abort();
     }
-    final pending = _pendingStops[callId] ??= _PendingStop(
-      interrupt: interrupt,
-    );
-    _stopLanded.complete();
-    _stopLanded = Completer<void>();
-    return pending.done.future;
+    room.stopAsItBegins(callId, interrupt: interrupt);
+    _stopHeld.complete();
+    _stopHeld = Completer<void>();
   }
-
-  void stopPending() {
-    final messages = room.state.chat?.messages ?? const <Message>[];
-    // The turn running answers the say above its reply: another, queued
-    // ahead of a stopped call, is no business of that call's stop.
-    if (messages.length < 2) return;
-    final pending = _pendingStops.remove(messages[messages.length - 2].id);
-    if (pending == null) return;
-    // A turn is marked running a step before it is in place to stop.
-    pending.settle(
-      Future.microtask(
-        () => pending.interrupt ? room.interrupt() : room.abort(),
-      ),
-    );
-  }
-
-  /// Its wait on [callId] is over: a stop still pending for it has nothing
-  /// left to stop.
-  void waited(String callId) =>
-      _pendingStops.remove(callId)?.settle(Future.value());
-
-  bool _stopping(String callId) => _pendingStops.containsKey(callId);
 
   /// [answer], once what it was asked in the background before has been
   /// answered: two given places at once would otherwise be one turn, the
@@ -348,10 +318,10 @@ class _SubAgent {
   /// writing it is over.
   Future<Answer> ask(String callId, String text) async {
     // Stopped while it waited: never asked.
-    while (!_stopping(callId)) {
+    while (!room.stopsAsItBegins(callId)) {
       final compacting = _compacting;
       if (compacting == null) return room.ask(_say(callId, text));
-      await Future.any([compacting, _stopLanded.future]);
+      await Future.any([compacting, _stopHeld.future]);
     }
     return const Answer.none();
   }
@@ -765,7 +735,7 @@ class _TurnDelegation implements Delegation {
 
   /// The sub-agents this turn waits on, which its stop stops. One in the
   /// background is the conversation's, not the turn's, and runs on.
-  final _waitedOn = <({_SubAgent sub, String callId})>{};
+  final _waitedOn = <_Wait>{};
 
   /// Set as this turn is stopped: a sub-agent it would ask after that is
   /// never asked.
@@ -936,13 +906,13 @@ class _TurnDelegation implements Delegation {
     Future<Answer> Function() answer,
   ) async {
     if (_stopped) return _notAsked(sub);
-    final wait = (sub: sub, callId: callId);
+    final wait = _Wait(sub, callId);
     _waitedOn.add(wait);
     try {
       return (await answer()).resultFor(sub.who);
     } finally {
       _waitedOn.remove(wait);
-      sub.waited(callId);
+      wait.over();
     }
   }
 
@@ -976,9 +946,7 @@ class _TurnDelegation implements Delegation {
     final interrupt = _rooms._leaving || _children.interrupts;
     final waited = [..._waitedOn];
     _waitedOn.clear();
-    await Future.wait(
-      waited.map((w) => w.sub.stopFor(w.callId, interrupt: interrupt)),
-    );
+    await Future.wait(waited.map((wait) => wait.stop(interrupt: interrupt)));
   }
 }
 
@@ -1011,15 +979,23 @@ Set<String> taskIds(List<Message> conversation) => {
       if (part.toolCall.name == taskToolName) part.toolCall.id,
 };
 
-/// A stop waiting for the turn answering its call to begin.
-final class _PendingStop {
-  _PendingStop({required this.interrupt});
+/// A call waiting on [sub]'s answer, which the turn that made it stops.
+final class _Wait {
+  _Wait(this.sub, this.callId);
 
-  /// True interrupts, false aborts.
-  final bool interrupt;
+  final _SubAgent sub;
+  final String callId;
+  final _over = Completer<void>();
 
-  /// Completes once the stop is applied or has nothing left to stop.
-  final done = Completer<void>();
+  /// Stop [sub]'s turn for this call, and return once the wait is over: a
+  /// turn not begun yet is stopped as it begins, or the call never asked.
+  Future<void> stop({required bool interrupt}) async {
+    await sub.stopFor(callId, interrupt: interrupt);
+    await _over.future;
+  }
 
-  void settle(Future<void> stop) => unawaited(stop.whenComplete(done.complete));
+  void over() {
+    sub.room.forgetStop(callId);
+    _over.complete();
+  }
 }

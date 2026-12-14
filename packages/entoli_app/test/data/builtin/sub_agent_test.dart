@@ -1369,6 +1369,30 @@ void main() {
     expect(client.calls, isEmpty);
   });
 
+  test("a stop held for one say stops its turn alone, as it begins", () async {
+    await wire([
+      [saidOnly("Answered.")],
+      [saidOnly("never asked")],
+    ]);
+    final room = chatRoom(chatId);
+    await room.loaded;
+    Message say(String id) => Message(
+      id: id,
+      role: MessageRole.user,
+      createdAt: DateTime.now(),
+      parts: [MessagePart.text(text: "say $id")],
+    );
+
+    room.stopAsItBegins("m2", interrupt: false);
+    final first = await room.ask(say("m1"));
+    final second = await room.ask(say("m2"));
+
+    expect(first.end, TurnEnd.done);
+    expect(second.end, TurnEnd.aborted);
+    expect(client.calls, hasLength(1));
+    expect(room.stopsAsItBegins("m2"), isFalse);
+  });
+
   test("a chat whose turn gave up is still woken by a report", () async {
     await wire([
       [saidOnly("never said")],

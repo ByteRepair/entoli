@@ -1226,6 +1226,7 @@ class ChatRoom {
     }
     // Stopped while it was being written down: the stop has ended it.
     if (turn.stopped.isCompleted) return;
+    if (await _stoppedAsItBegins(turn, say.id)) return;
     _listen(
       turn,
       agent.take(
@@ -1295,6 +1296,10 @@ class ChatRoom {
     turn.interrupted = false;
     turn.finishing = null;
     turn.recorder.open(reply.id, existing: reply.parts);
+    final at = chat.messages.indexOf(reply);
+    if (at > 0 && await _stoppedAsItBegins(turn, chat.messages[at - 1].id)) {
+      return;
+    }
 
     _listen(
       turn,
@@ -1830,8 +1835,39 @@ class ChatRoom {
   /// same: killing the turn closes the stream, and a backend that closed it
   /// without the event would let `onDone` reach [_finishTurn] first and record
   /// the turn as having finished.
-  Future<void> abort() =>
-      _stopAll((turn) => turn.recorder.outcome = TurnEnd.aborted);
+  Future<void> abort() => _stopAll(_aborting);
+
+  static void _aborting(_RunningTurn turn) =>
+      turn.recorder.outcome = TurnEnd.aborted;
+
+  static void _interrupting(_RunningTurn turn) => turn.interrupted = true;
+
+  /// By the say they answer, stops for turns not begun yet: each applied as
+  /// its own turn begins, so one queued ahead of it is left alone. True
+  /// interrupts, false aborts.
+  final _stopsAsTheyBegin = <String, bool>{};
+
+  /// Stop the turn answering [sayId] as it begins, as [interrupt] or [abort]
+  /// would have, had it been running.
+  void stopAsItBegins(String sayId, {required bool interrupt}) =>
+      _stopsAsTheyBegin[sayId] = interrupt;
+
+  /// Whether a stop waits for the turn answering [sayId].
+  bool stopsAsItBegins(String sayId) => _stopsAsTheyBegin.containsKey(sayId);
+
+  /// The stop held for [sayId], dropped: its wait is over.
+  void forgetStop(String sayId) => _stopsAsTheyBegin.remove(sayId);
+
+  /// End [turn] before its model is asked, where a stop waits for the say it
+  /// answers.
+  Future<bool> _stoppedAsItBegins(_RunningTurn turn, String sayId) async {
+    final interrupt = _stopsAsTheyBegin.remove(sayId);
+    if (interrupt == null) return false;
+    if (!turn.stopped.isCompleted) turn.stopped.complete();
+    interrupt ? _interrupting(turn) : _aborting(turn);
+    await _finishTurn(turn);
+    return true;
+  }
 
   /// Stop a turn without ending it: the agent is cancelled and the log is left
   /// **open**, so the chat offers to carry it on. See "Carrying on an
@@ -1841,10 +1877,8 @@ class ChatRoom {
   /// cancelling closes the stream, so [_finishTurn] can run from the `onDone`
   /// rather than from the line below, and it has to make the same decision
   /// whichever gets there first.
-  Future<void> interrupt() => _stopAll(
-    (turn) => turn.interrupted = true,
-    around: _subAgents.interrupting,
-  );
+  Future<void> interrupt() =>
+      _stopAll(_interrupting, around: _subAgents.interrupting);
 
   /// The round stops whole: every running turn is marked, then the agent is
   /// cancelled and each turn finished.
