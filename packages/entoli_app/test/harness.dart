@@ -5,6 +5,8 @@ import "package:file/memory.dart";
 
 import "package:file/local.dart";
 import "package:entoli_app/app/app_menus.dart";
+import "package:entoli_app/app/first_run.dart"
+    show SetupSource, builtInSetupSources, setupSourcesProvider;
 import "package:clock/clock.dart";
 import "package:flutter/gestures.dart" show PointerDeviceKind;
 import "package:flutter/material.dart";
@@ -225,6 +227,7 @@ class TestApp {
     List<CliProvider>? clis,
     AppleFm? appleFm,
     AppConfig? config,
+    List<SetupSource> setupSources = builtInSetupSources,
   }) {
     config ??= tempConfig();
     if (modelCatalogCached) seedCatalog(testProviderModels);
@@ -297,6 +300,7 @@ class TestApp {
       subAgents: subAgents,
       container: ProviderContainer(
         overrides: [
+          setupSourcesProvider.overrideWithValue(setupSources),
           appTranslationOverride,
           chatStoreProvider.overrideWithValue(chats),
           agentBackendProvider.overrideWithValue(backend),
@@ -773,10 +777,26 @@ Future<void> settleUntil(
   await tester.pumpAndSettle();
 }
 
+/// Pump until [work] completes, letting real file I/O run in between. For a
+/// future made on the fake clock, which [io] must not await even once it has
+/// finished: it answers through the fake clock's microtasks, and nothing pumps
+/// inside `runAsync`.
+Future<T> settleOn<T>(
+  WidgetTester tester,
+  Future<T> work, {
+  String what = "it",
+}) async {
+  var done = false;
+  work.then((_) => done = true, onError: (_) => done = true);
+  await settleUntil(tester, () => done, what: what);
+  return work;
+}
+
 /// Run [body] where its file I/O can actually complete. A `testWidgets` body
 /// runs on a fake clock, and the store is asynchronous now — awaiting a save
 /// directly in one waits forever. Everything that reads or writes through the
-/// store or the settings goes through here.
+/// store or the settings goes through here. Work already started on the fake
+/// clock is [settleOn]'s.
 Future<T> io<T>(WidgetTester tester, Future<T> Function() body) async {
   // Drain first. The store runs one operation at a time, so a read here would
   // queue behind a save the turn left in flight — and that save only advances

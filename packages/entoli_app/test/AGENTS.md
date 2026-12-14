@@ -281,6 +281,9 @@ default.
 `pumpUntil` is the same idea aimed at a finder, for waiting on something to
 appear.
 
+`io` is for work that starts inside it; a future the test already holds is
+`settleOn`'s, which says why.
+
 `pressBack` is Android's back key, and on its own it proves nothing: it goes
 through `handlePopRoute`, straight to the framework, and a real press is only
 forwarded while the framework has claimed the key. Whether the app *would*

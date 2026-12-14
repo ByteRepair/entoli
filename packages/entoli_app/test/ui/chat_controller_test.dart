@@ -2027,14 +2027,18 @@ void main() {
       await app.container
           .read(projectSettingsProvider("team").notifier)
           .setOmadaOrdering(OmadaOrdering.parallel);
-      app.backend.scriptedRounds = [
+      app.backend.scriptedFor = {
         // The fan-out: explore hands to build, build hands to nobody.
-        const [TextDelta("over to @build"), DoneEvent()],
-        const [TextDelta("done here"), DoneEvent()],
-        // The settle-first wave: build's handoff runs only once both
-        // siblings of the first wave are finished.
-        const [TextDelta("build speaking"), DoneEvent()],
-      ];
+        "explore": [
+          const [TextDelta("over to @build"), DoneEvent()],
+        ],
+        "build": [
+          const [TextDelta("done here"), DoneEvent()],
+          // The settle-first wave: build's handoff runs only once both
+          // siblings of the first wave are finished.
+          const [TextDelta("build speaking"), DoneEvent()],
+        ],
+      };
       final (id, _) = await startTurn(
         "@explore and @build, split this up",
         project: "team",

@@ -401,7 +401,7 @@ void main() {
     expect(app.localRuntime.stops, 1);
     expect(app.work.prefills.last, isNull);
     llm.loading!.complete();
-    await io(tester, () => warming);
+    await settleOn(tester, warming, what: "the warm-up");
   });
 
   testWidgets("deleting one that is loaded unloads it first", (tester) async {

@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "../../model/agent_backend.dart";
+import "../../model/bounded.dart";
 import "../../model/delegation.dart" show parentAddress;
 import "../../model/l10n/translation.dart";
 import "../../model/shell.dart" show ShellResult, bashToolName;
@@ -64,26 +65,18 @@ abstract class DelegationTool extends AgentTool {
     }
 
     final answers = StreamController<AgentEvent>();
-    var next = 0;
-    Future<void> worker() async {
-      while (next < calls.length) {
-        final call = calls[next++];
+    final allDone = forEachBounded(
+      calls.length,
+      turn.options.maxConcurrentSubAgents,
+      (at) async {
+        final call = calls[at];
         answers.add(
           turn.cancelled
               ? toolFailed(call, turnStopped)
               : await answer(call, turn),
         );
-      }
-    }
-
-    final allDone = Future.wait([
-      for (
-        var w = 0;
-        w < turn.options.maxConcurrentSubAgents && w < calls.length;
-        w++
-      )
-        worker(),
-    ]).whenComplete(answers.close);
+      },
+    ).whenComplete(answers.close);
     yield* answers.stream;
     await allDone;
   }

@@ -122,26 +122,29 @@ class _Step extends ConsumerWidget {
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 12,
                   children: [
-                    TextButton(
-                      onPressed: ref.read(firstRunSetupProvider.notifier).skip,
-                      child: Text(tr.devices.skip),
-                    ),
-                    const SizedBox(width: 12),
+                    if (step.skippable)
+                      TextButton(
+                        onPressed: ref
+                            .read(firstRunSetupProvider.notifier)
+                            .skip,
+                        child: Text(tr.devices.skip),
+                      ),
                     FilledButton(
                       onPressed: ref.read(firstRunSetupProvider.notifier).retry,
                       child: Text(tr.common.retry),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  tr.devices.skippedWhenSkipped(
-                    whenSkipped: step.whenSkipped.said(tr),
+                if (step.whenSkipped case final later?) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    tr.devices.skippedWhenSkipped(whenSkipped: later.said(tr)),
+                    textAlign: TextAlign.center,
+                    style: muted,
                   ),
-                  textAlign: TextAlign.center,
-                  style: muted,
-                ),
+                ],
               ],
             ],
           ),

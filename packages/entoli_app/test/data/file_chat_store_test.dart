@@ -3,6 +3,9 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:archive/archive.dart";
+import "package:file/file.dart" as files;
+import "package:file/local.dart";
+import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
@@ -138,6 +141,25 @@ void main() {
     expect(summaries.first.id, "newer");
     expect(summaries.last.id, "older");
   });
+
+  test("list reads every chat, and orders equal dates by id", () async {
+    final ids = [for (var i = 40; i > 0; i--) "c$i"];
+    for (final id in ids) {
+      await store.saveState(makeState(id, project: id == "c7" ? "work" : null));
+    }
+
+    expect((await store.list()).map((c) => c.id), ids.toList()..sort());
+  });
+
+  test(
+    "list reads a project with no chats directory as empty, in memory too",
+    () async {
+      final memory = FileChatStore(
+        AppConfig.forDirectory(MemoryFileSystem(), "/data"),
+      );
+      expect(await memory.list(), isEmpty);
+    },
+  );
 
   test("list reads only the dirs that carry a state.json", () async {
     // Nothing written: nothing.
@@ -377,6 +399,35 @@ void main() {
       expect(listed.where((c) => c.id == "p8"), hasLength(1));
     });
 
+    test(
+      "a chat moved between being seen and read is listed where it went",
+      () async {
+        final fs = _BeforeRead(config.stateFile("p9"));
+        final moving = FileChatStore(
+          AppConfig.forDirectory(fs, config.dataDir),
+        );
+        await moving.saveState(makeState("p9"));
+        fs.before = () => moving.moveChat("p9", "work");
+
+        expect((await moving.list()).single.project, "work");
+      },
+    );
+
+    test(
+      "a project deleted while it is listed takes its chats along",
+      () async {
+        final fs = _BeforeRead(config.chatsDir(project: "work"));
+        final deleting = FileChatStore(
+          AppConfig.forDirectory(fs, config.dataDir),
+        );
+        await deleting.saveState(makeState("p10", project: "work"));
+        await deleting.saveState(makeState("p11"));
+        fs.before = () => deleting.deleteProject("work");
+
+        expect((await deleting.list()).map((c) => c.id), ["p11"]);
+      },
+    );
+
     // The UI can be holding a copy from before the move; saving it must not
     // write the chat back where it used to be.
     test("saving a stale copy does not put the chat back", () async {
@@ -588,4 +639,95 @@ void main() {
       expect(await store.readArtifactZip("a1", "nope"), isNull);
     });
   });
+}
+
+/// The disk, but the next read of [watched], a file's or a directory's
+/// listing, runs [before] first: the moment between the store seeing it and
+/// reading it.
+class _BeforeRead extends files.ForwardingFileSystem {
+  _BeforeRead(this.watched) : super(const LocalFileSystem());
+
+  final String watched;
+  Future<void> Function()? before;
+
+  @override
+  files.File file(dynamic path) {
+    final found = delegate.file(path);
+    return found.path == watched ? _HookedFile(this, found) : found;
+  }
+
+  @override
+  files.Directory directory(dynamic path) {
+    final found = delegate.directory(path);
+    return found.path == watched ? _HookedDirectory(this, found) : found;
+  }
+
+  /// Taken once, so what [before] reads itself is the disk's.
+  Future<void> run() async {
+    final hook = before;
+    before = null;
+    await hook?.call();
+  }
+}
+
+class _HookedFile extends files.ForwardingFileSystemEntity<files.File, File>
+    with files.ForwardingFile, _Rewraps {
+  _HookedFile(this.fileSystem, this.delegate);
+
+  @override
+  final _BeforeRead fileSystem;
+
+  @override
+  final File delegate;
+
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) async {
+    await fileSystem.run();
+    return delegate.readAsString(encoding: encoding);
+  }
+}
+
+class _HookedDirectory
+    extends files.ForwardingFileSystemEntity<files.Directory, Directory>
+    with files.ForwardingDirectory<files.Directory>, _Rewraps {
+  _HookedDirectory(this.fileSystem, this.delegate);
+
+  @override
+  final _BeforeRead fileSystem;
+
+  @override
+  final Directory delegate;
+
+  @override
+  Stream<files.FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) async* {
+    await fileSystem.run();
+    yield* super.list(recursive: recursive, followLinks: followLinks);
+  }
+
+  @override
+  files.Directory childDirectory(String basename) =>
+      fileSystem.directory(p.join(path, basename));
+
+  @override
+  files.File childFile(String basename) =>
+      fileSystem.file(p.join(path, basename));
+
+  @override
+  files.Link childLink(String basename) =>
+      fileSystem.link(p.join(path, basename));
+}
+
+/// What a hooked entity hands out stays on [_BeforeRead].
+mixin _Rewraps {
+  _BeforeRead get fileSystem;
+
+  files.File wrapFile(File delegate) => fileSystem.file(delegate.path);
+
+  files.Directory wrapDirectory(Directory delegate) =>
+      fileSystem.directory(delegate.path);
+
+  files.Link wrapLink(Link delegate) => fileSystem.link(delegate.path);
 }
