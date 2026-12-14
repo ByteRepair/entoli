@@ -627,8 +627,7 @@ void main() {
     // Each delete tidies its workspace first, so wait for both to land.
     final deleted = repo.changes.where((e) => e is Deleted).take(2).toList();
     await tester.tap(find.text("Delete all"));
-    await settleIo(tester);
-    await io(tester, () => deleted);
+    await settleOn(tester, deleted, what: "both deletes");
 
     expect(await io(tester, () => repo.listChats()), isEmpty);
   });
