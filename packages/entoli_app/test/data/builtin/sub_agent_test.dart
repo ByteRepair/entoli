@@ -1357,6 +1357,16 @@ void main() {
     unawaited(room.send("how many files?"));
     await listed;
 
+    // Unheard as the turn is cut off: a stopped one wakes nobody.
+    const unheard = SubAgentReport(
+      agentId: "w1",
+      agent: "general",
+      callId: "w1",
+      output: "",
+      stopped: true,
+    );
+    repo.inboxOf(chat).post(unheard);
+
     await room.interrupt();
     hold.complete();
     await room.turnDone;
@@ -1364,6 +1374,7 @@ void main() {
       room.state.chat!.messages.last.parts.whereType<ToolResultPart>(),
       isEmpty,
     );
+    expect(repo.inboxOf(chat).unheard, [unheard]);
 
     await room.resume();
     await room.turnDone;
@@ -1757,6 +1768,52 @@ void main() {
         {"s1": contains("green"), "s2": contains("green")},
       );
       expect((await transcript("s2")).first.plainText, "run s2");
+    });
+
+    test("one cut off and stopped while it waits to be carried on is closed "
+        "as stopped, and no later launch carries it on", () async {
+      await wire([
+        [saidOnly("never heard")],
+        [saidOnly("carried on")],
+      ]);
+      // Held for good: the launch that started it is gone.
+      final hold = client.holds[0] = Completer<void>();
+      addTearDown(hold.complete);
+      final asking = client.started.firstWhere((at) => at == 0);
+      await delegation().start(
+        id: "s1",
+        agent: "general",
+        prompt: "run s1",
+        background: true,
+      );
+      await asking;
+      await rooms.leave(() async {});
+      final history = startedInTheBackground(["s1"]);
+
+      // No places: it waits to be carried on, and is stopped there.
+      rooms = SubAgentRooms(repo, openChat: opened.add, maxInBackground: 0);
+      await rooms.of(chatId).carryOnBackground(history);
+      expect(rooms.of(chatId).running.value.map((r) => r.id), ["s1"]);
+      final stopped = repo.inboxOf(chat).posted.first;
+      await rooms.of(chatId).stop("s1");
+      expect((await stopped as SubAgentReport).stopped, isTrue);
+      await rooms.leave(() async {});
+
+      rooms = SubAgentRooms(repo, openChat: opened.add);
+      await rooms.of(chatId).carryOnBackground(history);
+      await pumpEventQueue();
+
+      expect(rooms.of(chatId).running.value, isEmpty);
+      expect(client.calls, hasLength(1));
+    });
+
+    test("a chat deleted is let go of", () async {
+      await wire([]);
+      final children = rooms.of(chatId);
+
+      rooms.hear(Deleted(chatId));
+
+      expect(rooms.of(chatId), isNot(same(children)));
     });
 
     test("one from before a restart is idle to `stop`, and the ids an unknown "

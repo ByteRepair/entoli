@@ -475,14 +475,10 @@ class ChatRoom {
     await _prompt(text, files: files, spoken: spoken);
   }
 
-  /// Say [message], composed elsewhere — what the conversation that started
-  /// a sub-agent tells it — and complete with the reply that answers it once
-  /// that reply's turn is over. It steers the turn under way where there is
-  /// one, read at that turn's next step, and opens one where there is not.
-  /// Nothing answers it where the room was stopped first.
   /// [say], asked of this idle conversation, taken back before its turn:
   /// written down unread by the model, or its cut-off answer closed as
-  /// stopped, so nothing carries it on.
+  /// stopped, so nothing carries it on. The room's copy changes before the
+  /// write is awaited, so a turn starting meanwhile follows it.
   Future<void> withdraw(Message say) async {
     await _ready;
     final chat = state.chat;
@@ -491,24 +487,27 @@ class ChatRoom {
     if (chat.unfinished &&
         last != null &&
         replyTo(chat.messages, say.id) == last) {
+      _view = state.copyWith(chat: chat.copyWith(unfinished: false));
       await _append([
         ChatRecord.turnEnd(messageId: last.id, reason: TurnEnd.aborted),
       ]);
-      final now = state.chat!;
-      _view = state.copyWith(chat: now.copyWith(unfinished: false));
     } else if (!chat.messages.any((m) => m.id == say.id)) {
       final taken = say.copyWith(retraction: Retraction.beforeItsTurn);
+      _view = state.copyWith(
+        chat: chat.copyWith(messages: [...chat.messages, taken]),
+      );
       await _append([
         ...recordsOf([say]),
         RetractRecord(messageId: say.id, retraction: Retraction.beforeItsTurn),
       ]);
-      final now = state.chat!;
-      _view = state.copyWith(
-        chat: now.copyWith(messages: [...now.messages, taken]),
-      );
     }
   }
 
+  /// Say [message], composed elsewhere — what the conversation that started
+  /// a sub-agent tells it — and complete with the reply that answers it once
+  /// that reply's turn is over. It steers the turn under way where there is
+  /// one, read at that turn's next step, and opens one where there is not.
+  /// Nothing answers it where the room was stopped first.
   Future<Answer> ask(Message message) async {
     await _ready;
     final chat = state.chat;
@@ -1831,8 +1830,7 @@ class ChatRoom {
   /// whichever gets there first.
   Future<void> interrupt() => _stopAll(
     (turn) => turn.interrupted = true,
-    // Before the abort reaches them: theirs would end the calls for good.
-    first: _subAgents.interrupt,
+    around: _subAgents.interrupting,
   );
 
   /// The round stops whole: every running turn is marked, then the agent is
@@ -1841,7 +1839,7 @@ class ChatRoom {
   /// Post: no turn is in flight.
   Future<void> _stopAll(
     void Function(_RunningTurn) mark, {
-    Future<void> Function()? first,
+    Future<void> Function(Future<void> Function() stop)? around,
   }) async {
     final turns = List.of(_turns.values);
     if (turns.isEmpty) return;
@@ -1849,8 +1847,8 @@ class ChatRoom {
       if (!turn.stopped.isCompleted) turn.stopped.complete();
       mark(turn);
     }
-    await first?.call();
-    await _repo.abort(conversation);
+    Future<void> stop() => _repo.abort(conversation);
+    await (around == null ? stop() : around(stop));
     await Future.wait([for (final turn in turns) _finishTurn(turn)]);
   }
 

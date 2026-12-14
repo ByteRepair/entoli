@@ -555,11 +555,18 @@ class _Children implements ChatSubAgents {
     running.value = const [];
   }
 
+  /// Whether a stop under way interrupts the ones its turn waits on.
+  bool interrupts = false;
+
   @override
-  Future<void> interrupt() => Future.wait([
-    for (final at in running.value)
-      if (!at.background) ?_rooms[at.id]?.interrupt(),
-  ]);
+  Future<void> interrupting(Future<void> Function() stop) async {
+    interrupts = true;
+    try {
+      await stop();
+    } finally {
+      interrupts = false;
+    }
+  }
 
   @override
   Future<void> stop(String id) async {
@@ -901,7 +908,11 @@ class _TurnDelegation implements Delegation {
     final waited = [..._waitedOn];
     _waitedOn.clear();
     await Future.wait(
-      waited.map((room) => _rooms._leaving ? room.interrupt() : room.abort()),
+      waited.map(
+        (room) => _rooms._leaving || _children.interrupts
+            ? room.interrupt()
+            : room.abort(),
+      ),
     );
   }
 }

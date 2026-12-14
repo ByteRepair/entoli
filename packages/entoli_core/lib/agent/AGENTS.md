@@ -1027,9 +1027,11 @@ Two options on `task`, separate questions:
   (`Delegation.resume`), so nothing is carried on twice: the app's going
   answers no waited-on `task` or `send_message` call, so Continue finds it
   open: an interrupt — the app going, or voice mode taking the chat over —
-  interrupts the sub-agents its turn waits on before the stop reaches them
-  (`ChatSubAgents.interrupt`), and the room drops their results once the turn
-  is interrupted. One that finished just as the turn was cut off answers the
+  stops its turn under `ChatSubAgents.interrupting`, so the turn's cancel
+  interrupts the sub-agents it waits on rather than stopping them, and the
+  room drops their results once the turn is interrupted. The agent is
+  cancelled before they answer, so what background work reported stays
+  unheard for the next turn rather than riding a result that is dropped. One that finished just as the turn was cut off answers the
   call carried on with what it said. A report
   posted but not yet heard is held in memory alone and goes with the app; what
   it said is in the sub-agent's transcript.

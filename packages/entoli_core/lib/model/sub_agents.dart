@@ -77,7 +77,7 @@ class NoSubAgents implements ChatSubAgents {
   Future<void> stop(String id) async {}
 
   @override
-  Future<void> interrupt() async {}
+  Future<void> interrupting(Future<void> Function() stop) => stop();
 
   @override
   Future<void> carryOnBackground(List<Message> conversation) async {}
@@ -100,9 +100,10 @@ abstract interface class ChatSubAgents {
   /// Stop sub-agent [id]: a background one reports that it was stopped.
   Future<void> stop(String id);
 
-  /// Interrupt the ones its turn waits on, their calls left open to carry
-  /// on; the background ones work on.
-  Future<void> interrupt();
+  /// Run [stop], its turn's, interrupting rather than stopping the ones the
+  /// turn waits on, their calls left open to carry on; the background ones
+  /// work on.
+  Future<void> interrupting(Future<void> Function() stop);
 
   /// Carry on the ones a chat with [conversation] had working in the
   /// background when the app went.
