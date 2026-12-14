@@ -32,7 +32,7 @@ import "offline_project.dart";
 import "sync/chat_merge.dart";
 import "background_report.dart" show ChatInbox;
 import "shell_job.dart" show ChatShellJobs;
-import "sub_agents.dart" show forkOf, forkRecords;
+import "sub_agents.dart" show ForkSource, forkOf, forkRecords;
 import "temp_chat_ttl.dart";
 import "tristate.dart";
 
@@ -209,10 +209,9 @@ class ChatRepository {
   /// Copy [from]'s conversation into [into], an empty chat: [forkOf] it, so
   /// the turn under way is left out, with the files attached to it saved
   /// again under [into]'s own `resources/`.
-  Future<void> forkInto(String from, String into) async {
-    final chat = await openChat(from);
+  Future<void> forkInto(String from, String into, ForkSource fork) async {
     final copied = <Message>[];
-    for (final message in forkOf(chat.messages)) {
+    for (final message in forkOf(fork.conversation)) {
       copied.add(
         message.copyWith(
           parts: [
@@ -225,7 +224,7 @@ class ChatRepository {
         ),
       );
     }
-    await append(into, forkRecords(copied, chat.compactions));
+    await append(into, forkRecords(copied, fork.compactions));
   }
 
   /// [part]'s file saved under [into], or its old name where it is gone:

@@ -582,7 +582,11 @@ class _TurnDelegation implements Delegation {
     required String title,
     required String prompt,
     bool fork = false,
-  }) => sessions!.start(title: title, prompt: prompt, fork: fork);
+  }) => sessions!.start(
+    title: title,
+    prompt: prompt,
+    fork: fork ? (conversation: conversation, compactions: compactions) : null,
+  );
 
   @override
   Future<ShellResult> stop(String id) async {

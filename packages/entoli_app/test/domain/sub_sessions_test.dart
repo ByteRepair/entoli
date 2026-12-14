@@ -115,27 +115,29 @@ void main() {
     expect(chats.stopped, [started.id]);
   });
 
-  test(
-    "a fork opens on the parent's conversation up to its question",
-    () async {
-      await repo.append(
-        parentId,
-        recordsOf([
-          said("u1", MessageRole.user, "build the app"),
-          said("a1", MessageRole.assistant, "built it"),
-          said("u2", MessageRole.user, "now split the docs off"),
-          said("a2", MessageRole.assistant, "starting a session"),
-        ]),
-      );
+  test("a fork opens on the conversation its turn read, not a say queued on "
+      "the log since", () async {
+    final read = [
+      said("u1", MessageRole.user, "build the app"),
+      said("a1", MessageRole.assistant, "built it"),
+      said("u2", MessageRole.user, "now split the docs off"),
+    ];
+    await repo.append(
+      parentId,
+      recordsOf([
+        ...read,
+        said("a2", MessageRole.assistant, "starting a session"),
+        said("u3", MessageRole.user, "and the tests"),
+      ]),
+    );
 
-      final started = await sessions().start(
-        title: "docs",
-        prompt: "write them",
-        fork: true,
-      );
+    final started = await sessions().start(
+      title: "docs",
+      prompt: "write them",
+      fork: (conversation: read, compactions: const []),
+    );
 
-      final forked = await repo.openChat(started.id);
-      expect([for (final m in forked.messages) m.id], ["u1", "a1", "u2"]);
-    },
-  );
+    final forked = await repo.openChat(started.id);
+    expect([for (final m in forked.messages) m.id], ["u1", "a1", "u2"]);
+  });
 }

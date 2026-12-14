@@ -74,6 +74,11 @@ class FakeLlmClient implements LlmClient {
   /// hold a run mid-turn; complete any left in tearDown.
   final Map<int, Completer<void>> holds = {};
 
+  /// Each call's index, as it is made: what a test awaits to know a held
+  /// call is the one a run is waiting in.
+  Stream<int> get started => _started.stream;
+  final _started = StreamController<int>.broadcast();
+
   @override
   Stream<LlmChunk> stream(
     List<LlmMessage> messages, {
@@ -92,6 +97,7 @@ class FakeLlmClient implements LlmClient {
       reasoningEffort: reasoningEffort,
       outputLimit: outputLimit,
     ));
+    _started.add(at);
     await holds[at]?.future;
     final failure = failures[at];
     if (failure != null) throw failure;

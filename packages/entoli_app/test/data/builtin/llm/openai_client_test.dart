@@ -114,6 +114,37 @@ void main() {
       expect(jsonDecode(call.argumentsJson), {"command": "ls"});
     });
 
+    test("a call the server sent no id for gets one no other call has: it "
+        "names a sub-agent for good", () async {
+      Future<String> idOfOne() async {
+        final chunks = await clientStreaming([
+          delta({
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {"name": "task", "arguments": "{}"},
+              },
+            ],
+          }),
+          delta({}, finishReason: "tool_calls"),
+          "[DONE]",
+        ]).stream(const [], model: "gpt-test").toList();
+        return chunks
+            .whereType<LlmCompletion>()
+            .single
+            .message
+            .toolCalls
+            .single
+            .id;
+      }
+
+      final first = await idOfOne();
+      final second = await idOfOne();
+
+      expect(first, startsWith("call_"));
+      expect(second, isNot(first));
+    });
+
     test("each finish_reason is read as the stop it means", () async {
       const stops = {
         "stop": LlmStop.answered,

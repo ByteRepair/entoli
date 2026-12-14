@@ -912,6 +912,45 @@ void main() {
       expect(own.notification, isNull);
       expect(own.note, contains("a turn you did not start"));
     });
+
+    test(
+      "a sub-session's wake turn is told as the turn it carries on",
+      () async {
+        await wire([
+          [saidOnly("started")],
+          [saidOnly("the job is done")],
+          [saidOnly("shorter now")],
+          [saidOnly("that job is done too")],
+        ]);
+        final first = reports(1);
+        final started = await startSession();
+        await first;
+        final room = chatRoom(started.id);
+        Future<SessionReport> wokenBy(int jobId) {
+          final woke = reports(1);
+          repo
+              .inboxOf(ConversationRef.chat(started.id))
+              .post(
+                JobReport(
+                  callId: "c$jobId",
+                  command: "make",
+                  end: JobEnd(jobId: jobId, exitCode: 0, tail: ""),
+                ),
+              );
+          return woke.then((r) => r.single as SessionReport);
+        }
+
+        final afterAsked = await wokenBy(1);
+        final own = reports(1);
+        await room.send("make it shorter");
+        await own;
+        final afterOwn = await wokenBy(2);
+
+        expect((afterAsked.asked, afterAsked.reply), (true, "the job is done"));
+        expect(afterAsked.notification, isNotNull);
+        expect(afterOwn.asked, isFalse);
+      },
+    );
   });
 
   group("what a parent is told", () {
@@ -969,6 +1008,61 @@ void main() {
         );
       },
     );
+
+    test("reports wake a chat so many times in a row, then wait for the "
+        "user", () async {
+      const cap = ChatRoom.maxWakesInARow;
+      await wire([
+        for (var i = 0; i <= cap + 1; i++) [saidOnly("heard $i")],
+      ]);
+      final room = chatRoom(chatId);
+      await room.loaded;
+      // Resumed a microtask on, outside the synchronous stream's firing.
+      Future<void> turnEnds() {
+        var ran = false;
+        return sessionStates.stream
+            .firstWhere((s) {
+              ran |= s.isRunning;
+              return ran && !s.isRunning;
+            })
+            .then((_) => Future<void>.microtask(() {}));
+      }
+
+      void report(int i) => repo
+          .inboxOf(chat)
+          .post(
+            JobReport(
+              callId: "c$i",
+              command: "make",
+              end: JobEnd(jobId: i, exitCode: 0, tail: ""),
+            ),
+          );
+      for (var i = 1; i < cap; i++) {
+        final ended = turnEnds();
+        report(i);
+        await ended;
+      }
+      // One more lands while the last allowed wake is speaking.
+      final hold = client.holds[cap - 1] = Completer<void>();
+      final last = turnEnds();
+      report(cap);
+      await sessionStates.stream
+          .firstWhere((s) => s.isRunning)
+          .then((_) => Future<void>.microtask(() {}));
+      report(cap + 1);
+      hold.complete();
+      await last;
+
+      expect(client.calls, hasLength(cap));
+      expect(room.owesAWake, isTrue);
+
+      final heard = turnEnds().then((_) => turnEnds());
+      await room.send("go on");
+      await heard;
+
+      expect(client.calls, hasLength(cap + 2));
+      expect(room.owesAWake, isFalse);
+    });
 
     test("its approvals are asked in the chat, naming it", () async {
       await wire([
@@ -1105,19 +1199,21 @@ void main() {
     test("one left working when the app went is carried on at the chat's "
         "next turn, and reports", () async {
       await wire([
-        [saidOnly("half")],
+        [saidOnly("never heard")],
         [saidOnly("all green")],
       ]);
+      // Held for good: the launch that started it is gone.
       final hold = client.holds[0] = Completer<void>();
+      addTearDown(hold.complete);
+      final asking = client.started.firstWhere((at) => at == 0);
       await delegation().start(
         id: "s1",
         agent: "general",
         prompt: "run the tests",
         background: true,
       );
-      await working("s1");
+      await asking;
       await rooms.leave(() async {});
-      hold.complete();
       // A new launch's registry, over the same chat.
       rooms = SubAgentRooms(repo, openChat: opened.add);
       final reported = repo.inboxOf(chat).posted.first;

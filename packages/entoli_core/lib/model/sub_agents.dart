@@ -107,6 +107,14 @@ abstract interface class ChatSubAgents {
   });
 }
 
+/// A turn's conversation as it read it, and where that is summarized: what
+/// a fork is copied from, in memory rather than off the log, which a say
+/// queued during the turn has already moved on.
+typedef ForkSource = ({
+  List<Message> conversation,
+  List<ConversationCompaction> compactions,
+});
+
 /// What a sub-agent or a sub-session forks from: [conversation] up to and
 /// including the message that started the turn. The reply under way is left
 /// out — it ends in the very call that forks, which a copy would have to

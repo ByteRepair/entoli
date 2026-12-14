@@ -4,6 +4,7 @@ import "answer.dart";
 import "chat_repository.dart";
 import "log.dart";
 import "models.dart";
+import "sub_agents.dart" show ForkSource;
 import "system_notification.dart";
 
 const _fromParent = "The agent that started this chat says:";
@@ -28,12 +29,12 @@ bool isFromParentAgent(String text) =>
 /// is offered no `start_session`.
 abstract interface class SubSessions {
   /// Start a sub-session titled [title] and send it [prompt], over a copy of
-  /// this chat's conversation where it [fork]s. Answers the chat at once;
-  /// its turn's end reaches this chat's inbox.
+  /// [fork] where there is one. Answers the chat at once; its turn's end
+  /// reaches this chat's inbox.
   Future<ChatState> start({
     required String title,
     required String prompt,
-    bool fork = false,
+    ForkSource? fork,
   });
 
   /// Whether [chatId] is one of this chat's sub-sessions.
@@ -83,14 +84,14 @@ class ChildSessions implements SubSessions {
   Future<ChatState> start({
     required String title,
     required String prompt,
-    bool fork = false,
+    ForkSource? fork,
   }) async {
     final chat = await _repo.createChat(
       title: title,
       project: project,
       parent: parentId,
     );
-    if (fork) await _repo.forkInto(parentId, chat.state.id);
+    if (fork != null) await _repo.forkInto(parentId, chat.state.id, fork);
     _say(chat.state.id, prompt);
     return chat.state;
   }

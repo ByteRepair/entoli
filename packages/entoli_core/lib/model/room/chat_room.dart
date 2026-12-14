@@ -14,6 +14,7 @@ import "../models.dart";
 import "../background_report.dart";
 import "../sub_agent_log.dart" show replyTo;
 import "../sub_sessions.dart" show isFromParentAgent;
+import "../system_notification.dart" show isSystemNotification;
 import "../reply_suggestions.dart";
 import "../shell_job.dart" show ChatShellJobs, ShellJob;
 import "../sub_agents.dart";
@@ -209,9 +210,18 @@ class ChatRoom {
   Future<void> _wake(BackgroundReport report) async {
     final notification = report.notification;
     if (notification == null || state.isRunning || _disposed) return;
+    if (_wakesSinceUser >= maxWakesInARow) return;
+    _wakesSinceUser++;
     _inbox.told(report);
     await _prompt(notification);
   }
+
+  /// How many turns reports may start before the user says something: what
+  /// stops two conversations, or an agent and its own background work,
+  /// waking each other for ever. Past it a report waits, read at the next
+  /// step of the turn the user starts.
+  static const maxWakesInARow = 25;
+  var _wakesSinceUser = 0;
 
   /// A report waits to wake the agent: the room has to stay open to hear it.
   bool get owesAWake =>
@@ -428,6 +438,7 @@ class ChatRoom {
   }) async {
     await _ready;
     if (state.chat == null) return;
+    _wakesSinceUser = 0;
     final wired = wiredSkillFromText(text);
     if (wired != null) {
       switch (wired.skill) {
@@ -1621,9 +1632,18 @@ class ChatRoom {
     if (at < 0) return;
     final reply = messages[at];
     // Read off the mark, so it holds after a restart: the say that opened
-    // the turn, or one steered into it.
+    // the turn, or one steered into it. A wake turn is whoever's said what
+    // it carries on, so the notifications before it are passed over.
+    final opener = messages
+        .take(at)
+        .lastWhereOrNull(
+          (m) =>
+              m.role == MessageRole.user &&
+              (isFromParentAgent(m.plainText) ||
+                  !isSystemNotification(m.plainText)),
+        );
     final asked =
-        (at > 0 && isFromParentAgent(messages[at - 1].plainText)) ||
+        (opener != null && isFromParentAgent(opener.plainText)) ||
         reply.parts.whereType<SteerPart>().any(
           (p) => isFromParentAgent(p.message.plainText),
         );
