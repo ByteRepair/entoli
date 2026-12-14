@@ -5,7 +5,6 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
-import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/model/answer.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/models.dart";
@@ -389,7 +388,7 @@ final subAgentRoomsProvider = Provider<SubAgentRooms>((ref) {
   final rooms = SubAgentRooms(
     repo,
     openChat: (id) => ref.read(chatControllerProvider(id)),
-    maxInBackground: const BuiltinOptions().maxConcurrentSubAgents,
+    maxInBackground: ref.watch(agentBackendProvider).subAgentsAtOnce,
   );
   final deleted = repo.changes.listen(rooms.hear);
   ref.onDispose(deleted.cancel);

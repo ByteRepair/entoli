@@ -29,7 +29,6 @@ import "../model/permission.dart";
 import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
-import "../model/tool_arg.dart";
 import "../model/web_search.dart";
 import "../store/linked_instructions_store.dart";
 import "../store/prompts/prompt_sources.dart" show promptDirsOf;
@@ -162,6 +161,9 @@ class BuiltinBackend implements AgentBackend {
 
   /// Limits and timeouts for every turn.
   final BuiltinOptions options;
+
+  @override
+  int get subAgentsAtOnce => options.maxConcurrentSubAgents;
 
   @override
   ValueListenable<Set<String>> get runningTurns => _running;
@@ -465,7 +467,7 @@ class BuiltinBackend implements AgentBackend {
       // loads are not a queue.
       // A sub-agent's brief is its prompt: it reads no instruction files and
       // keeps no memories.
-      final bundled = seat.attended ? settings.bundledInstructions : null;
+      final bundled = seat.own(() => settings.bundledInstructions);
       final readFiles =
           seat.attended &&
           (bundled == null || settings.includesUserInstructions);
@@ -484,12 +486,15 @@ class BuiltinBackend implements AgentBackend {
       // The project's memory store, when the subsystem runs at all. Which
       // project's is on the settings; the dir is never built twice for a
       // turn, so recall and the agent's tools share one.
-      final memoryStore =
-          seat.attended &&
-              settings.memory.autoMemory &&
-              settings.memory.memoryDir != null
-          ? MemoryStore(config.fs, settings.memory.memoryDir!)
-          : null;
+      final memoryStore = seat.own(
+        () => switch (settings.memory) {
+          MemorySettings(autoMemory: true, :final memoryDir?) => MemoryStore(
+            config.fs,
+            memoryDir,
+          ),
+          _ => null,
+        },
+      );
       // The memories this turn is about, rendered ready to read, and the
       // always-loaded half of the store: the pinned ones in full, and the
       // rest as an index. A store that will not answer recalls nothing and
@@ -627,25 +632,29 @@ class BuiltinBackend implements AgentBackend {
         // tier-walked (the default set under My Team's under the project's
         // own). Null — a direct room, Athena alone — keeps the roster tool
         // and `end_turn` off the list.
-        roomParticipants: settings.omada && seat.attended
-            ? libraryFor(settings.project)?.entries(CompletionKind.agent)
-            : null,
+        roomParticipants: seat.own(
+          () => settings.omada
+              ? libraryFor(settings.project)?.entries(CompletionKind.agent)
+              : null,
+        ),
         // A sub-agent asks as the chat's agent does: its banner is shown in
         // the chat, naming it.
         approveMode: settings.approveMode,
         classifierFor: _resolveClassifier,
-        goal: seat.attended ? settings.goal : null,
-        goalReviewer: settings.goal == null || !seat.attended
-            ? null
-            : DeferredGoalReviewer(
-                () async => _goalReviewer(
-                  (await settings.policy()).classifier,
-                  fallback: LlmGoalReviewer(
-                    client: gatedClient,
-                    model: target.modelId,
+        goal: seat.own(() => settings.goal),
+        goalReviewer: seat.own(
+          () => settings.goal == null
+              ? null
+              : DeferredGoalReviewer(
+                  () async => _goalReviewer(
+                    (await settings.policy()).classifier,
+                    fallback: LlmGoalReviewer(
+                      client: gatedClient,
+                      model: target.modelId,
+                    ),
                   ),
                 ),
-              ),
+        ),
         approve: _awaitApproval,
         answer: seat.attended ? _awaitAnswers : (_) async => const [],
         delegation: delegation,
@@ -665,7 +674,7 @@ class BuiltinBackend implements AgentBackend {
           BrowserApproval.classifier => ApproveMode.auto,
           BrowserApproval.always => ApproveMode.ask,
         },
-        profile: seat.attended ? settings.profile : null,
+        profile: seat.own(() => settings.profile),
         tone: settings.tone,
         citations: settings.citations,
         rateLimitGate: rateLimitGate,
@@ -717,13 +726,11 @@ class BuiltinBackend implements AgentBackend {
             store.saveResource(chatId, filename, bytes),
         attachmentsDir: config.resourcesDir(chatId, project: project),
         readOnlyDirs: readOnly,
-        registerTrigger: seat.attended
-            ? triggerRegistry?.call(chatId, project)
-            : null,
-        backgroundJobs: seat.attended && shell.canRunInBackground
-            ? _jobs.forChat(chatId)
-            : null,
-        editSettings: seat.attended ? editSettings : null,
+        registerTrigger: seat.own(() => triggerRegistry?.call(chatId, project)),
+        backgroundJobs: seat.own(
+          () => shell.canRunInBackground ? _jobs.forChat(chatId) : null,
+        ),
+        editSettings: seat.own(() => editSettings),
         packageSkill: (path, name) async {
           final resolved = resolvePath(path);
           final pkg = await packageSkillDirectory(config.fs, resolved, name);
@@ -742,9 +749,10 @@ class BuiltinBackend implements AgentBackend {
         },
         onShellOutput: (callId, text) =>
             controller.add(ShellOutputEvent(callId: callId, text: text)),
-        onUsage: seat.attended
-            ? (usage) => _usage[chatId] = usage.contextTokens
-            : null,
+        onUsage: seat.own(
+          () =>
+              (LlmUsage usage) => _usage[chatId] = usage.contextTokens,
+        ),
       );
       unawaited(stop.future.then((_) => agent.cancel()));
 
@@ -1207,7 +1215,7 @@ class BuiltinBackend implements AgentBackend {
     final pending = <String, String>{
       for (final part in reply.parts.whereType<ToolCallPart>())
         if (!answered.contains(part.toolCall.id))
-          part.toolCall.id: ?_subAgentOf(part.toolCall),
+          part.toolCall.id: ?waitsOn(part.toolCall),
     };
     if (pending.isEmpty) return history;
 
@@ -1248,17 +1256,6 @@ class BuiltinBackend implements AgentBackend {
       ),
     ];
   }
-
-  /// The sub-agent [call] waits on, or null where it waits on none: a
-  /// message to the parent or to a sub-session answers at once.
-  static String? _subAgentOf(ToolCall call) => switch (call.name) {
-    taskToolName => call.id,
-    sendMessageToolName => switch (stringArg(call.argumentsJson, "to")) {
-      parentAddress => null,
-      final to => to,
-    },
-    _ => null,
-  };
 
   void _fail(
     StreamController<AgentEvent> controller,

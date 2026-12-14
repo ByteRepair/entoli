@@ -31,6 +31,10 @@ sealed class TurnSeat {
   /// Whether its commands run in a fresh subshell each, so that a fan-out's
   /// workers never share a directory or an environment.
   bool get oneShot => !attended;
+
+  /// What [make] makes, where it is the chat's own — its goal, profile,
+  /// triggers, settings, usage — and so this turn's only where attended.
+  T? own<T extends Object>(T? Function() make) => attended ? make() : null;
 }
 
 final class ChatSeat extends TurnSeat {

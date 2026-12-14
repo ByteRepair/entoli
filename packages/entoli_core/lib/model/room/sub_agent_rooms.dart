@@ -242,12 +242,9 @@ class _SubAgent {
   var _stopHeld = Completer<void>();
 
   /// Stop the turn answering [callId] the way the turn waiting on it was
-  /// stopped: now where it runs, or as it begins where it has not.
+  /// stopped.
   Future<void> stopFor(String callId, {required bool interrupt}) async {
-    if (room.state.isRunning) {
-      return interrupt ? room.interrupt() : room.abort();
-    }
-    room.stopAsItBegins(callId, interrupt: interrupt);
+    await room.stopAnswering(callId, interrupt: interrupt);
     _stopHeld.complete();
     _stopHeld = Completer<void>();
   }
@@ -889,7 +886,11 @@ class _TurnDelegation implements Delegation {
       background: inBackground,
     );
     if (!inBackground) {
-      return _waitFor(sub, callId, () => sub.ask(callId, text));
+      return _waitFor(
+        sub,
+        callId,
+        () => sub.inTurn(() => sub.ask(callId, text)),
+      );
     }
     _children.inBackground(sub, callId, text, () => sub.ask(callId, text));
     return ShellResult(

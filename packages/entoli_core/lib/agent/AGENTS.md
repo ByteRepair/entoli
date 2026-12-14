@@ -1033,7 +1033,7 @@ Two options on `task`, separate questions:
   for but not yet at work is stopped too: one the turn has not asked yet is
   never asked, one waiting on its own compaction stops waiting and is never
   asked, and one whose turn is still starting is stopped as it starts,
-  before its model is called (`ChatRoom.stopAsItBegins`, held by the say
+  before its model is called (`ChatRoom.stopAnswering`, held by the say
   that turn answers, so a turn queued ahead of it is left alone); the stop
   returns once each of them has. The agent is cancelled before they answer, so what background work reported stays
   unheard for the next turn rather than riding a result that is dropped. One that finished just as the turn was cut off answers the
@@ -1046,7 +1046,9 @@ Two options on `task`, separate questions:
   would; the file is this device's, never synced, and a mirror reads none. A
   chat whose turn was cut off is not woken: the wake would end that turn, so
   the report waits for the one Continue carries on. One that gave up, on an
-  error or the step limit, is woken as any other.
+  error or the step limit, is woken as any other, and so is one the user
+  stopped: a report that lands during the turn is owed what one landing a
+  moment after it gets. A sub-agent's that was stopped with it wakes nobody.
 
 The tools reach the rooms through `Delegation` (`model/delegation.dart`), the
 port a turn holds: the tools sit below the loop, and a sub-agent's room drives

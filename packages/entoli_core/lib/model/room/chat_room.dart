@@ -6,6 +6,7 @@ import "package:uuid/uuid.dart";
 import "../l10n/translation.dart";
 import "../log.dart";
 import "../agent_backend.dart";
+import "../delegation.dart" show waitsOn;
 import "../answer.dart";
 import "../chat_log.dart";
 import "../chat_repository.dart";
@@ -1171,7 +1172,7 @@ class ChatRoom {
     // what relay's busy lane reads — and the one the stream goes to are the
     // same fact.
     final agent = _agent(handle);
-    final turn = _openTurnEntry(reply.id, agent);
+    final turn = _openTurnEntry(reply.id, agent)..answers = say.id;
     turn.generation = generation;
     // A sub-agent's room borrows its chat's state, and never writes it. The
     // opening is queued before the save is awaited, so a stop landing during
@@ -1226,7 +1227,7 @@ class ChatRoom {
     }
     // Stopped while it was being written down: the stop has ended it.
     if (turn.stopped.isCompleted) return;
-    if (await _stoppedAsItBegins(turn, say.id)) return;
+    if (await _stoppedAsItBegins(turn)) return;
     _listen(
       turn,
       agent.take(
@@ -1297,9 +1298,8 @@ class ChatRoom {
     turn.finishing = null;
     turn.recorder.open(reply.id, existing: reply.parts);
     final at = chat.messages.indexOf(reply);
-    if (at > 0 && await _stoppedAsItBegins(turn, chat.messages[at - 1].id)) {
-      return;
-    }
+    turn.answers = at > 0 ? chat.messages[at - 1].id : null;
+    if (await _stoppedAsItBegins(turn)) return;
 
     _listen(
       turn,
@@ -1421,9 +1421,7 @@ class ChatRoom {
 
   void _onEvent(_RunningTurn turn, AgentEvent event) {
     if (_reply == null) return;
-    if (event case ToolCallEvent(
-      :final call,
-    ) when call.name == taskToolName || call.name == sendMessageToolName) {
+    if (event case ToolCallEvent(:final call) when waitsOn(call) != null) {
       turn.delegations.add(call.id);
     }
     // A sub-agent's call, cut off by the app's going: left unanswered, so
@@ -1674,6 +1672,9 @@ class ChatRoom {
       _said.clear();
       _schedule.clear();
       _answered(dropped: true, end: reason);
+      // What background work reported meanwhile is owed a wake as much as
+      // what reports a moment later; a stopped sub-agent's wakes nobody.
+      _wakeForUnheard();
       return;
     }
 
@@ -1847,10 +1848,15 @@ class ChatRoom {
   /// interrupts, false aborts.
   final _stopsAsTheyBegin = <String, bool>{};
 
-  /// Stop the turn answering [sayId] as it begins, as [interrupt] or [abort]
-  /// would have, had it been running.
-  void stopAsItBegins(String sayId, {required bool interrupt}) =>
-      _stopsAsTheyBegin[sayId] = interrupt;
+  /// Stop the turn answering [sayId] as [interrupt] or [abort] would: now
+  /// where it runs, or as it begins where it has not. Another turn running
+  /// meanwhile is not its to stop.
+  Future<void> stopAnswering(String sayId, {required bool interrupt}) async {
+    if (_turns.values.any((turn) => turn.answers == sayId)) {
+      return interrupt ? this.interrupt() : abort();
+    }
+    _stopsAsTheyBegin[sayId] = interrupt;
+  }
 
   /// Whether a stop waits for the turn answering [sayId].
   bool stopsAsItBegins(String sayId) => _stopsAsTheyBegin.containsKey(sayId);
@@ -1860,8 +1866,8 @@ class ChatRoom {
 
   /// End [turn] before its model is asked, where a stop waits for the say it
   /// answers.
-  Future<bool> _stoppedAsItBegins(_RunningTurn turn, String sayId) async {
-    final interrupt = _stopsAsTheyBegin.remove(sayId);
+  Future<bool> _stoppedAsItBegins(_RunningTurn turn) async {
+    final interrupt = _stopsAsTheyBegin.remove(turn.answers);
     if (interrupt == null) return false;
     if (!turn.stopped.isCompleted) turn.stopped.complete();
     interrupt ? _interrupting(turn) : _aborting(turn);
@@ -1964,6 +1970,9 @@ class _RunningTurn {
 
   /// The reply this turn writes, and the table's key.
   final String replyId;
+
+  /// The say the reply answers: what a stop held for that say finds it by.
+  String? answers;
 
   /// Who this turn speaks for — what the relay ordering's per-lane busy
   /// check reads.

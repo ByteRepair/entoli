@@ -17,7 +17,7 @@ void main() {
       });
       final b = limit.hold("b", () async => order.add("b"));
       final c = limit.hold("c", () async => order.add("c"));
-      expect([limit.isWaiting("b"), limit.isWaiting("c")], [true, true]);
+      expect(limit.waiting, ["b", "c"]);
 
       first.complete();
       await Future.wait([a, b, c]);

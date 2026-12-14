@@ -822,6 +822,9 @@ class FakeSubAgents implements ChatSubAgents {
 class FakeBackend implements AgentBackend {
   var _created = 0;
 
+  @override
+  int get subAgentsAtOnce => 8;
+
   /// Which chats have a turn running. Driven by hand — a scripted turn is over
   /// the moment its events are yielded — so a test of the foreground service
   /// sets it and watches what follows.

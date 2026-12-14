@@ -332,10 +332,12 @@ void main() {
     test("nests as deep as Sub-Agent Spawn Max Depth, and no deeper", () async {
       await wire([
         [taskCall("general", "deeper", id: "s2")],
+        [sendMessageCall(parentAddress, "halfway")],
         [saidOnly("from below")],
         [saidOnly("from the middle")],
       ]);
       await (AppSettings.load(config)..subAgentMaxDepth = 2).save(config);
+      final toTheMiddle = repo.inboxOf(chat.child("s1")).posted.first;
 
       final result = await delegation().start(
         id: "s1",
@@ -346,6 +348,8 @@ void main() {
       expect(result.output, "from the middle");
       expect(toolsOn(0), contains("task"));
       expect(toolsOn(1), isNot(contains("task")));
+      // The deepest still answers to the one above it.
+      expect((await toTheMiddle as ParentMessage).text, "halfway");
       expect((await transcript("s2")).map((m) => m.plainText), [
         "deeper",
         "from below",
@@ -1383,7 +1387,7 @@ void main() {
       parts: [MessagePart.text(text: "say $id")],
     );
 
-    room.stopAsItBegins("m2", interrupt: false);
+    await room.stopAnswering("m2", interrupt: false);
     final first = await room.ask(say("m1"));
     final second = await room.ask(say("m2"));
 
@@ -1392,6 +1396,50 @@ void main() {
     expect(client.calls, hasLength(1));
     expect(room.stopsAsItBegins("m2"), isFalse);
   });
+
+  for (final (how, fails, end) in [
+    ("gave up", true, (ChatRoom room) async {}),
+    ("was stopped", false, (ChatRoom room) => room.abort()),
+  ]) {
+    test("a report that lands during a turn that $how wakes the chat after "
+        "it", () async {
+      await wire([
+        [saidOnly("never said")],
+        [saidOnly("Heard it.")],
+      ]);
+      if (fails) {
+        client.failures[0] = const LlmException("bad key", statusCode: 401);
+      }
+      final hold = client.holds[0] = Completer<void>();
+      addTearDown(() {
+        if (!hold.isCompleted) hold.complete();
+      });
+      final room = chatRoom(chatId);
+      await room.loaded;
+      final asking = client.started.firstWhere((at) => at == 0);
+      unawaited(room.send("hi"));
+      await asking;
+
+      repo
+          .inboxOf(chat)
+          .post(
+            const SubAgentReport(
+              agentId: "w1",
+              agent: "general",
+              callId: "w1",
+              output: "bg done",
+            ),
+          );
+      final woke = client.started.firstWhere((at) => at == 1);
+      await end(room);
+      hold.complete();
+      await woke;
+      await room.turnDone;
+
+      expect(room.state.chat!.messages.last.plainText, "Heard it.");
+      expect(repo.inboxOf(chat).unheard, isEmpty);
+    });
+  }
 
   test("a chat whose turn gave up is still woken by a report", () async {
     await wire([
@@ -1609,6 +1657,52 @@ void main() {
       expect(client.calls, hasLength(2));
     });
 
+    test("a message waited on, to one whose background call waits for a "
+        "place, is answered in a turn of its own", () async {
+      // The waited-on turn takes a step after the place frees: one said to
+      // it by then would be read there.
+      await wire([
+        [saidOnly("s0 done")],
+        [bashCall("ls", id: "c1")],
+        [saidOnly("fg answer")],
+        [saidOnly("bg answer")],
+      ], maxInBackground: 1);
+      final first = client.holds[0] = Completer<void>();
+      final second = client.holds[1] = Completer<void>();
+      addTearDown(() {
+        for (final hold in [first, second]) {
+          if (!hold.isCompleted) hold.complete();
+        }
+      });
+      final d = delegation();
+      final s0Asking = client.started.firstWhere((at) => at == 0);
+      await d.start(id: "s0", agent: "general", prompt: "a", background: true);
+      await s0Asking;
+      await d.start(id: "s1", agent: "general", prompt: "b", background: true);
+      final fgAsking = client.started.firstWhere((at) => at == 1);
+      final waited = d.message("s1", "c", callId: "m1");
+      await fgAsking;
+
+      // A place frees while the message's turn runs.
+      final reports = repo
+          .inboxOf(chat)
+          .posted
+          .where((r) => r is SubAgentReport)
+          .cast<SubAgentReport>()
+          .take(2)
+          .toList();
+      first.complete();
+      await pumpEventQueue();
+      second.complete();
+
+      final answered = (await waited).output;
+      expect(answered, contains("fg answer"));
+      expect(answered, isNot(contains("bg answer")));
+      final s1 = (await reports).singleWhere((r) => r.agentId == "s1");
+      expect(s1.output, contains("bg answer"));
+      expect(s1.output, isNot(contains("fg answer")));
+    });
+
     test("background ones past the cap wait for a place", () async {
       await wire([
         [saidOnly("first")],
@@ -1679,7 +1773,13 @@ void main() {
         prompt: "draw the plan",
         background: true,
       );
-      final reports = repo.inboxOf(chat).posted.take(2).toList();
+      final reports = repo
+          .inboxOf(chat)
+          .posted
+          .where((r) => r is SubAgentReport)
+          .cast<SubAgentReport>()
+          .take(2)
+          .toList();
 
       final stopped = await d.stop("s2");
       hold.complete();

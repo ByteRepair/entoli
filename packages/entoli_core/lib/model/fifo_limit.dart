@@ -15,8 +15,6 @@ class FifoLimit<K extends Object> {
   var _taken = 0;
   final _waiting = <K, Completer<void>>{};
 
-  bool isWaiting(K key) => _waiting.containsKey(key);
-
   /// Who waits now, in the order they asked.
   Iterable<K> get waiting => _waiting.keys;
 
@@ -27,6 +25,7 @@ class FifoLimit<K extends Object> {
       _taken++;
       return;
     }
+    assert(!_waiting.containsKey(key), "$key already waits");
     final turn = _waiting[key] = Completer<void>();
     changed?.call(key);
     // The releaser's place is handed over, count and all.

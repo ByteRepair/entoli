@@ -611,6 +611,9 @@ abstract class AgentBackend {
   /// same way: `TurnKeepAlive` aborts, `interruptLiveTurns` interrupts.
   ValueListenable<Set<String>> get runningTurns;
 
+  /// How many sub-agents work at once, of one fan-out or in the background.
+  int get subAgentsAtOnce;
+
   /// What the background memory writes land as: a note per chat, after the
   /// turn that earned it. A backend with no memory writes simply never adds
   /// one, and a page that is not interested never listens.

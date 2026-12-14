@@ -1,9 +1,23 @@
+import "agent_backend.dart" show sendMessageToolName, taskToolName;
 import "conversation_ref.dart";
-import "models.dart" show ChatState, ConversationCompaction, Message;
+import "models.dart" show ChatState, ConversationCompaction, Message, ToolCall;
 import "shell.dart" show ShellResult;
+import "tool_arg.dart";
 
 /// The name a sub-agent sends to, to reach whoever started it.
 const parentAddress = "parent";
+
+/// Who [call] waits on: the sub-agent a `task` starts, or whom a
+/// `send_message` is said to. Null where it waits on nobody — a word to the
+/// parent answers at once, as does any other tool.
+String? waitsOn(ToolCall call) => switch (call.name) {
+  taskToolName => call.id,
+  sendMessageToolName => switch (stringArg(call.argumentsJson, "to")) {
+    parentAddress => null,
+    final to => to,
+  },
+  _ => null,
+};
 
 /// What one turn may hand to other conversations, and how it reaches them:
 /// the port the `task`, `send_message`, `start_session` and `stop` tools
