@@ -908,7 +908,10 @@ which is how a sub-session's report reaches a parent nobody had open.
 sub-session whose turn was aborted. Whoever stopped it knows, and its
 `notification` is null. Nor does a sub-session's turn the user drove: the
 agent did not ask for it, and hears it at its next step. One report is one wake, so a watcher that keeps dying
-cannot loop. The chat draws the wake's prompt as the app's note, not the
+cannot loop. Two conversations, or an agent and its own background work, can
+still wake each other, so reports start at most `ChatRoom.maxWakesInARow` (25)
+turns before the user says something; past it a report waits, read at the next
+step of the turn the user starts. The chat draws the wake's prompt as the app's note, not the
 user's; see "When a turn is over" in
 `packages/entoli_core/lib/model/room/AGENTS.md`.
 
@@ -982,9 +985,10 @@ what it had said by then (`Answer.resultFor`). A message read by a turn
 already under way is answered by that turn, so only the original call
 reports it; one that missed the turn opens its own and reports that.
 
-A sub-agent compacts between its turns as a chat does, past the same Auto
-Compact share of its chat's window (`ChatRoom.compactIfFull`), read off its
-last reply's context; its next turn waits for the summary to land.
+A sub-agent compacts between its turns as a chat does, through the same
+`ChatRoom.compactIfFull` a chat's controller calls, past the same Auto Compact
+share of its chat's window (`ChatRepository.fillsContext`), read off its last
+reply's context; its next turn waits for the summary to land.
 
 Two options on `task`, separate questions:
 
@@ -1001,11 +1005,16 @@ Two options on `task`, separate questions:
   answered at once with the sub-agent's id, the sub-agent works on past the
   turn (the turn's stop leaves it, being the chat's, not the turn's), and its
   answer is a `SubAgentReport`; see "Hearing what was left running". A chat
-  runs at most that same cap of them at once (`SubAgentRooms.maxInBackground`),
-  the rest waiting their turn: a batch's cap bounds only what it waits on.
-  One the app's going left unfinished is carried on at the chat's next turn
-  (`_carryOnBackground`): a `task` call answered at once whose transcript
-  ends open resumes its turn, and reports as it would have.
+  runs at most that same cap of them at once (`SubAgentRooms.maxInBackground`,
+  a `FifoLimit` per chat, the one `RateLimitGate` takes turns in too), the rest
+  waiting their turn: a batch's cap bounds only what it waits on. One waiting
+  is listed and stoppable like one at work, and stopped, it never runs and
+  reports that it was stopped. One the app's going left unfinished is carried
+  on as its chat's room opens (`ChatSubAgents.carryOnBackground`): a `task`
+  call answered at once whose transcript ends open resumes its turn, and
+  reports as it would have. A call the conversation still owes an answer is
+  left to the turn carrying that call on (`Delegation.resume`), so nothing is
+  carried on twice.
 
 The tools reach the rooms through `Delegation` (`model/delegation.dart`), the
 port a turn holds: the tools sit below the loop, and a sub-agent's room drives
@@ -1111,17 +1120,21 @@ does, with the user free to say something in it.
 
 `start_session` takes a title, a prompt and `fork`, which copies the parent's
 conversation in the way a forked sub-agent's is (`ChatRepository.forkInto`,
-its attachments saved again under the new chat's `resources/`). The call is
+its attachments saved again under the new chat's `resources/`). What it copies
+is the conversation the turn read, in memory, not the log, which a say queued
+during the turn has already moved on. The call is
 answered as soon as the chat exists.
 
-What the parent says there is marked as the app speaking for it
+What the parent says there is worded as the app speaking for it
 (`fromParentAgent`, a system notification), so the session's model and its
 user can tell it from the user's own words and a `!` in it is never run as
-the user's command. How each turn there ended is a `SessionReport` in the
+the user's command, and the message says who said it
+(`Message.sender`, `MessageSender.parentAgent`), which is what the room reads. How each turn there ended is a `SessionReport` in the
 parent's inbox, posted by the sub-session's own room (`ChatRoom._tellParent`),
 since only the room knows how a turn ended: a reply cut off by a stop still
-answers the ask. A turn the parent opened, read off that mark so it holds
-after a restart, wakes it, and the parent's room is opened to hear it; a turn
+answers the ask. A turn the parent opened or steered, read off the log so it
+holds after a restart, wakes it; a wake turn there (`MessageSender.app`) is
+whoever's said what it carries on, and the parent's room is opened to hear it; a turn
 the user drove there is noted without waking, heard at the parent's next
 step, as in Claude Code.
 
@@ -1561,7 +1574,7 @@ that is known, since a bigger ask is fewer pieces.
 
 The marker lands through `ChatRepository.appendCompaction` —
 `_rethread` with a `CompactionRecord`, the same append/reload/rebuild walk a
-thread change takes, reached from the controller through its own
+thread change takes, for a chat or a sub-agent alike, reached from the controller through its own
 reentrancy-guarded wrapper. The summarizer's one-shot read is
 `_oneCompletion`, shared with `ask` and the memory extraction; the one-shot
 call sites differ only in timeout and what an empty answer means.

@@ -683,16 +683,7 @@ class ChatRepository {
   Future<Chat> appendCompaction(
     ConversationRef conversation,
     ConversationCompaction marker,
-  ) async {
-    return _rethread(
-      conversation,
-      ChatRecord.compaction(
-        upToMessageId: marker.upToMessageId,
-        summary: marker.summary,
-        chatTokens: marker.chatTokens,
-      ),
-    );
-  }
+  ) => _rethread(conversation, ChatRecord.compactionOf(marker));
 
   /// The chat's own choice wins, else the app default, else whatever the
   /// backend picks. Never mix halves: a chat's model under the app default's
@@ -922,6 +913,7 @@ class ChatRepository {
     String? project,
     List<MessagePart> files = const [],
     bool spoken = false,
+    MessageSender? sender,
   }) => Message(
     id: const Uuid().v4(),
     role: MessageRole.user,
@@ -933,6 +925,7 @@ class ChatRepository {
     ],
     references: promptReferences(text, _libraryFor(project)),
     spoken: spoken ? true : null,
+    sender: sender,
   );
 
   /// Save what the user attached and describe it as the parts that outlive the

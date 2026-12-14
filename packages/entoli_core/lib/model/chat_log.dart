@@ -94,6 +94,9 @@ sealed class ChatRecord with _$ChatRecord {
 
     /// See [Message.spoken]. About the message, like [references].
     bool? spoken,
+
+    /// See [Message.sender]. About the message, like [references].
+    MessageSender? sender,
   }) = MessageRecord;
 
   /// One part of a message. Written again with the same [index] to supersede
@@ -184,6 +187,14 @@ sealed class ChatRecord with _$ChatRecord {
     /// See [ConversationCompaction.chatTokens].
     int? chatTokens,
   }) = CompactionRecord;
+
+  /// The record that writes [marker] down.
+  factory ChatRecord.compactionOf(ConversationCompaction marker) =>
+      ChatRecord.compaction(
+        upToMessageId: marker.upToMessageId,
+        summary: marker.summary,
+        chatTokens: marker.chatTokens,
+      );
 
   /// Something that happened to the call [callId] after its turn — a
   /// background job it started ending — named by [kind] and said by [data].
@@ -352,6 +363,7 @@ class ChatTree {
         :final addressees,
         :final omadaOn,
         :final spoken,
+        :final sender,
       ):
         // A branch of a message that has since been deleted goes on the end
         // instead, which is where it would have gone naming nothing at all.
@@ -377,6 +389,7 @@ class ChatTree {
           addressees: addressees,
           omadaOn: omadaOn,
           spoken: spoken,
+          sender: sender,
         );
         // After this one has joined them, so what it replaces is still there to
         // be found — and so that one record says the whole of where a message
@@ -608,6 +621,7 @@ List<ChatRecord> recordsOf(
       addressees: message.addressees,
       omadaOn: message.omadaOn,
       spoken: message.spoken,
+      sender: message.sender,
       siblingOf: at == 0 ? siblingOf : null,
       replacesSibling: at == 0 && replacing,
     ),

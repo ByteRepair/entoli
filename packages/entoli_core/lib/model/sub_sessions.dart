@@ -11,15 +11,10 @@ const _fromParent = "The agent that started this chat says:";
 
 /// What the agent that started a sub-session says in it, marked as the app
 /// speaking for that agent: the session's model and its user can tell it
-/// from the user's own words, nothing in it runs as a `!` command, and the
-/// turn it opens is known as the agent's after a restart.
+/// from the user's own words, and nothing in it runs as a `!` command. The
+/// room knows it by [MessageSender.parentAgent].
 String fromParentAgent(String text) =>
     systemNotification([_fromParent, text.trim()]);
-
-/// Whether [text] is what [fromParentAgent] made.
-bool isFromParentAgent(String text) =>
-    isSystemNotification(text) &&
-    systemNotificationBody(text).startsWith(_fromParent);
 
 /// What a turn asks of the chats its agent starts: sub-sessions, each a chat
 /// of the user's own that they can open, talk to and stop, drawn inside this
@@ -114,7 +109,11 @@ class ChildSessions implements SubSessions {
     _chats
         .ask(
           chatId,
-          _repo.composeUserPrompt(fromParentAgent(text), project: project),
+          _repo.composeUserPrompt(
+            fromParentAgent(text),
+            project: project,
+            sender: MessageSender.parentAgent,
+          ),
         )
         .then((_) async {
           if (await _repo.loadState(parentId) != null) open(parentId);

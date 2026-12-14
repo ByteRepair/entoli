@@ -292,7 +292,10 @@ unheard: the running turn reads it on its next tool result if it makes one,
 and when the turn is over and settled, `_wakeForUnheard` wakes the agent for
 the first report no call carried. It runs once the room has loaded too, so a
 report posted while the chat was closed is heard when it opens. A stopped or
-failed turn wakes nothing. See "Hearing what was left running" in
+failed turn wakes nothing, and past `maxWakesInARow` turns since the user last
+said something nothing wakes it, so two agents cannot wake each other for ever.
+A wake's prompt carries `MessageSender.app`, so the room never mistakes it for
+the say whose turn it carries on. See "Hearing what was left running" in
 `packages/entoli_core/lib/agent/AGENTS.md`.
 
 ## Automatic retry rounds

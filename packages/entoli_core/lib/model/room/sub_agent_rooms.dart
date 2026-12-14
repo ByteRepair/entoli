@@ -11,6 +11,7 @@ import "../chat_log.dart" show ChatRecord, TurnEnd, replay;
 import "../chat_repository.dart";
 import "../conversation_ref.dart";
 import "../delegation.dart";
+import "../fifo_limit.dart";
 import "../log.dart";
 import "../models.dart";
 import "../omada_ordering.dart";
@@ -57,15 +58,12 @@ class SubAgentRooms {
   ChatSubAgents of(String chatId) => _childrenOf(ConversationRef.chat(chatId));
 
   _Children _childrenOf(ConversationRef parent) =>
-      _children.putIfAbsent(parent, () => _Children(maxInBackground));
+      _children.putIfAbsent(parent, () => _Children(this, parent));
 
   /// What [ref]'s turn hands work to. [conversation] is that turn's, up to
   /// and including what it was asked, for a fork to copy; [parentChat] is
   /// the chat that started [ref]'s chat as a sub-session. Sub-sessions go
   /// one level down: only a chat no other started is given [sessions].
-  ///
-  /// A chat's first turn since launch carries on the sub-agents it left
-  /// working in the background when the app went.
   Delegation delegationFor(
     ConversationRef ref, {
     required String? project,
@@ -74,7 +72,7 @@ class SubAgentRooms {
     String? parentChat,
     SubSessions? sessions,
   }) {
-    final delegation = _TurnDelegation(
+    return _TurnDelegation(
       this,
       ref,
       project: project,
@@ -87,14 +85,7 @@ class SubAgentRooms {
       },
       sessions: ref.isChat && parentChat == null ? sessions : null,
     );
-    if (ref.isChat && _carriedOn.add(ref.chatId)) {
-      unawaited(delegation._carryOnBackground());
-    }
-    return delegation;
   }
-
-  /// The chats whose background sub-agents were carried on since launch.
-  final _carriedOn = <String>{};
 
   /// Sub-agent [ref], running as `@`[agent], its room loaded; its
   /// transcript is begun with [forked] where there is none yet.
@@ -205,66 +196,6 @@ class SubAgentRooms {
   }
 }
 
-/// A fixed number of places, handed out in the order they were asked for.
-class _Slots {
-  _Slots(this._size, {required this.changed});
-
-  final int _size;
-  var _taken = 0;
-
-  /// [key] began or ended a wait.
-  final void Function(String key) changed;
-
-  /// Who waits for a place, by key, in the order they asked.
-  final _waiting = <String, Completer<void>>{};
-
-  bool isWaiting(String key) => _waiting.containsKey(key);
-
-  /// [run], once a place is free; the place is given back when it is done.
-  /// Throws [SlotDropped] where [drop] or [close] took the wait away.
-  Future<T> hold<T>(String key, Future<T> Function() run) async {
-    if (_taken < _size) {
-      _taken++;
-    } else {
-      final turn = _waiting[key] = Completer<void>();
-      changed(key);
-      await turn.future;
-    }
-    try {
-      return await run();
-    } finally {
-      if (_waiting.isEmpty) {
-        _taken--;
-      } else {
-        final next = _waiting.keys.first;
-        _waiting.remove(next)!.complete();
-        changed(next);
-      }
-    }
-  }
-
-  /// [key]'s wait ends without its run; false where it was not waiting.
-  bool drop(String key) {
-    final turn = _waiting.remove(key);
-    if (turn == null) return false;
-    turn.completeError(const SlotDropped());
-    changed(key);
-    return true;
-  }
-
-  /// Every wait ends without its run.
-  void close() {
-    for (final key in [..._waiting.keys]) {
-      drop(key);
-    }
-  }
-}
-
-/// A wait for a place, taken away before it began.
-class SlotDropped implements Exception {
-  const SlotDropped();
-}
-
 /// A sub-agent: its room, and the agent it runs as.
 class _SubAgent {
   _SubAgent(this.ref, this.room, this.agent);
@@ -295,6 +226,23 @@ class _SubAgent {
     });
   }
 
+  /// Whether its last message is its answer to the call [callId], cut off
+  /// by the app's going: a call queued behind another never began its own.
+  bool cutOffAnswering(String callId) {
+    final chat = room.state.chat;
+    if (chat == null || !chat.unfinished || room.state.isRunning) return false;
+    final reply = replyTo(chat.messages, callId);
+    return reply != null && chat.messages.last == reply;
+  }
+
+  /// The call whose answer the app's going cut off, where there is one.
+  Message? get cutOff {
+    final messages = room.state.chat?.messages ?? const <Message>[];
+    if (messages.length < 2) return null;
+    final asked = messages[messages.length - 2];
+    return cutOffAnswering(asked.id) ? asked : null;
+  }
+
   /// Say [text] to it as the call [callId], and its answer once the turn
   /// writing it is over.
   Future<Answer> ask(String callId, String text) async {
@@ -312,18 +260,21 @@ class _SubAgent {
 }
 
 /// One conversation's sub-agents at work: what its room shows and what its
-/// Stop reaches.
+/// Stop reaches, and the ones it left running in the background.
 class _Children implements ChatSubAgents {
-  _Children(int maxInBackground) {
-    slots = _Slots(maxInBackground, changed: list);
+  _Children(this._registry, this._parent) {
+    slots = FifoLimit(_registry.maxInBackground, changed: list);
   }
+
+  final SubAgentRooms _registry;
+  final ConversationRef _parent;
 
   @override
   final ValueNotifier<List<RunningSubAgent>> running = ValueNotifier(const []);
 
   /// The places its sub-agents in the background take turns for: only a
   /// chat's run any there.
-  late final _Slots slots;
+  late final FifoLimit<String> slots;
 
   /// What each was last asked, by id: what the list shows of one at work.
   final _asked = <String, RunningSubAgent>{};
@@ -346,6 +297,97 @@ class _Children implements ChatSubAgents {
       background: background,
     );
     _rooms[sub.id] = sub.room;
+  }
+
+  /// Sub-agent [id], where [_parent] started it: in [conversation], or
+  /// asked since.
+  Future<_SubAgent?> reopen(String id, List<Message> conversation) async =>
+      _asked.containsKey(id) || taskIds(conversation).contains(id)
+      ? _registry._reopen(_parent.child(id))
+      : null;
+
+  /// [sub], cut off answering [asked], answering it to the end.
+  Future<Answer> carryOn(
+    _SubAgent sub,
+    Message asked, {
+    bool background = false,
+  }) {
+    this.asked(
+      sub,
+      callId: asked.id,
+      prompt: asked.plainText,
+      background: background,
+    );
+    return sub.room.resumeAnswering(asked.id);
+  }
+
+  var _carriedOn = false;
+
+  /// Carry on, once a launch, each sub-agent a chat had working in the
+  /// background when the app went — its call answered at once, its
+  /// transcript left open — its answer the report it would have been. One
+  /// whose call [conversation] still owes an answer is the foreground's,
+  /// which the turn carrying that call on resumes.
+  @override
+  Future<void> carryOnBackground(List<Message> conversation) async {
+    if (!_parent.isChat || _carriedOn || _registry._leaving) return;
+    _carriedOn = true;
+    final answered = {
+      for (final message in conversation)
+        for (final part in message.parts.whereType<ToolResultPart>())
+          part.result.callId,
+    };
+    final subs = await Future.wait(
+      taskIds(
+        conversation,
+      ).where(answered.contains).map((id) => reopen(id, conversation)),
+    );
+    for (final sub in subs.nonNulls) {
+      final asked = sub.cutOff;
+      if (asked == null || !answered.contains(asked.id)) continue;
+      inBackground(sub, asked.id, () => carryOn(sub, asked, background: true));
+    }
+  }
+
+  /// [answer], run in one of the chat's background places, reported to
+  /// [_parent] as the answer to [callId] once it lands. One whose wait was
+  /// taken away reports that it was stopped.
+  void inBackground(
+    _SubAgent sub,
+    String callId,
+    Future<Answer> Function() answer,
+  ) => unawaited(
+    slots
+        .hold(sub.id, answer)
+        .catchError(
+          (Object _) => const Answer.none(),
+          test: (e) => e is WaitDropped,
+        )
+        .then((answer) => report(sub, callId, answer))
+        .catchError((Object e) {
+          logFailure("subagents", "no report from ${sub.id}", e);
+        }),
+  );
+
+  /// [answer], to the call [callId] that nobody waited on, posted to
+  /// [_parent]'s inbox.
+  void report(_SubAgent sub, String callId, Answer answer) {
+    final result = answer.resultFor(sub.who);
+    _registry._report(
+      _parent,
+      SubAgentReport(
+        agentId: sub.id,
+        agent: sub.agent,
+        callId: callId,
+        output: [
+          result.output,
+          ?result.exceptionInfo,
+        ].where((s) => s.trim().isNotEmpty).join("\n"),
+        failed: result.returnCode != 0,
+        // Whoever stopped it knows: its parent's stop, or the chat's going.
+        stopped: answer.end == TurnEnd.aborted,
+      ),
+    );
   }
 
   /// What sub-agent [id] is answering now, where it is at work.
@@ -619,7 +661,7 @@ class _TurnDelegation implements Delegation {
               working.callId,
             );
             if (answer.reply?.id == steered?.id) return;
-            _postReport(sub, callId, answer);
+            _children.report(sub, callId, answer);
           })
           .catchError((Object e) {
             logFailure("subagents", "no answer to a steer of ${sub.id}", e);
@@ -668,47 +710,9 @@ class _TurnDelegation implements Delegation {
   @override
   Future<ShellResult?> resume(String id, {required String callId}) async {
     final sub = await _reopenChild(id);
-    final chat = sub?.room.state.chat;
-    if (sub == null || chat == null) return null;
-    final reply = replyTo(chat.messages, callId);
-    // Only where the sub-agent's last message is this call's answer, cut
-    // off: a call queued behind another never began its own.
-    if (reply == null || chat.messages.last != reply || !chat.unfinished) {
-      return null;
-    }
-    final asked = chat.messages.firstWhereOrNull((m) => m.id == callId);
-    _children.asked(sub, callId: callId, prompt: asked?.plainText ?? "");
-    return _waitFor(sub, sub.room.resumeAnswering(callId));
-  }
-
-  /// Carry on, in the background, each sub-agent whose call was answered at
-  /// once but whose transcript the app's going left open: its answer is the
-  /// report it would have been. One whose call was never answered is the
-  /// foreground's, which [resume] carries on.
-  Future<void> _carryOnBackground() async {
-    final answered = {
-      for (final message in conversation)
-        for (final part in message.parts.whereType<ToolResultPart>())
-          part.result.callId,
-    };
-    final subs = await Future.wait(
-      _started.where(answered.contains).map(_reopenChild),
-    );
-    for (final sub in subs.nonNulls) {
-      final chat = sub.room.state.chat;
-      if (chat == null || sub.room.state.isRunning) continue;
-      if (!chat.unfinished || chat.messages.length < 2) continue;
-      final asked = chat.messages[chat.messages.length - 2];
-      // A call the conversation still owes an answer is [resume]'s.
-      if (!answered.contains(asked.id)) continue;
-      _children.asked(
-        sub,
-        callId: asked.id,
-        prompt: asked.plainText,
-        background: true,
-      );
-      _inBackground(sub, asked.id, () => sub.room.resumeAnswering(asked.id));
-    }
+    final asked = sub?.cutOff;
+    if (sub == null || asked == null || asked.id != callId) return null;
+    return _waitFor(sub, _children.carryOn(sub, asked));
   }
 
   /// [text] said to [sub] as the call [callId], and its answer as the
@@ -728,32 +732,12 @@ class _TurnDelegation implements Delegation {
       background: inBackground,
     );
     if (!inBackground) return _waitFor(sub, sub.ask(callId, text));
-    _inBackground(sub, callId, () => sub.ask(callId, text));
+    _children.inBackground(sub, callId, () => sub.ask(callId, text));
     return ShellResult(
       returnCode: 0,
       output: startedInBackground(sub.id, sub.agent),
     );
   }
-
-  /// [answer], run in one of the chat's background places, reported to this
-  /// conversation as the answer to [callId] once it lands. One whose wait
-  /// was taken away reports that it was stopped.
-  void _inBackground(
-    _SubAgent sub,
-    String callId,
-    Future<Answer> Function() answer,
-  ) => unawaited(
-    _children.slots
-        .hold(sub.id, answer)
-        .catchError(
-          (Object _) => const Answer.none(),
-          test: (e) => e is SlotDropped,
-        )
-        .then((answer) => _postReport(sub, callId, answer))
-        .catchError((Object e) {
-          logFailure("subagents", "no report from ${sub.id}", e);
-        }),
-  );
 
   /// [answer] as the result of a call that waits on [sub], whom this turn's
   /// stop stops meanwhile.
@@ -766,45 +750,16 @@ class _TurnDelegation implements Delegation {
     }
   }
 
-  /// [answer], to the call [callId] that nobody waited on, posted to this
-  /// conversation's inbox.
-  void _postReport(_SubAgent sub, String callId, Answer answer) {
-    final result = answer.resultFor(sub.who);
-    _rooms._report(
-      _ref,
-      SubAgentReport(
-        agentId: sub.id,
-        agent: sub.agent,
-        callId: callId,
-        output: [
-          result.output,
-          ?result.exceptionInfo,
-        ].where((s) => s.trim().isNotEmpty).join("\n"),
-        failed: result.returnCode != 0,
-        // Whoever stopped it knows: its parent's stop, or the chat's going.
-        stopped: answer.end == TurnEnd.aborted,
-      ),
-    );
-  }
-
   /// The ids of the sub-agents this conversation started: transcripts are
   /// kept by id alone, whoever started them, so one is this conversation's
   /// only where it started it — this run, or in a `task` it holds.
-  Set<String> get _started => {..._children._asked.keys, ..._tasked};
-
-  /// The ids of the `task` calls in [conversation], which is the turn's own
-  /// and does not change.
-  late final _tasked = {
-    for (final message in conversation)
-      for (final part in message.parts.whereType<ToolCallPart>())
-        if (part.toolCall.name == taskToolName) part.toolCall.id,
+  Set<String> get _started => {
+    ..._children._asked.keys,
+    ...taskIds(conversation),
   };
 
-  /// Sub-agent [id], where this conversation started it.
-  Future<_SubAgent?> _reopenChild(String id) async =>
-      _children._asked.containsKey(id) || _tasked.contains(id)
-      ? _rooms._reopen(_ref.child(id))
-      : null;
+  Future<_SubAgent?> _reopenChild(String id) =>
+      _children.reopen(id, conversation);
 
   String _unknown(String id) {
     final known = _started.toList();
@@ -832,3 +787,10 @@ String startedInBackground(String id, String agent) =>
     "Sub-agent $id (@$agent) is working in the background. Its report "
     "reaches you when it finishes; `$sendMessageToolName` to $id tells it "
     "more.";
+
+/// The ids of the `task` calls in [conversation]: the sub-agents it started.
+Set<String> taskIds(List<Message> conversation) => {
+  for (final message in conversation)
+    for (final part in message.parts.whereType<ToolCallPart>())
+      if (part.toolCall.name == taskToolName) part.toolCall.id,
+};

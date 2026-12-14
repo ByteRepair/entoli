@@ -913,6 +913,35 @@ void main() {
       expect(own.note, contains("a turn you did not start"));
     });
 
+    test("the user's turn in a sub-session, steered by the chat that started "
+        "it, is the chat's to hear", () async {
+      await wire([
+        [saidOnly("started")],
+        // A step after the one held, for the steer to be read at.
+        [bashCall("ls", id: "c1")],
+        [saidOnly("shorter, and in French")],
+      ]);
+      final first = reports(1);
+      final started = await startSession();
+      await first;
+      final hold = client.holds[1] = Completer<void>();
+      addTearDown(() {
+        if (!hold.isCompleted) hold.complete();
+      });
+      final asking = client.started.firstWhere((at) => at == 1);
+      final told = reports(1);
+      unawaited(chatRoom(started.id).send("make it shorter"));
+      await asking;
+
+      await delegation().message(started.id, "in French too", callId: "m1");
+      hold.complete();
+
+      final [report] = await told;
+      report as SessionReport;
+      expect((report.asked, report.reply), (true, "shorter, and in French"));
+      expect(report.notification, isNotNull);
+    });
+
     test(
       "a sub-session's wake turn is told as the turn it carries on",
       () async {
@@ -1295,8 +1324,8 @@ void main() {
       );
     });
 
-    test("one left working when the app went is carried on at the chat's "
-        "next turn, and reports", () async {
+    test("one left working when the app went is carried on as its chat "
+        "opens, and reports", () async {
       await wire([
         [saidOnly("never heard")],
         [saidOnly("all green")],
@@ -1343,7 +1372,8 @@ void main() {
         ),
       ];
 
-      delegation(conversation: history);
+      await repo.append(chatId, recordsOf(history));
+      chatRoom(chatId);
       final report = await reported as SubAgentReport;
 
       expect(report.agentId, "s1");

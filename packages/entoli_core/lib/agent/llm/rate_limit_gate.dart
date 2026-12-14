@@ -2,6 +2,8 @@ import "dart:async";
 
 import "package:clock/clock.dart";
 
+import "../../model/fifo_limit.dart";
+
 /// Bounds in-flight [LlmClient.stream] calls across a turn and coordinates
 /// 429 backoff so a fan-out of sub-agents doesn't each-retry-into the same
 /// rate limit.
@@ -30,9 +32,7 @@ class RateLimitGate {
   final Duration maxBackoff;
   final Duration maxRetryBudget;
 
-  // Concurrency slot pool, mirroring the one in builtin_agent._executeTasks.
-  final List<Completer<void>> _slots = [];
-  int _inFlight = 0;
+  late final _places = FifoLimit<Object>(maxConcurrent);
 
   // Shared cooldown.
   DateTime? _pausedUntil;
@@ -42,25 +42,11 @@ class RateLimitGate {
   /// Acquire a concurrency slot, waiting first for any active cooldown.
   Future<void> acquire() async {
     await awaitReady();
-    if (_inFlight < maxConcurrent) {
-      _inFlight++;
-      return;
-    }
-    final completer = Completer<void>();
-    _slots.add(completer);
-    // The releaser's slot is handed over, count and all.
-    await completer.future;
+    await _places.acquire(Object());
   }
 
-  /// Release a concurrency slot: straight to the first queued acquirer if
-  /// any, so a fresh acquire cannot take it before the waiter wakes.
-  void release() {
-    if (_slots.isNotEmpty) {
-      _slots.removeAt(0).complete();
-    } else if (_inFlight > 0) {
-      _inFlight--;
-    }
-  }
+  /// Release a concurrency slot, to the first queued acquirer if any.
+  void release() => _places.release();
 
   /// Block until the cooldown has expired. Returns immediately when not paused.
   Future<void> awaitReady() async {

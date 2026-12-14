@@ -13,8 +13,6 @@ import "../goal.dart";
 import "../models.dart";
 import "../background_report.dart";
 import "../sub_agent_log.dart" show replyTo;
-import "../sub_sessions.dart" show isFromParentAgent;
-import "../system_notification.dart" show isSystemNotification;
 import "../reply_suggestions.dart";
 import "../shell_job.dart" show ChatShellJobs, ShellJob;
 import "../sub_agents.dart";
@@ -110,6 +108,9 @@ class ChatRoom {
       _ready.then((_) {
         _backgroundChanged();
         _wakeForUnheard();
+        if (state.chat case final chat?) {
+          unawaited(_subAgents.carryOnBackground(chat.messages));
+        }
       }),
     );
   }
@@ -210,7 +211,7 @@ class ChatRoom {
   Future<void> _wake(BackgroundReport report) async {
     _wakesSinceUser++;
     _inbox.told(report);
-    await _prompt(report.notification!);
+    await _prompt(report.notification!, sender: MessageSender.app);
   }
 
   /// How many turns reports may start before the user says something: what
@@ -784,6 +785,7 @@ class ChatRoom {
     List<MessagePart> files = const [],
     Message? replacing,
     bool spoken = false,
+    MessageSender? sender,
   }) async {
     final chat = state.chat;
     if (chat == null || state.isRunning) return;
@@ -797,6 +799,7 @@ class ChatRoom {
       project: chat.state.project,
       files: files,
       spoken: spoken,
+      sender: sender,
     );
     if (replacing != null) {
       await _openTurn(chat: chat, prompt: userMsg, replacing: replacing);
@@ -1634,21 +1637,19 @@ class ChatRoom {
     final at = messages.indexWhere((m) => m.id == turn.replyId);
     if (at < 0) return;
     final reply = messages[at];
-    // Read off the mark, so it holds after a restart: the say that opened
+    // Read off the log, so it holds after a restart: the say that opened
     // the turn, or one steered into it. A wake turn is whoever's said what
-    // it carries on, so the notifications before it are passed over.
+    // it carries on, so the app's wakes before it are passed over.
     final opener = messages
         .take(at)
         .lastWhereOrNull(
-          (m) =>
-              m.role == MessageRole.user &&
-              (isFromParentAgent(m.plainText) ||
-                  !isSystemNotification(m.plainText)),
+          (m) => m.role == MessageRole.user && m.sender != MessageSender.app,
         );
+    const agent = MessageSender.parentAgent;
     final asked =
-        (opener != null && isFromParentAgent(opener.plainText)) ||
+        opener?.sender == agent ||
         reply.parts.whereType<SteerPart>().any(
-          (p) => isFromParentAgent(p.message.plainText),
+          (p) => p.message.sender == agent,
         );
     _repo
         .inboxOf(ConversationRef.chat(parent))

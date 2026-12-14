@@ -617,6 +617,29 @@ void main() {
     expect(replay(records).map((m) => m.spoken), [null, true]);
   });
 
+  test("who said a message in the user's place survives the round trip and "
+      "the replay", () {
+    final say = Message(
+      id: "m2",
+      role: MessageRole.user,
+      createdAt: at,
+      sender: MessageSender.parentAgent,
+    );
+    final records = [
+      message("m1"),
+      ...recordsOf([say]),
+    ];
+
+    final back = ChatRecord.fromJson(
+      jsonDecode(jsonEncode(records[1].toJson())) as Map<String, dynamic>,
+    );
+    expect((back as MessageRecord).sender, MessageSender.parentAgent);
+    expect(replay(records).map((m) => m.sender), [
+      null,
+      MessageSender.parentAgent,
+    ]);
+  });
+
   test("a compaction record rides the round trip and lands on the thread", () {
     final records = [
       message("m1"),

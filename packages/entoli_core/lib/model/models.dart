@@ -514,6 +514,10 @@ abstract class Message with _$Message {
     /// the projection tells the model so. Null on everything else.
     bool? spoken,
 
+    /// Who said a user's message where the user did not. Null on the user's
+    /// own and on replies.
+    MessageSender? sender,
+
     /// A reply's context as its last request held it, written on the turn's
     /// close (`TurnEndRecord.context`). Null on a turn that never closed, and
     /// on every reply written before the field existed.
@@ -538,6 +542,15 @@ abstract class Message with _$Message {
 
   factory Message.fromJson(Map<String, dynamic> json) =>
       _$MessageFromJson(json);
+}
+
+/// Who said a message in the user's place.
+enum MessageSender {
+  /// The agent of the chat that started this one as a sub-session.
+  parentAgent,
+
+  /// The app, waking the agent for a report.
+  app,
 }
 
 /// How a reaction was taken back. Either way it is off the message it answered;
