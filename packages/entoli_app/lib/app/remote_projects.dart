@@ -17,7 +17,13 @@ String remoteLabel(Translations tr, String deviceName, String? project) =>
     project == null ? deviceName : "$deviceName · ${projectName(tr, project)}";
 
 /// A project on a paired device, as the switcher lists it.
-typedef RemoteEntry = ({ProjectRef scope, String label, bool omada, int count});
+typedef RemoteEntry = ({
+  ProjectRef scope,
+  String device,
+  String label,
+  bool omada,
+  int count,
+});
 
 /// The paired devices' chats there are to open: all of a device connected,
 /// and of one away those kept here and the one being read.
@@ -47,24 +53,6 @@ final remoteEntriesProvider = Provider<List<RemoteEntry>>(
   ),
 );
 
-/// Leaves a paired device's project for this device's default one once it is
-/// not there to open. The chat on screen stays: it is never one of that
-/// project's, which being read would keep there. Listened to in `main`: the list it hears is a computed
-/// one, which stands still under a provider only read.
-final leaveGoneProjectProvider = Provider<void>((ref) {
-  final selected = ref.watch(selectedProjectProvider);
-  if (selected.device == null) return;
-  ref.listen(
-    remoteEntriesProvider.select(
-      (entries) => entries.any((entry) => entry.scope == selected),
-    ),
-    (_, listed) {
-      if (listed) return;
-      ref.read(selectedProjectProvider.notifier).select(localProject(null));
-    },
-  );
-});
-
 /// The paired devices' projects, one entry each, device first: all that one
 /// connected lists, and those [remotes] are in.
 List<RemoteEntry> remoteEntries(
@@ -92,6 +80,7 @@ List<RemoteEntry> remoteEntries(
     for (final scope in scopes)
       (
         scope: scope,
+        device: peers[scope.device]?.name ?? scope.device!,
         label: remoteLabel(
           tr,
           peers[scope.device]?.name ?? scope.device!,

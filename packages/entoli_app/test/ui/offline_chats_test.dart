@@ -47,6 +47,7 @@ void main() {
 
   Future<void> openSidebar(WidgetTester tester, RemoteChatEntry chat) async {
     app = TestApp.create(remotes: [chat]);
+    app.listDevicesApart();
     app.container.read(selectedProjectProvider.notifier).select((
       device: "desk",
       project: null,

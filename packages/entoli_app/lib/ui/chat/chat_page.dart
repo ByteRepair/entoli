@@ -23,6 +23,7 @@ import "chat_settings_page.dart";
 import "../../app/chat_controller.dart";
 import "../../app/chat_session.dart";
 import "../../app/devices/project.dart";
+import "../../app/project_groups.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "../../app/new_chat_session.dart";
 import "chat_expiry.dart";
@@ -179,9 +180,10 @@ class _NewChatState extends ConsumerState<_NewChat> {
 
 /// The projects a new chat could happen in, as badges, with the one picked out.
 /// The named projects the user has made, and the built-in ones the app ships —
-/// a built-in is always on offer, so the row is never empty. The default
-/// project is nothing selected, so it has no badge — see "The chat page" in
-/// AGENTS.md.
+/// a built-in is always on offer, so the row is never empty — with, in the
+/// combined project view, those of the paired devices folded in by name. The
+/// default project is nothing selected, so it has no badge — see "The chat
+/// page" in AGENTS.md.
 ///
 /// The row is a [ChipRow], so it animates both ways a badge moves: picking
 /// one grows the check, and the `AnimatedSize` in each badge's `ToggleChip` turns that
@@ -196,23 +198,25 @@ class _ProjectBadges extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final named = ref.watch(projectListProvider).value ?? const [];
-    // `everyProject` leads with the default, which is the null that has no
-    // badge; the rest are the built-in and the named.
-    final projects = everyProject(named).whereType<String>().toList();
+    // The default leads, and is the null that has no badge.
+    final groups = ref
+        .watch(projectListingProvider)
+        .groups
+        .where((group) => group.name != null);
     return Padding(
       padding: const EdgeInsets.only(top: 20),
       child: ChipRow(
         settled: settled,
         entries: [
-          for (final project in projects)
+          for (final group in groups)
             ChipRowEntry(
-              key: ValueKey(project),
+              key: ValueKey(group.name),
               child: ProjectBadge(
-                project,
-                selected: localProject(project) == selected,
+                group.name,
+                omada: group.omada,
+                selected: group.holds(selected),
                 onSelected: (on) =>
-                    selectProject(ref, localProject(on ? project : null)),
+                    selectProject(ref, on ? group.home : localProject(null)),
               ),
             ),
         ],

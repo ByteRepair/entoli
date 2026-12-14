@@ -11,6 +11,7 @@ import "package:entoli_core/model/project.dart" show ProjectRef, localProject;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
+import "package:entoli_app/app/project_groups.dart";
 import "package:entoli_app/app/remote_projects.dart";
 import "package:entoli_app/ui/widgets/search_field.dart" show ListHeading;
 import "package:entoli_app/ui/sidebar/project_settings_page.dart";
@@ -272,8 +273,9 @@ void main() {
       String reading = "remote-1",
     }) async {
       app = appWith(online: true, kept: kept);
+      app.listDevicesApart();
       final container = app.container
-        ..listen(leaveGoneProjectProvider, (_, _) {});
+        ..listen(placeSelectedProjectProvider, (_, _) {});
       container.read(selectedProjectProvider.notifier).select(work);
       container.read(selectedChatIdProvider.notifier).select(reading);
       await app.pump(tester, const Sidebar());

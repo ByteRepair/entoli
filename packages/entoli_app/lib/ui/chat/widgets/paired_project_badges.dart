@@ -8,12 +8,13 @@ import "../../../core/l10n/translation.dart";
 import "../../../data/sync/peers.dart" show PeerStatus;
 import "../../../providers.dart";
 import "../../selection.dart";
-import "../../../app/remote_projects.dart";
+import "../../../app/project_groups.dart";
 import "../../widgets/chip_row.dart";
 import "../../widgets/toggle_chip.dart";
 
 /// The new-chat screen's badges for the projects of the devices paired with
-/// this one: under a line naming each device, every project it last listed —
+/// this one, where the combined project view does not fold them into this
+/// device's: under a line naming each device, every project it last listed —
 /// its default included, which here is a project like any other rather than
 /// nothing selected — as a [ChoiceChip] the way this device's badges are.
 /// Ticking one is [selectProject], the sidebar switcher's own action;
@@ -25,8 +26,8 @@ class PairedProjectBadges extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final peers = ref.watch(syncPeersProvider);
     final selected = ref.watch(selectedProjectProvider);
-    final entries = ref.watch(remoteEntriesProvider);
-    final devices = {for (final e in entries) e.scope.device!};
+    final groups = ref.watch(projectListingProvider).apart;
+    final devices = {for (final g in groups) g.home.device!};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -40,17 +41,17 @@ class PairedProjectBadges extends ConsumerWidget {
           ),
           ChipRow(
             entries: [
-              for (final entry in entries)
-                if (entry.scope.device == device)
+              for (final group in groups)
+                if (group.home.device == device)
                   ChipRowEntry(
-                    key: ValueKey(entry.scope),
+                    key: ValueKey(group.home),
                     child: ProjectBadge(
-                      entry.scope.project,
-                      omada: entry.omada,
-                      selected: entry.scope == selected,
+                      group.name,
+                      omada: group.omada,
+                      selected: group.holds(selected),
                       onSelected: (on) => selectProject(
                         ref,
-                        on ? entry.scope : localProject(null),
+                        on ? group.home : localProject(null),
                       ),
                     ),
                   ),

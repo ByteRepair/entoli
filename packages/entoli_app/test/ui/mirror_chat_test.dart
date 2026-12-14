@@ -350,6 +350,7 @@ void main() {
     /// The switcher, then the paired device's default project in it — which
     /// is the device's name alone, since its default project has no name.
     Future<void> pickRemote(WidgetTester tester) async {
+      app.listDevicesApart();
       await app.pump(tester, const Sidebar());
       await settleIo(tester);
       await tester.tap(find.byIcon(Icons.unfold_more));

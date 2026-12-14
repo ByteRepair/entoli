@@ -471,6 +471,14 @@ abstract final class SettingKeys {
     fallback: true,
   );
 
+  /// Whether projects of one name on this device and the paired ones are
+  /// listed as one project. App-level only.
+  static const combinedProjectView = DefaultedSetting<bool>(
+    "combinedProjectView",
+    BoolCodec(),
+    fallback: true,
+  );
+
   /// How the user reads and types in the document editor. App-level only.
   static const editor = DefaultedSetting<EditorPreferences>(
     "editor",

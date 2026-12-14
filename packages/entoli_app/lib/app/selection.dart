@@ -24,13 +24,13 @@ class SelectedChatId extends Notifier<String?> {
 
   void select(String? id) => state = id;
 
-  /// [chat] in the pane, into its project first: the sidebar lists one
-  /// project, and a chat it does not list would be open with nothing saying
-  /// so.
-  void reveal(ChatState chat) {
+  /// [chat] in the pane, into its project first — [at] for a paired
+  /// device's: the sidebar lists one project, and a chat it does not list
+  /// would be open with nothing saying so.
+  void reveal(ChatState chat, {ProjectRef? at}) {
     ref
         .read(selectedProjectProvider.notifier)
-        .select(localProject(chat.project));
+        .select(at ?? localProject(chat.project));
     state = chat.id;
   }
 

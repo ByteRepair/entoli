@@ -487,6 +487,13 @@ class TestApp {
   /// what puts them in the synchronous copy `AppSettings.load` reads.
   Future<void> seedSettings(AppSettings settings) => settings.save(config);
 
+  /// Each paired device's projects listed apart from this device's, rather
+  /// than folded in by name as the combined project view the app starts in
+  /// does. Needs no await: the settings copy reads see is set before the
+  /// write.
+  Future<void> listDevicesApart() =>
+      seedSettings(AppSettings(combinedProjectView: false));
+
   /// The app-level default, written the way the app writes it.
   Future<void> seedGlobalDefault({String? providerId, String? modelId}) =>
       seedSettings(
