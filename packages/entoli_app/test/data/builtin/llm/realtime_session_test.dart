@@ -18,17 +18,23 @@ void main() {
   /// A session opened against a service that answers the call.
   Future<void> open({int status = 201}) async {
     call = FakeLiveCall();
-    session = OpenAiClient(
-      baseUrl: Uri.parse("https://example.test/v1"),
-      apiKey: "sk-test",
-      httpClient: MockClient.streaming((sent, _) async {
-        request = sent as http.MultipartRequest;
-        return http.StreamedResponse(
-          Stream.value(utf8.encode("answer")),
-          status,
+    session =
+        OpenAiClient(
+          baseUrl: Uri.parse("https://example.test/v1"),
+          apiKey: "sk-test",
+          httpClient: MockClient.streaming((sent, _) async {
+            request = sent as http.MultipartRequest;
+            return http.StreamedResponse(
+              Stream.value(utf8.encode("answer")),
+              status,
+            );
+          }),
+        ).converse(
+          call,
+          model: "gpt-realtime",
+          transcriber: "gpt-transcribe",
+          voice: "marin",
         );
-      }),
-    ).converse(call, model: "gpt-realtime", voice: "marin");
     events = [];
     session.events.listen(events.add);
     await session.open("Be brief.");

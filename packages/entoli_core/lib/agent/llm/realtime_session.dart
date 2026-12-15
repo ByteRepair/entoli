@@ -18,6 +18,7 @@ class RealtimeSession implements LiveSession {
   RealtimeSession(
     this._call, {
     required this._model,
+    required this._transcriber,
     required this._client,
     required this._baseUrl,
     required this._headers,
@@ -26,13 +27,14 @@ class RealtimeSession implements LiveSession {
 
   final LiveCall _call;
   final String _model;
+
+  /// What turns the user's speech into the words the chat keeps.
+  final String _transcriber;
   final http.Client _client;
   final Uri _baseUrl;
   final Map<String, String> _headers;
   final String? _voice;
 
-  /// What turns the user's speech into the words the chat keeps.
-  static const _transcriber = "gpt-transcribe";
   static const _alreadyReplying = "conversation_already_has_active_response";
 
   final _events = StreamController<LiveEvent>();
@@ -112,7 +114,7 @@ class RealtimeSession implements LiveSession {
   void setMicrophone(bool on, {bool finish = false}) => _call.setMicrophone(on);
 
   @override
-  void report(String result, {String? handOff, bool aloud = true}) {
+  void report(String result, {String? handOff}) {
     _send({
       "type": "conversation.item.create",
       "item": handOff == null
@@ -129,7 +131,7 @@ class RealtimeSession implements LiveSession {
               "output": result,
             },
     });
-    if (aloud) _askToSpeak();
+    _askToSpeak();
   }
 
   /// A user mid-sentence is answered once they finish, by a reply that has
@@ -168,7 +170,6 @@ class RealtimeSession implements LiveSession {
     switch (event) {
       case {"type": "input_audio_buffer.speech_started"}:
         _userSpeaking = true;
-        _events.add(const UserSpeaking());
       // Only an utterance the service kept is put into words.
       case {
         "type": "input_audio_buffer.committed",

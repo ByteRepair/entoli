@@ -40,7 +40,8 @@ String liveReport(Message? reply) {
   if (reply.parts.lastOrNull case ErrorPart(:final message)) {
     return "The agent's work failed: $message";
   }
-  final said = speakable(reply.plainText).trim();
+  // The answer, not what it said between its tools.
+  final said = speakable(reply.finalText).trim();
   return said.isEmpty
       ? "The agent finished and wrote nothing to say."
       : "The agent finished. Its reply, which the user sees on screen:\n"

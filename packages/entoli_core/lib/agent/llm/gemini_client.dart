@@ -127,7 +127,8 @@ class GeminiClient extends OpenAiClient {
       final mime = data["mimeType"];
       final declared = mime is String ? _rate.firstMatch(mime) : null;
       if (declared != null) rate = int.parse(declared.group(1)!);
-      pcm.add(base64Decode(data["data"] as String));
+      // Raw samples, or a WAV of its own, by the model.
+      pcm.add(samplesOf(base64Decode(data["data"] as String)));
     }
     if (pcm.isEmpty) throw const LlmException("Gemini returned no audio.");
     return wavOfPcm16(pcm.takeBytes(), rate);

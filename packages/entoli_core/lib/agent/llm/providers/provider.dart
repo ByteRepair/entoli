@@ -321,11 +321,18 @@ class OpenAiCompatibleProvider extends LlmProvider {
               (text) => client().speak(text, model: id, voice: voice),
           voices: speechVoices,
         ),
-      if (converses(id, info))
+      // Only with something to put the user's words in writing: the chat
+      // keeps them, and the agent is handed them.
+      if (transcriptionModel case final transcriber? when converses(id, info))
         HostedSpeechToSpeechModel(
           ref,
           known,
-          (call, {voice}) => client().converse(call, model: id, voice: voice),
+          (call, {voice}) => client().converse(
+            call,
+            model: id,
+            transcriber: transcriber,
+            voice: voice,
+          ),
           voices: liveVoices,
         ),
     ];

@@ -68,7 +68,7 @@ class ComposedSession implements LiveSession {
       unawaited(_voice?.setListening(on, finish: finish));
 
   @override
-  void report(String result, {String? handOff, bool aloud = true}) {
+  void report(String result, {String? handOff}) {
     if (handOff != null && handOff == _handedOff) {
       _handedOff = null;
       _log.add(
@@ -80,7 +80,7 @@ class ComposedSession implements LiveSession {
         LlmMessage(role: LlmRole.user, text: "[From the agent] $result"),
       );
     }
-    if (aloud || _heard.isNotEmpty) _answer();
+    _answer();
   }
 
   @override
@@ -109,7 +109,6 @@ class ComposedSession implements LiveSession {
       case VoiceHeard(:final text):
         if (text.trim().isEmpty) return;
         _heard.add(text.trim());
-        _events.add(const UserSpeaking());
         _answer();
       case VoiceFellSilent():
         _spoke(false);
@@ -126,6 +125,7 @@ class ComposedSession implements LiveSession {
     _sentences.reset();
     final heard = _heard.join(" ");
     final said = StringBuffer();
+    final speech = SpeakableText();
     _answering = _client
         .stream(
           [
@@ -140,7 +140,7 @@ class ComposedSession implements LiveSession {
             switch (chunk) {
               case LlmTextChunk(:final text):
                 said.write(text);
-                _sentences.add(speakable("$said", growing: true)).forEach(_say);
+                _sentences.add(speech.of("$said")).forEach(_say);
               case LlmCompletion(:final message):
                 _answered(heard, message);
               default:

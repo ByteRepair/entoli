@@ -85,7 +85,7 @@ class VoiceDock extends ConsumerWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: theme.extension<Edition>()?.desk ?? scheme.surfaceContainer,
+        color: Edition.of(context).desk,
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),

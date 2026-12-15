@@ -148,7 +148,8 @@ class WebRtcCall implements LiveCall {
     if (_reading || _closed || !_open || connection == null) return;
     _reading = true;
     try {
-      for (final report in await connection.getStats()) {
+      final track = _microphone?.getAudioTracks().firstOrNull;
+      for (final report in await connection.getStats(track)) {
         if (report.type != "media-source") continue;
         if (report.values["audioLevel"] case final num level when _open) {
           // Linear, and speech sits low in it.

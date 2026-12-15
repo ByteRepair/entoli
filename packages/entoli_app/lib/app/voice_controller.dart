@@ -176,30 +176,24 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
           );
     }
 
-    LiveSession? live() {
-      switch (settings.voiceStyle) {
-        case VoiceStyle.turns:
-          return null;
-        case VoiceStyle.conversation:
-          final talker = voiceTalkerPick(settings);
-          final open = voice();
-          return talker == null || open == null
-              ? null
-              : backend.converse(talker, open);
-        case VoiceStyle.realtime:
-          return liveVoiceModel(settings, backend)?.converse(
-            ref.read(liveVoiceProvider).call(),
-            voice: settings.voiceLiveVoice,
-          );
-      }
+    final LiveSession? live;
+    switch (settings.voiceStyle) {
+      case VoiceStyle.turns:
+        final open = voice();
+        return open == null ? null : TurnsDialogue(this, open);
+      case VoiceStyle.conversation:
+        final talker = voiceTalkerPick(settings);
+        final open = voice();
+        live = talker == null || open == null
+            ? null
+            : backend.converse(talker, open);
+      case VoiceStyle.realtime:
+        live = liveVoiceModel(settings, backend)?.converse(
+          ref.read(liveVoiceProvider).call(),
+          voice: settings.voiceLiveVoice,
+        );
     }
-
-    if (settings.voiceStyle == VoiceStyle.turns) {
-      final open = voice();
-      return open == null ? null : TurnsDialogue(this, open);
-    }
-    final session = live();
-    return session == null ? null : LiveDialogue(this, session);
+    return live == null ? null : LiveDialogue(this, live);
   }
 
   Future<void> start({ChatMeta? meta}) async {
@@ -213,7 +207,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       voiceFailed("no models picked");
       return _show(
         VoiceStatus.failed,
-        error: ref.read(translationProvider).chat.pickARecognitionModelAnd,
+        error: ref.read(translationProvider).chat.pickHowYouTalkAnd,
       );
     }
 

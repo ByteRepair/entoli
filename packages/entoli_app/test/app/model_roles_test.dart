@@ -4,6 +4,7 @@ import "package:entoli_app/data/builtin/llm/providers/presets.dart"
 import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_app/providers.dart";
@@ -90,6 +91,19 @@ void main() {
     ));
     // What was picked stays where it was.
     expect(voiceRecognitionPick(settings())?.providerId, "google");
+  });
+
+  test("a new provider leaves an on-device voice pick alone", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    await notifier.setVoiceRecognitionModel("whisper-tiny");
+
+    await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
+    expect(voiceRecognitionPick(app.container.read(appSettingsProvider)), (
+      providerId: localProviderId,
+      modelId: "whisper-tiny",
+    ));
   });
 
   test("a role turned off stays off when another provider is added", () async {

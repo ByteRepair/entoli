@@ -95,14 +95,17 @@ class _VoiceprintState extends State<Voiceprint>
         shape: BoxShape.circle,
         color: scheme.surface,
         border: Border.all(color: scheme.outlineVariant),
-        boxShadow: theme.extension<Edition>()?.shadow,
+        boxShadow: Edition.of(context).shadow,
       ),
-      child: CustomPaint(
-        painter: VoiceprintPainter(
-          motion: _motion,
-          cycle: _cycle,
-          level: level,
-          colour: voiceColour(widget.state, theme),
+      // The bars move every frame; the page around them does not.
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: VoiceprintPainter(
+            motion: _motion,
+            cycle: _cycle,
+            level: level,
+            colour: voiceColour(widget.state, theme),
+          ),
         ),
       ),
     );

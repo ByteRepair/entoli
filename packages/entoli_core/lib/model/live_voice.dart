@@ -58,8 +58,8 @@ abstract interface class LiveSession {
 
   /// Tells the voice what came of the agent's work, which it then says.
   /// [handOff] is the [HandedOff] this answers, null for work it did not ask
-  /// for. With [aloud] false it is only told.
-  void report(String result, {String? handOff, bool aloud = true});
+  /// for.
+  void report(String result, {String? handOff});
 
   /// Stops what the voice is saying, the conversation going on.
   void hush();
@@ -70,11 +70,6 @@ abstract interface class LiveSession {
 /// What a [LiveSession] reports.
 sealed class LiveEvent {
   const LiveEvent();
-}
-
-/// The user started talking.
-final class UserSpeaking extends LiveEvent {
-  const UserSpeaking();
 }
 
 /// The voice started talking, or stopped.

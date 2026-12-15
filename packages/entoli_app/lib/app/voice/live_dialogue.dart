@@ -52,8 +52,6 @@ class LiveDialogue implements VoiceDialogue {
   void _onLive(LiveEvent event) {
     if (!_stage.isOn) return;
     switch (event) {
-      case UserSpeaking():
-        break;
       case VoiceSpeaking(:final speaking):
         _stage.show(
           speaking

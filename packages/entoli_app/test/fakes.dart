@@ -1498,7 +1498,7 @@ class FakeLiveSession implements LiveSession {
   /// What it was opened under. Null until it is.
   String? instructions;
 
-  final reports = <({String result, String? handOff, bool aloud})>[];
+  final reports = <({String result, String? handOff})>[];
   var microphone = false;
   var hushed = 0;
   var closed = false;
@@ -1523,8 +1523,8 @@ class FakeLiveSession implements LiveSession {
   void setMicrophone(bool on, {bool finish = false}) => microphone = on;
 
   @override
-  void report(String result, {String? handOff, bool aloud = true}) =>
-      reports.add((result: result, handOff: handOff, aloud: aloud));
+  void report(String result, {String? handOff}) =>
+      reports.add((result: result, handOff: handOff));
 
   @override
   void hush() => hushed++;
