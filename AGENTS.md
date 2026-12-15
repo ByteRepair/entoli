@@ -22,7 +22,7 @@ loads when that code is being read rather than on every session. A section
 named in a cross-reference is findable from this list.
 
 - `packages/entoli_core/lib/model/AGENTS.md` — The conversation log, Threads,
-  The projection, Compaction, Callbacks, and the wired skill, Goals, Carrying on
+  The projection, What was said aloud, Compaction, Callbacks, and the wired skill, Goals, Carrying on
   an interrupted turn, Starting a chat, and naming it, Skills and agents, Tools
   per agent, Resending a message, Reactions, Attachments, Reminders
 - `packages/entoli_core/lib/model/l10n/AGENTS.md` — The app's languages: how a
@@ -90,7 +90,7 @@ named in a cross-reference is findable from this list.
   speaks, The Android system engines, Which language it is asked in, Ending the utterance,
   What counts as being spoken to, One listener, two engines, Mute is the user,
   not the conversation, Per side, not per session, The Kotlin, Where the models
-  live, Hearing and speaking
+  live, Hearing and speaking, Live calls
 - `packages/entoli_files/lib/AGENTS.md` — The choosers, The hand-offs, A
   backup's way out
 - `packages/entoli_links/lib/AGENTS.md` — Opening links and receiving
@@ -119,7 +119,8 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
   data and cache directories on each platform, iOS's App Group
 - `packages/entoli_app/lib/ui/voice/AGENTS.md` — Reading one message out, The
-  screen, Touch to speak, Taking turns
+  screen, Touch to speak, Two ways to hold a session, A live conversation,
+  Taking turns
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `packages/entoli_app/lib/ui/share/AGENTS.md` — Sharing to Entoli
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,

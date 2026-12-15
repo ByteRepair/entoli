@@ -825,6 +825,25 @@ prompt is, its files included. `MessageActions.replyWith` carries it out
 with `send` or `editAndResend`, so a local chat and a mirror do the same, and
 nothing new crosses the wire.
 
+### What was said aloud
+
+A live conversation (see "A live conversation" in
+`packages/entoli_app/lib/ui/voice/AGENTS.md`) leaves two things on the log.
+
+**A `Caption` is what one side said**, a `callEvent` of its `eventKind` under an
+id of its own: in the chat's history, read by nothing that projects, and kept
+unread by an older build or peer. It names the message it was said after, and
+`Caption.of` reads them back by that, ordered by when each *started* being said:
+the user's words are written down after they finish, which may be after the
+answer to them. One whose message is off the thread is not drawn. The chat page
+draws each run as a `CaptionsRow`, so a chat only spoken in is not an empty one.
+
+**`Message.relayed` marks a say the voice model handed over**, and holds what was
+said since the last one. The message is the request alone, which is what the chat
+shows; the projection puts the talk beneath it and, in place of `spokenNote`,
+says the words may be misheard and that someone else relays the reply. `HandOff`
+bounds both: a request keeps its start, the talk its end.
+
 ## Skills and agents
 
 `PromptLibrary` is the whole of what the composer's `/` and `@` menus offer,

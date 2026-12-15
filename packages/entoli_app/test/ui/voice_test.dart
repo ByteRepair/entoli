@@ -6,7 +6,9 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveSpeaker;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:entoli_app/providers.dart";
@@ -579,6 +581,43 @@ void main() {
       await tester.drag(scrollable, const Offset(0, 800));
       await tester.pumpAndSettle();
       expect(find.text("line 0"), findsOneWidget);
+    });
+
+    test("a live conversation's captions stand where they were said, and "
+        "what it handed over does not", () {
+      Message message(String id, MessageRole role, String text) => Message(
+        id: id,
+        role: role,
+        createdAt: DateTime(2026),
+        relayed: role == MessageRole.user ? "" : null,
+        parts: [MessagePart.text(text: text)],
+      );
+      Caption caption(String text, LiveSpeaker speaker) =>
+          Caption(id: text, speaker: speaker, text: text, at: DateTime(2026));
+      final messages = [
+        message("u", MessageRole.user, "List the files."),
+        message("a", MessageRole.assistant, "Two files."),
+      ];
+      final transcript = Transcript();
+      List<String> lines(Map<String?, List<Caption>> captions) => [
+        for (final line in transcript.of(
+          messages,
+          AppLanguage.english.translations,
+          captions,
+        ))
+          line.text,
+      ];
+      final asked = {
+        null: [caption("what is here", LiveSpeaker.user)],
+      };
+      expect(lines(asked), ["what is here", "Two files."]);
+      expect(
+        lines({
+          ...asked,
+          "a": [caption("There are two.", LiveSpeaker.assistant)],
+        }),
+        ["what is here", "Two files.", "There are two."],
+      );
     });
 
     testWidgets("says who said what", (tester) async {

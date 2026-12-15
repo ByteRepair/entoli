@@ -53,7 +53,7 @@ knowing only the one below:
 - **The rows** (`transcript.dart`). `Transcript.of` walks the thread into
   `MessageRow`s and the lines between them — the mode flips, a compaction's
   divider, a goal's mark (`GoalRow`, whose label and detail are the core's
-  too) — each under a `key` stable across a streamed delta.
+  too), what was said in a live conversation (`CaptionsRow`) — each under a `key` stable across a streamed delta.
   `MessageActions` is what can be done to a message and does it: the
   threads and the steps between them, delete and its question, edit,
   regenerate, react — every rule of when each is on offer.

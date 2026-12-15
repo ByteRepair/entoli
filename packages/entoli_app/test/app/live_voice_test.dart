@@ -1,8 +1,10 @@
 import "dart:async";
 
 import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/selection.dart";
 import "package:entoli_app/app/voice_controller.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/caption.dart";
@@ -287,6 +289,26 @@ void main() {
       (LiveSpeaker.assistant, "Hello. What shall we do?"),
     ]);
     expect(read.messages, isEmpty);
+  });
+
+  testWidgets("a chat only spoken in shows what was said", (tester) async {
+    final chat = await io(tester, app.seedChat);
+    final id = chat.state.id;
+    final hosted = app.container.read(chatControllerProvider(id).notifier);
+    await io(
+      tester,
+      () => hosted.keepCaption(
+        Caption(
+          id: "c",
+          speaker: LiveSpeaker.user,
+          text: "good morning",
+          at: DateTime(2026),
+        ),
+      ),
+    );
+    app.container.read(selectedChatIdProvider.notifier).select(id);
+    await app.pump(tester, const ChatPage());
+    await pumpUntil(tester, find.text("good morning"));
   });
 
   test("the user's first words make the chat, not the greeting", () async {

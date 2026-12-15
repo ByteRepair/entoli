@@ -25,8 +25,9 @@ import "settings_part_page.dart";
 
 const _app = AppAddress();
 
-/// Settings > Voice: which two models voice mode uses, picked on the same
-/// catalog page as every other model, and where Android's assistant gesture
+/// Settings > Voice: the model that holds voice mode's conversation, or the two
+/// that take turns at it, picked on the same catalog page as every other model,
+/// and where Android's assistant gesture
 /// lands. Downloading is Settings > On-device's.
 class VoiceSettings extends SettingsCategoryPage {
   const VoiceSettings({super.key});
@@ -58,6 +59,7 @@ class _VoiceSection extends ConsumerWidget {
     final voice = ref.watch(voiceProvider);
     final settings = ref.watch(appSettingsProvider);
     final notifier = ref.read(appSettingsProvider.notifier);
+    final live = ref.watch(liveVoiceReadyProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -65,15 +67,28 @@ class _VoiceSection extends ConsumerWidget {
           context.tr.chat.voiceMode,
           description: context.tr.settings.whatListensAndWhatSpeaks,
         ),
+        _VoicePicker(
+          label: context.tr.settings.conversationModel,
+          role: ModelRole.conversation,
+          off: context.tr.settings.voiceModeUsesTheTwo,
+          choice: voiceConversationChoice(settings),
+          onChanged: notifier.setVoiceConversation,
+        ),
+        const _ConversationVoiceField(),
         // Where neither a download nor a provider can listen, the system's
-        // engine is the only answer, and a picker of one says nothing.
+        // engine is the only answer, and a picker of one says nothing. A
+        // conversation model hears for itself; the speech model below is still
+        // what reads a message out.
         if (voice.hasModelCatalog)
-          _VoicePicker(
-            label: context.tr.settings.recognitionModel,
-            role: ModelRole.transcription,
-            off: context.tr.settings.nothingToListenWithVoice,
-            choice: voiceRecognitionChoice(settings),
-            onChanged: notifier.setVoiceRecognition,
+          EnabledRows(
+            enabled: !live,
+            child: _VoicePicker(
+              label: context.tr.settings.recognitionModel,
+              role: ModelRole.transcription,
+              off: context.tr.settings.nothingToListenWithVoice,
+              choice: voiceRecognitionChoice(settings),
+              onChanged: notifier.setVoiceRecognition,
+            ),
           ),
         _VoicePicker(
           label: context.tr.settings.speechModel,
@@ -91,6 +106,7 @@ class _VoiceSection extends ConsumerWidget {
         // Without a picker, the system's engine always listens.
         EnabledRows(
           enabled:
+              live ||
               !voice.hasModelCatalog ||
               voiceRecognitionChoice(settings).modelId != null,
           child: ScopedSwitch(
@@ -135,6 +151,51 @@ class _VoicePicker extends StatelessWidget {
       onChanged: (choice) => guarded(context, () => onChanged(choice)),
     ),
   );
+}
+
+/// The voice a conversation model answers in: one of those its provider
+/// documents, or the provider's own name for one typed where it documents none.
+class _ConversationVoiceField extends ConsumerWidget {
+  const _ConversationVoiceField();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final model = ref.watch(pickedConversationProvider);
+    if (model == null) return const SizedBox.shrink();
+    final scope = scopeOf(ref, _app);
+    final picked = scope.resolve(SettingKeys.voiceConversationVoice);
+    Future<void> write(String? voice) =>
+        scope.write(SettingKeys.voiceConversationVoice, voice);
+    if (model.voices.isNotEmpty) {
+      return InstalledPicker(
+        label: context.tr.settings.conversationVoice,
+        description: context.tr.settings.itHearsYouAndAnswers,
+        none: context.tr.settings.theModelsDefault,
+        value: picked,
+        options: {
+          for (final voice in {...model.voices, ?picked}) voice: voice,
+        },
+        onPick: (voice) => guarded(context, () => write(voice)),
+      );
+    }
+    return PromptedRow(
+      label: context.tr.settings.conversationVoice,
+      shown: picked ?? context.tr.settings.theModelsDefault,
+      subtitle: context.tr.settings.itHearsYouAndAnswers,
+      initial: picked ?? "",
+      hint: context.tr.settings.asTheProviderNamesIt,
+      allowBlank: true,
+      reset: scope.resetOf(
+        SettingKeys.voiceConversationVoice,
+        title: context.tr.settings.conversationVoice,
+        write: (voice) => guarded(context, () => write(voice)),
+      ),
+      onSaved: (text) {
+        final voice = text.trim();
+        return write(voice.isEmpty ? null : voice);
+      },
+    );
+  }
 }
 
 /// Reading a sample out in the picked voice, or stopping it.

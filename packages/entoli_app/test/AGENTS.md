@@ -51,6 +51,15 @@ it taking the settings branch rather than failing — is not something a test ca
 do by hand. `TestApp.pickVoiceModels` picks them, and wants a real clock:
 `io(tester, app.pickVoiceModels)`.
 
+`FakeLiveVoice` is a live call with no WebRTC: its `calls` keep what was sent and
+which way the microphone and the speaker were left. `LiveService`
+(`test/live_service.dart`) is the far side of one as the Realtime API is — the
+user speaking, a reply, a hand-off — with what it was told read back out of the
+call. `TestApp.pickConversationModel` picks a model served by one, so a test of a
+live conversation runs the real protocol, controller and room between the two.
+`FakeBackend.push` is what the agent does next in a turn held open; wait for it
+to show before letting the hold go, which drops what has not arrived.
+
 `voiceControllerProvider` is auto-disposed — a voice session lives as long as
 its page — so a test that only `read`s it gets a controller that is gone by the
 next line. `voice_test.dart` holds one `container.listen` per session to stand

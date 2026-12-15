@@ -24,7 +24,7 @@ single-subscription so nothing that arrives before the reader attaches is lost
 peer connection under it.
 
 `flutter_webrtc` is held below 1.6.2, whose Linux plugin segfaults on
-registration. `cryptography_flutter` is here too, though nothing in this package
+registration; `entoli_voice` places live calls with it and holds it the same. `cryptography_flutter` is here too, though nothing in this package
 calls it: it registers itself as `Cryptography.instance` on Android and speeds
 up the ChaCha20 the framing layer runs on large frames. See "The handshake" in
 `packages/entoli_app/lib/data/sync/AGENTS.md` for the trap that comes with it.

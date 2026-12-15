@@ -132,7 +132,8 @@ A row that cannot be used now is one of two things, and nothing else:
 - **Disabled** — another row turns it off: the sub-gates and the Memory LLM
   under Keep memories, Compact at under auto-compact, image Quality under an
   Image LLM, a project's round rows under its Omada, the sandbox grants under
-  the sandbox, the browser's rows under no browser. It is drawn greyed and
+  the sandbox, the browser's rows under no browser, the recognition model under
+  a conversation model. It is drawn greyed and
   keeps its setting, so the page does not jump and turning the switch back
   on restores what was there. A disabled switch reads off, as what it turns
   on is; a choice or a count shows what it keeps. A line on the row or the
@@ -352,7 +353,11 @@ under LLMs, since it is a machine question rather than a question about models,
 and a model loaded there appears under LLMs like any other. **Voice** is what
 listens and what speaks, over the catalog they are downloaded from — its own
 category rather than a section under General because the two pickers are two
-lines and the catalog under them is the rest of the page. Under the pickers are
+lines and the catalog under them is the rest of the page. Over them is the
+conversation model, which does both halves itself: picked, it brings the voice it
+answers in — offered where its provider documents them, typed where not — and
+turns the recognition model off, while the speech model still reads messages
+out. Under the pickers are
 two fields that never appear together, because each belongs to a kind of engine:
 which voice, for a downloaded model, and which language, for the device's own —
 see "Which language it is asked in". Where Android's assistant gesture lands is

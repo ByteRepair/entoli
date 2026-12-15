@@ -36,7 +36,7 @@ is not known until the turn ends.
 An orb of light, under the word for what voice mode is doing. It breathes on a
 slow cycle while it listens and swells with the microphone on top of that,
 sheds rings as it goes, orbits while a turn runs, beats as the reply is read
-out, and sits dim and still while the microphone is shut — four looks to tell
+out — swelling with it where its loudness is known, which is on a call — and sits dim and still while the microphone is shut — four looks to tell
 apart across a room, which is the point of a screen nobody is looking at
 closely. `VoiceBloom` decides what is running and `BloomPainter` draws it.
 
@@ -46,8 +46,8 @@ and was the only thing telling those two apart from listening. It is also the
 semantics label, so what a reader hears is what is on screen.
 
 **What a voice state looks like is said once**, not by each widget: `hushed`
-sits on `VoiceViewState` in the core
-(`packages/entoli_app/lib/app/voice_controller.dart`), and the UI's `word` and
+sits on `VoiceViewState`
+(`packages/entoli_app/lib/app/voice/voice_state.dart`), and the UI's `word` and
 `voiceColour` in `voice_look.dart` beside it, because the orb, the dot beside
 the word and the Stop button all have to agree, and the first version had the
 orb owning the four-arm colour switch while the button re-derived one arm of it.
@@ -193,6 +193,54 @@ does not wait either: stopping speech is a platform call of its own, and the
 whole reason the button is on pointer-down is that the first half second is the
 half nobody hears.
 
+## Two ways to hold a session
+
+`VoiceController` is what every session is: the one session the device can hold
+(`RunningVoice`), the chat it speaks into and makes on the first word, the
+foreground hold, mute and Touch to speak, and the one place the state is
+written. How it is held is a `VoiceDialogue` (`packages/entoli_app/lib/app/voice/`),
+picked once in `start`: `LiveDialogue` where a conversation model is picked and a
+provider serves it, `CascadeDialogue` otherwise. A dialogue reaches its session
+through `VoiceStage` alone. After every state write the controller asks it
+`hears` and opens or shuts the microphone by the answer. "Taking turns" below is
+the cascade's, but for the chat and the one session, which are both's.
+
+## A live conversation
+
+`LiveConversation` is the one place a `LiveSession` and the chat meet. The
+model talks with the user by itself and hands anything that is work to the
+chat's agent, whose turn it does not wait on.
+
+- **`LiveHandOffs`**: a `hand_off` is a say in the chat, marked `relayed` (see
+  "What was said aloud" in `packages/entoli_core/lib/model/AGENTS.md`), which by
+  the room's own rule starts a turn or steers the one running. The one that
+  started it is answered when the turn ends; one that joins is answered at once,
+  as passed on, since a model left waiting on a call says nothing.
+- **`LiveReports`** tells the model what the agent does. **What is an answer is
+  where it stands, never what it says**: text a tool call follows is narration,
+  gathered for a few seconds and told as progress; what stands after the last
+  call when the turn ends is the answer. An approval or a question is told as it
+  parks, as something to answer on screen: the banner is the same one, and
+  nothing spoken answers it. `AgentReport` is every wording, and bounds what the
+  agent wrote by keeping both ends.
+- **`LiveReply`**: the user speaking shuts the speaker at once, and the turn runs
+  on. The speaker comes back as the reply ends rather than as the next starts,
+  whose first sound would race it.
+- **`LiveCaptions`** keeps both sides' words in the chat, and holds what is being
+  said until it is there. A greeting alone makes no chat.
+
+**Something typed meanwhile takes a spoken answer's place.** The hand-off is
+answered with that, and what the turn comes to is told but not asked to be said.
+Typed is a user's say with no sender that was not spoken.
+
+The model is told how to be the assistant's voice by `live-voice.md`, a prompt
+asset, and where it is by `LiveBriefing`: the title, the project, the top of the
+workspace and the last few turns, all bounded.
+
+The status is `speaking` while a reply plays, `thinking` while the agent works
+and nothing is said, and `listening` otherwise; the microphone is open in all of
+them unless muted. A call that ends by itself is `failed`, with its reason.
+
 ## Taking turns
 
 **What is said is marked as said**, `Message.spoken` on the log, and the
@@ -297,8 +345,8 @@ would leave the empty chat this whole path exists not to make.
 
 
 **The microphone is open only when it is the user's turn to speak** — not while
-a turn runs, not while the reply is read out. `VoiceController._wantsMicrophone`
-is the whole of the rule and `_holdMicrophone` the only thing that acts on it,
+a turn runs, not while the reply is read out. `CascadeDialogue.hears` is the
+whole of the rule and `_holdMicrophone` the only thing that acts on it,
 running after every state write, so turn-taking is a consequence of the status
 rather than something each transition has to remember. A session opens shut and
 asking it for what it is already doing is a no-op, so nothing up here keeps its

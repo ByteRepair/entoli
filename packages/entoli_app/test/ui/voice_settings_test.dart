@@ -8,6 +8,8 @@ import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/widgets/catalog.dart";
 import "package:entoli_app/ui/settings/voice_settings.dart";
+import "package:entoli_app/ui/widgets/enabled_rows.dart";
+import "package:entoli_app/ui/widgets/model_picker.dart";
 import "package:entoli_app/ui/widgets/resettable_field.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 
@@ -79,6 +81,50 @@ void main() {
       );
     },
   );
+
+  testWidgets("a conversation model brings its voice, and does the hearing", (
+    tester,
+  ) async {
+    app = TestApp.create(voiceModels: voiceModelIds);
+    bool live(String field) => EnabledRows.of(
+      tester.element(
+        find.descendant(
+          of: find.widgetWithText(LabelledField, field),
+          matching: find.byType(ModelPicker),
+        ),
+      ),
+    );
+    await pumpVoice(tester);
+    expect(find.text("Conversation voice"), findsNothing);
+    expect(live("Recognition model"), isTrue);
+
+    await io(tester, app.pickConversationModel);
+    await settleIo(tester);
+    expect(live("Recognition model"), isFalse);
+    expect(live("Speech model"), isTrue, reason: "it reads messages out");
+
+    // This provider documents no voices, so one is typed.
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(LabelledField, "Conversation voice"),
+        matching: find.byType(ListTile),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      "marin",
+    );
+    await tester.tap(find.text("Save"));
+    await settleIo(tester);
+    expect(
+      app.container.read(appSettingsProvider).voiceConversationVoice,
+      "marin",
+    );
+  });
 
   testWidgets("downloading one puts it on the list of what can be picked", (
     tester,

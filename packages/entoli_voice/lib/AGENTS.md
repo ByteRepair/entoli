@@ -1,5 +1,11 @@
 # Voice mode
 
+Voice mode is held one of two ways. **Two models taking turns**, one that hears
+and one that speaks, is most of what these notes describe. **A conversation
+model** does both at once over a live call, and is the last section, "Live
+calls". Which one a session is, is which is picked: see "A live conversation" in
+`packages/entoli_app/lib/ui/voice/AGENTS.md`.
+
 A circle for what the microphone hears and five scrolling lines of what has been
 said, over a chat that was already open. It runs on the device unless the user
 picks a provider's model for a half (see "A provider's models"), and which
@@ -14,13 +20,14 @@ sherpa catalog beside them (see `macos/AGENTS.md` for the Mac's). See "The
 system engines", which is also where the reasoning for that split is.
 
 **A voice turn is an ordinary turn, and that is the constraint the rest is
-written to keep.** `VoiceController` hands what it heard to
+written to keep.** With two models `CascadeDialogue` hands what was heard to
 `ChatController.send` and reads the reply back out of the chat: same
 `TurnSettings`, same model, same approve mode, same tools — `bash`, `task`,
 `ask_user`, the lot — and the same records in `conv.jsonl`, so threads, resume
 and rewind all work on a conversation that was spoken. Nothing in the backend
 knows voice mode exists. Leaving it leaves a chat to read, and a chat being read
-can be carried on out loud.
+can be carried on out loud. A live conversation's turns are ordinary too; what is
+not is the talk around them, which never reaches the agent as messages.
 
 So `VoicePage` is a *view*, and its job is surfacing what a turn already does in
 a shape you can use without looking. The approval banner, the question panel and
@@ -786,3 +793,32 @@ until something else is: `play` returns when playback *starts*.
 **Nothing here has to tell the reply from the room**, because the microphone is
 shut while one is being read out — see "Taking turns" for what that replaced and
 what it costs. Stop, under the orb, is how a reply is cut off.
+
+## Live calls
+
+`WebRtcVoice` is the core's `LiveVoice` over `flutter_webrtc`, and `WebRtcCall`
+one peer connection: the microphone's track out, the far side's in, and a data
+channel for the messages. It shares nothing with the rest of this package.
+WebRTC brings its own capture, playback and echo cancellation, which is what
+lets the microphone stay open over a reply, and it knows no service's protocol
+(see "A conversation model talks over a call" in
+`packages/entoli_core/lib/agent/llm/AGENTS.md`).
+
+- **Muting turns the track off, not the device.** A track that is off is sent as
+  silence, so what was said while muted is never sent later. The service hears
+  that silence and takes the utterance for finished. The system's microphone
+  indicator stays lit until the call ends.
+- **The speaker is the far side's track, turned off the same way**, so what was
+  still queued plays out unheard. `setVolume` is not used: it is a call per
+  platform, where a track's `enabled` is one answer on all of them.
+- **The offer does not wait for addresses to be gathered**, where sync's does.
+  The service has a public address and answers with it, and this side reaches
+  out.
+- **The levels are the connection's statistics**, read ten times a second while
+  it is up.
+- **A phone is put on its speaker**, or a headset where there is one: the system
+  would take a call to the earpiece. Android needs `MODIFY_AUDIO_SETTINGS`.
+
+`flutter_webrtc` is held below 1.6.2 as `entoli_sync_transport` holds it. Nothing
+here runs under `flutter test`, which has no WebRTC engine, so the call is
+confirmed by hand against a live service.

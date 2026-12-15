@@ -128,10 +128,10 @@ CLI providers in `packages/entoli_app/lib/data/builtin/llm/AGENTS.md`.
 **What a model can do is its type.** A provider `serve`s a model id as one
 `Model` per thing it does
 (`packages/entoli_core/lib/model/model_capability.dart`): a `ChatModel`, an
-`ImageModel`, a `TranscriptionModel`, a `SynthesisModel`. `LlmProvider` serves
-chat alone; `OpenAiCompatibleProvider` adds the other three over its client's
-image and audio endpoints, as the model's catalog entry describes it, or all of
-them for an id the catalog does not describe. `OnDeviceProvider` serves the
+`ImageModel`, a `TranscriptionModel`, a `SynthesisModel`, a `ConversationModel`.
+`LlmProvider` serves chat alone; `OpenAiCompatibleProvider` adds the others over
+its client's image, audio and realtime endpoints, as the model's catalog entry
+describes it, or all of them for an id the catalog does not describe. `OnDeviceProvider` serves the
 downloaded text models and the installed voice models, which the platform's
 `Voice` runs. A model holds what runs it, so the provider says what exists and
 never runs anything. The backend, the voice gates and the pickers resolve a pick
@@ -146,6 +146,29 @@ too, whose `client` is the pool or the channel — which is how "may not be
 answering yet" arrives without the registry knowing there is such a thing. See
 "Running a model on the device" in
 `packages/entoli_app/lib/data/local/AGENTS.md`.
+
+**A conversation model talks over a call, and its protocol is one class.**
+`ConversationModel.converse` takes a `LiveCall` (`model/live_voice.dart`, the
+port WebRTC answers) and gives back a `LiveSession`: `LiveEvent`s out, and what
+can be asked of it in. `RealtimeSession` is OpenAI's Realtime API as that. The
+call is made with one HTTP request, the offer and the whole session in it, so
+the key stays this side of the connection; everything after is JSON on the
+call's channel. Three rules in it:
+
+- **A reply is asked for by us or begun by the service, never both at once.**
+  Asking while one is being made is an error there, so asks are held, and
+  several are one, until the user has finished and no reply is under way. A
+  refused ask is matched by its `event_id`, the only thing that names it.
+- **What was heard of a cut reply is the service's to know.** Over WebRTC it
+  holds the audio it has yet to send, so it truncates its own record when the
+  user speaks; `cutReply` cancels and clears, and sends no position.
+- **An utterance nobody could transcribe still finishes**, with no text, so
+  nothing waits on its words.
+
+Which models converse is models.dev's word, audio in and audio out, and it
+lists them for gateways that may not answer `/realtime/calls`. Its `openai`
+entry lists none: "Add model" has a kind for one. Google's live models speak
+another protocol, so `GoogleProvider` serves none.
 
 **The key is resolved in one order, by `resolveKeyFor`**: the key stored for the
 provider id in the secret store, then `apiKeyEnv` in the environment. Only the
