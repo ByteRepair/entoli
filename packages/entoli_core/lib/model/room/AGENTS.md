@@ -39,9 +39,10 @@ each under `model/room/`:
 - **`RoomView`** and **`RoomLog`** — the room on screen and on disk.
   `ChatViewState` changes only through the view, and every record goes
   through the log's one queue, so two turns never interleave lines.
-  `isRunning` and `steering` are not set by anyone: the view reads them off
-  the turn table (`Turns`) on every state it shows, so they cannot disagree
-  with the turns in flight. **`Loading`** is the first read off disk, the one thing that
+  `isRunning` is not set by anyone: the view reads it off the turn table
+  (`Turns`) on every state it shows, so it cannot disagree with the turns
+  in flight. `steering` is `Steering`'s snapshot, deliberately: a turn
+  empties its inbox before its reply shows what it took. **`Loading`** is the first read off disk, the one thing that
   says whether it is over.
 - **`RoomCommand`** — a `/skill` the room runs as code. `Goals` and
   `Compaction` are the two, each holding both moments a command has: sent,

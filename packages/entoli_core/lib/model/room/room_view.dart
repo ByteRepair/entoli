@@ -8,15 +8,13 @@ import "room_state.dart";
 /// of the room writes its facts here, and whoever holds the room hears each
 /// one whole.
 final class RoomView {
-  RoomView(this._changed, {required this._running, required this._steering});
+  RoomView(this._changed, {required this._running});
 
   final void Function(ChatViewState state) _changed;
 
-  /// Whether a turn is in flight, and what no turn has read yet: the turn
-  /// table's answers, which every state shown carries, so nothing else
-  /// says them.
+  /// Whether a turn is in flight: the turn table's answer, which every
+  /// state shown carries, so nothing else says it.
   final bool Function() _running;
-  final List<Message> Function() _steering;
   ChatViewState _state = ChatViewState();
   bool _closed = false;
 
@@ -29,12 +27,9 @@ final class RoomView {
   void close() => _closed = true;
 
   void show(ChatViewState next) {
-    _state = next.copyWith(isRunning: _running(), steering: _steering());
+    _state = next.copyWith(isRunning: _running());
     if (!_closed) _changed(_state);
   }
-
-  /// Show the turn table as it is now.
-  void refresh() => show(_state);
 
   /// Change the chat as it is now — read after whatever was awaited, so what
   /// changed in flight is not reverted. Nothing where no chat is loaded.
@@ -83,9 +78,9 @@ final class RoomView {
   }
 
   /// The turn that wrote [replyId] has ended, [reason] how. What is left is
-  /// what a reload would now make of the log, so a turn that gave up is offered to be carried on straight
-  /// away — and only one a reload would offer, a callback having nothing to
-  /// carry on.
+  /// what a reload would now make of the log, so a turn that gave up is
+  /// offered to be carried on straight away — and only one a reload would
+  /// offer, a callback having nothing to carry on.
   void turnEnded(String replyId, TurnEnd? reason) {
     final quiet = !_running();
     final messages = _state.chat?.messages ?? const <Message>[];

@@ -41,7 +41,7 @@ final class Steering {
   bool offer(Message say) {
     final turn = turnFor(say);
     if (turn == null || !turn.steers.offer(say)) return false;
-    _view.refresh();
+    show();
     return true;
   }
 
@@ -80,13 +80,19 @@ final class Steering {
   /// say after it.
   List<Message> close(Turn turn) {
     final unread = turn.steers.close();
-    if (unread.isNotEmpty) _view.refresh();
+    if (unread.isNotEmpty) show();
     return unread;
   }
 
+  /// Show what no turn has read yet. A snapshot taken when a say is
+  /// offered, taken back or reported read, not a reading of the turns: a
+  /// turn empties its inbox before the reply shows what it took, and the
+  /// say must not be on neither in between.
+  void show() => _view.show(_view.state.copyWith(steering: _turns.steering));
+
   Message? _take(String id) {
     final say = _turns.withdrawSteer(id);
-    if (say != null) _view.refresh();
+    if (say != null) show();
     return say;
   }
 }

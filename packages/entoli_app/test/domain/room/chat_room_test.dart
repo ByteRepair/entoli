@@ -343,6 +343,20 @@ void main() {
     expect(host.states.last.chat, isNull);
   });
 
+  test("reset answers whoever asked with nothing", () async {
+    app.backend.hold = Completer<void>();
+    addTearDown(() => app.backend.hold?.complete());
+    final (room, _) = await openRoom();
+    final answer = room.ask(
+      app.repo.composeUserPrompt("are you there", project: null),
+    );
+    await waitFor(() => room.state.isRunning, what: "the asked turn");
+
+    room.reset();
+
+    expect((await answer).reply, isNull);
+  });
+
   test(
     "a job that ends between turns is written to the log and the chat",
     () async {

@@ -98,7 +98,6 @@ class ChatRoom {
   late final RoomView _view = RoomView(
     _host.stateChanged,
     running: () => _turns.isNotEmpty,
-    steering: () => _turns.steering,
   );
   late final RoomLog _log = RoomLog(_repo, conversation);
   late final ChatSubAgents _subAgents = _host.subAgents;
@@ -182,8 +181,13 @@ class ChatRoom {
   }
 
   /// Forget the chat: it was deleted, and a room that outlived its page must
-  /// not re-open it from memory.
-  void reset() => _view.show(ChatViewState());
+  /// not re-open it from memory. Whoever asked it something has no answer
+  /// coming, and nothing waits to be said.
+  void reset() {
+    _view.show(ChatViewState());
+    _floor.clear();
+    _asks.close();
+  }
 
   /// The holder is gone: running turns stop being listened to, nothing the
   /// room still has in flight reaches it, and its card states are written
@@ -599,7 +603,8 @@ class ChatRoom {
     // What was said to the turn and never read goes after it. Landed while
     // the turn still holds the room, so a send racing this queues behind it.
     final unread = _steering.close(turn);
-    if (unread.isNotEmpty) {
+    // Nowhere to land them where the chat was deleted under the turn.
+    if (unread.isNotEmpty && state.chat != null) {
       await (goesOn ? _floor.queue(unread) : _floor.land(unread));
       if (_disposed) return;
     }
@@ -672,7 +677,7 @@ final class _RoomForTurns implements TurnRoom {
   }
 
   @override
-  void steerRead(Turn turn) => _room._view.refresh();
+  void steerRead(Turn turn) => _room._steering.show();
 
   @override
   void goalMoved(Turn turn, GoalEvent event) =>
