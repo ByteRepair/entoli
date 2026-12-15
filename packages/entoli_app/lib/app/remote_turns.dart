@@ -20,11 +20,12 @@ import "devices/project.dart";
 import "selection.dart";
 import "settings/confinement.dart";
 import "chat_controller.dart";
+import "home_chat.dart";
 
 /// This device's end of a chat somebody else is watching or driving.
 ///
 /// Nothing about a turn moves: a prompt typed on a mirror is run *here*, by
-/// the same [ChatController] a locally typed one goes through, against the
+/// the same [HomeChat] a locally typed one goes through, against the
 /// same model and the same workspace. What crosses the wire is the asking and
 /// the answering.
 ///
@@ -101,8 +102,7 @@ class RemoteTurnDriver implements RemoteTurns {
   /// them.
   final _published = <String, String>{};
 
-  ChatController _of(String chatId) =>
-      _ref.read(chatControllerProvider(chatId).notifier);
+  HomeChat _of(String chatId) => _ref.read(homeChatOf(chatId));
 
   /// The controller is held by the subscription rather than by the page: a
   /// mirror can be reading a chat this device has nothing on screen for.
@@ -217,7 +217,7 @@ class RemoteTurnDriver implements RemoteTurns {
 
   /// The controller to tell, where there is one: building it would load a
   /// conversation nobody is looking at — a rename from a paired sidebar.
-  ChatController? _openOf(String chatId) =>
+  HomeChat? _openOf(String chatId) =>
       _ref.exists(chatControllerProvider(chatId)) ? _of(chatId) : null;
 
   @override

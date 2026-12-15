@@ -191,11 +191,7 @@ class LocalProject extends Project {
         .read(selectedChatIdProvider.notifier)
         .create(at, meta: meta);
     if (id == null) return false;
-    unawaited(
-      _ref
-          .read(chatControllerProvider(id).notifier)
-          .send(text, attachments: attachments),
-    );
+    unawaited(_ref.read(homeChatOf(id)).send(text, attachments: attachments));
     return true;
   }
 

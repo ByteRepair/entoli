@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
@@ -18,11 +19,10 @@ import "package:entoli_core/model/room/sub_agent_rooms.dart";
 import "package:entoli_core/model/agent_backend.dart" show ConversationRef;
 import "package:entoli_core/model/sub_agents.dart" show ChatSubAgents;
 import "package:entoli_core/transcript/translation.dart";
-import "package:entoli_core/transcript/turn_driver.dart";
-export "package:entoli_core/transcript/turn_driver.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
+import "home_chat.dart";
 import "open_chats.dart";
 
 /// A chat on this device: the [ChatRoom] that drives it, held by Riverpod.
@@ -30,7 +30,7 @@ import "open_chats.dart";
 /// naming the chat, saying a failure out loud, compacting a session that has
 /// grown.
 class ChatController extends Notifier<ChatViewState>
-    implements TurnDriver, RoomHost {
+    implements HomeChat, RoomHost {
   ChatController(this.chatId);
 
   @override
@@ -119,16 +119,21 @@ class ChatController extends Notifier<ChatViewState>
 
   /// Completes with the last [TurnEnd] when every turn in flight now is over.
   /// Null where nothing is running. See [ChatRoom.turnDone].
+  @override
   Future<TurnEnd?>? get turnDone => _room.turnDone;
 
+  @override
   String get replyText => _room.replyText;
 
   /// See [ChatRoom.ask]: what a sub-session is told by the chat that
   /// started it. Said once any compaction has landed, as a send is.
+  @override
   Future<Answer> ask(Message say) => _gate.enter(() => _room.ask(say));
 
+  @override
   void applyState(ChatState written) => _room.applyState(written);
 
+  @override
   void applyTitle(String title) => _room.applyTitle(title);
 
   @override
@@ -174,8 +179,7 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> setCardState(String callId, Map<String, dynamic>? state) =>
       _room.setCardState(callId, state);
 
-  /// Not on [TurnDriver]: an integration is this device's, so a request is
-  /// answered only where the chat lives.
+  @override
   Future<void> answerIntegration(String requestId, IntegrationAnswer answer) =>
       _room.answerIntegration(requestId, answer);
 
@@ -190,6 +194,7 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> abort() => _room.abort();
 
   /// See [ChatRoom.interrupt].
+  @override
   Future<void> interrupt() => _room.interrupt();
 
   @override
@@ -389,6 +394,12 @@ class _TurnGate {
 final chatControllerProvider = NotifierProvider.autoDispose
     .family<ChatController, ChatViewState, String>(ChatController.new);
 
+/// The chat [id] as this device, its home, drives it. The one way to the
+/// controller from outside this file: reading it builds one, and loads the
+/// conversation.
+ProviderListenable<HomeChat> homeChatOf(String id) =>
+    chatControllerProvider(id).notifier;
+
 /// Every sub-agent's room, kept while its chat is: a deleted chat's go with
 /// it.
 final subAgentRoomsProvider = Provider<SubAgentRooms>((ref) {
@@ -420,6 +431,6 @@ Future<void> interruptLiveTurns(ProviderContainer container) => container
         for (final id
             in container.read(agentBackendProvider).runningTurns.value)
           if (container.exists(chatControllerProvider(id)))
-            container.read(chatControllerProvider(id).notifier).interrupt(),
+            container.read(homeChatOf(id)).interrupt(),
       ]),
     );

@@ -34,7 +34,7 @@ Future<void> checkChatExpiry(
   final repo = container.read(chatRepositoryProvider);
   if (keep) {
     final written = await repo.keepExpiredChat(chatId, state);
-    container.read(deviceChatProvider(chatId)).controller?.applyState(written);
+    container.read(deviceChatProvider(chatId)).home?.applyState(written);
   } else {
     container.read(selectedChatIdProvider.notifier).select(null);
     await repo.deleteChat(chatId);

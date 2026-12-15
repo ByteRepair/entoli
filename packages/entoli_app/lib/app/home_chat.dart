@@ -1,0 +1,42 @@
+import "package:entoli_core/model/answer.dart";
+import "package:entoli_core/model/chat_log.dart" show TurnEnd;
+import "package:entoli_core/model/models.dart";
+import "package:entoli_core/transcript/turn_driver.dart";
+
+/// A chat on the device it lives on: a [TurnDriver], and what only its home
+/// can do — nothing here crosses to a paired device. What drives a chat with
+/// no page in front of it (a trigger, voice, a mirror's requests, the app
+/// going away) holds this; a page holds a `DeviceChat`.
+abstract interface class HomeChat implements TurnDriver {
+  /// [spoken] where the words were heard rather than typed.
+  @override
+  Future<void> send(
+    String text, {
+    List<Attachment> attachments,
+    bool queue,
+    bool spoken,
+  });
+
+  /// What a sub-session is told by the chat that started it, and its answer.
+  Future<Answer> ask(Message say);
+
+  /// Completes with the last [TurnEnd] when every turn in flight now is over.
+  /// Null where nothing is running.
+  Future<TurnEnd?>? get turnDone;
+
+  /// The words of the last reply.
+  String get replyText;
+
+  /// Stop every turn so that it can be carried on later, as the app going
+  /// away stops them. [abort] is the user's stop.
+  Future<void> interrupt();
+
+  /// An integration is this device's, so a request for one is answered only
+  /// where the chat lives.
+  Future<void> answerIntegration(String requestId, IntegrationAnswer answer);
+
+  /// Take [written], the chat's state as something else just saved it.
+  void applyState(ChatState written);
+
+  void applyTitle(String title);
+}

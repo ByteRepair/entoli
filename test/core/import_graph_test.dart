@@ -165,6 +165,17 @@ void main() {
     ], isEmpty);
   });
 
+  // Whatever else drives a chat on its home device holds a `HomeChat`, so
+  // what the controller is made of stays its own.
+  test("only the controller's own file names its class", () {
+    final named = RegExp(r"^(?!\s*//).*\bChatController\b", multiLine: true);
+    final own = p.join(appLib, "app", "chat_controller.dart");
+    expect([
+      for (final MapEntry(key: file, value: text) in _texts.entries)
+        if (file != own && named.hasMatch(text)) _relative(file),
+    ], isEmpty);
+  });
+
   // The share viewer runs the core without the app, which is what
   // keeps voice and the native plugins out of it.
   test("the core imports nothing of the app or an adapter", () {

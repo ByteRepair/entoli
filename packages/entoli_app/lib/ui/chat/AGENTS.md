@@ -127,10 +127,15 @@ call in the reply is a label (`TodoActivity`) reading as the task it moved to, "
 **A page reaches a chat through its `DeviceChat`, never through
 `chatControllerProvider`.** Its state is `chatViewProvider`, what drives it
 `DeviceChat.driver`, and the few things only its home device does
-`DeviceChat.controller`, null elsewhere. `ui/` does not import
-`app/chat_controller.dart` at all, which `test/core/import_graph_test.dart`
-holds; what still names the controller is in `app/`, and is this device's by
-definition — serving a mirror, a trigger's send, voice, the app going away.
+`DeviceChat.home`, null elsewhere. `ui/` does not import
+`app/chat_controller.dart` at all.
+
+**Nothing but its own file names `ChatController`.** What drives a chat on
+its home device with no page in front of it — serving a mirror, a trigger's
+send, voice, the app going away — holds a `HomeChat` (`app/home_chat.dart`):
+`TurnDriver`, and what only the home does (`ask`, `interrupt`, `turnDone`,
+`applyState`, answering an integration). `homeChatOf(id)` is the one way to
+it. `test/core/import_graph_test.dart` holds both rules.
 
 `MirrorChatController` is the counterpart of `ChatController` for a chat being
 mirrored from a paired device, and `TurnDriver` is what both implement so that

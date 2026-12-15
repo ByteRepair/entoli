@@ -4,9 +4,9 @@ import "package:entoli_core/model/attachment_picker.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
+import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../providers.dart";
-import "chat_controller.dart";
 import "composer.dart";
 import "devices/chat.dart";
 import "mirror_controller.dart" show Undelivered;

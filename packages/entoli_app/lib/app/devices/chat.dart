@@ -4,6 +4,7 @@ import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 import "package:entoli_core/transcript/storage.dart";
+import "package:entoli_core/transcript/turn_driver.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
@@ -13,6 +14,7 @@ import "../../data/sync/sync_hub.dart"
 import "../../providers.dart";
 import "../app_items.dart";
 import "../chat_controller.dart";
+import "../home_chat.dart";
 import "../mirror_controller.dart";
 import "../sub_agent_records.dart";
 import "device.dart";
@@ -60,8 +62,8 @@ abstract class DeviceChat {
   /// and not written to.
   ProviderListenable<TurnDriver?> get driver;
 
-  /// This device's controller of it, null where another's it is.
-  ChatController? get controller;
+  /// It as its home drives it: null where that is another device.
+  HomeChat? get home;
 
   /// Whether [item] can run on it, and why not where it cannot.
   Availability allows(AppItem item) =>
@@ -111,12 +113,10 @@ class LocalChat extends DeviceChat {
   ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
 
   @override
-  ProviderListenable<TurnDriver> get driver =>
-      chatControllerProvider(id).notifier;
+  ProviderListenable<TurnDriver> get driver => homeChatOf(id);
 
   @override
-  ChatController get controller =>
-      _ref.read(chatControllerProvider(id).notifier);
+  HomeChat get home => _ref.read(homeChatOf(id));
 
   @override
   ({String own, String home}) workspace({required String? project}) {
@@ -204,7 +204,7 @@ class MirroredChat extends DeviceChat {
   );
 
   @override
-  ChatController? get controller => null;
+  Null get home => null;
 
   @override
   Null workspace({required String? project}) => null;

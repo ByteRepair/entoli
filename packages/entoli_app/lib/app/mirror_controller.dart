@@ -7,11 +7,11 @@ import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/wired_skill.dart" show isCommand;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/transcript/translation.dart";
+import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../core/l10n/translation.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
-import "chat_controller.dart" show TurnDriver;
 
 /// The controller a mirrored chat is read through — the counterpart
 /// [ChatController] would have been if it read from the wire instead of the
