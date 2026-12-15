@@ -1,6 +1,5 @@
 import "caption.dart";
 import "formatting.dart" show cutHead, cutTail;
-import "live_voice.dart" show LiveSpeaker;
 
 /// Work the model holding a live conversation passes to the agent: what it
 /// asks for, and what was said since it last asked, for what the asking left

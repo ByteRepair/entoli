@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter/foundation.dart" show ValueListenable;

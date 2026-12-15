@@ -3,6 +3,7 @@ import "dart:async";
 import "package:entoli_core/agent/llm/live_tools.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/spoken_chat_session.dart";
+import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:flutter_test/flutter_test.dart";

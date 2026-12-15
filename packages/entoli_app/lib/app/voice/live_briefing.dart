@@ -3,7 +3,6 @@ import "package:entoli_core/agent/templates.dart" show systemProse;
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/formatting.dart" show cutHead;
-import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";

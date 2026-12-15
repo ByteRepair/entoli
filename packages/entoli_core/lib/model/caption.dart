@@ -1,6 +1,6 @@
 import "package:collection/collection.dart";
 
-import "live_voice.dart" show LiveSpeaker;
+enum LiveSpeaker { user, assistant }
 
 /// What one side said in a live conversation, kept on the log as a
 /// `callEvent` keyed by its own id: part of the chat's history and no part of

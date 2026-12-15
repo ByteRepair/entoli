@@ -4,6 +4,7 @@ import "dart:convert";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:http/http.dart" as http;
 
+import "../../model/caption.dart" show LiveSpeaker;
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "http_stream.dart";

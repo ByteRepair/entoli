@@ -1,7 +1,6 @@
 import "package:flutter/material.dart";
 
 import "../../../model/caption.dart";
-import "../../../model/live_voice.dart" show LiveSpeaker;
 import "../../selection/rich_selection_area.dart";
 
 /// What was said in a live conversation, as lines rather than messages: the

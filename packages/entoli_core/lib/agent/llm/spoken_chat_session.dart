@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:uuid/uuid.dart";
 
+import "../../model/caption.dart" show LiveSpeaker;
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "../../model/speech_text.dart";

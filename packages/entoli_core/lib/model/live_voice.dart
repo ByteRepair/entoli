@@ -1,5 +1,7 @@
 import "package:flutter/foundation.dart" show ValueListenable;
 
+import "caption.dart" show LiveSpeaker;
+
 /// Places live calls: the microphone and the speaker joined to a service that
 /// holds the conversation itself. One call at a time, since the device has one
 /// microphone.
@@ -84,8 +86,6 @@ abstract interface class LiveSession {
 
   Future<void> close();
 }
-
-enum LiveSpeaker { user, assistant }
 
 sealed class LiveEvent {
   const LiveEvent();

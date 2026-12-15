@@ -9,7 +9,6 @@ import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/hand_off.dart";
-import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter_test/flutter_test.dart";
