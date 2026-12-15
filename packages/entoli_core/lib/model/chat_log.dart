@@ -303,7 +303,7 @@ class ChatTree {
   final _compactions = <String, ConversationCompaction>{};
   final _goals = <String, List<GoalMark>>{};
   var _callEvents = <String, Map<String, Map<String, dynamic>>>{};
-  var _captions = const <Caption>[];
+  final _captions = <String, Caption>{};
 
   /// The child of [of] the thread runs through: the one last selected, or
   /// failing that the newest, since a thread just written is the one to read.
@@ -479,7 +479,7 @@ class ChatTree {
 
       case CallEventRecord(kind: Caption.eventKind, :final callId, :final data):
         if (Caption.parse(callId, data) case final caption?) {
-          _captions = _captions.having(caption);
+          _captions[caption.id] = caption;
         }
 
       case CallEventRecord(:final callId, :final kind, :final data):
@@ -519,7 +519,7 @@ class ChatTree {
       compactions: liveCompactions,
       callEvents: _callEvents,
       goals: liveGoals,
-      captions: _captions,
+      captions: _captions.values.oldestFirst,
       calls: {for (final node in nodes.values) ...node.toolResults.keys},
     );
   }

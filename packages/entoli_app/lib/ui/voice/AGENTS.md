@@ -60,9 +60,11 @@ The dock lies on the desk, being pressed rather than read. From the top:
   window's height, where a `LayoutBuilder` would put each frame in a layout pass.
 - **The word**, because motion cannot say `Starting` or `Failed`, and under it
   what else there is to know: that speaking now steers the agent or cuts the
-  reply, or why the session failed. The word is the voiceprint's semantics label.
+  reply, or what went wrong: a live reply that failed leaves the conversation
+  going on. The word is the voiceprint's semantics label.
 - **Three keys, one promise each**: Mute shuts the microphone, Stop shuts the
-  reply up and is dead unless one is being read out, Done goes back to typing.
+  reply up and is dead unless one is being read out, Done goes back to typing,
+  and so does Android's Back.
 
 **What a state looks like is said once**, in `VoiceLook.of`: its word, its hint,
 its colour and its `BarMotion`. Every colour is a scheme role.
@@ -98,8 +100,8 @@ button nobody can find. `openVoice` is that rule for the open chat, and
 `startVoiceChat` beside it for the new-chat screen's circle and the assistant
 gesture's voice view, which goes to that screen first. Either closes what covers
 the chat pane, since that is where the dock stands. Both read
-`voiceReadyProvider` themselves, which they can because **which models are installed is read before
-the app is built** — `AppSession.start` scans for them and seeds
+`voiceReadyProvider` themselves, which they can because **which models are
+installed is read before the app is built** — `AppSession.start` scans for them and seeds
 `InstalledVoiceModels` with what it found, the bargain `promptLibraryProvider`
 already makes and for the reason it makes it. Asked lazily it is a disk scan
 that answers "none" until it finishes, and a button's callback reads rather than
@@ -107,8 +109,8 @@ watches, so the first press would have offered settings to someone who has both
 models however long the app had been open. That was first fixed by making it
 the caller's problem — a `ready` parameter, and two comments saying it had to be
 watched and not read — which is a contract every next way in has to be told
-about, and is silently wrong when it is not. **It gives the field its width back the moment there is
-a message in it**: something typed is something to send rather than to say. That
+about, and is silently wrong when it is not. **It gives the field its width back
+the moment there is a message in it**: something typed is something to send rather than to say. That
 is an `AnimatedSize` around the button and nothing else — the row is laid out
 again on every frame of it, and the `Expanded` field takes whatever it gives up.
 
@@ -116,7 +118,10 @@ again on every frame of it, and the `Expanded` field takes whatever it gives up.
 
 **There is one `VoiceController`, for the app**, because there is one microphone
 and one worker isolate (`packages/entoli_core/lib/model/voice.dart`). Its state
-says which chat it is in: `chatId`, null for the new-chat screen.
+says which chat it is in: `chatId`, null for the new-chat screen. Each time in
+voice mode is a `_Visit` of its own, which holds that chat and is the stage its
+dialogue acts on: one still keeping what was said as it closes reaches its own
+chat, not the next one's.
 
 **It lasts while its chat is the one in the chat pane, and ends when that
 changes**: another chat or project picked, the chat deleted, or a new-chat screen
@@ -255,11 +260,7 @@ exists because something is in it — so a session nobody spoke in leaves nothin
 behind, and there is no delete-if-empty anywhere to clean up after one.
 
 Making the chat selects it, so the pane goes from the new-chat screen to the
-chat's page with the session up. `_speakInto` moves the session over, closing
-the old subscription before opening the new one, and the close is load-bearing
-rather than tidy: `ref.listen` hands the element a subscription to *dispose*,
-not to re-point, so one left open goes on reading the previous chat's replies
-out into this session.
+chat's page with the session up.
 
 **One chat per session, however fast the words come.** The microphone is open
 for as long as the chat is being written down, so a second utterance arrives to

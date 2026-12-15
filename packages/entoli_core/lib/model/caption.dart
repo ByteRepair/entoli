@@ -1,3 +1,5 @@
+import "package:collection/collection.dart";
+
 import "live_voice.dart" show LiveSpeaker;
 
 /// What one side said in a live conversation, kept on the log as a
@@ -63,13 +65,13 @@ final class Caption {
   }
 }
 
-/// A chat's, oldest first.
-extension Captions on List<Caption> {
-  /// With [caption] in its place, instead of what it said before. One with
-  /// nothing in it is none.
-  List<Caption> having(Caption caption) => [
-    for (final c in this)
-      if (c.id != caption.id) c,
-    if (caption.text.isNotEmpty) caption,
-  ]..sort((a, b) => a.at.compareTo(b.at));
+/// A chat's.
+extension Captions on Iterable<Caption> {
+  /// Those with something in them, by when each started being said.
+  List<Caption> get oldestFirst =>
+      where((c) => c.text.isNotEmpty).sortedBy((c) => c.at);
+
+  /// With [caption] instead of what it said before, oldest first.
+  List<Caption> having(Caption caption) =>
+      [...where((c) => c.id != caption.id), caption].oldestFirst;
 }

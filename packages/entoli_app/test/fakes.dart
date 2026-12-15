@@ -1505,6 +1505,9 @@ class FakeVoiceSession implements VoiceSession {
   var hushed = 0;
   var disposed = false;
 
+  /// Set to make [dispose] throw, once it has let go.
+  String? refusal;
+
   /// Whether the microphone is open. A session opens shut and the controller
   /// asks for it, which is what taking turns is.
   var listening = false;
@@ -1538,6 +1541,7 @@ class FakeVoiceSession implements VoiceSession {
   Future<void> dispose() async {
     disposed = true;
     await _events.close();
+    if (refusal case final refusal?) throw StateError(refusal);
   }
 
   void begin() => _events.add(const VoiceBegan());

@@ -74,14 +74,11 @@ class _IncomingAssistantState extends ConsumerState<IncomingAssistant> {
       ref,
       localProject(projectOrDefault(settings.assistantProject, projects)),
     );
-    switch (settings.assistantView) {
-      // Voice mode asks about its models first and lands on the settings rather
-      // than a dead page where they are missing, which is the answer every
-      // other way in already gets.
-      case AssistantView.voice:
-        await startVoiceChat(context, ref);
-      case AssistantView.chat:
-        openNewChat(context, ref);
+    // For the voice view too, which may have nothing to start with: the screen
+    // is what says a project wants setting up.
+    openNewChat(context, ref);
+    if (settings.assistantView == AssistantView.voice) {
+      await startVoiceChat(context, ref);
     }
   }
 

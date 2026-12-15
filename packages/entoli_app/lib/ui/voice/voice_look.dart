@@ -29,37 +29,50 @@ class VoiceLook {
           : Phrase((tr) => tr.chat.paused),
       (scheme) => scheme.outline,
       const StillBars(),
-      hint: state.pushToTalk ? Phrase((tr) => tr.chat.holdToTalk) : null,
+      hint:
+          _errorOf(state) ??
+          (state.pushToTalk ? Phrase((tr) => tr.chat.holdToTalk) : null),
     ),
     VoiceStatus.listening => VoiceLook._(
       Phrase((tr) => tr.chat.listening),
       (scheme) => scheme.onSurface,
       const VoicedBars(unknown: 0),
+      hint: _errorOf(state),
     ),
     VoiceStatus.thinking => VoiceLook._(
       Phrase((tr) => tr.transcript.thinking),
       (scheme) => scheme.secondary,
       const TravellingBars(),
-      hint: state.hearing ? Phrase((tr) => tr.chat.speakToSteerTheAgent) : null,
+      hint: _hintOf(state, Phrase((tr) => tr.chat.speakToSteerTheAgent)),
     ),
     VoiceStatus.speaking => VoiceLook._(
       Phrase((tr) => tr.chat.speaking),
       (scheme) => scheme.primary,
       const VoicedBars(unknown: 0.5),
-      hint: state.hearing ? Phrase((tr) => tr.chat.speakToInterrupt) : null,
+      hint: _hintOf(state, Phrase((tr) => tr.chat.speakToInterrupt)),
     ),
     VoiceStatus.failed => VoiceLook._(
       Phrase((tr) => tr.chat.failed),
       (scheme) => scheme.error,
       const StillBars(),
-      hint: switch (state.error) {
-        final error? => Verbatim(error),
-        null => null,
-      },
+      hint: _errorOf(state),
     ),
   };
 
+  static Phrase? _errorOf(VoiceViewState state) => switch (state.error) {
+    final error? => Verbatim(error),
+    null => null,
+  };
+
+  /// What [speaking] does now, where the microphone is open for it. Not while
+  /// Talk is held, which is speaking already.
+  static Phrase? _hintOf(VoiceViewState state, Phrase speaking) =>
+      _errorOf(state) ?? (state.hearing && !state.pushToTalk ? speaking : null);
+
   final Phrase word;
+
+  /// What went wrong where something did, whatever the state: a reply that
+  /// failed leaves the conversation going on.
   final Phrase? hint;
   final Color Function(ColorScheme scheme) colour;
   final BarMotion motion;

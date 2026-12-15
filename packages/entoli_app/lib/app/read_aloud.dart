@@ -39,9 +39,9 @@ class ReadAloud extends Notifier<String?> {
   /// Returns what went wrong, or null — a snack bar belongs to the page that
   /// has a `Scaffold`, not to a notifier.
   Future<String?> toggle(String id, String said) async {
-    if (_yielded) return ref.read(translationProvider).chat.leaveVoiceModeFirst;
     final reading = state;
     await stop();
+    if (_yielded) return ref.read(translationProvider).chat.leaveVoiceModeFirst;
     if (reading == id) return null;
 
     final settings = ref.read(appSettingsProvider);

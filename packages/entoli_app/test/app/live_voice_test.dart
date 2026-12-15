@@ -309,7 +309,33 @@ void main() {
     );
   });
 
-  test("a chat that cannot be made ends the call", () async {
+  test(
+    "what was said stays in its chat, voice mode being in another",
+    () async {
+      final other = (await app.seedChat()).state.id;
+      await open(null);
+      final left = Completer<String>();
+      app.container.listen(selectedChatIdProvider, (_, id) {
+        if (id == null || left.isCompleted || id == other) return;
+        left.complete(id);
+        // The chat has just been made, with nothing kept in it yet.
+        scheduleMicrotask(() => open(other));
+      });
+      service
+        ..userSays("one")
+        ..userSays("two");
+
+      final made = await left.future;
+      await waitFor(
+        () => view(made).chat?.captions.length == 2,
+        what: "both captions",
+      );
+      await waitFor(() => state().chatId == other, what: "the other chat");
+      expect(view(other).chat!.captions, isEmpty);
+    },
+  );
+
+  test("a chat that cannot be made ends the call, and not the next", () async {
     await open(null);
     final chats = app.config.fs.directory(app.config.chatsDir());
     if (chats.existsSync()) chats.deleteSync(recursive: true);
@@ -320,6 +346,10 @@ void main() {
       what: "the failure",
     );
     expect(service.call.closed, isTrue);
+
+    app.config.fs.file(chats.path).deleteSync();
+    await voice.start();
+    expect(state().status, VoiceStatus.listening);
   });
 
   test("a call that ends by itself says so, and Done closes one", () async {

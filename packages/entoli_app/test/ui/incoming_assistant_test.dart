@@ -4,6 +4,8 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_app/ui/assistant/incoming_assistant.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
+import "package:entoli_app/ui/chat/widgets/needs_setup_bar.dart";
+import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/voice/voice_dock.dart";
 
@@ -126,6 +128,22 @@ void main() {
     // `runAsync` rather than `io`: the voiceprint never comes to rest, so the
     // settle `io` starts with would time out on it.
     expect(await tester.runAsync(() => app.repo.listChats()), isEmpty);
+  });
+
+  testWidgets("the voice view opens the screen of a project to set up", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await launchWith(
+      tester,
+      AppSettings(
+        assistantView: AssistantView.voice,
+        assistantProject: ByteRepairProject().dir,
+      ),
+      under: const ChatPage(),
+    );
+
+    expect(find.byType(NeedsSetupBar), findsOneWidget);
   });
 
   testWidgets("the voice view with no models offers the settings instead", (

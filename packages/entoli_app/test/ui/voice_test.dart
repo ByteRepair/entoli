@@ -425,6 +425,26 @@ void main() {
   });
 
   test(
+    "a session that will not close does not keep the next waiting",
+    () async {
+      final id = await startVoice();
+      app.voice.session!.refusal = "the device is gone";
+      await voice().stop();
+
+      await voice().start(id);
+      expect(voiceState().status, VoiceStatus.listening);
+    },
+  );
+
+  test("a reply that failed says so while the conversation goes on", () {
+    const went = VoiceViewState(
+      status: VoiceStatus.listening,
+      error: "over quota",
+    );
+    expect(VoiceLook.of(went).hint?.english, "over quota");
+  });
+
+  test(
     "a model that will not load says so rather than opening silent",
     () async {
       app.voice.refusal = "Entoli was not allowed to use the microphone.";
@@ -462,6 +482,13 @@ void main() {
       await tester.tap(find.text("Done"));
       await pumpUntil(tester, find.byType(Composer));
       expect(find.byType(VoiceDock), findsNothing);
+      expect(app.voice.session!.disposed, isTrue);
+    });
+
+    testWidgets("Back is Done", (tester) async {
+      await upIn(tester);
+      await tester.binding.handlePopRoute();
+      await pumpUntil(tester, find.byType(Composer));
       expect(app.voice.session!.disposed, isTrue);
     });
 

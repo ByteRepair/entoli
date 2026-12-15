@@ -8,8 +8,8 @@ import "voice_state.dart";
 /// has whichever way it is held — the one microphone, the chat it makes, the
 /// foreground hold — is the controller's.
 abstract interface class VoiceDialogue {
-  /// What the voiceprint follows in [status]: how loud whoever is talking is. Null
-  /// where that is not known.
+  /// What the voiceprint follows in [status]: how loud whoever is talking is.
+  /// Null where that is not known.
   ValueListenable<double>? levelIn(VoiceStatus status);
 
   /// Opens the devices. Throws where it cannot, and leaves nothing open where

@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/live_voice.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/voice.dart";
@@ -25,28 +26,19 @@ import "voice/voice_state.dart";
 
 export "voice/voice_state.dart";
 
-/// Voice mode: the one session the device can hold, the chat it speaks into,
-/// and what the dock draws of it. How it is held is its [VoiceDialogue]'s.
+/// Voice mode: the one session the device can hold, and what the dock draws of
+/// it. Which chat it speaks into is its [_Visit]'s, and how it is held its
+/// [VoiceDialogue]'s.
 ///
 /// One for the app, since a session is the microphone and a worker isolate and
 /// there is one of each. It lasts while its chat is the one in the chat pane,
 /// or the new-chat screen for one with no chat yet: see "Where voice mode is".
-class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
-  /// The chat being spoken into: the one this session was opened over, or the
-  /// one it made on the first word.
-  String? _chatId;
+class VoiceController extends Notifier<VoiceViewState> {
+  /// Null where voice mode is not up.
+  _Visit? _visit;
 
-  /// The chat's replies, while a session is on.
-  ProviderSubscription<ChatViewState>? _chatEvents;
-
-  /// The chat being made, while it is being made — see [openChat].
-  Future<String?>? _creating;
-
-  /// The session's from before it opens until it is shut.
-  VoiceDialogue? _dialogue;
-
-  /// The last session, letting the device go.
-  Future<void>? _closing;
+  /// The sessions before, letting the device go.
+  Future<void> _closing = Future.value();
 
   /// Whether the platform holds the process open for this, which it does once
   /// the session has opened.
@@ -80,54 +72,21 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   /// cannot make one here any more. Its turn goes on, as a typed one does. A
   /// chat being made is on its way to being the one in the pane.
   void _stay() {
-    if (_creating != null) return;
+    final visit = _visit;
+    if (visit == null || visit.isMakingChat) return;
     final shown = ref.read(selectedChatIdProvider);
     final there =
-        shown == _chatId && (shown != null || ref.read(newChatHereProvider));
+        shown == visit.chatId &&
+        (shown != null || ref.read(newChatHereProvider));
     if (!there) unawaited(stop());
   }
 
-  void _onChat(ChatViewState? was, ChatViewState now) {
-    if (state.isOn) _dialogue?.follow(was, now);
-  }
+  bool _isOn(_Visit visit) =>
+      ref.mounted && identical(_visit, visit) && state.isOn;
 
-  /// Point the session at [id], and read its replies from here on.
-  void _speakInto(String? id) {
-    _chatEvents?.close();
-    _chatId = id;
-    _chatEvents = id == null
-        ? null
-        : ref.listen(ref.read(heldChatProvider(id)).view, _onChat);
-  }
+  VoiceStatus get _status => state.status;
 
-  HeldChat? get _held => switch (_chatId) {
-    final id? when ref.mounted => ref.read(heldChatProvider(id)),
-    _ => null,
-  };
-
-  @override
-  VoiceStatus get status => ref.mounted ? state.status : VoiceStatus.off;
-
-  @override
-  bool get isOn => ref.mounted && state.isOn;
-
-  @override
-  HostedChat? get chat => _held?.hosted;
-
-  @override
-  ChatViewState? get view => switch (_held) {
-    final held? => ref.read(held.view),
-    null => null,
-  };
-
-  @override
-  void show(VoiceStatus status, {String? error}) {
-    if (isOn) _show(status, error: error);
-  }
-
-  @override
-  Future<void> fail(String error) async {
-    if (!isOn) return;
+  Future<void> _fail(String error) async {
     voiceFailed("the session ended");
     final closed = _shutdown();
     _show(VoiceStatus.failed, error: error);
@@ -147,7 +106,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     bool? pushToTalk,
   }) {
     final was = state.status;
-    final dialogue = _dialogue;
+    final dialogue = _visit?.dialogue;
     final shut = paused ?? state.paused;
     final held = pushToTalk ?? state.pushToTalk;
     final hearing =
@@ -163,18 +122,18 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       hearing: hearing,
       paused: shut,
       pushToTalk: held,
-      chatId: _chatId,
+      chatId: _visit?.chatId,
     );
     if (status != was) voiceLog(() => "${was.name} -> ${status.name}");
     dialogue?.setMicrophone(hearing, finish: shut);
   }
 
-  /// What the picks give to hold the session with, or null.
-  VoiceDialogue? _pick(AppSettings settings) {
+  /// What the picks give to hold [visit] with, or null.
+  VoiceDialogue? _pick(AppSettings settings, _Visit visit) {
     VoiceDialogue live(LiveSession session) => LiveDialogue(
-      this,
+      visit,
       session,
-      briefing: LiveBriefing(ref, _chatId).write,
+      briefing: LiveBriefing(ref, visit.chatId).write,
       ended: ref.read(translationProvider).chat.theCallEnded,
     );
     Future<VoiceSession> Function() voice(
@@ -205,7 +164,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
         talking.converse(voice(hearing, speaking, calling: true)),
       ),
       TurnsPlan(:final hearing, :final speaking) => CascadeDialogue(
-        this,
+        visit,
         voice(hearing, speaking),
       ),
       null => null,
@@ -215,13 +174,12 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   /// Open voice mode over [chatId], or with nothing to speak into yet: the
   /// first word then makes the chat. Wherever it was already on, it ends.
   Future<void> start([String? chatId]) async {
-    if (state.isOn && _chatId == chatId) return;
-    await stop();
-    if (!ref.mounted) return;
-    _chatId = chatId;
+    if (state.isOn && _visit?.chatId == chatId) return;
+    unawaited(stop());
+    final visit = _visit = _Visit(this, ref, chatId);
     final settings = ref.read(appSettingsProvider);
     final pushToTalk = settings.voicePushToTalk;
-    final dialogue = _dialogue = _pick(settings);
+    final dialogue = visit.dialogue = _pick(settings, visit);
     if (dialogue == null) {
       voiceFailed("no models picked");
       return _show(
@@ -230,15 +188,15 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       );
     }
     _show(VoiceStatus.starting, paused: pushToTalk, pushToTalk: pushToTalk);
-    _speakInto(chatId);
-    // Everything else that could be holding the device lets go first.
-    await _reader.giveWay();
-    await _closing;
-    if (!identical(_dialogue, dialogue)) return;
+    visit.followChat();
     try {
+      // Everything else that could be holding the device lets go first.
+      await _reader.giveWay();
+      await _closing;
+      if (!visit.isOn) return;
       await dialogue.open();
       // Stopped meanwhile, which closed it.
-      if (!identical(_dialogue, dialogue)) return;
+      if (!visit.isOn) return;
       // Its own kind: the notification's Stop leaves voice mode and leaves a
       // running turn alone, which has a Stop of its own.
       _stops = _work.stopRequests
@@ -248,16 +206,16 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       unawaited(_work.listening(true));
       _show(VoiceStatus.listening);
     } catch (e) {
-      if (!identical(_dialogue, dialogue)) return;
-      await fail("$e");
+      if (visit.isOn) await _fail("$e");
     }
   }
 
   /// Leave voice mode: Done, the notification's Stop, and its chat leaving the
   /// pane. The dock goes at once, and the device as soon as it lets go.
   Future<void> stop() async {
-    if (!ref.mounted || !state.isUp) return;
+    if (!ref.mounted || _visit == null) return;
     final closed = _shutdown();
+    _visit = null;
     _show(VoiceStatus.off);
     await closed;
   }
@@ -301,52 +259,135 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
 
   /// Shut the reply up without leaving voice mode — Stop, in the `VoiceDock`.
   Future<void> hush() async {
-    if (ref.mounted) await _dialogue?.hush();
+    if (ref.mounted) await _visit?.dialogue?.hush();
   }
 
   Future<void> _shutdown() {
-    _chatEvents?.close();
-    _chatEvents = null;
-    final dialogue = _dialogue;
-    _dialogue = null;
+    final dialogue = _visit?.end();
     unawaited(_stops?.cancel());
     _stops = null;
     // Only where one was taken: the platform's hold is a flag, not a count.
     if (_holds) unawaited(_work.listening(false));
     _holds = false;
-    if (dialogue == null) return _closing ?? Future.value();
+    if (dialogue == null) return _closing;
     _reader.takeBack();
-    return _closing = dialogue.close();
+    return _closing = _close(dialogue, after: _closing);
   }
 
-  /// The first word of a session started with nothing to speak into, and one
-  /// at a time — a second utterance arrives while this is still writing. See
-  /// "Taking turns".
+  static Future<void> _close(
+    VoiceDialogue dialogue, {
+    required Future<void> after,
+  }) async {
+    try {
+      await dialogue.close();
+    } catch (e) {
+      logFailure("voice", "a session did not close", e);
+    }
+    await after;
+  }
+}
+
+/// One time in voice mode, and the chat it speaks into. Each has its own, so
+/// that a session still finishing what it was saying cannot reach the chat, or
+/// the dock, of the one after it.
+final class _Visit implements VoiceStage {
+  _Visit(this._voice, this._ref, this._chatId);
+
+  final VoiceController _voice;
+  final Ref _ref;
+
+  /// How it is held, until it is over.
+  VoiceDialogue? dialogue;
+
+  /// The one this was opened over, or the one it made on the first word.
+  String? get chatId => _chatId;
+  String? _chatId;
+
+  /// The chat's replies, while this is on.
+  ProviderSubscription<ChatViewState>? _replies;
+
+  Future<String?>? _making;
+  bool get isMakingChat => _making != null;
+
+  HeldChat? get _held => switch (_chatId) {
+    final id? when _ref.mounted => _ref.read(heldChatProvider(id)),
+    _ => null,
+  };
+
+  @override
+  HostedChat? get chat => _held?.hosted;
+
+  @override
+  ChatViewState? get view => switch (_held) {
+    final held? => _ref.read(held.view),
+    null => null,
+  };
+
+  @override
+  bool get isOn => _voice._isOn(this);
+
+  @override
+  VoiceStatus get status => isOn ? _voice._status : VoiceStatus.off;
+
+  @override
+  void show(VoiceStatus status, {String? error}) {
+    if (isOn) _voice._show(status, error: error);
+  }
+
+  @override
+  Future<void> fail(String error) async {
+    if (isOn) await _voice._fail(error);
+  }
+
+  /// Reads the chat's replies from here on, where there is one.
+  void followChat() {
+    if (_held case final held?) {
+      _replies = _ref.listen(held.view, (was, now) {
+        if (isOn) dialogue?.follow(was, now);
+      });
+    }
+  }
+
+  /// Nothing more is read or shown. Gives back what is left to close.
+  VoiceDialogue? end() {
+    _replies?.close();
+    _replies = null;
+    final held = dialogue;
+    dialogue = null;
+    return held;
+  }
+
+  /// The first word of one started with nothing to speak into, and one at a
+  /// time: a second utterance arrives while this is still writing. See "Taking
+  /// turns".
   @override
   Future<HostedChat?> openChat() async {
     if (chat case final chat?) return chat;
-    if (!ref.mounted) return null;
-    final id = await (_creating ??= _create());
-    if (!ref.mounted) return null;
-    if (id == null) {
-      await fail(ref.read(translationProvider).shell.couldNotStartAChat);
-      return null;
+    if (!_ref.mounted) return null;
+    if (await (_making ??= _make()) == null && _ref.mounted) {
+      // Not waited for: closing waits for what was said to be kept, which is
+      // what waits for this.
+      unawaited(fail(_ref.read(translationProvider).shell.couldNotStartAChat));
     }
-    return ref.read(heldChatProvider(id)).hosted;
+    return chat;
   }
 
-  Future<String?> _create() async {
-    final id = await ref
+  Future<String?> _make() async {
+    final id = await _ref
         .read(selectedChatIdProvider.notifier)
         .create(
-          ref.read(selectedProjectProvider),
-          meta: ref.read(newChatMetaProvider).value,
+          _ref.read(selectedProjectProvider),
+          meta: _ref.read(newChatMetaProvider).value,
         );
-    _creating = null;
-    if (!ref.mounted || id == null || !state.isOn || _chatId != null) return id;
-    _speakInto(id);
-    _show(state.status);
-    _stay();
+    _making = null;
+    _chatId = id;
+    if (id == null || !_ref.mounted) return id;
+    if (isOn) {
+      followChat();
+      show(status);
+    }
+    // Whoever is on now: the pane is the new chat's.
+    _voice._stay();
     return id;
   }
 }

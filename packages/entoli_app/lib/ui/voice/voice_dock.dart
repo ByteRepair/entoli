@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/translation.dart";
@@ -38,8 +40,9 @@ class VoiceDock extends ConsumerWidget {
         level: state.level,
       ),
     );
-    final keys = _keys(context.tr, state, ref.read(_controller));
-    return DecoratedBox(
+    final voice = ref.read(_controller);
+    final keys = _keys(context.tr, state, voice);
+    final dock = DecoratedBox(
       decoration: BoxDecoration(
         color: Edition.of(context).desk,
         borderRadius: const BorderRadius.vertical(
@@ -54,6 +57,16 @@ class VoiceDock extends ConsumerWidget {
             : const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: low ? _row(look, print, keys) : _column(look, print, keys),
       ),
+    );
+    return PopScope(
+      canPop: false,
+      // Back is Done, where there is no drawer open for it to close.
+      onPopInvokedWithResult: (didPop, _) {
+        final covered =
+            ModalRoute.of(context)?.willHandlePopInternally ?? false;
+        if (!didPop && !covered) unawaited(voice.stop());
+      },
+      child: dock,
     );
   }
 
