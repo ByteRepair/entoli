@@ -1959,18 +1959,22 @@ void main() {
 
     test("a silent reply does not cancel what the user scheduled", () async {
       await _inTeam(app);
-      app.backend.scriptedRounds = [
-        _silent,
-        const [TextDelta("on it"), DoneEvent()],
-      ];
+      app.backend.scriptedFor = {
+        "explore": [_silent],
+        "build": [
+          const [TextDelta("on it"), DoneEvent()],
+        ],
+      };
       final (id, _) = await startTurn(
         "@explore and @build, have a look",
         project: "team",
       );
       await waitIdle(id, limit: const Duration(seconds: 5));
 
-      expect(app.backend.prompts, hasLength(2));
-      expect(app.backend.prompts[1].participant, "build");
+      // The two reach the backend in either order.
+      expect([
+        for (final p in app.backend.prompts) p.participant,
+      ], unorderedEquals(["explore", "build"]));
     });
 
     for (final ordering in [
