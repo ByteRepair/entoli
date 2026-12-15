@@ -133,8 +133,7 @@ call in the reply is a label (`TodoActivity`) reading as the task it moved to, "
 **Nothing but its own file and `LocalChat` names the controller.** What
 drives a chat on its home device with no page in front of it — serving a
 mirror, a trigger's send, voice, the app going away — reads
-`localChatProvider(id)`, which throws for a chat that runs on a paired
-device: a `LocalChat`, whose `home` is a `HomeChat`
+`localChatProvider(id)`: a `LocalChat`, whose `home` is a `HomeChat`
 (`app/home_chat.dart`: `TurnDriver`, and what only the home does — `ask`,
 `interrupt`, `turnDone`, `applyState`, answering an integration) and whose
 `view` is its state. Reading either builds the controller and loads the

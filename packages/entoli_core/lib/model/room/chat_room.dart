@@ -9,13 +9,11 @@ import "../background_report.dart";
 import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../goal.dart";
-import "../integration_request.dart";
 import "../log.dart";
 import "../models.dart";
 import "../prompt_library.dart" show nameOf;
 import "../reaction.dart";
 import "../reply_suggestions.dart";
-import "../sub_agent_log.dart" show replyTo;
 import "../sub_agents.dart";
 import "../wired_skill.dart";
 import "agent.dart";
@@ -25,6 +23,7 @@ import "call_notes.dart";
 import "compaction.dart";
 import "floor.dart";
 import "goals.dart";
+import "integration_answers.dart";
 import "loading.dart";
 import "opening.dart";
 import "reacting.dart";
@@ -64,6 +63,7 @@ export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
 ///   room schedules off the stamp rather than re-reading the text.
 class ChatRoom {
   ChatRoom(this.conversation, this._repo, this._host) {
+    // Built here rather than on first use: each listens from the start.
     _loading = Loading(_load());
     _waits = TurnWaits(_view, _repo, chatId, _subAgents, _turns);
     _background = Background(
@@ -78,7 +78,7 @@ class ChatRoom {
     // Not from the constructor itself: the holder is still building on this
     // call. A report posted while no room was open is heard once this one is.
     unawaited(
-      _ready.then((_) {
+      _loading.done.then((_) {
         _background
           ..list()
           ..wakeIfQuiet();
@@ -98,6 +98,7 @@ class ChatRoom {
   late final RoomView _view = RoomView(
     _host.stateChanged,
     running: () => _turns.isNotEmpty,
+    steering: () => _turns.steering,
   );
   late final RoomLog _log = RoomLog(_repo, conversation);
   late final ChatSubAgents _subAgents = _host.subAgents;
@@ -107,24 +108,29 @@ class ChatRoom {
     _view,
     _log,
     say: _prompt,
-    note: (text) => _floor.land([_composeSay(text, const [])]),
+    note: (text) async {
+      final chat = state.chat;
+      if (chat == null) return;
+      await _floor.land([_floor.stamped(_compose(chat, text, const []))]);
+    },
   );
   late final Compaction _compaction = Compaction(
     _view,
     _repo,
     conversation,
     _threads,
-    lead: (chat) => _roster(chat).lead,
+    lead: (chat) => _settings.rosterOf(chat).lead,
     open: _openTurn,
   );
 
   final Turns _turns = Turns();
-  final Asks _asks = Asks();
+  late final Asks _asks = Asks(_view, _log, _turns);
+  late final RoomSettings _settings = _host.settings;
   late final Floor _floor = Floor(
     _view,
     _log,
     _turns,
-    _host.settings,
+    _settings,
     open: _openTurn,
   );
   late final Steering _steering = Steering(
@@ -133,7 +139,7 @@ class ChatRoom {
     chatId,
     _turns,
     _floor,
-    _host.settings,
+    _settings,
   );
   late final Reacting _reactions = Reacting(
     _view,
@@ -142,6 +148,11 @@ class ChatRoom {
     newId: _uuid.v4,
   );
   late final TurnWaits _waits;
+  late final IntegrationAnswers _integrations = IntegrationAnswers(
+    _view,
+    _repo,
+    _floor,
+  );
   late final CallNotes _notes = CallNotes(_view, _log, _repo, chatId, _loading);
   late final TurnRoom _forTurns = _RoomForTurns(this);
 
@@ -156,10 +167,8 @@ class ChatRoom {
   /// silently does nothing.
   late final Loading _loading;
 
-  Future<void> get _ready => _loading.done;
-
   /// Completes once the conversation is read, so [state] holds it.
-  Future<void> get loaded => _ready;
+  Future<void> get loaded => _loading.done;
 
   Future<void> _load() async {
     try {
@@ -197,10 +206,6 @@ class ChatRoom {
   /// Null where nothing is running.
   Future<TurnEnd?>? get turnDone => _turns.done;
 
-  Roster _roster(Chat chat) => _host.settings.roster(chat.state.project);
-
-  List<Message> get _thread => state.chat?.messages ?? const [];
-
   /// The text of the newest message: a running turn's reply, while it is the
   /// only turn.
   String get replyText => state.chat?.messages.lastOrNull?.plainText ?? "";
@@ -237,17 +242,28 @@ class ChatRoom {
     bool queue = false,
     bool spoken = false,
   }) async {
-    await _ready;
+    await _loading.done;
     if (state.chat == null) return;
     if (wiredSkillFromText(text) case (:final skill, :final arguments)) {
       return _command(skill).sent(arguments);
     }
     final files = await _repo.saveAttachments(chatId, attachments);
-    if (!state.isRunning) {
-      return _prompt(text, files: files, spoken: spoken);
+    final chat = state.chat;
+    if (chat == null) return;
+    await _say(
+      chat,
+      _compose(chat, text, files, spoken: spoken),
+      steer: !queue,
+    );
+  }
+
+  /// Say [say]: steering the running turn it addresses, where [steer] asks
+  /// and one takes it, and as a turn of its own otherwise.
+  Future<void> _say(Chat chat, Message say, {bool steer = true}) async {
+    if (steer && _view.isRunning && _steering.offer(_floor.stamped(say))) {
+      return;
     }
-    final say = _composeSay(text, files, spoken: spoken);
-    if (queue || !_steering.offer(say)) await _floor.sayLater(say);
+    await _floor.sayInTurn(chat, say);
   }
 
   /// Say [message], composed elsewhere — what the conversation that started
@@ -256,82 +272,33 @@ class ChatRoom {
   /// one and opens one where there is not. Nothing answers it where the room
   /// was stopped first.
   Future<Answer> ask(Message message) async {
-    await _ready;
+    await _loading.done;
     final chat = state.chat;
     if (chat == null) return const Answer.none();
     final answer = _asks.awaiting(message.id);
-    final say = _floor.stamped(message);
-    if (!state.isRunning) {
-      await _floor.sayNow(chat, say);
-    } else if (!_steering.offer(say)) {
-      await _floor.sayLater(say);
-    }
+    await _say(chat, message);
     return answer;
   }
 
-  /// [say], asked of this idle conversation, taken back before its turn:
-  /// written down unread by the model, or its cut-off answer closed as
-  /// stopped, so nothing carries it on. The room's copy changes before the
-  /// write is awaited, so a turn starting meanwhile follows it.
+  /// See [Asks.withdraw].
   Future<void> withdraw(Message say) async {
-    await _ready;
-    final chat = state.chat;
-    if (chat == null || state.isRunning) return;
-    final last = chat.messages.lastOrNull;
-    if (chat.unfinished &&
-        last != null &&
-        replyTo(chat.messages, say.id) == last) {
-      _view.updateChat((c) => c.copyWith(unfinished: false, cutOff: false));
-      await _log.append([
-        ChatRecord.turnEnd(messageId: last.id, reason: TurnEnd.aborted),
-      ]);
-    } else if (!chat.messages.any((m) => m.id == say.id)) {
-      final taken = say.copyWith(retraction: Retraction.beforeItsTurn);
-      _view.updateChat((c) => c.copyWith(messages: [...c.messages, taken]));
-      await _log.append([
-        ...recordsOf([say]),
-        RetractRecord(messageId: say.id, retraction: Retraction.beforeItsTurn),
-      ]);
-    }
+    await _loading.done;
+    await _asks.withdraw(say);
   }
 
   /// See [Reacting.toggle].
   Future<void> react(String messageId, Reaction reaction) async {
-    await _ready;
+    await _loading.done;
     await _reactions.toggle(messageId, reaction);
   }
 
-  /// Says the user's [answer] to the integration request [requestId] as the
-  /// app's notification, routed like a reaction to the agent that asked. The
-  /// turn that asked has ended, so this starts one. A request is answered
-  /// once: a second answer says nothing.
+  /// See [IntegrationAnswers.say].
   Future<void> answerIntegration(
     String requestId,
     IntegrationAnswer answer,
   ) async {
-    await _ready;
-    final chat = state.chat;
-    if (chat == null || integrationAnswered(chat.messages, requestId)) return;
-    final found = integrationRequest(chat.messages, requestId);
-    if (found == null) return;
-    final (reply, request) = found;
-    final notice = _repo.composeUserPrompt(
-      integrationAnswerNotification(request.label, answer),
-      project: chat.state.project,
-    );
-    await _floor.sayInTurn(
-      chat,
-      notice.copyWith(
-        parts: [
-          ...notice.parts,
-          MessagePart.integrationAnswer(
-            requestId: requestId,
-            author: reply.author,
-            answer: answer,
-          ),
-        ],
-      ),
-    );
+    await _loading.done;
+    await _integrations.say(requestId, answer);
   }
 
   /// See [CallNotes.moveCard].
@@ -349,8 +316,12 @@ class ChatRoom {
 
   /// Whether [text], sent now, would steer a running turn rather than wait
   /// for it: the composer asks, to offer the choice only where there is one.
-  bool steers(String text) =>
-      _steering.turnFor(_composeSay(text, const [])) != null;
+  bool steers(String text) {
+    final chat = state.chat;
+    return chat != null &&
+        _steering.turnFor(_floor.stamped(_compose(chat, text, const []))) !=
+            null;
+  }
 
   /// See [Steering.queue].
   Future<void> queueSteer(String id) => _steering.queue(id);
@@ -363,9 +334,9 @@ class ChatRoom {
   /// Carry on the turn the chat was cut off in: what this produces goes on
   /// the end of the reply already there, by whoever wrote it.
   Future<void> resume() async {
-    await _ready;
+    await _loading.done;
     final chat = state.chat;
-    if (chat == null || state.isRunning || !chat.unfinished) return;
+    if (chat == null || _view.isRunning || !chat.unfinished) return;
     // What a turn can be carried on from is a reply; a command's turn is
     // ruled out by its prompt, in `endsUnfinished`.
     final at = chat.messages.lastIndexWhere(
@@ -378,7 +349,7 @@ class ChatRoom {
       nameOf(reply.author)!,
       answers: at > 0 ? chat.messages[at - 1].id : null,
     );
-    _stopIfHeld(turn);
+    _asks.stopIfHeld(turn);
     await turn.carryOn();
   }
 
@@ -386,14 +357,11 @@ class ChatRoom {
   /// with its answer once that turn is over: what a sub-agent carried on
   /// after a restart owes its caller.
   Future<Answer> resumeAnswering(String sayId) async {
-    await _ready;
+    await _loading.done;
     final answer = _asks.awaiting(sayId);
     await resume();
     // Nothing was carried on: the answer is what the log holds, unfinished.
-    if (!state.isRunning) {
-      final reply = replyTo(state.chat?.messages ?? const [], sayId);
-      _asks.answer(sayId, Answer(reply, null));
-    }
+    if (!_view.isRunning) _asks.unanswered(sayId);
     return answer;
   }
 
@@ -402,7 +370,7 @@ class ChatRoom {
   /// chat, and branching leaves the message they belong to where it is.
   Future<void> editAndResend(String messageId, String text) async {
     final chat = state.chat;
-    if (chat == null || state.isRunning) return;
+    if (chat == null || _view.isRunning) return;
     final prompt = chat.promptOf(messageId);
     // A reaction is not text to edit: rebuilt from text it would be lost.
     if (prompt == null || prompt.reaction != null) return;
@@ -415,7 +383,7 @@ class ChatRoom {
   /// agent is still in the room, by the default route otherwise.
   Future<void> regenerate(String messageId) async {
     final chat = state.chat;
-    if (chat == null || state.isRunning) return;
+    if (chat == null || _view.isRunning) return;
     final prompt = chat.promptOf(messageId);
     if (prompt == null) return;
     await _openTurn(prompt, replacing: chat.replyOf(messageId));
@@ -448,15 +416,8 @@ class ChatRoom {
     _asks.holdStop(sayId, how);
   }
 
-  /// Whether a stop waits for the turn answering [sayId].
-  bool holdsStop(String sayId) => _asks.holdsStop(sayId);
-
-  /// Completes as the next stop is held: a caller waiting on something else
-  /// before it asks looks again.
-  Future<void> get stopHeld => _asks.stopHeld;
-
-  /// The stop held for [sayId], dropped: its wait is over.
-  void dropStop(String sayId) => _asks.takeStop(sayId);
+  /// The stops [stopAnswering] holds for turns that have not begun.
+  HeldStops get heldStops => _asks;
 
   /// The round stops whole: every running turn is marked before the agent is
   /// cancelled, then each is finished.
@@ -500,30 +461,24 @@ class ChatRoom {
     MessageSender? sender,
   }) async {
     final chat = state.chat;
-    if (chat == null || state.isRunning) return;
-    final say = _repo.composeUserPrompt(
-      text,
-      project: chat.state.project,
-      files: files,
-      spoken: spoken,
-      sender: sender,
-    );
+    if (chat == null || _view.isRunning) return;
+    final say = _compose(chat, text, files, spoken: spoken, sender: sender);
     if (replacing != null) return _openTurn(say, replacing: replacing);
     await _floor.sayNow(chat, say);
   }
 
-  /// A say composed while the room runs, its routing stamped as it lands.
-  Message _composeSay(
+  Message _compose(
+    Chat chat,
     String text,
     List<MessagePart> files, {
     bool spoken = false,
-  }) => _floor.stamped(
-    _repo.composeUserPrompt(
-      text,
-      project: state.chat?.state.project,
-      files: files,
-      spoken: spoken,
-    ),
+    MessageSender? sender,
+  }) => _repo.composeUserPrompt(
+    text,
+    project: chat.state.project,
+    files: files,
+    spoken: spoken,
+    sender: sender,
   );
 
   // Opening a turn.
@@ -553,12 +508,6 @@ class ChatRoom {
     return turn;
   }
 
-  /// A stop held for the say [turn] answers is the turn's before its model
-  /// is asked.
-  void _stopIfHeld(Turn turn) {
-    if (_asks.takeStop(turn.answers) case final how?) turn.stop(how);
-  }
-
   /// Open a turn on [prompt] — see [Opening] for what it may be — and hand
   /// it to whoever answers.
   ///
@@ -573,7 +522,7 @@ class ChatRoom {
   }) async {
     final chat = state.chat;
     if (chat == null) return;
-    final roster = _roster(chat);
+    final roster = _settings.rosterOf(chat);
     final opening = Opening.of(
       chat,
       prompt,
@@ -616,7 +565,7 @@ class ChatRoom {
     if (_commandTakes(turn, prompt)) return;
     // Stopped while it was being written down: the stop has ended it.
     if (turn.isStopped) return;
-    _stopIfHeld(turn);
+    _asks.stopIfHeld(turn);
     await turn.answer(
       opening.say,
       history: opening.history,
@@ -657,22 +606,16 @@ class ChatRoom {
     _turns.leave(turn);
     _floor.turnEnded(turn);
     _view.turnEnded(turn.replyId, reason);
-    turn.ended(reason);
+    turn.announce(reason);
     _tellParent(turn, reason);
     await _host.turnEnded(reason, turn.errorLine);
     // Let go meanwhile: its holder's settings are gone with it.
     if (_disposed) return;
     if (!goesOn) {
       _floor.clear();
-      _asks.turnEnded(_thread, turn.replyId, reason);
+      _asks.turnEnded(turn.replyId, reason);
       // An interruption leaves its questions open, as it leaves its turns.
-      if (reason != null) {
-        _asks.roundStopped(
-          _thread,
-          reason,
-          answering: (replyId) => _turns[replyId] != null,
-        );
-      }
+      if (reason != null) _asks.roundStopped(reason);
       return;
     }
     // The user's own words dispatch ahead of the agents': handoffs read the
@@ -682,7 +625,7 @@ class ChatRoom {
     // After the dispatch, so a say it just ran reads as a running room, and
     // before the asker hears, so whoever asks next finds the compaction.
     if (reason == TurnEnd.done) _host.settledDone();
-    _asks.turnEnded(_thread, turn.replyId, reason);
+    _asks.turnEnded(turn.replyId, reason);
     await _floor.settle(reason == TurnEnd.done ? turn.replyId : null);
     // After the settle, whose handoffs are the room's own next turns: a wake
     // waits behind them rather than talking over them.
@@ -715,7 +658,7 @@ final class _RoomForTurns implements TurnRoom {
   RoomLog get log => _room._log;
 
   @override
-  RetryPolicy get retry => _room._host.settings.retry;
+  RetryPolicy get retry => _room._settings.retry;
 
   /// The roster's read of the parts the reply ends on, sigils on.
   @override
@@ -723,11 +666,13 @@ final class _RoomForTurns implements TurnRoom {
     final chat = _room.state.chat;
     final reply = chat?.messages.firstWhereOrNull((m) => m.id == turn.replyId);
     if (chat == null || reply == null) return const [];
-    return _room._roster(chat).addressees(reply.copyWith(parts: turn.parts));
+    return _room._settings
+        .rosterOf(chat)
+        .addressees(reply.copyWith(parts: turn.parts));
   }
 
   @override
-  void steerRead(Turn turn) => _room._steering.show();
+  void steerRead(Turn turn) => _room._view.refresh();
 
   @override
   void goalMoved(Turn turn, GoalEvent event) =>

@@ -560,7 +560,7 @@ the goal is cannot disagree. A new record type is what a build from before
 this stops decoding at, as `compaction` was when it landed.
 
 **The room is the one writer.** `/goal <objective>` and `/goal resume` write
-theirs as the turn opens (`Goals.runs`), after the prompt; `pause` and `clear` write theirs
+theirs as the turn opens (`Goals.opened`), after the prompt; `pause` and `clear` write theirs
 after the last message, mid-turn or not, and nothing else — no message, no
 turn. The review is the agent's but the record is not: a verdict that moves
 the goal (met, blocked, or the stall pause) goes out as a `GoalEvent`, and the

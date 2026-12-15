@@ -275,7 +275,7 @@ final class _Wait {
   }
 
   void over() {
-    sub.room.dropStop(callId);
+    sub.room.heldStops.drop(callId);
     _over.complete();
   }
 }

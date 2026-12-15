@@ -7,7 +7,6 @@ import "../prompt_library.dart" show nameOf;
 import "room_host.dart";
 import "room_log.dart";
 import "room_view.dart";
-import "roster.dart";
 import "schedule.dart";
 import "turn.dart";
 
@@ -37,14 +36,12 @@ final class Floor {
 
   final _schedule = Schedule();
 
-  Roster _roster(Chat chat) => _settings.roster(chat.state.project);
-
   /// [say] with the routing record it lands on the log with.
   Message stamped(Message say) {
     final chat = _view.chat;
     return chat == null
         ? say
-        : say.copyWith(addressees: _roster(chat).addressees(say));
+        : say.copyWith(addressees: _settings.rosterOf(chat).addressees(say));
   }
 
   /// Say [say] as its own turn: now where the room is idle, in its turn
@@ -56,7 +53,7 @@ final class Floor {
   /// Schedule a say made while nothing runs, and run what it addresses: one
   /// turn per member it names, through the room's ordering.
   Future<void> sayNow(Chat chat, Message say) async {
-    _schedule.addPrompt(_roster(chat).mentioned(say), say);
+    _schedule.addPrompt(_settings.rosterOf(chat).mentioned(say), say);
     await _dispatch();
   }
 

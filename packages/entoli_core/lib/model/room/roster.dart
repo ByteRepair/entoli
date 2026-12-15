@@ -8,9 +8,8 @@ import "../wired_skill.dart";
 /// Who is in the room, and who a message addresses. A room is a list of
 /// participants: a direct chat holds [athena] alone, an Omada chat every
 /// agent in the project's library. A say addressing a participant goes to
-/// them; one addressing nobody goes to Athena, the default route; a mention of
-/// an
-/// agent who is not in the room is the speaker's to delegate to, not an
+/// them; one addressing nobody goes to Athena, the default route; a mention
+/// of an agent who is not in the room is the speaker's to delegate to, not an
 /// address. **The one place routing is decided.** See "The room and its
 /// participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///

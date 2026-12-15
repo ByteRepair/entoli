@@ -2,6 +2,7 @@ import "../agent_backend.dart" show ConversationRef;
 import "../agent_definition.dart" show athena;
 import "../background_report.dart";
 import "../chat_log.dart" show TurnEnd;
+import "../models.dart" show Chat;
 import "../project_settings.dart" show OmadaOrdering, defaultOmadaOrdering;
 import "../prompt_library.dart" show PromptLibrary;
 import "../sub_agents.dart";
@@ -73,4 +74,9 @@ abstract interface class RoomHost {
   /// Post [report] to [to], opening its room where it is a chat the report
   /// wakes; nothing where [to]'s chat is gone.
   void report(ConversationRef to, BackgroundReport report);
+}
+
+extension RosterOfChat on RoomSettings {
+  /// Who is in [chat]'s room.
+  Roster rosterOf(Chat chat) => roster(chat.state.project);
 }

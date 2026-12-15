@@ -39,7 +39,7 @@ final class Compaction implements RoomCommand {
 
   /// Refused while a turn runs rather than queued: a compaction mid-turn is
   /// the session that turn is rewriting underneath it. Otherwise the ask goes
-  /// on the log like anything said, and its turn is [runs].
+  /// on the log like anything said, and its turn is [opened].
   @override
   Future<void> sent(String arguments) async {
     final chat = _view.chat;

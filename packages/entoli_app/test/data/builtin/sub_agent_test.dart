@@ -1387,7 +1387,7 @@ void main() {
     expect(first.end, TurnEnd.done);
     expect(second.end, TurnEnd.aborted);
     expect(client.calls, hasLength(1));
-    expect(room.holdsStop("m2"), isFalse);
+    expect(room.heldStops.holds("m2"), isFalse);
   });
 
   for (final (how, fails, end) in [

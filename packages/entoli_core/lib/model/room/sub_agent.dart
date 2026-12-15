@@ -34,10 +34,10 @@ class _SubAgent {
   Future<bool> _reached(Future<void> ready, String callId) async {
     var isReady = false;
     final waited = ready.then((_) => isReady = true);
-    while (!isReady && !room.holdsStop(callId)) {
-      await Future.any([waited, room.stopHeld]);
+    while (!isReady && !room.heldStops.holds(callId)) {
+      await Future.any([waited, room.heldStops.next]);
     }
-    return !room.holdsStop(callId);
+    return !room.heldStops.holds(callId);
   }
 
   Future<_SubAgent> get ready => room.loaded.then((_) => this);

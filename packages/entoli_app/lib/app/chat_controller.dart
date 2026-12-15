@@ -62,7 +62,8 @@ class ChatController extends Notifier<ChatViewState>
             state.runningJobs.isNotEmpty ||
             state.runningSubAgents.isNotEmpty,
       );
-    // Kept alive past its page: clear a controller that outlived it, or its id re-opens the deleted chat from memory.
+    // Kept alive past its page: clear a controller that outlived it, or its
+    // id re-opens the deleted chat from memory.
     final deletionSub = ref.read(chatRepositoryProvider).changes.listen((
       event,
     ) {
@@ -87,10 +88,8 @@ class ChatController extends Notifier<ChatViewState>
 
   // The room's host.
 
-  /// Over the `ref` of the build that asks: a rebuild's room must not read
-  /// through the last build's.
   @override
-  RoomSettings get settings => _ChatSettings(ref);
+  late final RoomSettings settings = _ChatSettings(() => ref);
 
   @override
   void stateChanged(ChatViewState next) {
@@ -132,7 +131,8 @@ class ChatController extends Notifier<ChatViewState>
   @override
   Future<Answer> ask(Message say) async {
     // Through the gate to be said, not to be answered: an answer may never
-    // come, and the chat is not busy for waiting on one.
+    // come, and the chat is not busy for waiting on one. In a record, since
+    // an async body returning the future itself would await it.
     final asked = await _gate.enter(() async => (answer: _room.ask(say)));
     return asked.answer;
   }
@@ -317,9 +317,13 @@ class ChatController extends Notifier<ChatViewState>
 /// What a room on this device runs by: the project's settings over the
 /// app's, each read when the room asks.
 class _ChatSettings implements RoomSettings {
-  _ChatSettings(this._ref);
+  _ChatSettings(this._currentRef);
 
-  final Ref _ref;
+  /// The `ref` of the build that asks: a rebuild keeps the notifier and
+  /// retires the `ref` its last build read through.
+  final Ref Function() _currentRef;
+
+  Ref get _ref => _currentRef();
 
   @override
   Roster roster(String? project) => Roster(

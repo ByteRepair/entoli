@@ -256,17 +256,12 @@ final _entryProvider = Provider.family<RemoteChatEntry?, String>(
 ProviderListenable<String?> _homeNameOf(String id) =>
     _entryProvider(id).select((entry) => entry?.deviceName);
 
-/// The chat [id] as this device runs it, for what drives one with no page in
-/// front of it. Refused for a chat that runs on a paired device: building a
-/// controller here for one would run its turns on the wrong machine.
-final localChatProvider = Provider.family<LocalChat, String>(
-  (ref, id) => switch (ref.watch(deviceChatProvider(id))) {
-    final LocalChat chat => chat,
-    MirroredChat(:final deviceId) => throw StateError(
-      "chat $id runs on $deviceId, not here",
-    ),
-  },
-);
+/// What this device holds of the chat [id], whoever runs it now: for what
+/// drives or asks after one with no page in front of it. Not narrowed from
+/// [deviceChatProvider], since a copy kept of a paired device's chat is a
+/// mirror while that device is near, and what is open of it here is still
+/// asked after and let go.
+final localChatProvider = Provider.family<LocalChat, String>(LocalChat.new);
 
 final deviceChatProvider = Provider.family<DeviceChat, String>((ref, id) {
   final paired = ref.watch(

@@ -1437,6 +1437,25 @@ void main() {
       },
     );
 
+    test("a chat deleted during the backoff is left with no turn", () async {
+      final backoff = Completer<void>();
+      app.retry.wait = (_, _) => backoff.future;
+      app.backend.scriptedRounds = [
+        [ErrorEvent("connection lost", retryable: true), DoneEvent()],
+        [DoneEvent()],
+      ];
+      final (id, controller) = await startTurn("hello");
+      await waitFor(() => viewOf(id).retry != null, what: "the retry row");
+      final done = controller.turnDone;
+
+      await app.repo.deleteChat(id);
+      backoff.complete();
+      await done;
+
+      expect(viewOf(id).isRunning, isFalse);
+      expect(app.backend.resumes, isEmpty);
+    });
+
     test("stop during the backoff ends the turn without a resume", () async {
       final backoff = Completer<void>();
       app.retry.wait = (_, _) => backoff.future;

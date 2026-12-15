@@ -179,8 +179,8 @@ final class Turn {
   Future<void> carryOn() async {
     final chat = _view.chat;
     final reply = chat?.messages.firstWhereOrNull((m) => m.id == replyId);
-    // A deleted chat has nothing to carry on.
-    if (chat == null || reply == null) return;
+    // A deleted chat has nothing to carry on, and its turn is over.
+    if (chat == null || reply == null) return _room.ended(this, null);
     _view.show(_view.state.copyWith(clearRetry: true, clearStatus: true));
     _finishing = null;
     _recorder.open(replyId, existing: reply.parts);
@@ -230,7 +230,7 @@ final class Turn {
   Future<void> finish() => _finishing ??= _close();
 
   /// The room has put the turn away: whoever awaits [done] hears [reason].
-  void ended(TurnEnd? reason) => _done.complete(reason);
+  void announce(TurnEnd? reason) => _done.complete(reason);
 
   /// The room's holder is gone: stop listening, and let the recorder go.
   void dispose() {

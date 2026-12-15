@@ -10,7 +10,8 @@ each under `model/room/`:
 
 - **`ChatRoom`** — who decides: what a say becomes (a steer, a turn now, a
   turn later), who answers it, and what follows when a turn ends. Its public
-  methods are the user's verbs.
+  methods are what is done to a conversation: the user's verbs, and what a
+  sub-agent's caller asks of it.
 - **`Turn`** — one participant's turn, from its reply opening to its true
   end. It hears the agent's events, writes them down, carries itself on from
   a failure that may pass, and stops when told (`Stop.abort` or
@@ -38,17 +39,21 @@ each under `model/room/`:
 - **`RoomView`** and **`RoomLog`** — the room on screen and on disk.
   `ChatViewState` changes only through the view, and every record goes
   through the log's one queue, so two turns never interleave lines.
-  `isRunning` is not set by anyone: the view reads it off the turn table
-  (`Turns`) on every state it shows, so it cannot disagree with the turns
-  in flight. **`Loading`** is the first read off disk, the one thing that
+  `isRunning` and `steering` are not set by anyone: the view reads them off
+  the turn table (`Turns`) on every state it shows, so they cannot disagree
+  with the turns in flight. **`Loading`** is the first read off disk, the one thing that
   says whether it is over.
 - **`RoomCommand`** — a `/skill` the room runs as code. `Goals` and
   `Compaction` are the two, each holding both moments a command has: sent,
   and a turn opening on it. Adding one is a class and its line in
   `ChatRoom._command`.
-- **`ThreadChanges`**, **`Background`**, **`Asks`** — moving between
-  threads; what was left running, listed and told to the agent when it ends;
-  and the answers `ask` callers wait on.
+- **`ThreadChanges`**, **`Background`** — moving between threads; and what
+  was left running, listed and told to the agent when it ends.
+- **`Asks`** — what `ask` callers wait on, by the say they asked with: the
+  answer, a stop held for a turn not begun (`HeldStops`), and the say taken
+  back.
+- **`IntegrationAnswers`** — the user's answer to what an integration asked
+  for, said as the app's notification.
 - **`RoomHost`** and **`RoomSettings`** — what the room needs of whoever
   holds it: where its state goes and what it is told as turns come and go
   (naming the chat, the failure notification, auto-compact), and the
@@ -307,7 +312,7 @@ composer, and stay their own list.
 ## When a turn is over
 
 `Turn.finish` drains the append queue and writes the `turnEnd` record before
-the room clears `isRunning`. Returning earlier would report a finished turn whose last
+the turn leaves the table, which is what `isRunning` reads. Returning earlier would report a finished turn whose last
 records are still in flight, and closing the app in that window would lose them
 — and would leave a log that reads as killed when it was not. The window is
 milliseconds on a disk. A write that fails still has to

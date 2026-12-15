@@ -33,7 +33,7 @@ final class Steering {
     final chat = _view.chat;
     if (chat == null || isCommand(say.plainText)) return null;
     if (say.addressees.length > 1) return null;
-    return _turns.of(_settings.roster(chat.state.project).answering(say));
+    return _turns.of(_settings.rosterOf(chat).answering(say));
   }
 
   /// Hand [say] to the running turn it addresses. False where there is none
@@ -41,7 +41,7 @@ final class Steering {
   bool offer(Message say) {
     final turn = turnFor(say);
     if (turn == null || !turn.steers.offer(say)) return false;
-    show();
+    _view.refresh();
     return true;
   }
 
@@ -80,16 +80,13 @@ final class Steering {
   /// say after it.
   List<Message> close(Turn turn) {
     final unread = turn.steers.close();
-    if (unread.isNotEmpty) show();
+    if (unread.isNotEmpty) _view.refresh();
     return unread;
   }
 
-  /// Show what no turn has read yet.
-  void show() => _view.show(_view.state.copyWith(steering: _turns.steering));
-
   Message? _take(String id) {
     final say = _turns.withdrawSteer(id);
-    if (say != null) show();
+    if (say != null) _view.refresh();
     return say;
   }
 }
