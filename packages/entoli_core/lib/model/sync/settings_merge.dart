@@ -17,6 +17,16 @@ sealed class SyncedKind {
 
   static const all = <SyncedKind>[SyncedProfile(), SyncedProviders()];
 
+  /// [items] with this kind's in the fields a merge settles one by one, other
+  /// kinds' as they are; [join] undoes it.
+  SyncedItems split(SyncedItems items) => items;
+
+  SyncedItems join(SyncedItems items) => items;
+
+  /// Whether [field], never agreed on, is kept from either side rather than
+  /// going with the rest of the loser's item.
+  bool keptFromEither(String field) => false;
+
   /// [items], which may hold other kinds' too, as a merge leaves them. Where
   /// something must give way, the [winner]'s stays.
   MergedSettings settle(SyncedItems items, {required SyncedItems winner}) =>
@@ -31,7 +41,8 @@ class SyncedProfile extends SyncedKind {
 }
 
 /// The providers, an item each. Two left sharing a name are one too many, a
-/// name being what a model is picked by.
+/// name being what a model is picked by. A provider's hand-added models are
+/// merged a model at a time, so one added on each device leaves both.
 class SyncedProviders extends SyncedKind {
   const SyncedProviders();
 
@@ -42,6 +53,46 @@ class SyncedProviders extends SyncedKind {
   /// The provider [item] is, or null for an item that is not one.
   static String? idOf(String item) =>
       item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
+
+  /// What a hand-added model's field starts with, its id following.
+  static const _modelPrefix = "$customModelsKey:";
+
+  @override
+  SyncedItems split(SyncedItems items) => _eachProvider(items, (provider) {
+    final models = provider[customModelsKey];
+    if (models is! Map<String, Object?>) return provider;
+    return {
+      for (final MapEntry(:key, :value) in provider.entries)
+        if (key != customModelsKey) key: value,
+      for (final MapEntry(key: id, :value) in models.entries)
+        "$_modelPrefix$id": value,
+    };
+  });
+
+  @override
+  SyncedItems join(SyncedItems items) => _eachProvider(items, (fields) {
+    final provider = <String, Object?>{};
+    final models = <String, Object?>{};
+    for (final MapEntry(:key, :value) in fields.entries) {
+      if (key.startsWith(_modelPrefix)) {
+        models[key.substring(_modelPrefix.length)] = value;
+      } else {
+        provider[key] = value;
+      }
+    }
+    return {...provider, if (models.isNotEmpty) customModelsKey: models};
+  });
+
+  static SyncedItems _eachProvider(
+    SyncedItems items,
+    Map<String, Object?> Function(Map<String, Object?> provider) change,
+  ) => {
+    for (final MapEntry(:key, :value) in items.entries)
+      key: idOf(key) == null ? value : change(value),
+  };
+
+  @override
+  bool keptFromEither(String field) => field.startsWith(_modelPrefix);
 
   /// Of two entries sharing a name — each device having added Ollama Cloud
   /// for itself, under ids of its own — the one the [winner] has under that
@@ -84,23 +135,13 @@ class SyncedProviders extends SyncedKind {
   }
 }
 
+SyncedItems _split(SyncedItems items) =>
+    SyncedKind.all.fold(items, (items, kind) => kind.split(items));
+
+SyncedItems _join(SyncedItems items) =>
+    SyncedKind.all.fold(items, (items, kind) => kind.join(items));
+
 const _deep = DeepCollectionEquality();
-
-const _customModelsPrefix = "$customModelsKey:";
-
-String _customModelsFieldOf(String id) => "$_customModelsPrefix$id";
-
-String? _customModelIdOf(String key) => key.startsWith(_customModelsPrefix)
-    ? key.substring(_customModelsPrefix.length)
-    : null;
-
-/// A provider's hand-added models, in its JSON map form: model id to model.
-/// Null where [value] is not such a map.
-Map<String, Object?>? _modelsOf(Object? value) {
-  if (value is! Map) return null;
-  if (value.keys.any((key) => key is! String)) return null;
-  return value.cast<String, Object?>();
-}
 
 /// Who wins where both devices changed the same thing since they last
 /// agreed: one of the two, or neither, which is the two not syncing these at
@@ -152,8 +193,7 @@ class SyncPrecedence {
 
 /// What two devices last agreed each item was, field by field, as hashes:
 /// enough to tell which side changed a field since, and nothing a provider's
-/// key could be read back out of. A field that is null is not in it. A
-/// provider's hand-added models are kept a model at a time.
+/// key could be read back out of. A field that is null is not in it.
 class MergeBase {
   const MergeBase(this.items);
 
@@ -161,37 +201,15 @@ class MergeBase {
   final Map<String, Map<String, String>> items;
 
   static MergeBase of(SyncedItems items) => MergeBase({
-    for (final MapEntry(:key, :value) in items.entries) key: fieldsOf(value),
+    for (final MapEntry(:key, :value) in _split(items).entries)
+      key: fieldsOf(value),
   });
 
-  /// [item]'s fields that hold anything, each as its hash. A provider's
-  /// hand-added `customModels` are recorded one model at a time, so two
-  /// devices that each changed a different model keep both.
-  static Map<String, String> fieldsOf(Map<String, Object?> item) =>
-      _fieldsOf(item, perModel: true);
-
-  /// [item]'s fields as hashes, an old base's whole hash for hand-added
-  /// models where [perModel] is false.
-  static Map<String, String> _fieldsOf(
-    Map<String, Object?> item, {
-    required bool perModel,
-  }) {
-    final fields = <String, String>{};
-    for (final MapEntry(:key, :value) in item.entries) {
-      if (value == null) continue;
-      final models = perModel && key == customModelsKey
-          ? _modelsOf(value)
-          : null;
-      if (models == null) {
-        fields[key] = hashOf(value);
-      } else {
-        for (final MapEntry(:key, :value) in models.entries) {
-          if (value != null) fields[_customModelsFieldOf(key)] = hashOf(value);
-        }
-      }
-    }
-    return fields;
-  }
+  /// The [fields] that hold anything, each as its hash.
+  static Map<String, String> fieldsOf(Map<String, Object?> fields) => {
+    for (final MapEntry(:key, :value) in fields.entries)
+      if (value != null) key: hashOf(value),
+  };
 
   /// One value's hash, over its JSON with keys in order, so two maps that
   /// differ only in how they were built hash the same.
@@ -208,23 +226,7 @@ class MergeBase {
   };
 
   /// Whether [items] is what was agreed.
-  bool agrees(SyncedItems items) =>
-      items.length == this.items.length &&
-      items.entries.every((item) {
-        final agreed = this.items[item.key];
-        return agreed != null && _itemAgrees(item.value, agreed);
-      });
-
-  /// Whether [item] is what [agreed] records. A base from before a provider's
-  /// hand-added models were kept one at a time holds the field's whole hash,
-  /// so [item]'s models are hashed the old way against it.
-  static bool _itemAgrees(
-    Map<String, Object?> item,
-    Map<String, String> agreed,
-  ) => const MapEquality<String, String>().equals(
-    _fieldsOf(item, perModel: !agreed.containsKey(customModelsKey)),
-    agreed,
-  );
+  bool agrees(SyncedItems items) => _deep.equals(this.items, of(items).items);
 
   Map<String, Object?> toJson() => items;
 
@@ -248,9 +250,8 @@ class MergeBase {
 ///
 /// An item the two never agreed on — every item at a first sync — is kept
 /// where only one side has it, and taken whole from the winner where both
-/// do: the profile the user chose to keep, not a mix of the two. A provider's
-/// hand-added models are the exception: they merge one model at a time, so
-/// models added on either device are both kept.
+/// do: the profile the user chose to keep, not a mix of the two. What the
+/// kind keeps from either side ([SyncedKind.keptFromEither]) is added to it.
 ///
 /// Each [SyncedKind] then settles what is left, [MergedSettings.replaced]
 /// saying which providers went for which.
@@ -263,11 +264,12 @@ MergedSettings mergeSettings({
   required MergeBase? base,
   required bool localWins,
 }) {
+  final mine = _split(local), theirs = _split(remote);
   MergedSettings merged = (
-    items: {
-      for (final key in {...local.keys, ...remote.keys})
-        key: ?_mergeItem(local[key], remote[key], base?.items[key], localWins),
-    },
+    items: _join({
+      for (final key in {...mine.keys, ...theirs.keys})
+        key: ?_mergeItem(mine[key], theirs[key], base?.items[key], localWins),
+    }),
     replaced: const {},
   );
   for (final kind in SyncedKind.all) {
@@ -295,76 +297,36 @@ Map<String, Object?>? _mergeItem(
     // Gone from one side: kept only where the other changed it since, and
     // then only if that side wins.
     if (present == null || agreed == null) return present;
-    if (MergeBase._itemAgrees(present, agreed)) return null;
+    if (const MapEquality<String, String>().equals(
+      MergeBase.fieldsOf(present),
+      agreed,
+    )) {
+      return null;
+    }
     return (mine != null) == localWins ? present : null;
   }
   if (agreed == null) {
-    final winner = localWins ? mine : theirs;
-    final models = _mergeCustomModels(
-      mine[customModelsKey],
-      theirs[customModelsKey],
-      const {},
-      localWins,
-    );
-    if (models == null) return winner;
-    return {...winner, customModelsKey: models};
+    final (winner, loser) = localWins ? (mine, theirs) : (theirs, mine);
+    return {
+      for (final MapEntry(:key, :value) in loser.entries)
+        if (SyncedKind.all.any((kind) => kind.keptFromEither(key))) key: value,
+      ...winner,
+    };
   }
   final fields = <String, Object?>{};
   for (final field in {...mine.keys, ...theirs.keys}) {
     final a = mine[field], b = theirs[field];
-    final value = field == customModelsKey
-        ? _mergeCustomModels(a, b, agreed, localWins)
-        : _mergeFieldValue(a, b, agreed[field], localWins);
+    final was = agreed[field];
+    final aHash = a == null ? null : MergeBase.hashOf(a);
+    final bHash = b == null ? null : MergeBase.hashOf(b);
+    final value = aHash == bHash || bHash == was
+        ? a
+        : aHash == was
+        ? b
+        : (localWins ? a : b);
     if (value != null) fields[field] = value;
   }
   return fields;
-}
-
-Object? _mergeFieldValue(Object? a, Object? b, String? was, bool localWins) {
-  if (was == null && (a == null || b == null)) return a ?? b;
-  final aHash = a == null ? null : MergeBase.hashOf(a);
-  final bHash = b == null ? null : MergeBase.hashOf(b);
-  return aHash == bHash || bHash == was
-      ? a
-      : aHash == was
-      ? b
-      : (localWins ? a : b);
-}
-
-/// A provider's hand-added models merged one model at a time, each model id
-/// playing the part a field does. A model one side added is kept; one both
-/// changed is the winner's; one removed against an edit is the winner's to
-/// keep or drop. A base from before models were merged this way has only the
-/// field's whole hash, which is read the old way.
-Object? _mergeCustomModels(
-  Object? mine,
-  Object? theirs,
-  Map<String, String> agreed,
-  bool localWins,
-) {
-  if (mine == null && theirs == null) return null;
-  final was = agreed[customModelsKey];
-  final legacy =
-      was != null && !agreed.keys.any((key) => _customModelIdOf(key) != null);
-  final mineModels = mine == null ? const <String, Object?>{} : _modelsOf(mine);
-  final theirsModels = theirs == null
-      ? const <String, Object?>{}
-      : _modelsOf(theirs);
-  if (mineModels == null || theirsModels == null || legacy) {
-    return _mergeFieldValue(mine, theirs, was, localWins);
-  }
-  final ids = {...mineModels.keys, ...theirsModels.keys}.toList()..sort();
-  final merged = <String, Object?>{};
-  for (final id in ids) {
-    final value = _mergeFieldValue(
-      mineModels[id],
-      theirsModels[id],
-      agreed[_customModelsFieldOf(id)],
-      localWins,
-    );
-    if (value != null) merged[id] = value;
-  }
-  return merged.isEmpty ? null : merged;
 }
 
 /// Whether [a] and [b] hold the same items, field for field, a null field

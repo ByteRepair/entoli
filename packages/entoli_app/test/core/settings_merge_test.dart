@@ -6,14 +6,13 @@ void main() {
     SyncedItems local,
     SyncedItems remote, {
     SyncedItems? agreed,
-    MergeBase? base,
     bool localWins = true,
   }) {
-    final actualBase = base ?? (agreed == null ? null : MergeBase.of(agreed));
+    final base = agreed == null ? null : MergeBase.of(agreed);
     final here = mergeSettings(
       local: local,
       remote: remote,
-      base: actualBase,
+      base: base,
       localWins: localWins,
     );
     // The other device, merging the same two from its side, reaches the
@@ -21,7 +20,7 @@ void main() {
     final there = mergeSettings(
       local: remote,
       remote: local,
-      base: actualBase,
+      base: base,
       localWins: !localWins,
     );
     expect(
@@ -37,15 +36,8 @@ void main() {
     SyncedItems local,
     SyncedItems remote, {
     SyncedItems? agreed,
-    MergeBase? base,
     bool localWins = true,
-  }) => mergeBoth(
-    local,
-    remote,
-    agreed: agreed,
-    base: base,
-    localWins: localWins,
-  ).items;
+  }) => mergeBoth(local, remote, agreed: agreed, localWins: localWins).items;
 
   group("names stay unique", () {
     // Each device added Ollama Cloud for itself, under an id of its own.
@@ -279,12 +271,6 @@ void main() {
     final agreed = {
       "provider:a": provider({"mine": model("Mine")}),
     };
-    MergeBase oldBase() => MergeBase({
-      "provider:a": {
-        "name": MergeBase.hashOf("Example"),
-        "customModels": MergeBase.hashOf({"mine": model("Mine")}),
-      },
-    });
 
     test("a first sync keeps models added on either side", () {
       final local = {
@@ -411,56 +397,22 @@ void main() {
         model("Edited"),
       );
     });
+  });
 
-    test(
-      "a base from before per-model hashes keeps the old whole-field rule",
-      () {
-        final local = {
-          "provider:a": provider({
-            "mine": model("Mine"),
-            "local": model("Local"),
-          }),
-        };
-        final remote = {
-          "provider:a": provider({
-            "mine": model("Mine"),
-            "remote": model("Remote"),
-          }),
-        };
-        final merged = merge(local, remote, base: oldBase(), localWins: true);
-        expect(modelIds(merged["provider:a"]!), {"mine", "local"});
+  test("an item of a kind this build does not know merges as any does", () {
+    final agreed = {
+      "later": {"a": 1, "b": 1},
+    };
+    final merged = merge(
+      {
+        "later": {"a": 2, "b": 1},
       },
+      {
+        "later": {"a": 1, "b": 2},
+      },
+      agreed: agreed,
     );
-
-    test("an old base still sees an untouched provider as removed", () {
-      final present = {
-        "provider:a": provider({"mine": model("Mine")}),
-      };
-      for (final localWins in [true, false]) {
-        final merged = merge(
-          const {},
-          present,
-          base: oldBase(),
-          localWins: localWins,
-        );
-        expect(merged["provider:a"], isNull);
-      }
-    });
-
-    test("an old base agrees with the provider it records", () {
-      expect(
-        oldBase().agrees({
-          "provider:a": provider({"mine": model("Mine")}),
-        }),
-        isTrue,
-      );
-      expect(
-        oldBase().agrees({
-          "provider:a": provider({"mine": model("Edited")}),
-        }),
-        isFalse,
-      );
-    });
+    expect(merged["later"], {"a": 2, "b": 2});
   });
 
   test("a base holds hashes, not the values", () {
