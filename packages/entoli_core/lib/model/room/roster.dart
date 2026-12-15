@@ -1,8 +1,8 @@
 import "../agent_definition.dart" show athena;
 import "../models.dart";
-import "../reaction.dart";
 import "../prompt_library.dart"
     show mentionedAgents, mentionsIn, nameOf, PromptLibrary;
+import "../reaction.dart";
 import "../wired_skill.dart";
 
 /// Who is in the room, and who a message addresses. A room is a list of

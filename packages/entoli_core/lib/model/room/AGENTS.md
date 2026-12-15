@@ -44,24 +44,26 @@ each under `model/room/`:
   (`Turns`) on every state it shows, so it cannot disagree with the turns
   in flight. `steering` is `Steers`'s snapshot, deliberately: a turn
   empties its inbox before its reply shows what it took.
-- **`Loading`** — the first read off disk, the one thing that says whether
-  it is over. Whatever may be the first thing asked of a room waits on it:
-  the room for what it decides, each piece for what it does, so a verb that
-  only forwards awaits nothing. Three kinds do not wait. What acts on a turn
-  in flight — a steer queued or taken back, an approval, a stop — since a
-  turn runs, so the chat is read. A stop held for a turn not begun
-  (`stopAnswering`, `heldStops`), which reads no conversation. And
-  `applyState` and `applyTitle`, which do nothing before the load, since it
-  reads the same write off disk. A query, `reset` and `dispose` act on
-  nothing read, and are outside the rule.
+- **`Loading`** — the first read off disk, the one thing that says whether it is
+  over. Whatever may be the first thing asked of a room waits on it: the room
+  for what it decides, each piece for what it does, so a verb that only forwards
+  awaits nothing. Three kinds do not wait. What acts on a turn in flight — a
+  steer queued or taken back, an approval or a question answered, a stop — since
+  a turn runs, so the chat is read. A stop held for a turn not begun
+  (`stopAnswering`, `heldStops`), which reads no conversation. And `applyState`
+  and `applyTitle`, which do nothing before the load, since it reads the same
+  write off disk. A query, `reset` and `dispose` act on nothing read, and are
+  outside the rule; a call's event (`CallNotes.event`) goes on the log at once
+  and waits only to show it.
 - **`RoomCommand`** — a `/skill` the room runs as code. `GoalChanges` and
   `Compactions` are the two, each holding both moments a command has: sent,
   and a turn opening on it. Adding one is a class and its line in
   `ChatRoom._command`.
 - **`ThreadChanges`**, **`Background`** — moving between threads; and what
   was left running, listed and told to the agent when it ends.
-- **`Rewrites`** — the changes that replace the conversation whole, one at
-  a time: a thread step or deletion, a compaction's marker.
+- **`Rewrites`** — the changes that replace the conversation whole (a
+  thread step or deletion, a compaction's marker), and whether one is in
+  flight: a thread change is refused meanwhile.
 - **`Answers`**, **`HeldStops`**, **`Withdrawals`** — what `ask` callers
   have of the room, by the say they asked with: the answer they wait on, a
   stop held for a turn not begun, and the say taken back before its turn.

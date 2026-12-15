@@ -3,7 +3,7 @@ import "dart:async";
 import "turn.dart";
 
 /// The stops asked of turns that have not begun, by the say each will
-/// answer, as whoever asked for one reads them.
+/// answer, as whoever asked for one has them: to look for, and to let go.
 abstract interface class HeldStops {
   bool holds(String sayId);
 

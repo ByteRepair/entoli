@@ -56,8 +56,8 @@ export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
 /// end, [Floor] holds the order of speaking, [Steers] what is said to a
 /// running turn, [Roster] who a message addresses, and [Answers],
 /// [HeldStops], [Withdrawals], [RoomReactions], [TurnWaits], [CallNotes],
-/// [IntegrationAnswers], [GoalChanges], [Compactions], [ThreadChanges] and
-/// [Background] each own the one thing they are named for. See "The room
+/// [IntegrationAnswers], [GoalChanges], [Compactions], [ThreadChanges],
+/// [Rewrites] and [Background] each own the one thing they are named for. See "The room
 /// and its participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///
 /// Invariants:
@@ -109,7 +109,7 @@ class ChatRoom {
   late final Background _background;
   late final Rewrites _rewrites = Rewrites(_view, _repo);
   late final ThreadChanges _threads = ThreadChanges(_view, _rewrites, _loading);
-  late final GoalChanges _goals = GoalChanges(
+  late final GoalChanges _goalChanges = GoalChanges(
     _view,
     _log,
     say: _prompt,
@@ -496,7 +496,7 @@ class ChatRoom {
 
   RoomCommand _command(WiredSkill skill) => switch (skill) {
     WiredSkill.compact => _compactions,
-    WiredSkill.goal => _goals,
+    WiredSkill.goal => _goalChanges,
   };
 
   /// A turn for [handle], with its place in the table.
@@ -688,7 +688,7 @@ final class _RoomForTurns implements TurnRoom {
 
   @override
   void goalMoved(Turn turn, GoalEvent event) =>
-      _room._goals.moved(event, after: turn.replyId);
+      _room._goalChanges.moved(event, after: turn.replyId);
 
   @override
   Future<void> ended(Turn turn, TurnEnd? reason) =>

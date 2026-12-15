@@ -17,7 +17,7 @@ class ChatEdits implements ChatEditor {
 
   final Ref _ref;
 
-  /// [chat] as its home, where it is on screen and this device's.
+  /// [chat] as this device runs it, where it is on screen and runs here.
   HostedChat? _open(ChatState chat) =>
       _ref.read(selectedChatIdProvider) == chat.id
       ? _ref.read(deviceChatProvider(chat.id)).hosted

@@ -111,22 +111,20 @@ nothing else for a conversation, because a whole-log write is the truncation the
 format exists to avoid — a chat assembled in memory is
 `append(id, recordsOf(messages))`, which is what the tests seed with.
 
-Two writers would interleave lines, so the controller's appends go through one
-queue. Queued work reads the state when it runs rather than capturing it, so
-calls that pile up behind a slow write collapse into one no-op each. Not the
+Two writers would interleave lines, so the room's appends go through one queue
+(`RoomLog`). Queued work reads the state when it runs rather than capturing it,
+so calls that pile up behind a slow write collapse into one no-op each. Not the
 serialising queue rejected above: that one was in the store and made a read wait
-on a write, this one is per-controller and write-only. It has a trap of its own
-— the chain starts null rather than at a completed future, because a
-`Future.value()` built on a widget test's fake clock only completes when the
-tree is pumped, and the first append is awaited from inside `runAsync`, where
-nothing can pump.
+on a write, this one is per-room and write-only. It has a trap of its own — the
+chain starts null rather than at a completed future, because a `Future.value()`
+built on a widget test's fake clock only completes when the tree is pumped, and
+the first append is awaited from inside `runAsync`, where nothing can pump.
 `TurnRecorder` writes a part the moment it lands, from `addPart` /
 `_endReasoning` / `_appendError` rather than from the event arms that call them,
 so a new kind of event cannot forget to log what it added. Text is the exception
 and goes on a one-second timer, since it grows with no event to hang a write
-off. That timer is one-shot and re-armed by the
-next delta, not periodic: a timer that rearms itself forever is a widget test
-that never settles.
+off. That timer is one-shot and re-armed by the next delta, not periodic: a
+timer that rearms itself forever is a widget test that never settles.
 
 One thing the format still wants: nothing compacts. A chat regenerated ten times
 carries eleven copies of that turn's records and pays for them on every open.
@@ -214,9 +212,9 @@ Moving between threads is deliberately *not* worked out in memory, and that is
 the split. `selectThread` and `deleteThread` append their record and load the
 chat back, because which messages another thread leaves live is `replayTree`'s
 to answer, and a second version of that walk is a second version to disagree.
-That reload is why the room's `Rewrites` refuses a thread change while one
-is still in flight: a held-down arrow would otherwise compute each move from a
-conversation the previous load is about to replace.
+That reload is why the room's `ThreadChanges` refuses a thread change while a
+rewrite (`Rewrites`) is still in flight: a held-down arrow would otherwise
+compute each move from a conversation the previous load is about to replace.
 
 Starting a turn on a thread the model has not been down is where the session
 has to be forgotten, and that rides on `sendPrompt` as `replaces` rather than
@@ -236,7 +234,7 @@ rejected, so the split has to be right. Named `projectionOf` rather than
 `project`, which everywhere else here is the directory a chat lives in.
 
 That is what `responseId` is for. `BuiltinAgent` names each step before it runs
-and emits `ResponseStart`; every part the controller writes while it is set
+and emits `ResponseStart`; every part the turn writes while it is set
 carries it, so the grouping is read out of the log rather than guessed from the
 order parts happen to be in. A part naming no response — a result, an error —
 belongs to the response before it.
@@ -437,7 +435,7 @@ That is why `history` is a `sendPrompt` parameter rather than a call of its own.
 A separate "give the backend the conversation" method is one a caller can
 forget, and forgetting it is silent — the model answers fluently from nothing
 rather than failing. Riding with the prompt, there is no order to get wrong. It
-comes from the controller rather than being read back off the store, since the
+comes from the room rather than being read back off the store, since the
 turn's own records are still on their way there.
 
 What the projection restores is not free. `seed` collapsed any history into two
@@ -613,7 +611,7 @@ being read, if it is a reply, and the last record naming it. `TurnEnd.resumable`
 decides — missing means the process was killed and `error` means the turn gave
 up, and nobody chose either; `done` finished and `aborted` is the one case where
 the user has already said to stop. It is on the enum because two places ask, the
-log's reader and the controller closing a turn, and they have to agree or the
+log's reader and the turn closing itself, and they have to agree or the
 offer flickers on the next reload. `chatFrom` is the classifier and `replayTree`
 together, and it is what both stores load through.
 
