@@ -251,11 +251,10 @@ avoid the pumping below.
 subject is what a setting became. A save a listener starts is awaited by
 nobody, and on a temp directory it can land after teardown has deleted it.
 
-`sub_agent_log_test.dart` seeds a killed sub-agent the way a kill leaves one:
-`recordsOf` a message with something in it and no `turnEnd` after it. The
-message is named after the call, since that is the only id a sub-agent
-transcript has. `builtin_backend_test.dart` does the same one level up, where
-the subject is the parent carrying it on.
+`sub_agent_test.dart` runs sub-agents over the real backend, repository and
+`SubAgentRooms`, the model and shell faked. It seeds a killed sub-agent the
+way a kill leaves one: `recordsOf` its ask, named after the call, and a reply
+with something in it and no `turnEnd` after it.
 
 ## Widget tests and the fake clock
 

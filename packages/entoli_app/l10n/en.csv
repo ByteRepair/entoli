@@ -482,6 +482,7 @@ settings.offAFailedTurnWaits,"Off, a failed turn waits for you to press Continue
 settings.carriedOnAutomaticallyUpToNTimes.one,"Carried on automatically up to {n} time when a connection drops or the provider fails."
 settings.carriedOnAutomaticallyUpToNTimes.other,"Carried on automatically up to {n} times when a connection drops or the provider fails."
 settings.totalContext,"Total Context"
+settings.subAgentMaxDepth,"Sub-Agent Spawn Max Depth"
 settings.theMostContextAChat,"The most context a chat grows to before it compacts, in tokens"
 settings.autoCompact,"Auto-compact"
 settings.summarizeLongConversations,"Summarize long conversations"

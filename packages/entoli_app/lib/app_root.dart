@@ -18,6 +18,8 @@ import "package:entoli_core/model/intent_action.dart" show IntentRegistry;
 import "package:entoli_core/model/app_settings.dart" show AppSettings;
 import "package:entoli_core/model/trigger_manager.dart"
     show TriggerRegistryFactory;
+import "package:entoli_core/model/delegation.dart" show DelegationFactory;
+import "package:entoli_core/model/sub_sessions.dart" show ChildSessions;
 import "package:entoli_core/model/project.dart" show everyProject;
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sync/identity.dart";
@@ -237,6 +239,7 @@ class AppSession {
     // [settingsHome] is: read only from a running app, after the container
     // exists.
     late final TriggerRegistryFactory triggerRegistry;
+    late final DelegationFactory delegation;
     late final Future<void> Function(void Function(AppSettings)) editSettings;
     // The registry's providers are the container's one list of them.
     late final List<LlmProvider> Function() endpoints;
@@ -278,6 +281,20 @@ class AppSession {
       shell: terminal.shell,
       secrets: secrets,
       triggerRegistry: (chatId, project) => triggerRegistry(chatId, project),
+      delegation:
+          (
+            ref, {
+            required project,
+            required conversation,
+            required compactions,
+            required parentChat,
+          }) => delegation(
+            ref,
+            project: project,
+            conversation: conversation,
+            compactions: compactions,
+            parentChat: parentChat,
+          ),
       editSettings: (change) => editSettings(change),
       endpoints: () => endpoints(),
       cutsUtterances: voice.hasModelCatalog,
@@ -426,6 +443,28 @@ class AppSession {
     settingsHome = container;
     triggerRegistry = (chatId, project) =>
         ProviderTriggerOwner(container).registryFor(chatId, project);
+    delegation =
+        (
+          ref, {
+          required project,
+          required conversation,
+          required compactions,
+          required parentChat,
+        }) => container
+            .read(subAgentRoomsProvider)
+            .delegationFor(
+              ref,
+              project: project,
+              conversation: conversation,
+              compactions: compactions,
+              parentChat: parentChat,
+              sessions: ChildSessions(
+                container.read(chatRepositoryProvider),
+                ChatControllerSessionChats(container),
+                ref.chatId,
+                project,
+              ),
+            );
     editSettings = container.read(appSettingsProvider.notifier).edit;
     endpoints = () => container.read(modelProvidersProvider);
     // Before `ensureReady`, which starts listening: a peer that lands during
@@ -494,6 +533,22 @@ class AppSession {
     // Started, not awaited: catch-up can run turns, and startup must not wait
     // on a model. Whatever it finds overdue was already stamped fired.
     unawaited(container.read(triggerManagerProvider).start());
+    // What background work reported before the last launch went wakes its
+    // chat, which nothing else would open.
+    // A restore may have let this session go by the time it answers.
+    unawaited(
+      container
+          .read(chatRepositoryProvider)
+          .chatsOwedAWake()
+          .then((ids) {
+            for (final id in ids) {
+              container.read(chatControllerProvider(id));
+            }
+          })
+          .catchError((Object e) {
+            logFailure("inbox", "could not wake chats at launch", e);
+          }),
+    );
     return AppSession._(
       container,
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),

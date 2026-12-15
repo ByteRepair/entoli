@@ -10,7 +10,7 @@ import "package:entoli_core/transcript/activities/command.dart"
 import "package:entoli_core/transcript/activities/task.dart"
     show SubAgentActivity;
 import "package:entoli_core/transcript/activity.dart"
-    show Opens, OpensDetail, Run, TranscriptHandOff, liveMessageOf;
+    show Opens, OpensDetail, Run, TranscriptHandOff;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
@@ -169,30 +169,29 @@ List<RunningThing> jobsRunning(
     ),
 ];
 
-/// The sub-agents still running, opening the detail its label in the reply
-/// opens and following the turn the same way. The event's prompt is cut for
-/// the pill; the call, followed once it is written, has all of it.
+/// The sub-agents at work, a background one's included after its turn has
+/// ended, each opening the detail of the exchange it is answering — the
+/// one its label in the reply opens.
 List<RunningThing> subAgentsRunning(
   SettingReader ref,
   ChatViewState view,
   String chatId,
 ) => [
-  for (final MapEntry(key: replyId, value: agents)
-      in view.runningSubAgents.entries)
-    for (final agent in agents)
-      RunningThing(
-        kind: RunningKind.subAgent,
-        group: "sub-agent",
-        label: "@${agent.agent}",
-        tooltip: ref.tr.transcript.subAgentAgent(agent: agent.agent),
-        opens: OpensDetail(
-          SubAgentActivity(agent: agent.agent, prompt: agent.prompt),
-          Run(chatId: chatId, callId: agent.id),
-          source: chatViewProvider(
-            chatId,
-          ).select((v) => liveMessageOf(v, replyId)),
+  for (final agent in view.runningSubAgents.values)
+    RunningThing(
+      kind: RunningKind.subAgent,
+      group: "sub-agent",
+      label: "@${agent.agent}",
+      tooltip: ref.tr.transcript.subAgentAgent(agent: agent.agent),
+      opens: OpensDetail(
+        SubAgentActivity(
+          agent: agent.agent,
+          agentId: agent.id,
+          prompt: agent.prompt,
         ),
+        Run(chatId: chatId, callId: agent.callId),
       ),
+    ),
 ];
 
 /// What [chatId] has running, from each of [runningSources] in turn: the

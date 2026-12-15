@@ -11,28 +11,29 @@ String _args(List<(String, String)> items) => jsonEncode({
   ],
 });
 
-Message _reply(String id, List<(String, String)> items, {int returnCode = 0}) =>
-    Message(
-      id: id,
-      role: MessageRole.assistant,
-      createdAt: DateTime(2026),
-      parts: [
-        MessagePart.toolCall(
-          toolCall: ToolCall(
-            id: "c-$id",
-            name: todoToolName,
-            argumentsJson: _args(items),
-          ),
-        ),
-        MessagePart.toolResult(
-          result: ToolResult(
-            callId: "c-$id",
-            returnCode: returnCode,
-            output: "",
-          ),
-        ),
-      ],
-    );
+Message _reply(
+  String id,
+  List<(String, String)> items, {
+  int returnCode = 0,
+  String? author,
+}) => Message(
+  id: id,
+  role: MessageRole.assistant,
+  createdAt: DateTime(2026),
+  author: author,
+  parts: [
+    MessagePart.toolCall(
+      toolCall: ToolCall(
+        id: "c-$id",
+        name: todoToolName,
+        argumentsJson: _args(items),
+      ),
+    ),
+    MessagePart.toolResult(
+      result: ToolResult(callId: "c-$id", returnCode: returnCode, output: ""),
+    ),
+  ],
+);
 
 Message _prompt(String id) => Message(
   id: id,
@@ -58,10 +59,44 @@ void main() {
     expect(list!.items.single.content, "first");
   });
 
-  test("a new prompt puts the last turn's list away", () {
+  test("a new prompt does not put the last list away", () {
     final earlier = _reply("a", [("one", "pending")]);
 
-    expect(TodoList.ofLastTurn([_prompt("p"), earlier]), isNotNull);
-    expect(TodoList.ofLastTurn([earlier, _prompt("p")]), isNull);
+    expect(
+      TodoList.latestIn([_prompt("p"), earlier])!.items.single.content,
+      "one",
+    );
+    expect(
+      TodoList.latestIn([earlier, _prompt("p")])!.items.single.content,
+      "one",
+    );
+  });
+
+  test("the newest call replaces the list and an empty one clears it", () {
+    final messages = [
+      _prompt("p0"),
+      _reply("a", [("one", "completed"), ("two", "in_progress")]),
+      _prompt("p1"),
+      _reply("b", [("three", "pending")]),
+    ];
+
+    expect(TodoList.latestIn(messages)!.items.single.content, "three");
+
+    // An empty list, not the one behind it.
+    final cleared = TodoList.latestIn([...messages, _reply("c", [])]);
+    expect(cleared!.isEmpty, isTrue);
+  });
+
+  test("a peer's list is not another participant's to finish", () {
+    final theirs = _reply("a", [("one", "pending")], author: "@scout");
+    final mine = _reply("b", [("two", "in_progress")], author: "@athena");
+    final log = [_prompt("p"), theirs, mine];
+
+    expect(TodoList.latestIn(log)!.items.single.content, "two");
+    expect(
+      TodoList.latestIn(log, viewer: "athena")!.items.single.content,
+      "two",
+    );
+    expect(TodoList.latestIn([_prompt("p"), theirs], viewer: "athena"), isNull);
   });
 }

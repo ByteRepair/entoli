@@ -78,13 +78,14 @@ class AgentCapabilities {
          integrations: !disabled.contains(AgentCapability.integrations),
        );
 
-  /// What a sub-agent runs under: unattended, so it asks nothing, fans out
-  /// nothing, and publishes nothing — there is no viewer to open what it made.
-  AgentCapabilities get unattended => AgentCapabilities(
+  /// What a sub-agent runs under: unattended, so it asks nothing and
+  /// publishes nothing — there is no viewer to open what it made — and
+  /// starts sub-agents of its own only where it [delegates].
+  AgentCapabilities unattended({bool delegates = false}) => AgentCapabilities(
     commands: commands,
     webSearch: webSearch,
     ask: false,
-    task: false,
+    task: task && delegates,
     artifact: false,
     createSkill: false,
     trigger: false,
@@ -110,6 +111,8 @@ class ToolOffer {
     this.oneShot = false,
     this.sandboxed = false,
     this.background = false,
+    this.sessions = false,
+    this.parent = false,
     this.participants,
     this.mayDecline = false,
     this.customizing = false,
@@ -154,6 +157,16 @@ class ToolOffer {
 
   /// The shell can leave a run going, and this turn hears how it ended.
   final bool background;
+
+  /// The turn can start sub-sessions: chats of their own, under this one.
+  final bool sessions;
+
+  /// The turn is a sub-agent's, with whoever started it to message.
+  final bool parent;
+
+  /// Its sub-agents may work in the background: only a chat's, since a
+  /// sub-agent's report would reach nobody once that sub-agent had finished.
+  bool get delegatesInBackground => !oneShot;
 
   /// The room's members, on an Omada turn; null on any other.
   final List<PromptDocument>? participants;

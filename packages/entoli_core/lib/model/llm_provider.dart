@@ -5,6 +5,9 @@ import "model_info.dart";
 /// them. A device keeps them unique by it, and a sync too.
 String providerNameKey(String name) => name.trim().toLowerCase();
 
+/// The field a provider's hand-added models are written under.
+const customModelsKey = "customModels";
+
 /// [base], or where [taken] says it is in use, numbered on from 02 — the
 /// unnumbered one being the first.
 String freeProviderName(String base, bool Function(String name) taken) {
@@ -165,7 +168,7 @@ class LlmProviderConfig {
     if (defaultModelId != null) "defaultModelId": defaultModelId,
     if (defaultLightModelId != null) "defaultLightModelId": defaultLightModelId,
     if (customModels.isNotEmpty)
-      "customModels": {for (final m in customModels) m.id: m.toJson()},
+      customModelsKey: {for (final m in customModels) m.id: m.toJson()},
     if (command != null) "command": command,
     if (env.isNotEmpty) "env": env,
   };
@@ -207,7 +210,7 @@ class LlmProviderConfig {
       return null;
     }
     final env = value["env"];
-    final custom = value["customModels"];
+    final custom = value[customModelsKey];
     return LlmProviderConfig(
       id: id,
       api: api,

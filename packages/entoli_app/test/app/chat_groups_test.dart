@@ -180,4 +180,67 @@ void main() {
       expect(chatsMatching(chats, "compiler"), isEmpty);
     });
   });
+
+  group("sub-sessions", () {
+    ChatState session(String title, String parent, DateTime updatedAt) =>
+        chat(title, updatedAt).copyWith(parent: parent);
+
+    List<ChatGroup> grouped(Iterable<ChatState> chats, {String query = ""}) =>
+        groupChatsByDate(
+          chats,
+          now: now,
+          tr: AppLanguage.english.translations,
+          query: query,
+        );
+
+    test("are drawn inside the chat that started them, newest first", () {
+      final [today] = grouped([
+        chat("parent", DateTime(2026, 8, 17, 9)),
+        session("tests", "parent", DateTime(2026, 8, 17, 10)),
+        session("docs", "parent", DateTime(2026, 8, 17, 12)),
+        chat("other", DateTime(2026, 8, 17, 11)),
+      ]);
+
+      expect(today.chats.map((c) => c.title), ["parent", "other"]);
+      expect(today.families.first.sessions.map((c) => c.title), [
+        "docs",
+        "tests",
+      ]);
+    });
+
+    test("one at work keeps its parent where its own date would put it", () {
+      final groups = grouped([
+        chat("parent", DateTime(2026, 8, 2)),
+        session("tests", "parent", DateTime(2026, 8, 17, 10)),
+      ]);
+
+      expect(groups.map((g) => g.heading), ["Today"]);
+      expect(groups.single.chats.single.title, "parent");
+    });
+
+    test("one whose parent is gone stands on its own", () {
+      final [today] = grouped([
+        session("orphan", "deleted", DateTime(2026, 8, 17, 10)),
+      ]);
+
+      expect(today.chats.single.title, "orphan");
+      expect(today.families.single.sessions, isEmpty);
+    });
+
+    test("a search that finds one shows it under its parent alone", () {
+      final chats = [
+        chat("parent", DateTime(2026, 8, 17, 9)),
+        session("run the tests", "parent", DateTime(2026, 8, 17, 10)),
+        session("write docs", "parent", DateTime(2026, 8, 17, 11)),
+      ];
+
+      final [found] = grouped(chats, query: "tests");
+      expect(found.chats.single.title, "parent");
+      expect(found.families.single.sessions.map((c) => c.title), [
+        "run the tests",
+      ]);
+      final [byParent] = grouped(chats, query: "parent");
+      expect(byParent.families.single.sessions, hasLength(2));
+    });
+  });
 }

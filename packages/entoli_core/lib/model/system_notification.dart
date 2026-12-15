@@ -6,6 +6,9 @@
 /// so a reload and a resend answer the same.
 library;
 
+import "models.dart";
+import "prompt_library.dart" show nameOf;
+
 const _tag = "system-notification";
 
 /// [lines] as one notification.
@@ -25,4 +28,21 @@ String systemNotificationBody(String text) {
     body = body.substring(0, body.length - _tag.length - 3);
   }
   return body.trim();
+}
+
+/// Whether [message] is the app's own notice rather than anything a person
+/// said: a notification the app logged — a user-role one that opened a turn,
+/// or a system-role note left between turns — read off its text the way
+/// [isSystemNotification] is.
+bool isNotice(Message message) =>
+    (message.role == MessageRole.user || message.role == MessageRole.system) &&
+    isSystemNotification(message.plainText);
+
+/// Whether a notice [message] is [viewer]'s to read: addressed to them by
+/// name, or addressed to nobody — an unaddressed notice is everyone's, as a
+/// message with no author is. Another participant's notice is not.
+bool noticeFor(Message message, String? viewer) {
+  final to = message.addressees;
+  if (to.isEmpty) return true;
+  return viewer != null && to.map(nameOf).contains(viewer);
 }

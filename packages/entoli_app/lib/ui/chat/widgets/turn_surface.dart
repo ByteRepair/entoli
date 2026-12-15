@@ -2,7 +2,7 @@ import "package:flutter/material.dart";
 import "package:entoli_core/model/goal.dart" show ChatGoals;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
-import "package:entoli_core/model/todo.dart";
+import "package:entoli_core/model/todo.dart" show ChatTodos;
 
 import "../../../app/approvals.dart";
 import "../../../app/turn_surface.dart";
@@ -18,7 +18,8 @@ import "todo_strip.dart";
 
 /// Everything a running turn puts on screen above whatever is used to answer
 /// it: the offer to carry on an interrupted one, the chat's goal, the
-/// turn's task list, the sub-agents still going, and the commands waiting to be approved.
+/// sub-agents and browser still going, the task list, and the commands
+/// waiting to be approved.
 ///
 /// Shared because voice mode draws the same turn. The widgets were shared from
 /// the start and the *wiring* was not, which is how the voice screen shipped
@@ -60,8 +61,8 @@ class TurnSurface extends StatelessWidget {
           ),
         if (chat != null) BrowserPrompts(chatId: chat.state.id),
         GoalStrip(goal: chat?.goal, onCommand: notifier.send),
-        TodoStrip(list: chat?.todos),
         RunningStrip(view: view),
+        TodoStrip(list: chat?.todos),
         SteerStrip(
           steering: view.steering,
           onQueue: notifier.queueSteer,

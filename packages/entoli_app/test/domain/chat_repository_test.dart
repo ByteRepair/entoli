@@ -5,6 +5,7 @@ import "dart:io";
 import "package:fake_async/fake_async.dart";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_backend.dart" show TurnSettings;
@@ -86,7 +87,11 @@ void main() {
     final chat = await repo.createChat();
 
     await repo
-        .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+        .sendPrompt(
+          participant: "athena",
+          ConversationRef.chat(chat.state.id),
+          userMessage("hi"),
+        )
         .toList();
 
     expect(backend.prompts.single.settings.provider, "anthropic");
@@ -105,7 +110,11 @@ void main() {
     pinChatModel(chat.state.id, provider: "ollama-cloud", model: "qwen-2.5");
 
     await repo
-        .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+        .sendPrompt(
+          participant: "athena",
+          ConversationRef.chat(chat.state.id),
+          userMessage("hi"),
+        )
         .toList();
 
     expect(backend.prompts.single.settings.provider, "ollama-cloud");
@@ -116,7 +125,11 @@ void main() {
     final repo = repoWith(AppSettings(reasoningEffort: ReasoningEffort.low));
     final chat = await savedChat(repo);
     await repo
-        .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+        .sendPrompt(
+          participant: "athena",
+          ConversationRef.chat(chat.state.id),
+          userMessage("hi"),
+        )
         .toList();
     expect(backend.prompts.last.settings.reasoningEffort, ReasoningEffort.low);
 
@@ -124,7 +137,11 @@ void main() {
       ChatMeta(reasoningEffort: ReasoningEffort.high).encode(),
     );
     await repo
-        .sendPrompt(participant: "athena", chat.state.id, userMessage("again"))
+        .sendPrompt(
+          participant: "athena",
+          ConversationRef.chat(chat.state.id),
+          userMessage("again"),
+        )
         .toList();
     expect(backend.prompts.last.settings.reasoningEffort, ReasoningEffort.high);
   });
@@ -143,7 +160,11 @@ void main() {
       pinChatModel(chat.state.id, model: "qwen-2.5");
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       expect(backend.prompts.single.settings.model, "qwen-2.5");
@@ -166,7 +187,12 @@ void main() {
 
       pinChatModel(chat.state.id, provider: "ollama-cloud", model: "qwen-2.5");
 
-      await repo.resumeTurn(participant: "athena", chat.state.id).toList();
+      await repo
+          .resumeTurn(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+          )
+          .toList();
 
       expect(backend.resumes.single.settings.provider, "ollama-cloud");
       expect(backend.resumes.single.settings.model, "qwen-2.5");
@@ -230,7 +256,11 @@ void main() {
       await writeChatVia(repo, chat);
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       expect(backend.prompts.single.settings.project, "work");
@@ -256,7 +286,11 @@ void main() {
 
       await repo.moveChat(chat.state.id, "work");
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       expect(backend.prompts.single.settings.project, "work");
@@ -285,7 +319,11 @@ void main() {
       final chat = await repo.createChat(project: project);
       await writeChatVia(repo, chat);
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
       return backend.prompts.last.settings;
     }
@@ -344,7 +382,11 @@ void main() {
         final repo = repoWith(settings);
         final chat = await savedChat(repo);
         await repo
-            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(chat.state.id),
+              userMessage("hi"),
+            )
             .toList();
         final policy = backend.prompts.last.settings.policy;
         expect((await policy()).classifier, (providerId: null, modelId: null));
@@ -399,7 +441,11 @@ void main() {
         final on = await repo.createChat(project: "team");
         await writeChatVia(repo, on);
         await repo
-            .sendPrompt(participant: "athena", on.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(on.state.id),
+              userMessage("hi"),
+            )
             .toList();
         final onSettings = backend.prompts.last.settings;
         expect(onSettings.bundledInstructions, myTeamNote);
@@ -409,7 +455,11 @@ void main() {
         final off = await repo.createChat();
         await writeChatVia(repo, off);
         await repo
-            .sendPrompt(participant: "athena", off.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(off.state.id),
+              userMessage("hi"),
+            )
             .toList();
         final offSettings = backend.prompts.last.settings;
         expect(offSettings.bundledInstructions, isNull);
@@ -437,7 +487,11 @@ void main() {
         await writeChatVia(repo, chat);
 
         await repo
-            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(chat.state.id),
+              userMessage("hi"),
+            )
             .toList();
 
         final settings = backend.prompts.single.settings;
@@ -457,7 +511,11 @@ void main() {
         await writeChatVia(repo, chat);
 
         await repo
-            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(chat.state.id),
+              userMessage("hi"),
+            )
             .toList();
 
         final settings = backend.prompts.single.settings;
@@ -485,7 +543,11 @@ void main() {
         await writeChatVia(repo, chat);
 
         await repo
-            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(chat.state.id),
+              userMessage("hi"),
+            )
             .toList();
 
         final settings = backend.prompts.single.settings;
@@ -505,7 +567,11 @@ void main() {
       final chat = await repo.createChat(project: "anonymous");
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
 
       final settings = backend.prompts.single.settings;
@@ -542,7 +608,11 @@ void main() {
 
         await repo.moveChat(chat.state.id, "work");
         await repo
-            .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(chat.state.id),
+              userMessage("hi"),
+            )
             .toList();
 
         final settings = backend.prompts.single.settings;
@@ -559,7 +629,11 @@ void main() {
       await writeChatVia(repo, chat);
       backend.hold = Completer<void>();
       final turn = repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
           .toList();
       await pumpEventQueue();
 
@@ -849,7 +923,11 @@ void main() {
     final chat = await repo.createChat(project: "work");
     await writeChatVia(repo, chat);
     await repo
-        .sendPrompt(participant: "athena", chat.state.id, userMessage("go"))
+        .sendPrompt(
+          participant: "athena",
+          ConversationRef.chat(chat.state.id),
+          userMessage("go"),
+        )
         .toList();
     final policy = backend.prompts.last.settings.policy;
     expect((await policy()).permissions, isEmpty);
@@ -895,7 +973,11 @@ void main() {
     final chat = await repo.createChat(project: "work");
     await writeChatVia(repo, chat);
     await repo
-        .sendPrompt(participant: "athena", chat.state.id, userMessage("go"))
+        .sendPrompt(
+          participant: "athena",
+          ConversationRef.chat(chat.state.id),
+          userMessage("go"),
+        )
         .toList();
     final policy = backend.prompts.last.settings.policy;
     await (ProjectSettings.load(
@@ -922,7 +1004,11 @@ void main() {
     await (ProjectSettings.load(config)..projectFolder = defaults).save(config);
     Future<TurnSettings> settingsOf(String id) async {
       await repo
-          .sendPrompt(participant: "athena", id, userMessage("go"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(id),
+            userMessage("go"),
+          )
           .toList();
       return backend.prompts.last.settings;
     }
@@ -1220,7 +1306,11 @@ void main() {
       );
 
       await repo
-          .sendPrompt(participant: "athena", chat.state.id, userMessage("go"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("go"),
+          )
           .toList();
 
       final byPattern = {
@@ -1258,7 +1348,7 @@ void main() {
       await repo
           .sendPrompt(
             participant: "athena",
-            chat.state.id,
+            ConversationRef.chat(chat.state.id),
             userMessage("again"),
           )
           .toList();
@@ -1309,7 +1399,13 @@ void main() {
       final (repo, id) = await imported();
 
       await expectLater(
-        repo.sendPrompt(participant: "athena", id, userMessage("hi")).toList(),
+        repo
+            .sendPrompt(
+              participant: "athena",
+              ConversationRef.chat(id),
+              userMessage("hi"),
+            )
+            .toList(),
         throwsStateError,
       );
       expect(backend.prompts, isEmpty);
@@ -1319,12 +1415,15 @@ void main() {
       final (repo, id) = await imported();
 
       await expectLater(
-        repo.resumeTurn(id, participant: "athena").toList(),
+        repo
+            .resumeTurn(ConversationRef.chat(id), participant: "athena")
+            .toList(),
         throwsStateError,
       );
       await expectLater(
         repo.compact(
-          id,
+          ConversationRef.chat(id),
+          viewer: "athena",
           history: const [],
           compactions: const [],
           instructions: null,
@@ -1340,7 +1439,11 @@ void main() {
       await repo.saveState(state.copyWith(imported: false));
 
       await repo
-          .sendPrompt(participant: "athena", id, userMessage("hi"))
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(id),
+            userMessage("hi"),
+          )
           .toList();
 
       expect(backend.prompts, hasLength(1));

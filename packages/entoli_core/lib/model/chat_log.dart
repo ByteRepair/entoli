@@ -94,6 +94,9 @@ sealed class ChatRecord with _$ChatRecord {
 
     /// See [Message.spoken]. About the message, like [references].
     bool? spoken,
+
+    /// See [Message.sender]. About the message, like [references].
+    MessageSender? sender,
   }) = MessageRecord;
 
   /// One part of a message. Written again with the same [index] to supersede
@@ -184,6 +187,14 @@ sealed class ChatRecord with _$ChatRecord {
     /// See [ConversationCompaction.chatTokens].
     int? chatTokens,
   }) = CompactionRecord;
+
+  /// The record that writes [marker] down.
+  factory ChatRecord.compactionOf(ConversationCompaction marker) =>
+      ChatRecord.compaction(
+        upToMessageId: marker.upToMessageId,
+        summary: marker.summary,
+        chatTokens: marker.chatTokens,
+      );
 
   /// Something that happened to the call [callId] after its turn — a
   /// background job it started ending — named by [kind] and said by [data].
@@ -352,6 +363,7 @@ class ChatTree {
         :final addressees,
         :final omadaOn,
         :final spoken,
+        :final sender,
       ):
         // A branch of a message that has since been deleted goes on the end
         // instead, which is where it would have gone naming nothing at all.
@@ -377,6 +389,7 @@ class ChatTree {
           addressees: addressees,
           omadaOn: omadaOn,
           spoken: spoken,
+          sender: sender,
         );
         // After this one has joined them, so what it replaces is still there to
         // be found — and so that one record says the whole of where a message
@@ -513,6 +526,7 @@ Chat chatFrom(ChatState state, List<ChatRecord> records) {
     messages: replayed.messages,
     branches: replayed.branches,
     unfinished: endsUnfinished(replayed.messages, records),
+    cutOff: endsCutOff(replayed.messages, records),
     compactions: replayed.compactions,
     callEvents: replayed.callEvents,
     goals: replayed.goals,
@@ -541,19 +555,35 @@ bool carriesOn(Message prompt) => answeredByModel(prompt.plainText);
 /// a model and hand it the conversation — the one thing the syntax exists to
 /// avoid. A `/skill` flagged `invocation: callback` is the same shape: a
 /// callback turn appends nothing either.
-bool endsUnfinished(List<Message> messages, List<ChatRecord> records) {
+bool endsUnfinished(List<Message> messages, List<ChatRecord> records) =>
+    switch (_lastEnd(messages, records)) {
+      null => false,
+      (ended: final ended) => ended?.resumable ?? true,
+    };
+
+/// Whether the log stops in a turn that never ended: cut off rather than
+/// given up.
+bool endsCutOff(List<Message> messages, List<ChatRecord> records) =>
+    switch (_lastEnd(messages, records)) {
+      null => false,
+      (ended: final ended) => ended == null,
+    };
+
+/// How the turn the log stops in ended, its end null where none was written;
+/// null itself where the log does not stop in one Continue could carry on.
+({TurnEnd? ended})? _lastEnd(List<Message> messages, List<ChatRecord> records) {
   final last = messages.lastOrNull;
-  if (last == null || last.role != MessageRole.assistant) return false;
+  if (last == null || last.role != MessageRole.assistant) return null;
   // A sub-agent's transcript is the reply alone, so there is not always one.
   final prompt = messages.length < 2 ? null : messages[messages.length - 2];
-  if (prompt != null && !carriesOn(prompt)) return false;
+  if (prompt != null && !carriesOn(prompt)) return null;
   TurnEnd? ended;
   for (final record in records) {
     if (record is TurnEndRecord && record.messageId == last.id) {
       ended = record.reason;
     }
   }
-  return ended?.resumable ?? true;
+  return (ended: ended);
 }
 
 /// The two parts an [AppendRecord] can land on, and what it does to them.
@@ -608,6 +638,7 @@ List<ChatRecord> recordsOf(
       addressees: message.addressees,
       omadaOn: message.omadaOn,
       spoken: message.spoken,
+      sender: message.sender,
       siblingOf: at == 0 ? siblingOf : null,
       replacesSibling: at == 0 && replacing,
     ),

@@ -18,6 +18,7 @@ abstract interface class RemoteTurns {
   });
   void resume(String chatId);
   void abort(String chatId);
+  void stopSubAgent(String chatId, String agentId);
   void approve(String chatId, String approvalId, bool allow);
   void answer(String chatId, String requestId, List<String?> answers);
   void editResend(String chatId, String messageId, String text);

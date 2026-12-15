@@ -37,6 +37,7 @@ const List<Migration> migrations = [
   Migration("8.10.0", _onePalette),
   Migration("arm64-linux", _arm64Linux),
   Migration("9.10.0", _suggestFromTitle),
+  Migration("model-by-model-sync", _modelByModelBases),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -184,6 +185,26 @@ Future<void> _suggestFromTitle(FileSystem fs, String dataDir) =>
       }
       return true;
     });
+
+/// A provider's hand-added models sync one at a time, where what a pair last
+/// agreed was one hash for them all. Which models it covered cannot be read
+/// out of it, so it goes, and the next sync keeps both devices' models.
+Future<void> _modelByModelBases(FileSystem fs, String dataDir) async {
+  final pairs = fs.directory(p.join(dataDir, "sync", "settings"));
+  if (!pairs.existsSync()) return;
+  await for (final pair in pairs.list()) {
+    if (p.extension(pair.path) != ".json") continue;
+    await _rewriteJson<Map<String, dynamic>>(fs, pair.path, (json) {
+      final base = json["base"];
+      if (base is! Map) return false;
+      var changed = false;
+      for (final fields in base.values.whereType<Map<String, dynamic>>()) {
+        changed = fields.remove("customModels") != null || changed;
+      }
+      return changed;
+    });
+  }
+}
 
 /// Each setting under the key it had before, moved under today's: kept where
 /// today's key is already set, since that is the newer word. And a command

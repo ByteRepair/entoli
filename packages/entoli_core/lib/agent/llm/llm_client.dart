@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:collection/collection.dart";
+import "package:uuid/uuid.dart";
 
 import "../../model/app_settings.dart";
 import "../../model/provider_usage.dart";
@@ -10,6 +11,11 @@ import "../../model/provider_usage.dart";
 /// domain: that is what Entoli persists, this is what goes over the wire,
 /// and the two diverge (a tool result is a message here, a part there).
 enum LlmRole { system, user, assistant, tool }
+
+/// An id for a tool call whose provider sent none. Unique across the
+/// conversation, not the message: a call's id names a sub-agent for good.
+String freshCallId(String prefix) =>
+    "${prefix}_${const Uuid().v4().replaceAll("-", "").substring(0, 24)}";
 
 class LlmToolCall {
   const LlmToolCall({

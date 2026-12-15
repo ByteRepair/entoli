@@ -29,6 +29,13 @@ abstract class ChatStore {
   /// where there is none.
   Future<List<ChatRecord>> readSubAgentRecords(String chatId, String callId);
 
+  /// Add to sub-agent [agentId]'s transcript in [chatId].
+  Future<void> appendSubAgentRecords(
+    String chatId,
+    String agentId,
+    List<ChatRecord> records,
+  );
+
   /// The projects that exist, by name, sorted. The default project is not one
   /// of them: it is `null`, and it is always there.
   Future<List<String>> listProjects();
@@ -140,6 +147,13 @@ abstract class ChatStore {
   Future<CardStates> loadCardStates(String chatId);
 
   Future<void> saveCardStates(String chatId, CardStates states);
+
+  /// What each of the chat's conversations had unheard, by
+  /// [ConversationRef.key]: `inbox.json`. Empty where there is none.
+  Future<Map<String, List<Object?>>> loadUnheard(String chatId);
+
+  /// Keep [unheard], as [loadUnheard] reads it; none removes the file.
+  Future<void> saveUnheard(String chatId, Map<String, List<Object?>> unheard);
 }
 
 /// What [ChatStore.saveResource] stores an attachment under: unique, so two

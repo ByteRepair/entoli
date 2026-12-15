@@ -1,7 +1,6 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/chat_search.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/translation.dart";
@@ -22,6 +21,8 @@ import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "../../app/chat_groups.dart";
 import "package:entoli_core/view/widgets/context_menu_region.dart";
+import "package:entoli_core/view/edition.dart" show Corners;
+import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "project_palette.dart";
 
@@ -349,32 +350,68 @@ class _ChatList extends ConsumerWidget {
     return ValueListenableBuilder<String>(
       valueListenable: query,
       builder: (context, text, _) {
-        final found = chatsMatching(chats, text);
-        if (found.isEmpty) return Nothing(_noMatch.said(context.tr));
-        final now = DateTime.now();
+        final groups = groupChatsByDate(
+          chats,
+          now: DateTime.now(),
+          tr: context.tr,
+          query: text,
+        );
+        if (groups.isEmpty) return Nothing(_noMatch.said(context.tr));
+        Widget row(ChatState chat) => tile?.call(chat) ?? _ChatTile(chat: chat);
         // A sliver per group rather than one list over headings and chats
         // flattened together: the flat form has to say which of the two each
         // row is, and there is no shape for that which is not two nullable
         // fields of which exactly one is ever set.
         return CustomScrollView(
           slivers: [
-            for (final group in groupChatsByDate(
-              found,
-              now: now,
-              tr: context.tr,
-            )) ...[
+            for (final group in groups) ...[
               SliverToBoxAdapter(child: ListHeading(group.heading)),
               SliverList.builder(
-                itemCount: group.chats.length,
-                itemBuilder: (context, i) {
-                  final chat = group.chats[i];
-                  return tile?.call(chat) ?? _ChatTile(chat: chat);
-                },
+                itemCount: group.families.length,
+                itemBuilder: (context, i) =>
+                    _FamilyRows(family: group.families[i], row: row),
               ),
             ],
           ],
         );
       },
+    );
+  }
+}
+
+/// A chat's row, and where its agent started sub-sessions, theirs inside a
+/// card with it, a step in: one piece of work and the pieces it handed off.
+/// A hairline rather than a lift, since what is picked inside is the slip.
+class _FamilyRows extends StatelessWidget {
+  const _FamilyRows({required this.family, required this.row});
+
+  final ChatFamily family;
+  final Widget Function(ChatState chat) row;
+
+  @override
+  Widget build(BuildContext context) {
+    if (family.sessions.isEmpty) return row(family.chat);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Paper(
+        radius: Corners.card,
+        lifted: false,
+        outlined: true,
+        colour: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(
+            children: [
+              row(family.chat),
+              for (final session in family.sessions)
+                Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: row(session),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

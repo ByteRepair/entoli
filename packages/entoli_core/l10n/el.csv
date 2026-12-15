@@ -432,6 +432,7 @@ model.ranLateSnippet,"Εκτελέστηκε με καθυστέρηση.
 model.theTaskFailed,"Η εργασία απέτυχε."
 model.ranLateTheTaskFailed,"Εκτελέστηκε με καθυστέρηση. Η εργασία απέτυχε."
 model.theTaskWasStopped,"Η εργασία διακόπηκε."
+model.theTaskRanOutOfSteps,"Η εργασία εξάντλησε τα βήματά της πριν τελειώσει."
 model.theChatThisTriggerRuns,"Η συνομιλία στην οποία εκτελείται αυτό το έναυσμα δεν υπάρχει πια, οπότε απενεργοποιήθηκε."
 model.thisTriggersChatIsElsewhere,"Η συνομιλία στην οποία εκτελείται αυτό το έναυσμα βρίσκεται σε άλλη συσκευή, οπότε απενεργοποιήθηκε."
 model.thatIsNotAFolder,"Αυτό δεν είναι φάκελος σε αυτή τη συσκευή."

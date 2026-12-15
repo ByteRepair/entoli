@@ -274,6 +274,13 @@ String steerTurnText(String text, {required DateTime at}) => _withNow(
   at,
 );
 
+/// What the app's own notice reads as when it stands in the conversation as
+/// a message of its own. Nothing wraps it as the user's words — the
+/// `<system-notification>` tag says who is speaking — and it is never
+/// dressed as the task that opened a conversation.
+String noticeTurnText(String text, {required DateTime at}) =>
+    _withNow(text, at);
+
 /// What a reply written by *another participant* reads as to this viewer's
 /// model: labeled with who wrote it, and marked as another agent's words so it
 /// cannot be mistaken for the human user speaking. A user-role message — the

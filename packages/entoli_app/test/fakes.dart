@@ -35,7 +35,9 @@ import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/model/clipboard_files.dart";
 import "package:entoli_core/model/backup_handoff.dart";
+import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/shell_job.dart";
+import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -757,6 +759,11 @@ class _IncomingBytes extends IncomingFile {
 
 /// A chat's background jobs as a test sets them.
 class FakeShellJobs implements ChatShellJobs {
+  FakeShellJobs(this.inbox);
+
+  /// The chat's, where a job's end goes as the backend would post it.
+  final ChatInbox inbox;
+
   @override
   final ValueNotifier<List<ShellJob>> jobs = ValueNotifier(const []);
 
@@ -766,37 +773,57 @@ class FakeShellJobs implements ChatShellJobs {
   /// The jobs [stop] was asked to stop.
   final List<int> stopped = [];
 
-  /// Where a test ends a job.
-  final endings = StreamController<EndedJob>.broadcast(sync: true);
-
-  @override
-  Stream<EndedJob> get ended => endings.stream;
+  /// Where a test ends a job: what it ran and how it went, to the inbox.
+  JobReport end({
+    required String callId,
+    required String command,
+    required JobEnd end,
+  }) {
+    final report = JobReport(callId: callId, command: command, end: end);
+    inbox.post(report);
+    return report;
+  }
 
   @override
   Future<void> stop(int id) async => stopped.add(id);
 
   @override
   Stream<String> log(ShellJob job) => Stream.value(logs[job.id] ?? "");
+}
 
-  /// The jobs whose end the agent was told of by a wake.
-  final List<int> toldOf = [];
+/// A chat's sub-agents at work, as a test sets them.
+class FakeSubAgents implements ChatSubAgents {
+  @override
+  final ValueNotifier<List<RunningSubAgent>> running = ValueNotifier(const []);
+
+  /// The sub-agents [stop] was asked to stop.
+  final List<String> stopped = [];
 
   @override
-  void told(int id) => toldOf.add(id);
-
-  /// The ends the agent has not heard, as a test sets them; a wake's
-  /// [told] takes one out.
-  final List<EndedJob> unheardEnds = [];
+  Future<void> stop(String id) async => stopped.add(id);
 
   @override
-  List<EndedJob> get unheard => [
-    for (final ended in unheardEnds)
-      if (!toldOf.contains(ended.end.jobId)) ended,
-  ];
+  Future<void> interrupting(Future<void> Function() stop) => stop();
+
+  @override
+  Future<void> carryOnBackground(List<Message> conversation) async {}
+
+  @override
+  final ValueNotifier<List<ToolApproval>> approvals = ValueNotifier(const []);
+
+  @override
+  Future<bool> respondApproval(
+    String id,
+    ApprovalResponse response, {
+    ToolApproval? approval,
+  }) async => false;
 }
 
 class FakeBackend implements AgentBackend {
   var _created = 0;
+
+  @override
+  int get subAgentsAtOnce => 8;
 
   /// Which chats have a turn running. Driven by hand — a scripted turn is over
   /// the moment its events are yielded — so a test of the foreground service
@@ -821,7 +848,16 @@ class FakeBackend implements AgentBackend {
 
   @override
   FakeShellJobs jobsOf(String chatId) =>
-      jobs.putIfAbsent(chatId, FakeShellJobs.new);
+      jobs.putIfAbsent(chatId, () => FakeShellJobs(inboxes.forChat(chatId)));
+
+  /// The real thing: what a report is and how it is heard is the inbox's own.
+  final ChatInboxes inboxes = ChatInboxes();
+
+  @override
+  ChatInbox inboxOf(ConversationRef conversation) => inboxes.of(conversation);
+
+  @override
+  Future<void> restoreInboxes(String chatId) async {}
 
   @override
   Future<Chat> createChat({String? title}) async {
@@ -891,7 +927,7 @@ class FakeBackend implements AgentBackend {
 
   @override
   Stream<AgentEvent> sendPrompt(
-    String chatId,
+    ConversationRef conversation,
     Message prompt, {
     required String participant,
     bool mayDecline = false,
@@ -921,7 +957,7 @@ class FakeBackend implements AgentBackend {
 
   @override
   Stream<AgentEvent> resumeTurn(
-    String chatId, {
+    ConversationRef conversation, {
     required String participant,
     List<Message> history = const [],
     List<ConversationCompaction> compactions = const [],
@@ -969,7 +1005,8 @@ class FakeBackend implements AgentBackend {
   final List<String> resets = [];
 
   @override
-  Future<void> resetSession(String chatId) async => resets.add(chatId);
+  Future<void> resetSession(ConversationRef conversation) async =>
+      resets.add(conversation.chatId);
 
   /// What `compact` answers. Null is a summarizer that said nothing; set a
   /// record for a scripted summary, whose `upToMessageId` is the history's
@@ -987,11 +1024,12 @@ class FakeBackend implements AgentBackend {
 
   @override
   Future<CompactOutcome> compact(
-    String chatId, {
+    ConversationRef conversation, {
     required List<Message> history,
     required List<ConversationCompaction> compactions,
     required TurnSettings settings,
     required String? instructions,
+    required String viewer,
   }) async {
     compactionCalls.add((
       instructions: instructions,
@@ -1032,7 +1070,11 @@ class FakeBackend implements AgentBackend {
   final List<String> aborted = [];
 
   @override
-  Future<void> abort(String chatId) async {
+  Future<void> abort(ConversationRef conversation) =>
+      abortChat(conversation.chatId);
+
+  @override
+  Future<void> abortChat(String chatId) async {
     aborted.add(chatId);
     runningTurns.value = runningTurns.value.difference({chatId});
   }
@@ -1169,6 +1211,16 @@ class FakeChatStore implements ChatStore {
   /// A finished sub-agent's transcript, as [readSubAgentRecords] answers it.
   void stageSubAgent(String chatId, String callId, List<ChatRecord> records) =>
       _subAgents["$chatId/$callId"] = records;
+
+  @override
+  Future<void> appendSubAgentRecords(
+    String chatId,
+    String agentId,
+    List<ChatRecord> records,
+  ) async => _subAgents["$chatId/$agentId"] = [
+    ...?_subAgents["$chatId/$agentId"],
+    ...records,
+  ];
 
   @override
   Future<List<ChatRecord>> readSubAgentRecords(
@@ -1341,6 +1393,18 @@ class FakeChatStore implements ChatStore {
   @override
   Future<void> saveCardStates(String chatId, CardStates states) async =>
       cardStates[chatId] = states;
+
+  final unheard = <String, Map<String, List<Object?>>>{};
+
+  @override
+  Future<Map<String, List<Object?>>> loadUnheard(String chatId) async =>
+      unheard[chatId] ?? const {};
+
+  @override
+  Future<void> saveUnheard(
+    String chatId,
+    Map<String, List<Object?>> kept,
+  ) async => unheard[chatId] = kept;
 }
 
 /// Listening and speaking, with neither. [hear] is the user saying something

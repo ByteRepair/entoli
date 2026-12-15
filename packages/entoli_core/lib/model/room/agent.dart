@@ -6,10 +6,10 @@ import "../models.dart";
 /// A participant that takes turns. Each answers in a session of its own,
 /// which the backend keys by the handle; this is the room's hold on it.
 class Agent {
-  Agent(this._repo, this.chatId, this.handle, {this.goal});
+  Agent(this._repo, this.conversation, this.handle, {this.goal});
 
   final ChatRepository _repo;
-  final String chatId;
+  final ConversationRef conversation;
   final String handle;
 
   /// The room's goal as it stands, which the turn reads at every stop.
@@ -29,7 +29,7 @@ class Agent {
     required bool mayDecline,
     SteerInbox? steers,
   }) => _repo.sendPrompt(
-    chatId,
+    conversation,
     say,
     history: history,
     compactions: compactions,
@@ -48,7 +48,7 @@ class Agent {
     required List<ConversationCompaction> compactions,
     SteerInbox? steers,
   }) => _repo.resumeTurn(
-    chatId,
+    conversation,
     history: history,
     compactions: compactions,
     participant: handle,

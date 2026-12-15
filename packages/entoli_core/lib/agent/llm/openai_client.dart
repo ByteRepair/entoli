@@ -282,9 +282,9 @@ class OpenAiClient implements LlmClient {
         reasoning: reasoning.isEmpty ? null : reasoning.toString(),
         attachments: images,
         toolCalls: [
-          for (final (i, call) in calls.indexed)
+          for (final call in calls)
             LlmToolCall(
-              id: call.id ?? "call_$i",
+              id: call.id ?? freshCallId("call"),
               name: call.name ?? "",
               argumentsJson: call.arguments.toString(),
               signature: call.signature,

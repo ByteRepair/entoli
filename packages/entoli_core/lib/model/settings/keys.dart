@@ -109,6 +109,12 @@ abstract final class SettingKeys {
 
   static const autoCompactPercentStops = [60, 70, 80, 90];
 
+  /// How many layers of sub-agents may run below a chat, as Claude Code's
+  /// `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`: 1 is a chat's own and no more.
+  static const defaultSubAgentMaxDepth = 3;
+
+  static const subAgentDepthStops = [1, 2, 3, 4, 5];
+
   /// The window the guess lands on: 128k sits under every hosted window
   /// today — underestimating costs an early compaction, overestimating costs
   /// a failed request, so the safe guess is the small one.
@@ -775,6 +781,14 @@ abstract final class SettingKeys {
     scopes: {SettingScope.app, SettingScope.project},
     reach: SettingReach.everyDevice,
     advancedAt: _advancedInAppAndProject,
+  );
+
+  /// See [defaultSubAgentMaxDepth].
+  static const subAgentMaxDepth = DefaultedSetting<int>(
+    "subAgentMaxDepth",
+    IntCodec(min: 1, max: 5),
+    fallback: defaultSubAgentMaxDepth,
+    advancedAt: _advancedInApp,
   );
 
   /// Whether the conversation is summarized when it grows past

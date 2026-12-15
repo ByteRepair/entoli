@@ -25,7 +25,7 @@ class TurnKeepAlive {
       unawaited(_work.running(_backend.runningTurns.value.length));
 
   Future<void> _stopAll() =>
-      Future.wait(_backend.runningTurns.value.map(_backend.abort));
+      Future.wait(_backend.runningTurns.value.map(_backend.abortChat));
 
   void dispose() {
     _backend.runningTurns.removeListener(_changed);

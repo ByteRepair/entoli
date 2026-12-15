@@ -258,6 +258,163 @@ void main() {
     });
   });
 
+  group("hand-added models", () {
+    Map<String, Object?> provider(Map<String, Object?> models) => {
+      "name": "Example",
+      "customModels": models,
+    };
+    Map<String, Object?> model(String name) => {"name": name};
+    Map<String, Object?>? modelsOf(Map<String, Object?> provider) =>
+        provider["customModels"] as Map<String, Object?>?;
+    Set<Object?> modelIds(Map<String, Object?> provider) =>
+        modelsOf(provider)?.keys.toSet() ?? const {};
+    final agreed = {
+      "provider:a": provider({"mine": model("Mine")}),
+    };
+
+    test("a first sync keeps models added on either side", () {
+      final local = {
+        "provider:a": provider({
+          "mine": model("Mine"),
+          "local": model("Local"),
+        }),
+      };
+      final remote = {
+        "provider:a": provider({
+          "mine": model("Mine"),
+          "remote": model("Remote"),
+        }),
+      };
+      expect(modelIds(merge(local, remote)["provider:a"]!), {
+        "mine",
+        "local",
+        "remote",
+      });
+      expect(modelIds(merge(local, remote, localWins: false)["provider:a"]!), {
+        "mine",
+        "local",
+        "remote",
+      });
+    });
+
+    test("a first sync gives a model both changed to the winner", () {
+      final local = {
+        "provider:a": provider({"mine": model("Local")}),
+      };
+      final remote = {
+        "provider:a": provider({"mine": model("Remote")}),
+      };
+      expect(
+        modelsOf(merge(local, remote)["provider:a"]!)!["mine"],
+        model("Local"),
+      );
+      expect(
+        modelsOf(
+          merge(local, remote, localWins: false)["provider:a"]!,
+        )!["mine"],
+        model("Remote"),
+      );
+    });
+
+    test("models added on either side are both kept", () {
+      final local = {
+        "provider:a": provider({
+          "mine": model("Mine"),
+          "local": model("Local"),
+        }),
+      };
+      final remote = {
+        "provider:a": provider({
+          "mine": model("Mine"),
+          "remote": model("Remote"),
+        }),
+      };
+      final merged = merge(local, remote, agreed: agreed);
+      expect(modelIds(merged["provider:a"]!), {"mine", "local", "remote"});
+    });
+
+    test("an edit and an addition on opposite sides are both kept", () {
+      final local = {
+        "provider:a": provider({"mine": model("Mine edited")}),
+      };
+      final remote = {
+        "provider:a": provider({
+          "mine": model("Mine"),
+          "remote": model("Remote"),
+        }),
+      };
+      final merged = merge(local, remote, agreed: agreed, localWins: false);
+      expect(modelIds(merged["provider:a"]!), {"mine", "remote"});
+      expect(modelsOf(merged["provider:a"]!)!["mine"], model("Mine edited"));
+    });
+
+    test("both editing the same model gives it to the winner", () {
+      final local = {
+        "provider:a": provider({"mine": model("Local")}),
+      };
+      final remote = {
+        "provider:a": provider({"mine": model("Remote")}),
+      };
+      expect(
+        modelsOf(merge(local, remote, agreed: agreed)["provider:a"]!)!["mine"],
+        model("Local"),
+      );
+      expect(
+        modelsOf(
+          merge(local, remote, agreed: agreed, localWins: false)["provider:a"]!,
+        )!["mine"],
+        model("Remote"),
+      );
+    });
+
+    test("removing a model leaves it gone where the other side kept it", () {
+      final merged = merge(
+        {"provider:a": provider({})},
+        agreed,
+        agreed: agreed,
+      );
+      expect(modelsOf(merged["provider:a"]!), isNull);
+    });
+
+    test("a removal against an edit is the winner's to keep or drop", () {
+      final removed = {"provider:a": provider({})};
+      final edited = {
+        "provider:a": provider({"mine": model("Edited")}),
+      };
+      expect(
+        modelsOf(merge(removed, edited, agreed: agreed)["provider:a"]!),
+        isNull,
+      );
+      expect(
+        modelsOf(
+          merge(
+            removed,
+            edited,
+            agreed: agreed,
+            localWins: false,
+          )["provider:a"]!,
+        )!["mine"],
+        model("Edited"),
+      );
+    });
+  });
+
+  test("an item of a kind this build does not know merges as any does", () {
+    final agreed = {
+      "later": {"a": 1, "b": 1},
+    };
+    final merged = merge(
+      {
+        "later": {"a": 2, "b": 1},
+      },
+      {
+        "later": {"a": 1, "b": 2},
+      },
+      agreed: agreed,
+    );
+    expect(merged["later"], {"a": 2, "b": 2});
+  });
+
   test("a base holds hashes, not the values", () {
     final base = MergeBase.of({
       "provider:a": {"key": "sk-secret"},

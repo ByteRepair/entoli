@@ -73,6 +73,9 @@ class MirrorChatController extends Notifier<ChatViewState>
             }
           : const {},
       retry: online ? mirror.retry : null,
+      runningSubAgents: online
+          ? {for (final agent in mirror.runningSubAgents) agent.id: agent}
+          : const {},
       // Offline outranks whatever the turn was last saying: a status line from
       // before the connection dropped is a turn claiming to still be alive,
       // and an approval nothing can carry the answer to is worse than none.

@@ -92,11 +92,11 @@ void main() {
     await tester.pump();
     expect(find.text("Running in the background: npm run dev"), findsOneWidget);
 
-    jobs.endings.add((
+    jobs.end(
       callId: "c1",
       command: "make",
       end: const JobEnd(jobId: 1, exitCode: 1, tail: "listening\nboom"),
-    ));
+    );
     jobs.jobs.value = const [];
     // The room applies it once its load is in, which is real I/O.
     await settleIo(tester);

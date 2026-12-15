@@ -1,5 +1,7 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/answer.dart";
+import "package:entoli_core/model/models.dart" show Message;
+import "package:entoli_core/model/sub_sessions.dart";
 import "package:entoli_core/model/turn_sender.dart";
 
 import "../providers.dart";
@@ -34,14 +36,7 @@ class ChatControllerTurnSender implements TurnSender {
       final running = controller.turnDone;
       if (running != null) await running;
       await controller.send(prompt);
-      final reason = await controller.turnDone;
-      final outcome = switch (reason) {
-        TurnEnd.done => TurnOutcome.done,
-        TurnEnd.error => TurnOutcome.error,
-        TurnEnd.stepLimit => TurnOutcome.error,
-        TurnEnd.aborted => TurnOutcome.aborted,
-        null => TurnOutcome.aborted,
-      };
+      final outcome = TurnOutcome.of(await controller.turnDone);
       return (outcome: outcome, snippet: controller.replyText);
     } finally {
       hold.close();
@@ -49,11 +44,35 @@ class ChatControllerTurnSender implements TurnSender {
   }
 }
 
+/// The sub-sessions' chats through their controllers: what one is told is
+/// said in the room the user sees, and its stop is the page's.
+class ChatControllerSessionChats implements SessionChats {
+  ChatControllerSessionChats(this._container);
+
+  final ProviderContainer _container;
+
+  @override
+  Future<Answer> ask(String chatId, Message say) async {
+    // Held until answered: the turn ending can let go a chat nobody has open.
+    final chat = chatControllerProvider(chatId);
+    final hold = _container.listen(chat, (_, _) {});
+    try {
+      return await _container.read(chat.notifier).ask(say);
+    } finally {
+      hold.close();
+    }
+  }
+
+  @override
+  Future<bool> stop(String chatId) =>
+      _container.read(turnControlProvider).stop(chatId);
+}
+
 /// A chat's turn as its page would show it — waiting on an approval or an
 /// answer, running, or not — and its stop button, for Shortcuts. Asks the
-/// controller where one exists and the backend where none does: reading the
-/// notifier of a chat nobody has open would build one, and load a
-/// conversation nobody is looking at.
+/// controller where one exists, and none is idle: reading the notifier of a
+/// chat nobody has open would build one, and load a conversation nobody is
+/// looking at.
 class ChatControllerTurnControl implements TurnControl {
   ChatControllerTurnControl(this._ref);
 
@@ -70,22 +89,20 @@ class ChatControllerTurnControl implements TurnControl {
       if (state.questions.values.any((q) => q.isNotEmpty)) {
         return TurnStatus.waitingForAnswer;
       }
-      if (state.isRunning) return TurnStatus.running;
+      // The room's word, not the backend's: there a background sub-agent's
+      // turn counts as the chat's.
+      return state.isRunning ? TurnStatus.running : TurnStatus.idle;
     }
-    return _ref.read(agentBackendProvider).runningTurns.value.contains(chatId)
-        ? TurnStatus.running
-        : TurnStatus.idle;
+    // A chat's turn runs only under its controller: what the backend may
+    // still have running in it is its sub-agents', which are not the chat's
+    // turn to stop.
+    return TurnStatus.idle;
   }
 
   @override
   Future<bool> stop(String chatId) async {
     if (statusOf(chatId) == TurnStatus.idle) return false;
-    final controller = chatControllerProvider(chatId);
-    if (_ref.exists(controller)) {
-      await _ref.read(controller.notifier).abort();
-    } else {
-      await _ref.read(chatRepositoryProvider).abort(chatId);
-    }
+    await _ref.read(chatControllerProvider(chatId).notifier).abort();
     return true;
   }
 }

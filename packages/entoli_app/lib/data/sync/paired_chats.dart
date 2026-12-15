@@ -5,6 +5,7 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart"
     show CardStates, Chat, ChatState, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
+import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/protocol.dart"
     show SyncAsk, SyncChatSnapshot;
 import "package:entoli_core/store/chat_files.dart" show ChatFiles;
@@ -110,8 +111,9 @@ class MirrorChat {
   List<SyncAsk> asks = const [];
   String? status;
   String? retry;
+  List<RunningSubAgent> runningSubAgents = const [];
 
-  /// The sub-agent transcripts followed here, by the call that spawned them.
+  /// The sub-agent transcripts followed here, by the sub-agent's id.
   final Map<String, List<ChatRecord>> subAgents = {};
 
   @override

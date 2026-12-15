@@ -42,6 +42,21 @@ Switching projects clears it, for the reason switching clears the selected chat:
 the list the query was written against has just been replaced, and kept it would
 answer a project the user has only just arrived in with "nothing matches".
 
+## Sub-sessions
+
+A chat the agent started with `start_session` (see "Sub-sessions" in
+`packages/entoli_core/lib/agent/AGENTS.md`) is drawn inside the row of the
+chat that started it: the two in one outlined card, the sub-sessions a step
+in, newest first. A hairline rather than paper's lift, since what is picked
+inside is the slip and a lifted thing holds no second lift. `familiesOf`
+gathers them, off `ChatState.parent`; the family is dated by whatever in it
+changed last, so a sub-session at work keeps its parent near the top. One
+whose parent is not in the list — deleted, or in another project — stands as
+a row of its own, rather than vanishing.
+
+Search goes through the families: a parent whose title matches keeps all its
+sub-sessions, and one that does not is shown for the sub-sessions that do.
+
 ## Pinned chats
 
 A chat can be pinned from its sidebar context menu. Pinned chats sit under a

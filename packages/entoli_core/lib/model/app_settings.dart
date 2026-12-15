@@ -89,6 +89,7 @@ class AppSettings {
     int? omadaMaxGenerations,
     OmadaOrdering? omadaOrdering,
     int? turnMaxSteps,
+    int? subAgentMaxDepth,
     bool? autoCompact,
     int? autoCompactPercent,
     int? totalContext,
@@ -169,6 +170,7 @@ class AppSettings {
       ..set(SettingKeys.omadaMaxGenerations, omadaMaxGenerations)
       ..set(SettingKeys.omadaOrdering, omadaOrdering)
       ..set(SettingKeys.turnMaxSteps, turnMaxSteps)
+      ..set(SettingKeys.subAgentMaxDepth, subAgentMaxDepth)
       ..set(SettingKeys.autoCompact, autoCompact)
       ..set(SettingKeys.autoCompactPercent, autoCompactPercent)
       ..set(SettingKeys.totalContext, totalContext)
@@ -435,6 +437,10 @@ class AppSettings {
 
   int? get turnMaxSteps => doc.read(SettingKeys.turnMaxSteps);
   set turnMaxSteps(int? value) => doc.set(SettingKeys.turnMaxSteps, value);
+
+  int get subAgentMaxDepth => doc.of(SettingKeys.subAgentMaxDepth);
+  set subAgentMaxDepth(int value) =>
+      doc.set(SettingKeys.subAgentMaxDepth, value);
 
   bool get autoCompact => doc.of(SettingKeys.autoCompact);
   set autoCompact(bool value) => doc.set(SettingKeys.autoCompact, value);

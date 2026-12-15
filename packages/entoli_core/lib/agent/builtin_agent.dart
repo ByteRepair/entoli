@@ -32,6 +32,8 @@ import "../model/web_search.dart";
 import "../model/app_settings.dart";
 import "approval_gate.dart";
 import "background_jobs.dart";
+import "../model/background_report.dart" show ChatInbox;
+import "../model/delegation.dart";
 import "compact_prompt.dart" show estimateTokens;
 import "saved_output.dart";
 import "goal_reviewer.dart";
@@ -48,7 +50,7 @@ import "tools/grant_nudge.dart";
 import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
 import "tools/skill_tool.dart" show skillToolName;
-import "tools/task_tool.dart" show TaskTool;
+import "tools/delegation_tools.dart" show TaskTool;
 import "tools/turn.dart";
 import "builtin_options.dart";
 import "system_prompt.dart";
@@ -211,7 +213,8 @@ class BuiltinAgent implements Turn {
     this.reasoningEffort,
     this.outputLimit = const LlmOutputLimit(),
     this.provider,
-    this.subAgents,
+    this.delegation,
+    this.inbox,
     this.rateLimitGate,
     this.caps = AgentCapabilities.full,
     this.sharedWorkspace = true,
@@ -441,10 +444,16 @@ class BuiltinAgent implements Turn {
   @override
   final Future<List<String?>> Function(AskRequest request) answer;
 
-  /// Spawns sub-agents for `task` calls. Null where the agent is itself a
-  /// sub-agent: sub-agents do not spawn their own sub-agents.
+  /// The sub-agents and sub-sessions `task`, `send_message` and
+  /// `start_session` reach, and the parent a sub-agent messages. Null
+  /// withholds all three.
   @override
-  final SubAgents? subAgents;
+  final Delegation? delegation;
+
+  /// What this conversation's background work reported, which each tool
+  /// result says the unheard of: a job's end, a sub-agent's answer or its
+  /// word mid-run, a sub-session's reply.
+  final ChatInbox? inbox;
 
   /// Bounds in-flight `LlmClient.stream` calls across the parent and its
   /// sub-agents and coordinates 429 backoff. Null where the agent is built
@@ -455,8 +464,8 @@ class BuiltinAgent implements Turn {
   /// What this agent is offered, resolved once by the caller: the platform's
   /// facts minus a headless turn's takes and a built-in project's. Sub-agents
   /// pass the parent's `caps.unattended` — they run unattended, so they ask
-  /// nothing, fan out nothing, and publish nothing. Where the platform itself
-  /// cannot run something ([shell], [webSearch], a missing [subAgents] or
+  /// nothing and publish nothing. Where the platform itself
+  /// cannot run something ([shell], [webSearch], a missing [delegation] or
   /// [saveArtifact]), it is dropped below even if [caps] holds it.
   final AgentCapabilities caps;
 
@@ -614,7 +623,7 @@ class BuiltinAgent implements Turn {
 
   /// What the trigger tools run against — a registry over the app's own
   /// trigger list — or null, which withholds the trio the way a missing
-  /// [subAgents] withholds `task`. Null on a sub-agent: a trigger's
+  /// [delegation] withholds `task`. Null on a sub-agent: a trigger's
   /// fire sends into *this* chat, which is one a worker is not.
   @override
   final TriggerRegistry? registerTrigger;
@@ -643,14 +652,14 @@ class BuiltinAgent implements Turn {
 
   /// [caps] with the platform's facts applied where [caps] cannot know them:
   /// a tool the device cannot run is not offered even if the turn was, and a
-  /// sub-agent's missing [subAgents] or [saveArtifact] withholds `task`
+  /// missing or exhausted [delegation] or [saveArtifact] withholds `task`
   /// and `artifact` the way [AgentCapabilities.unattended] does from the front.
   AgentCapabilities get _offered => AgentCapabilities(
     commands: caps.commands && shell.canRunCommands,
     webSearch: caps.webSearch && webSearch != null,
     ask: caps.ask,
     // A sub-agent's work is commands; with no shell it has none to do.
-    task: caps.task && subAgents != null && shell.canRunCommands,
+    task: caps.task && delegation != null && shell.canRunCommands,
     artifact: caps.artifact && saveArtifact != null,
     createSkill: caps.createSkill && packageSkill != null,
     trigger: caps.trigger && registerTrigger != null,
@@ -676,6 +685,8 @@ class BuiltinAgent implements Turn {
     oneShot: oneShot,
     sandboxed: gate.helper != null,
     background: backgroundJobs != null,
+    sessions: caps.task && (delegation?.startsSessions ?? false),
+    parent: delegation?.hasParent ?? false,
     participants: roomParticipants,
     mayDecline: mayDecline,
     customizing: _customizing,
@@ -887,7 +898,7 @@ class BuiltinAgent implements Turn {
     _cancelled = true;
     if (!_stopped.isCompleted) _stopped.complete();
     await _running?.kill();
-    await subAgents?.cancel();
+    await delegation?.cancel();
   }
 
   /// [prompt] is the message being logged for this turn, projected rather than
@@ -1378,9 +1389,16 @@ class BuiltinAgent implements Turn {
     }
     for (final MapEntry(key: tool, value: batch) in batches.entries) {
       if (tool.runningLabel case final label?) yield StatusEvent(label.english);
-      yield* _savingLarge(tool.inlineLimit, {
-        for (final call in batch) call.id,
-      }, tool.runAll(batch, this));
+      final ids = {for (final call in batch) call.id};
+      await for (final event in _savingLarge(
+        tool.inlineLimit,
+        ids,
+        tool.runAll(batch, this),
+      )) {
+        yield event is ToolResultEvent && ids.contains(event.result.callId)
+            ? _withNotes(event, null)
+            : event;
+      }
     }
   }
 
@@ -1417,17 +1435,20 @@ class BuiltinAgent implements Turn {
   }
 
   /// [event] with what its result should also say carried on it — the
-  /// workspace variable its call's path named, where it succeeded, and how
-  /// the background jobs that ended since the last call ended: on the
-  /// result, so a reload words it the same.
+  /// workspace variable its call's path named, where it succeeded, and what
+  /// the background work reported since the last call: on the result, so a
+  /// reload words it the same.
   ToolResultEvent _withNotes(ToolResultEvent event, String? pathNote) {
     final notes = [
       if (event.result.returnCode == 0) ?pathNote,
-      ...?backgroundJobs?.takeNotes(),
+      // A result after the stop may not be kept: the notes wait for a turn.
+      if (!_cancelled) ...?inbox?.takeNotes(),
     ];
     return notes.isEmpty
         ? event
-        : ToolResultEvent(event.result.copyWith(notes: notes));
+        : ToolResultEvent(
+            event.result.copyWith(notes: [...event.result.notes, ...notes]),
+          );
   }
 
   /// The note [call]'s `path` argument earns when it names a workspace by its
