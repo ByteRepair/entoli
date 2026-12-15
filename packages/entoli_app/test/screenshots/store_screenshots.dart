@@ -10,10 +10,11 @@ import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/chat/widgets/todo_strip.dart";
 import "package:entoli_app/ui/marketplace/marketplace_page.dart";
 import "package:entoli_app/ui/selection.dart";
-import "package:entoli_app/ui/voice/voice_page.dart";
+import "package:entoli_app/app/voice/voice_seat.dart";
+import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/voice_controller.dart";
-import "package:entoli_app/ui/voice/widgets/voice_bloom.dart";
+import "package:entoli_app/ui/voice/widgets/voiceprint.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -432,18 +433,16 @@ class ChatScreen extends Screen {
 class VoiceScreen extends Screen {
   const VoiceScreen(super.file);
 
-  // An orb is a phone's and a tablet's; at a desk it is a mostly empty page.
-  @override
-  bool on(Device device) => device.handheld;
-
   @override
   Future<void> show(WidgetTester tester, TestApp app) async {
     final chat = await io(tester, () => app.repo.createChat(title: "Voice"));
-    await _pump(tester, app, VoicePage(chatId: chat.state.id));
+    app.container.read(selectedChatIdProvider.notifier).select(chat.state.id);
+    app.container.read(voiceSeatProvider.notifier).open(chat.state.id);
+    await _pump(tester, app, const ChatPage());
     await _waitFor(
       tester,
       find.byWidgetPredicate(
-        (w) => w is VoiceBloom && w.state.status == VoiceStatus.listening,
+        (w) => w is Voiceprint && w.state.status == VoiceStatus.listening,
       ),
     );
   }

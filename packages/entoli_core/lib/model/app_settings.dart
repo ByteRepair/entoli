@@ -16,6 +16,7 @@ import "settings/keys.dart";
 import "settings/setting.dart";
 import "temp_chat_ttl.dart";
 import "tone.dart";
+import "voice_style.dart";
 export "model_options.dart";
 
 /// The app's own settings, : a typed view of its document.
@@ -66,6 +67,12 @@ class AppSettings {
     String? voiceSpeechProviderId,
     String? voiceSpeechVoice,
     String? voiceLanguage,
+    VoiceStyle? voiceStyle,
+    String? voiceLiveProviderId,
+    String? voiceLiveModelId,
+    String? voiceLiveVoice,
+    String? voiceTalkerProviderId,
+    String? voiceTalkerModelId,
     bool? voicePushToTalk,
     String? assistantProject,
     AssistantView? assistantView,
@@ -147,6 +154,12 @@ class AppSettings {
       ..set(SettingKeys.voiceSpeechProviderId, voiceSpeechProviderId)
       ..set(SettingKeys.voiceSpeechVoice, voiceSpeechVoice)
       ..set(SettingKeys.voiceLanguage, voiceLanguage)
+      ..set(SettingKeys.voiceStyle, voiceStyle)
+      ..set(SettingKeys.voiceLiveProviderId, voiceLiveProviderId)
+      ..set(SettingKeys.voiceLiveModelId, voiceLiveModelId)
+      ..set(SettingKeys.voiceLiveVoice, voiceLiveVoice)
+      ..set(SettingKeys.voiceTalkerProviderId, voiceTalkerProviderId)
+      ..set(SettingKeys.voiceTalkerModelId, voiceTalkerModelId)
       ..set(SettingKeys.voicePushToTalk, voicePushToTalk)
       ..set(SettingKeys.assistantProject, assistantProject)
       ..set(SettingKeys.assistantView, assistantView)
@@ -357,6 +370,30 @@ class AppSettings {
 
   String? get voiceLanguage => doc.read(SettingKeys.voiceLanguage);
   set voiceLanguage(String? value) => doc.set(SettingKeys.voiceLanguage, value);
+
+  VoiceStyle get voiceStyle => doc.of(SettingKeys.voiceStyle);
+  set voiceStyle(VoiceStyle value) => doc.set(SettingKeys.voiceStyle, value);
+
+  String? get voiceLiveProviderId => doc.read(SettingKeys.voiceLiveProviderId);
+  set voiceLiveProviderId(String? value) =>
+      doc.set(SettingKeys.voiceLiveProviderId, value);
+
+  String? get voiceLiveModelId => doc.read(SettingKeys.voiceLiveModelId);
+  set voiceLiveModelId(String? value) =>
+      doc.set(SettingKeys.voiceLiveModelId, value);
+
+  String? get voiceLiveVoice => doc.read(SettingKeys.voiceLiveVoice);
+  set voiceLiveVoice(String? value) =>
+      doc.set(SettingKeys.voiceLiveVoice, value);
+
+  String? get voiceTalkerProviderId =>
+      doc.read(SettingKeys.voiceTalkerProviderId);
+  set voiceTalkerProviderId(String? value) =>
+      doc.set(SettingKeys.voiceTalkerProviderId, value);
+
+  String? get voiceTalkerModelId => doc.read(SettingKeys.voiceTalkerModelId);
+  set voiceTalkerModelId(String? value) =>
+      doc.set(SettingKeys.voiceTalkerModelId, value);
 
   bool get voicePushToTalk => doc.of(SettingKeys.voicePushToTalk);
   set voicePushToTalk(bool value) =>

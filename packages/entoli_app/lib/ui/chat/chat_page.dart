@@ -52,7 +52,8 @@ import "widgets/needs_setup_bar.dart";
 import "widgets/sync_indicator.dart";
 import "widgets/chat_strip.dart";
 import "widgets/view_only_bar.dart";
-import "../voice/voice_page.dart" show openVoice, startVoiceChat;
+import "../../app/voice/voice_seat.dart";
+import "../voice/voice_dock.dart";
 import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
 import "package:entoli_core/transcript/turn_driver.dart";
@@ -114,6 +115,11 @@ class _NewChatState extends ConsumerState<_NewChat> {
       },
     );
     if (slot is ComposerStarting) return const SizedBox.shrink();
+    // Voice mode over no chat yet: its first words make one, and the dock
+    // goes with it.
+    if (ref.watch(voiceSeatProvider) case (:final key, chatId: null)) {
+      return VoiceDock(sessionKey: key);
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -721,7 +727,23 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         below,
       ],
     );
+    // Voice mode stands where the composer does, and under a question, which
+    // is answered on screen either way.
+    final seat = ref.watch(voiceSeatProvider);
+    final voice = seat != null && seat.chatId == widget.chatId ? seat : null;
     return switch (slot) {
+      ComposerReady() when voice != null => over(
+        VoiceDock(sessionKey: voice.key),
+      ),
+      ComposerAnswering() when voice != null => over(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TurnQuestions(view: view, notifier: driver!),
+            VoiceDock(sessionKey: voice.key, compact: true),
+          ],
+        ),
+      ),
       ComposerReady(:final binding) => over(
         Composer(key: _composer, model: _model, binding: binding),
       ),

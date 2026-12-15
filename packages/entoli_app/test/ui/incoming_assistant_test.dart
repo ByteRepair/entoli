@@ -4,7 +4,9 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_app/ui/assistant/incoming_assistant.dart";
 import "package:entoli_app/ui/selection.dart";
-import "package:entoli_app/ui/voice/voice_page.dart";
+import "package:entoli_app/app/voice/voice_seat.dart";
+import "package:entoli_app/ui/chat/chat_page.dart";
+import "package:entoli_app/ui/voice/voice_dock.dart";
 
 import "../harness.dart";
 
@@ -15,11 +17,15 @@ void main() {
 
   // The wrapper over something standing in for the app, since what is under
   // test is a chat opened over whatever was on screen. [settle] is off where
-  // the launch opens voice mode: the orb never comes to rest.
-  Future<void> start(WidgetTester tester, {bool settle = true}) async {
+  // the launch opens voice mode: a starting voiceprint never comes to rest.
+  Future<void> start(
+    WidgetTester tester, {
+    bool settle = true,
+    Widget page = const Text("whatever was up"),
+  }) async {
     await app.pump(
       tester,
-      const IncomingAssistant(child: Scaffold(body: Text("whatever was up"))),
+      IncomingAssistant(child: Scaffold(body: page)),
       settle: settle,
     );
     if (settle) await settleIo(tester);
@@ -33,10 +39,11 @@ void main() {
     WidgetTester tester,
     AppSettings settings, {
     bool settle = true,
+    Widget page = const Text("whatever was up"),
   }) async {
     await io(tester, () => app.seedSettings(settings));
     app.assistant.pending = true;
-    await start(tester, settle: settle);
+    await start(tester, settle: settle, page: page);
   }
 
   String? openedChat() => app.container.read(selectedChatIdProvider);
@@ -100,7 +107,7 @@ void main() {
     },
   );
 
-  // Nothing is made here either: the page opens on no chat, and the first word
+  // Nothing is made here either: the dock opens on no chat, and the first word
   // is what creates one.
   testWidgets("the voice view opens voice mode with nothing to speak into yet", (
     tester,
@@ -116,12 +123,14 @@ void main() {
         assistantView: AssistantView.voice,
       ),
       settle: false,
+      page: const ChatPage(),
     );
 
-    await pumpUntil(tester, find.byType(VoicePage));
-    expect(find.byType(VoicePage), findsOneWidget);
+    // On the new-chat screen, where the composer would be.
+    await pumpUntil(tester, find.byType(VoiceDock));
+    expect(app.container.read(voiceSeatProvider), (key: null, chatId: null));
     expect(openedChat(), isNull);
-    // `runAsync` rather than `io`: the orb never comes to rest, so the settle
+    // `runAsync` rather than `io`: a starting voiceprint never comes to rest, so the settle
     // `io` starts with would time out on it.
     expect(await tester.runAsync(() => app.repo.listChats()), isEmpty);
   });
@@ -132,7 +141,7 @@ void main() {
     app = TestApp.create();
     await launchWith(tester, AppSettings(assistantView: AssistantView.voice));
 
-    expect(find.byType(VoicePage), findsNothing);
-    expect(find.text("Voice mode needs two models"), findsOneWidget);
+    expect(app.container.read(voiceSeatProvider), isNull);
+    expect(find.text("Voice mode is not set up"), findsOneWidget);
   });
 }

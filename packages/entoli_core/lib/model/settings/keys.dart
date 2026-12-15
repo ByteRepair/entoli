@@ -11,6 +11,7 @@ import "../model_options.dart";
 import "../omada_ordering.dart";
 import "../permission.dart";
 import "../profile.dart";
+import "../voice_style.dart";
 import "../temp_chat_ttl.dart";
 import "../tone.dart";
 import "../tristate.dart";
@@ -542,6 +543,41 @@ abstract final class SettingKeys {
   /// is. Null sends none, which some providers refuse.
   static const voiceSpeechVoice = Setting<String>(
     "voiceSpeechVoice",
+    StringCodec(),
+  );
+
+  /// How voice mode is held.
+  static const voiceStyle = DefaultedSetting<VoiceStyle>(
+    "voiceStyle",
+    EnumCodec(VoiceStyle.values),
+    fallback: VoiceStyle.turns,
+  );
+
+  /// The chat model that talks in [VoiceStyle.conversation].
+  static const voiceTalkerProviderId = Setting<String>(
+    "voiceTalkerProviderId",
+    StringCodec(),
+  );
+
+  static const voiceTalkerModelId = Setting<String>(
+    "voiceTalkerModelId",
+    StringCodec(),
+  );
+
+  /// The speech-to-speech model a live conversation is held by, and the
+  /// provider's own name for the voice it answers in, null taking its default.
+  static const voiceLiveProviderId = Setting<String>(
+    "voiceLiveProviderId",
+    StringCodec(),
+  );
+
+  static const voiceLiveModelId = Setting<String>(
+    "voiceLiveModelId",
+    StringCodec(),
+  );
+
+  static const voiceLiveVoice = Setting<String>(
+    "voiceLiveVoice",
     StringCodec(),
   );
 

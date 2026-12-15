@@ -56,7 +56,7 @@ Future<List<String>> listModelIds(
 }
 
 /// POST [body] and hand back the streaming response, turning anything that is
-/// not a 200 into an [LlmException] that says whether waiting would help.
+/// not a success into an [LlmException] that says whether waiting would help.
 Future<http.StreamedResponse> postStream(
   http.Client client,
   Uri url, {
@@ -90,7 +90,7 @@ Future<http.StreamedResponse> sendChecked(
   http.BaseRequest request,
 ) async {
   final response = await sendOrUnreachable(client, request);
-  if (response.statusCode == 200) return response;
+  if (response.statusCode ~/ 100 == 2) return response;
   final text = await response.stream.bytesToString();
   throw LlmException(
     _errorMessage(text),

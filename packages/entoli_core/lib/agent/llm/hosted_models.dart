@@ -1,3 +1,4 @@
+import "../../model/live_voice.dart";
 import "../../model/model_capability.dart";
 import "../../model/model_info.dart";
 import "../../model/voice.dart";
@@ -89,4 +90,18 @@ class HostedSynthesisModel implements SynthesisModel {
 
   @override
   int get speakers => 0;
+}
+
+class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
+  const HostedSpeechToSpeechModel(this.ref, this.info, this._converse);
+
+  @override
+  final ModelRef ref;
+  @override
+  final ModelInfo info;
+  final LiveSession Function(LiveCall call, {String? voice}) _converse;
+
+  @override
+  LiveSession converse(LiveCall call, {String? voice}) =>
+      _converse(call, voice: voice);
 }

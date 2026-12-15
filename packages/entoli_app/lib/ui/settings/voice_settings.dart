@@ -4,6 +4,7 @@ import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -25,9 +26,9 @@ import "settings_part_page.dart";
 
 const _app = AppAddress();
 
-/// Settings > Voice: which two models voice mode uses, picked on the same
-/// catalog page as every other model, and where Android's assistant gesture
-/// lands. Downloading is Settings > On-device's.
+/// Settings > Voice: how the user talks, then the models that way uses,
+/// picked on the same catalog page as every other model, and where Android's
+/// assistant gesture lands. Downloading is Settings > On-device's.
 class VoiceSettings extends SettingsCategoryPage {
   const VoiceSettings({super.key});
 
@@ -58,27 +59,74 @@ class _VoiceSection extends ConsumerWidget {
     final voice = ref.watch(voiceProvider);
     final settings = ref.watch(appSettingsProvider);
     final notifier = ref.read(appSettingsProvider.notifier);
+    final tr = context.tr.settings;
+    final style = settings.voiceStyle;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(
-          context.tr.chat.voiceMode,
-          description: context.tr.settings.whatListensAndWhatSpeaks,
+        SectionHeader(tr.howYouTalk, description: tr.pickHowVoiceModeIsHeld),
+        ScopedRadios(
+          setting: SettingKeys.voiceStyle,
+          at: _app,
+          title: tr.howYouTalk,
+          options: {
+            VoiceStyle.turns: (
+              name: tr.takingTurns,
+              about: tr.youSpeakTheAgent,
+            ),
+            VoiceStyle.conversation: (
+              name: tr.aConversation,
+              about: tr.aQuickModelTalks,
+            ),
+            VoiceStyle.realtime: (
+              name: tr.realtime,
+              about: tr.oneModelHearsYou,
+            ),
+          },
         ),
+        SectionHeader(
+          tr.whatItUses,
+          description: style == VoiceStyle.realtime
+              ? tr.theConversationIsSentTo
+              : tr.whatListensAndWhatSpeaks,
+        ),
+        if (style == VoiceStyle.realtime) ...[
+          _VoicePicker(
+            label: tr.hearsAndAnswersYou,
+            role: ModelRole.speechToSpeech,
+            off: tr.nothingToTalkWithVoice,
+            choice: voiceLiveChoice(settings),
+            onChanged: notifier.setVoiceLive,
+          ),
+          const _LiveVoiceField(),
+        ],
+        if (style == VoiceStyle.conversation)
+          _VoicePicker(
+            label: tr.talksWithYou,
+            // It hands work over through a tool.
+            role: ModelRole.agent,
+            off: tr.nothingToTalkWithVoice,
+            choice: voiceTalkerChoice(settings),
+            onChanged: notifier.setVoiceTalker,
+          ),
         // Where neither a download nor a provider can listen, the system's
         // engine is the only answer, and a picker of one says nothing.
-        if (voice.hasModelCatalog)
+        if (style != VoiceStyle.realtime && voice.hasModelCatalog)
           _VoicePicker(
-            label: context.tr.settings.recognitionModel,
+            label: tr.recognitionModel,
             role: ModelRole.transcription,
-            off: context.tr.settings.nothingToListenWithVoice,
+            off: tr.nothingToListenWithVoice,
             choice: voiceRecognitionChoice(settings),
             onChanged: notifier.setVoiceRecognition,
           ),
+        // Realtime answers in a voice of its own; this one reads messages
+        // out, there as everywhere.
         _VoicePicker(
-          label: context.tr.settings.speechModel,
+          label: style == VoiceStyle.realtime
+              ? tr.readsMessagesOut
+              : tr.speechModel,
           role: ModelRole.speech,
-          off: context.tr.settings.nothingToSpeakWithReplies,
+          off: tr.nothingToSpeakWithReplies,
           choice: voiceSpeechChoice(settings),
           onChanged: notifier.setVoiceSpeech,
         ),
@@ -91,17 +139,45 @@ class _VoiceSection extends ConsumerWidget {
         // Without a picker, the system's engine always listens.
         EnabledRows(
           enabled:
+              style == VoiceStyle.realtime ||
               !voice.hasModelCatalog ||
               voiceRecognitionChoice(settings).modelId != null,
           child: ScopedSwitch(
             setting: SettingKeys.voicePushToTalk,
             at: _app,
-            title: context.tr.settings.touchToSpeak,
-            subtitle: context.tr.settings.openTheMicrophoneOnlyWhile,
+            title: tr.touchToSpeak,
+            subtitle: tr.openTheMicrophoneOnlyWhile,
           ),
         ),
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],
+    );
+  }
+}
+
+/// The provider's name for the voice a speech-to-speech model answers in.
+class _LiveVoiceField extends ConsumerWidget {
+  const _LiveVoiceField();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scope = scopeOf(ref, _app);
+    final name = scope.resolve(SettingKeys.voiceLiveVoice);
+    Future<void> write(String? voice) =>
+        scope.write(SettingKeys.voiceLiveVoice, voice);
+    return PromptedRow(
+      label: context.tr.chat.voice,
+      shown: name ?? context.tr.settings.theProvidersOwn,
+      subtitle: context.tr.settings.theVoiceItAnswersIn,
+      initial: name ?? "",
+      hint: context.tr.settings.asTheProviderNamesIt,
+      allowBlank: true,
+      reset: scope.resetOf(
+        SettingKeys.voiceLiveVoice,
+        title: context.tr.chat.voice,
+        write: (voice) => guarded(context, () => write(voice)),
+      ),
+      onSaved: (text) => write(text.trim().isEmpty ? null : text.trim()),
     );
   }
 }

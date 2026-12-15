@@ -308,12 +308,21 @@ class OpenAiCompatibleProvider extends LlmProvider {
           ({voice}) =>
               (text) => client().speak(text, model: id, voice: voice),
         ),
+      if (converses(id, info))
+        HostedSpeechToSpeechModel(
+          ref,
+          known,
+          (call, {voice}) => client().converse(call, model: id, voice: voice),
+        ),
     ];
   }
 
   /// Whether [id] answers transcription here: what models.dev says, and for
   /// one it does not describe, yes — it was picked for that.
   bool transcribes(String id, ModelInfo? info) => info?.transcribes ?? true;
+
+  /// Whether [id] holds a live conversation here, the same way.
+  bool converses(String id, ModelInfo? info) => info?.converses ?? true;
 
   /// What the key is asked about: the model list, which most of these keep
   /// behind it.

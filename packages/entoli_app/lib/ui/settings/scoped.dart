@@ -241,6 +241,56 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   }
 }
 
+/// A choice over [setting] at [at] whose options want explaining: each a
+/// radio row, its name over a line on what it does.
+class ScopedRadios<T extends Object> extends ConsumerWidget {
+  const ScopedRadios({
+    super.key,
+    required this.setting,
+    required this.at,
+    required this.title,
+    required this.options,
+  });
+
+  final Setting<T> setting;
+  final ScopeAddress at;
+
+  /// What its reset says it puts back.
+  final String title;
+
+  /// Each value offered, in order.
+  final Map<T, ({String name, String about})> options;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scope = scopeOf(ref, at);
+    void set(T? value) => guarded(context, () => scope.write(setting, value));
+    return ResettableField(
+      reset: scope.resetOf(
+        setting,
+        title: title,
+        write: set,
+        describe: (value) => options[value]?.name ?? "$value",
+      ),
+      child: RadioGroup<T>(
+        groupValue: scope.shown(setting),
+        onChanged: set,
+        child: Column(
+          children: [
+            for (final MapEntry(key: value, value: (:name, :about))
+                in options.entries)
+              RadioListTile<T>(
+                value: value,
+                title: Text(name),
+                subtitle: Text(about),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A choice over ordered [stops] drawn as a slider, a thinking level the
 /// first: the value stands where the level above does until this one
 /// picks.

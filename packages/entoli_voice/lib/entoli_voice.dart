@@ -17,6 +17,7 @@ import "linux_recorder.dart";
 import "macos_voice.dart";
 import "sherpa_voice.dart";
 
+export "live_call.dart" show WebRtcVoice;
 export "sherpa_voice.dart" show sherpaWorkers;
 
 /// Once per process, before anything records: Silero's licence, and on Linux

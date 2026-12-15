@@ -1,0 +1,204 @@
+import "dart:convert";
+
+import "package:entoli_core/agent/llm/openai_client.dart";
+import "package:entoli_core/model/live_voice.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:http/http.dart" as http;
+import "package:http/testing.dart";
+
+import "../../../fakes.dart";
+
+void main() {
+  late FakeLiveCall call;
+  late LiveSession session;
+  late List<LiveEvent> events;
+  late http.MultipartRequest request;
+
+  /// A session opened against a service that answers the call.
+  Future<void> open({int status = 201}) async {
+    call = FakeLiveCall();
+    session = OpenAiClient(
+      baseUrl: Uri.parse("https://example.test/v1"),
+      apiKey: "sk-test",
+      httpClient: MockClient.streaming((sent, _) async {
+        request = sent as http.MultipartRequest;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode("answer")),
+          status,
+        );
+      }),
+    ).converse(call, model: "gpt-realtime", voice: "marin");
+    events = [];
+    session.events.listen(events.add);
+    await session.open("Be brief.");
+  }
+
+  tearDown(() => session.close());
+
+  List<Map<String, dynamic>> sent() => [
+    for (final message in call.sent)
+      jsonDecode(message) as Map<String, dynamic>,
+  ];
+
+  /// The user said [words], as the service reports an utterance.
+  void hear(String item, String words) {
+    call.receive({
+      "type": "input_audio_buffer.speech_started",
+      "item_id": item,
+    });
+    call.receive({"type": "input_audio_buffer.committed", "item_id": item});
+    call.receive({
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": item,
+      "transcript": words,
+    });
+  }
+
+  void reply(List<Map<String, dynamic>> output, {String status = "completed"}) {
+    call.receive({"type": "response.created"});
+    call.receive({
+      "type": "response.done",
+      "response": {"status": status, "output": output},
+    });
+  }
+
+  Map<String, dynamic> spoken(String words) => {
+    "type": "message",
+    "content": [
+      {"type": "output_audio", "transcript": words},
+    ],
+  };
+
+  const handOff = {
+    "type": "function_call",
+    "name": "hand_off",
+    "call_id": "call_1",
+    "arguments": "{}",
+  };
+
+  test("the call is this end's offer and the session's settings", () async {
+    await open();
+
+    expect(request.url.path, "/v1/realtime/calls");
+    expect(request.headers["authorization"], "Bearer sk-test");
+    expect(request.fields["sdp"], "offer over oai-events");
+    final settings = jsonDecode(request.fields["session"]!) as Map;
+    expect(settings["model"], "gpt-realtime");
+    expect(settings["instructions"], "Be brief.");
+    expect(settings["audio"]["output"]["voice"], "marin");
+    expect(
+      [for (final tool in settings["tools"] as List) tool["name"]],
+      ["hand_off"],
+    );
+    expect(call.answer, "answer");
+  });
+
+  test("an answer is reported with the words it answered", () async {
+    await open();
+    hear("item_1", "how are you");
+    reply([spoken("Well, thanks.")]);
+    await pumpEventQueue();
+
+    final answered = events.whereType<Answered>().single;
+    expect(answered.heard, "how are you");
+    expect(answered.said, "Well, thanks.");
+  });
+
+  test("an answer waits for the words still being transcribed", () async {
+    await open();
+    call.receive({"type": "input_audio_buffer.committed", "item_id": "item_1"});
+    reply([spoken("Well, thanks.")]);
+    await pumpEventQueue();
+    expect(events.whereType<Answered>(), isEmpty);
+
+    call.receive({
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "item_1",
+      "transcript": "how are you",
+    });
+    await pumpEventQueue();
+    expect(events.whereType<Answered>().single.heard, "how are you");
+  });
+
+  test("a hand-off carries the user's own words", () async {
+    await open();
+    hear("item_1", "what is the weather in Athens");
+    reply([handOff]);
+    await pumpEventQueue();
+
+    final handed = events.whereType<HandedOff>().single;
+    expect(handed.id, "call_1");
+    expect(handed.heard, "what is the weather in Athens");
+  });
+
+  test("a reply cut short answers nothing, and its words wait", () async {
+    await open();
+    hear("item_1", "tell me about");
+    reply([spoken("Sure, it")], status: "cancelled");
+    hear("item_2", "the weather");
+    reply([handOff]);
+    await pumpEventQueue();
+
+    expect(events.whereType<Answered>(), isEmpty);
+    expect(
+      events.whereType<HandedOff>().single.heard,
+      "tell me about the weather",
+    );
+  });
+
+  test(
+    "a hand-off is answered by its id, and the voice asked to say it",
+    () async {
+      await open();
+      session.report("Sunny, 24 degrees.", handOff: "call_1");
+
+      expect(sent(), [
+        {
+          "type": "conversation.item.create",
+          "item": {
+            "type": "function_call_output",
+            "call_id": "call_1",
+            "output": "Sunny, 24 degrees.",
+          },
+        },
+        {"type": "response.create"},
+      ]);
+    },
+  );
+
+  test("a report made during a reply is spoken after it", () async {
+    await open();
+    call.receive({"type": "response.created"});
+    await pumpEventQueue();
+    session.report("The agent finished.");
+    await pumpEventQueue();
+    expect(sent().map((event) => event["type"]), ["conversation.item.create"]);
+
+    call.receive({
+      "type": "response.done",
+      "response": {"status": "completed", "output": <Object>[]},
+    });
+    await pumpEventQueue();
+    expect(sent().last, {"type": "response.create"});
+  });
+
+  test("a reply that failed ends the conversation with why", () async {
+    await open();
+    call.receive({"type": "response.created"});
+    call.receive({
+      "type": "response.done",
+      "response": {
+        "status": "failed",
+        "status_details": {
+          "error": {"message": "You are out of credit."},
+        },
+      },
+    });
+    await pumpEventQueue();
+
+    expect(
+      events.whereType<LiveEnded>().single.error,
+      "You are out of credit.",
+    );
+  });
+}

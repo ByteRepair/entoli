@@ -1,3 +1,4 @@
+import "../../../model/model_info.dart";
 import "../../../model/llm_provider.dart";
 import "../openai_platform_client.dart";
 import "provider.dart";
@@ -30,6 +31,12 @@ class OpenAiProvider extends OpenAiCompatibleProvider {
   /// As a `file` part, which OpenAI's own `/chat/completions` takes.
   @override
   bool get takesPdfs => true;
+
+  /// Its audio chat models take and make speech too, over chat completions;
+  /// only the realtime ones answer a call.
+  @override
+  bool converses(String id, ModelInfo? info) =>
+      super.converses(id, info) && id.contains("realtime");
 
   /// The fast tier: every earlier GPT Image model has shut down.
   @override

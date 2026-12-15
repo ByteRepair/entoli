@@ -62,6 +62,7 @@ import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/trigger_runner.dart";
 import "package:entoli_core/model/turn_sender.dart";
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/download.dart";
@@ -1155,6 +1156,15 @@ class FakeBackend implements AgentBackend {
     ref,
     (_) => ModelHost.resolving(cutsUtterances: cutsUtterances),
   );
+
+  /// What [converse] answers with.
+  LiveSession? composed;
+
+  @override
+  LiveSession? converse(
+    ModelRef talker,
+    Future<VoiceSession> Function() voice,
+  ) => composed;
 }
 
 /// A `ChatStore` that keeps everything in memory, for the tests whose subject
@@ -1470,6 +1480,103 @@ class FakeVoice extends Voice {
     speakingWith = speaking;
     startedIn = language;
     return session = FakeVoiceSession();
+  }
+}
+
+/// A live conversation with nobody at the other end: [say] is what the voice
+/// reports, and [reports] what it was told, each with the hand-off it
+/// answered.
+class FakeLiveSession implements LiveSession {
+  FakeLiveSession({this.canBeSpokenOver = true});
+
+  @override
+  final bool canBeSpokenOver;
+
+  /// Set to make [open] throw.
+  String? refusal;
+
+  /// What it was opened under. Null until it is.
+  String? instructions;
+
+  final reports = <({String result, String? handOff, bool aloud})>[];
+  var microphone = false;
+  var hushed = 0;
+  var closed = false;
+
+  final _events = StreamController<LiveEvent>();
+
+  void say(LiveEvent event) => _events.add(event);
+
+  @override
+  Stream<LiveEvent> get events => _events.stream;
+
+  @override
+  final ValueNotifier<double> level = ValueNotifier(0);
+
+  @override
+  Future<void> open(String instructions) async {
+    if (refusal != null) throw StateError(refusal!);
+    this.instructions = instructions;
+  }
+
+  @override
+  void setMicrophone(bool on, {bool finish = false}) => microphone = on;
+
+  @override
+  void report(String result, {String? handOff, bool aloud = true}) =>
+      reports.add((result: result, handOff: handOff, aloud: aloud));
+
+  @override
+  void hush() => hushed++;
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
+/// A call's device half, with no device: [messages] is fed by [receive], and
+/// [sent] is what went out on the channel.
+class FakeLiveCall implements LiveCall {
+  final sent = <String>[];
+  final _messages = StreamController<String>();
+  String? answer;
+  var microphone = false;
+  var closed = false;
+
+  void receive(Map<String, dynamic> event) => _messages.add(jsonEncode(event));
+
+  @override
+  Future<String> offer(String channel) async => "offer over $channel";
+
+  @override
+  Future<void> accept(String answer) async => this.answer = answer;
+
+  @override
+  Stream<String> get messages => _messages.stream;
+
+  @override
+  void send(String message) => sent.add(message);
+
+  @override
+  final ValueNotifier<double> level = ValueNotifier(0);
+
+  @override
+  void setMicrophone(bool on) => microphone = on;
+
+  @override
+  Future<void> close() async {
+    closed = true;
+    await _messages.close();
+  }
+}
+
+class FakeLiveVoice implements LiveVoice {
+  final calls = <FakeLiveCall>[];
+
+  @override
+  LiveCall call() {
+    final call = FakeLiveCall();
+    calls.add(call);
+    return call;
   }
 }
 

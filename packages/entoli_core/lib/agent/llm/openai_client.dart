@@ -5,9 +5,11 @@ import "dart:typed_data";
 import "package:flutter/foundation.dart" show protected;
 import "package:http/http.dart" as http;
 
+import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "http_stream.dart";
 import "llm_client.dart";
+import "realtime_session.dart";
 
 /// `/chat/completions` — OpenAI's shape, and everything that copied it:
 /// OpenRouter, Groq, Together, ollama, LM Studio, vLLM. The base URL and the
@@ -366,6 +368,17 @@ class OpenAiClient implements LlmClient {
     final json = jsonDecode(await response.stream.bytesToString());
     return json is Map && json["text"] is String ? json["text"] as String : "";
   }
+
+  /// A live conversation with [model] over [call].
+  LiveSession converse(LiveCall call, {required String model, String? voice}) =>
+      RealtimeSession(
+        call,
+        model: model,
+        voice: voice,
+        client: _http,
+        baseUrl: baseUrl,
+        headers: _auth,
+      );
 
   /// [text] spoken, through `/audio/speech`. WAV is asked for, since every
   /// player here takes it; what comes back is whatever the server sent.

@@ -64,7 +64,9 @@ import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/tone.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -151,6 +153,11 @@ final appRestartProvider = Provider<AppRestart>(
   (ref) => throw UnimplementedError(),
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
+
+/// What a live conversation's audio runs over.
+final liveVoiceProvider = Provider<LiveVoice>(
+  (ref) => throw UnimplementedError(),
+);
 final assistantLaunchProvider = Provider<AssistantLaunch>(
   (ref) => throw UnimplementedError(),
 );
@@ -490,6 +497,12 @@ ModelChoice voiceSpeechChoice(AppSettings s) => (
   modelId: s.voiceSpeechModelId,
 );
 
+ModelChoice voiceLiveChoice(AppSettings s) =>
+    (providerId: s.voiceLiveProviderId, modelId: s.voiceLiveModelId);
+
+ModelChoice voiceTalkerChoice(AppSettings s) =>
+    (providerId: s.voiceTalkerProviderId, modelId: s.voiceTalkerModelId);
+
 /// [choice] as a ref, where it names a model.
 ModelRef? refOf(ModelChoice choice) => switch (choice) {
   (providerId: final String providerId, modelId: final String modelId) => (
@@ -517,6 +530,13 @@ ModelRef? refOf(ModelChoice choice) => switch (choice) {
               .resolveModel<SynthesisModel>(speaks)
               ?.speaking(voice: settings.voiceSpeechVoice),
   );
+}
+
+/// The model a live conversation is held by, or null: none picked, or none a
+/// provider serves as that kind.
+SpeechToSpeechModel? liveVoicePick(AppSettings settings, AgentBackend backend) {
+  final pick = refOf(voiceLiveChoice(settings));
+  return pick == null ? null : backend.resolveModel<SpeechToSpeechModel>(pick);
 }
 
 /// Every provider the app can reach, and the one list of them: the backend's
@@ -582,14 +602,32 @@ final speechReadyProvider = Provider<bool>(
   (ref) => ref.watch(pickedSpeechProvider) != null,
 );
 
-/// Whether the composer draws its voice button: two models picked and
-/// usable. Anything less and pressing it could only
-/// lead to an apology.
-final voiceReadyProvider = Provider<bool>(
-  (ref) =>
-      ref.watch(speechReadyProvider) &&
-      ref.watch(pickedRecognitionProvider) != null,
+final pickedLiveVoiceProvider = Provider<SpeechToSpeechModel?>(
+  (ref) => _resolved<SpeechToSpeechModel>(
+    ref,
+    ref.watch(appSettingsProvider.select(voiceLiveChoice)),
+  ),
 );
+
+/// Whether the composer draws its voice button: the models of the style the
+/// user picked are picked and usable. Anything less and pressing it could
+/// only lead to an apology.
+final voiceReadyProvider = Provider<bool>((ref) {
+  final hearsAndSpeaks =
+      ref.watch(speechReadyProvider) &&
+      ref.watch(pickedRecognitionProvider) != null;
+  return switch (ref.watch(appSettingsProvider.select((s) => s.voiceStyle))) {
+    VoiceStyle.turns => hearsAndSpeaks,
+    VoiceStyle.conversation =>
+      hearsAndSpeaks &&
+          _resolved<ChatModel>(
+                ref,
+                ref.watch(appSettingsProvider.select(voiceTalkerChoice)),
+              ) !=
+              null,
+    VoiceStyle.realtime => ref.watch(pickedLiveVoiceProvider) != null,
+  };
+});
 
 /// The languages the device's own engines offer. A future rather than
 /// something seeded at startup like [installedVoiceModelsProvider]: only the
@@ -838,6 +876,18 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     (s) => s
       ..voiceRecognitionProviderId = choice.providerId ?? localProviderId
       ..voiceRecognitionModelId = choice.modelId,
+  );
+
+  Future<void> setVoiceLive(ModelChoice choice) => _update(
+    (s) => s
+      ..voiceLiveProviderId = choice.providerId
+      ..voiceLiveModelId = choice.modelId,
+  );
+
+  Future<void> setVoiceTalker(ModelChoice choice) => _update(
+    (s) => s
+      ..voiceTalkerProviderId = choice.providerId
+      ..voiceTalkerModelId = choice.modelId,
   );
 
   /// Picking a different voice resets which of its speakers is used: speaker 40

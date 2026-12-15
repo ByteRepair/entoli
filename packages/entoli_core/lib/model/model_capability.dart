@@ -1,3 +1,4 @@
+import "live_voice.dart";
 import "model_info.dart";
 import "voice.dart";
 
@@ -49,4 +50,11 @@ abstract interface class SynthesisModel implements Model {
   /// How many voices it has to pick between by number, none where a voice is
   /// named or the OS picks it.
   int get speakers;
+}
+
+/// Speech in, speech out: holds a live conversation by itself.
+abstract interface class SpeechToSpeechModel implements Model {
+  /// The conversation it holds over [call], which nothing has been asked of
+  /// yet. [voice] is the provider's name for one; null takes its default.
+  LiveSession converse(LiveCall call, {String? voice});
 }

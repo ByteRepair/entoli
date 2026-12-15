@@ -132,6 +132,7 @@ class TestApp {
     required this.store,
     required this.linkOpener,
     required this.voice,
+    required this.liveVoice,
     required this.voiceModels,
     required this.rootfs,
     required this.localModels,
@@ -256,6 +257,7 @@ class TestApp {
     final chats = store ?? FileChatStore(config);
     final linkOpener = FakeLinkOpener();
     final speech = voice ?? FakeVoice();
+    final liveVoice = FakeLiveVoice();
     final models = FakeVoiceModelStore(installed: voiceModels);
     final linux = FakeRootfsStore(installed: linuxes);
     final onDevice = FakeLocalModelStore(installed: localModels);
@@ -305,6 +307,7 @@ class TestApp {
       store: chats,
       linkOpener: linkOpener,
       voice: speech,
+      liveVoice: liveVoice,
       voiceModels: models,
       rootfs: linux,
       localModels: onDevice,
@@ -377,6 +380,7 @@ class TestApp {
           if (showAdvanced != null)
             showAdvancedProvider.overrideWithValue(showAdvanced),
           voiceProvider.overrideWithValue(speech),
+          liveVoiceProvider.overrideWithValue(liveVoice),
           voiceModelStoreProvider.overrideWithValue(models),
           // Seeded the way the app seeds it, before the first frame: see
           // [InstalledVoiceModels].
@@ -483,6 +487,9 @@ class TestApp {
   final ChatStore store;
   final FakeLinkOpener linkOpener;
   final FakeVoice voice;
+
+  /// What a realtime conversation's calls are made on.
+  final FakeLiveVoice liveVoice;
   final FakeVoiceModelStore voiceModels;
   final FakeRootfsStore rootfs;
   final FakeLocalModelStore localModels;

@@ -18,6 +18,10 @@ abstract interface class HostedChat implements TurnDriver {
     bool spoken,
   });
 
+  /// What the user [said] aloud and the voice of a live conversation
+  /// [answered] by itself, kept as a message and its reply with no turn.
+  Future<void> exchange(String said, String answered);
+
   /// What a sub-session is told by the chat that started it, and its answer.
   Future<Answer> ask(Message say);
 

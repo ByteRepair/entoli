@@ -107,6 +107,21 @@ final class Floor {
     );
   }
 
+  /// Put [say] and the [reply] that answered it on the log and on screen, the
+  /// reply closed as a turn closes one: an exchange no turn made.
+  Future<void> landAnswered(Message say, Message reply) async {
+    await _log.append([
+      ...recordsOf([say, reply]),
+      ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.done),
+    ]);
+    _view.updateChat(
+      (chat) => chat.copyWith(
+        messages: [...chat.messages, say, reply],
+        state: chat.state.copyWith(updatedAt: DateTime.now()),
+      ),
+    );
+  }
+
   /// Take the say [id] off the schedule; false where its turn has opened.
   bool drop(String id) => _schedule.dropPrompt(id);
 
