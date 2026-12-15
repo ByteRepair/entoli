@@ -65,7 +65,9 @@ void main() {
     LlmClient? judge,
     List<LlmProvider> endpoints = const [],
   }) {
-    client = FakeLlmClient(turns);
+    // Its own: work a test leaves running outlives it, and would take a reply
+    // scripted for the next test.
+    final model = client = FakeLlmClient(turns);
     shell = FakeShell(respond ?? okEmpty);
     final backend = BuiltinBackend(
       config: config,
@@ -83,7 +85,7 @@ void main() {
           }) => UnusedDelegation(),
       registry: LlmRegistry(
         endpoints: () => [
-          for (final p in providers) FakeProvider(p, (_, _) => client),
+          for (final p in providers) FakeProvider(p, (_, _) => model),
           if (judge != null)
             FakeProvider(
               const LlmProviderConfig(
