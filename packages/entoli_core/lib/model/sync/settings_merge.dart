@@ -3,7 +3,7 @@ import "dart:convert";
 import "package:collection/collection.dart";
 import "package:crypto/crypto.dart";
 
-import "../llm_provider.dart" show providerNameKey;
+import "../llm_provider.dart" show customModelsKey, providerNameKey;
 
 /// What two paired devices keep in step of their settings, item by item, each
 /// of one [SyncedKind]. An item is its fields as JSON
@@ -86,19 +86,20 @@ class SyncedProviders extends SyncedKind {
 
 const _deep = DeepCollectionEquality();
 
-/// A provider's hand-added models, in its JSON map form: model id to model.
-const _customModelsField = "customModels";
-const _customModelsPrefix = "$_customModelsField:";
+const _customModelsPrefix = "$customModelsKey:";
 
-/// [value] as a map of model id to model JSON, or null where it is not one.
+String _customModelsFieldOf(String id) => "$_customModelsPrefix$id";
+
+String? _customModelIdOf(String key) => key.startsWith(_customModelsPrefix)
+    ? key.substring(_customModelsPrefix.length)
+    : null;
+
+/// A provider's hand-added models, in its JSON map form: model id to model.
+/// Null where [value] is not such a map.
 Map<String, Object?>? _modelsOf(Object? value) {
   if (value is! Map) return null;
-  final models = <String, Object?>{};
-  for (final MapEntry(:key, :value) in value.entries) {
-    if (key is! String) return null;
-    models[key] = value;
-  }
-  return models;
+  if (value.keys.any((key) => key is! String)) return null;
+  return value.cast<String, Object?>();
 }
 
 /// Who wins where both devices changed the same thing since they last
@@ -166,19 +167,27 @@ class MergeBase {
   /// [item]'s fields that hold anything, each as its hash. A provider's
   /// hand-added `customModels` are recorded one model at a time, so two
   /// devices that each changed a different model keep both.
-  static Map<String, String> fieldsOf(Map<String, Object?> item) {
+  static Map<String, String> fieldsOf(Map<String, Object?> item) =>
+      _fieldsOf(item, perModel: true);
+
+  /// [item]'s fields as hashes, an old base's whole hash for hand-added
+  /// models where [perModel] is false.
+  static Map<String, String> _fieldsOf(
+    Map<String, Object?> item, {
+    required bool perModel,
+  }) {
     final fields = <String, String>{};
     for (final MapEntry(:key, :value) in item.entries) {
       if (value == null) continue;
-      final models = key == _customModelsField ? _modelsOf(value) : null;
-      if (models != null) {
-        for (final MapEntry(:key, :value) in models.entries) {
-          if (value != null) {
-            fields["$_customModelsPrefix$key"] = hashOf(value);
-          }
-        }
-      } else {
+      final models = perModel && key == customModelsKey
+          ? _modelsOf(value)
+          : null;
+      if (models == null) {
         fields[key] = hashOf(value);
+      } else {
+        for (final MapEntry(:key, :value) in models.entries) {
+          if (value != null) fields[_customModelsFieldOf(key)] = hashOf(value);
+        }
       }
     }
     return fields;
@@ -199,7 +208,23 @@ class MergeBase {
   };
 
   /// Whether [items] is what was agreed.
-  bool agrees(SyncedItems items) => _deep.equals(this.items, of(items).items);
+  bool agrees(SyncedItems items) =>
+      items.length == this.items.length &&
+      items.entries.every((item) {
+        final agreed = this.items[item.key];
+        return agreed != null && _itemAgrees(item.value, agreed);
+      });
+
+  /// Whether [item] is what [agreed] records. A base from before a provider's
+  /// hand-added models were kept one at a time holds the field's whole hash,
+  /// so [item]'s models are hashed the old way against it.
+  static bool _itemAgrees(
+    Map<String, Object?> item,
+    Map<String, String> agreed,
+  ) => const MapEquality<String, String>().equals(
+    _fieldsOf(item, perModel: !agreed.containsKey(customModelsKey)),
+    agreed,
+  );
 
   Map<String, Object?> toJson() => items;
 
@@ -270,19 +295,24 @@ Map<String, Object?>? _mergeItem(
     // Gone from one side: kept only where the other changed it since, and
     // then only if that side wins.
     if (present == null || agreed == null) return present;
-    if (const MapEquality<String, String>().equals(
-      MergeBase.fieldsOf(present),
-      agreed,
-    )) {
-      return null;
-    }
+    if (MergeBase._itemAgrees(present, agreed)) return null;
     return (mine != null) == localWins ? present : null;
   }
-  if (agreed == null) return localWins ? mine : theirs;
+  if (agreed == null) {
+    final winner = localWins ? mine : theirs;
+    final models = _mergeCustomModels(
+      mine[customModelsKey],
+      theirs[customModelsKey],
+      const {},
+      localWins,
+    );
+    if (models == null) return winner;
+    return {...winner, customModelsKey: models};
+  }
   final fields = <String, Object?>{};
   for (final field in {...mine.keys, ...theirs.keys}) {
     final a = mine[field], b = theirs[field];
-    final value = field == _customModelsField
+    final value = field == customModelsKey
         ? _mergeCustomModels(a, b, agreed, localWins)
         : _mergeFieldValue(a, b, agreed[field], localWins);
     if (value != null) fields[field] = value;
@@ -291,6 +321,7 @@ Map<String, Object?>? _mergeItem(
 }
 
 Object? _mergeFieldValue(Object? a, Object? b, String? was, bool localWins) {
+  if (was == null && (a == null || b == null)) return a ?? b;
   final aHash = a == null ? null : MergeBase.hashOf(a);
   final bHash = b == null ? null : MergeBase.hashOf(b);
   return aHash == bHash || bHash == was
@@ -311,41 +342,26 @@ Object? _mergeCustomModels(
   Map<String, String> agreed,
   bool localWins,
 ) {
-  final was = agreed[_customModelsField];
-  final perModel = {
-    for (final MapEntry(:key, :value) in agreed.entries)
-      if (key.startsWith(_customModelsPrefix))
-        key.substring(_customModelsPrefix.length): value,
-  };
+  if (mine == null && theirs == null) return null;
+  final was = agreed[customModelsKey];
+  final legacy =
+      was != null && !agreed.keys.any((key) => _customModelIdOf(key) != null);
   final mineModels = mine == null ? const <String, Object?>{} : _modelsOf(mine);
   final theirsModels = theirs == null
       ? const <String, Object?>{}
       : _modelsOf(theirs);
-  if (mineModels == null ||
-      theirsModels == null ||
-      was != null && perModel.isEmpty) {
+  if (mineModels == null || theirsModels == null || legacy) {
     return _mergeFieldValue(mine, theirs, was, localWins);
   }
   final ids = {...mineModels.keys, ...theirsModels.keys}.toList()..sort();
   final merged = <String, Object?>{};
   for (final id in ids) {
-    final a = mineModels[id], b = theirsModels[id];
-    final agreedHash = perModel[id];
-    Object? value;
-    if (a != null && b != null) {
-      value = _mergeFieldValue(a, b, agreedHash, localWins);
-    } else {
-      final present = a ?? b;
-      if (present == null) continue;
-      final presentHash = MergeBase.hashOf(present);
-      if (agreedHash == null) {
-        value = present;
-      } else if (presentHash == agreedHash) {
-        value = null;
-      } else {
-        value = (a != null) == localWins ? present : null;
-      }
-    }
+    final value = _mergeFieldValue(
+      mineModels[id],
+      theirsModels[id],
+      agreed[_customModelsFieldOf(id)],
+      localWins,
+    );
     if (value != null) merged[id] = value;
   }
   return merged.isEmpty ? null : merged;
