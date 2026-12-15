@@ -84,8 +84,7 @@ TodoList? _carriedTodos(List<Message> messages, int from, String? viewer) {
 /// once and only its own mail.
 ///
 /// [viewer] is whose session this projection words the conversation for — a
-/// participant's bare name, or null for a sub-agent's transcript, which is
-/// no room's and holds no one else's words. A reply authored by
+/// participant's or a sub-agent's bare name. A reply authored by
 /// another participant is worded as a user-role message labeled with who wrote
 /// it and who it handed to, so the viewer's model never reads another agent's
 /// words as its own, nor a handoff to someone else as work of its own; the
@@ -206,7 +205,8 @@ Future<List<LlmMessage>> projectionOf(
         // and another participant's reply projected as one would have the
         // viewer's model believe it wrote what it reads. Identities are
         // compared in the library's dialect, the sigil off, which is the one
-        // [viewer] is carried in. A sub-agent's transcript has no authors.
+        // [viewer] is carried in. A reply with no author is the viewer's own:
+        // a sub-agent's from before its transcript named it.
         final theirs = nameOf(message.author);
         if (theirs != null && theirs != viewer) {
           // Silence is for the room too: another reader is not told a member

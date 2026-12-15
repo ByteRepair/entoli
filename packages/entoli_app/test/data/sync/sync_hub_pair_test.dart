@@ -6,6 +6,7 @@ import "dart:typed_data";
 
 import "package:file/file.dart" show File;
 import "package:file/local.dart";
+import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/store/file_chat_store.dart";
@@ -1433,11 +1434,13 @@ void main() {
       await away.hub.resumeRemote(state.id);
       await away.hub.respondRemoteApproval(state.id, "a1", true);
       await away.hub.answerRemoteQuestions(state.id, "q1", ["yes"]);
+      await away.hub.stopSubAgentRemote(state.id, "s1");
       await away.hub.abortRemote(state.id);
       await waitForSync(() => turns.aborted.isNotEmpty);
 
       expect(turns.resumed, [state.id]);
       expect(turns.approved, [(state.id, "a1", true)]);
+      expect(turns.stoppedSubAgents, [(state.id, "s1")]);
       expect(turns.aborted, [state.id]);
       // Compared field by field: the answers arrive as freezed's own
       // unmodifiable list, which is not `==` to a literal one.
@@ -1821,7 +1824,15 @@ void main() {
       expect(turns.prompts, isEmpty);
     });
 
-    test("the turn the home device is running reaches the mirror", () async {
+    test("the turn the home device is running reaches the mirror, its "
+        "sub-agents at work with it", () async {
+      const subAgent = RunningSubAgent(
+        id: "s1",
+        callId: "s1",
+        agent: "explore",
+        prompt: "find the parser",
+        background: true,
+      );
       final state = await mirrored();
       await waitForSync(() => home.hub.servedChats.value.contains(state.id));
 
@@ -1833,6 +1844,7 @@ void main() {
         ],
         asks: const [SyncAsk(id: "q1", argumentsJson: "{}")],
         status: "Thinking",
+        subAgents: const [subAgent],
       );
       await waitForSync(() => away.hub.mirror(state.id)!.running);
 
@@ -1840,6 +1852,7 @@ void main() {
       expect(mirror.approvals.single.argumentsText, "ls");
       expect(mirror.asks.single.id, "q1");
       expect(mirror.status, "Thinking");
+      expect(mirror.runningSubAgents, [subAgent]);
     });
   });
 
@@ -1893,6 +1906,7 @@ class _Turns implements RemoteTurns {
   final prompts = <(String, String)>[];
   final resumed = <String>[];
   final aborted = <String>[];
+  final stoppedSubAgents = <(String, String)>[];
   final approved = <(String, String, bool)>[];
   final answered = <(String, String, List<String?>)>[];
 
@@ -1912,6 +1926,10 @@ class _Turns implements RemoteTurns {
 
   @override
   void abort(String chatId) => aborted.add(chatId);
+
+  @override
+  void stopSubAgent(String chatId, String agentId) =>
+      stoppedSubAgents.add((chatId, agentId));
 
   @override
   void approve(String chatId, String approvalId, bool allow) =>

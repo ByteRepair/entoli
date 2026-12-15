@@ -1,6 +1,23 @@
+import "chat_log.dart" show TurnEnd;
+
 /// How a turn sent by a [TurnSender] ended, in the three words its callers
 /// say it in: a trigger's completion notification, a shortcut's result.
-enum TurnOutcome { done, error, aborted }
+enum TurnOutcome {
+  done,
+  error,
+
+  /// It ran out of steps: nothing broke, and Continue carries it on.
+  stepLimit,
+  aborted;
+
+  /// How a turn that ended for [reason] went; null is a turn that never ran.
+  static TurnOutcome of(TurnEnd? reason) => switch (reason) {
+    TurnEnd.done => done,
+    TurnEnd.error => error,
+    TurnEnd.stepLimit => stepLimit,
+    TurnEnd.aborted || null => aborted,
+  };
+}
 
 /// Says a prompt in a chat, by id, and waits for the turn it starts to end —
 /// for a caller with no chat page of its own: a trigger's fire, a shortcut.

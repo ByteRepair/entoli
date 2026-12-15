@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:math" show min;
 import "dart:typed_data";
 
 import "package:file/file.dart" show FileSystemException;
@@ -29,7 +30,9 @@ import "reply_suggestions.dart";
 import "shell.dart";
 import "offline_project.dart";
 import "sync/chat_merge.dart";
+import "background_report.dart" show ChatInbox, KeptReport;
 import "shell_job.dart" show ChatShellJobs;
+import "sub_agents.dart" show ForkSource, forkOf, forkRecords;
 import "temp_chat_ttl.dart";
 import "tristate.dart";
 
@@ -103,7 +106,10 @@ class Moved extends RepoEvent {
 /// A project made or deleted. The chats a deletion took with it are in the
 /// list this sends a mirror again, not a [Deleted] each.
 class ProjectsChanged extends RepoEvent {
-  const ProjectsChanged();
+  const ProjectsChanged({this.deleted = const []});
+
+  /// The chats a deletion took.
+  final List<String> deleted;
 }
 
 /// A project's own settings were saved.
@@ -145,6 +151,9 @@ class ChatRepository {
 
   late final _write = RenameWriter(_config.fs);
 
+  /// The skills and agents a turn in [project] can name.
+  PromptLibrary libraryOf(String? project) => _libraryFor(project);
+
   final _changes = StreamController<RepoEvent>.broadcast();
 
   RemoteChats? remote;
@@ -183,9 +192,12 @@ class ChatRepository {
     String? title,
     String? project,
     ChatMeta? meta,
+    String? parent,
   }) async {
     final base = await _backend.createChat(title: title);
-    final chat = base.copyWith(state: base.state.copyWith(project: project));
+    final chat = base.copyWith(
+      state: base.state.copyWith(project: project, parent: parent),
+    );
     // Only where there is a meta to place: the store learns where a chat lives
     // from its first `saveState`, and a meta written before that goes under
     // the default project whatever [project] says. With none, this write is
@@ -195,6 +207,31 @@ class ChatRepository {
       await _store.saveMeta(chat.state.id, meta);
     }
     return chat.copyWith(state: await saveState(chat.state));
+  }
+
+  /// Copy [from]'s conversation into [into], an empty chat: [forkOf] it, so
+  /// the turn under way is left out, with the files attached to it saved
+  /// again under [into]'s own `resources/`.
+  Future<void> forkInto(String from, String into, ForkSource fork) async {
+    Future<MessagePart> copied(MessagePart part) async => part is FilePart
+        ? part.copyWith(resource: await _copyResource(from, into, part))
+        : part;
+    final messages = await Future.wait([
+      for (final message in forkOf(fork.conversation))
+        Future.wait(
+          message.parts.map(copied),
+        ).then((parts) => message.copyWith(parts: parts)),
+    ]);
+    await append(into, forkRecords(messages, fork.compactions));
+  }
+
+  /// [part]'s file saved under [into], or its old name where it is gone:
+  /// the projection names a file it cannot load.
+  Future<String> _copyResource(String from, String into, FilePart part) async {
+    final bytes = await _store.readResource(from, part.resource);
+    return bytes == null
+        ? part.resource
+        : _store.saveResource(into, part.filename, bytes);
   }
 
   Future<List<String>> listProjects() => _store.listProjects();
@@ -224,14 +261,18 @@ class ChatRepository {
     if (!isProjectName(name)) {
       throw ArgumentError.value(name, "name", "not a project name");
     }
-    for (final chat in await listChats()) {
-      if (chat.project == name) await _backend.disposeChat(chat.id);
+    final deleted = [
+      for (final chat in await listChats())
+        if (chat.project == name) chat.id,
+    ];
+    for (final id in deleted) {
+      await _backend.disposeChat(id);
     }
     await _foldersOf(
       name,
     ).reap(under: _config.projectWorkspaceDir(project: name));
     await _store.deleteProject(name);
-    _changes.add(const ProjectsChanged());
+    _changes.add(ProjectsChanged(deleted: deleted));
   }
 
   /// File a chat under another project. Its own workspace travels with it; the
@@ -243,7 +284,7 @@ class ChatRepository {
   Future<void> moveChat(String chatId, String? project) async {
     final from = await _store.projectOf(chatId);
     if (from != project) {
-      await abort(chatId);
+      await abortChat(chatId);
       _backend.closeChatShell(chatId, project: from);
     }
     await _store.moveChat(chatId, project);
@@ -253,6 +294,52 @@ class ChatRepository {
       ).repair(under: _config.workspaceDir(chatId, project: project));
     }
     _changes.add(Moved(chatId, project));
+  }
+
+  /// The chats a report kept from the last launch would wake: nothing else
+  /// opens them, and a room hears what is kept as it loads.
+  Future<List<String>> chatsOwedAWake() async {
+    final owed = <String>[];
+    for (final chat in await listChats()) {
+      if (isMirrored(chat.id)) continue;
+      final kept = await _store
+          .loadUnheard(chat.id)
+          .catchError((Object _) => const <String, List<Object?>>{});
+      final own = (kept[chat.id] ?? const []).map(KeptReport.fromJson);
+      if (own.any((report) => report?.notification != null)) owed.add(chat.id);
+    }
+    return owed;
+  }
+
+  /// [conversation] as a room holds it: the chat, or a sub-agent's
+  /// transcript under the chat's state, which says the project its turns run
+  /// in and which a sub-agent's room never writes.
+  Future<Chat> openConversation(ConversationRef conversation) async {
+    // A mirror's agent runs on its home, which keeps what it has unheard.
+    if (!isMirrored(conversation.chatId)) {
+      await _backend.restoreInboxes(conversation.chatId);
+    }
+    final agentId = conversation.agentId;
+    if (agentId == null) return openChat(conversation.chatId);
+    final state = await loadState(conversation.chatId);
+    if (state == null) throw StateError("no chat ${conversation.chatId}");
+    return chatFrom(state, await subAgentRecords(conversation.chatId, agentId));
+  }
+
+  /// Add to [conversation]'s log: the chat's, or a sub-agent's transcript,
+  /// held by the backend's feed while it runs.
+  Future<void> appendTo(
+    ConversationRef conversation,
+    List<ChatRecord> records,
+  ) async {
+    final agentId = conversation.agentId;
+    if (agentId == null) return append(conversation.chatId, records);
+    final (chatId, feed) = (conversation.chatId, _backend.subAgents);
+    if (!feed.holds(chatId, agentId)) {
+      feed.open(chatId, agentId, await subAgentRecords(chatId, agentId));
+    }
+    await _store.appendSubAgentRecords(chatId, agentId, records);
+    feed.add(chatId, agentId, records);
   }
 
   Future<Chat> openChat(String id) async {
@@ -384,13 +471,13 @@ class ChatRepository {
     final merge = ChatMerge(ours: await readRecords(chatId), theirs: theirs);
     if (merge.records.isEmpty) return;
     await append(chatId, merge.records);
-    await _backend.resetSession(chatId);
+    await _backend.resetSession(ConversationRef.chat(chatId));
   }
 
   /// A copy's files were written anew: nothing read of them before is held.
   Future<void> rewritten(String chatId) async {
     cards.forget(chatId);
-    await _backend.resetSession(chatId);
+    await _backend.resetSession(ConversationRef.chat(chatId));
   }
 
   /// A title change on its own — the title and nothing else. The conversation
@@ -496,17 +583,22 @@ class ChatRepository {
   /// [chatId]'s background jobs.
   ChatShellJobs jobsOf(String chatId) => _backend.jobsOf(chatId);
 
+  /// What [conversation]'s background work has reported.
+  ChatInbox inboxOf(ConversationRef conversation) =>
+      _backend.inboxOf(conversation);
+
   /// Every running sub-agent's appends to its transcript, as they land.
   Stream<SubAgentAppend> get subAgentAppends => _backend.subAgents.appends;
 
-  /// A sub-agent's transcript: what memory holds while it runs, the file once
-  /// it is over. Read whole and then followed through [subAgentAppends].
+  /// Sub-agent [agentId]'s transcript: what memory holds while it runs, the
+  /// file once it is over. Read whole and then followed through
+  /// [subAgentAppends].
   Future<List<ChatRecord>> subAgentRecords(
     String chatId,
-    String callId,
+    String agentId,
   ) async =>
-      _backend.subAgents.held(chatId, callId) ??
-      await _store.readSubAgentRecords(chatId, callId);
+      _backend.subAgents.held(chatId, agentId) ??
+      await _store.readSubAgentRecords(chatId, agentId);
 
   /// [history] is what was said before this prompt, for a backend that is not
   /// holding the chat's session — see `AgentBackend.sendPrompt`. It comes from
@@ -520,7 +612,7 @@ class ChatRepository {
   /// told" call is one a caller can forget, and forgetting it is silent, the
   /// model answering fluently from the turn the user has just left.
   Stream<AgentEvent> sendPrompt(
-    String chatId,
+    ConversationRef conversation,
     Message prompt, {
     List<Message> history = const [],
     List<ConversationCompaction> compactions = const [],
@@ -530,17 +622,17 @@ class ChatRepository {
     SteerInbox? steers,
     GoalReader? goal,
   }) async* {
-    if (replaces) {
-      await _backend.resetSession(chatId);
+    if (replaces && conversation.isChat) {
+      await _backend.resetSession(conversation);
     }
     yield* _backend.sendPrompt(
-      chatId,
+      conversation,
       prompt,
       history: history,
       compactions: compactions,
       participant: participant,
       mayDecline: mayDecline,
-      settings: await _turnSettings(chatId, goal: goal),
+      settings: await _turnSettings(conversation.chatId, goal: goal),
       steers: steers,
     );
   }
@@ -549,7 +641,7 @@ class ChatRepository {
   /// runs under whatever the chat's settings are now, not whatever they were
   /// when the turn was cut off: the same rule an edit or a regenerate follows.
   Stream<AgentEvent> resumeTurn(
-    String chatId, {
+    ConversationRef conversation, {
     List<Message> history = const [],
     List<ConversationCompaction> compactions = const [],
     required String participant,
@@ -557,13 +649,34 @@ class ChatRepository {
     GoalReader? goal,
   }) async* {
     yield* _backend.resumeTurn(
-      chatId,
+      conversation,
       history: history,
       compactions: compactions,
       participant: participant,
-      settings: await _turnSettings(chatId, goal: goal),
+      settings: await _turnSettings(conversation.chatId, goal: goal),
       steers: steers,
     );
+  }
+
+  /// The context chat [chatId]'s model reads: its own window held to Total
+  /// Context, or Total Context where the catalog does not know it.
+  Future<int> contextWindowOf(String chatId) async {
+    final settings = _settings();
+    final window = _backend.contextWindowOf(
+      chatModelOf(await loadMeta(chatId), settings),
+    );
+    return window == null
+        ? settings.totalContext
+        : min(window, settings.totalContext);
+  }
+
+  /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s
+  /// window, past which a conversation in it compacts on its own.
+  Future<bool> fillsContext(String chatId, int used) async {
+    final settings = _settings();
+    if (!settings.autoCompact) return false;
+    return used >=
+        settings.autoCompactPercent * await contextWindowOf(chatId) ~/ 100;
   }
 
   /// Summarize the conversation through the backend, resolved under the same
@@ -572,17 +685,19 @@ class ChatRepository {
   /// a ladder halve — and the answer is the pair a [CompactionRecord] is made
   /// of, or why there is none.
   Future<CompactOutcome> compact(
-    String chatId, {
+    ConversationRef conversation, {
     required List<Message> history,
     required List<ConversationCompaction> compactions,
     required String? instructions,
+    required String viewer,
   }) async {
     return _backend.compact(
-      chatId,
+      conversation,
       history: history,
       compactions: compactions,
-      settings: await _turnSettings(chatId),
+      settings: await _turnSettings(conversation.chatId),
       instructions: instructions,
+      viewer: viewer,
     );
   }
 
@@ -591,16 +706,10 @@ class ChatRepository {
   /// change takes, session rebuild included. One caller cannot forget the
   /// reset: the repository is the one place a session is told what the
   /// conversation is.
-  Future<Chat> appendCompaction(String chatId, ConversationCompaction marker) {
-    return _rethread(
-      chatId,
-      ChatRecord.compaction(
-        upToMessageId: marker.upToMessageId,
-        summary: marker.summary,
-        chatTokens: marker.chatTokens,
-      ),
-    );
-  }
+  Future<Chat> appendCompaction(
+    ConversationRef conversation,
+    ConversationCompaction marker,
+  ) => _rethread(conversation, ChatRecord.compactionOf(marker));
 
   /// The chat's own choice wins, else the app default, else whatever the
   /// backend picks. Never mix halves: a chat's model under the app default's
@@ -618,7 +727,8 @@ class ChatRepository {
     final settings = _settings();
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
-    if ((await loadState(chatId))?.imported ?? false) {
+    final state = await loadState(chatId);
+    if (state?.imported ?? false) {
       throw StateError("an imported chat runs nothing until it is enabled");
     }
     final meta = await loadMeta(chatId);
@@ -663,6 +773,7 @@ class ChatRepository {
       model: model.modelId,
       provider: model.providerId,
       project: project,
+      parentChat: state?.parent,
       imageProvider: settings.imageProviderId,
       imageModel: settings.imageModelId,
       imageQuality: settings.imageQuality,
@@ -828,6 +939,7 @@ class ChatRepository {
     String? project,
     List<MessagePart> files = const [],
     bool spoken = false,
+    MessageSender? sender,
   }) => Message(
     id: const Uuid().v4(),
     role: MessageRole.user,
@@ -837,8 +949,13 @@ class ChatRepository {
       ...files,
       MessagePart.text(text: text),
     ],
-    references: promptReferences(text, _libraryFor(project)),
+    // Only the user's own words name a member or a skill: what an agent or
+    // the app said in their place is text.
+    references: sender == null
+        ? promptReferences(text, _libraryFor(project))
+        : const [],
     spoken: spoken ? true : null,
+    sender: sender,
   );
 
   /// Save what the user attached and describe it as the parts that outlive the
@@ -879,8 +996,10 @@ class ChatRepository {
       _store.readArtifactZip(chatId, artifactId);
 
   /// Read [messageId] rather than the thread beside it that is on screen.
-  Future<Chat> selectThread(Chat chat, String messageId) =>
-      _rethread(chat.state.id, ChatRecord.select(messageId: messageId));
+  Future<Chat> selectThread(Chat chat, String messageId) => _rethread(
+    ConversationRef.chat(chat.state.id),
+    ChatRecord.select(messageId: messageId),
+  );
 
   /// Delete the thread [messageId] heads, and everything below it. The last one
   /// at a branch can go too: what is left is the conversation cut off there,
@@ -889,7 +1008,7 @@ class ChatRepository {
   /// dropped.
   Future<Chat> deleteThread(Chat chat, String messageId) async {
     final now = await _rethread(
-      chat.state.id,
+      ConversationRef.chat(chat.state.id),
       ChatRecord.rewind(messageId: messageId),
     );
     final id = chat.state.id;
@@ -903,17 +1022,24 @@ class ChatRepository {
   /// what the log now says. Reading it again rather than working it out here:
   /// which messages a branch leaves live is `replayTree`'s to answer, and a
   /// second version of that walk is a second version to disagree.
-  Future<Chat> _rethread(String chatId, ChatRecord record) async {
-    await append(chatId, [record]);
-    final now = await openChat(chatId);
+  Future<Chat> _rethread(
+    ConversationRef conversation,
+    ChatRecord record,
+  ) async {
+    await appendTo(conversation, [record]);
+    final now = await openConversation(conversation);
     // A session is the conversation the model has seen, and which conversation
     // that is has just changed — markers included, since a rewind past one
     // un-applies it.
-    await _backend.resetSession(chatId);
+    await _backend.resetSession(conversation);
     return now;
   }
 
-  Future<void> abort(String chatId) => _backend.abort(chatId);
+  Future<void> abort(ConversationRef conversation) =>
+      _backend.abort(conversation);
+
+  /// Stop everything running in [chatId], its sub-agents included.
+  Future<void> abortChat(String chatId) => _backend.abortChat(chatId);
 
   Future<void> deleteChat(String id) =>
       isMirrored(id) ? remote!.delete(id) : deleteHere(id);

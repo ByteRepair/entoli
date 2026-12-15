@@ -328,7 +328,7 @@ class AnthropicEventReader {
         case "tool_use":
           calls.add(
             LlmToolCall(
-              id: block.id ?? "toolu_$index",
+              id: block.id ?? freshCallId("toolu"),
               name: block.name ?? "",
               // An empty input streams no deltas at all, so the buffer is bare.
               argumentsJson: block.body.isEmpty ? "{}" : block.body.toString(),

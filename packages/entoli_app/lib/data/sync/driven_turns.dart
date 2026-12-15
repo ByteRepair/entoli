@@ -3,6 +3,7 @@ import "dart:convert";
 
 import "package:entoli_core/model/models.dart" show Attachment, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
+import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "paired_chats.dart";
@@ -80,6 +81,11 @@ class DrivenTurns implements SyncFeature {
   Future<void> abort(String chatId) =>
       _drive(chatId, SyncMessage.turnAbort(chatId: chatId));
 
+  Future<void> stopSubAgent(String chatId, String agentId) => _drive(
+    chatId,
+    SyncMessage.subAgentStop(chatId: chatId, agentId: agentId),
+  );
+
   Future<void> approve(String chatId, String approvalId, bool allow) => _drive(
     chatId,
     SyncMessage.approvalRespond(
@@ -144,7 +150,8 @@ class DrivenTurns implements SyncFeature {
       ..approvals = turn.approvals
       ..asks = turn.asks
       ..status = turn.status
-      ..retry = turn.retry,
+      ..retry = turn.retry
+      ..runningSubAgents = turn.subAgents,
   );
 
   // ------------------------------------------------------- the home device
@@ -194,6 +201,10 @@ class DrivenTurns implements SyncFeature {
         chatId,
         (RemoteTurns t) => t.abort(chatId),
       ),
+      SyncSubAgentStop(:final chatId, :final agentId) => (
+        chatId,
+        (RemoteTurns t) => t.stopSubAgent(chatId, agentId),
+      ),
       SyncApprovalRespond(:final chatId, :final approvalId, :final allow) => (
         chatId,
         (RemoteTurns t) => t.approve(chatId, approvalId, allow),
@@ -241,6 +252,7 @@ class DrivenTurns implements SyncFeature {
     List<SyncAsk> asks = const [],
     String? status,
     String? retry,
+    List<RunningSubAgent> subAgents = const [],
   }) => _host.peers.toSubscribers(
     chatId,
     SyncMessage.turnState(
@@ -250,6 +262,7 @@ class DrivenTurns implements SyncFeature {
       asks: asks,
       status: status,
       retry: retry,
+      subAgents: subAgents,
     ),
   );
 

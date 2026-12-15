@@ -417,7 +417,10 @@ differs. `copyStale` is the home saying to ask again. A lost answer is asked
 for again, so every step is safe to repeat. Neither message is awaited in
 `_dispatch`: both wait on the peer's chunks, behind them in the same queue. A
 turn on either end is let finish first, and one that starts while a request is
-out has it made again.
+out has it made again. A sub-agent's turn counts (`RemoteTurnDriver.isBusy`),
+the background's too: it writes under the chat, which a copy taken meanwhile
+would tear, so a long watcher in the background holds the copy back until it
+ends or is stopped.
 
 **While its files cross, the strip says how far they have got**
 (`CopyTransfers`), in bytes: down to the keeping device, or back up from it.
@@ -644,7 +647,8 @@ Unlike a chat, a mirror says when it stops (`subAgentClose`): a running
 sub-agent appends every second, to a drawer nobody has open any more. What
 was received stays on the `MirrorChat`, in RAM like the rest of it, so
 opening the drawer again resumes from the count held. These three made the
-protocol 5.
+protocol 5; 13 renamed their `callId` to `agentId`, a sub-agent being named by
+its id now that one answers more than one call.
 
 ### Requests and their reply
 
@@ -685,6 +689,12 @@ argumentsJson}` and the mirror rebuilds the questions with the same
 `askQuestionsFrom` the home device used, so the panel is the model's own words
 rather than a second encoding of them. `AskRequest.argumentsJson` exists for
 that and nothing else reads it.
+
+The chat's sub-agents at work ride on `turnState` too (`subAgents`, a list of
+`RunningSubAgent`), since a background one outlives the turn and is no more in
+`conv.jsonl` than the spinner is; a mirror draws them in its strip as the home
+device does. Stopping one there is `subAgentStop{chatId, agentId}`, taken like
+`turnAbort`. Both made the protocol 13.
 
 `RemoteTurnDriver` is the home end, read once in `main` for its effect the way
 `TurnKeepAlive` is. It holds one `ChatController` open per **watched** chat,

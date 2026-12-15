@@ -107,7 +107,7 @@ void main() {
     final reply = StringBuffer();
     final thinking = StringBuffer();
     await for (final event in backend.sendPrompt(
-      chat.state.id,
+      ConversationRef.chat(chat.state.id),
       participant: "athena",
       Message(
         id: "u1",
@@ -176,10 +176,6 @@ void main() {
             request.id,
             request.unanswered,
           );
-        case SubAgentStartEvent(:final agent):
-          log("sub-agent @$agent started");
-        case SubAgentEndEvent(:final id, :final failed):
-          log("sub-agent $id ${failed ? "failed" : "finished"}");
         case InfoEvent(:final message):
           log("info: $message");
         case StepLimitEvent(:final limit):

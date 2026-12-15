@@ -317,8 +317,8 @@ because it was reported, not because it was also appended.
 
 **This is what makes parity structural rather than tested.** `AgentEvent` and
 `MessagePart` are both sealed, and the switches over them — `TurnRecorder.handle`
-and `_inResponse`, the projection's `_assistant` and `_responseIdOf`, and
-`SubAgentRunner._drive` — enumerate every member with no default. Add a chat
+and `_inResponse`, and the projection's `_assistant` and `_responseIdOf` —
+enumerate every member with no default. Add a chat
 feature and the compiler stops in the places that decide what it means to the
 model, and deciding once gives the live turn, the reload, the regenerate and the
 KV prefix together. Before, the compiler caught the projection half and said

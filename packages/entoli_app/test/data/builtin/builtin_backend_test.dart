@@ -17,7 +17,6 @@ import "package:entoli_core/agent/memory/instructions.dart"
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/agent/tools/participants_tool.dart";
 import "package:entoli_core/store/file_chat_store.dart";
-import "package:entoli_core/store/file_sub_agent_log.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/builtin_project.dart";
@@ -74,6 +73,14 @@ void main() {
       webSearch: FakeWebSearch(),
       store: FileChatStore(config),
       options: options,
+      delegation:
+          (
+            _, {
+            required project,
+            required conversation,
+            required compactions,
+            required parentChat,
+          }) => UnusedDelegation(),
       registry: LlmRegistry(
         endpoints: () => [
           for (final p in providers) FakeProvider(p, (_, _) => client),
@@ -138,7 +145,7 @@ void main() {
     List<ConversationCompaction> compactions = const [],
   }) => backend
       .sendPrompt(
-        chatId,
+        ConversationRef.chat(chatId),
         participant: participant,
         compactions: compactions,
         // Addressed the way the room stamps every say: to who answers it.
@@ -172,7 +179,7 @@ void main() {
     List<Message> history,
   ) => backend
       .resumeTurn(
-        chatId,
+        ConversationRef.chat(chatId),
         participant: "athena",
         history: history,
         settings: const TurnSettings(
@@ -190,7 +197,7 @@ void main() {
     String text, {
     ApproveMode approveMode = ApproveMode.ask,
   }) => backend.sendPrompt(
-    chatId,
+    ConversationRef.chat(chatId),
     participant: "athena",
     userMessage(text, at: sentAt),
     settings: TurnSettings(
@@ -428,7 +435,7 @@ void main() {
       ]);
       await backend
           .sendPrompt(
-            chatId,
+            ConversationRef.chat(chatId),
             participant: "athena",
             userMessage("hi", at: sentAt),
             settings: const TurnSettings(
@@ -1129,7 +1136,7 @@ void main() {
       ]);
       await backend
           .sendPrompt(
-            chatId,
+            ConversationRef.chat(chatId),
             participant: "athena",
             userMessage("hi", at: sentAt),
             settings: const TurnSettings(
@@ -1470,7 +1477,7 @@ void main() {
         () async =>
             shell.ran.contains("sleep 100") ? const [true] : const <bool>[],
       );
-      await backend.abort(chatId);
+      await backend.abort(ConversationRef.chat(chatId));
       await turn.timeout(const Duration(seconds: 5));
 
       expect(shell.killed, ["sleep 100"]);
@@ -1487,7 +1494,7 @@ void main() {
         () async =>
             shell.ran.contains("sleep 100") ? const [true] : const <bool>[],
       );
-      await backend.abort(chatId);
+      await backend.abort(ConversationRef.chat(chatId));
       final events = await turn.timeout(const Duration(seconds: 5));
 
       expect(events.whereType<ShellRunEvent>().single.run.output, "hello\n");
@@ -1511,7 +1518,7 @@ void main() {
         () async =>
             shell.ran.contains("sleep 100") ? const [true] : const <bool>[],
       );
-      await backend.abort(chatId);
+      await backend.abort(ConversationRef.chat(chatId));
       final events = await turn.timeout(const Duration(seconds: 5));
 
       expect(
@@ -1786,7 +1793,7 @@ void main() {
           hasLength(1),
         );
 
-        await backend.abort(chatId);
+        await backend.abort(ConversationRef.chat(chatId));
         await turn.timeout(const Duration(seconds: 5));
 
         expect(shell.ran, isEmpty);
@@ -1875,7 +1882,7 @@ void main() {
           () => backend.pendingQuestions(chatId),
         );
 
-        await backend.abort(chatId);
+        await backend.abort(ConversationRef.chat(chatId));
         await turn.timeout(const Duration(seconds: 5));
 
         expect(backend.pendingQuestions(chatId), isEmpty);
@@ -1895,7 +1902,7 @@ void main() {
 
       var listedAtTheEnd = false;
       await for (final event in backend.sendPrompt(
-        chatId,
+        ConversationRef.chat(chatId),
         participant: "athena",
         userMessage("hi", at: sentAt),
         settings: const TurnSettings(
@@ -1922,6 +1929,19 @@ void main() {
       ]);
     });
 
+    test("a turn starts only once listened to, so a caller stopped before "
+        "it listened leaves nothing running", () async {
+      final backend = backendOver([
+        [finish],
+      ]);
+
+      final turn = asking(backend, "hi");
+
+      expect(backend.runningTurns.value, isEmpty);
+      expect(client.calls, isEmpty);
+      expect(await turn.last, isA<DoneEvent>());
+    });
+
     test(
       "aborting says so on the way out, so the turn is not logged as done",
       () async {
@@ -1939,7 +1959,7 @@ void main() {
           () => backend.pendingApprovals(chatId),
         );
 
-        await backend.abort(chatId);
+        await backend.abort(ConversationRef.chat(chatId));
         await turn.cancel();
 
         expect(events.whereType<DoneEvent>().single.aborted, isTrue);
@@ -1959,7 +1979,7 @@ void main() {
         return pending.length == 2 ? pending : const <ToolApproval>[];
       });
 
-      await backend.abort(chatId);
+      await backend.abort(ConversationRef.chat(chatId));
       final ended = await Future.wait([
         first,
         second,
@@ -1985,108 +2005,9 @@ void main() {
       var notified = 0;
       backend.runningTurns.addListener(() => notified++);
 
-      await backend.abort("never-ran");
+      await backend.abort(ConversationRef.chat("never-ran"));
 
       expect(notified, 0);
-    });
-  });
-
-  group("carrying on a killed sub-agent", () {
-    /// A conversation stopped mid-fan-out: the reply holds a `task` call whose
-    /// result never landed, which is what a killed turn leaves behind.
-    List<Message> historyWithPendingTask({String callId = "task-1"}) => [
-      Message(
-        id: "u1",
-        role: MessageRole.user,
-        createdAt: DateTime.utc(2026),
-        parts: [MessagePart.text(text: "count the files")],
-      ),
-      Message(
-        id: "a1",
-        role: MessageRole.assistant,
-        createdAt: DateTime.utc(2026),
-        parts: [
-          MessagePart.toolCall(
-            toolCall: ToolCall(
-              id: callId,
-              name: "task",
-              argumentsJson: jsonEncode({
-                "agent": "general",
-                "prompt": "count",
-              }),
-            ),
-          ),
-        ],
-      ),
-    ];
-
-    /// The transcript that sub-agent left: something said, and no `turnEnd`.
-    Future<void> seedKilledSubAgent(String callId, String said) =>
-        FileSubAgentLog(config, chatId).append(
-          callId,
-          recordsOf([
-            Message(
-              id: callId,
-              role: MessageRole.assistant,
-              createdAt: DateTime.utc(2026),
-              parts: [MessagePart.text(text: said)],
-            ),
-          ]),
-        );
-
-    test("it is carried on, and its answer reaches the parent", () async {
-      await seedKilledSubAgent("task-1", "I was halfway through");
-      // The sub-agent finishes, then the parent says its piece.
-      final backend = backendOver([
-        [saidOnly("there are three")],
-        [finish],
-      ]);
-
-      final events = await resuming(backend, historyWithPendingTask());
-
-      final result = events
-          .whereType<ToolResultEvent>()
-          .firstWhere((e) => e.result.callId == "task-1")
-          .result;
-      expect(result.returnCode, 0);
-      expect(result.output, contains("there are three"));
-      // The parent is shown the answer, not that it was interrupted: the
-      // sub-agent's own output is what answers its `task` call.
-      final answered = client.sent.last.where(
-        (m) => m.role == LlmRole.tool && m.toolCallId == "task-1",
-      );
-      expect(answered.single.text, contains("there are three"));
-      expect(answered.single.text, isNot(contains("interrupted")));
-    });
-
-    test("what it had already done is put back in front of it", () async {
-      await seedKilledSubAgent("task-1", "I was halfway through");
-      final backend = backendOver([
-        [saidOnly("there are three")],
-        [finish],
-      ]);
-
-      await resuming(backend, historyWithPendingTask());
-
-      expect(
-        client.sent.first.any((m) => m.text.contains("I was halfway through")),
-        isTrue,
-      );
-    });
-
-    test("a call that never started keeps the interrupted wording", () async {
-      // No transcript seeded: the sub-agent died before writing anything.
-      final backend = backendOver([
-        [finish],
-      ]);
-
-      final events = await resuming(backend, historyWithPendingTask());
-
-      expect(events.whereType<ToolResultEvent>(), isEmpty);
-      final answered = client.sent.single.where(
-        (m) => m.role == LlmRole.tool && m.toolCallId == "task-1",
-      );
-      expect(answered.single.text, contains("interrupted"));
     });
   });
 
@@ -2117,7 +2038,7 @@ void main() {
         String text, {
         List<Message> history = const [],
       }) => backend.sendPrompt(
-        chatId,
+        ConversationRef.chat(chatId),
         participant: "athena",
         userMessage(text, at: sentAt),
         history: history,
@@ -2136,11 +2057,11 @@ void main() {
         "the classifier",
         () async => judge.sent.isEmpty ? const <bool>[] : const [true],
       );
-      await backend.abort(chatId);
+      await backend.abort(ConversationRef.chat(chatId));
       await first;
 
       // The resend: the log's thread, with the stopped call unanswered.
-      await backend.resetSession(chatId);
+      await backend.resetSession(ConversationRef.chat(chatId));
       final second = auto(
         "two",
         history: [
@@ -2186,7 +2107,7 @@ void main() {
         [finish],
       ]);
       await send(backend, "first");
-      await backend.resetSession(chatId);
+      await backend.resetSession(ConversationRef.chat(chatId));
       await send(
         backend,
         "and 3+3?",
@@ -2373,7 +2294,7 @@ void main() {
       final backend = backendOver([
         [finish],
       ]);
-      await backend.resetSession(chatId);
+      await backend.resetSession(ConversationRef.chat(chatId));
       await send(
         backend,
         "again",
@@ -2650,7 +2571,7 @@ void main() {
         );
         await backend
             .sendPrompt(
-              chatId,
+              ConversationRef.chat(chatId),
               participant: "explore",
               m1,
               settings: const TurnSettings(
@@ -2829,7 +2750,8 @@ void main() {
       ];
 
       final outcome = await backend.compact(
-        chatId,
+        ConversationRef.chat(chatId),
+        viewer: "athena",
         history: history,
         compactions: const [
           ConversationCompaction(upToMessageId: "m9", summary: "earlier work"),
@@ -2870,7 +2792,8 @@ void main() {
       ]);
 
       final outcome = await backend.compact(
-        chatId,
+        ConversationRef.chat(chatId),
+        viewer: "athena",
         history: [said(0, "hi"), said(1, "start${"x" * 40000}end")],
         compactions: const [],
         settings: settings,
@@ -2894,7 +2817,8 @@ void main() {
       ]);
 
       final outcome = await backend.compact(
-        chatId,
+        ConversationRef.chat(chatId),
+        viewer: "athena",
         history: [said(0, "hi"), said(1, "hello")],
         compactions: const [],
         settings: settings,
@@ -3131,7 +3055,7 @@ void main() {
       final events = <AgentEvent>[];
       final turn = backend
           .sendPrompt(
-            chatId,
+            ConversationRef.chat(chatId),
             participant: "athena",
             userMessage("hi", at: sentAt),
             settings: TurnSettings(
@@ -3147,7 +3071,7 @@ void main() {
         () => backend.pendingApprovals(chatId),
       );
 
-      await backend.abort(chatId);
+      await backend.abort(ConversationRef.chat(chatId));
       await turn.cancel();
       await pumpEvents();
 

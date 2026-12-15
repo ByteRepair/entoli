@@ -25,11 +25,11 @@ class SubAgentTranscripts implements SyncFeature {
   );
 
   final _updates =
-      StreamController<({String chatId, String callId})>.broadcast();
+      StreamController<({String chatId, String agentId})>.broadcast();
 
   /// A followed transcript moved. Its own stream rather than the mirrors',
   /// which replays the whole conversation per event.
-  Stream<({String chatId, String callId})> get updates => _updates.stream;
+  Stream<({String chatId, String agentId})> get updates => _updates.stream;
 
   @override
   Future<void> handle(LivePeer peer, SyncMessage message) async {
@@ -48,20 +48,20 @@ class SubAgentTranscripts implements SyncFeature {
   // ---------------------------------------------------------- the mirror
 
   /// Null until it has been followed and answered.
-  List<ChatRecord>? recordsOf(String chatId, String callId) =>
-      _chats[chatId]?.subAgents[callId];
+  List<ChatRecord>? recordsOf(String chatId, String agentId) =>
+      _chats[chatId]?.subAgents[agentId];
 
-  void follow(String chatId, String callId) =>
-      _follows.follow((chatId, callId), _chats.hostOf(chatId));
+  void follow(String chatId, String agentId) =>
+      _follows.follow((chatId, agentId), _chats.hostOf(chatId));
 
   /// Unlike a chat, said to the home device: a running sub-agent appends
   /// every second, to a drawer nobody has open any more.
-  void unfollow(String chatId, String callId) {
-    _follows.unfollow((chatId, callId));
+  void unfollow(String chatId, String agentId) {
+    _follows.unfollow((chatId, agentId));
     unawaited(
       _chats
           .hostOf(chatId)
-          ?.send(SyncMessage.subAgentClose(chatId: chatId, callId: callId)),
+          ?.send(SyncMessage.subAgentClose(chatId: chatId, agentId: agentId)),
     );
   }
 
@@ -70,12 +70,12 @@ class SubAgentTranscripts implements SyncFeature {
   void onChatsReopened(LivePeer peer, Set<String> reopened) =>
       _follows.reopen(peer, (key) => reopened.contains(key.$1));
 
-  void _open(LivePeer peer, String chatId, String callId) => unawaited(
+  void _open(LivePeer peer, String chatId, String agentId) => unawaited(
     peer.send(
       SyncMessage.subAgentOpen(
         chatId: chatId,
-        callId: callId,
-        fromLine: recordsOf(chatId, callId)?.length ?? 0,
+        agentId: agentId,
+        fromLine: recordsOf(chatId, agentId)?.length ?? 0,
       ),
     ),
   );
@@ -83,22 +83,22 @@ class SubAgentTranscripts implements SyncFeature {
   /// A gap is records missed — an append that crossed the open — so the
   /// transcript is asked for again from what is held.
   void _onAppend(LivePeer peer, SyncSubAgentAppend append) {
-    final SyncSubAgentAppend(:chatId, :callId) = append;
+    final SyncSubAgentAppend(:chatId, :agentId) = append;
     final mirror = _chats[chatId];
     if (mirror == null || mirror.peerId != peer.deviceId) return;
-    if (!_follows.contains((chatId, callId))) return;
+    if (!_follows.contains((chatId, agentId))) return;
     final grown = growTranscript(
-      mirror.subAgents[callId] ?? const [],
+      mirror.subAgents[agentId] ?? const [],
       append.from,
       append.records,
     );
     if (grown == null) {
-      _open(peer, chatId, callId);
+      _open(peer, chatId, agentId);
       return;
     }
-    mirror.subAgents[callId] = grown;
+    mirror.subAgents[agentId] = grown;
     if (!_updates.isClosed) {
-      _updates.add((chatId: chatId, callId: callId));
+      _updates.add((chatId: chatId, agentId: agentId));
     }
   }
 
@@ -109,14 +109,14 @@ class SubAgentTranscripts implements SyncFeature {
   /// numbering drops the second copy.
   Future<void> _serveOpen(LivePeer peer, SyncSubAgentOpen open) async {
     final repo = _host.repo;
-    final SyncSubAgentOpen(:chatId, :callId, :fromLine) = open;
+    final SyncSubAgentOpen(:chatId, :agentId, :fromLine) = open;
     if (repo == null || !peer.subscriptions.contains(chatId)) return;
-    peer.subAgentFollows.add((chatId, callId));
-    final records = await repo.subAgentRecords(chatId, callId);
+    peer.subAgentFollows.add((chatId, agentId));
+    final records = await repo.subAgentRecords(chatId, agentId);
     await peer.send(
       SyncMessage.subAgentAppend(
         chatId: chatId,
-        callId: callId,
+        agentId: agentId,
         from: fromLine,
         records: fromLine < records.length
             ? records.sublist(fromLine)
@@ -126,18 +126,18 @@ class SubAgentTranscripts implements SyncFeature {
   }
 
   void _serveClose(LivePeer peer, SyncSubAgentClose close) =>
-      peer.subAgentFollows.remove((close.chatId, close.callId));
+      peer.subAgentFollows.remove((close.chatId, close.agentId));
 
   /// A running sub-agent's appends, to the peers following its transcript.
   void heard(SubAgentAppend append) {
     final message = SyncMessage.subAgentAppend(
       chatId: append.chatId,
-      callId: append.callId,
+      agentId: append.agentId,
       from: append.from,
       records: append.records,
     );
     for (final peer in _host.peers.live) {
-      if (peer.subAgentFollows.contains((append.chatId, append.callId))) {
+      if (peer.subAgentFollows.contains((append.chatId, append.agentId))) {
         unawaited(peer.send(message));
       }
     }

@@ -317,6 +317,7 @@ class TriggerManager {
             late ? tr.model.ranLateFinished : tr.model.finished,
           TurnOutcome.error =>
             late ? tr.model.ranLateTheTaskFailed : tr.model.theTaskFailed,
+          TurnOutcome.stepLimit => tr.model.theTaskRanOutOfSteps,
           TurnOutcome.aborted => tr.model.theTaskWasStopped,
         },
         chatId: result.chatId,

@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart" show ValueListenable;
 
 import "app_settings.dart" show AppSettings, ImageQuality, ReasoningEffort;
 import "ask.dart";
+import "background_report.dart" show ChatInbox;
 import "shell_job.dart";
 import "builtin_project.dart";
 import "chat_log.dart";
@@ -16,7 +17,9 @@ import "sandbox_grant.dart";
 import "profile.dart";
 import "project_folder.dart" show ProjectFolder;
 import "sub_agent_log.dart";
+import "conversation_ref.dart";
 import "tone.dart";
+export "conversation_ref.dart";
 export "sub_agent_log.dart" show SubAgentFeed, SubAgentAppend;
 
 /// Streamed events from an agent turn. The UI renders these as they arrive.
@@ -187,30 +190,20 @@ class DoneEvent extends AgentEvent {
   final bool aborted;
 }
 
-/// A sub-agent started running a delegated `task` call. Turn-scoped view
-/// state like [RetryEvent]: the call/result pair is what persists in
-/// `conv.jsonl`, and this exists only to drive the sub-agent activity strip.
 /// The tool that spawns a sub-agent: the chat draws its calls as the
 /// sub-agent's drawer.
 const taskToolName = "task";
 
-class SubAgentStartEvent extends AgentEvent {
-  const SubAgentStartEvent({
-    required this.id,
-    required this.agent,
-    required this.prompt,
-  });
-  final String id;
-  final String agent;
-  final String prompt;
-}
+/// The tool that carries on a sub-agent or a sub-session: the chat draws a
+/// call to a sub-agent as that sub-agent's drawer too.
+const sendMessageToolName = "send_message";
 
-/// A sub-agent finished. Pairs with [SubAgentStartEvent] by [id].
-class SubAgentEndEvent extends AgentEvent {
-  const SubAgentEndEvent({required this.id, this.failed = false});
-  final String id;
-  final bool failed;
-}
+/// The tool that starts a sub-session: a chat of its own, nested under this
+/// one in the sidebar.
+const startSessionToolName = "start_session";
+
+/// The tool that stops a sub-agent or a sub-session at work.
+const stopToolName = "stop";
 
 /// What the turn is doing right now, for the row the spinner is on. Null means
 /// it is no longer worth saying — the reply has started, and the caret says the
@@ -427,6 +420,10 @@ class TurnSettings {
   /// Which project's files the turn works in. Null is the default one.
   final String? project;
 
+  /// The chat that started this one as a sub-session, which it may message;
+  /// null for a chat of the user's own.
+  final String? parentChat;
+
   /// A mode this turn keeps whatever the chat is set to; null reads the
   /// chat's from [policy] at every call, so a change lands mid-turn.
   final ApproveMode? approveMode;
@@ -515,6 +512,7 @@ class TurnSettings {
     this.model,
     this.provider,
     this.project,
+    this.parentChat,
     this.approveMode,
     this.imageProvider,
     this.imageModel,
@@ -604,13 +602,17 @@ abstract class AgentBackend {
   /// made when it is first used, so one that is never used costs nothing.
   Future<Chat> createChat({String? title});
 
-  /// The chats with a turn running, as it changes: a chat is in it from
+  /// The chats with a turn running, a sub-agent's counting as its chat's, as
+  /// it changes: a chat is in it from
   /// [sendPrompt] or [resumeTurn] until that turn's event stream has closed,
   /// which is later than the agent stopping — the caller is still writing the
   /// turn's last records. Ids rather than a count, because its readers act on
   /// each turn rather than on how many there are, and they do not all act the
   /// same way: `TurnKeepAlive` aborts, `interruptLiveTurns` interrupts.
   ValueListenable<Set<String>> get runningTurns;
+
+  /// How many sub-agents work at once, of one fan-out or in the background.
+  int get subAgentsAtOnce;
 
   /// What the background memory writes land as: a note per chat, after the
   /// turn that earned it. A backend with no memory writes simply never adds
@@ -623,6 +625,14 @@ abstract class AgentBackend {
 
   /// [chatId]'s background jobs. See [ShellJob].
   ChatShellJobs jobsOf(String chatId);
+
+  /// What [conversation]'s background work has reported and its agent has
+  /// yet to hear.
+  ChatInbox inboxOf(ConversationRef conversation);
+
+  /// Read back what [chatId]'s conversations had unheard when the app last
+  /// went, before a room asks after it.
+  Future<void> restoreInboxes(String chatId);
 
   /// What the chat's model last reported a request cost, in context tokens —
   /// the auto-compact threshold's input. Null where nothing has reported:
@@ -666,12 +676,15 @@ abstract class AgentBackend {
   /// running, a conversation the ladder could not bring under the budget, a
   /// summarizer that failed. The reason is the user's to read, in red where
   /// the marker would have been, as well as the log's.
+  /// [viewer] is who reads the summary: the chat's Athena, or the agent a
+  /// sub-agent runs as.
   Future<CompactOutcome> compact(
-    String chatId, {
+    ConversationRef conversation, {
     required List<Message> history,
     required List<ConversationCompaction> compactions,
     required TurnSettings settings,
     required String? instructions,
+    required String viewer,
   });
 
   /// Send a user prompt; stream events until the turn completes.
@@ -697,8 +710,12 @@ abstract class AgentBackend {
   /// never where the say was the participant's alone to answer. [steers] is
   /// what the user says to the turn while it runs, read at each step
   /// boundary.
+  ///
+  /// [conversation] is the chat's own, or a sub-agent's inside it: the same
+  /// turn under a sub-agent's rules — unattended, one-shot commands, and
+  /// delegation only to the depth the options allow.
   Stream<AgentEvent> sendPrompt(
-    String chatId,
+    ConversationRef conversation,
     Message prompt, {
     required String participant,
     bool mayDecline,
@@ -713,7 +730,7 @@ abstract class AgentBackend {
   /// [sendPrompt] this rebuilds the session from [history] whether or not one
   /// is already held.
   Stream<AgentEvent> resumeTurn(
-    String chatId, {
+    ConversationRef conversation, {
     required String participant,
     List<Message> history,
     List<ConversationCompaction> compactions,
@@ -724,12 +741,17 @@ abstract class AgentBackend {
   /// Drop the chat's live sessions: the conversation they hold is no longer
   /// the one being read. Each participant's next turn fills afresh from the
   /// history it is sent with.
-  Future<void> resetSession(String chatId);
+  Future<void> resetSession(ConversationRef conversation);
 
   /// Release everything this backend holds. Called when the app exits.
   Future<void> shutdown();
 
-  Future<void> abort(String chatId);
+  /// Stop [conversation]'s turns. A sub-agent's are its own: stopping the
+  /// chat stops those its turn waits on through the agent, not through here.
+  Future<void> abort(ConversationRef conversation);
+
+  /// Stop every turn in [chatId]: its own and every sub-agent's.
+  Future<void> abortChat(String chatId);
 
   Future<void> respondApproval(
     String chatId,

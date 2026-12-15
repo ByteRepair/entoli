@@ -4,7 +4,8 @@ import "package:entoli_core/transcript/activity.dart" show LiveMessage;
 import "package:entoli_core/transcript/host.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/agent_face.dart";
-import "package:entoli_core/model/chat_log.dart" show replay;
+import "package:entoli_core/model/sub_agent_log.dart" show exchangeIn;
+import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/plan.dart";
@@ -31,19 +32,20 @@ class SharedChatHost implements TranscriptHost {
     return sections.isEmpty ? null : sections;
   });
 
-  late final _subAgent = FutureProvider.family<Message?, String>(
-    (ref, callId) async =>
-        replay(await store.readSubAgentRecords(chat.state.id, callId))
-            .lastOrNull,
+  late final _subAgent = FutureProvider.family<Message?, SubAgentCall>(
+    (ref, call) async => exchangeIn(
+      await store.readSubAgentRecords(chat.state.id, call.agentId),
+      call.callId,
+    ).message,
   );
 
   late final _resource = FutureProvider.family<Uint8List?, String>(
     (ref, resource) => store.readResource(chat.state.id, resource),
   );
 
-  late final _subAgentLive = Provider.family<LiveMessage, String>(
-    (ref, callId) => (
-      message: ref.watch(_subAgent(callId)).value,
+  late final _subAgentLive = Provider.family<LiveMessage, SubAgentCall>(
+    (ref, call) => (
+      message: ref.watch(_subAgent(call)).value,
       shellOutput: null,
       running: false,
     ),
@@ -52,6 +54,8 @@ class SharedChatHost implements TranscriptHost {
   static final _noFace = Provider<AsyncValue<AgentFace?>>(
     (_) => const AsyncData(null),
   );
+
+  static final _noSubAgent = Provider<RunningSubAgent?>((_) => null);
 
   static final _noLog = Provider<AsyncValue<String>>(
     (_) => const AsyncData(""),
@@ -66,7 +70,17 @@ class SharedChatHost implements TranscriptHost {
 
   @override
   ProviderListenable<LiveMessage> subAgent(SubAgentCall call) =>
-      _subAgentLive(call.callId);
+      _subAgentLive(call);
+
+  /// Nothing runs in a chat that was shared.
+  @override
+  ProviderListenable<RunningSubAgent?> runningSubAgent(
+    String chatId,
+    String id,
+  ) => _noSubAgent;
+
+  @override
+  Future<void> stopSubAgent(String chatId, String id) async {}
 
   @override
   ProviderListenable<AsyncValue<AgentFace?>> face({

@@ -5,6 +5,7 @@ import "../chat_log.dart";
 import "../chat_meta.dart";
 import "../models.dart";
 import "../project_settings.dart";
+import "../sub_agents.dart" show RunningSubAgent;
 import "workspace_call.dart";
 
 part "protocol.freezed.dart";
@@ -73,25 +74,26 @@ sealed class SyncMessage with _$SyncMessage {
     required List<ChatRecord> records,
   }) = SyncRecordAppend;
 
-  /// Follow the transcript of the sub-agent [callId] spawned in a subscribed
-  /// chat, from record [fromLine] on. Answered with a [SyncSubAgentAppend]
-  /// from that line, then one per append while the sub-agent runs.
+  /// Follow the transcript of sub-agent [agentId] — the `task` call that
+  /// started it — in a subscribed chat, from record [fromLine] on. Answered
+  /// with a [SyncSubAgentAppend] from that line, then one per append while
+  /// the sub-agent runs.
   const factory SyncMessage.subAgentOpen({
     required String chatId,
-    required String callId,
+    required String agentId,
     @Default(0) int fromLine,
   }) = SyncSubAgentOpen;
 
   const factory SyncMessage.subAgentClose({
     required String chatId,
-    required String callId,
+    required String agentId,
   }) = SyncSubAgentClose;
 
   /// Records of a sub-agent's transcript, numbered from [from] — see
   /// `growTranscript` for what a mirror makes of a number it did not expect.
   const factory SyncMessage.subAgentAppend({
     required String chatId,
-    required String callId,
+    required String agentId,
     required int from,
     required List<ChatRecord> records,
   }) = SyncSubAgentAppend;
@@ -150,8 +152,9 @@ sealed class SyncMessage with _$SyncMessage {
   // ---- Driving a turn from the other end. -------------------------------
 
   /// The turn-scoped view state a mirror cannot get from the log: whether one
-  /// is running, what it is waiting to be allowed or told, and the line the
-  /// spinner is on. Sent whole on every change — it is small, and a diff
+  /// is running, what it is waiting to be allowed or told, the line the
+  /// spinner is on, and the sub-agents at work, a background one's outliving
+  /// the turn. Sent whole on every change — it is small, and a diff
   /// would be a second account of what is pending.
   const factory SyncMessage.turnState({
     required String chatId,
@@ -160,6 +163,7 @@ sealed class SyncMessage with _$SyncMessage {
     @Default(<SyncAsk>[]) List<SyncAsk> asks,
     String? status,
     String? retry,
+    @Default(<RunningSubAgent>[]) List<RunningSubAgent> subAgents,
   }) = SyncTurnState;
 
   /// Answered by a [SyncReply].
@@ -187,6 +191,12 @@ sealed class SyncMessage with _$SyncMessage {
   }) = SyncQuestionsRespond;
 
   const factory SyncMessage.turnAbort({required String chatId}) = SyncTurnAbort;
+
+  /// Stop sub-agent [agentId], at work in the home device's chat.
+  const factory SyncMessage.subAgentStop({
+    required String chatId,
+    required String agentId,
+  }) = SyncSubAgentStop;
 
   /// Carry on a turn the home device was cut off in.
   const factory SyncMessage.turnResume({required String chatId}) =

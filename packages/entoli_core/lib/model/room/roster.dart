@@ -17,19 +17,26 @@ import "../wired_skill.dart";
 /// Read fresh at each use rather than held, so a toggle or a library edit
 /// reaches the next dispatch and never rewrites what is already stamped.
 class Roster {
-  const Roster({required this.omada, required this.library});
+  const Roster({
+    required this.omada,
+    required this.library,
+    this.lead = athena,
+  });
 
-  /// Whether the room holds the whole library or Athena alone.
+  /// Whether the room holds the whole library or [lead] alone.
   final bool omada;
   final PromptLibrary library;
 
+  /// Who answers what addresses no one: Athena in a chat, the sub-agent
+  /// itself in a sub-agent's room.
+  final String lead;
+
   bool _inRoom(String name) =>
-      name == athena ||
-      omada && library.find(CompletionKind.agent, name) != null;
+      name == lead || omada && library.find(CompletionKind.agent, name) != null;
 
   /// The participants [message] addresses, in the order it names them,
   /// sigils off. A user's say addresses those its references name, or
-  /// Athena where it names nobody in the room — a command and a callback
+  /// [lead] where it names nobody in the room — a command and a callback
   /// included, which only the default route runs. A reply hands to
   /// the participants its text names, never its own author: left in, every
   /// "hello @a, @b and @me" reschedules its writer. A reaction addresses
@@ -44,7 +51,7 @@ class Roster {
       ];
     }
     final named = _named(message);
-    return named.isEmpty ? const [athena] : named;
+    return named.isEmpty ? [lead] : named;
   }
 
   /// Whether [prompt] reached its answerer only by the default route: a
@@ -71,8 +78,8 @@ class Roster {
   ];
 
   /// The participant who answers [prompt]: the first it addresses, or
-  /// Athena where it addresses no one — a reply naming nobody.
-  String answering(Message prompt) => mentioned(prompt).firstOrNull ?? athena;
+  /// [lead] where it addresses no one — a reply naming nobody.
+  String answering(Message prompt) => mentioned(prompt).firstOrNull ?? lead;
 
   /// The participants a user's say addresses, sigils off: a reaction's
   /// author, an integration answer's asker, or the agents composing

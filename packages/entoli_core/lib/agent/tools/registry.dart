@@ -16,7 +16,7 @@ import "plan_tools.dart";
 import "skill_create_tool.dart";
 import "show_card_tool.dart";
 import "skill_tool.dart";
-import "task_tool.dart";
+import "delegation_tools.dart";
 import "todo_tool.dart";
 import "trigger_tool.dart";
 import "weather_tool.dart";
@@ -33,6 +33,9 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   ReadOnlyBashTool(offer),
   AskTool(offer),
   TaskTool(offer),
+  SendMessageTool(offer),
+  StartSessionTool(offer),
+  StopTool(offer),
   WebSearchTool(offer),
   WebFetchTool(offer),
   WeatherTool(offer),

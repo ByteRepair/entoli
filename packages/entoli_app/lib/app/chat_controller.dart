@@ -5,6 +5,8 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
+import "package:entoli_core/model/answer.dart";
+import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/project_settings.dart"
@@ -12,6 +14,9 @@ import "package:entoli_core/model/project_settings.dart"
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/room/roster.dart";
+import "package:entoli_core/model/room/sub_agent_rooms.dart";
+import "package:entoli_core/model/agent_backend.dart" show ConversationRef;
+import "package:entoli_core/model/sub_agents.dart" show ChatSubAgents;
 import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_core/transcript/turn_driver.dart";
 export "package:entoli_core/transcript/turn_driver.dart";
@@ -80,14 +85,24 @@ class ChatController extends Notifier<ChatViewState>
 
   @override
   ChatViewState build() {
-    _room = ChatRoom(chatId, ref.read(chatRepositoryProvider), this);
+    _room = ChatRoom(
+      ConversationRef.chat(chatId),
+      ref.read(chatRepositoryProvider),
+      this,
+    );
     final room = _room;
     final open = ref.read(openChatsProvider)
       ..hold(
         chatId,
         keepAlive: ref.keepAlive,
+        // What it left running is still to report back, and only a room
+        // that is open hears it.
         working: () =>
-            _inFlight > 0 || state.isRunning || state.runningJobs.isNotEmpty,
+            _inFlight > 0 ||
+            room.owesAWake ||
+            state.isRunning ||
+            state.runningJobs.isNotEmpty ||
+            state.runningSubAgents.isNotEmpty,
       );
     // Kept alive past its page: clear a controller that outlived it, or its id re-opens the deleted chat from memory.
     final deletionSub = ref.read(chatRepositoryProvider).changes.listen((
@@ -155,6 +170,13 @@ class ChatController extends Notifier<ChatViewState>
       _notifyFailure(reason, errorLine);
 
   @override
+  ChatSubAgents get subAgents => ref.read(chatSubAgentsProvider(chatId));
+
+  @override
+  void report(ConversationRef to, BackgroundReport report) =>
+      ref.read(subAgentRoomsProvider).report(to, report);
+
+  @override
   void settledDone() {
     unawaited(_autoCompact());
     unawaited(_maybeSuggestReplies());
@@ -167,6 +189,16 @@ class ChatController extends Notifier<ChatViewState>
   Future<TurnEnd?>? get turnDone => _room.turnDone;
 
   String get replyText => _room.replyText;
+
+  /// See [ChatRoom.ask]: what a sub-session is told by the chat that
+  /// started it. Said once any compaction has landed, as a send is.
+  Future<Answer> ask(Message say) async {
+    late final Future<Answer> answer;
+    await _turn(() async {
+      answer = _room.ask(say);
+    });
+    return answer;
+  }
 
   void applyState(ChatState written) => _room.applyState(written);
 
@@ -304,37 +336,13 @@ class ChatController extends Notifier<ChatViewState>
   /// summarizer's own budget, where a too-big ask is read in pieces, not here.
   Future<void> _maybeAutoCompact() async {
     if (!ref.mounted) return;
-    final settings = ref.read(appSettingsProvider);
-    if (!settings.autoCompact) return;
-    // The usage is the backend's one per-chat fact — the newest request's
-    // reading of the session — and the window the chat's model's, as the
-    // context page reads it.
+    // The backend's one per-chat fact: the newest request's reading of the
+    // session, which a model switch is measured against too.
     final used = ref.read(agentBackendProvider).usageFor(chatId);
     if (used == null) return;
     // Never throws: a turn waits on this, and must not fail for it.
-    final int window;
     try {
-      window = await ref.read(contextWindowProvider(chatId).future);
-    } catch (e) {
-      logFailure("compact", "auto-compact could not read the window", e);
-      return;
-    }
-    if (!ref.mounted) return;
-    if (used < settings.autoCompactPercent * window ~/ 100) {
-      return;
-    }
-    // Not twice without a turn below the threshold between: the log is the
-    // record — a marker covering the last thing said is the same fact, which
-    // a reload reads the same way and a failed attempt leaves unset (it wrote
-    // no marker, so the next settle may retry).
-    final chat = state.chat;
-    if (chat == null || state.isRunning) return;
-    if (chat.compactions.lastOrNull?.upToMessageId ==
-        chat.messages.lastOrNull?.id) {
-      return;
-    }
-    try {
-      await _room.compact(instructions: null, recheck: true);
+      await _room.compactIfFull(used: used);
     } catch (e) {
       logFailure("compact", "auto-compact failed", e);
     }
@@ -371,13 +379,37 @@ class ChatController extends Notifier<ChatViewState>
 final chatControllerProvider = NotifierProvider.autoDispose
     .family<ChatController, ChatViewState, String>(ChatController.new);
 
+/// Every sub-agent's room, kept while its chat is: a deleted chat's go with
+/// it.
+final subAgentRoomsProvider = Provider<SubAgentRooms>((ref) {
+  final repo = ref.watch(chatRepositoryProvider);
+  // Built, a chat's room loads and hears the inbox; the open chats keep it
+  // while the turn a report wakes runs.
+  final rooms = SubAgentRooms(
+    repo,
+    openChat: (id) => ref.read(chatControllerProvider(id)),
+    maxInBackground: ref.watch(agentBackendProvider).subAgentsAtOnce,
+  );
+  final deleted = repo.changes.listen(rooms.hear);
+  ref.onDispose(deleted.cancel);
+  return rooms;
+});
+
+/// A chat's sub-agents at work, which its room lists and its Stop reaches.
+final chatSubAgentsProvider = Provider.family<ChatSubAgents, String>(
+  (ref, chatId) => ref.watch(subAgentRoomsProvider).of(chatId),
+);
+
 /// Stop whatever turns are running the way the app going away stops them:
 /// **interrupted rather than aborted**. See "Carrying on an interrupted turn"
 /// for why, and for what this does not reach.
-Future<void> interruptLiveTurns(ProviderContainer container) async {
-  await Future.wait([
-    for (final id in container.read(agentBackendProvider).runningTurns.value)
-      if (container.exists(chatControllerProvider(id)))
-        container.read(chatControllerProvider(id).notifier).interrupt(),
-  ]);
-}
+Future<void> interruptLiveTurns(ProviderContainer container) => container
+    .read(subAgentRoomsProvider)
+    .leave(
+      () => Future.wait([
+        for (final id
+            in container.read(agentBackendProvider).runningTurns.value)
+          if (container.exists(chatControllerProvider(id)))
+            container.read(chatControllerProvider(id).notifier).interrupt(),
+      ]),
+    );

@@ -6,6 +6,7 @@ import "../../model/ask.dart";
 import "../../model/file_tools.dart";
 import "../../model/permission.dart" show ApproveMode;
 import "../../model/shell.dart";
+import "../../model/delegation.dart";
 import "../../model/todo.dart";
 import "../../model/trigger_manager.dart" show TriggerRegistry;
 import "../../model/web_search.dart";
@@ -117,7 +118,9 @@ abstract interface class Turn {
   TriggerRegistry? get registerTrigger;
   ChatJobs? get backgroundJobs;
   SettingsEditor? get editSettings;
-  SubAgents? get subAgents;
+
+  /// The conversations this turn may hand work to, or null for none.
+  Delegation? get delegation;
 
   /// Whether the turn was stopped.
   bool get cancelled;
@@ -140,15 +143,4 @@ abstract interface class Turn {
   /// [run]'s result, with its output reported as it prints and the run
   /// killed by a stop.
   Future<ShellResult> track(LlmToolCall call, ShellRun run);
-}
-
-/// What a turn asks of its sub-agents: run one to the end for a `task` call,
-/// and stop every one still running. The loop that spawns them implements
-/// it, above the tools; a tool only holds this.
-abstract interface class SubAgents {
-  /// Run [agentName] on [prompt] headless; its final text is the result.
-  Future<ShellResult> run(String agentName, String prompt, {String? callId});
-
-  /// Stop every sub-agent still running.
-  Future<void> cancel();
 }

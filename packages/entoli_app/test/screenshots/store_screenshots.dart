@@ -15,6 +15,7 @@ import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/voice_controller.dart";
 import "package:entoli_app/ui/voice/widgets/voice_bloom.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/todo.dart" show todoToolName;
@@ -289,11 +290,6 @@ final _plan = <AgentEvent>[
       }),
     ),
   ),
-  const SubAgentStartEvent(
-    id: "s1",
-    agent: "reviewer",
-    prompt: "Check colour contrast on every page in dark mode",
-  ),
   const TextDelta(
     "The tokens and the system sync are in. I'm adding the toggle now, and "
     "@reviewer is checking contrast on every page in parallel.",
@@ -392,6 +388,24 @@ class ChatScreen extends Screen {
       addTearDown(() => app.backend.hold?.complete());
     }
     final id = await io(tester, () => seed(app));
+    // A task call the script never answers is a sub-agent still at work.
+    final answered = {
+      for (final e in events.whereType<ToolResultEvent>()) e.result.callId,
+    };
+    app.subAgentsOf(id).running.value = [
+      for (final ToolCallEvent(:call) in events.whereType<ToolCallEvent>())
+        if (call.name == taskToolName && !answered.contains(call.id))
+          if (jsonDecode(call.argumentsJson!) case {
+            "agent": final String agent,
+            "prompt": final String prompt,
+          })
+            RunningSubAgent(
+              id: call.id,
+              callId: call.id,
+              agent: agent,
+              prompt: prompt,
+            ),
+    ];
     app.container.read(selectedChatIdProvider.notifier).select(id);
     await _pump(tester, app, const AppShell());
     await frames(tester);

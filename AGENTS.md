@@ -30,16 +30,16 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_core/lib/model/bot_avatar/AGENTS.md` — Bot Avatars: the
   spec an agent wears, the presets and the user's imports, the engine ported
   from Open Bot Avatar, and the editor
-- `packages/entoli_app/lib/ui/sidebar/AGENTS.md` — The sidebar's list, Pinned
-  chats, A chat's row menu
+- `packages/entoli_app/lib/ui/sidebar/AGENTS.md` — The sidebar's list,
+  Sub-sessions, Pinned chats, A chat's row menu
 - `packages/entoli_app/lib/app/marketplace/AGENTS.md` — The marketplace page
 - `packages/entoli_app/lib/ui/skills/AGENTS.md` — The skill page: where a skill
   comes from and what the page offers (Edit, Install), New skill and the skill
   explorer
 - `packages/entoli_core/lib/agent/AGENTS.md` — The agent loop, Tools,
   Background jobs, Running a command yourself, Approvals, Questions,
-  Sub-agents, Their own transcripts, Following one while it runs, Carrying one
-  on, Web search, The browser (the tools), Images, Attachments, Skills, The
+  Hearing what was left running, Sub-agents, Their own transcripts, Following
+  one while it runs, Carrying one on, Sub-sessions, Web search, The browser (the tools), Images, Attachments, Skills, The
   room's roster, Compaction, The plan, The task list, Memory
 - `packages/entoli_core/lib/agent/integrations/AGENTS.md` — Integrations:
   the classes, sub-integrations, one source per device, switched on and
@@ -295,7 +295,9 @@ folders (`writableDirs`), the machine paths every turn in it may write to — ke
 here although they are this machine's, a path from elsewhere granting nothing
 (see "Work folders" in `packages/entoli_app/lib/ui/settings/AGENTS.md`). A chat
 is `chats/<chat-id>/` with `state.json`, `conv.jsonl`, `meta.json`, `sm.json`
-(where its dynamic cards were moved to), `resources/` and `subagents/` in it;
+(where its dynamic cards were moved to), `inbox.json` (what background work
+reported that the agent has not heard yet, created on first use), `resources/`
+and `subagents/` in it;
 where its commands run is `workspace/chats/<chat-id>/`, inside the workspace the
 project shares rather than beside the conversation. Every project is a directory
 under `projects/`, the default one included.

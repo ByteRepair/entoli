@@ -150,6 +150,12 @@ abstract class ChatState with _$ChatState {
     /// they trust it. See "A shared chat" in
     /// packages/entoli_app/lib/ui/chat/AGENTS.md.
     @Default(false) bool imported,
+
+    /// The chat whose agent started this one as a sub-session, which the
+    /// sidebar draws it inside. On the state rather than in `meta.json` for
+    /// the reason [pinned] is: the list reads it off every row. A parent no
+    /// longer in the list leaves the chat standing on its own.
+    String? parent,
   }) = _ChatState;
 
   factory ChatState.fromJson(Map<String, dynamic> json) =>
@@ -265,6 +271,10 @@ abstract class Chat with _$Chat {
     /// offer to carry on. Derived from the log by `endsUnfinished` rather than
     /// persisted — the absence of a closing record is the whole of it.
     @Default(false) bool unfinished,
+
+    /// [unfinished] with no end at all: the turn was cut off rather than
+    /// given up, and Continue is its only way on.
+    @Default(false) bool cutOff,
 
     /// The compaction markers on the thread being read, oldest first — see
     /// [ConversationCompaction]. Derived by `replayTree` from the records, so
@@ -436,7 +446,11 @@ extension Threads on Chat {
   /// reload reads back", which compares both the messages and the branches.
   Chat withTurn(List<Message> turn, {Message? replacing}) {
     if (replacing == null) {
-      return copyWith(messages: [...messages, ...turn], unfinished: false);
+      return copyWith(
+        messages: [...messages, ...turn],
+        unfinished: false,
+        cutOff: false,
+      );
     }
     final at = messages.indexWhere((m) => m.id == replacing.id);
     assert(at >= 0, "${replacing.id} is not on the thread being read");
@@ -451,6 +465,7 @@ extension Threads on Chat {
         if (threads.length > 1) turn.first.id: threads,
       },
       unfinished: false,
+      cutOff: false,
     );
   }
 }
@@ -508,6 +523,10 @@ abstract class Message with _$Message {
     /// the projection tells the model so. Null on everything else.
     bool? spoken,
 
+    /// Who said a user's message where the user did not. Null on the user's
+    /// own and on replies.
+    MessageSender? sender,
+
     /// A reply's context as its last request held it, written on the turn's
     /// close (`TurnEndRecord.context`). Null on a turn that never closed, and
     /// on every reply written before the field existed.
@@ -532,6 +551,15 @@ abstract class Message with _$Message {
 
   factory Message.fromJson(Map<String, dynamic> json) =>
       _$MessageFromJson(json);
+}
+
+/// Who said a message in the user's place.
+enum MessageSender {
+  /// The agent of the chat that started this one as a sub-session.
+  parentAgent,
+
+  /// The app, waking the agent for a report.
+  app,
 }
 
 /// How a reaction was taken back. Either way it is off the message it answered;
@@ -866,6 +894,10 @@ abstract class ToolApproval with _$ToolApproval {
     /// Whether the call asks to run outside the sandbox (`bash`'s
     /// `unsandboxed`): its "always" is a no-sandbox rule for the command.
     @Default(false) bool unsandboxed,
+
+    /// The sub-agent asking, as `@explore s1`; null where the chat's own
+    /// agent asks.
+    String? asker,
   }) = _ToolApproval;
 
   factory ToolApproval.fromJson(Map<String, dynamic> json) =>

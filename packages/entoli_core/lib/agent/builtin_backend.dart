@@ -29,14 +29,13 @@ import "../model/permission.dart";
 import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
-import "../model/sub_agent_log.dart";
-import "../model/tool_arg.dart";
 import "../model/web_search.dart";
-import "../store/file_sub_agent_log.dart";
 import "../store/linked_instructions_store.dart";
 import "../store/prompts/prompt_sources.dart" show promptDirsOf;
 import "../store/prompts/skill_package.dart";
 import "background_jobs.dart";
+import "../model/background_report.dart";
+import "../model/delegation.dart";
 import "builtin_agent.dart";
 import "compact_prompt.dart";
 import "templates.dart" show summarizedTurnText;
@@ -52,7 +51,7 @@ import "goal_reviewer.dart";
 import "permission_classifier.dart";
 import "saved_output.dart";
 import "projection.dart";
-import "sub_agent.dart";
+import "turn_seat.dart";
 import "integrations/device_integrations.dart";
 import "tools/agent_tool.dart" show AgentCapabilities;
 import "tools/bash_tool.dart" show BashTool, runningCommand;
@@ -73,6 +72,7 @@ class BuiltinBackend implements AgentBackend {
     this.integrations,
     required this.store,
     this.triggerRegistry,
+    this.delegation,
     this.editSettings,
     this.options = const BuiltinOptions(),
   });
@@ -92,6 +92,12 @@ class BuiltinBackend implements AgentBackend {
   /// where the app runs no trigger manager — every turn is then offered the
   /// trio nowhere, the same answer a missing artifact store is.
   final TriggerRegistryFactory? triggerRegistry;
+
+  /// What a turn hands work to — its sub-agents, its sub-sessions, its
+  /// parent — built where a turn asks for it. Null where the front end binds
+  /// none, and then no turn is offered `task`, `send_message` or
+  /// `start_session`.
+  final DelegationFactory? delegation;
 
   /// What the customization tools write the app's settings through. Null
   /// withholds them.
@@ -139,19 +145,31 @@ class BuiltinBackend implements AgentBackend {
   @override
   final SubAgentFeed subAgents = SubAgentFeed();
 
-  late final BackgroundJobs _jobs = BackgroundJobs(config.fs);
+  /// What each conversation's background work reports to its agent.
+  late final ChatInboxes _inboxes = ChatInboxes(store);
+
+  late final BackgroundJobs _jobs = BackgroundJobs(config.fs, _inboxes);
 
   @override
   ChatShellJobs jobsOf(String chatId) => _jobs.forChat(chatId);
+
+  @override
+  ChatInbox inboxOf(ConversationRef conversation) => _inboxes.of(conversation);
+
+  @override
+  Future<void> restoreInboxes(String chatId) => _inboxes.restore(chatId);
 
   /// Limits and timeouts for every turn.
   final BuiltinOptions options;
 
   @override
+  int get subAgentsAtOnce => options.maxConcurrentSubAgents;
+
+  @override
   ValueListenable<Set<String>> get runningTurns => _running;
 
-  /// Each chat's sessions, one per participant who has spoken there.
-  final Map<String, Map<String, BuiltinSession>> _sessions = {};
+  /// Each conversation's sessions, one per participant who has spoken there.
+  final Map<ConversationRef, Map<String, BuiltinSession>> _sessions = {};
 
   /// The newest usage each chat's model reported, in context tokens — the
   /// fact the auto-compact threshold reads, and what a backend that forgets
@@ -162,8 +180,12 @@ class BuiltinBackend implements AgentBackend {
   final Map<String, int> _usage = {};
   final _RunningTurns _running = _RunningTurns();
 
-  /// Every open turn stream per chat: a parallel round runs several at once.
-  final Map<String, Set<StreamController<AgentEvent>>> _controllers = {};
+  late final _ChatGates _gates = _ChatGates(options);
+
+  /// Every open turn stream per conversation: a parallel round runs several
+  /// at once.
+  final Map<ConversationRef, Set<StreamController<AgentEvent>>> _controllers =
+      {};
 
   /// Turn streams being stopped, and when each turn has forwarded its last
   /// event — see [abort].
@@ -173,7 +195,10 @@ class BuiltinBackend implements AgentBackend {
   @visibleForTesting
   int get openTurnStreams =>
       _controllers.values.fold(0, (n, set) => n + set.length);
-  final Map<String, List<ToolApproval>> _approvals = {};
+
+  /// By the conversation that asked: a sub-agent's turn ending takes its
+  /// own banners and leaves the chat's.
+  final Map<ConversationRef, List<ToolApproval>> _approvals = {};
 
   /// One per approval on screen, created when the request is forwarded and
   /// completed by whichever comes first: the user's answer, or the turn ending.
@@ -201,7 +226,7 @@ class BuiltinBackend implements AgentBackend {
 
   @override
   Stream<AgentEvent> sendPrompt(
-    String chatId,
+    ConversationRef conversation,
     Message prompt, {
     required String participant,
     bool mayDecline = false,
@@ -210,7 +235,7 @@ class BuiltinBackend implements AgentBackend {
     TurnSettings settings = const TurnSettings(),
     SteerInbox? steers,
   }) => _start(
-    chatId,
+    conversation,
     prompt,
     participant: participant,
     mayDecline: mayDecline,
@@ -222,14 +247,14 @@ class BuiltinBackend implements AgentBackend {
 
   @override
   Stream<AgentEvent> resumeTurn(
-    String chatId, {
+    ConversationRef conversation, {
     required String participant,
     List<Message> history = const [],
     List<ConversationCompaction> compactions = const [],
     TurnSettings settings = const TurnSettings(),
     SteerInbox? steers,
   }) => _start(
-    chatId,
+    conversation,
     null,
     participant: participant,
     history: history,
@@ -238,12 +263,14 @@ class BuiltinBackend implements AgentBackend {
     steers: steers,
   );
 
-  /// The stream is returned rather than yielded, so the caller is listening
-  /// before the turn starts: closing a controller nobody listens to never
-  /// completes. A resumed turn is never [mayDecline]: it is carrying on a
-  /// reply, not choosing whether to give one.
+  /// The turn starts when its stream is listened to, so the caller is
+  /// listening before it starts (closing a controller nobody listens to never
+  /// completes), and a caller stopped before it listened, still resolving the
+  /// turn's settings, leaves no turn running behind its back. A resumed turn
+  /// is never [mayDecline]: it is carrying on a reply, not choosing whether
+  /// to give one.
   Stream<AgentEvent> _start(
-    String chatId,
+    ConversationRef conversation,
     Message? prompt, {
     required String participant,
     bool mayDecline = false,
@@ -253,21 +280,23 @@ class BuiltinBackend implements AgentBackend {
     SteerInbox? steers,
   }) {
     final controller = StreamController<AgentEvent>();
-    (_controllers[chatId] ??= {}).add(controller);
-    _drained[controller] = Completer();
-    unawaited(
-      _runTurn(
-        chatId,
-        prompt,
-        controller,
-        participant: participant,
-        mayDecline: mayDecline,
-        history: history,
-        compactions: compactions,
-        settings: settings,
-        steers: steers,
-      ),
-    );
+    controller.onListen = () {
+      (_controllers[conversation] ??= {}).add(controller);
+      _drained[controller] = Completer();
+      unawaited(
+        _runTurn(
+          conversation,
+          prompt,
+          controller,
+          participant: participant,
+          mayDecline: mayDecline,
+          history: history,
+          compactions: compactions,
+          settings: settings,
+          steers: steers,
+        ),
+      );
+    };
     return controller.stream;
   }
 
@@ -276,7 +305,7 @@ class BuiltinBackend implements AgentBackend {
   /// sub-agent runner — is the same; they differ only in what the agent is
   /// asked and in how much of the session is rebuilt first.
   Future<void> _runTurn(
-    String chatId,
+    ConversationRef conversation,
     Message? prompt,
     StreamController<AgentEvent> controller, {
     required String participant,
@@ -286,19 +315,26 @@ class BuiltinBackend implements AgentBackend {
     required TurnSettings settings,
     SteerInbox? steers,
   }) async {
+    final chatId = conversation.chatId;
+    final seat = TurnSeat.of(
+      conversation,
+      maxDepth: AppSettings.load(config).subAgentMaxDepth,
+    );
     final project = settings.project;
     // Registered up front and removed by key in the finally: a parallel
     // round runs several turns of one chat, and a chat-keyed map would drop
     // the earlier kill. A signal rather than a kill, so whatever the turn
     // starts hears a stop sent before it existed.
     final stop = Completer<void>();
-    final stopKey = _running.add(chatId, () async {
+    final stopKey = _running.add(conversation, () async {
       if (!stop.isCompleted) stop.complete();
     });
     try {
       // Before the model is resolved, because a `!` turn never needs one: a
       // chat with no provider configured can still run a command.
-      if (prompt != null && shellBypassCommand(prompt.plainText) != null) {
+      if (seat.attended &&
+          prompt != null &&
+          shellBypassCommand(prompt.plainText) != null) {
         await _runBypass(
           chatId,
           prompt,
@@ -341,9 +377,10 @@ class BuiltinBackend implements AgentBackend {
       // The roster routes only to agents the library holds, so a file that is
       // missing went since the turn was asked for — a member deleted while
       // their turn was queued, or a reply carried on after its agent was
-      // deleted. Nobody else can answer as them.
+      // deleted. Nobody else can answer as them. A sub-agent was started
+      // under a name the library held, or under no file at all.
       final file = libraryFor(project)?.find(CompletionKind.agent, participant);
-      if (file == null) {
+      if (file == null && seat.attended) {
         _fail(
           controller,
           "@$participant no longer exists. Regenerate the reply to have it "
@@ -374,10 +411,13 @@ class BuiltinBackend implements AgentBackend {
       // What this turn is offered: the device's facts minus a headless turn's
       // takes and the project's. One value, so the prompt and the tool list
       // cannot disagree.
-      final caps = AgentCapabilities.forTurn(
-        commands: shell.canRunCommands,
-        disabled: settings.disabled,
-        browser: browser.configured,
+      final caps = seat.offered(
+        AgentCapabilities.forTurn(
+          commands: shell.canRunCommands,
+          disabled: settings.disabled,
+          browser: browser.configured,
+        ),
+        agent: AgentDefinition.of(file),
       );
       // Read once per turn: a switch flipped or a permission taken back
       // mid-turn reaches the next one.
@@ -392,20 +432,11 @@ class BuiltinBackend implements AgentBackend {
         for (final s in states)
           if (s.switchable) s.integration.kind,
       ];
-      // One gate per turn, shared by the parent and every sub-agent it spawns:
-      // bounds in-flight stream() calls and coordinates 429 backoff so a
-      // fan-out doesn't each-retry-into the same rate limit.
-      final rateLimitGate = RateLimitGate(
-        maxConcurrent: options.maxConcurrentLlmRequests,
-        maxRetryBudget: options.rateLimitRetryBudget,
-      );
+      // One gate per chat, shared by its turn and every sub-agent's: bounds
+      // in-flight stream() calls and coordinates 429 backoff so a fan-out
+      // doesn't each-retry-into the same rate limit.
+      final rateLimitGate = _gates.hold(chatId);
       final gatedClient = GatedLlmClient(target.client, rateLimitGate);
-      final subAgentLog = FileSubAgentLog(
-        config,
-        chatId,
-        project: project,
-        feed: subAgents,
-      );
       // Only to a model the catalog says reasons: another may refuse the field.
       final reasoningEffort = target.info?.reasoning == true
           ? settings.reasoningEffort.wire
@@ -415,33 +446,15 @@ class BuiltinBackend implements AgentBackend {
         capped: settings.capResponseLength,
         modelLimit: target.info?.output,
       );
-      final runner = SubAgentRunner(
-        fs: config.fs,
-        client: gatedClient,
-        shell: shell,
-        workspace: workspace,
-        projectWorkspace: projectWorkspace,
-        environment: settings.environment,
-        projectFolder: settings.projectFolder,
-        model: target.modelId,
-        reasoningEffort: reasoningEffort,
-        outputLimit: outputLimit,
-        library: libraryFor(project),
-        options: options,
-        webSearch: webSearch,
-        integrations: reachable,
-        rateLimitGate: rateLimitGate,
-        log: subAgentLog,
-        caps: caps,
-        sharedWorkspace: settings.sharedWorkspace,
-        policy: settings.policy,
-        readOnlyDirs: readOnly,
+      final delegation = this.delegation?.call(
+        conversation,
         project: project,
-        tone: settings.tone,
-        citations: settings.citations,
+        conversation: [...history, ?prompt],
+        compactions: compactions,
+        parentChat: settings.parentChat,
       );
       // Before revival, which runs sub-agents ahead of the agent's own cancel.
-      unawaited(stop.future.then((_) => runner.cancel()));
+      unawaited(stop.future.then((_) => delegation?.cancel()));
       // The AGENTS.md block, loaded once where the two workspace paths are
       // known: the files are read into every turn, and the imports and
       // excludes answers are the only halves a turn may withhold. Where the
@@ -452,8 +465,12 @@ class BuiltinBackend implements AgentBackend {
       // the user's rules reach the turn and win on conflict. Started before
       // the recall reads below, which it is independent of: a turn's two file
       // loads are not a queue.
-      final bundled = settings.bundledInstructions;
-      final readFiles = bundled == null || settings.includesUserInstructions;
+      // A sub-agent's brief is its prompt: it reads no instruction files and
+      // keeps no memories.
+      final bundled = seat.ifAttended(() => settings.bundledInstructions);
+      final readFiles =
+          seat.attended &&
+          (bundled == null || settings.includesUserInstructions);
       final instructionsF = readFiles
           ? _linkedInstructions.load().then(
               (linked) => loadInstructions(
@@ -469,10 +486,15 @@ class BuiltinBackend implements AgentBackend {
       // The project's memory store, when the subsystem runs at all. Which
       // project's is on the settings; the dir is never built twice for a
       // turn, so recall and the agent's tools share one.
-      final memoryStore =
-          settings.memory.autoMemory && settings.memory.memoryDir != null
-          ? MemoryStore(config.fs, settings.memory.memoryDir!)
-          : null;
+      final memoryStore = seat.ifAttended(
+        () => switch (settings.memory) {
+          MemorySettings(autoMemory: true, :final memoryDir?) => MemoryStore(
+            config.fs,
+            memoryDir,
+          ),
+          _ => null,
+        },
+      );
       // The memories this turn is about, rendered ready to read, and the
       // always-loaded half of the store: the pinned ones in full, and the
       // rest as an index. A store that will not answer recalls nothing and
@@ -551,16 +573,17 @@ class BuiltinBackend implements AgentBackend {
             ];
       // Before the session is built, so the revived results are in the history
       // it is projected from rather than patched in afterwards.
-      if (prompt == null) {
+      if (prompt == null && delegation != null) {
         history = await _reviveSubAgents(
           history,
-          runner,
-          subAgentLog,
+          delegation,
           controller,
+          inbox: _inboxes.of(conversation),
+          stopped: () => stop.isCompleted,
         );
       }
       final session = await _sessionOf(
-        chatId,
+        conversation,
         history,
         rebuild: prompt == null,
         viewer: participant,
@@ -580,7 +603,7 @@ class BuiltinBackend implements AgentBackend {
         session: session,
         viewer: participant,
         agent: AgentDefinition.of(file),
-        mayDecline: mayDecline,
+        mayDecline: mayDecline && seat.attended,
         loadResource: _resourcesOf(chatId),
         steers: steers,
         client: gatedClient,
@@ -598,35 +621,44 @@ class BuiltinBackend implements AgentBackend {
         // keep the default — see the parent runner below. The step limit is
         // the turn's own, resolved per turn from the settings levels; null
         // leaves the backend's.
-        options: options.copyWith(
-          maxAttempts: 1,
-          stepLimit: settings.turnMaxSteps,
-        ),
+        // A sub-agent keeps the default patience: a failed worker is a
+        // result its parent can redo, not a turn the user retries.
+        options: seat.attended
+            ? options.copyWith(maxAttempts: 1, stepLimit: settings.turnMaxSteps)
+            : options,
+        oneShot: seat.oneShot,
         library: libraryFor(settings.project),
         // An Omada room's participants: the library's agents, already
         // tier-walked (the default set under My Team's under the project's
         // own). Null — a direct room, Athena alone — keeps the roster tool
         // and `end_turn` off the list.
-        roomParticipants: settings.omada
-            ? libraryFor(settings.project)?.entries(CompletionKind.agent)
-            : null,
+        roomParticipants: seat.ifAttended(
+          () => settings.omada
+              ? libraryFor(settings.project)?.entries(CompletionKind.agent)
+              : null,
+        ),
+        // A sub-agent asks as the chat's agent does: its banner is shown in
+        // the chat, naming it.
         approveMode: settings.approveMode,
         classifierFor: _resolveClassifier,
-        goal: settings.goal,
-        goalReviewer: settings.goal == null
-            ? null
-            : DeferredGoalReviewer(
-                () async => _goalReviewer(
-                  (await settings.policy()).classifier,
-                  fallback: LlmGoalReviewer(
-                    client: gatedClient,
-                    model: target.modelId,
+        goal: seat.ifAttended(() => settings.goal),
+        goalReviewer: seat.ifAttended(
+          () => settings.goal == null
+              ? null
+              : DeferredGoalReviewer(
+                  () async => _goalReviewer(
+                    (await settings.policy()).classifier,
+                    fallback: LlmGoalReviewer(
+                      client: gatedClient,
+                      model: target.modelId,
+                    ),
                   ),
                 ),
-              ),
+        ),
         approve: _awaitApproval,
-        answer: _awaitAnswers,
-        subAgents: runner,
+        answer: seat.attended ? _awaitAnswers : (_) async => const [],
+        delegation: delegation,
+        inbox: _inboxes.of(conversation),
         webSearch: webSearch,
         browser: caps.browser
             ? (browser.tab(chatId)
@@ -642,7 +674,7 @@ class BuiltinBackend implements AgentBackend {
           BrowserApproval.classifier => ApproveMode.auto,
           BrowserApproval.always => ApproveMode.ask,
         },
-        profile: settings.profile,
+        profile: seat.ifAttended(() => settings.profile),
         tone: settings.tone,
         citations: settings.citations,
         rateLimitGate: rateLimitGate,
@@ -694,9 +726,13 @@ class BuiltinBackend implements AgentBackend {
             store.saveResource(chatId, filename, bytes),
         attachmentsDir: config.resourcesDir(chatId, project: project),
         readOnlyDirs: readOnly,
-        registerTrigger: triggerRegistry?.call(chatId, project),
-        backgroundJobs: shell.canRunInBackground ? _jobs.forChat(chatId) : null,
-        editSettings: editSettings,
+        registerTrigger: seat.ifAttended(
+          () => triggerRegistry?.call(chatId, project),
+        ),
+        backgroundJobs: seat.ifAttended(
+          () => shell.canRunInBackground ? _jobs.forChat(chatId) : null,
+        ),
+        editSettings: seat.ifAttended(() => editSettings),
         packageSkill: (path, name) async {
           final resolved = resolvePath(path);
           final pkg = await packageSkillDirectory(config.fs, resolved, name);
@@ -715,7 +751,10 @@ class BuiltinBackend implements AgentBackend {
         },
         onShellOutput: (callId, text) =>
             controller.add(ShellOutputEvent(callId: callId, text: text)),
-        onUsage: (usage) => _usage[chatId] = usage.contextTokens,
+        onUsage: seat.ifAttended(
+          () =>
+              (LlmUsage usage) => _usage[chatId] = usage.contextTokens,
+        ),
       );
       unawaited(stop.future.then((_) => agent.cancel()));
 
@@ -738,7 +777,7 @@ class BuiltinBackend implements AgentBackend {
           endedDone = true;
         }
         if (event is ApprovalRequestEvent) {
-          _approvals.putIfAbsent(chatId, () => []).add(event.approval);
+          _approvals.putIfAbsent(conversation, () => []).add(event.approval);
           // Created here rather than where it is awaited: the banner is on
           // screen the moment this is forwarded, so the answer can beat the
           // agent to asking.
@@ -783,17 +822,18 @@ class BuiltinBackend implements AgentBackend {
     } catch (e, trace) {
       _fail(controller, "$e", trace: trace);
     } finally {
-      _clearApprovals(chatId);
+      _clearApprovals(conversation);
       _clearQuestions(chatId);
       if (_stopping.remove(controller)) {
         controller.add(const DoneEvent(aborted: true));
       }
       await controller.close();
       _drained.remove(controller)?.complete();
-      final open = _controllers[chatId];
+      final open = _controllers[conversation];
       if (open != null && open.remove(controller) && open.isEmpty) {
-        _controllers.remove(chatId);
+        _controllers.remove(conversation);
       }
+      _gates.release(chatId);
       // Last, after the stream is closed: dropping it here is what releases
       // Android's hold on the process, and the listener is still writing the
       // turn's closing records when the agent itself has stopped.
@@ -855,7 +895,11 @@ class BuiltinBackend implements AgentBackend {
     // The session does not feed the command and the command does not feed it:
     // a chat reopened after a restart fills its session from the log, and that
     // reading runs while the command takes its time rather than ahead of it.
-    final filling = _sessionOf(chatId, history, viewer: participant);
+    final filling = _sessionOf(
+      ConversationRef.chat(chatId),
+      history,
+      viewer: participant,
+    );
     final result = await run.result;
     final session = await filling;
     // The directory the shell was left in rides on the part as a fact; the
@@ -915,13 +959,14 @@ class BuiltinBackend implements AgentBackend {
   /// fragment projects the span it names and the summary lands where the log
   /// put it.
   Future<BuiltinSession> _sessionOf(
-    String chatId,
+    ConversationRef conversation,
     List<Message> history, {
     bool rebuild = false,
     required String viewer,
     List<ConversationCompaction> compactions = const [],
   }) async {
-    final session = (_sessions[chatId] ??= {}).putIfAbsent(
+    final chatId = conversation.chatId;
+    final session = (_sessions[conversation] ??= {}).putIfAbsent(
       viewer,
       BuiltinSession.new,
     );
@@ -1137,23 +1182,29 @@ class BuiltinBackend implements AgentBackend {
   }
 
   /// Carry on the sub-agents the interrupted turn left in flight. A `task`
-  /// call whose result never landed is answered by reviving the sub-agent that
-  /// was running it, rather than by the projection's "this was interrupted" —
-  /// the parent asked for that work and is owed the answer, and the sub-agent's
-  /// own transcript is right there to carry on from.
+  /// or `send_message` call to a sub-agent whose result never landed is
+  /// answered by reviving the sub-agent that was answering it, rather than by
+  /// the projection's "this was interrupted" — the parent asked for that work
+  /// and is owed the answer, and the sub-agent's own transcript is right
+  /// there to carry on from.
   ///
   /// Nothing asks the user, and nothing asks the model. Only the top of the
   /// conversation is the user's to resume; a sub-agent is machinery inside a
   /// turn they have already said to continue.
   ///
-  /// A call with no transcript is left alone: it never started, so there is
-  /// nothing to carry on and the projection's wording is the honest answer.
+  /// A call whose sub-agent never wrote this call's answer is left alone: it
+  /// never started, so there is nothing to carry on and the projection's
+  /// wording is the honest answer.
+  ///
+  /// What background work reported meanwhile rides the last of them, as it
+  /// would any call's result.
   Future<List<Message>> _reviveSubAgents(
     List<Message> history,
-    SubAgentRunner runner,
-    SubAgentLog log,
-    StreamController<AgentEvent> controller,
-  ) async {
+    Delegation delegation,
+    StreamController<AgentEvent> controller, {
+    required ChatInbox inbox,
+    required bool Function() stopped,
+  }) async {
     final reply = history.lastOrNull;
     if (reply == null || reply.role != MessageRole.assistant) return history;
 
@@ -1161,33 +1212,35 @@ class BuiltinBackend implements AgentBackend {
         .whereType<ToolResultPart>()
         .map((p) => p.result.callId)
         .toSet();
-    final pending = reply.parts
-        .whereType<ToolCallPart>()
-        .where(
-          (p) =>
-              p.toolCall.name == taskToolName &&
-              !answered.contains(p.toolCall.id),
-        )
-        .toList();
+    final pending = <String, String>{
+      for (final part in reply.parts.whereType<ToolCallPart>())
+        if (!answered.contains(part.toolCall.id))
+          part.toolCall.id: ?waitsOn(part.toolCall),
+    };
     if (pending.isEmpty) return history;
 
     final revived = await Future.wait(
-      pending.map((part) async {
-        final callId = part.toolCall.id;
-        final agent = stringArg(part.toolCall.argumentsJson, "agent");
-        if (agent == null || !await log.isResumable(callId)) return null;
-        final result = await runner.resume(agent, callId);
-        return ToolResult(
-          callId: callId,
-          returnCode: result.returnCode,
-          output: result.output,
-          exceptionInfo: result.exceptionInfo,
-        );
+      pending.entries.map((call) async {
+        final result = await delegation.resume(call.value, callId: call.key);
+        return result == null
+            ? null
+            : ToolResult(
+                callId: call.key,
+                returnCode: result.returnCode,
+                output: result.output,
+                exceptionInfo: result.exceptionInfo,
+              );
       }),
     );
 
     final results = revived.nonNulls.toList();
     if (results.isEmpty) return history;
+    // A result after the stop may not be kept: the notes wait for a turn.
+    final notes = stopped() ? const <String>[] : inbox.takeNotes();
+    if (notes.isNotEmpty) {
+      final last = results.removeLast();
+      results.add(last.copyWith(notes: [...last.notes, ...notes]));
+    }
     // Through the event stream like any other result, so the reply on screen
     // and the records in `conv.jsonl` both gain it without a second path.
     for (final result in results) {
@@ -1251,18 +1304,20 @@ class BuiltinBackend implements AgentBackend {
   /// log too, since the chat draws it and a log is what gets sent.
   @override
   Future<CompactOutcome> compact(
-    String chatId, {
+    ConversationRef conversation, {
     required List<Message> history,
     required List<ConversationCompaction> compactions,
     required TurnSettings settings,
     required String? instructions,
+    required String viewer,
   }) async {
+    final chatId = conversation.chatId;
     NotCompacted fail(String reason) {
       logFailure("compact", "$chatId: $reason");
       return NotCompacted(reason);
     }
 
-    if (_running.any(chatId)) {
+    if (_running.any(conversation)) {
       return fail("A turn is running in this chat, so it was not compacted.");
     }
     final target = _resolveModel(settings.model, settings.provider);
@@ -1281,7 +1336,7 @@ class BuiltinBackend implements AgentBackend {
     final projected = await _projected(
       chatId,
       history,
-      viewer: athena,
+      viewer: viewer,
       compactions: compactions,
     );
     if (projected.isEmpty) return fail("There is nothing to summarize yet.");
@@ -1352,7 +1407,7 @@ class BuiltinBackend implements AgentBackend {
     final after = await _projected(
       chatId,
       history,
-      viewer: athena,
+      viewer: viewer,
       compactions: [...compactions, marker],
     );
     return Compacted(marker.copyWith(chatTokens: estimateTokens(after)));
@@ -1712,9 +1767,9 @@ class BuiltinBackend implements AgentBackend {
 
   /// A turn that ended with a question still on screen would leave the banner
   /// there and the next answer with nothing to answer.
-  void _clearApprovals(String chatId) {
+  void _clearApprovals(ConversationRef conversation) {
     for (final approval
-        in _approvals.remove(chatId) ?? const <ToolApproval>[]) {
+        in _approvals.remove(conversation) ?? const <ToolApproval>[]) {
       final completer = _pending.remove(approval.id);
       if (completer != null && !completer.isCompleted) {
         completer.complete(ApprovalResponse.deny);
@@ -1740,7 +1795,10 @@ class BuiltinBackend implements AgentBackend {
   /// answering each would be mutating what it is reading.
   @visibleForTesting
   Future<List<ToolApproval>> pendingApprovals(String chatId) async =>
-      List.unmodifiable(_approvals[chatId] ?? const []);
+      List.unmodifiable([
+        for (final MapEntry(:key, :value) in _approvals.entries)
+          if (key.chatId == chatId) ...value,
+      ]);
 
   @visibleForTesting
   List<AskRequest> pendingQuestions(String chatId) =>
@@ -1752,7 +1810,9 @@ class BuiltinBackend implements AgentBackend {
     String approvalId,
     ApprovalResponse response,
   ) async {
-    _approvals[chatId]?.removeWhere((a) => a.id == approvalId);
+    for (final MapEntry(:key, :value) in _approvals.entries) {
+      if (key.chatId == chatId) value.removeWhere((a) => a.id == approvalId);
+    }
     // Completed in place rather than removed: the agent may not have got round
     // to awaiting it yet, and it has to find this answer rather than a fresh
     // completer nobody will ever complete. `_clearApprovals` does the removing.
@@ -1778,15 +1838,15 @@ class BuiltinBackend implements AgentBackend {
   }
 
   @override
-  Future<void> abort(String chatId) async {
+  Future<void> abort(ConversationRef conversation) async {
     final open = Set.of(
-      _controllers[chatId] ?? const <StreamController<AgentEvent>>{},
+      _controllers[conversation] ?? const <StreamController<AgentEvent>>{},
     );
     _stopping.addAll(open);
-    // Every turn the chat has in flight, not the last one registered.
-    await _running.stopAll(chatId);
-    _clearApprovals(chatId);
-    _clearQuestions(chatId);
+    // Every turn the conversation has in flight, not the last one registered.
+    await _running.stopAll(conversation);
+    _clearApprovals(conversation);
+    if (conversation.isChat) _clearQuestions(conversation.chatId);
     // Waited out, never timed out: a killed command's result arrives after
     // the kill, and a turn given up on keeps writing to the chat's session
     // after the next turn has taken it.
@@ -1797,9 +1857,13 @@ class BuiltinBackend implements AgentBackend {
   }
 
   @override
-  Future<void> resetSession(String chatId) async {
-    await _running.stopAll(chatId);
-    _sessions.remove(chatId);
+  Future<void> abortChat(String chatId) =>
+      Future.wait(_running.of(chatId).map(abort));
+
+  @override
+  Future<void> resetSession(ConversationRef conversation) async {
+    await _running.stopAll(conversation);
+    _sessions.remove(conversation);
   }
 
   @override
@@ -1807,9 +1871,11 @@ class BuiltinBackend implements AgentBackend {
     // Before the store forgets it: which project the chat's shell stood in.
     final project = await store.projectOf(chatId);
     shell.closeSession(config.workspaceDir(chatId, project: project));
-    await abort(chatId);
+    // First: what the abort below cuts off reports to a chat that is gone.
+    await _inboxes.closeChat(chatId);
+    await abortChat(chatId);
     await _jobs.closeChat(chatId);
-    _sessions.remove(chatId);
+    _sessions.removeWhere((ref, _) => ref.chatId == chatId);
     _usage.remove(chatId);
   }
 
@@ -1842,8 +1908,9 @@ class BuiltinBackend implements AgentBackend {
   /// out every live turn's process kill one after another.
   @override
   Future<void> shutdown() async {
-    await Future.wait(_running.value.toList().map(abort));
+    await Future.wait(_running.conversations.map(abort));
     await _jobs.close();
+    await _inboxes.close();
     _sessions.clear();
     registry.close();
     webSearch.close();
@@ -1868,51 +1935,93 @@ class _RunningTurns extends ValueNotifier<Set<String>> {
 
   /// How to stop each, rather than what is running it: an agent's own `cancel`
   /// for a turn the model is driving, the command's `kill` for a `!` one, and
-  /// nothing here has to tell them apart. Keyed by chat **and a token**, not
-  /// the chat alone — a parallel round runs several turns of one chat at
+  /// nothing here has to tell them apart. Keyed by conversation **and a
+  /// token** — a parallel round runs several turns of one conversation at
   /// once, and a second registration must not drop the first's kill.
-  final Map<String, Future<void> Function()> _turns = {};
+  final Map<(ConversationRef, int), Future<void> Function()> _turns = {};
 
   var _token = 0;
 
-  /// Registers a stop for [chatId], returning the key the turn's own cleanup
-  /// removes.
-  String add(String chatId, Future<void> Function() stop) {
-    final key = "$chatId\u0000${_token++}";
+  /// Registers a stop for [conversation], returning the key the turn's own
+  /// cleanup removes.
+  (ConversationRef, int) add(
+    ConversationRef conversation,
+    Future<void> Function() stop,
+  ) {
+    final key = (conversation, _token++);
     _turns[key] = stop;
     value = chats;
     return key;
   }
 
-  /// The turn [key] registered finished on its own; the chat keeps any
-  /// sibling still running. Publishes only where something was actually
+  /// The turn [key] registered finished on its own; the conversation keeps
+  /// any sibling still running. Publishes only where something was actually
   /// removed — a `Set` compares by identity, so a fresh one would notify
   /// every time and cost a round trip to the platform.
-  void removeKey(String key) {
+  void removeKey((ConversationRef, int) key) {
     if (_turns.remove(key) != null) value = chats;
   }
 
   /// The chats with a turn in flight — what [runningTurns] publishes.
-  Set<String> get chats => {
-    for (final key in _turns.keys) key.substring(0, key.indexOf("\u0000")),
+  Set<String> get chats => {for (final (ref, _) in _turns.keys) ref.chatId};
+
+  /// The conversations with a turn in flight.
+  Set<ConversationRef> get conversations => {
+    for (final (ref, _) in _turns.keys) ref,
   };
 
-  Iterable<String> _keysOf(String chatId) =>
-      _turns.keys.where((k) => k.startsWith("$chatId\u0000"));
+  /// [chatId]'s conversations with a turn in flight, its sub-agents' too.
+  Set<ConversationRef> of(String chatId) => {
+    for (final ref in conversations)
+      if (ref.chatId == chatId) ref,
+  };
 
-  /// Whether [chatId] holds a turn in flight — the guard a background call
-  /// checks before it runs, since the session it would summarize is being
-  /// rewritten underneath it while one does. Keys rather than the set: the
-  /// answer is one `startsWith`, no materialized copy of the chats.
-  bool any(String chatId) => _keysOf(chatId).isNotEmpty;
+  Iterable<(ConversationRef, int)> _keysOf(ConversationRef conversation) =>
+      _turns.keys.where((k) => k.$1 == conversation);
 
-  /// Kills every stop [chatId] holds, in the order they were registered.
-  Future<void> stopAll(String chatId) async {
-    final keys = _keysOf(chatId).toList();
+  /// Whether [conversation] holds a turn in flight — the guard a background
+  /// call checks before it runs, since the session it would summarize is
+  /// being rewritten underneath it while one does.
+  bool any(ConversationRef conversation) => _keysOf(conversation).isNotEmpty;
+
+  /// Kills every stop [conversation] holds, in the order they were registered.
+  Future<void> stopAll(ConversationRef conversation) async {
+    final keys = _keysOf(conversation).toList();
     for (final key in keys) {
       await _turns.remove(key)?.call();
     }
     if (keys.isNotEmpty) value = chats;
+  }
+}
+
+/// One [RateLimitGate] per chat while any of its turns run, so a chat's turn
+/// and its sub-agents' bound their requests and back off from a 429 as one.
+class _ChatGates {
+  _ChatGates(this._options);
+
+  final BuiltinOptions _options;
+  final _gates = <String, ({RateLimitGate gate, int holders})>{};
+
+  RateLimitGate hold(String chatId) {
+    final held = _gates[chatId];
+    final gate =
+        held?.gate ??
+        RateLimitGate(
+          maxConcurrent: _options.maxConcurrentLlmRequests,
+          maxRetryBudget: _options.rateLimitRetryBudget,
+        );
+    _gates[chatId] = (gate: gate, holders: (held?.holders ?? 0) + 1);
+    return gate;
+  }
+
+  void release(String chatId) {
+    final held = _gates[chatId];
+    if (held == null) return;
+    if (held.holders <= 1) {
+      _gates.remove(chatId);
+    } else {
+      _gates[chatId] = (gate: held.gate, holders: held.holders - 1);
+    }
   }
 }
 

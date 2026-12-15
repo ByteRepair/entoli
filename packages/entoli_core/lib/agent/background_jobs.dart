@@ -8,19 +8,20 @@ import "package:flutter/foundation.dart";
 import "package:path/path.dart" as p;
 
 import "../model/log.dart";
+import "../model/background_report.dart";
 import "../model/models.dart" show JobEnd;
 import "../model/shell.dart";
 import "../model/shell_job.dart";
 
 /// Every chat's background jobs, held by the backend so a job outlives the
 /// turn that started it. The agent starts them through a chat's [ChatJobs];
-/// the chat page reaches the same object as a [ChatShellJobs]; the next tool
-/// call the agent makes in that chat, this turn or a later one, hears how the
-/// ended ones ended.
+/// the chat page reaches the same object as a [ChatShellJobs]; how one ended
+/// goes to the chat's [ChatInbox], which the agent hears it from.
 class BackgroundJobs {
-  BackgroundJobs(this._fs);
+  BackgroundJobs(this._fs, this._inboxes);
 
   final FileSystem _fs;
+  final ChatInboxes _inboxes;
 
   /// How long one may run before it is killed. A job nobody stopped is still
   /// a process the user did not ask to keep forever.
@@ -28,8 +29,10 @@ class BackgroundJobs {
 
   final _chats = <String, ChatJobs>{};
 
-  ChatJobs forChat(String chatId) =>
-      _chats.putIfAbsent(chatId, () => ChatJobs._(_fs));
+  ChatJobs forChat(String chatId) => _chats.putIfAbsent(
+    chatId,
+    () => ChatJobs._(_fs, _inboxes.forChat(chatId)),
+  );
 
   /// Kill [chatId]'s jobs and forget them: the chat is being deleted.
   Future<void> closeChat(String chatId) async =>
@@ -53,23 +56,14 @@ String backgroundScript(String callId, String command, {String? startIn}) =>
 
 /// One chat's jobs.
 class ChatJobs implements ChatShellJobs {
-  ChatJobs._(this._fs);
+  ChatJobs._(this._fs, this._inbox);
 
   final FileSystem _fs;
+  final ChatInbox _inbox;
 
   @override
   final ValueNotifier<List<ShellJob>> jobs = ValueNotifier(const []);
   final _runs = <int, ShellRun>{};
-
-  /// The ends the agent has not heard yet, by job: what the next tool result
-  /// words as its notes, and what the room asks after when a turn is over.
-  final _unheard = <int, EndedJob>{};
-  // Synchronous, so a listener has the end before the list drops the job: the
-  // chat never reads a job as neither running nor ended.
-  final _ended = StreamController<EndedJob>.broadcast(sync: true);
-
-  @override
-  Stream<EndedJob> get ended => _ended.stream;
 
   /// What the agent and the pill call a job. Not what names its log, so
   /// starting again with the app overwrites nothing.
@@ -108,39 +102,24 @@ class ChatJobs implements ChatShellJobs {
     } catch (e) {
       logFailure("jobs", "could not read the log of job ${job.id}", e);
     }
-    final ended = (
-      callId: job.callId,
-      command: job.command,
-      end: JobEnd(
-        jobId: job.id,
-        exitCode: code == -1 ? null : code,
-        tail: jobTail(log),
+    // Posted before the job leaves the list, and the inbox is synchronous:
+    // the chat never reads a job as neither running nor ended.
+    _inbox.post(
+      JobReport(
+        callId: job.callId,
+        command: job.command,
+        end: JobEnd(
+          jobId: job.id,
+          exitCode: code == -1 ? null : code,
+          tail: jobTail(log),
+        ),
       ),
     );
-    _unheard[job.id] = ended;
-    if (!_ended.isClosed) _ended.add(ended);
     jobs.value = [
       for (final j in jobs.value)
         if (j.id != job.id) j,
     ];
   }
-
-  /// How the jobs that ended since the last call ended, once each.
-  List<String> takeNotes() {
-    final notes = [
-      for (final (:command, :end, callId: _) in _unheard.values)
-        "Background job ${end.jobId} (`${firstLine(command)}`) "
-            "${end.exitCode == null ? "was stopped" : "exited with code ${end.exitCode}"}.",
-    ];
-    _unheard.clear();
-    return notes;
-  }
-
-  @override
-  void told(int id) => _unheard.remove(id);
-
-  @override
-  List<EndedJob> get unheard => [..._unheard.values];
 
   @override
   Future<void> stop(int id) async => _runs[id]?.kill();
@@ -198,7 +177,6 @@ class ChatJobs implements ChatShellJobs {
     final runs = [..._runs.values];
     _runs.clear();
     jobs.dispose();
-    await _ended.close();
     await Future.wait(runs.map((r) => r.kill()));
   }
 }
