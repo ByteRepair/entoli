@@ -29,8 +29,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart";
-import "package:entoli_core/model/system_notification.dart";
-import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 
 import "../../fakes.dart";
@@ -586,59 +584,6 @@ void main() {
         system.indexOf("This is a Byte Repair project."),
         lessThan(system.indexOf("project rules")),
       );
-    });
-
-    test("a turn carries on the task list the reply before it left", () async {
-      final backend = backendOver([
-        [saidOnly("Picking up where that left off.")],
-        [saidOnly("Two is blocked on a decision.")],
-      ]);
-      // The reply the log holds: the `todo` call, its result, and the words the
-      // turn ended with, as the recorder writes a turn out.
-      final left = Message(
-        id: "reply-1",
-        role: MessageRole.assistant,
-        createdAt: sentAt,
-        author: "@athena",
-        parts: [
-          MessagePart.toolCall(
-            toolCall: ToolCall(
-              id: "c-todo",
-              name: todoToolName,
-              argumentsJson: jsonEncode({
-                "todos": [
-                  {"content": "Read the parser", "status": "completed"},
-                  {"content": "Run the tests", "status": "in_progress"},
-                ],
-              }),
-            ),
-          ),
-          MessagePart.toolResult(
-            result: ToolResult(
-              callId: "c-todo",
-              returnCode: 0,
-              output: "1 of 2 tasks done.",
-            ),
-          ),
-          const MessagePart.text(text: "done", responseId: "r1"),
-        ],
-      );
-
-      final events = await send(
-        backend,
-        "carry on",
-        history: [
-          userMessage("do it", at: sentAt),
-          left,
-        ],
-      );
-
-      // The new turn made no `todo` call of its own and still knew what was
-      // left: the list is the chat's, handed to it as it opens.
-      final said = events.whereType<SteerEvent>().single.message.plainText;
-      expect(isSystemNotification(said), isTrue);
-      expect(said, contains("- Run the tests"));
-      expect(said, isNot(contains("- Read the parser")));
     });
 
     group("recording the first instruction read", () {

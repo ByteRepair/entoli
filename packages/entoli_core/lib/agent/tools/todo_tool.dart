@@ -37,17 +37,13 @@ class TodoTool extends AgentTool {
       "Break the work down into steps the user can follow along with, and "
       "keep the list current: the user watches it, and each call hands you "
       "back what is left. Write one when the work runs past a couple of "
-      "calls, or when the user gives you a list of things to do, and rewrite "
-      "it when what they ask moves the work on. Not for a question you can "
-      "answer in one, a single edit, or one straightforward task. Send the "
-      "whole list every time: write it before you start, mark a task "
-      "in_progress before you begin it (only one at a time) and completed as "
-      "soon as it is done, put a task the work turned up on it when you find "
-      "it, and drop the ones it made unnecessary. The list outlives the reply "
-      "that wrote it, so it is the user's view of where the work got to: "
-      "finish every task, or say in your reply which are left and why, and "
-      "clear it with an empty list when the work it tracked is over. Under an "
-      "approved plan, use $planDoneToolName instead.";
+      "calls — not for a question you can answer in one, or a single edit. "
+      "Send the whole list every time: write it before you start, mark a "
+      "task in_progress before you begin it (only one at a time) and "
+      "completed as soon as it is done, and add or drop tasks as the work "
+      "changes. Finish every task or, if you stop with tasks left, say in "
+      "your reply which and why. Under an approved plan, use "
+      "$planDoneToolName instead.";
 
   @override
   Map<String, dynamic> get schema => {
@@ -55,8 +51,7 @@ class TodoTool extends AgentTool {
     "properties": {
       "todos": {
         "type": "array",
-        "description":
-            "The whole list, in the order the work goes. Empty clears it.",
+        "description": "The whole list, in the order the work goes.",
         "items": {
           "type": "object",
           "properties": {
@@ -68,10 +63,6 @@ class TodoTool extends AgentTool {
             "status": {
               "type": "string",
               "enum": [for (final s in TodoStatus.values) s.wire],
-              "description":
-                  "Where the task stands: ${TodoStatus.pending.wire} not "
-                  "started, ${TodoStatus.inProgress.wire} being worked on now "
-                  "(one task at a time), ${TodoStatus.completed.wire} done.",
             },
           },
           "required": ["content", "status"],
@@ -103,10 +94,10 @@ class TodoTool extends AgentTool {
   }
 
   /// A turn that stops with the list unfinished is told so, once: a stop
-  /// after the reminder is taken as meant. The list is the chat's, so a reply
-  /// that carried on from an earlier one is told about what that left as much
-  /// as about its own calls — a list nobody finished is still work in hand,
-  /// and clearing it is how a turn says the user has moved on.
+  /// after the reminder is taken as meant. Its own list: the chat keeps the
+  /// newest one, but a list left by another reply is not work this turn said it
+  /// would do, and a chat that asked one question would be sent back to an old
+  /// job for it.
   @override
   int get stopNudges => 1;
 

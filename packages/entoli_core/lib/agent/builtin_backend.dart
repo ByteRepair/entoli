@@ -30,7 +30,6 @@ import "../model/project.dart" show defaultProjectDir, homeProject;
 import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/sub_agent_log.dart";
-import "../model/todo.dart";
 import "../model/tool_arg.dart";
 import "../model/web_search.dart";
 import "../store/file_sub_agent_log.dart";
@@ -580,11 +579,6 @@ class BuiltinBackend implements AgentBackend {
         ),
         session: session,
         viewer: participant,
-        // The list the chat already holds, as this participant wrote it: a
-        // turn carries on what the reply before it left open rather than
-        // starting from nothing. Read off the history the session was built
-        // from, so the live turn and a reload agree on which list it is.
-        todos: TodoList.latestIn(history, viewer: participant),
         agent: AgentDefinition.of(file),
         mayDecline: mayDecline,
         loadResource: _resourcesOf(chatId),

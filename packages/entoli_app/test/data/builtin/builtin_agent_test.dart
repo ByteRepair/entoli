@@ -75,7 +75,6 @@ void main() {
     GoalReviewer? goalReviewer,
     bool oneShot = false,
     Asked? asked,
-    TodoList? todos,
   }) {
     final tempDir = Directory.systemTemp.createTempSync("agent-test");
     // Beside the workspaces, the way the layout keeps `chats/<id>/resources`.
@@ -124,7 +123,6 @@ void main() {
       goalReviewer: goalReviewer,
       oneShot: oneShot,
       asked: asked,
-      todos: todos,
     );
   }
 
@@ -3199,26 +3197,6 @@ void main() {
       final events = await agentOver(client).run(userMessage("go")).toList();
 
       expect(events.whereType<SteerEvent>(), isEmpty);
-    });
-
-    test("a list the reply before this one left is carried on", () async {
-      final client = FakeLlmClient([
-        [saidOnly("Picking up where that left off.")],
-      ]);
-      // What the backend hands the turn: the chat's newest list, as this
-      // participant wrote it, from a reply that is already closed.
-      final events = await agentOver(
-        client,
-        todos: const TodoList([
-          TodoItem("Read the parser", TodoStatus.completed),
-          TodoItem("Run the tests", TodoStatus.inProgress),
-        ]),
-      ).run(userMessage("carry on")).toList();
-
-      final said = events.whereType<SteerEvent>().single.message.plainText;
-      expect(isSystemNotification(said), isTrue);
-      expect(said, contains("- Run the tests"));
-      expect(said, isNot(contains("- Read the parser")));
     });
   });
 }

@@ -79,10 +79,16 @@ class TodoList {
   /// back from the newest reply. A call that was refused wrote nothing.
   ///
   /// [viewer] keeps to the lists that participant wrote, a peer's list being
-  /// the peer's work rather than this turn's to finish. A message with no
-  /// author is everyone's, as the projection words one.
+  /// the peer's work rather than this turn's to finish; null takes the newest
+  /// whoever wrote it, which is what the chat shows. A message with no author
+  /// is everyone's, as the projection words one.
+  ///
+  /// Walked from the end without copying: this is read on every rebuild of the
+  /// strip and on every turn that opens.
   static TodoList? latestIn(Iterable<Message> messages, {String? viewer}) {
-    for (final message in messages.toList().reversed) {
+    final held = messages is List<Message> ? messages : messages.toList();
+    for (var i = held.length - 1; i >= 0; i--) {
+      final message = held[i];
       final author = nameOf(message.author);
       if (viewer != null && author != null && author != viewer) continue;
       if (lastOf(message) case final list?) return list;
