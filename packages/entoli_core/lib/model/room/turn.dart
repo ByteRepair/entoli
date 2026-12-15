@@ -116,17 +116,15 @@ final class Turn {
   late final TurnRecorder _recorder;
   StreamSubscription<AgentEvent>? _listening;
   final _done = Completer<TurnEnd?>();
-  final _stopSignal = Completer<void>();
-  Stop? _stop;
   Future<void>? _finishing;
 
   /// Its calls to sub-agents, by id.
   final _delegations = <String>{};
 
-  /// Whether the last failure may pass, and how many rounds were spent
-  /// finding out.
+  /// Whether the last failure may pass, and how many retry rounds were
+  /// spent finding out.
   bool _retryable = false;
-  int _round = 0;
+  int _retryRound = 0;
 
   /// The first line of the turn's last failure, for the retry row and the
   /// failure notification.
@@ -139,7 +137,8 @@ final class Turn {
   /// Completes at the turn's true end — across retry rounds, one completion.
   Future<TurnEnd?> get done => _done.future;
 
-  bool get isStopped => _stop != null;
+  /// Stopped with its round: a turn is stopped no other way.
+  bool get isStopped => round.isStopped;
 
   /// Write [records] — the say and the empty reply the turn opens with —
   /// behind [after], so a stop landing meanwhile closes the turn after its
@@ -204,15 +203,6 @@ final class Turn {
     }
   }
 
-  /// Mark the turn as being stopped. Set before the agent is cancelled:
-  /// cancelling closes the stream, so [finish] may run from the stream's end
-  /// rather than from the caller, and has to decide the same thing whichever
-  /// gets there first.
-  void stop(Stop how) {
-    _stop ??= how;
-    if (!_stopSignal.isCompleted) _stopSignal.complete();
-  }
-
   /// The banner [approvalId] was answered: part of the turn's record, so a
   /// reload draws what was asked and what was answered.
   void recordApproval(String approvalId, String answer) =>
@@ -246,9 +236,9 @@ final class Turn {
     }
     // A sub-agent's call, cut off by the app's going: left unanswered, so
     // Continue carries the sub-agent on rather than reading it as over.
-    if (event case ToolResultEvent(
-      :final result,
-    ) when _stop == Stop.interrupt && _delegations.contains(result.callId)) {
+    if (event case ToolResultEvent(:final result)
+        when round.stopped == Stop.interrupt &&
+            _delegations.contains(result.callId)) {
       return;
     }
 
@@ -337,7 +327,7 @@ final class Turn {
     // other way may be ending in a room already let go.
     if (reason == TurnEnd.error && _retryable) {
       final retry = _room.retry;
-      if (_round < retry.rounds) return _retry(retry);
+      if (_retryRound < retry.rounds) return _retry(retry);
     }
     await _room.ended(this, reason);
   }
@@ -346,11 +336,11 @@ final class Turn {
   /// whose last message has none was being written when the process died,
   /// which is exactly what an interruption leaves — null, and no record.
   Future<TurnEnd?> _writeEnd() async {
-    if (_stop == Stop.interrupt) {
+    if (round.stopped == Stop.interrupt) {
       await _recorder.interrupt();
       return null;
     }
-    if (_stop == Stop.abort) _recorder.outcome = TurnEnd.aborted;
+    if (round.stopped == Stop.abort) _recorder.outcome = TurnEnd.aborted;
     // A banner left outstanding was answered deny on the turn's way out —
     // the backend completes it as one — and the record says so.
     for (final approval in _view.state.approvals[replyId] ?? const []) {
@@ -375,16 +365,18 @@ final class Turn {
   /// one completion, at the true end. A stop ends the wait at once and is
   /// the turn's ending.
   Future<void> _retry(RetryPolicy retry) async {
-    final round = _round++;
+    final retryRound = _retryRound++;
     if (_view.isClosed) return;
     _view.show(
       _view.state
           .withoutTurn(replyId)
-          .copyWith(retry: "Retrying ($_round/${retry.rounds}) — $_errorLine"),
+          .copyWith(
+            retry: "Retrying ($_retryRound/${retry.rounds}) — $_errorLine",
+          ),
     );
     await Future.any([
-      retry.wait(round, _stopSignal.future),
-      _stopSignal.future,
+      retry.wait(retryRound, round.whenStopped),
+      round.whenStopped,
     ]);
     if (isStopped) return _room.ended(this, await _stoppedWaiting());
     if (_view.isClosed) return;
@@ -395,7 +387,7 @@ final class Turn {
   /// the reply as an error, which a reload would offer to carry on; one the
   /// user stopped is closed again as stopped, the last record standing.
   Future<TurnEnd?> _stoppedWaiting() async {
-    if (_stop == Stop.interrupt) return null;
+    if (round.stopped == Stop.interrupt) return null;
     await _room.log.append([
       ChatRecord.turnEnd(messageId: replyId, reason: TurnEnd.aborted),
     ]);

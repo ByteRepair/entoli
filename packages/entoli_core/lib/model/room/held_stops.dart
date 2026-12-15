@@ -1,7 +1,6 @@
 import "dart:async";
 
 import "round.dart";
-import "turn.dart";
 
 /// The stops asked of turns that have not begun, by the say each will
 /// answer, as whoever asked for one has them: to look for, and to let go.
@@ -37,9 +36,6 @@ final class StopHolds implements HeldStops {
   @override
   void drop(String sayId) => _stops.remove(sayId);
 
-  /// The stop held for the say [turn] answers is the turn's, before its
-  /// model is asked.
-  void apply(Turn turn) {
-    if (_stops.remove(turn.answers) case final how?) turn.stop(how);
-  }
+  /// The stop held for [sayId], taken as its turn begins.
+  Stop? take(String? sayId) => _stops.remove(sayId);
 }

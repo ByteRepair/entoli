@@ -339,17 +339,22 @@ app in that window would lose them — and would leave a log that reads as kille
 when it was not. The window is milliseconds on a disk. A write that fails still
 has to clear the flag, or the composer stays disabled with nothing running.
 
-**A stop is the round's, whenever it lands.** A `Round` is a stretch of the
-room's speaking that one stop ends: each turn keeps the one it was seated in,
-and `Floor` holds the current one. `_stopAll` stops it at once (`Floor.stop`)
-— the schedule is cleared, so a pass still seating its members seats no more,
-and what is said from there is the next round's. Whatever was begun in a
-round asks it before going further: a turn whose end was already decided
-(its close or its unread says being written, or it had left the table while
-a sibling still spoke) hands off to no one, and a say being written lands
-unsent. A turn being stopped takes no more steers; what is said meanwhile
-waits, and is answered once a round the user stopped has ended. The first
-stop is the one that stands.
+**A round is what a stop or a failure ends, whenever it lands.** `Round`
+is that stretch of the room's speaking: each turn keeps the one it was
+seated in, a say being written the one it was made in, and `Floor` holds the
+current one. `_stopAll` stops it at once (`Floor.stop`), with every round a
+turn still speaks in, whether or not a turn is seated; a turn that fails
+ends it at its own end (`Floor.fail`), and its siblings run on. Either way
+the schedule is cleared, so a pass still seating members seats no more, and
+what is said from there is the next round's. Whatever was begun in a round
+asks it before going further: a turn whose end was already decided (its
+close or its unread says being written, or it had left the table) hands off
+to no one, and a say being written lands unsent. A turn is stopped only
+through its round, a stop held for its say included (`_stopIfHeld`), so it
+takes no more steers; what is said meanwhile waits, and is dispatched as the
+turns of the round that ended finish. The first stop is the one that stands.
+Whoever asked with a say the round never reached is answered with nothing;
+one whose reply was written hears at that turn's own end.
 
 **What was left running can start the next turn.** A background job, a
 background sub-agent and a sub-session each report to the chat's inbox when they

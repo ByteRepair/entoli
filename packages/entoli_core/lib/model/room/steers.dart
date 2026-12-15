@@ -33,16 +33,16 @@ final class Steers {
     final chat = _view.chat;
     if (chat == null || isCommand(say.plainText)) return null;
     if (say.addressees.length > 1) return null;
-    return _turns.of(_settings.rosterOf(chat).answering(say));
+    final turn = _turns.of(_settings.rosterOf(chat).answering(say));
+    // A turn being stopped reads no more: the say is the next round's.
+    return turn == null || turn.isStopped ? null : turn;
   }
 
   /// Hand [say] to the running turn it addresses. False where there is none
   /// to take it.
   bool offer(Message say) {
     final turn = turnFor(say);
-    // A turn being stopped reads no more: the say is the next round's.
-    if (turn == null || turn.isStopped) return false;
-    if (!turn.steers.offer(say)) return false;
+    if (turn == null || !turn.steers.offer(say)) return false;
     show();
     return true;
   }

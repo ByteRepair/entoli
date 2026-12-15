@@ -362,6 +362,82 @@ void main() {
     });
   });
 
+  group("in a team, a reply already written", () {
+    PromptLibrary team() => PromptLibrary([
+      for (final name in ["explore", "build", "general"])
+        PromptDocument.parse(
+          CompletionKind.agent,
+          name,
+          "---\ndescription: $name\n---\n\nDo $name.\n",
+        ),
+    ]);
+
+    /// A whole turn later, so a handoff made meanwhile has reached its member.
+    Future<void> aTurnLater(ChatRoom room, _Host host) async {
+      final ended = host.ended.length;
+      await room.send("@build, and you");
+      await waitFor(() => host.ended.length > ended, what: "the next turn");
+    }
+
+    test("hands off to no one where the stop found no turn seated", () async {
+      app.backend.scriptedFor = {
+        "explore": [
+          const [TextDelta("ask @general"), DoneEvent()],
+        ],
+      };
+      final (room, host) = await openRoom();
+      addTearDown(room.dispose);
+      host.team = team();
+      final ending = host.ending = Completer<void>();
+      await room.send("@explore, look");
+      await waitFor(() => host.ended.length == 1, what: "explore's end");
+      expect(room.state.isRunning, isFalse);
+
+      await room.abort();
+      host.ending = null;
+      ending.complete();
+      await aTurnLater(room, host);
+
+      expect(
+        [for (final p in app.backend.prompts) p.participant],
+        ["explore", "build"],
+      );
+    });
+
+    test("hands off to no one where a sibling failed meanwhile", () async {
+      final held = app.backend.hold = Completer<void>();
+      addTearDown(() {
+        if (!held.isCompleted) held.complete();
+      });
+      app.backend.scriptedFor = {
+        "build": [
+          const [TextDelta("ask @general")],
+        ],
+        "explore": [
+          const [ErrorEvent("nope"), DoneEvent()],
+        ],
+      };
+      final (room, host) = await openRoom();
+      addTearDown(room.dispose);
+      host.team = team();
+      await room.send("@build, look");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "build");
+      app.backend.hold = null;
+      await room.send("@explore, look");
+      await waitFor(() => host.ended.length == 1, what: "the failure");
+
+      held.complete();
+      await waitFor(() => host.ended.length == 2, what: "build's end");
+      await aTurnLater(room, host);
+
+      expect(host.ended.take(2), [TurnEnd.error, TurnEnd.done]);
+      expect(
+        [for (final p in app.backend.prompts) p.participant],
+        ["build", "explore", "build"],
+      );
+    });
+  });
+
   test("a say made as the round is stopped is the next round's", () async {
     final held = app.backend.hold = Completer<void>();
     addTearDown(() {
@@ -411,6 +487,23 @@ void main() {
     await waitFor(() => host.settled == 2, what: "the next turn");
 
     expect(stopped, isNotNull);
+    expect(app.backend.compactionCalls, isEmpty);
+  });
+
+  test("a stop held for a command's say keeps it from running", () async {
+    app.backend.scriptedEvents = const [TextDelta("hi"), DoneEvent()];
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => host.settled == 1, what: "the settle");
+    final say = app.repo.composeUserPrompt("/compact", project: null);
+
+    await room.stopAnswering(say.id, Stop.abort);
+    final answer = await room.ask(say);
+    await room.send("again");
+    await waitFor(() => host.settled == 2, what: "the next turn");
+
+    expect(answer.end, TurnEnd.aborted);
     expect(app.backend.compactionCalls, isEmpty);
   });
 

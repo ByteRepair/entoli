@@ -5,15 +5,13 @@ import "../chat_log.dart" show TurnEnd;
 import "../models.dart";
 import "../sub_agent_log.dart" show replyTo;
 import "room_view.dart";
-import "turn.dart";
 
 /// The answers callers of `ChatRoom.ask` wait on, by the say they asked
 /// with.
 final class Answers {
-  Answers(this._view, this._turns);
+  Answers(this._view);
 
   final RoomView _view;
-  final Turns _turns;
   final _waits = <String, Completer<Answer>>{};
 
   List<Message> get _thread => _view.chat?.messages ?? const [];
@@ -37,16 +35,12 @@ final class Answers {
     }
   }
 
-  /// The round stopped, and what it had not reached is thrown away: every
-  /// say nobody is answering any more gets what there is.
-  void roundStopped(TurnEnd end) {
+  /// The round is over, and what it had not reached is thrown away: a say
+  /// no reply answers gets nothing. One a reply answers is told at that
+  /// turn's own end.
+  void roundOver() {
     for (final sayId in [..._waits.keys]) {
-      final reply = replyTo(_thread, sayId);
-      if (reply == null) {
-        _answer(sayId, const Answer.none());
-      } else if (_turns[reply.id] == null) {
-        _answer(sayId, Answer(reply, end));
-      }
+      if (replyTo(_thread, sayId) == null) _answer(sayId, const Answer.none());
     }
   }
 

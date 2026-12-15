@@ -76,8 +76,8 @@ final class Floor {
   Future<void> queue(List<Message> says) async {
     final round = _round;
     await land(says);
-    // Stopped while they were written: they stay on the log, unsent.
-    if (round.isStopped || _view.chat == null) return;
+    // Over while they were written: they stay on the log, unsent.
+    if (round.isOver || _view.chat == null) return;
     for (final say in says) {
       _schedule.addPrompt([for (final a in say.addressees) ?nameOf(a)], say);
     }
@@ -103,14 +103,27 @@ final class Floor {
   void turnEnded(Turn turn) =>
       _schedule.finished(turn.replyId, turn.generation);
 
-  /// The round failed: nothing that waited is said.
+  /// The room is let go or started over: nothing waits any more.
   void clear() => _schedule.clear();
 
   /// The round is stopped, at once and not as its turns end: nothing that
   /// waited is said, a pass still seating its members seats no more, and
-  /// what is said from here is the next round's.
+  /// what is said from here is the next round's. Every round a turn still
+  /// speaks in stops with it.
   void stop(Stop how) {
-    _round.stop(how);
+    for (final round in {_round, for (final turn in _turns.all) turn.round}) {
+      round.stop(how);
+    }
+    _next();
+  }
+
+  /// A turn of the round failed, which ends it as a stop does.
+  void fail() {
+    _round.fail();
+    _next();
+  }
+
+  void _next() {
     _round = Round();
     _schedule.clear();
   }
