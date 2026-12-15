@@ -131,7 +131,9 @@ void main() {
     int totalContext = 256000,
   }) async {
     config = tempConfig("agent_chat_subagents_");
-    client = FakeLlmClient(turns);
+    // Its own: work a test leaves running outlives it, and would take a reply
+    // scripted for the next test.
+    final model = client = FakeLlmClient(turns);
     shell = FakeShell(respond ?? (_) => ok(""));
     opened = [];
     chats = {};
@@ -156,7 +158,7 @@ void main() {
               baseUrl: "https://example.test/v1",
               defaultModelId: "fake-model",
             ),
-            (_, _) => client,
+            (_, _) => model,
           ),
         ],
         lookupEnv: (_) => null,

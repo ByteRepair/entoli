@@ -250,6 +250,19 @@ void main() {
     expect(host.ended, isEmpty);
   });
 
+  test("a disposed room starts no compaction", () async {
+    final (room, host) = await openRoom();
+    await room.send("hello");
+    await waitFor(() => host.settled == 1, what: "the settle");
+    final full = await app.repo.contextWindowOf(room.chatId);
+
+    final compacting = room.compactIfFull(used: full);
+    room.dispose();
+    await compacting;
+
+    expect(app.backend.compactionCalls, isEmpty);
+  });
+
   test("reset forgets the chat", () async {
     final (room, host) = await openRoom();
     await room.send("hello");
@@ -515,5 +528,6 @@ void main() {
     expect(room.state.jobOf("c1"), const JobEnded(end));
     expect(room.state.runningJobs, isEmpty);
     expect(host.states.last.jobOf("c1"), const JobEnded(end));
+    await waitFor(() => host.settled == 1, what: "the woken turn");
   });
 }

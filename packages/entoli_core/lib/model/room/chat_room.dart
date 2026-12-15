@@ -1084,7 +1084,7 @@ class ChatRoom {
     // Read before the guards: the turn that asks for this is settling still.
     if (reading == null || !await _repo.fillsContext(chatId, reading)) return;
     final chat = state.chat;
-    if (chat == null || state.isRunning) return;
+    if (_disposed || chat == null || state.isRunning) return;
     // Not twice without a turn below the threshold between: a marker
     // covering the last thing said is the record, which a failed attempt
     // leaves unset.
