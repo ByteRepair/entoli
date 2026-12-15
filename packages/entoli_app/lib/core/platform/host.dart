@@ -14,6 +14,7 @@ import "package:entoli_core/model/model_process.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_update.dart";
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/assistant_launch.dart";
 import "package:entoli_core/model/intent_action.dart";
@@ -29,7 +30,7 @@ import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_paths/entoli_paths.dart" show appDirectories;
 import "package:entoli_voice/entoli_voice.dart"
-    show openVoiceModelStore, platformVoice;
+    show WebRtcVoice, openVoiceModelStore, platformVoice;
 import "package:entoli_shell/entoli_shell.dart"
     show BundledTools, LocalShell, environmentWithoutAppImage, openRootfsStore;
 import "package:entoli_browser/entoli_browser.dart"
@@ -396,6 +397,8 @@ final ModelProcess _modelProcess = Platform.isMacOS && HelperProcess.canLaunch
 
 Voice createVoice(VoiceModelStore store, String cacheDir) =>
     platformVoice(store, cacheDir, _modelProcess);
+
+LiveVoice createLiveVoice() => const WebRtcVoice();
 
 /// The process's environment. The Dart VM's iOS build leaves
 /// `Platform.environment` empty, so a launch variable never reached a

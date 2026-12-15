@@ -23,6 +23,9 @@
          say which type it is *and* hold RECORD_AUDIO before it may start. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <!-- A live call puts the device in its call mode, whose echo cancellation
+         it relies on, and picks the speaker over the earpiece. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
     <!-- Reminders. Exact alarms need the user's grant from Android 12 on
          (denied by default from 13); where it is not held the alarm falls back

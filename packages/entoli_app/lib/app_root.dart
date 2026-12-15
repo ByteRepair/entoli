@@ -405,6 +405,7 @@ class AppSession {
         appRestartProvider.overrideWithValue(relaunch),
         voiceModelStoreProvider.overrideWithValue(voiceModels),
         voiceProvider.overrideWithValue(voice),
+        liveVoiceProvider.overrideWithValue(platform.createLiveVoice()),
         installedVoiceModelsProvider.overrideWith(
           () => InstalledVoiceModels(installed, system: system),
         ),

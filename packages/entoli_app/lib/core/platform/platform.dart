@@ -44,6 +44,7 @@ export "host.dart"
         createCloudBoard,
         createFileWatches,
         createLanSignaling,
+        createLiveVoice,
         createLocalEngine,
         createReminderAlarms,
         createRootfsStore,
