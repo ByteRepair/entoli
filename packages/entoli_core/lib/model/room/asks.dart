@@ -1,6 +1,9 @@
 import "dart:async";
 
 import "../answer.dart";
+import "../chat_log.dart" show TurnEnd;
+import "../models.dart";
+import "../sub_agent_log.dart" show replyTo;
 import "turn.dart";
 
 /// What callers of `ChatRoom.ask` wait on, by the say they asked with: its
@@ -18,6 +21,33 @@ final class Asks {
 
   void answer(String sayId, Answer answer) =>
       _answers.remove(sayId)?.complete(answer);
+
+  /// The turn that wrote [replyId] is over, [end] how: whoever asked with
+  /// the say it answered has their answer. [thread] is the conversation now.
+  void turnOver(List<Message> thread, String replyId, TurnEnd? end) {
+    for (final sayId in waitedOn) {
+      final reply = replyTo(thread, sayId);
+      if (reply?.id == replyId) answer(sayId, Answer(reply, end));
+    }
+  }
+
+  /// The round stopped, and what it had not reached is thrown away: every
+  /// say nobody is answering any more gets what there is. [answering] says
+  /// whether a reply's turn still runs.
+  void roundStopped(
+    List<Message> thread,
+    TurnEnd end, {
+    required bool Function(String replyId) answering,
+  }) {
+    for (final sayId in waitedOn) {
+      final reply = replyTo(thread, sayId);
+      if (reply == null) {
+        answer(sayId, const Answer.none());
+      } else if (!answering(reply.id)) {
+        answer(sayId, Answer(reply, end));
+      }
+    }
+  }
 
   /// Stop the turn answering [sayId] as it begins.
   void holdStop(String sayId, Stop how) {

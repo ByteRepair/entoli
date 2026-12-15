@@ -1,0 +1,162 @@
+import "package:collection/collection.dart";
+
+import "../chat_log.dart";
+import "../models.dart";
+import "../project_settings.dart" show OmadaOrdering;
+import "../prompt_library.dart" show nameOf;
+import "room_host.dart";
+import "room_log.dart";
+import "room_view.dart";
+import "roster.dart";
+import "schedule.dart";
+import "turn.dart";
+
+/// Who has the floor next: what is said waits here for its turn, and a
+/// finished reply hands the floor to whoever it named. [Schedule] is the
+/// order, with no I/O; this is the room around it — the log a say lands on,
+/// the turns speaking now, and the settings read at each use. See "The
+/// schedule is the room's order of speaking" in
+/// `packages/entoli_core/lib/model/room/AGENTS.md`.
+final class Floor {
+  Floor(
+    this._view,
+    this._log,
+    this._turns,
+    this._settings, {
+    required this._open,
+  });
+
+  final RoomView _view;
+  final RoomLog _log;
+  final Turns _turns;
+  final RoomSettings _settings;
+
+  /// Open a turn on a prompt, for the member the schedule gave it to.
+  final Future<void> Function(Message prompt, {String? member, int generation})
+  _open;
+
+  final _schedule = Schedule();
+
+  Roster rosterOf(Chat chat) => _settings.roster(chat.state.project);
+
+  /// [say] with the routing record it lands on the log with.
+  Message stamped(Message say) {
+    final chat = _view.chat;
+    return chat == null
+        ? say
+        : say.copyWith(addressees: rosterOf(chat).addressees(say));
+  }
+
+  /// Say [say] as its own turn: now where the room is idle, in its turn
+  /// where it is not. For what never steers — a reaction, an answer to the
+  /// app's request.
+  Future<void> sayInTurn(Chat chat, Message say) =>
+      _view.isRunning ? sayLater(stamped(say)) : sayNow(chat, say);
+
+  /// Schedule a say made while nothing runs, and run what it addresses: one
+  /// turn per member it names, through the room's ordering.
+  Future<void> sayNow(Chat chat, Message say) async {
+    _schedule.addPrompt(rosterOf(chat).mentioned(say), say);
+    await _dispatch();
+  }
+
+  /// Say [say] behind whatever runs: on the log the moment it is said, and
+  /// answered when the room's order reaches it. Completes once the room has
+  /// decided about it — its turn has opened, or it waits in the schedule.
+  Future<void> sayLater(Message say) async {
+    await queue([say]);
+    await dispatchUnlessWaveRuns();
+  }
+
+  /// Put [says] on the log and in the schedule, for whoever each addressed
+  /// when it was said: the stamp is the room's answer, and is not re-read
+  /// from the library while the room runs.
+  Future<void> queue(List<Message> says) async {
+    await land(says);
+    if (_view.chat == null) return;
+    for (final say in says) {
+      _schedule.addPrompt([for (final a in say.addressees) ?nameOf(a)], say);
+    }
+  }
+
+  /// Put [says] on the log and on screen, after whatever is there. Nothing
+  /// answers them unless they are also scheduled. State is re-read after the
+  /// write, so what changed in flight is not reverted.
+  Future<void> land(List<Message> says) async {
+    await _log.append(recordsOf(says));
+    _view.updateChat(
+      (chat) => chat.copyWith(
+        messages: [...chat.messages, ...says],
+        state: chat.state.copyWith(updatedAt: DateTime.now()),
+      ),
+    );
+  }
+
+  /// Take the say [id] off the schedule; false where its turn has opened.
+  bool drop(String id) => _schedule.dropPrompt(id);
+
+  /// [turn] no longer speaks.
+  void left(Turn turn) => _schedule.finished(turn.replyId, turn.generation);
+
+  /// The round was stopped: nothing that waited is said.
+  void clear() => _schedule.clear();
+
+  /// A turn has ended: the room may hand off. [own] is its reply where it
+  /// ended `done` — nothing a failure leaves hands off. Under the wave
+  /// orderings a reply that finishes while a sibling still speaks is parked,
+  /// and hands off with the wave at the settle that ends it. Relay order has
+  /// no such wait: the reply is this turn's own, and the per-member check at
+  /// dispatch is what holds "one turn per member" against it.
+  Future<void> settle(String? own) async {
+    if (_turns.isNotEmpty && _ordering.waitsForWave) {
+      if (own != null) _schedule.park(own);
+      return;
+    }
+    final chat = _view.chat;
+    if (chat == null) return;
+    // Every reply the wave finished hands off, in the order they finished.
+    // What a prior wave parked is drained here too, rather than stranded
+    // when the user flips the ordering mid-round.
+    final handingOff = _schedule.settle(own);
+    if (own != null && !_view.isClosed) {
+      for (final id in handingOff) {
+        final reply = chat.messages.firstWhereOrNull((m) => m.id == id);
+        if (reply != null) _handOff(chat, reply);
+      }
+    }
+    await _dispatch();
+  }
+
+  /// Run what waits, unless a wave is still speaking: under the wave
+  /// orderings what waits sits in its member's queue until the settle that
+  /// ends the wave. Relay drops the room's part of that rule and keeps the
+  /// member's.
+  Future<void> dispatchUnlessWaveRuns() async {
+    if (_view.chat == null) return;
+    if (_turns.isNotEmpty && _ordering.waitsForWave) return;
+    await _dispatch();
+  }
+
+  /// What a finished reply hands the floor to: the members its closing stamp
+  /// names, one generation past the turn that wrote it — the room's round,
+  /// until the generation cap says the agents have had the floor long
+  /// enough. A reply that named no one hands to no one: silence is nothing
+  /// said, not a veto on what siblings handed off.
+  void _handOff(Chat chat, Message reply) => _schedule.addHandoff(
+    [for (final a in reply.addressees) ?nameOf(a)],
+    reply,
+    generation: _schedule.generationOf(reply.id),
+    thread: chat.messages,
+  );
+
+  /// Run what the schedule may run now, through the room's ordering.
+  Future<void> _dispatch() => _schedule.dispatch(
+    ordering: () => _ordering,
+    cap: () => _settings.maxGenerations(_view.chat?.state.project),
+    busy: () => _turns.speaking,
+    run: (member, item) =>
+        _open(item.prompt, member: member, generation: item.generation),
+  );
+
+  OmadaOrdering get _ordering => _settings.ordering(_view.chat?.state.project);
+}

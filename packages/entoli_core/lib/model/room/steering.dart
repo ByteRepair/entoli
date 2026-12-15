@@ -1,0 +1,86 @@
+import "../chat_repository.dart";
+import "../models.dart";
+import "../wired_skill.dart" show isCommand;
+import "floor.dart";
+import "room_view.dart";
+import "turn.dart";
+
+/// What is said to a turn while it runs, read at its next step rather than
+/// after it. See "Steering a turn" in
+/// `packages/entoli_core/lib/model/room/AGENTS.md`.
+final class Steering {
+  Steering(this._view, this._repo, this._chatId, this._turns, this._floor);
+
+  final RoomView _view;
+  final ChatRepository _repo;
+  final String _chatId;
+  final Turns _turns;
+  final Floor _floor;
+
+  /// The running turn [say] would steer: its one addressee's. None for a
+  /// command, a say naming several members, or one whose addressee is not
+  /// speaking — those wait their turn.
+  Turn? turnFor(Message say) {
+    final chat = _view.chat;
+    if (chat == null || isCommand(say.plainText)) return null;
+    if (say.addressees.length > 1) return null;
+    return _turns.of(_floor.rosterOf(chat).answering(say));
+  }
+
+  /// Hand [say] to the running turn it addresses. False where there is none
+  /// to take it.
+  bool offer(Message say) {
+    final turn = turnFor(say);
+    if (turn == null || !turn.steers.offer(say)) return false;
+    show();
+    return true;
+  }
+
+  /// Send the say [id], still waiting for its turn to read it, after the
+  /// turn instead.
+  Future<void> queue(String id) async {
+    final say = _take(id);
+    if (say != null) await _floor.sayLater(say);
+  }
+
+  /// Take back the say [id] its turn has not read yet, as the composer held
+  /// it: its text and its files, read back from where sending saved them and
+  /// removed there, since nothing on the log names them and a resend saves
+  /// its own. Null where the turn already has it; a file whose resource has
+  /// gone is left out.
+  Future<Draft?> withdraw(String id) async {
+    final say = _take(id);
+    if (say == null) return null;
+    final attachments = await Future.wait(
+      say.files.map((f) async {
+        final bytes = await _repo.readResource(_chatId, f.resource);
+        await _repo.deleteResource(_chatId, f.resource);
+        return bytes == null
+            ? null
+            : Attachment(
+                filename: f.filename,
+                mimeType: f.mimeType,
+                bytes: bytes,
+              );
+      }),
+    );
+    return (text: say.plainText, attachments: attachments.nonNulls.toList());
+  }
+
+  /// [turn] is over: what was said to it and never read, for the room to
+  /// say after it.
+  List<Message> close(Turn turn) {
+    final unread = turn.steers.close();
+    if (unread.isNotEmpty) show();
+    return unread;
+  }
+
+  /// Show what no turn has read yet.
+  void show() => _view.show(_view.state.copyWith(steering: _turns.steering));
+
+  Message? _take(String id) {
+    final say = _turns.withdrawSteer(id);
+    if (say != null) show();
+    return say;
+  }
+}

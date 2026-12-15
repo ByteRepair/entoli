@@ -1,4 +1,6 @@
 import "../ask.dart";
+import "../chat_log.dart" show ResumableTurn, TurnEnd, carriesOn;
+import "../l10n/translation.dart";
 import "../models.dart";
 import "room_state.dart";
 
@@ -69,6 +71,33 @@ final class RoomView {
   void printing(String replyId, String? tail) {
     final others = {..._state.shellOutput}..remove(replyId);
     show(_state.copyWith(shellOutput: {...others, replyId: ?tail}));
+  }
+
+  /// The turn that wrote [replyId] is over, [reason] how, and [quiet] says
+  /// no other still runs. What is left is what a reload would now make of
+  /// the log, so a turn that gave up is offered to be carried on straight
+  /// away — and only one a reload would offer, a callback having nothing to
+  /// carry on.
+  void turnOver(String replyId, TurnEnd? reason, {required bool quiet}) {
+    final messages = _state.chat?.messages ?? const <Message>[];
+    final at = messages.indexWhere((m) => m.id == replyId);
+    final carriesOnFrom = at < 1 || carriesOn(messages[at - 1]);
+    show(
+      _state
+          .withoutTurn(replyId)
+          .copyWith(
+            chat: _state.chat?.copyWith(
+              unfinished: (reason?.resumable ?? true) && carriesOnFrom,
+              cutOff: reason == null && carriesOnFrom,
+            ),
+            isRunning: !quiet,
+            clearRetry: quiet,
+            clearStatus: quiet,
+            unfinishedNotice: reason == TurnEnd.stepLimit
+                ? Phrase((tr) => tr.transcript.stepLimitReached)
+                : null,
+          ),
+    );
   }
 
   /// What the turn is doing, for the row the spinner is on; null clears it.

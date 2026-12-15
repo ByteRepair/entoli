@@ -10,10 +10,8 @@ import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../goal.dart";
 import "../integration_request.dart";
-import "../l10n/translation.dart";
 import "../log.dart";
 import "../models.dart";
-import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
 import "../reaction.dart";
 import "../reply_suggestions.dart";
@@ -24,17 +22,20 @@ import "agent.dart";
 import "asks.dart";
 import "background.dart";
 import "compaction.dart";
+import "floor.dart";
 import "goals.dart";
 import "opening.dart";
+import "reacting.dart";
 import "room_command.dart";
 import "room_host.dart";
 import "room_log.dart";
 import "room_state.dart";
 import "room_view.dart";
 import "roster.dart";
-import "schedule.dart";
+import "steering.dart";
 import "thread_changes.dart";
 import "turn.dart";
+import "turn_waits.dart";
 
 export "room_host.dart";
 export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
@@ -99,21 +100,47 @@ class ChatRoom {
     _view,
     _log,
     say: _prompt,
-    note: (text) => _land([_composeSay(text, const [])]),
+    note: (text) => _floor.land([_composeSay(text, const [])]),
   );
   late final Compaction _compaction = Compaction(
     _view,
     _repo,
     conversation,
     _threads,
-    lead: (chat) => _roster(chat).lead,
+    lead: (chat) => _floor.rosterOf(chat).lead,
     open: _openTurn,
   );
 
   final Turns _turns = Turns();
-  final Schedule _schedule = Schedule();
   final Asks _asks = Asks();
-  late final TurnRoom _floor = _Floor(this);
+  late final Floor _floor = Floor(
+    _view,
+    _log,
+    _turns,
+    _host.settings,
+    open: _openTurn,
+  );
+  late final Steering _steering = Steering(
+    _view,
+    _repo,
+    chatId,
+    _turns,
+    _floor,
+  );
+  late final Reacting _reactions = Reacting(
+    _view,
+    _log,
+    _floor,
+    newId: _uuid.v4,
+  );
+  late final TurnWaits _waits = TurnWaits(
+    _view,
+    _repo,
+    chatId,
+    _subAgents,
+    _turns,
+  );
+  late final TurnRoom _turnsRoom = _TurnsRoom(this);
 
   /// The room as the page reads it.
   ChatViewState get state => _view.state;
@@ -166,6 +193,8 @@ class ChatRoom {
   /// Null where nothing is running.
   Future<TurnEnd?>? get turnDone => _turns.done;
 
+  List<Message> get _thread => state.chat?.messages ?? const [];
+
   /// The text of the newest message: a running turn's reply, while it is the
   /// only turn.
   String get replyText => state.chat?.messages.lastOrNull?.plainText ?? "";
@@ -212,7 +241,7 @@ class ChatRoom {
       return _prompt(text, files: files, spoken: spoken);
     }
     final say = _composeSay(text, files, spoken: spoken);
-    if (queue || !_steer(say)) await _sayLater(say);
+    if (queue || !_steering.offer(say)) await _floor.sayLater(say);
   }
 
   /// Say [message], composed elsewhere — what the conversation that started
@@ -225,11 +254,11 @@ class ChatRoom {
     final chat = state.chat;
     if (chat == null) return const Answer.none();
     final answer = _asks.awaiting(message.id);
-    final say = _stamped(message);
+    final say = _floor.stamped(message);
     if (!state.isRunning) {
-      await _sayNow(chat, say);
-    } else if (!_steer(say)) {
-      await _sayLater(say);
+      await _floor.sayNow(chat, say);
+    } else if (!_steering.offer(say)) {
+      await _floor.sayLater(say);
     }
     return answer;
   }
@@ -260,29 +289,10 @@ class ChatRoom {
     }
   }
 
-  /// React to [messageId] with [reaction], or take it back where it is
-  /// already there — the picker's one verb.
-  ///
-  /// Reacting is said like anything else, to whoever wrote the message, and
-  /// never steers: it answers something finished, so while the room runs it
-  /// waits its turn. Taking back is a record, not a deletion: a turn the
-  /// reaction started carries on, while one still queued never runs, which
-  /// the record says.
+  /// See [Reacting.toggle].
   Future<void> react(String messageId, Reaction reaction) async {
     await _ready;
-    final chat = state.chat;
-    final target = chat?.messages.firstWhereOrNull((m) => m.id == messageId);
-    if (chat == null || target == null) return;
-    final live = liveReactions(
-      chat.messages,
-      to: messageId,
-      emoji: reaction.emoji,
-    ).toList();
-    if (live.isNotEmpty) return _retract(live);
-    await _sayInTurn(
-      chat,
-      reactionTo(target, reaction, id: _uuid.v4(), at: DateTime.now()),
-    );
+    await _reactions.toggle(messageId, reaction);
   }
 
   /// Says the user's [answer] to the integration request [requestId] as the
@@ -303,7 +313,7 @@ class ChatRoom {
       integrationAnswerNotification(request.label, answer),
       project: chat.state.project,
     );
-    await _sayInTurn(
+    await _floor.sayInTurn(
       chat,
       notice.copyWith(
         parts: [
@@ -347,64 +357,14 @@ class ChatRoom {
 
   /// Whether [text], sent now, would steer a running turn rather than wait
   /// for it: the composer asks, to offer the choice only where there is one.
-  bool steers(String text) => _steeredBy(_composeSay(text, const [])) != null;
+  bool steers(String text) =>
+      _steering.turnFor(_composeSay(text, const [])) != null;
 
-  /// Send a say still waiting for its turn to read it after the turn instead.
-  Future<void> queueSteer(String id) async {
-    final say = _unsteer(id);
-    if (say != null) await _sayLater(say);
-  }
+  /// See [Steering.queue].
+  Future<void> queueSteer(String id) => _steering.queue(id);
 
-  /// Take back a say its turn has not read yet, as the composer held it: its
-  /// text and its files, read back from where sending saved them and removed
-  /// there, since nothing on the log names them and a resend saves its own.
-  /// Null where the turn already has it; a file whose resource has gone is
-  /// left out.
-  Future<Draft?> withdrawSteer(String id) async {
-    final say = _unsteer(id);
-    if (say == null) return null;
-    final attachments = await Future.wait(
-      say.files.map((f) async {
-        final bytes = await _repo.readResource(chatId, f.resource);
-        await _repo.deleteResource(chatId, f.resource);
-        return bytes == null
-            ? null
-            : Attachment(
-                filename: f.filename,
-                mimeType: f.mimeType,
-                bytes: bytes,
-              );
-      }),
-    );
-    return (text: say.plainText, attachments: attachments.nonNulls.toList());
-  }
-
-  /// Hand [say] to the running turn it addresses, to be read at that turn's
-  /// next step. False where there is none to take it.
-  bool _steer(Message say) {
-    final turn = _steeredBy(say);
-    if (turn == null || !turn.steers.offer(say)) return false;
-    _showSteering();
-    return true;
-  }
-
-  /// The running turn [say] would steer: its one addressee's. None for a
-  /// command, a say naming several members, or one whose addressee is not
-  /// speaking — those wait their turn.
-  Turn? _steeredBy(Message say) {
-    final chat = state.chat;
-    if (chat == null || isCommand(say.plainText)) return null;
-    if (say.addressees.length > 1) return null;
-    return _turns.of(_roster(chat).answering(say));
-  }
-
-  Message? _unsteer(String id) {
-    final say = _turns.withdrawSteer(id);
-    if (say != null) _showSteering();
-    return say;
-  }
-
-  void _showSteering() => _view.show(state.copyWith(steering: _turns.steering));
+  /// See [Steering.withdraw].
+  Future<Draft?> withdrawSteer(String id) => _steering.withdraw(id);
 
   // Carrying on, and answering again.
 
@@ -523,45 +483,16 @@ class ChatRoom {
 
   // What a turn waits on.
 
-  /// Answer a banner. The turn it belongs to is read before the approval
-  /// leaves the view state, so the turn's record says what was answered.
+  /// See [TurnWaits.respondApproval].
   Future<void> respondApproval(
     String approvalId,
     ApprovalResponse r, {
     ToolApproval? approval,
-  }) async {
-    // The sub-agent's room answers its own, and the list it is in follows.
-    if (await _subAgents.respondApproval(approvalId, r, approval: approval)) {
-      return;
-    }
-    await _repo.respondApproval(chatId, approvalId, r, approval: approval);
-    final asking = state.approvals.entries.firstWhereOrNull(
-      (e) => e.value.any((a) => a.id == approvalId),
-    );
-    if (asking != null) _turns[asking.key]?.recordApproval(approvalId, r.name);
-    _view.show(
-      state.copyWith(
-        approvals: {
-          for (final MapEntry(:key, :value) in state.approvals.entries)
-            key: [...value.where((a) => a.id != approvalId)],
-        },
-      ),
-    );
-  }
+  }) => _waits.respondApproval(approvalId, r, approval: approval);
 
-  /// Answer a request the panel was showing. One entry per question it held,
-  /// null where nothing was picked.
-  Future<void> answerQuestions(String requestId, List<String?> answers) async {
-    await _repo.respondQuestions(chatId, requestId, answers);
-    _view.show(
-      state.copyWith(
-        questions: {
-          for (final MapEntry(:key, :value) in state.questions.entries)
-            key: [...value.where((q) => q.id != requestId)],
-        },
-      ),
-    );
-  }
+  /// See [TurnWaits.answerQuestions].
+  Future<void> answerQuestions(String requestId, List<String?> answers) =>
+      _waits.answerQuestions(requestId, answers);
 
   // Saying: now, in turn, or later.
 
@@ -586,71 +517,7 @@ class ChatRoom {
       sender: sender,
     );
     if (replacing != null) return _openTurn(say, replacing: replacing);
-    await _sayNow(chat, say);
-  }
-
-  /// Say [say] as its own turn: now where the room is idle, in its turn
-  /// where it is not. For what never steers — a reaction, an answer to the
-  /// app's request.
-  Future<void> _sayInTurn(Chat chat, Message say) =>
-      state.isRunning ? _sayLater(_stamped(say)) : _sayNow(chat, say);
-
-  /// Schedule a say made while nothing runs, and run what it addresses: one
-  /// turn per member it names, through the room's ordering.
-  Future<void> _sayNow(Chat chat, Message say) async {
-    _schedule.addPrompt(_roster(chat).mentioned(say), say);
-    await _dispatch();
-  }
-
-  /// Say [say] behind whatever runs: on the log the moment it is said, and
-  /// answered when the room's order reaches it. Completes once the room has
-  /// decided about it — its turn has opened, or it waits in the schedule.
-  Future<void> _sayLater(Message say) async {
-    await _queue([say]);
-    await _dispatchUnlessWaveRuns();
-  }
-
-  /// Put [says] on the log and in the schedule, for whoever each addressed
-  /// when it was said: the stamp is the room's answer, and is not re-read
-  /// from the library while the room runs.
-  Future<void> _queue(List<Message> says) async {
-    await _land(says);
-    if (state.chat == null) return;
-    for (final say in says) {
-      _schedule.addPrompt([for (final a in say.addressees) ?nameOf(a)], say);
-    }
-  }
-
-  /// Put [says] on the log and on screen, after whatever is there. Nothing
-  /// answers them unless they are also scheduled. State is re-read after the
-  /// write, so what changed in flight is not reverted.
-  Future<void> _land(List<Message> says) async {
-    await _log.append(recordsOf(says));
-    _view.updateChat(
-      (chat) => chat.copyWith(
-        messages: [...chat.messages, ...says],
-        state: chat.state.copyWith(updatedAt: DateTime.now()),
-      ),
-    );
-  }
-
-  Future<void> _retract(List<Message> reactions) async {
-    final records = [
-      for (final m in reactions)
-        RetractRecord(
-          messageId: m.id,
-          retraction: _schedule.dropPrompt(m.id)
-              ? Retraction.beforeItsTurn
-              : Retraction.afterItsTurn,
-        ),
-    ];
-    await _log.append(records);
-    for (final r in records) {
-      _view.updateMessage(
-        r.messageId,
-        (m) => m.copyWith(retraction: r.retraction),
-      );
-    }
+    await _floor.sayNow(chat, say);
   }
 
   /// A say composed while the room runs, its routing stamped as it lands.
@@ -658,7 +525,7 @@ class ChatRoom {
     String text,
     List<MessagePart> files, {
     bool spoken = false,
-  }) => _stamped(
+  }) => _floor.stamped(
     _repo.composeUserPrompt(
       text,
       project: state.chat?.state.project,
@@ -666,14 +533,6 @@ class ChatRoom {
       spoken: spoken,
     ),
   );
-
-  /// [say] with the routing record it lands on the log with.
-  Message _stamped(Message say) {
-    final chat = state.chat;
-    return chat == null
-        ? say
-        : say.copyWith(addressees: _roster(chat).addressees(say));
-  }
 
   /// An event about the call [id] arriving after its turn — a job's end, the
   /// replies suggested under an answer: on the log through the room's queue,
@@ -715,7 +574,7 @@ class ChatRoom {
     int generation = 0,
   }) {
     final turn = Turn(
-      _floor,
+      _turnsRoom,
       replyId: replyId,
       agent: Agent(_repo, conversation, handle, goal: () => state.chat?.goal),
       answers: answers,
@@ -745,7 +604,7 @@ class ChatRoom {
   }) async {
     final chat = state.chat;
     if (chat == null) return;
-    final roster = _roster(chat);
+    final roster = _floor.rosterOf(chat);
     final opening = Opening.of(
       chat,
       prompt,
@@ -822,63 +681,42 @@ class ChatRoom {
     final goesOn = reason == TurnEnd.done || reason == TurnEnd.stepLimit;
     // What was said to the turn and never read goes after it. Landed while
     // the turn still holds the room, so a send racing this queues behind it.
-    final unread = turn.steers.close();
+    final unread = _steering.close(turn);
     if (unread.isNotEmpty) {
-      _showSteering();
-      await (goesOn ? _queue(unread) : _land(unread));
+      await (goesOn ? _floor.queue(unread) : _floor.land(unread));
       if (_disposed) return;
     }
     _turns.leave(turn);
-    _schedule.finished(turn.replyId, turn.generation);
-    _showEnded(turn, reason);
+    _floor.left(turn);
+    _view.turnOver(turn.replyId, reason, quiet: _turns.isEmpty);
     turn.over(reason);
     _tellParent(turn, reason);
     await _host.turnEnded(reason, turn.errorLine);
     if (!goesOn) {
-      _schedule.clear();
-      _answer(turn, reason);
+      _floor.clear();
+      _asks.turnOver(_thread, turn.replyId, reason);
       // An interruption leaves its questions open, as it leaves its turns.
-      if (reason != null) _dropAsks(reason);
+      if (reason != null) {
+        _asks.roundStopped(
+          _thread,
+          reason,
+          answering: (replyId) => _turns[replyId] != null,
+        );
+      }
       return;
     }
     // The user's own words dispatch ahead of the agents': handoffs read the
     // room at the settle below. Not awaited — the settle asks for its own
     // pass, which this one's completion would only have it wait for.
-    unawaited(_dispatchUnlessWaveRuns());
+    unawaited(_floor.dispatchUnlessWaveRuns());
     // After the dispatch, so a say it just ran reads as a running room, and
     // before the asker hears, so whoever asks next finds the compaction.
     if (reason == TurnEnd.done) _host.settledDone();
-    _answer(turn, reason);
-    await _settle(reason == TurnEnd.done ? turn.replyId : null);
+    _asks.turnOver(_thread, turn.replyId, reason);
+    await _floor.settle(reason == TurnEnd.done ? turn.replyId : null);
     // After the settle, whose handoffs are the room's own next turns: a wake
     // waits behind them rather than talking over them.
     _background.wakeIfQuiet();
-  }
-
-  /// The state [turn]'s ending leaves: what a reload would now make of the
-  /// log, so a turn that gave up is offered to be carried on straight away —
-  /// and only one a reload would offer, a callback having nothing to carry
-  /// on.
-  void _showEnded(Turn turn, TurnEnd? reason) {
-    final messages = state.chat?.messages ?? const <Message>[];
-    final at = messages.indexWhere((m) => m.id == turn.replyId);
-    final carriesOnFrom = at < 1 || carriesOn(messages[at - 1]);
-    _view.show(
-      state
-          .withoutTurn(turn.replyId)
-          .copyWith(
-            chat: state.chat?.copyWith(
-              unfinished: (reason?.resumable ?? true) && carriesOnFrom,
-              cutOff: reason == null && carriesOnFrom,
-            ),
-            isRunning: _turns.isNotEmpty,
-            clearRetry: _turns.isEmpty,
-            clearStatus: _turns.isEmpty,
-            unfinishedNotice: reason == TurnEnd.stepLimit
-                ? Phrase((tr) => tr.transcript.stepLimitReached)
-                : null,
-          ),
-    );
   }
 
   /// How a sub-session's turn ended, told to the chat that started it. Only
@@ -892,98 +730,11 @@ class ChatRoom {
       _host.report(ConversationRef.chat(parent), report);
     }
   }
-
-  /// Hand the say [turn] answered its answer, where someone asked with it.
-  void _answer(Turn turn, TurnEnd? end) {
-    final messages = state.chat?.messages ?? const <Message>[];
-    for (final sayId in _asks.waitedOn) {
-      final reply = replyTo(messages, sayId);
-      if (reply?.id == turn.replyId) _asks.answer(sayId, Answer(reply, end));
-    }
-  }
-
-  /// The round stopped, and what it had not reached is thrown away: every
-  /// say nobody is answering any more gets what there is.
-  void _dropAsks(TurnEnd end) {
-    final messages = state.chat?.messages ?? const <Message>[];
-    for (final sayId in _asks.waitedOn) {
-      final reply = replyTo(messages, sayId);
-      if (reply == null) {
-        _asks.answer(sayId, const Answer.none());
-      } else if (_turns[reply.id] == null) {
-        _asks.answer(sayId, Answer(reply, end));
-      }
-    }
-  }
-
-  /// A turn has ended: the room may hand off. [own] is its reply where it
-  /// ended `done` — nothing a failure leaves hands off. Under the wave
-  /// orderings a reply that finishes while a sibling still speaks is parked,
-  /// and hands off with the wave at the settle that ends it. Relay order has
-  /// no such wait: the reply is this turn's own, and the per-member check at
-  /// dispatch is what holds "one turn per member" against it.
-  Future<void> _settle(String? own) async {
-    if (_turns.isNotEmpty && _ordering.waitsForWave) {
-      if (own != null) _schedule.park(own);
-      return;
-    }
-    final chat = state.chat;
-    if (chat == null) return;
-    // Every reply the wave finished hands off, in the order they finished.
-    // What a prior wave parked is drained here too, rather than stranded
-    // when the user flips the ordering mid-round.
-    final handingOff = _schedule.settle(own);
-    if (own != null && !_disposed) {
-      for (final id in handingOff) {
-        final reply = chat.messages.firstWhereOrNull((m) => m.id == id);
-        if (reply != null) _handOff(chat, reply);
-      }
-    }
-    await _dispatch();
-  }
-
-  /// What a finished reply hands the floor to: the members its closing stamp
-  /// names, one generation past the turn that wrote it — the room's round,
-  /// until the generation cap says the agents have had the floor long
-  /// enough. A reply that named no one hands to no one: silence is nothing
-  /// said, not a veto on what siblings handed off.
-  void _handOff(Chat chat, Message reply) => _schedule.addHandoff(
-    [for (final a in reply.addressees) ?nameOf(a)],
-    reply,
-    generation: _schedule.generationOf(reply.id),
-    thread: chat.messages,
-  );
-
-  /// Run what the schedule may run now, through the room's ordering.
-  Future<void> _dispatch() => _schedule.dispatch(
-    ordering: () => _ordering,
-    cap: () => _settings.maxGenerations(state.chat?.state.project),
-    busy: () => _turns.speaking,
-    run: (member, item) =>
-        _openTurn(item.prompt, member: member, generation: item.generation),
-  );
-
-  /// [_dispatch], unless a wave is still speaking: under the wave orderings
-  /// what waits sits in its member's queue until the settle that ends the
-  /// wave. Relay drops the room's part of that rule and keeps the member's.
-  Future<void> _dispatchUnlessWaveRuns() async {
-    if (state.chat == null) return;
-    if (_turns.isNotEmpty && _ordering.waitsForWave) return;
-    await _dispatch();
-  }
-
-  // The settings, read at each use.
-
-  RoomSettings get _settings => _host.settings;
-
-  Roster _roster(Chat chat) => _settings.roster(chat.state.project);
-
-  OmadaOrdering get _ordering => _settings.ordering(state.chat?.state.project);
 }
 
 /// The room as its turns reach it.
-final class _Floor implements TurnRoom {
-  _Floor(this._room);
+final class _TurnsRoom implements TurnRoom {
+  _TurnsRoom(this._room);
 
   final ChatRoom _room;
 
@@ -994,7 +745,7 @@ final class _Floor implements TurnRoom {
   RoomLog get log => _room._log;
 
   @override
-  RetryPolicy get retry => _room._settings.retry;
+  RetryPolicy get retry => _room._host.settings.retry;
 
   /// The roster's read of the parts the reply ends on, sigils on.
   @override
@@ -1002,11 +753,13 @@ final class _Floor implements TurnRoom {
     final chat = _room.state.chat;
     final reply = chat?.messages.firstWhereOrNull((m) => m.id == turn.replyId);
     if (chat == null || reply == null) return const [];
-    return _room._roster(chat).addressees(reply.copyWith(parts: turn.parts));
+    return _room._floor
+        .rosterOf(chat)
+        .addressees(reply.copyWith(parts: turn.parts));
   }
 
   @override
-  void steerRead(Turn turn) => _room._showSteering();
+  void steerRead(Turn turn) => _room._steering.show();
 
   @override
   void goalMoved(Turn turn, GoalEvent event) =>
