@@ -17,6 +17,8 @@ import "package:entoli_core/model/room/chat_room.dart" show retryWait;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
+import "package:entoli_core/model/system_notification.dart"
+    show isSystemNotification;
 import "package:entoli_core/model/todo.dart" show ChatTodos, todoToolName;
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart"
@@ -1666,8 +1668,12 @@ void main() {
         expect(prompts[0].participant, "explore");
         expect(prompts[1].participant, "build");
         // The second member answers the same prompt — the message was
-        // addressed to them both.
+        // addressed to them both, and it is one message on the log.
         expect(prompts[1].prompt.id, prompts[0].prompt.id);
+        expect(
+          messagesOf(id).where((m) => m.id == prompts[0].prompt.id),
+          hasLength(1),
+        );
       },
     );
 
@@ -2423,6 +2429,96 @@ void main() {
         expect(viewOf(id).chat!.todos!.items.last.content, "Run the tests");
       },
     );
+
+    /// A chat whose first reply wrote one task of [status] and was followed by
+    /// three exchanges, so the reminder gap has passed.
+    Future<(String, List<Message>)> seededTodo(String status) async {
+      final made = await app.repo.createChat();
+      Message ask(String id, String text) => Message(
+        id: id,
+        role: MessageRole.user,
+        createdAt: DateTime(2026),
+        addressees: const ["@athena"],
+        parts: [MessagePart.text(text: text)],
+      );
+      Message reply(String id, List<MessagePart> parts) => Message(
+        id: id,
+        role: MessageRole.assistant,
+        createdAt: DateTime(2026),
+        author: "@athena",
+        parts: parts,
+      );
+      final seeded = [
+        ask("p0", "do the work"),
+        reply("r0", [
+          MessagePart.toolCall(
+            toolCall: ToolCall(
+              id: "c-todo",
+              name: todoToolName,
+              argumentsJson: jsonEncode({
+                "todos": [
+                  {"content": "Run the tests", "status": status},
+                ],
+              }),
+            ),
+          ),
+          MessagePart.toolResult(
+            result: ToolResult(
+              callId: "c-todo",
+              returnCode: 0,
+              output: "0 of 1 tasks done.",
+            ),
+          ),
+        ]),
+        for (var i = 1; i <= 3; i++) ...[
+          ask("p$i", "follow-up $i"),
+          reply("r$i", [MessagePart.text(text: "reply $i")]),
+        ],
+      ];
+      await app.writeChat(made.copyWith(messages: seeded));
+      return (made.state.id, seeded);
+    }
+
+    test(
+      "a task list left open is reminded on the log ahead of the next prompt",
+      () async {
+        final (id, seeded) = await seededTodo("in_progress");
+        app.backend.scriptedEvents = const [TextDelta("ok"), DoneEvent()];
+        final controller = app.container.read(
+          chatControllerProvider(id).notifier,
+        );
+        await controller.send("what is left?");
+        await waitIdle(id);
+
+        final messages = messagesOf(id);
+        expect(messages, hasLength(seeded.length + 3));
+        final notice = messages[seeded.length];
+        // The app's own note, not a prompt the user sent.
+        expect(notice.role, MessageRole.system);
+        expect(isSystemNotification(textOf(notice)), isTrue);
+        expect(textOf(notice), contains("Run the tests"));
+        expect(textOf(messages[seeded.length + 1]), "what is left?");
+        expect(messages.last.role, MessageRole.assistant);
+
+        // The turn's own history already holds the reminder, ahead of the
+        // prompt it was opening.
+        expect(app.backend.prompts.single.history.last.id, notice.id);
+      },
+    );
+
+    test("a finished task list is not reminded of", () async {
+      final (id, seeded) = await seededTodo("completed");
+      app.backend.scriptedEvents = const [TextDelta("ok"), DoneEvent()];
+      final controller = app.container.read(
+        chatControllerProvider(id).notifier,
+      );
+      await controller.send("what is left?");
+      await waitIdle(id);
+
+      final messages = messagesOf(id);
+      expect(messages, hasLength(seeded.length + 2));
+      expect(messages.any((m) => isSystemNotification(textOf(m))), isFalse);
+    });
 
     test("a say over a running turn steers it, landing in its reply", () async {
       app.backend.hold = Completer<void>();

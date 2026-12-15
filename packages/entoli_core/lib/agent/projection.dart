@@ -10,6 +10,7 @@ import "../model/models.dart";
 import "../model/prompt_library.dart";
 import "../model/reaction.dart";
 import "../model/shell_command_analysis.dart" show isFileToolWork;
+import "../model/system_notification.dart";
 import "../model/todo.dart";
 import "../model/tool_arg.dart";
 import "../model/wired_skill.dart";
@@ -156,10 +157,22 @@ Future<List<LlmMessage>> projectionOf(
     // Before the marker: summarized, and the attachments with it — the bytes
     // are the expensive half of what the summary replaces.
     if (index < from) continue;
+    // Taken back before its turn ran: nobody was ever told it.
+    if (message.retraction == Retraction.beforeItsTurn) continue;
+    // Before the roles, the app logging its notices under two of them.
+    if (isNotice(message)) {
+      if (noticeFor(message, viewer)) {
+        projected.add(
+          LlmMessage(
+            role: LlmRole.user,
+            text: noticeTurnText(message.plainText, at: message.createdAt),
+          ),
+        );
+      }
+      continue;
+    }
     switch (message.role) {
       case MessageRole.user:
-        // Taken back before its turn ran: nobody was ever told it.
-        if (message.retraction == Retraction.beforeItsTurn) break;
         final text = _userText(message, resourcesDir, library);
         if (text.isEmpty) break;
         // The dress is the viewer's first mail: in [first], once. A call
@@ -240,6 +253,11 @@ Future<List<LlmMessage>> projectionOf(
 /// one that is no longer on disk, which is a file named to the model rather
 /// than a turn that fails.
 typedef ResourceLoader = Future<Uint8List?> Function(String resource);
+
+/// Whether [message] is mail for [viewer], the way the projection counts it:
+/// addressed to them, and not the app's own notice.
+bool isMailTo(Message message, String? viewer) =>
+    addressedTo(message, viewer) && !isNotice(message);
 
 /// A projection with nothing behind it to read bytes from: a sub-agent's
 /// transcript, which holds no user message and so no file part, and the tests

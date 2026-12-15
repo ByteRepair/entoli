@@ -81,17 +81,16 @@ class TodoList {
     // Not copied where it can be helped: the strip asks on every rebuild.
     final held = messages is List<Message> ? messages : messages.toList();
     for (var i = held.length - 1; i >= 0; i--) {
-      final message = held[i];
-      final author = nameOf(message.author);
-      if (viewer != null && author != null && author != viewer) continue;
-      if (lastOf(message) case final list?) return list;
+      if (lastOf(held[i], viewer: viewer) case final list?) return list;
     }
     return null;
   }
 
   /// The newest list [message] holds, or null where it made no `todo` call
-  /// that ran.
-  static TodoList? lastOf(Message message) {
+  /// that ran. [viewer] is [latestIn]'s.
+  static TodoList? lastOf(Message message, {String? viewer}) {
+    final author = nameOf(message.author);
+    if (viewer != null && author != null && author != viewer) return null;
     Map<String, ToolResult>? results;
     for (final part in message.parts.reversed) {
       if (part case ToolCallPart(

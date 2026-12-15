@@ -16,6 +16,7 @@ import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
 import "../integration_request.dart";
 import "../reaction.dart";
+import "../todo_reminder.dart";
 import "../turn_recorder.dart";
 import "../wired_skill.dart";
 import "agent.dart";
@@ -912,25 +913,40 @@ class ChatRoom {
     String? member,
     int generation = 0,
   }) async {
-    final logged = chat.messages.contains(prompt);
+    // By id: a mention list's later member brings the prompt as it was before
+    // the first one's turn stamped and logged it.
+    final loggedAt = chat.messages.indexWhere((m) => m.id == prompt.id);
+    final logged = loggedAt >= 0;
     final at = logged
-        ? chat.messages.indexOf(prompt)
+        ? loggedAt
         : replacing == null
         ? chat.messages.length
-        : chat.messages.indexOf(replacing);
+        : chat.messages.indexWhere((m) => m.id == replacing.id);
     // An edit whose message has gone since: nothing to stand beside.
     if (at < 0) return;
-    final history = chat.messages.take(at).toList();
     final roster = _roster(chat);
     final omada = roster.omada;
     final handle = member ?? roster.answering(prompt);
+    // Only ahead of a prompt new to the log: one before a logged prompt would
+    // rewrite what the model has already read.
+    final reminder =
+        replacing == null &&
+            !logged &&
+            prompt.role == MessageRole.user &&
+            answeredByModel(prompt.plainText)
+        ? TodoReminder.due(
+            chat.messages,
+            viewer: handle,
+          )?.message(id: _uuid.v4(), to: handle)
+        : null;
+    final history = [...chat.messages.take(at), ?reminder];
     // The routing record rides the say where it is written — a fresh send's
     // or an edit's say, stamped the one time here and the same copy logged
     // and sent; a say already on the log keeps the record the room made
     // where it landed, the way [omadaOn] is kept, since a member the library
     // lost since does not rewrite the room's past.
     final say = logged
-        ? prompt
+        ? chat.messages[loggedAt]
         : prompt.copyWith(
             omadaOn: omada,
             addressees: roster.addressees(prompt),
@@ -944,7 +960,7 @@ class ChatRoom {
     final reply = _newReply(author: "${CompletionKind.agent.trigger}$handle");
     final openingWithMode = logged
         ? [reply.copyWith(omadaOn: omada)]
-        : [say, reply];
+        : [?reminder, say, reply];
     final updated = chat
         .withTurn(openingWithMode, replacing: replacing)
         .copyWith(state: chat.state.copyWith(updatedAt: DateTime.now()));

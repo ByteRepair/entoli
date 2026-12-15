@@ -285,6 +285,15 @@ jobs (`ChatShellJobs.unheard`) and wakes the agent for the first end no call
 carried — the last reply's own end was the one that went unsaid. A stopped or
 failed turn wakes nothing.
 
+**A turn's opener can carry a note from the app.** A fresh turn's opening
+writes the task list's reminder ahead of the prompt as a system-role notice
+addressed to the member whose turn it is — one write with the prompt and
+reply (`_openTurn`), never a turn of its own and never through the user's
+steering inbox, which is the user's to withdraw and queue. The projection
+words a notice as what the app said (`noticeTurnText`), never as the user's
+mail, and `MessageRole.system` keeps it out of the prompts, chapters and
+actions it is not one of.
+
 ## Automatic retry rounds
 
 **A retryable failure is a blip the turn is carried on from, not an outcome.**

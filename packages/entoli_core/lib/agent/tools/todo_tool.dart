@@ -1,7 +1,7 @@
 import "../../model/agent_backend.dart";
 import "../../model/plan.dart" show planDoneToolName;
-import "../../model/system_notification.dart";
 import "../../model/todo.dart";
+import "../../model/todo_reminder.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "turn.dart";
@@ -103,15 +103,8 @@ class TodoTool extends AgentTool {
 
   @override
   Future<String?> beforeStop(Turn turn) async {
-    final left = turn.todos?.unfinished ?? const [];
-    if (left.isEmpty) return null;
-    return systemNotification([
-      "Your task list still has ${left.length} task(s) not completed:",
-      for (final item in left) "- ${item.content}",
-      "Carry on with them. If one turned out unnecessary, drop it from the "
-          "list; if the work they track is over, clear it with an empty one; "
-          "if you are stopping with tasks left, say in your reply which and "
-          "why.",
-    ]);
+    final list = turn.todos;
+    if (list == null || list.unfinished.isEmpty) return null;
+    return TodoReminder(list).atStop;
   }
 }
