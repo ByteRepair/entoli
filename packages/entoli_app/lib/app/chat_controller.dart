@@ -290,7 +290,7 @@ class ChatController extends Notifier<ChatViewState>
   /// The notification. A failure the user cannot see is a failure the app has
   /// to say — the turn is over, the chat is on disk, and the tap opens it.
   /// [line] is what the failing turn reported. Gated on the app being hidden
-  /// and the chat not headless: a reminder's completion is the scheduler's,
+  /// and the chat not headless: a trigger's completion is its manager's,
   /// and a second would be a double. Where the platform has no notification
   /// route the port is the no-op it always was.
   Future<void> _notifyFailure(TurnEnd? reason, String line) async {
@@ -308,7 +308,7 @@ class ChatController extends Notifier<ChatViewState>
     );
   }
 
-  /// A chat nobody watches — a reminder's — is the scheduler's to notify.
+  /// A chat nobody watches — a trigger's — is its manager's to notify.
   Future<bool> _isHeadless() async =>
       (await ref.read(chatRepositoryProvider).loadMeta(chatId)).headless ==
       true;

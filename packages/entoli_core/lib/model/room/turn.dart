@@ -145,7 +145,9 @@ final class Turn {
   /// Completes at the turn's true end — across retry rounds, one completion.
   Future<TurnEnd?> get done => _done.future;
 
-  bool get isStopped => _stopped.isCompleted;
+  /// How it was told to stop, where it was.
+  Stop? get stopped => _stop;
+  bool get isStopped => _stop != null;
 
   /// Write [records] — the say and the empty reply the turn opens with —
   /// behind [after], so a stop landing meanwhile closes the turn after its

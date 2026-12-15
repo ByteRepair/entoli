@@ -413,7 +413,7 @@ class ChatRoom {
   Future<void> interrupt() => _stopAll(Stop.interrupt);
 
   /// Stop the turn answering [sayId] as it begins, where it has not; where
-  /// it runs, the round it is in stops whole.
+  /// it runs, the round it is in stops whole, its siblings' turns too.
   Future<void> stopAnswering(String sayId, Stop how) async {
     if (_turns.answering(sayId) != null) return _stopAll(how);
     _stops.hold(sayId, how);
@@ -607,7 +607,11 @@ class ChatRoom {
   /// waiting stays on the log, unsent.
   Future<void> _turnEnded(Turn turn, TurnEnd? reason) async {
     if (_disposed) return;
-    final goesOn = reason == TurnEnd.done || reason == TurnEnd.stepLimit;
+    // A stop that landed as the turn closed finds its end already written,
+    // and still stops the round.
+    final goesOn =
+        !turn.isStopped &&
+        (reason == TurnEnd.done || reason == TurnEnd.stepLimit);
     // What was said to the turn and never read goes after it. Landed while
     // the turn still holds the room, so a send racing this queues behind it.
     final unread = _steers.close(turn);
@@ -628,7 +632,12 @@ class ChatRoom {
       _floor.clear();
       _answers.turnEnded(turn.replyId, reason);
       // An interruption leaves its questions open, as it leaves its turns.
-      if (reason != null) _answers.roundStopped(reason);
+      final roundEnd = switch (turn.stopped) {
+        Stop.interrupt => null,
+        Stop.abort => TurnEnd.aborted,
+        null => reason,
+      };
+      if (roundEnd != null) _answers.roundStopped(roundEnd);
       return;
     }
     // The user's own words dispatch ahead of the agents': handoffs read the

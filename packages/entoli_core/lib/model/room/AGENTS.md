@@ -340,6 +340,13 @@ app in that window would lose them — and would leave a log that reads as kille
 when it was not. The window is milliseconds on a disk. A write that fails still
 has to clear the flag, or the composer stays disabled with nothing running.
 
+**A stop is the round's, whenever it lands.** `_stopAll` clears the floor at
+once, so a pass still seating the round's members seats no more. A stop
+arriving while a turn's close is being written finds its end decided — the
+log says `done` — and the room still treats the round as stopped
+(`Turn.stopped`): what was unread lands unsent, nothing hands off, and
+whoever waits on what the round had not reached is answered as stopped.
+
 **What was left running can start the next turn.** A background job, a
 background sub-agent and a sub-session each report to the chat's inbox when they
 finish (`ChatInbox`, `model/background_report.dart`), and with no turn running

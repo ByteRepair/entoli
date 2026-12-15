@@ -5,11 +5,11 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/chat_log.dart";
-import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/models.dart"
     show
         CallEvents,
         CardStates,
+        CompletionKind,
         IntegrationAnswer,
         IntegrationRequestPart,
         JobEnd,
@@ -56,9 +56,16 @@ class _Host implements RoomHost, RoomSettings {
   /// Run as the room names its chat: mid-pass, its first turn just seated.
   void Function()? onFirstSaid;
 
+  /// Run once, at the next reading of the roster.
+  void Function()? onRoster;
+
   @override
-  Roster roster(String? project) =>
-      _read(Roster(omada: team != null, library: team ?? testLibrary()));
+  Roster roster(String? project) {
+    final reading = onRoster;
+    onRoster = null;
+    reading?.call();
+    return _read(Roster(omada: team != null, library: team ?? testLibrary()));
+  }
 
   @override
   OmadaOrdering ordering(String? project) => _read(order);
@@ -217,6 +224,52 @@ void main() {
       (m) => m.role == MessageRole.assistant,
     );
     expect(replies, hasLength(1));
+  });
+
+  test("a stop landing as the turn closes still stops the round", () async {
+    final hold = app.backend.hold = Completer<void>();
+    // No end scripted: the turn closes when the hold lets its stream end.
+    app.backend.scriptedEvents = const [TextDelta("hi")];
+    addTearDown(() => app.backend.hold?.complete());
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+    await room.send("and another thing");
+    final done = room.turnDone;
+    // The close routes the reply, its end already decided.
+    Future<void>? stopped;
+    host.onRoster = () => stopped = room.abort();
+
+    app.backend.hold = null;
+    hold.complete();
+    await done;
+    await stopped;
+
+    expect(stopped, isNotNull);
+    expect(room.state.isRunning, isFalse);
+    expect(
+      [for (final p in app.backend.prompts) p.prompt.plainText],
+      ["hello"],
+    );
+  });
+
+  test("a step limit's notice goes with the next turn's end", () async {
+    app.backend.scriptedRounds = [
+      const [StepLimitEvent(3), DoneEvent()],
+      const [ErrorEvent("nope"), DoneEvent()],
+    ];
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => host.ended.length == 1, what: "the step limit");
+    expect(room.state.unfinishedNotice, isNotNull);
+
+    await room.send("again");
+    await waitFor(() => host.ended.length == 2, what: "the failure");
+
+    expect(host.ended, [TurnEnd.stepLimit, TurnEnd.error]);
+    expect(room.state.unfinishedNotice, isNull);
   });
 
   test("a steer unread at an interruption stays on the log, unsent", () async {
