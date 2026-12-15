@@ -45,12 +45,14 @@ each under `model/room/`:
   in flight. `steering` is `Steers`'s snapshot, deliberately: a turn
   empties its inbox before its reply shows what it took.
 - **`Loading`** — the first read off disk, the one thing that says whether
-  it is over. Whatever reads the conversation to act waits on it: the room
-  for what it decides, each piece for what it does, so a verb that only
-  forwards awaits nothing. What acts on a turn in flight — a steer queued or
-  taken back, an approval, a compaction after one — or on a stop held for
-  one (`stopAnswering`, `heldStops`) reads no conversation and waits on
-  nothing.
+  it is over. Whatever may be the first thing asked of a room waits on it:
+  the room for what it decides, each piece for what it does, so a verb that
+  only forwards awaits nothing. Three kinds do not wait. What acts on a turn
+  in flight or just over — a steer queued or taken back, an approval, a
+  compaction at the settle — since a turn ran, so the chat is read. A stop
+  held for a turn not begun (`stopAnswering`, `heldStops`), which reads no
+  conversation. And `applyState` and `applyTitle`, which do nothing before
+  the load, since it reads the same write off disk.
 - **`RoomCommand`** — a `/skill` the room runs as code. `Goals` and
   `Compaction` are the two, each holding both moments a command has: sent,
   and a turn opening on it. Adding one is a class and its line in

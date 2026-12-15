@@ -695,9 +695,9 @@ assistant message per turn and the interrupted turn is not over, so
 `Turn.carryOn` seeds the recorder's `_logged` with the parts the log already
 holds and a checkpoint writes only what this turn puts on the end. The message
 is then closed by a second `turnEnd`, which is why the classifier reads the last
-record naming a message rather than the first — and why `_outcome` is
-turn-scoped rather than read off the reply's parts, which is what it used to be.
-One message was one turn until this landed.
+record naming a message rather than the first — and why `TurnRecorder.outcome`
+is turn-scoped rather than read off the reply's parts, which is what it used to
+be. One message was one turn until this landed.
 
 `BuiltinAgent.resume` is `run` without the task, over a session rebuilt from
 `projectionOf` the conversation **whether or not one is already held**. Not

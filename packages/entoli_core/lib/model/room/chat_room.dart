@@ -159,11 +159,11 @@ class ChatRoom {
 
   bool get _disposed => _view.isClosed;
 
-  /// The first read of the chat off disk. **Whatever reads the conversation
-  /// to act waits on it**: a room is built the moment something asks for it
-  /// and driven in the same breath, and a turn started before this lands
-  /// finds no chat and silently does nothing. What acts on a turn in flight,
-  /// or on a stop held for one, reads no conversation and waits on nothing.
+  /// The first read of the chat off disk. **Whatever may be the first thing
+  /// asked of a room waits on it**: a room is built the moment something
+  /// asks for it and driven in the same breath, and a turn started before
+  /// this lands finds no chat and silently does nothing. What acts on a turn
+  /// in flight or just over does not wait: a turn ran, so the chat is read.
   late final Loading _loading;
 
   /// Completes once the conversation is read, so [state] holds it.
@@ -218,7 +218,8 @@ class ChatRoom {
   bool get owesAWake => _background.owesAWake;
 
   /// Take a state written elsewhere — the sidebar pinning this chat — in
-  /// place. Reloading instead would dispose a running turn.
+  /// place. Reloading instead would dispose a running turn. Nothing to do
+  /// where the chat is not loaded yet: it reads the same write off disk.
   void applyState(ChatState written) =>
       _view.updateChat((chat) => chat.copyWith(state: written));
 
