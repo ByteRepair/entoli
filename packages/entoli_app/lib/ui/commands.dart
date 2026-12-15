@@ -18,7 +18,7 @@ import "marketplace/marketplace_page.dart";
 import "project_actions.dart";
 import "selection.dart";
 import "settings/settings_category.dart";
-import "voice/voice_page.dart";
+import "voice/open_voice.dart";
 import "sidebar/project_palette.dart";
 
 /// What each [AppItem] does, and whether it can now: one snapshot of the app

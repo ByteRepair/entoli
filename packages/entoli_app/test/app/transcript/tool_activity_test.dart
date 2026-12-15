@@ -28,7 +28,6 @@ void main() {
 
   test("a tool with no UI of its own gets the defaults", () {
     final ui = toolActivityFor("memory_save");
-    expect(ui.spoken(AppLanguage.english.translations), "Used memory_save");
     expect(
       ui.approval(AppLanguage.english.translations).$2,
       "Allow memory_save?",

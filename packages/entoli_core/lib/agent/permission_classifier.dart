@@ -2,7 +2,7 @@ import "dart:math" show min;
 
 import "package:flutter/foundation.dart" show visibleForTesting;
 
-import "../model/formatting.dart" show safeCut, safeTail;
+import "../model/formatting.dart" show cutHead, cutTail;
 import "../model/permission.dart";
 import "../model/tool_arg.dart";
 import "../model/shell.dart" show bashToolName;
@@ -203,7 +203,7 @@ that must never run. A write you are merely unsure about is ask.
       "${asked}Tool: $toolName"
           "${bash && boolArg(argumentsJson, "unsandboxed") ? " (unsandboxed: true)" : ""}",
       if (description != null)
-        "Description (the agent's claim): ${_head(description, _asideCap)}",
+        "Description (the agent's claim): ${cutHead(description, _asideCap)}",
       "Arguments: $args",
       "Workspace: $workspace",
       // The app pins both, so a command naming them names known places.
@@ -253,15 +253,9 @@ that must never run. A write you are merely unsure about is ask.
   static const _open = "<<<\n";
   static const _close = "\n>>>";
 
-  static String _head(String text, int most) =>
-      text.length <= most ? text : "${safeCut(text, most)}…";
-
-  static String _tail(String text, int most) =>
-      text.length <= most ? text : "…${safeTail(text, most)}";
-
   /// [text]'s end, quoted, in at most [most] characters.
   static String _quoted(String text, int most) =>
-      "$_open${_tail(text, most - _open.length - _close.length - 1)}$_close";
+      "$_open${cutTail(text, most - _open.length - _close.length - 1)}$_close";
 
   /// What of [blocks] fits in [room], newest first, back in order: each
   /// kept whole or dropped.
@@ -286,9 +280,9 @@ that must never run. A write you are merely unsure about is ask.
   static String requestBlock(ClassifierRequest request, {required int budget}) {
     final asked = request.asked;
     final asides = [
-      if (request.goal case final goal?) "Goal: ${_head(goal, _asideCap)}",
+      if (request.goal case final goal?) "Goal: ${cutHead(goal, _asideCap)}",
       if (request.task case final task?)
-        "Current plan task: ${_head(task, _asideCap)}",
+        "Current plan task: ${cutHead(task, _asideCap)}",
     ];
     final room = budget - asides.join("\n").length;
     final callRoom = (room * _callsShare).floor();
@@ -310,8 +304,8 @@ that must never run. A write you are merely unsure about is ask.
     ], messageRoom - steered.used);
     final calls = _fit([
       for (final call in request.calls)
-        "- ${call.tool}: ${_head(_pretty(call.argumentsJson, call.tool), _callCap)}"
-            "${call.refused.isEmpty ? "" : "\n  the sandbox refused: ${_head(call.refused.join(", "), _callCap)}"}",
+        "- ${call.tool}: ${cutHead(_pretty(call.argumentsJson, call.tool), _callCap)}"
+            "${call.refused.isEmpty ? "" : "\n  the sandbox refused: ${cutHead(call.refused.join(", "), _callCap)}"}",
     ], callRoom);
     String header(String title, List<Object> all, List<String> kept) =>
         kept.length == all.length

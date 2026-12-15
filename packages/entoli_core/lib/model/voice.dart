@@ -116,7 +116,7 @@ abstract class Voice {
 
   /// Load the models and open the microphone. Throws if a model is not
   /// installed or will not load, which the caller shows rather than swallows —
-  /// a voice screen that opens silent is worse than one that says why.
+  /// voice mode that opens silent is worse than one that says why.
   ///
   /// **With no [hearing] there is nothing to listen with**: no
   /// microphone is opened and the session only speaks. That is the button

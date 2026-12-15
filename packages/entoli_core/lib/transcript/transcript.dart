@@ -35,7 +35,7 @@ class Transcript {
     var on = false;
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
     final goals = chat.goals.groupListsBy((g) => g.afterMessageId);
-    final captions = Caption.of(chat);
+    final captions = chat.captions.groupListsBy((c) => c.after);
     void saidAfter(String? id) {
       final said = captions[id];
       if (said != null) rows.add(CaptionsRow(said));

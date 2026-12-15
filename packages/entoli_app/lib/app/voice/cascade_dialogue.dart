@@ -1,6 +1,5 @@
 import "dart:async";
 
-import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/speech_text.dart";
@@ -58,9 +57,6 @@ class CascadeDialogue implements VoiceDialogue {
       status == VoiceStatus.speaking ? null : _session?.level;
 
   @override
-  ValueListenable<List<Caption>>? get captions => null;
-
-  @override
   Future<void> open() async {
     final session = await _start();
     // Closed while the models loaded — the notification's Stop, or a pop
@@ -85,15 +81,9 @@ class CascadeDialogue implements VoiceDialogue {
   /// phone at all, and a television is that whether or not anyone is speaking.
   ///
   /// The cost is that talking over a reply no longer stops it. Stop does, and
-  /// it is under the orb the whole time.
+  /// it is in the dock the whole time.
   @override
-  bool hears(VoiceViewState state) {
-    if (!state.isOn || state.paused) return false;
-    // Touch to speak: the button is the whole of it, and the turn it belongs to
-    // is whichever one the user pressed it during.
-    if (state.pushToTalk) return true;
-    return state.status == VoiceStatus.listening;
-  }
+  bool hearsDuring(VoiceStatus status) => status == VoiceStatus.listening;
 
   /// [finish] keeps the sentence in flight. A close because the turn moved on
   /// drops it, and there is no third kind.
@@ -144,17 +134,17 @@ class CascadeDialogue implements VoiceDialogue {
   Future<void> _say(String text) async {
     if (text.trim().isEmpty || !_stage.isOn) return;
     // Not waited for where there is one: the microphone shuts on the word.
-    if (_stage.chat == null && await _stage.openChat() == null) return;
+    final chat = _stage.chat ?? await _stage.openChat();
+    if (chat == null) return;
     // A turn still running here is one whose utterance arrived late — the
     // microphone is shut for as long as one runs. Aborting waits for the turn
     // to be written and closed, so what is said next lands after it rather than
     // into it.
-    if (_stage.view?.isRunning ?? false) await _stage.chat?.abort();
-    if (!_stage.mounted) return;
+    if (_stage.view?.isRunning ?? false) await chat.abort();
     // Sent whether or not the session is still on — these words were heard
     // while it was. The status is not: a stopped session is not thinking.
     _stage.show(VoiceStatus.thinking);
-    await _stage.chat?.send(text, spoken: true);
+    await chat.send(text, spoken: true);
   }
 
   /// The reply, as it is written, turned into sentences and said. Reading it out

@@ -76,6 +76,7 @@ import "package:entoli_app/data/builtin/llm/providers/presets.dart"
 import "package:entoli_app/data/local/apple_fm.dart" show AppleFm;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/chat_controller.dart";
+import "package:entoli_app/app/voice_controller.dart";
 import "package:entoli_app/app/l10n/language.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/app/mirror_controller.dart";
@@ -607,6 +608,32 @@ class TestApp {
     return chat;
   }
 
+  /// Voice mode over [chatId] in the chat pane, or on the new-chat screen for
+  /// null, held as the app's root holds it.
+  Future<VoiceController> startVoice(String? chatId) async {
+    container.listen(voiceControllerProvider, (_, _) {});
+    container.read(selectedChatIdProvider.notifier).select(chatId);
+    if (chatId != null) {
+      await waitFor(
+        () => container.read(chatControllerProvider(chatId)).chat != null,
+        what: "the chat to load",
+      );
+    }
+    final voice = container.read(voiceControllerProvider.notifier);
+    await voice.start(chatId);
+    return voice;
+  }
+
+  /// Turns that stay open until the test lets them go.
+  Completer<void> holdTurns() {
+    final hold = backend.hold = Completer<void>();
+    addTearDown(() {
+      backend.hold = null;
+      if (!hold.isCompleted) hold.complete();
+    });
+    return hold;
+  }
+
   /// A whole chat on disk, conversation and all.
   Future<void> writeChat(Chat chat, {bool finished = true}) =>
       writeChatVia(repo, chat, finished: finished);
@@ -945,8 +972,7 @@ Future<String> heldTurn(
   EdgeInsets bars = EdgeInsets.zero,
 }) async {
   app.backend.scriptedEvents = [event];
-  app.backend.hold = Completer<void>();
-  addTearDown(() => app.backend.hold?.complete());
+  app.holdTurns();
 
   final chat = await io(tester, () => app.repo.createChat());
   final id = chat.state.id;

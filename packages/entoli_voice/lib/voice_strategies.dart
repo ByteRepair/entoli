@@ -105,7 +105,7 @@ abstract class MicrophoneListener implements Listener {
     gate.measure(loudness);
     // Falls rather than drops, so the circle follows a voice instead of
     // flickering with it — and rounded, so a floor creeping by a hundredth does
-    // not wake the orb at all: a `ValueNotifier` drops a write of what it
+    // not wake the voiceprint at all: a `ValueNotifier` drops a write of what it
     // already holds, and this is on the audio path.
     final level = math.max(gate.level, _levelOf.value * _levelFall);
     _levelOf.value = (level * 100).round() / 100;

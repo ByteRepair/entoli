@@ -1,3 +1,4 @@
+import "../caption.dart";
 import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../log.dart";
@@ -7,8 +8,8 @@ import "room_log.dart";
 import "room_view.dart";
 
 /// What is kept about a call after its turn: an event that happened to it
-/// — a job's end, the replies suggested under an answer, a caption of a live
-/// conversation — and where the user moved its card.
+/// — a job's end, the replies suggested under an answer — and where the user
+/// moved its card. A caption of a live conversation is kept the same way.
 final class CallNotes {
   CallNotes(this._view, this._log, this._repo, this._chatId, this._loading);
 
@@ -20,19 +21,35 @@ final class CallNotes {
 
   /// Keep an event of [kind] about the call [id]: on the log through the
   /// room's queue, and on the chat on screen. Done once the log has it.
-  Future<void> event(String id, String kind, Map<String, dynamic> data) async {
+  Future<void> event(String id, String kind, Map<String, dynamic> data) =>
+      _keep(
+        id,
+        kind,
+        data,
+        (chat) => chat.copyWith(
+          callEvents: withCallEvent(chat.callEvents, id, kind, data),
+        ),
+      );
+
+  Future<void> caption(Caption caption) => _keep(
+    caption.id,
+    Caption.eventKind,
+    caption.toJson(),
+    (chat) => chat.copyWith(captions: chat.captions.having(caption)),
+  );
+
+  Future<void> _keep(
+    String id,
+    String kind,
+    Map<String, dynamic> data,
+    Chat Function(Chat chat) shown,
+  ) async {
     final written = _log.append([
       ChatRecord.callEvent(callId: id, kind: kind, data: data),
     ]);
     // After the load, which may have read the log before this line landed.
     if (_loading.pending case final loading?) await loading;
-    if (!_view.isClosed) {
-      _view.updateChat(
-        (chat) => chat.copyWith(
-          callEvents: withCallEvent(chat.callEvents, id, kind, data),
-        ),
-      );
-    }
+    if (!_view.isClosed) _view.updateChat(shown);
     await written;
   }
 

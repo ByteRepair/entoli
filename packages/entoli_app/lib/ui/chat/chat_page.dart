@@ -52,7 +52,8 @@ import "widgets/needs_setup_bar.dart";
 import "widgets/sync_indicator.dart";
 import "widgets/chat_strip.dart";
 import "widgets/view_only_bar.dart";
-import "../voice/voice_page.dart" show openVoice, startVoiceChat;
+import "../voice/open_voice.dart";
+import "../voice/voice_seat.dart";
 import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
 import "package:entoli_core/transcript/turn_driver.dart";
@@ -109,24 +110,27 @@ class _NewChatState extends ConsumerState<_NewChat> {
       WidgetReader(ref),
       ref.watch(selectedProjectProvider),
       say: _say,
-      startVoice: (meta) {
-        if (mounted) startVoiceChat(context, ref, meta: meta);
+      openVoice: () {
+        if (mounted) startVoiceChat(context, ref);
       },
     );
     if (slot is ComposerStarting) return const SizedBox.shrink();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const _CommandHint(),
-        switch (slot) {
-          ComposerReady(:final binding) => Composer(
-            model: _model,
-            binding: binding,
-          ),
-          ComposerViewOnly() => const ViewOnlyBar(),
-          _ => const NeedsSetupBar(),
-        },
-      ],
+    return VoiceSeat(
+      chatId: null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _CommandHint(),
+          switch (slot) {
+            ComposerReady(:final binding) => Composer(
+              model: _model,
+              binding: binding,
+            ),
+            ComposerViewOnly() => const ViewOnlyBar(),
+            _ => const NeedsSetupBar(),
+          },
+        ],
+      ),
     );
   }
 
@@ -500,9 +504,12 @@ class _AppBrand extends StatelessWidget {
 
 /// The page with no conversation on it yet — one still being read off disk,
 /// or still on its way from a paired device. Carries the way back to the
-/// sidebar the real page would, where there is one.
+/// sidebar the real page would, where there is one, and the dock: the first
+/// word of a voice session makes the chat it goes on in.
 class _Waiting extends StatelessWidget {
-  const _Waiting();
+  const _Waiting({required this.chatId});
+
+  final String chatId;
 
   @override
   Widget build(BuildContext context) {
@@ -511,7 +518,10 @@ class _Waiting extends StatelessWidget {
       appBar: leading == null
           ? null
           : AppBar(leading: leading, title: const _AppBrand()),
-      body: const Center(child: CircularProgressIndicator()),
+      body: ReadableColumn(
+        bottom: VoiceSeat(chatId: chatId, child: const SizedBox.shrink()),
+        child: const Center(child: CircularProgressIndicator()),
+      ),
     );
   }
 }
@@ -584,7 +594,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     final view = ref.watch(on.view);
     final driver = ref.watch(on.driver);
     final chat = view.chat;
-    if (chat == null) return const _Waiting();
+    if (chat == null) return _Waiting(chatId: widget.chatId);
     // Check expiry once per open: a temporary chat whose window has passed is
     // offered a choice between keeping it (turning its TTL off) and deleting it.
     if (on.runsHere && _expiryChecked != widget.chatId) {
@@ -723,10 +733,22 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     );
     return switch (slot) {
       ComposerReady(:final binding) => over(
-        Composer(key: _composer, model: _model, binding: binding),
+        VoiceSeat(
+          chatId: widget.chatId,
+          child: Composer(key: _composer, model: _model, binding: binding),
+        ),
       ),
-      ComposerAnswering() => over(TurnQuestions(view: view, notifier: driver!)),
-      ComposerNeedsSetup() => const NeedsSetupBar(),
+      ComposerAnswering() => over(
+        VoiceSeat(
+          chatId: widget.chatId,
+          asking: true,
+          child: TurnQuestions(view: view, notifier: driver!),
+        ),
+      ),
+      ComposerNeedsSetup() => VoiceSeat(
+        chatId: widget.chatId,
+        child: const NeedsSetupBar(),
+      ),
       ComposerImported() => ImportedBar(chat: view.chat!.state),
       ComposerViewOnly() || ComposerStarting() => const ViewOnlyBar(),
     };

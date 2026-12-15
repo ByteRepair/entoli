@@ -218,7 +218,7 @@ class WebRtcCall implements LiveCall {
   }
 
   /// The statistics are linear and speech sits low in them, so it is drawn out
-  /// to fill the orb; rounded, so a steady room wakes nobody.
+  /// to fill the voiceprint; rounded, so a steady room wakes nobody.
   static double _shown(num level) =>
       ((level * 4).clamp(0.0, 1.0) * 100).round() / 100;
 

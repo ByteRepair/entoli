@@ -124,7 +124,8 @@ one changes the rule here first.
 
 1. **Desk and paper, two depths and no third.** What navigates — the sidebar,
    settings' categories, a drawer, the bar over a docked panel — lies on the
-   desk, `Edition.desk`. What is read or worked in lies on paper,
+   desk, `Edition.desk`, and so does what is pressed while the page is read: the
+   voice dock. What is read or worked in lies on paper,
    `colorScheme.surface`. In a wide window the page is a sheet raised off the
    desk: a 10 px margin, `Corners.sheet` and `Edition.shadow`, drawn once by
    `SidePanelFrame` (see "The side panel frame" in
@@ -139,7 +140,8 @@ one changes the rule here first.
    a control or two on them that takes it too: its slides are read, and the
    dots and buttons that walk them lie on the desk. In a narrow window the page is the paper, edge
    to edge. What floats over the paper — the composer, a picked row on the
-   desk, a card the reader opens, like a marketplace collection — is `Paper`
+   desk, the voiceprint's disc, a card the reader opens, like a marketplace
+   collection — is `Paper`
    (`view/widgets/paper.dart`), lifted by the same shadow. Nothing else casts
    one, and there is no Material elevation tint: `surfaceTint` is
    transparent and no surface is tinted with the accent. The depth rules are
@@ -150,7 +152,8 @@ one changes the rule here first.
    bubble, code, a field's fill — take the warm `surfaceContainer*` washes.
    Separators are `outlineVariant` hairlines. `secondary` (sepia) and
    `tertiary` (slate teal) are there for Material's components, the shell
-   composer and system notices, never as a second brand colour.
+   composer, system notices and the voiceprint while the agent works, never as a
+   second brand colour.
 3. **Three faces, by what the text is for.** Playfair Display for titles
    (`display*`, `headline*`, `titleLarge`, `titleMedium`). Source Serif 4 for
    what is read: the body tiers, list rows, the conversation. Inter for what
@@ -194,8 +197,7 @@ tints every surface, and no seed lands on cream paper. What a scheme has no
 role for — the desk, the shadow, and `success`, the green of a state reached
 (the tour's models ready) — is `Edition`, a
 `ThemeExtension` that a widget reads with `Edition.of`. A new colour goes into
-one of the two, never into a widget as a literal. The two voice colours are
-the one exception, and "The screen" says why.
+one of the two, never into a widget as a literal.
 
 **`entoliTheme` is the whole of the theming.** It takes a `Brightness` and
 nothing else, since light and dark differ by nothing else, and it sets every

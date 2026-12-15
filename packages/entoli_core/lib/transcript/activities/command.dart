@@ -13,18 +13,11 @@ import "../host.dart";
 import "../translation.dart";
 import "tool_run.dart";
 
-/// What voice mode says of a command, whoever ran it — the model through
-/// `bash`, or the user through `!`.
-final ranACommand = Phrase((tr) => tr.transcript.ranACommand);
-
 final class BashActivity extends ToolActivity {
   const BashActivity();
 
   @override
   String get tool => bashToolName;
-
-  @override
-  String spoken(Translations tr) => ranACommand.said(tr);
 
   @override
   (TranscriptGlyph, String) approval(Translations tr) =>

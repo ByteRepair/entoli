@@ -13,9 +13,6 @@ final class ReadActivity extends ToolActivity {
   String get tool => readToolName;
 
   @override
-  String spoken(Translations tr) => tr.transcript.readAFile;
-
-  @override
   (TranscriptGlyph, String) approval(Translations tr) =>
       (TranscriptGlyph.file, tr.transcript.readThisFile);
 }
@@ -78,9 +75,6 @@ final class WriteActivity extends ChangeActivity {
   String get tool => writeToolName;
 
   @override
-  String spoken(Translations tr) => tr.transcript.wroteAFile;
-
-  @override
   String title(Run run, Translations tr) =>
       tr.transcript.wrotePath(path: run.call?.argumentsText ?? "").trim();
 
@@ -96,9 +90,6 @@ final class EditActivity extends ChangeActivity {
 
   @override
   String get tool => editToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.editedAFile;
 
   @override
   String title(Run run, Translations tr) =>

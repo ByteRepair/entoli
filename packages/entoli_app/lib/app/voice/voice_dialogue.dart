@@ -1,4 +1,3 @@
-import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 
@@ -9,19 +8,17 @@ import "voice_state.dart";
 /// has whichever way it is held — the one microphone, the chat it makes, the
 /// foreground hold — is the controller's.
 abstract interface class VoiceDialogue {
-  /// What the orb follows in [status]: how loud whoever is talking is. Null
+  /// What the voiceprint follows in [status]: how loud whoever is talking is. Null
   /// where that is not known.
   ValueListenable<double>? levelIn(VoiceStatus status);
-
-  /// See [VoiceViewState.captions].
-  ValueListenable<List<Caption>>? get captions;
 
   /// Opens the devices. Throws where it cannot, and leaves nothing open where
   /// it was closed meanwhile.
   Future<void> open();
 
-  /// Whether the microphone is to be open in [state].
-  bool hears(VoiceViewState state);
+  /// Whether the microphone is open in [status] with nobody holding it open
+  /// or shut.
+  bool hearsDuring(VoiceStatus status);
 
   /// Asked after every change of state, so most calls change nothing.
   /// [finish] where the user shut it, having finished talking.
@@ -38,9 +35,6 @@ abstract interface class VoiceDialogue {
 
 /// What a [VoiceDialogue] acts on: the session it is held in.
 abstract interface class VoiceStage {
-  /// Whether the session is still there to act on at all, running or not.
-  bool get mounted;
-
   VoiceStatus get status;
 
   bool get isOn;

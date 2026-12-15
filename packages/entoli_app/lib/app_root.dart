@@ -44,6 +44,7 @@ import "package:entoli_shell/entoli_shell.dart"
 import "package:entoli_webview/entoli_webview.dart" show PluginWebView;
 import "package:flutter_localizations/flutter_localizations.dart";
 
+import "app/voice_controller.dart" show voiceControllerProvider;
 import "app/app_menus.dart";
 import "core/platform/background_work.dart";
 import "core/platform/form_factor.dart" show isApple, isPhone;
@@ -495,6 +496,9 @@ class AppSession {
     container.read(localPrefillTriggerProvider);
     container.read(chatDeletionRefreshProvider);
     container.listen(placeSelectedProjectProvider, (_, _) {});
+    // A page pushed over the dock pauses what the dock watches, and a session
+    // goes on under one.
+    container.listen(voiceControllerProvider, (_, _) {});
     // After every port it reaches is bound: an action can be waiting on the
     // platform side for this, having launched the app itself.
     platform.listenForIntents(

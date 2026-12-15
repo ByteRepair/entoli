@@ -78,6 +78,14 @@ String safeTail(String text, int count) {
   return text.substring(first >= 0xDC00 && first <= 0xDFFF ? at + 1 : at);
 }
 
+/// [text]'s start, marked where it goes on past [most].
+String cutHead(String text, int most) =>
+    text.length <= most ? text : "${safeCut(text, most)}…";
+
+/// [text]'s end, marked where it began before the last [most].
+String cutTail(String text, int most) =>
+    text.length <= most ? text : "…${safeTail(text, most)}";
+
 /// "1 chat", "3 chats".
 String plural(int count, String unit) => "$count $unit${count == 1 ? "" : "s"}";
 

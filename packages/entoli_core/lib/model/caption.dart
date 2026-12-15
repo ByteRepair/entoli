@@ -1,7 +1,4 @@
-import "package:collection/collection.dart";
-
 import "live_voice.dart" show LiveSpeaker;
-import "models.dart";
 
 /// What one side said in a live conversation, kept on the log as a
 /// `callEvent` keyed by its own id: part of the chat's history and no part of
@@ -40,7 +37,9 @@ final class Caption {
     "after": ?after,
   };
 
-  static Caption? _parse(String id, Map<String, dynamic> data) {
+  /// The one logged as [data] under [id], or null where this build cannot
+  /// read it.
+  static Caption? parse(String id, Map<String, dynamic> data) {
     if (data case {
       "speaker": final String who,
       "text": final String text,
@@ -62,17 +61,15 @@ final class Caption {
     }
     return null;
   }
+}
 
-  // Read once per event: the page asks on every streamed token.
-  static final _read = Expando<Caption>();
-
-  /// [chat]'s, oldest first, by the message each was said after.
-  static Map<String?, List<Caption>> of(Chat chat) {
-    final said = [
-      for (final MapEntry(key: id, value: kinds) in chat.callEvents.entries)
-        if (kinds[eventKind] case final data?)
-          ?(_read[data] ??= _parse(id, data)),
-    ]..sort((a, b) => a.at.compareTo(b.at));
-    return said.groupListsBy((c) => c.after);
-  }
+/// A chat's, oldest first.
+extension Captions on List<Caption> {
+  /// With [caption] in its place, instead of what it said before. One with
+  /// nothing in it is none.
+  List<Caption> having(Caption caption) => [
+    for (final c in this)
+      if (c.id != caption.id) c,
+    if (caption.text.isNotEmpty) caption,
+  ]..sort((a, b) => a.at.compareTo(b.at));
 }

@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:freezed_annotation/freezed_annotation.dart";
 
+import "caption.dart";
 import "models.dart";
 import "wired_skill.dart";
 
@@ -248,6 +249,7 @@ class Replayed {
     this.compactions = const [],
     this.callEvents = const {},
     this.goals = const [],
+    this.captions = const [],
     this.calls = const {},
   });
 
@@ -272,6 +274,9 @@ class Replayed {
 
   /// See [Chat.goals]: thread order, and log order after any one message.
   final List<GoalMark> goals;
+
+  /// See [Chat.captions].
+  final List<Caption> captions;
 }
 
 /// The tree a log describes, folded one record at a time.
@@ -298,6 +303,7 @@ class ChatTree {
   final _compactions = <String, ConversationCompaction>{};
   final _goals = <String, List<GoalMark>>{};
   var _callEvents = <String, Map<String, Map<String, dynamic>>>{};
+  var _captions = const <Caption>[];
 
   /// The child of [of] the thread runs through: the one last selected, or
   /// failing that the newest, since a thread just written is the one to read.
@@ -471,6 +477,11 @@ class ChatTree {
           );
         }
 
+      case CallEventRecord(kind: Caption.eventKind, :final callId, :final data):
+        if (Caption.parse(callId, data) case final caption?) {
+          _captions = _captions.having(caption);
+        }
+
       case CallEventRecord(:final callId, :final kind, :final data):
         _callEvents = withCallEvent(_callEvents, callId, kind, data);
 
@@ -508,6 +519,7 @@ class ChatTree {
       compactions: liveCompactions,
       callEvents: _callEvents,
       goals: liveGoals,
+      captions: _captions,
       calls: {for (final node in nodes.values) ...node.toolResults.keys},
     );
   }
@@ -535,6 +547,7 @@ Chat chatFrom(ChatState state, List<ChatRecord> records) {
     compactions: replayed.compactions,
     callEvents: replayed.callEvents,
     goals: replayed.goals,
+    captions: replayed.captions,
   );
 }
 

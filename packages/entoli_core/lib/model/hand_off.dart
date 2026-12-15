@@ -1,5 +1,5 @@
 import "caption.dart";
-import "formatting.dart" show safeCut, safeTail;
+import "formatting.dart" show cutHead, cutTail;
 import "live_voice.dart" show LiveSpeaker;
 
 /// Work the model holding a live conversation passes to the agent: what it
@@ -7,9 +7,7 @@ import "live_voice.dart" show LiveSpeaker;
 /// out. Both are bounded, the request keeping its start and the talk its end.
 final class HandOff {
   HandOff(String request, Iterable<Caption> said)
-    : request = request.length > maxRequest
-          ? "${safeCut(request, maxRequest)}…"
-          : request,
+    : request = cutHead(request, maxRequest),
       talk = _talkOf(said);
 
   static const maxRequest = 4 * 1024;
@@ -18,14 +16,14 @@ final class HandOff {
   final String request;
   final String talk;
 
-  static String _talkOf(Iterable<Caption> said) {
-    final talk = [
+  static String _talkOf(Iterable<Caption> said) => cutTail(
+    [
       for (final caption in said)
         switch (caption.speaker) {
           LiveSpeaker.user => "User: ${caption.text}",
           LiveSpeaker.assistant => "Assistant: ${caption.text}",
         },
-    ].join("\n");
-    return talk.length > maxTalk ? "…${safeTail(talk, maxTalk)}" : talk;
-  }
+    ].join("\n"),
+    maxTalk,
+  );
 }

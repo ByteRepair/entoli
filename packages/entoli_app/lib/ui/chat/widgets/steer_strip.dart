@@ -13,14 +13,12 @@ class SteerStrip extends StatelessWidget {
     super.key,
     required this.steering,
     required this.onQueue,
-    this.onWithdraw,
+    required this.onWithdraw,
   });
 
   final List<Message> steering;
   final ValueChanged<String> onQueue;
-
-  /// Null where there is no composer to take a say back into.
-  final ValueChanged<String>? onWithdraw;
+  final ValueChanged<String> onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -71,12 +69,11 @@ class SteerStrip extends StatelessWidget {
                   tooltip: context.tr.chat.sendAfterThisTurnInstead,
                   onPressed: () => onQueue(say.id),
                 ),
-                if (onWithdraw case final withdraw?)
-                  ActionIcon(
-                    icon: Icons.close,
-                    tooltip: context.tr.chat.takeBack,
-                    onPressed: () => withdraw(say.id),
-                  ),
+                ActionIcon(
+                  icon: Icons.close,
+                  tooltip: context.tr.chat.takeBack,
+                  onPressed: () => onWithdraw(say.id),
+                ),
               ],
             ),
         ],

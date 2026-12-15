@@ -1,12 +1,9 @@
-import "dart:async";
-
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/voice_controller.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
-import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../fake_talker.dart";
@@ -19,7 +16,6 @@ import "../harness.dart";
 void main() {
   late TestApp app;
   late FakeTalker talker;
-  late ProviderSubscription<VoiceViewState> page;
   late VoiceController controller;
   late String id;
 
@@ -32,34 +28,24 @@ void main() {
   Future<void> open({bool cancelsEcho = false}) async {
     app.voice.cancelsEcho = cancelsEcho;
     id = (await app.seedChat()).state.id;
-    final provider = voiceControllerProvider(id);
-    page = app.container.listen(provider, (_, _) {});
-    controller = app.container.read(provider.notifier);
-    await controller.start();
+    controller = await app.startVoice(id);
   }
+
+  VoiceViewState state() => app.container.read(voiceControllerProvider);
 
   FakeVoiceSession session() => app.voice.session!;
 
   ChatViewState view() => app.container.read(chatControllerProvider(id));
 
   Future<void> status(VoiceStatus status) => waitFor(
-    () => page.read().status == status,
-    what: "${status.name}, not ${page.read().status.name}",
+    () => state().status == status,
+    what: "${status.name}, not ${state().status.name}",
   );
 
   Future<void> asked(int times) => waitFor(
     () => talker.asked.length == times,
     what: "request $times of the model",
   );
-
-  Completer<void> holdTurns() {
-    final hold = app.backend.hold = Completer<void>();
-    addTearDown(() {
-      app.backend.hold = null;
-      if (!hold.isCompleted) hold.complete();
-    });
-    return hold;
-  }
 
   test("what is heard becomes a turn, and its answer is spoken", () async {
     app.backend.scriptedEvents = const [TextDelta("Two files."), DoneEvent()];
@@ -83,7 +69,7 @@ void main() {
   });
 
   test("a hand-off during a turn steers it", () async {
-    holdTurns();
+    app.holdTurns();
     app.backend.scriptedEvents = const [TextDelta("Looking.")];
     await open();
     session().hear("look at the tests");
@@ -100,7 +86,7 @@ void main() {
   });
 
   test("the microphone is shut for a reply alone, a turn running", () async {
-    holdTurns();
+    app.holdTurns();
     app.backend.scriptedEvents = const [TextDelta("Looking.")];
     await open();
     expect(session().listening, isTrue);

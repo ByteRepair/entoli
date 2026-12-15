@@ -165,6 +165,9 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> keepCaption(Caption caption) => _room.keepCaption(caption);
 
   @override
+  void showCaption(Caption caption) => _room.showCaption(caption);
+
+  @override
   Future<void> queueSteer(String id) => _room.queueSteer(id);
 
   @override

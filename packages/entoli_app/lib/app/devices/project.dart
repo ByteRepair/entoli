@@ -350,6 +350,15 @@ final projectProvider = Provider.family<Project, ProjectRef>(
   (ref, at) => at.device == null ? LocalProject(ref, at) : PeerProject(ref, at),
 );
 
+/// Whether the new-chat screen can make a chat on this device as it stands,
+/// as voice mode has to.
+final newChatHereProvider = Provider.autoDispose<bool>((ref) {
+  final project = ref.watch(
+    projectProvider(ref.watch(selectedProjectProvider)),
+  );
+  return project.startsHere && ref.watch(project.setUp);
+});
+
 /// What a menu offers in a project, its own overrides included. Auto-disposed,
 /// so a paired device's project is followed only while the menu is up.
 final completionsProvider = Provider.autoDispose

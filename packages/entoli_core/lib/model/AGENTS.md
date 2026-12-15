@@ -832,11 +832,14 @@ A live conversation (see "A live conversation" in
 
 **A `Caption` is what one side said**, a `callEvent` of its `eventKind` under an
 id of its own: in the chat's history, read by nothing that projects, and kept
-unread by an older build or peer. It names the message it was said after, and
-`Caption.of` reads them back by that, ordered by when each *started* being said:
-the user's words are written down after they finish, which may be after the
-answer to them. One whose message is off the thread is not drawn. The chat page
-draws each run as a `CaptionsRow`, so a chat only spoken in is not an empty one.
+unread by an older build or peer. `Chat.captions` is all of them, folded from the
+log and ordered by when each *started* being said: the user's words are written
+down after they finish, which may be after the answer to them. A caption names
+the message it was said after, and one whose message is off the thread is not
+drawn. The chat page draws each run as a `CaptionsRow`, so a chat only spoken in
+is not an empty one. **What is still being said is in the same list**, put there
+by the room (`showCaption`) with nothing on the log, until the finished one takes
+its place under the same id.
 
 **`Message.relayed` marks a say the voice model handed over**, and holds what was
 said since the last one. The message is the request alone, which is what the chat

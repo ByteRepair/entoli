@@ -1,14 +1,12 @@
-import "dart:async";
-
 import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
-import "package:flutter/foundation.dart";
 import "package:uuid/uuid.dart";
 
+import "../hosted_chat.dart";
 import "voice_dialogue.dart";
 
-/// Both sides' words: on screen as they are said, and in the chat once they
+/// Both sides' words, in the chat: shown as they are said, and kept once they
 /// have been.
 class LiveCaptions {
   LiveCaptions(this._stage);
@@ -21,16 +19,11 @@ class LiveCaptions {
   /// Finished, and waiting for a chat to be kept in.
   final _unkept = <Caption>[];
 
-  /// Whether one is being written, which takes the rest along.
-  var _keeping = false;
+  /// Done once every one so far that can be is in the chat.
+  Future<void> _kept = Future.value();
 
   /// Finished since the last hand-off.
   final _untold = <Caption>[];
-
-  final _saying = ValueNotifier<List<Caption>>(const []);
-
-  /// What is not in the chat yet, oldest first.
-  ValueListenable<List<Caption>> get saying => _saying;
 
   var _last = DateTime.fromMicrosecondsSinceEpoch(0);
 
@@ -57,18 +50,17 @@ class LiveCaptions {
 
   void heard(CaptionHeard heard) {
     final caption = open(heard.id, heard.speaker).saying(heard.text);
+    _stage.chat?.showCaption(caption);
     if (!heard.finished) {
       _open[heard.id] = caption;
-    } else {
-      _open.remove(heard.id);
-      // A cough is an utterance to the service and nothing to a conversation.
-      if (caption.text.isNotEmpty) {
-        _unkept.add(caption);
-        _untold.add(caption);
-        unawaited(_keep());
-      }
+      return;
     }
-    _publish();
+    _open.remove(heard.id);
+    // A cough is an utterance to the service and nothing to a conversation.
+    if (caption.text.isEmpty) return;
+    _unkept.add(caption);
+    _untold.add(caption);
+    _kept = _kept.then((_) => _keep());
   }
 
   /// What was said since this was last asked.
@@ -80,27 +72,35 @@ class LiveCaptions {
 
   /// Only the user's words make a chat: a greeting nobody answered is not one.
   Future<void> _keep() async {
-    if (_keeping) return;
-    _keeping = true;
-    final chat = _unkept.any((c) => c.speaker == LiveSpeaker.user)
-        ? await _stage.openChat()
-        : _stage.chat;
-    while (chat != null && _unkept.isNotEmpty) {
-      final caption = _unkept.first;
-      try {
-        await chat.keepCaption(caption);
-      } catch (e) {
-        logFailure("voice", "a caption was not kept", e);
-      }
-      _unkept.remove(caption);
-      _publish();
+    while (_unkept.isNotEmpty) {
+      final chat =
+          _stage.chat ??
+          (_unkept.any((c) => c.speaker == LiveSpeaker.user)
+              ? await _stage.openChat()
+              : null);
+      if (chat == null) return;
+      await _write(chat, _unkept.removeAt(0));
     }
-    _keeping = false;
   }
 
-  void _publish() => _saying.value = [
-    ..._unkept,
-    for (final caption in _open.values)
-      if (caption.text.isNotEmpty) caption,
-  ]..sort((a, b) => a.at.compareTo(b.at));
+  static Future<void> _write(HostedChat chat, Caption caption) async {
+    try {
+      await chat.keepCaption(caption);
+    } catch (e) {
+      logFailure("voice", "a caption was not kept", e);
+    }
+  }
+
+  /// The conversation is over: what was half said is kept as it stands, where
+  /// there is a chat to show it.
+  Future<void> close() async {
+    final chat = _stage.chat;
+    final cut = _open.values.where((c) => c.text.isNotEmpty).toList();
+    _open.clear();
+    await _kept;
+    if (chat == null) return;
+    for (final caption in cut) {
+      await _write(chat, caption);
+    }
+  }
 }

@@ -3,12 +3,12 @@ import "dart:convert";
 import "package:collection/collection.dart";
 
 import "agent_backend.dart";
-import "formatting.dart" show safeCut;
+import "formatting.dart" show cutHead;
 import "app_settings.dart";
 import "models.dart";
 import "reaction.dart" show Reactions;
-import "goal.dart" show GoalSet, goalCommandOf;
-import "wired_skill.dart" show answeredByModel, wiredSkillFromText;
+import "turn_text.dart";
+import "wired_skill.dart" show answeredByModel;
 
 /// The replies suggested under one answer, kept on the log as a `callEvent`
 /// keyed by the answer's id: an older build or peer keeps it unread, where a
@@ -191,31 +191,10 @@ The conversation:
 ${shown.join("\n\n")}""";
   }
 
-  /// [m] as the prompt shows it, or null where it said nothing to show.
   static String? _turnOf(Message m) {
-    final (who, text) = switch (m.role) {
-      MessageRole.user when m.isPrompt => ("User", _userSaid(m.plainText)),
-      MessageRole.assistant => ("Assistant", m.finalText),
-      _ => ("", ""),
-    };
-    final said = text?.trim() ?? "";
-    if (said.isEmpty) return null;
-    final cut = said.length > _messageLimit
-        ? "${safeCut(said, _messageLimit)}…"
-        : said;
-    return "$who:\n$cut";
-  }
-
-  /// [text] as the model is shown it: a goal's objective rather than the
-  /// command, and nothing of a command no model answered.
-  static String? _userSaid(String text) {
-    if (!answeredByModel(text)) return null;
-    return switch (wiredSkillFromText(text)) {
-      null => text,
-      final wired => switch (goalCommandOf(wired.arguments)) {
-        GoalSet(:final objective) => objective,
-        _ => null,
-      },
-    };
+    final text = turnText(m);
+    if (text == null) return null;
+    final who = m.role == MessageRole.user ? "User" : "Assistant";
+    return "$who:\n${cutHead(text, _messageLimit)}";
   }
 }

@@ -29,11 +29,11 @@ knows voice mode exists. Leaving it leaves a chat to read, and a chat being read
 can be carried on out loud. A live conversation's turns are ordinary too; what is
 not is the talk around them, which never reaches the agent as messages.
 
-So `VoicePage` is a *view*, and its job is surfacing what a turn already does in
-a shape you can use without looking. The approval banner, the question panel and
-the sub-agent strip are **the same widgets** drawn here too, rather than reduced
-voice-only versions: a turn waiting on an answer nobody can see is a hung turn,
-and a second copy of either is a second thing to keep right.
+So voice mode has no page: a dock stands where the composer does, and the
+approval banner, the question panel and the sub-agent strip are the chat page's
+own. A turn waiting on an answer nobody can see is a hung turn, and a second copy
+of either is a second thing to keep right. See "The dock" in
+`packages/entoli_app/lib/ui/voice/AGENTS.md`.
 
 The port is `Voice`, in the core's `model/voice.dart`; this package is its
 implementations, behind `entoli_voice.dart`: `registerVoice`, which the app's
@@ -533,7 +533,7 @@ move it and no amount of talking will. That is also why nothing tells the gate
 where speech began any more — it does not need protecting from it.
 
 The same measurement is what `level` follows, against the loudest anything has
-been rather than against a scale, so the orb moves the same amount in a quiet
+been rather than against a scale, so the voiceprint moves the same amount in a quiet
 room and a noisy one.
 
 ### One listener, two engines
@@ -792,7 +792,7 @@ until something else is: `play` returns when playback *starts*.
 
 **Taking turns, nothing here has to tell the reply from the room**, because the microphone is
 shut while one is being read out — see "Taking turns" for what that replaced and
-what it costs. Stop, under the orb, is how a reply is cut off.
+what it costs. Stop, in the dock, is how a reply is cut off.
 
 ## Being spoken over
 

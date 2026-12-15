@@ -6,14 +6,12 @@ import "dart:convert";
 import "dart:io";
 import "dart:ui" as ui;
 
+import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/chat/widgets/todo_strip.dart";
 import "package:entoli_app/ui/marketplace/marketplace_page.dart";
 import "package:entoli_app/ui/selection.dart";
-import "package:entoli_app/ui/voice/voice_page.dart";
 import "package:entoli_app/app/chat_controller.dart";
-import "package:entoli_app/app/voice_controller.dart";
-import "package:entoli_app/ui/voice/widgets/voice_bloom.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -432,20 +430,16 @@ class ChatScreen extends Screen {
 class VoiceScreen extends Screen {
   const VoiceScreen(super.file);
 
-  // An orb is a phone's and a tablet's; at a desk it is a mostly empty page.
+  // Talking to it is what a phone and a tablet are held for.
   @override
   bool on(Device device) => device.handheld;
 
   @override
   Future<void> show(WidgetTester tester, TestApp app) async {
     final chat = await io(tester, () => app.repo.createChat(title: "Voice"));
-    await _pump(tester, app, VoicePage(chatId: chat.state.id));
-    await _waitFor(
-      tester,
-      find.byWidgetPredicate(
-        (w) => w is VoiceBloom && w.state.status == VoiceStatus.listening,
-      ),
-    );
+    await io(tester, () => app.startVoice(chat.state.id));
+    await _pump(tester, app, const ChatPage());
+    await _waitFor(tester, find.text("Listening"));
   }
 }
 
@@ -564,7 +558,7 @@ Future<void> _pump(WidgetTester tester, TestApp app, Widget home) => app.pump(
 /// A shot taken before its screen is ready is a wrong image that passes, so
 /// one that never gets there fails instead. Bound by real time, since how long
 /// the marketplace's avatars take varies by run, and no settle after, since
-/// the voice orb never rests.
+/// the voiceprint never rests.
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   final end = DateTime.now().add(const Duration(seconds: 20));
   while (finder.evaluate().isEmpty) {

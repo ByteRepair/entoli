@@ -11,13 +11,14 @@ import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "composer.dart";
 import "devices/project.dart";
+import "new_chat_meta.dart";
 import "selection.dart";
 
 /// The new-chat screen apart from how it is drawn: its composer, the
 /// settings the chat it makes will run under, whether one is being made, and
 /// how the first message makes it. One for the app while the screen is up.
 class NewChatSession {
-  NewChatSession(this._ref) {
+  NewChatSession(this._ref) : meta = _ref.watch(newChatMetaProvider) {
     text = _ref.read(composerTextProvider)();
     composer = ComposerModel(
       text,
@@ -38,10 +39,8 @@ class NewChatSession {
   late final ComposerText text;
   late final ComposerModel composer;
 
-  /// What the chat this screen makes will run its first turn under. Dies
-  /// with the screen: armed app-wide it would land on whatever chat was made
-  /// next, from anywhere.
-  final meta = ValueNotifier<ChatMeta>(ChatMeta());
+  /// See [newChatMetaProvider].
+  final ValueNotifier<ChatMeta> meta;
 
   /// A chat being made on a paired device, until it has answered.
   final starting = ValueNotifier<bool>(false);
@@ -68,13 +67,12 @@ class NewChatSession {
   /// What stands where the composer goes at [at], what it depends on
   /// watched through [reader]. A paired device's project has its setup and
   /// its voice on that device. [say] is told what did not work, and
-  /// [startVoice] opens voice mode whose first word makes a chat under
-  /// [meta].
+  /// [openVoice] opens voice mode, whose first word makes a chat.
   ComposerSlot slot(
     SettingReader reader,
     ProjectRef at, {
     required void Function(String message) say,
-    required void Function(ChatMeta meta) startVoice,
+    required void Function() openVoice,
   }) {
     if (starting.value) return const ComposerStarting();
     void go(String said, List<Attachment> files) => send(said, files, say: say);
@@ -87,14 +85,13 @@ class NewChatSession {
         onSend: go,
         project: at.project,
         device: at.device,
-        onVoice: project.startsHere ? () => startVoice(meta.value) : null,
+        onVoice: project.startsHere ? openVoice : null,
       ),
     );
   }
 
   void dispose() {
     composer.dispose();
-    meta.dispose();
     starting.dispose();
     if (text case final ChangeNotifier field) field.dispose();
   }

@@ -1,12 +1,13 @@
+import "package:collection/collection.dart";
 import "package:entoli_core/agent/templates.dart" show systemProse;
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/caption.dart";
-import "package:entoli_core/model/formatting.dart" show safeCut;
+import "package:entoli_core/model/formatting.dart" show cutHead;
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
-import "package:entoli_core/model/reaction.dart";
+import "package:entoli_core/model/turn_text.dart";
 import "package:entoli_core/transcript/storage.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -34,7 +35,7 @@ class LiveBriefing {
         ? _ref.read(selectedProjectProvider).project
         : chat.state.project;
     final files = await _files(project);
-    final said = chat == null ? const <String>[] : _recent(chat);
+    final said = chat == null ? const Iterable<String>.empty() : _recent(chat);
     return [
       systemProse("live-voice"),
       "# Where you are\n\nThe project is ${projectLabel(project)}.",
@@ -61,37 +62,35 @@ class LiveBriefing {
 
   /// The end of the conversation, each turn cut to its start. What was said
   /// aloud in it stands where it was said.
-  List<String> _recent(Chat chat) {
-    final captions = Caption.of(chat);
-    List<String> aloud(String? id) => [
-      for (final c in captions[id] ?? const <Caption>[])
-        switch (c.speaker) {
-          LiveSpeaker.user => "User: ${_cut(c.text)}",
-          LiveSpeaker.assistant => "You: ${_cut(c.text)}",
-        },
-    ];
-    final said = [
-      ...aloud(null),
-      for (final m in chat.messages) ...[...?_turn(m), ...aloud(m.id)],
-    ];
-    return said.length > _turns ? said.sublist(said.length - _turns) : said;
+  static Iterable<String> _recent(Chat chat) {
+    final aloud = chat.captions.reversed.groupListsBy((c) => c.after);
+    Iterable<String> newestFirst() sync* {
+      for (final m in chat.messages.reversed) {
+        yield* aloud[m.id]?.map(_caption) ?? const [];
+        if (_turn(m) case final turn?) yield turn;
+      }
+      yield* aloud[null]?.map(_caption) ?? const [];
+    }
+
+    return newestFirst().take(_turns).toList().reversed;
   }
 
-  static List<String>? _turn(Message m) {
-    final (who, text) = switch (m.role) {
-      // What was handed over, the captions around it say.
-      MessageRole.user when m.isPrompt && m.relayed == null => (
-        "User",
-        m.plainText,
-      ),
-      MessageRole.assistant => ("[Agent]", m.finalText),
-      _ => ("", ""),
+  static String _caption(Caption c) {
+    final who = switch (c.speaker) {
+      LiveSpeaker.user => "User",
+      LiveSpeaker.assistant => "You",
     };
-    return text.trim().isEmpty ? null : ["$who: ${_cut(text.trim())}"];
+    return "$who: ${cutHead(c.text, _turnLimit)}";
   }
 
-  static String _cut(String text) =>
-      text.length > _turnLimit ? "${safeCut(text, _turnLimit)}…" : text;
+  static String? _turn(Message m) {
+    // What was handed over, the captions around it say.
+    if (m.relayed != null) return null;
+    final text = turnText(m);
+    if (text == null) return null;
+    final who = m.role == MessageRole.user ? "User" : "[Agent]";
+    return "$who: ${cutHead(text, _turnLimit)}";
+  }
 
   /// The names at the top of the project's workspace, or of the chat's own
   /// where the project shares none.

@@ -1593,9 +1593,6 @@ class FakeLiveSession implements LiveSession {
 /// A voice session with no chat to speak into.
 class FakeVoiceStage implements VoiceStage {
   @override
-  bool get mounted => true;
-
-  @override
   VoiceStatus status = VoiceStatus.listening;
 
   @override

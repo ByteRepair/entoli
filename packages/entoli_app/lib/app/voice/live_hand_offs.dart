@@ -54,15 +54,19 @@ class LiveHandOffs {
 
   /// The turn is over, with [report].
   void answer(AgentReport report) {
-    switch (_open) {
-      case final id?:
-        _session.completeHandOff(id, report.text);
-      case null:
-        _session.tell(report.text);
-    }
-    _open = null;
+    _settle(report);
     if (_aloud) _session.askReply();
     _aloud = false;
+  }
+
+  /// Answers the hand-off still open with [report], or only tells it.
+  void _settle(AgentReport report) {
+    if (_open case final id?) {
+      _session.completeHandOff(id, report.text);
+      _open = null;
+    } else {
+      _session.tell(report.text);
+    }
   }
 
   /// Takes a message typed into the chat for what the user wants now.
@@ -95,11 +99,6 @@ class LiveHandOffs {
     if (!_aloud) return;
     _aloud = false;
     _session.withdrawAsk();
-    if (_open case final id?) {
-      _session.completeHandOff(id, AgentReport.superseded.text);
-      _open = null;
-    } else {
-      _session.tell(AgentReport.superseded.text);
-    }
+    _settle(AgentReport.superseded);
   }
 }

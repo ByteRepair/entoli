@@ -17,17 +17,6 @@ const entoliIndigo = Color(0xFF4F46E5);
 /// this a debug build would name itself twice and differently.
 const appTitle = appBrand;
 
-/// The two voices on the voice screen, and the only colours in the app not
-/// taken from the scheme. A scheme's tones are picked to be *read on* a
-/// surface, which makes a pale smudge of something meant to be lit. Both are
-/// deeper in light mode, where an orb has to be a colour rather than a glow.
-Color heardColour(Brightness brightness) =>
-    brightness == Brightness.dark ? const Color(0xFF6C63FF) : entoliIndigo;
-
-Color spokenColour(Brightness brightness) => brightness == Brightness.dark
-    ? const Color(0xFF2DD4BF)
-    : const Color(0xFF0E9384);
-
 /// Morning Edition in the brightness asked for: its scheme, its faces, and
 /// the shape of every component the theme reaches. A widget wanting the desk
 /// or the sheet's shadow reads them from [Edition.of].

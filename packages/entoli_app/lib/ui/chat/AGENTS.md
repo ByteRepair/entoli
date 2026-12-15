@@ -439,10 +439,10 @@ switching project, deleting the open chat, deleting them all — lands here too,
 and now means what it says rather than "and quietly make one".
 
 **Voice mode keeps the same rule**, and there is no exception left anywhere in
-the app: `startVoiceChat` opens the page on no chat and `VoiceController` makes
-one when it hears the first word, so a session nobody spoke in leaves nothing
-either. What that cost is written up in "Taking turns" — the session had to
-stop being keyed on the chat to be able to exist without one.
+the app: `startVoiceChat` puts the dock up on this screen and `VoiceController`
+makes a chat when it hears the first word, so a session nobody spoke in leaves
+nothing either. See "Taking turns" in
+`packages/entoli_app/lib/ui/voice/AGENTS.md`.
 
 The two places that create, then, are the two that have something to put in a
 chat: `Project.startChat`, holding a message, and the voice controller, holding an
@@ -459,15 +459,16 @@ chat.
 that does not exist yet: the model, the approve mode, the sandbox, the memory
 switch and the TTL, which are values and need nothing to hang on. Save hands
 a `ChatMeta` back rather than writing a file, and the new-chat session holds
-it until `createChat` spends it. Its `ChatSettingsDraft` edits a copy, so a
+it (`newChatMetaProvider`, which voice mode spends too) until `createChat`
+spends it. Its `ChatSettingsDraft` edits a copy, so a
 page backed out of leaves the screen with what it had.
 
 **A page of its own rather than a mode of `ChatSettingsPage`** — the two
-share their rows through `ChatSettingsFields` — and the session's state
-rather than a provider, both for the same reason. Folded into the chat's own
-page it was null checks through a page whose subject ordinarily exists; and
-held in a provider the settings outlive the screen, staying armed to land on
-whatever chat is created next, in whatever project.
+share their rows through `ChatSettingsFields`: folded into the chat's own
+page it was null checks through a page whose subject ordinarily exists. And the
+settings die with the screen's session, whose watch alone keeps them: outliving
+the screen, they would stay armed to land on whatever chat is created next, in
+whatever project.
 
 A chat's own page adds what a chat on disk has: its id, its workspace, the
 context (`ContextPage`, a card per participant with one bar of what fills

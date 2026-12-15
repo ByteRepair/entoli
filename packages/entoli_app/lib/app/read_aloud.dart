@@ -23,6 +23,9 @@ import "../providers.dart";
 /// Voice mode is a way of having the conversation; this is a way of hearing
 /// one message of one.
 class ReadAloud extends Notifier<String?> {
+  /// Voice mode has the device, and is the only one to speak while it does.
+  var _yielded = false;
+
   VoiceSession? _session;
   StreamSubscription<VoiceEvent>? _events;
 
@@ -36,6 +39,7 @@ class ReadAloud extends Notifier<String?> {
   /// Returns what went wrong, or null — a snack bar belongs to the page that
   /// has a `Scaffold`, not to a notifier.
   Future<String?> toggle(String id, String said) async {
+    if (_yielded) return ref.read(translationProvider).chat.leaveVoiceModeFirst;
     final reading = state;
     await stop();
     if (reading == id) return null;
@@ -94,6 +98,14 @@ class ReadAloud extends Notifier<String?> {
     }
     return null;
   }
+
+  /// Voice mode is starting: stop, and read nothing until it is over.
+  Future<void> giveWay() {
+    _yielded = true;
+    return stop();
+  }
+
+  void takeBack() => _yielded = false;
 
   Future<void> stop() async {
     if (state == null) return;

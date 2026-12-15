@@ -132,7 +132,7 @@ class LoudnessGate {
 
   bool _carries(double peak) => peak >= _voice * _share;
 
-  /// How loud it is now against the loudest it has been, 0 to 1 — what the orb
+  /// How loud it is now against the loudest it has been, 0 to 1 — what the voiceprint
   /// follows. Relative for the same reason the bar is: there is no scale here
   /// to draw a circle against.
   double get level => _level;

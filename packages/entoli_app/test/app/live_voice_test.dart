@@ -12,7 +12,6 @@ import "package:entoli_core/model/hand_off.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
-import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 
@@ -22,7 +21,6 @@ import "../live_service.dart";
 void main() {
   late TestApp app;
   late LiveService service;
-  late ProviderSubscription<VoiceViewState> page;
   late VoiceController voice;
 
   setUp(() async {
@@ -31,33 +29,17 @@ void main() {
   });
   tearDown(() => app.dispose());
 
-  /// The page open on [chat], and the call placed.
-  Future<void> open(String? chat) async {
-    final provider = voiceControllerProvider(chat);
-    page = app.container.listen(provider, (_, _) {});
-    voice = app.container.read(provider.notifier);
-    await voice.start();
-  }
+  VoiceViewState state() => app.container.read(voiceControllerProvider);
 
   ChatViewState view(String id) =>
       app.container.read(chatControllerProvider(id));
 
-  /// Over a chat that is loaded.
-  Future<String> openOver(Chat chat) async {
-    final id = chat.state.id;
-    await waitFor(() => view(id).chat != null, what: "the chat to load");
-    await open(id);
-    return id;
-  }
+  /// On [chat], with the call placed.
+  Future<void> open(String? chat) async => voice = await app.startVoice(chat);
 
-  /// A turn that stays open until the test lets it go.
-  Completer<void> holdTurns() {
-    final hold = app.backend.hold = Completer<void>();
-    addTearDown(() {
-      app.backend.hold = null;
-      if (!hold.isCompleted) hold.complete();
-    });
-    return hold;
+  Future<String> openOver(Chat chat) async {
+    await open(chat.state.id);
+    return chat.state.id;
   }
 
   /// The turn held open says [text], and ends.
@@ -107,7 +89,7 @@ void main() {
 
     await openOver(chat);
 
-    expect(page.read().status, VoiceStatus.listening);
+    expect(state().status, VoiceStatus.listening);
     expect(service.call.microphone, isTrue);
     expect(service.made!.body, contains("rename the parser"));
     expect(service.made!.body, contains("It is renamed."));
@@ -119,9 +101,8 @@ void main() {
     service.answer = () => http.Response("no such model", 404);
     await open((await app.seedChat()).state.id);
 
-    expect(page.read().status, VoiceStatus.failed);
+    expect(state().status, VoiceStatus.failed);
     expect(service.call.closed, isTrue);
-    expect(app.container.read(runningVoiceProvider), isNull);
   });
 
   test("a hand-off starts a turn, and its answer comes back", () async {
@@ -141,7 +122,7 @@ void main() {
   });
 
   test("a hand-off during a turn steers it, and is answered at once", () async {
-    final hold = holdTurns();
+    final hold = app.holdTurns();
     app.backend.scriptedEvents = const [TextDelta("Looking.")];
     final id = await openOver(await app.seedChat());
     final first = service.handsOff("Look at the tests.");
@@ -162,7 +143,7 @@ void main() {
   });
 
   test("an approval and a question are told of as they park", () async {
-    holdTurns();
+    app.holdTurns();
     app.backend.scriptedEvents = const [];
     await openOver(await app.seedChat());
     service.handsOff("Clean the build.");
@@ -199,14 +180,14 @@ void main() {
   });
 
   test("speaking over a reply cuts it and leaves the turn running", () async {
-    holdTurns();
+    app.holdTurns();
     app.backend.scriptedEvents = const [TextDelta("Looking.")];
     final id = await openOver(await app.seedChat());
     service.handsOff("Look at the tests.");
     await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
     service.replyStarts();
     await waitFor(
-      () => page.read().status == VoiceStatus.speaking,
+      () => state().status == VoiceStatus.speaking,
       what: "the reply",
     );
     expect(service.call.speaker, isTrue);
@@ -215,7 +196,7 @@ void main() {
     await waitFor(() => !service.call.speaker, what: "the speaker to shut");
     service.replyEnds(status: "cancelled");
     await waitFor(
-      () => page.read().status == VoiceStatus.thinking,
+      () => state().status == VoiceStatus.thinking,
       what: "the reply over",
     );
     expect(service.call.speaker, isTrue);
@@ -226,7 +207,7 @@ void main() {
     await openOver(await app.seedChat());
     service.replyStarts();
     await waitFor(
-      () => page.read().status == VoiceStatus.speaking,
+      () => state().status == VoiceStatus.speaking,
       what: "the reply",
     );
     await voice.setPaused(true);
@@ -236,7 +217,7 @@ void main() {
     await voice.hush();
     expect(service.call.speaker, isFalse);
     expect(service.count("response.cancel"), 1);
-    expect(page.read().isOn, isTrue);
+    expect(state().isOn, isTrue);
   });
 
   test("with Touch to speak the microphone waits for the button", () async {
@@ -252,7 +233,7 @@ void main() {
   });
 
   test("what is typed meanwhile takes the spoken answer's place", () async {
-    final hold = holdTurns();
+    final hold = app.holdTurns();
     app.backend.scriptedEvents = const [TextDelta("Looking.")];
     final id = await openOver(await app.seedChat());
     final handOff = service.handsOff("Look at the tests.");
@@ -277,14 +258,13 @@ void main() {
     service.replies("Hello. What shall we do?");
     service.heard(item, "hello");
     await waitFor(
-      () =>
-          Caption.of(view(id).chat!)[null]?.length == 2 &&
-          page.read().captions!.value.isEmpty,
+      () => view(id).chat!.captions.length == 2,
       what: "the captions",
     );
+    await voice.stop();
 
     final read = await app.repo.openChat(id);
-    expect(Caption.of(read)[null]!.map((c) => (c.speaker, c.text)), [
+    expect(read.captions.map((c) => (c.speaker, c.text)), [
       (LiveSpeaker.user, "hello"),
       (LiveSpeaker.assistant, "Hello. What shall we do?"),
     ]);
@@ -314,18 +294,15 @@ void main() {
   test("the user's first words make the chat, not the greeting", () async {
     await open(null);
     service.replies("Hi.");
-    await waitFor(
-      () => page.read().captions!.value.isNotEmpty,
-      what: "the greeting",
-    );
-    expect(page.read().chatId, isNull);
+    await pumpEventQueue();
+    expect(state().chatId, isNull);
 
     service.userSays("hello");
-    await waitFor(() => page.read().chatId != null, what: "the chat");
-    final id = page.read().chatId!;
+    await waitFor(() => state().chatId != null, what: "the chat");
+    final id = state().chatId!;
     await waitFor(
       () => switch (view(id).chat) {
-        final chat? => Caption.of(chat)[null]?.length == 2,
+        final chat? => chat.captions.length == 2,
         null => false,
       },
       what: "the captions",
@@ -339,7 +316,7 @@ void main() {
     app.config.fs.file(chats.path).createSync(recursive: true);
     service.userSays("hello");
     await waitFor(
-      () => page.read().status == VoiceStatus.failed,
+      () => state().status == VoiceStatus.failed,
       what: "the failure",
     );
     expect(service.call.closed, isTrue);
@@ -349,17 +326,16 @@ void main() {
     await openOver(await app.seedChat());
     await service.call.drop();
     await waitFor(
-      () => page.read().status == VoiceStatus.failed,
+      () => state().status == VoiceStatus.failed,
       what: "the call over",
     );
-    expect(page.read().error, isNotEmpty);
-    expect(app.container.read(runningVoiceProvider), isNull);
+    expect(state().error, isNotEmpty);
 
-    await voice.start();
-    expect(page.read().status, VoiceStatus.listening);
+    await voice.start(state().chatId);
+    expect(state().status, VoiceStatus.listening);
     await voice.stop();
     expect(service.call.closed, isTrue);
-    expect(page.read().status, VoiceStatus.off);
+    expect(state().status, VoiceStatus.off);
   });
 
   test("a hand-off keeps the start of the request and the end of the talk", () {

@@ -325,8 +325,15 @@ class ChatRoom {
   );
 
   /// Keep what was said aloud, in the chat's history.
-  Future<void> keepCaption(Caption caption) =>
-      _notes.event(caption.id, Caption.eventKind, caption.toJson());
+  Future<void> keepCaption(Caption caption) => _notes.caption(caption);
+
+  /// Show what is being said aloud, on the page alone until it is kept.
+  void showCaption(Caption caption) {
+    if (_view.isClosed || state.chat == null) return;
+    _view.updateChat(
+      (chat) => chat.copyWith(captions: chat.captions.having(caption)),
+    );
+  }
 
   // Steering a running turn.
 

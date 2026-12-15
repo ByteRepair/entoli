@@ -2,6 +2,7 @@ import "dart:typed_data";
 
 import "package:freezed_annotation/freezed_annotation.dart";
 
+import "caption.dart";
 import "l10n/translation.dart";
 import "cards/card_states.dart";
 
@@ -294,6 +295,13 @@ abstract class Chat with _$Chat {
     /// set takes it away with the message. The goal as it stands is
     /// `ChatGoals.goal`, the fold of these.
     @Default([]) List<GoalMark> goals,
+
+    /// What was said aloud in its live conversations, oldest first, and in a
+    /// running one what is still being said. Derived by `replayTree` from
+    /// `callEvent` records.
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    @Default([])
+    List<Caption> captions,
 
     /// Its dynamic cards' states, from `sm.json` rather than the log, which
     /// the repository fills in where it opens a chat.

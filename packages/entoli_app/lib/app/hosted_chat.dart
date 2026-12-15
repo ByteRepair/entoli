@@ -24,6 +24,10 @@ abstract interface class HostedChat implements TurnDriver {
   /// Keep what was said aloud, in the chat's history.
   Future<void> keepCaption(Caption caption);
 
+  /// Show what is being said aloud, until it is kept. With nothing in it, it
+  /// is taken off.
+  void showCaption(Caption caption);
+
   /// What a sub-session is told by the chat that started it, and its answer.
   Future<Answer> ask(Message say);
 
