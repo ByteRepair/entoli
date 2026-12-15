@@ -285,8 +285,8 @@ another participant's view of the reply (`_saidText`) does not include it.
 ends the turn without another step, and so does the step limit; at the turn's
 true end the room closes the inbox and lands what is left as queued says, ahead
 of anything sent while it closes. They dispatch at the settle like any queued
-say, or stay on the log unsent where the round was stopped, failed or
-interrupted. A `!` command, a say naming several members, or one whose addressee
+say, or stay on the log unsent where the turn failed or the room was
+stopped. A `!` command, a say naming several members, or one whose addressee
 is not speaking is queued from the start. The strip's buttons are `queueSteer`
 (send it after the turn instead) and `withdrawSteer` (take it back into the
 composer, its files read back from the chat's `resources/` where sending saved
@@ -299,10 +299,9 @@ older home device ignores it and queues everything. The strip is the home
 device's view state and is not sent, so on a mirror a steer shows nothing
 until it lands in the reply.
 
-**Abort stops the round whole.** Every running turn is ended `aborted`, the
-queue of unsaid says is dropped, and the schedule is cleared — an aborted
-round is a stopped one, and whatever the user says next is the first thing
-of a new one. An interruption (`interrupt`, the app going away) does the
+**Abort stops the room whole.** Every running turn is ended `aborted`, the
+queue of unsaid says is dropped, and the schedule is cleared — whatever
+the user says next is the first thing of a new sitting. An interruption (`interrupt`, the app going away) does the
 same to every turn but leaves the logs open, so each reply offers to be
 carried on.
 
@@ -340,24 +339,34 @@ app in that window would lose them — and would leave a log that reads as kille
 when it was not. The window is milliseconds on a disk. A write that fails still
 has to clear the flag, or the composer stays disabled with nothing running.
 
-**A stop or a failure ends the sitting, whenever it lands.** A `Sitting` is
-the room's speaking from one end to the next, which may be many rounds: each
-turn keeps the one it was seated in, a say being written the one it was made
-in, and `Floor` holds the current one. `_stopAll` stops it at once
-(`Floor.stop`), with every sitting a turn still speaks in, whether or not a
-turn is seated. A turn that fails ends it as it ends (`Floor.fail`), before
-anything is awaited, and its siblings run on. Either way the schedule is
-cleared, so a pass still seating members seats no more, and what is said from
-there is the next sitting's. Whatever was begun in a sitting asks it before
-going further: a turn whose end was already decided (its close or its unread
-says being written, or it had left the table) hands off to no one. A turn is
-stopped only through its sitting, a stop held for its say included
-(`_stopIfHeld`), and one whose sitting is over takes no more steers; what is
-said meanwhile waits, and is dispatched as that sitting's turns finish. The
-first stop is the one that stands. `Floor` tells `Answers` every say an end
-leaves with nothing to answer it — waiting in the schedule, being written, or
-unread by its turn — so whoever asked with one is answered with nothing, and
-whoever asked with a say a turn answered or read hears at that turn's own end.
+**A stop ends the sitting, whenever it lands.** A `Sitting` is the room's
+speaking from one stop to the next, which may be many rounds: each turn keeps
+the one it was seated in, a say being written the one it was made in, and
+`Floor` holds the current one. `_stopAll` stops it at once (`Floor.stop`),
+with every sitting a turn still speaks in, whether or not a turn is seated.
+The schedule is cleared, so a pass still seating members seats no more, and
+what is said from there is the next sitting's. Whatever was begun in a sitting
+asks it before going further: a turn whose end was already decided (its close
+or its unread says being written, or it had left the table) hands off to no
+one. A turn is stopped only through its sitting, a stop held for its say
+included (`_stopIfHeld`), so it takes no more steers; what is said meanwhile
+waits, and is dispatched as the stopped turns finish. The first stop is the
+one that stands.
+
+**A failure drops what waited, and the room goes on.** A turn that fails
+clears the schedule as it ends, before anything is awaited
+(`Floor.turnFailed`): the says queued behind it are not said, no reply parked
+beside it hands off, and its own unread says stay on the log unsent. Nothing
+else of the room ends with it. A sibling still speaking is steered as before,
+and its reply, finishing later, settles and hands off like any other; what is
+said from the failure on is answered.
+
+**Whoever asked hears, whichever way it went.** `Floor` and `Steers` tell
+`Answers` every say left with nothing to answer it — dropped from the
+schedule, being written as the room stopped, unread by a turn that failed or
+was stopped, or taken back — and whoever asked with one is answered with
+nothing. Whoever asked with a say a turn answered or read hears at that turn's
+own end, with that turn's reply.
 
 **What was left running can start the next turn.** A background job, a
 background sub-agent and a sub-session each report to the chat's inbox when they

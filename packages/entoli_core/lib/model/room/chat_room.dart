@@ -55,12 +55,12 @@ export "turn.dart" show Backoff, RetryPolicy, exponentialBackoff;
 /// The room is who decides: what a say becomes — a steer, a turn now, a turn
 /// later — who answers it, and what follows when a turn ends. What it decides
 /// with is each a piece of its own: [Turn] runs one participant's turn to its
-/// end, [Floor] holds the order of speaking and the [Sitting] a stop or a failure
-/// ends, [Steers] what is said to a running turn, [Roster] who a message
-/// addresses, and [Answers], [HeldStops], [Withdrawals], [RoomReactions],
-/// [TurnWaits], [CallNotes], [IntegrationAnswers], [GoalChanges],
-/// [Compactions], [ThreadChanges], [Rewrites] and [Background] each own the one
-/// thing they are named for.
+/// end, [Floor] holds the order of speaking and the [Sitting] a stop ends,
+/// [Steers] what is said to a running turn, [Roster] who a message addresses,
+/// and [Answers], [HeldStops], [Withdrawals], [RoomReactions], [TurnWaits],
+/// [CallNotes], [IntegrationAnswers], [GoalChanges], [Compactions],
+/// [ThreadChanges], [Rewrites] and [Background] each own the one thing they are
+/// named for.
 /// See "The room and its participants" in
 /// `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///
@@ -154,6 +154,7 @@ class ChatRoom {
     _turns,
     _floor,
     _settings,
+    withdrawn: _answers.unsent,
   );
   late final RoomReactions _reactions = RoomReactions(
     _view,
@@ -285,8 +286,9 @@ class ChatRoom {
   /// Say [message], composed elsewhere — what the conversation that started
   /// a sub-agent tells it — and complete with the reply that answers it once
   /// that reply's turn is over. It steers the turn under way where there is
-  /// one and opens one where there is not. Nothing answers it where the room
-  /// was stopped first.
+  /// one and opens one where there is not; a command in it runs as its turn
+  /// opens, as one queued does. Nothing answers it where a stop or a failure
+  /// dropped it first, or it was taken back.
   Future<Answer> ask(Message message) async {
     await _loading.done;
     final chat = state.chat;
@@ -349,11 +351,11 @@ class ChatRoom {
     );
     if (at < 0) return;
     final reply = chat.messages[at];
-    final turn = _seat(
-      reply.id,
-      nameOf(reply.author)!,
-      answers: at > 0 ? chat.messages[at - 1].id : null,
-    );
+    // The say before it, past any sibling's reply to the same one.
+    final say = chat.messages
+        .take(at)
+        .lastWhereOrNull((m) => m.role == MessageRole.user);
+    final turn = _seat(reply.id, nameOf(reply.author)!, answers: say?.id);
     _stopIfHeld(turn);
     await turn.carryOn();
   }
@@ -439,7 +441,8 @@ class ChatRoom {
     );
   }
 
-  /// The room stops whole: its sitting is stopped before the agent is cancelled —
+  /// The room stops whole: its sitting is stopped before the agent is
+  /// cancelled —
   /// cancelling closes the stream, so a turn may finish from its stream's
   /// end and has to decide the same thing — then each turn is finished.
   ///
@@ -581,8 +584,14 @@ class ChatRoom {
         ? _repo.saveState(opening.chat.state)
         : null;
     final written = turn.open(opening.records, after: saving);
-    if (saving != null) applyState(await saving);
-    await written;
+    try {
+      if (saving != null) applyState(await saving);
+      await written;
+    } catch (e) {
+      // Left seated, the room would read as running for ever.
+      logFailure("chat", "could not open a turn in $conversation", e);
+      return turn.failOpening(e);
+    }
     // Only the first message names the chat.
     if (chat.messages.isEmpty) _host.firstSaid(prompt.plainText);
 
@@ -617,19 +626,18 @@ class ChatRoom {
 
   /// [turn] is over and written down: put it away, and decide what follows.
   ///
-  /// A sitting that goes on — the turn ended `done`, or at its step limit —
-  /// says next what was said meanwhile, then hands off to whoever its replies
-  /// named. One that was stopped or failed is over: what was waiting stays
-  /// on the log, unsent.
+  /// A turn that ended `done`, or at its step limit, in a room not stopped
+  /// goes on: what was said meanwhile is said next, then its replies hand
+  /// off. One that failed or was stopped leaves what waited on the log,
+  /// unsent.
   Future<void> _turnEnded(Turn turn, TurnEnd? reason) async {
     if (_disposed) return;
-    final sitting = turn.sitting;
     final ended = reason == TurnEnd.done || reason == TurnEnd.stepLimit;
-    // A failure ends the sitting as the turn does, before any wait.
-    if (!ended && !sitting.isOver) _floor.fail(sitting);
+    // Before any wait, so what is said from here is not dropped with it.
+    if (!ended && !turn.isStopped) _floor.turnFailed();
     // Asked again after each wait: a stop landing meanwhile finds the turn's
     // own end already decided.
-    bool goesOn() => !sitting.isOver;
+    bool goesOn() => ended && !turn.isStopped;
     // What was said to the turn and never read goes after it. Landed while
     // the turn still holds the room, so a send racing this queues behind it.
     final unread = _steers.close(turn);
@@ -648,7 +656,7 @@ class ChatRoom {
     if (_disposed) return;
     if (!goesOn()) {
       _answers.turnEnded(turn, reason);
-      // What was said since it ended is the next sitting's, and is heard.
+      // What was said since is heard.
       unawaited(_floor.dispatchUnlessWaveRuns());
       return;
     }

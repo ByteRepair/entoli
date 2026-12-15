@@ -96,7 +96,8 @@ final class Turn {
   /// The reply this turn writes.
   final String replyId;
 
-  /// The say the reply answers: what a stop held for that say finds it by.
+  /// What the reply answers — a say, or the reply that handed off to it:
+  /// what a stop held for a say, and whoever asked with it, find it by.
   final String? answers;
 
   /// The sitting it was seated in.
@@ -207,6 +208,12 @@ final class Turn {
   /// reload draws what was asked and what was answered.
   void recordApproval(String approvalId, String answer) =>
       _recorder.recordApprovalAnswer(approvalId, answer);
+
+  /// Its opening could not be written: it ends as a failure, never begun.
+  Future<void> failOpening(Object e) {
+    _failed(ErrorEvent("$e"));
+    return finish();
+  }
 
   /// The turn is over when it has been written, not when the last event
   /// arrives. Whoever lands first drives the finish and the rest await it, so
@@ -359,11 +366,11 @@ final class Turn {
     return reason;
   }
 
-  /// A retryable failure is a blip the turn is carried on from, not an
-  /// outcome: wait out the backoff, then carry on as Continue would. The
-  /// turn stays the room's across the retry rounds, so whoever awaits [done] gets
-  /// one completion, at the true end. A stop ends the wait at once and is
-  /// the turn's ending.
+  /// A retryable failure is a blip the turn is carried on from, not an outcome:
+  /// wait out the backoff, then carry on as Continue would. The turn stays the
+  /// room's across the retry rounds, so whoever awaits [done] gets one
+  /// completion, at the true end. A stop ends the wait at once and is the
+  /// turn's ending.
   Future<void> _retry(RetryPolicy retry) async {
     final retryRound = _retryRound++;
     if (_view.isClosed) return;

@@ -16,8 +16,9 @@ final class Steers {
     this._chatId,
     this._turns,
     this._floor,
-    this._settings,
-  );
+    this._settings, {
+    required this._withdrawn,
+  });
 
   final RoomView _view;
   final ChatRepository _repo;
@@ -25,6 +26,9 @@ final class Steers {
   final Turns _turns;
   final Floor _floor;
   final RoomSettings _settings;
+
+  /// [says] were taken back: nothing answers them.
+  final void Function(List<Message> says) _withdrawn;
 
   /// The running turn [say] would steer: its one addressee's. None for a
   /// command, a say naming several members, or one whose addressee is not
@@ -34,8 +38,8 @@ final class Steers {
     if (chat == null || isCommand(say.plainText)) return null;
     if (say.addressees.length > 1) return null;
     final turn = _turns.of(_settings.rosterOf(chat).answering(say));
-    // One whose sitting is over reads no more: the say is the next one's.
-    return turn == null || turn.sitting.isOver ? null : turn;
+    // One being stopped reads no more: the say is the next sitting's.
+    return turn == null || turn.isStopped ? null : turn;
   }
 
   /// Hand [say] to the running turn it addresses. False where there is none
@@ -62,6 +66,7 @@ final class Steers {
   Future<Draft?> withdraw(String id) async {
     final say = _take(id);
     if (say == null) return null;
+    _withdrawn([say]);
     final attachments = await Future.wait(
       say.files.map((f) async {
         final bytes = await _repo.readResource(_chatId, f.resource);

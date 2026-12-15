@@ -35,6 +35,8 @@ final class Answers {
   void turnEnded(Turn turn, TurnEnd? end) {
     final reply = _thread.firstWhereOrNull((m) => m.id == turn.replyId);
     final heard = {
+      // A sub-agent's transcript from before follow-ups names its one reply
+      // after its say.
       turn.replyId,
       ?turn.answers,
       for (final part in reply?.parts ?? const <MessagePart>[])

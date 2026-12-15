@@ -205,7 +205,7 @@ void main() {
     expect(room.state.steering, hasLength(1));
   });
 
-  test("a round stopped while it seats its members seats no more", () async {
+  test("a room stopped while it seats its members seats no more", () async {
     final (room, host) = await openRoom();
     addTearDown(room.dispose);
     host
@@ -232,7 +232,7 @@ void main() {
     expect(replies, hasLength(1));
   });
 
-  test("a stop landing as the turn closes still stops the round", () async {
+  test("a stop landing as the turn closes still stops the room", () async {
     final hold = app.backend.hold = Completer<void>();
     // No end scripted: the turn closes when the hold lets its stream end.
     app.backend.scriptedEvents = const [TextDelta("hi")];
@@ -301,7 +301,7 @@ void main() {
         ),
     ]);
 
-    test("a say being written when the round stops is not answered", () async {
+    test("a say being written when the room stops is not answered", () async {
       app.backend.hold = Completer<void>();
       app.backend.scriptedEvents = const [TextDelta("thinking")];
       addTearDown(() => app.backend.hold?.complete());
@@ -317,10 +317,14 @@ void main() {
         if (last == "@build, you too") stopped ??= room.abort();
       };
 
-      await room.send("@build, you too");
+      final answer = room.ask(
+        app.repo.composeUserPrompt("@build, you too", project: null),
+      );
+      final reply = (await answer).reply;
       await stopped;
 
       expect(stopped, isNotNull);
+      expect(reply, isNull);
       expect(room.state.isRunning, isFalse);
       expect([for (final p in app.backend.prompts) p.participant], ["explore"]);
     });
@@ -379,7 +383,10 @@ void main() {
       await waitFor(() => host.ended.length > ended, what: "the next turn");
     }
 
-    test("a say made after a sibling failed is answered", () async {
+    /// @build held on its first reply and @explore failed beside it.
+    Future<(ChatRoom, _Host, Completer<void>)> buildOutlivesAFailure({
+      Future<void> Function(ChatRoom room)? before,
+    }) async {
       final held = app.backend.hold = Completer<void>();
       addTearDown(() {
         if (!held.isCompleted) held.complete();
@@ -399,8 +406,14 @@ void main() {
       await room.send("@build, look");
       await waitFor(() => app.backend.prompts.isNotEmpty, what: "build");
       app.backend.hold = null;
+      await before?.call(room);
       await room.send("@explore, look");
       await waitFor(() => host.ended.length == 1, what: "the failure");
+      return (room, host, held);
+    }
+
+    test("a say made after a sibling failed is answered", () async {
+      final (room, host, held) = await buildOutlivesAFailure();
 
       final answer = room.ask(
         app.repo.composeUserPrompt("@build, more", project: null),
@@ -408,6 +421,32 @@ void main() {
       held.complete();
 
       expect((await answer).said, "more done");
+      expect(host.ended, [TurnEnd.error, TurnEnd.done, TurnEnd.done]);
+    });
+
+    test("a say a sibling's failure found unread is answered", () async {
+      late final Future<String?> said;
+      final (room, _, held) = await buildOutlivesAFailure(
+        before: (room) async {
+          said = room
+              .ask(app.repo.composeUserPrompt("@build, more", project: null))
+              .then((answer) => answer.said);
+          await waitFor(() => room.state.steering.isNotEmpty, what: "it");
+        },
+      );
+
+      held.complete();
+
+      expect(await said, "more done");
+    });
+
+    test("a reply after a sibling's failure settles like any other", () async {
+      final (room, host, held) = await buildOutlivesAFailure();
+
+      held.complete();
+      await waitFor(() => host.settled == 1, what: "the settle");
+
+      expect(room.state.isRunning, isFalse);
     });
 
     test("hands off to no one where the stop found no turn seated", () async {
@@ -432,39 +471,6 @@ void main() {
       expect(
         [for (final p in app.backend.prompts) p.participant],
         ["explore", "build"],
-      );
-    });
-
-    test("hands off to no one where a sibling failed meanwhile", () async {
-      final held = app.backend.hold = Completer<void>();
-      addTearDown(() {
-        if (!held.isCompleted) held.complete();
-      });
-      app.backend.scriptedFor = {
-        "build": [
-          const [TextDelta("ask @general")],
-        ],
-        "explore": [
-          const [ErrorEvent("nope"), DoneEvent()],
-        ],
-      };
-      final (room, host) = await openRoom();
-      addTearDown(room.dispose);
-      host.team = team();
-      await room.send("@build, look");
-      await waitFor(() => app.backend.prompts.isNotEmpty, what: "build");
-      app.backend.hold = null;
-      await room.send("@explore, look");
-      await waitFor(() => host.ended.length == 1, what: "the failure");
-
-      held.complete();
-      await waitFor(() => host.ended.length == 2, what: "build's end");
-      await aTurnLater(room, host);
-
-      expect(host.ended.take(2), [TurnEnd.error, TurnEnd.done]);
-      expect(
-        [for (final p in app.backend.prompts) p.participant],
-        ["build", "explore", "build"],
       );
     });
   });
@@ -495,6 +501,39 @@ void main() {
       expect((await second).said, "two");
     });
 
+    test("with a say taken back hears so", () async {
+      app.backend.hold = Completer<void>();
+      app.backend.scriptedEvents = const [TextDelta("thinking")];
+      addTearDown(() => app.backend.hold?.complete());
+      final (room, _) = await openRoom();
+      addTearDown(room.dispose);
+      await room.send("hello");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+      final say = app.repo.composeUserPrompt("wait", project: null);
+      final answer = room.ask(say);
+      await waitFor(() => room.state.steering.isNotEmpty, what: "the steer");
+
+      await room.withdrawSteer(say.id);
+
+      expect((await answer).reply, isNull);
+    });
+
+    test("with a say its turn was stopped before reading hears so", () async {
+      app.backend.hold = Completer<void>();
+      app.backend.scriptedEvents = const [TextDelta("thinking")];
+      addTearDown(() => app.backend.hold?.complete());
+      final (room, _) = await openRoom();
+      addTearDown(room.dispose);
+      await room.send("hello");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+      final answer = room.ask(app.repo.composeUserPrompt("x", project: null));
+      await waitFor(() => room.state.steering.isNotEmpty, what: "the steer");
+
+      await room.abort();
+
+      expect((await answer).reply, isNull);
+    });
+
     test("with a say the room was stopped before reaching hears so", () async {
       app.backend.hold = Completer<void>();
       app.backend.scriptedEvents = const [TextDelta("thinking")];
@@ -516,6 +555,25 @@ void main() {
       expect((await answer).reply, isNull);
       expect(app.backend.compactionCalls, isEmpty);
     });
+  });
+
+  test("a turn whose opening cannot be written ends", () async {
+    app.backend.scriptedEvents = const [TextDelta("hi"), DoneEvent()];
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => host.settled == 1, what: "the settle");
+    // A directory where the state is renamed into place refuses the write.
+    final state = "${app.config.chatDir(room.chatId)}/state.json";
+    app.config.fs.file(state).deleteSync();
+    app.config.fs.directory("$state/held").createSync(recursive: true);
+
+    await room.send("again");
+    await waitFor(() => host.ended.length == 2, what: "its end");
+
+    expect(host.ended, [TurnEnd.done, TurnEnd.error]);
+    expect(room.state.isRunning, isFalse);
+    expect(app.backend.prompts, hasLength(1));
   });
 
   test("a turn opened as another's failure is told runs whole", () async {

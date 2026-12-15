@@ -81,8 +81,8 @@ final class Floor {
     final sitting = _sitting;
     await land(says);
     if (_view.chat == null) return;
-    // Over while they were written: they stay on the log, unsent.
-    if (sitting.isOver) return _unsent(says);
+    // Stopped while they were written: they stay on the log, unsent.
+    if (sitting.isStopped) return _unsent(says);
     for (final say in says) {
       _schedule.addPrompt([for (final a in say.addressees) ?nameOf(a)], say);
     }
@@ -126,19 +126,21 @@ final class Floor {
     for (final sitting in sittings) {
       sitting.stop(how);
     }
-    _next();
-  }
-
-  /// A turn of [sitting] failed, which ends it as a stop does.
-  void fail(Sitting sitting) {
-    assert(identical(sitting, _sitting), "a sitting not over is the current");
-    sitting.fail();
-    _next();
-  }
-
-  void _next() {
     _sitting = Sitting();
-    _unsent(_schedule.clear());
+    _dropWaiting();
+  }
+
+  /// A turn failed: what waited behind it is not said, and no reply parked
+  /// beside it hands off. The room goes on from there, its other turns too.
+  void turnFailed() => _dropWaiting();
+
+  void _dropWaiting() {
+    final waited = _schedule.clear();
+    // A say a seated turn answers is answered at that turn's end.
+    _unsent([
+      for (final say in waited)
+        if (_turns.answering(say.id) == null) say,
+    ]);
   }
 
   /// A turn has ended: the room may hand off. [own] is its reply where it
