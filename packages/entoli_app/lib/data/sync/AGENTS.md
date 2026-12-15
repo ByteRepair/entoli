@@ -1126,8 +1126,10 @@ differently is the winner's; an item one side removed and the other left alone
 goes, and one removed against an edit is the winner's to keep or drop. With
 nothing agreed, a first sync, an item one side has is kept and one both have and
 that differs is taken whole from the winner: the profile the user chose to keep,
-not a mix. The merge is symmetric, which the tests hold: either side reaches the
-same items. `SettingsSync`
+not a mix. A provider's hand-added models are the exception: `SyncedProviders`
+splits them into a field each (`customModels:<id>`) for the merge and its base,
+and one only one device has is kept even at a first sync. The merge is symmetric, which the tests hold: either side
+reaches the same items. `SettingsSync`
 (`packages/entoli_app/lib/data/sync/settings_sync.dart`, owned by the hub) is
 the exchange: on connecting and on every change each side sends a
 `settingsOffer` of what it has, the other merges it with its own and answers

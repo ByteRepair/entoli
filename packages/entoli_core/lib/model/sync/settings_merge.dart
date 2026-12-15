@@ -3,7 +3,7 @@ import "dart:convert";
 import "package:collection/collection.dart";
 import "package:crypto/crypto.dart";
 
-import "../llm_provider.dart" show providerNameKey;
+import "../llm_provider.dart" show customModelsKey, providerNameKey;
 
 /// What two paired devices keep in step of their settings, item by item, each
 /// of one [SyncedKind]. An item is its fields as JSON
@@ -16,6 +16,16 @@ sealed class SyncedKind {
   const SyncedKind();
 
   static const all = <SyncedKind>[SyncedProfile(), SyncedProviders()];
+
+  /// [items] with this kind's in the fields a merge settles one by one, other
+  /// kinds' as they are; [join] undoes it.
+  SyncedItems split(SyncedItems items) => items;
+
+  SyncedItems join(SyncedItems items) => items;
+
+  /// Whether [field], never agreed on, is kept from either side rather than
+  /// going with the rest of the loser's item.
+  bool keptFromEither(String field) => false;
 
   /// [items], which may hold other kinds' too, as a merge leaves them. Where
   /// something must give way, the [winner]'s stays.
@@ -31,7 +41,8 @@ class SyncedProfile extends SyncedKind {
 }
 
 /// The providers, an item each. Two left sharing a name are one too many, a
-/// name being what a model is picked by.
+/// name being what a model is picked by. A provider's hand-added models are
+/// merged a model at a time, so one added on each device leaves both.
 class SyncedProviders extends SyncedKind {
   const SyncedProviders();
 
@@ -42,6 +53,46 @@ class SyncedProviders extends SyncedKind {
   /// The provider [item] is, or null for an item that is not one.
   static String? idOf(String item) =>
       item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
+
+  /// What a hand-added model's field starts with, its id following.
+  static const _modelPrefix = "$customModelsKey:";
+
+  @override
+  SyncedItems split(SyncedItems items) => _eachProvider(items, (provider) {
+    final models = provider[customModelsKey];
+    if (models is! Map<String, Object?>) return provider;
+    return {
+      for (final MapEntry(:key, :value) in provider.entries)
+        if (key != customModelsKey) key: value,
+      for (final MapEntry(key: id, :value) in models.entries)
+        "$_modelPrefix$id": value,
+    };
+  });
+
+  @override
+  SyncedItems join(SyncedItems items) => _eachProvider(items, (fields) {
+    final provider = <String, Object?>{};
+    final models = <String, Object?>{};
+    for (final MapEntry(:key, :value) in fields.entries) {
+      if (key.startsWith(_modelPrefix)) {
+        models[key.substring(_modelPrefix.length)] = value;
+      } else {
+        provider[key] = value;
+      }
+    }
+    return {...provider, if (models.isNotEmpty) customModelsKey: models};
+  });
+
+  static SyncedItems _eachProvider(
+    SyncedItems items,
+    Map<String, Object?> Function(Map<String, Object?> provider) change,
+  ) => {
+    for (final MapEntry(:key, :value) in items.entries)
+      key: idOf(key) == null ? value : change(value),
+  };
+
+  @override
+  bool keptFromEither(String field) => field.startsWith(_modelPrefix);
 
   /// Of two entries sharing a name — each device having added Ollama Cloud
   /// for itself, under ids of its own — the one the [winner] has under that
@@ -83,6 +134,12 @@ class SyncedProviders extends SyncedKind {
     };
   }
 }
+
+SyncedItems _split(SyncedItems items) =>
+    SyncedKind.all.fold(items, (items, kind) => kind.split(items));
+
+SyncedItems _join(SyncedItems items) =>
+    SyncedKind.all.fold(items, (items, kind) => kind.join(items));
 
 const _deep = DeepCollectionEquality();
 
@@ -144,12 +201,13 @@ class MergeBase {
   final Map<String, Map<String, String>> items;
 
   static MergeBase of(SyncedItems items) => MergeBase({
-    for (final MapEntry(:key, :value) in items.entries) key: fieldsOf(value),
+    for (final MapEntry(:key, :value) in _split(items).entries)
+      key: fieldsOf(value),
   });
 
-  /// [item]'s fields that hold anything, each as its hash.
-  static Map<String, String> fieldsOf(Map<String, Object?> item) => {
-    for (final MapEntry(:key, :value) in item.entries)
+  /// The [fields] that hold anything, each as its hash.
+  static Map<String, String> fieldsOf(Map<String, Object?> fields) => {
+    for (final MapEntry(:key, :value) in fields.entries)
       if (value != null) key: hashOf(value),
   };
 
@@ -192,7 +250,8 @@ class MergeBase {
 ///
 /// An item the two never agreed on — every item at a first sync — is kept
 /// where only one side has it, and taken whole from the winner where both
-/// do: the profile the user chose to keep, not a mix of the two.
+/// do: the profile the user chose to keep, not a mix of the two. What the
+/// kind keeps from either side ([SyncedKind.keptFromEither]) is added to it.
 ///
 /// Each [SyncedKind] then settles what is left, [MergedSettings.replaced]
 /// saying which providers went for which.
@@ -205,11 +264,12 @@ MergedSettings mergeSettings({
   required MergeBase? base,
   required bool localWins,
 }) {
+  final mine = _split(local), theirs = _split(remote);
   MergedSettings merged = (
-    items: {
-      for (final key in {...local.keys, ...remote.keys})
-        key: ?_mergeItem(local[key], remote[key], base?.items[key], localWins),
-    },
+    items: _join({
+      for (final key in {...mine.keys, ...theirs.keys})
+        key: ?_mergeItem(mine[key], theirs[key], base?.items[key], localWins),
+    }),
     replaced: const {},
   );
   for (final kind in SyncedKind.all) {
@@ -245,7 +305,14 @@ Map<String, Object?>? _mergeItem(
     }
     return (mine != null) == localWins ? present : null;
   }
-  if (agreed == null) return localWins ? mine : theirs;
+  if (agreed == null) {
+    final (winner, loser) = localWins ? (mine, theirs) : (theirs, mine);
+    return {
+      for (final MapEntry(:key, :value) in loser.entries)
+        if (SyncedKind.all.any((kind) => kind.keptFromEither(key))) key: value,
+      ...winner,
+    };
+  }
   final fields = <String, Object?>{};
   for (final field in {...mine.keys, ...theirs.keys}) {
     final a = mine[field], b = theirs[field];
