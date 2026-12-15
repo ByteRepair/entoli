@@ -50,7 +50,7 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_app/lib/data/builtin/llm/AGENTS.md` — A program in the
   model's place (the CLI providers)
 - `packages/entoli_app/lib/data/sync/AGENTS.md` — The threat model, the
-  handshake, the framing layer, three rendezvous transports, the peer
+  handshake, the framing layer, two rendezvous transports, the peer
   connection, the SyncHub, mirroring a chat, keeping one offline, meeting
   through iCloud, driving a turn from the other end, what the Sync page can do
   about a peer, secrets at rest

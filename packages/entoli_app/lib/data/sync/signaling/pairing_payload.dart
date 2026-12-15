@@ -5,9 +5,8 @@ import "package:entoli_core/model/link_bytes.dart";
 import "dart:typed_data";
 
 /// What one device tells another so the two can find each other and open a
-/// data channel: where to rendezvous (a LAN signaling server, a relay room,
-/// or nothing at all when the SDP rides in the blob itself), the pairing
-/// secret that authenticates the channel once it is up, and a name.
+/// data channel: where to rendezvous (a LAN signaling server or a relay room),
+/// the pairing secret that authenticates the channel once it is up, and a name.
 ///
 /// The secret travels only through this object — shown as a QR, typed as a
 /// code, pasted as text — never through the rendezvous itself, which is what
@@ -22,14 +21,10 @@ class PairingOffer {
     this.port = 0,
     this.relayUrl = "",
     this.code = "",
-    this.sdp = "",
-    this.tag = "",
   });
 
   static const lanKind = "lan";
   static const relayKind = "relay";
-  static const offerKind = "manual-offer";
-  static const answerKind = "manual-answer";
 
   final String kind;
   final String psk;
@@ -46,13 +41,6 @@ class PairingOffer {
   /// The one-time code the LAN server expects while its window is open.
   final String code;
 
-  /// Manual mode: the SDP itself rides in the blob.
-  final String sdp;
-
-  /// Manual mode: which pending invite an answer belongs to. Derived from
-  /// the secret, so it says nothing the QR did not already say.
-  final String tag;
-
   Map<String, Object> toJson() => {
     "v": 1,
     "kind": kind,
@@ -64,7 +52,6 @@ class PairingOffer {
       if (code.isNotEmpty) "code": code,
     },
     if (kind == relayKind) "relay": relayUrl,
-    if (sdp.isNotEmpty) ...{"sdp": sdp, if (tag.isNotEmpty) "tag": tag},
   };
 
   factory PairingOffer.fromJson(Map<String, dynamic> json) {
@@ -80,14 +67,12 @@ class PairingOffer {
       port: json["port"] as int? ?? 0,
       relayUrl: json["relay"] as String? ?? "",
       code: json["code"] as String? ?? "",
-      sdp: json["sdp"] as String? ?? "",
-      tag: json["tag"] as String? ?? "",
     );
   }
 
-  /// What the QR holds and what manual pairing pastes.
+  /// What the QR holds.
   String encode() =>
-      "$prefix${base64Url.encode(utf8.encode(jsonEncode(toJson()))).replaceAll("=", "")}";
+      "$prefix${encodeLinkBytes(utf8.encode(jsonEncode(toJson())))}";
 
   static const prefix = "entoli-pair:";
 
@@ -95,9 +80,10 @@ class PairingOffer {
     final trimmed = text.trim();
     if (!trimmed.startsWith(prefix)) return null;
     try {
-      final normalized = base64Url.normalize(trimmed.substring(prefix.length));
       return PairingOffer.fromJson(
-        jsonDecode(utf8.decode(base64Url.decode(normalized)))
+        jsonDecode(
+              utf8.decode(decodeLinkBytes(trimmed.substring(prefix.length))),
+            )
             as Map<String, dynamic>,
       );
     } catch (_) {

@@ -21,10 +21,11 @@ import "../widgets/section_header.dart";
 /// that are pointed at a code another screen shows.
 bool get _canScan => isPhone;
 
-/// The buttons that start a pairing, plus the paste-a-code field, under the
-/// Sync page's pairing header. Every pairing goes to a screen of its own — the window's, the invite's, the
-/// joiner's — where the wait, the codes and the end are shown. Nothing
-/// renders inline here, and the section keeps these controls the whole time.
+/// The button that opens a pairing window, plus the paste-a-code field, under
+/// the Sync page's pairing header. Every pairing goes to a screen of its own —
+/// the window's or the joiner's — where the wait, the codes and the end are
+/// shown. Nothing renders inline here, and the section keeps these controls the
+/// whole time.
 class PairingControls extends ConsumerStatefulWidget {
   const PairingControls({super.key, required this.flow});
 
@@ -50,20 +51,10 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton(
-                onPressed: () =>
-                    PairingWindowPage.openAnother(context, widget.flow),
-                child: Text(context.tr.devices.openPairingWindow),
-              ),
-              FilledButton.tonal(
-                onPressed: _createInvite,
-                child: Text(context.tr.devices.manualInvite),
-              ),
-            ],
+          child: FilledButton(
+            onPressed: () =>
+                PairingWindowPage.openAnother(context, widget.flow),
+            child: Text(context.tr.devices.openPairingWindow),
           ),
         ),
         LabelledField(
@@ -100,21 +91,6 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
     );
   }
 
-  Future<void> _createInvite() async {
-    try {
-      final blob = await widget.flow.createInvite();
-      if (mounted) {
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ManualInvitePage(flow: widget.flow, offer: blob),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) say(context, e);
-    }
-  }
-
   Future<void> _join([String? scanned]) async {
     final text = (scanned ?? _joinController.text).trim();
     if (text.isEmpty) return;
@@ -140,8 +116,8 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
 /// Back on a pairing screen is giving up: the route pops through this scope,
 /// whose cancel runs before dispose — while the tree is unlocked, so the
 /// activity notifier's listeners hear it — and then the pop completes. The
-/// cancel verb is the screen's: the joiner's is `cancel`, the window's
-/// adds its teardown, the invite's drops the held link with it.
+/// cancel verb is the screen's: the joiner's is `cancel`, the window's adds its
+/// teardown.
 PopScope _cancelOnBack(
   BuildContext context,
   VoidCallback cancel, {
@@ -249,12 +225,11 @@ class _PairingStageView extends StatelessWidget {
     };
   }
 
-  /// The harness a pairing screen that is not the window's one shares: it
-  /// shows a spinner before the activity arrives (the pairing is being
-  /// opened), then the stages, with the contract all three pages state once
-  /// here — "Pair another device" is a fresh window pushed over this screen,
-  /// and Done cancels what is left of the pairing on the way back to the
-  /// Sync page.
+  /// The joiner's whole body: a spinner before the activity arrives (the
+  /// pairing is being opened), then the stages, carrying the contract every
+  /// pairing page states once here — "Pair another device" is a fresh window
+  /// pushed over this screen, and Done cancels what is left of the pairing on
+  /// the way back to the Sync page.
   static Widget watching(
     BuildContext context,
     PairingFlow flow,
@@ -281,8 +256,8 @@ class _PairingStageView extends StatelessWidget {
   }
 }
 
-/// The wait where there is nothing to show but the wait. The joiner's and the
-/// invite's connecting arms; the window's is the QR instead.
+/// The wait where there is nothing to show but the wait: the joiner's
+/// connecting arm; the window's is the QR instead.
 class _PairingWait extends StatelessWidget {
   const _PairingWait(this.label);
 
@@ -507,119 +482,8 @@ class _PairingCodeBody extends StatelessWidget {
   }
 }
 
-/// Manual invite's own page: the offer blob is too large for a reliable QR
-/// (it carries a full SDP offer), so it is selectable text only. The invited
-/// device pastes our offer on its end, answers, and pastes the reply back here.
-/// Going back cancels the pending invite.
-class ManualInvitePage extends StatefulWidget {
-  const ManualInvitePage({super.key, required this.flow, required this.offer});
-
-  final PairingFlow flow;
-  final String offer;
-
-  @override
-  State<ManualInvitePage> createState() => _ManualInvitePageState();
-}
-
-class _ManualInvitePageState extends State<ManualInvitePage> {
-  final _replyController = TextEditingController();
-
-  /// Whether the reply has been handed over. Once it is, the body becomes the
-  /// shared pairing stages — the wait, the codes, paired or failed — the same
-  /// screen any other pairing ends on. It comes back only for a refusal with
-  /// nothing started under it.
-  bool _watching = false;
-
-  @override
-  void dispose() {
-    _replyController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // One verb: a pending invite loses its held link, and, once the reply is
-    // in, the completing pair's gate is answered no. See
-    // [SyncPairing.cancelInvite].
-    return _cancelOnBack(
-      context,
-      widget.flow.cancelInvite,
-      child: Scaffold(
-        appBar: PageBar(title: context.tr.devices.manualInvite),
-        body: _watching ? _watchingBody() : _inviteBody(),
-      ),
-    );
-  }
-
-  Widget _inviteBody() {
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text(context.tr.devices.manualInviteWorksWithoutA),
-        const SizedBox(height: 16),
-        _CodeBox(context, widget.offer),
-        const SizedBox(height: 12),
-        Center(
-          child: TextButton.icon(
-            icon: const Icon(Icons.copy_outlined),
-            label: Text(context.tr.devices.copyInvite),
-            onPressed: () => copyToClipboard(
-              context,
-              widget.offer,
-              said: context.tr.devices.inviteCodeCopied,
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text(context.tr.devices.pasteTheOtherDevicesReply),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _replyController,
-          minLines: 3,
-          maxLines: 8,
-          decoration: const InputDecoration(
-            hintText: "entoli-pair:…",
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(
-          onPressed: _complete,
-          child: Text(context.tr.devices.pair),
-        ),
-      ],
-    );
-  }
-
-  /// The reply accepted: how the pairing goes is all that is left on this
-  /// page, drawn by the same stages every pairing screen ends on.
-  Widget _watchingBody() => _PairingStageView.watching(
-    context,
-    widget.flow,
-    context.tr.devices.completingThePairing,
-  );
-
-  Future<void> _complete() async {
-    final text = _replyController.text.trim();
-    if (text.isEmpty) return;
-    setState(() => _watching = true);
-    try {
-      await widget.flow.join(text);
-    } catch (e) {
-      // A refusal before any pairing existed — usually the reply for another
-      // invite — has no failed arm to render. The form is back.
-      // Otherwise `_fail` already moved the activity to failed.
-      if (mounted && widget.flow.activity.value == null) {
-        setState(() => _watching = false);
-        say(context, e);
-      }
-    }
-  }
-}
-
-/// The bordered monospace block a pairing code or manual invite is shown in,
-/// selectable so it can be copied by hand. Used by the window page and the
-/// manual invite page, which were two copies of the same container.
+/// The window page's bordered monospace block for the pairing code, selectable
+/// so it can be copied by hand.
 // ignore: non_constant_identifier_names
 Widget _CodeBox(BuildContext context, String text) => Container(
   padding: const EdgeInsets.all(12),
@@ -634,7 +498,7 @@ Widget _CodeBox(BuildContext context, String text) => Container(
 );
 
 /// The failure row, selectable so the error can be copied into an issue.
-/// Drawn by both the window page and the inline status, so the styling lives
+/// Drawn by the window page and by the scanner's refusal, so the styling lives
 /// once rather than twice.
 Widget _pairingFailed(BuildContext context, String? error) => Padding(
   padding: const EdgeInsets.all(24),
