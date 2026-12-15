@@ -7,6 +7,8 @@ import "package:entoli_app/data/sync/artifact_bytes.dart";
 import "package:archive/archive.dart";
 import "package:flutter_test/flutter_test.dart";
 
+import "../harness.dart";
+
 void main() {
   Uint8List zipOf(Map<String, List<int>> files) {
     final archive = Archive();
@@ -81,12 +83,11 @@ void main() {
         expect(second, isNot(first));
         expect(File("$second/index.html").readAsStringSync(), "<p>v2</p>");
 
-        // The delete is fire-and-forget; a poll keeps the test off its timing.
-        final gone = Directory(first!);
-        for (var i = 0; i < 100 && gone.existsSync(); i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
-        }
-        expect(gone.existsSync(), isFalse);
+        // The delete is fire-and-forget.
+        await waitFor(
+          () => !Directory(first!).existsSync(),
+          what: "the old one's delete",
+        );
       },
     );
 

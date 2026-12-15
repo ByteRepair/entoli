@@ -844,9 +844,12 @@ void main() {
         await tester.tap(find.text("Delete Byte Repair Data"));
         await settleIo(tester);
         await tester.tap(find.widgetWithText(TextButton, "Delete"));
-        await settleIo(tester, least: 20, tries: 200);
+        await settleUntil(
+          tester,
+          () => !Directory(workspace).existsSync(),
+          what: "the delete",
+        );
 
-        expect(Directory(workspace).existsSync(), isFalse);
         await scrollTo(tester, find.text("Log"));
         await tester.tap(find.text("Log"));
         await settleIo(tester);

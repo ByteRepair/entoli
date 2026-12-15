@@ -72,16 +72,8 @@ void main() {
 
   /// Real rounds until [done]: listing and measuring are file I/O and an
   /// isolate, which the fake clock does not advance.
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var i = 0; i < 400 && !done(); i++) {
-      await io(
-        tester,
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump();
-    }
-    expect(done(), isTrue, reason: "never came to rest");
-  }
+  Future<void> until(WidgetTester tester, bool Function() done) =>
+      settleUntil(tester, done, what: "the dialog's rest");
 
   /// 200 KiB no zip makes smaller: too big for any link.
   List<int> noise() {

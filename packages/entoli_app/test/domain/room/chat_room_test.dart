@@ -27,6 +27,7 @@ import "package:entoli_core/model/sub_agents.dart";
 
 import "../../fakes.dart";
 import "../../harness.dart";
+import "../../tracked_disk.dart";
 
 /// A host with no Riverpod behind it: the settings are fields, and what the
 /// room tells it is kept.
@@ -36,12 +37,20 @@ class _Host implements RoomHost {
   final ended = <TurnEnd?>[];
   var settled = 0;
 
+  /// Holds a turn's end open, as a title still being written does.
+  Completer<void>? ending;
+
+  /// The room is gone, and the settings with it: reading one throws, as a
+  /// disposed controller's `ref` does.
+  var gone = false;
+
   @override
   Roster roster(String? project) =>
       Roster(omada: false, library: testLibrary());
 
   @override
-  OmadaOrdering ordering(String? project) => OmadaOrdering.relay;
+  OmadaOrdering ordering(String? project) =>
+      gone ? throw StateError("read after dispose") : OmadaOrdering.relay;
 
   @override
   int maxGenerations(String? project) => 10;
@@ -62,8 +71,10 @@ class _Host implements RoomHost {
   void firstSaid(String text) => said.add(text);
 
   @override
-  Future<void> turnEnded(TurnEnd? reason, String errorLine) async =>
-      ended.add(reason);
+  Future<void> turnEnded(TurnEnd? reason, String errorLine) async {
+    ended.add(reason);
+    await ending?.future;
+  }
 
   @override
   void settledDone() => settled++;
@@ -229,7 +240,7 @@ void main() {
     app.backend.hold = null;
     hold.complete();
     await waitFor(() => host.settled == 1, what: "the settle");
-    await Future<void>.delayed(Duration.zero);
+    await TrackedDisk.atRest();
 
     expect(app.backend.prompts, hasLength(1));
     expect(room.state.isRunning, isFalse);
@@ -244,7 +255,7 @@ void main() {
     room.dispose();
     final seen = host.states.length;
     hold.complete();
-    await Future<void>.delayed(Duration.zero);
+    await TrackedDisk.atRest();
 
     expect(host.states, hasLength(seen));
     expect(host.ended, isEmpty);
@@ -261,6 +272,21 @@ void main() {
     await compacting;
 
     expect(app.backend.compactionCalls, isEmpty);
+  });
+
+  test("a room disposed as its turn ends reads no setting after", () async {
+    app.backend.scriptedEvents = const [TextDelta("hi"), DoneEvent()];
+    final (room, host) = await openRoom();
+    final ending = host.ending = Completer<void>();
+    await room.send("hello");
+    await waitFor(() => host.ended.isNotEmpty, what: "the turn's end");
+
+    room.dispose();
+    host.gone = true;
+    ending.complete();
+    await TrackedDisk.atRest();
+
+    expect(host.settled, 0);
   });
 
   test("reset forgets the chat", () async {
