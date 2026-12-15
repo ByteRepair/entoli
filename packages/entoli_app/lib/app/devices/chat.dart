@@ -24,7 +24,7 @@ import "device.dart";
 ///
 /// Which it is changes as a paired device goes and comes back, so one is
 /// looked up for each use rather than held across an await.
-abstract class DeviceChat {
+sealed class DeviceChat {
   DeviceChat(this._ref, this.id);
 
   final Ref _ref;
@@ -256,9 +256,17 @@ final _entryProvider = Provider.family<RemoteChatEntry?, String>(
 ProviderListenable<String?> _homeNameOf(String id) =>
     _entryProvider(id).select((entry) => entry?.deviceName);
 
-/// The chat [id] as this device runs it: what drives one with no page in
-/// front of it holds this, the chat being its own by construction.
-final localChatProvider = Provider.family<LocalChat, String>(LocalChat.new);
+/// The chat [id] as this device runs it, for what drives one with no page in
+/// front of it. Refused for a chat that runs on a paired device: building a
+/// controller here for one would run its turns on the wrong machine.
+final localChatProvider = Provider.family<LocalChat, String>(
+  (ref, id) => switch (ref.watch(deviceChatProvider(id))) {
+    final LocalChat chat => chat,
+    MirroredChat(:final deviceId) => throw StateError(
+      "chat $id runs on $deviceId, not here",
+    ),
+  },
+);
 
 final deviceChatProvider = Provider.family<DeviceChat, String>((ref, id) {
   final paired = ref.watch(

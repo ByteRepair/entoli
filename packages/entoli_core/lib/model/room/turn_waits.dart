@@ -6,16 +6,41 @@ import "../sub_agents.dart";
 import "room_view.dart";
 import "turn.dart";
 
-/// What a running turn waits on the user for — an approval, an answer —
-/// answered.
+/// What waits on the user — an approval, an answer — for a running turn or
+/// for one of the conversation's sub-agents: listed, and answered.
 final class TurnWaits {
-  TurnWaits(this._view, this._repo, this._chatId, this._subAgents, this._turns);
+  TurnWaits(
+    this._view,
+    this._repo,
+    this._chatId,
+    this._subAgents,
+    this._turns,
+  ) {
+    _subAgents.approvals.addListener(_listSubAgents);
+  }
+
+  /// Where the approvals the sub-agents ask for sit among the turns', which
+  /// are keyed by reply.
+  static const _subAgentsAsking = "sub-agents";
 
   final RoomView _view;
   final ChatRepository _repo;
   final String _chatId;
   final ChatSubAgents _subAgents;
   final Turns _turns;
+
+  void dispose() => _subAgents.approvals.removeListener(_listSubAgents);
+
+  void _listSubAgents() {
+    if (_view.isClosed) return;
+    final asked = _subAgents.approvals.value;
+    final others = {..._view.state.approvals}..remove(_subAgentsAsking);
+    _view.show(
+      _view.state.copyWith(
+        approvals: {...others, if (asked.isNotEmpty) _subAgentsAsking: asked},
+      ),
+    );
+  }
 
   /// Answer a banner. The turn it belongs to is read before the approval
   /// leaves the view state, so the turn's record says what was answered.

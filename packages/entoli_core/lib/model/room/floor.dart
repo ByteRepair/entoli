@@ -96,7 +96,8 @@ final class Floor {
   bool drop(String id) => _schedule.dropPrompt(id);
 
   /// [turn] no longer speaks.
-  void left(Turn turn) => _schedule.finished(turn.replyId, turn.generation);
+  void turnEnded(Turn turn) =>
+      _schedule.finished(turn.replyId, turn.generation);
 
   /// The round was stopped: nothing that waited is said.
   void clear() => _schedule.clear();

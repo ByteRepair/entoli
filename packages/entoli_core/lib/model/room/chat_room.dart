@@ -21,9 +21,11 @@ import "../wired_skill.dart";
 import "agent.dart";
 import "asks.dart";
 import "background.dart";
+import "call_notes.dart";
 import "compaction.dart";
 import "floor.dart";
 import "goals.dart";
+import "loading.dart";
 import "opening.dart";
 import "reacting.dart";
 import "room_command.dart";
@@ -56,19 +58,21 @@ export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
 ///
 /// Invariants:
 /// - An agent has at most one turn in flight.
-/// - `state.isRunning` is false only where no turn is in flight.
+/// - `state.isRunning` says whether a turn is in flight: [RoomView] reads it
+///   off the turn table, and nothing sets it.
 /// - A message's `addressees` is stamped once, where it is written, and the
 ///   room schedules off the stamp rather than re-reading the text.
 class ChatRoom {
   ChatRoom(this.conversation, this._repo, this._host) {
-    _ready = _load();
+    _loading = Loading(_load());
+    _waits = TurnWaits(_view, _repo, chatId, _subAgents, _turns);
     _background = Background(
       conversation,
       _repo,
       _subAgents,
       _view,
-      loaded: _ready,
-      note: _callEvent,
+      loading: _loading,
+      note: _notes.event,
       wake: (notification) => _prompt(notification, sender: MessageSender.app),
     );
     // Not from the constructor itself: the holder is still building on this
@@ -91,7 +95,10 @@ class ChatRoom {
   final RoomHost _host;
   static const _uuid = Uuid();
 
-  late final RoomView _view = RoomView(_host.stateChanged);
+  late final RoomView _view = RoomView(
+    _host.stateChanged,
+    running: () => _turns.isNotEmpty,
+  );
   late final RoomLog _log = RoomLog(_repo, conversation);
   late final ChatSubAgents _subAgents = _host.subAgents;
   late final Background _background;
@@ -134,26 +141,22 @@ class ChatRoom {
     _floor,
     newId: _uuid.v4,
   );
-  late final TurnWaits _waits = TurnWaits(
-    _view,
-    _repo,
-    chatId,
-    _subAgents,
-    _turns,
-  );
-  late final TurnRoom _turnsRoom = _TurnsRoom(this);
+  late final TurnWaits _waits;
+  late final CallNotes _notes = CallNotes(_view, _log, _repo, chatId, _loading);
+  late final TurnRoom _forTurns = _RoomForTurns(this);
 
   /// The room as the page reads it.
   ChatViewState get state => _view.state;
 
-  bool _loaded = false;
   bool get _disposed => _view.isClosed;
 
   /// The first read of the chat off disk. **Anything that drives a turn waits
   /// on it**: a room is built the moment something asks for it and driven in
   /// the same breath, and a turn started before this lands finds no chat and
   /// silently does nothing.
-  late final Future<void> _ready;
+  late final Loading _loading;
+
+  Future<void> get _ready => _loading.done;
 
   /// Completes once the conversation is read, so [state] holds it.
   Future<void> get loaded => _ready;
@@ -167,7 +170,6 @@ class ChatRoom {
       // Left unsaid the page keeps a spinner up with nothing behind it.
       logFailure("chat", "could not open $conversation", e);
     }
-    _loaded = true;
   }
 
   /// Forget the chat: it was deleted, and a room that outlived its page must
@@ -183,6 +185,7 @@ class ChatRoom {
     _asks.close();
     if (conversation.isChat) unawaited(_repo.cards.unload(chatId));
     _background.dispose();
+    _waits.dispose();
     for (final turn in _turns.all) {
       turn.dispose();
     }
@@ -331,26 +334,12 @@ class ChatRoom {
     );
   }
 
-  /// Moves the dynamic card on call [callId]'s result to [to], or back to
-  /// the data it was shown with where [to] is null, in `sm.json`. The agent
-  /// is not told.
-  Future<void> setCardState(String callId, Map<String, dynamic>? to) async {
-    await _ready;
-    if (_disposed || state.chat == null) return;
-    final next = await _repo.cards.move(chatId, callId, to);
-    if (next == null) {
-      logFailure(
-        "cards",
-        "$callId's state would put sm.json over "
-            "${CardStates.maxBytes ~/ 1024} KB",
-      );
-      return;
-    }
-    if (!_disposed) _view.updateChat((c) => c.copyWith(cardStates: next));
-  }
+  /// See [CallNotes.moveCard].
+  Future<void> setCardState(String callId, Map<String, dynamic>? to) =>
+      _notes.moveCard(callId, to);
 
   /// Keep [suggested] under its answer.
-  Future<void> suggest(SuggestedReplies suggested) => _callEvent(
+  Future<void> suggest(SuggestedReplies suggested) => _notes.event(
     suggested.answerId,
     SuggestedReplies.eventKind,
     suggested.toJson(),
@@ -537,29 +526,6 @@ class ChatRoom {
     ),
   );
 
-  /// An event about the call [id] arriving after its turn — a job's end, the
-  /// replies suggested under an answer: on the log through the room's queue,
-  /// and on the chat on screen. Done once the log has it.
-  Future<void> _callEvent(
-    String id,
-    String kind,
-    Map<String, dynamic> data,
-  ) async {
-    final written = _log.append([
-      ChatRecord.callEvent(callId: id, kind: kind, data: data),
-    ]);
-    // After the load, which may have read the log before this line landed.
-    if (!_loaded) await _ready;
-    if (!_disposed) {
-      _view.updateChat(
-        (chat) => chat.copyWith(
-          callEvents: withCallEvent(chat.callEvents, id, kind, data),
-        ),
-      );
-    }
-    await written;
-  }
-
   // Opening a turn.
 
   RoomCommand _command(WiredSkill skill) => switch (skill) {
@@ -577,7 +543,7 @@ class ChatRoom {
     int generation = 0,
   }) {
     final turn = Turn(
-      _turnsRoom,
+      _forTurns,
       replyId: replyId,
       agent: Agent(_repo, conversation, handle, goal: () => state.chat?.goal),
       answers: answers,
@@ -617,22 +583,21 @@ class ChatRoom {
       member: member,
     );
     if (opening == null) return;
+    final turn = _seat(
+      opening.reply.id,
+      opening.answerer,
+      answers: opening.say.id,
+      generation: generation,
+    );
     _view.show(
       state.copyWith(
         chat: opening.chat,
-        isRunning: true,
         clearRetry: true,
         clearStatus: true,
         // An automatic compaction's failure is about the conversation as it
         // stood; the next turn's settle is the next try.
         clearCompactFailure: true,
       ),
-    );
-    final turn = _seat(
-      opening.reply.id,
-      opening.answerer,
-      answers: opening.say.id,
-      generation: generation,
     );
     // A sub-agent's room borrows its chat's state, and never writes it. What
     // the save returns carries the TTL anchor it resolved, and is kept.
@@ -690,16 +655,16 @@ class ChatRoom {
       if (_disposed) return;
     }
     _turns.leave(turn);
-    _floor.left(turn);
-    _view.turnOver(turn.replyId, reason, quiet: _turns.isEmpty);
-    turn.over(reason);
+    _floor.turnEnded(turn);
+    _view.turnEnded(turn.replyId, reason);
+    turn.ended(reason);
     _tellParent(turn, reason);
     await _host.turnEnded(reason, turn.errorLine);
     // Let go meanwhile: its holder's settings are gone with it.
     if (_disposed) return;
     if (!goesOn) {
       _floor.clear();
-      _asks.turnOver(_thread, turn.replyId, reason);
+      _asks.turnEnded(_thread, turn.replyId, reason);
       // An interruption leaves its questions open, as it leaves its turns.
       if (reason != null) {
         _asks.roundStopped(
@@ -717,7 +682,7 @@ class ChatRoom {
     // After the dispatch, so a say it just ran reads as a running room, and
     // before the asker hears, so whoever asks next finds the compaction.
     if (reason == TurnEnd.done) _host.settledDone();
-    _asks.turnOver(_thread, turn.replyId, reason);
+    _asks.turnEnded(_thread, turn.replyId, reason);
     await _floor.settle(reason == TurnEnd.done ? turn.replyId : null);
     // After the settle, whose handoffs are the room's own next turns: a wake
     // waits behind them rather than talking over them.
@@ -738,8 +703,8 @@ class ChatRoom {
 }
 
 /// The room as its turns reach it.
-final class _TurnsRoom implements TurnRoom {
-  _TurnsRoom(this._room);
+final class _RoomForTurns implements TurnRoom {
+  _RoomForTurns(this._room);
 
   final ChatRoom _room;
 

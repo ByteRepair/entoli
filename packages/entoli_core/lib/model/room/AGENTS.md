@@ -25,8 +25,12 @@ each under `model/room/`:
   `waitsForWave`, rather than a scheduler per ordering.
 - **`Steering`** — what is said to a turn while it runs: offered to the
   turn it addresses, sent after it instead, or taken back.
-- **`Reacting`** and **`TurnWaits`** — a reaction made or taken back, and
-  the approvals and questions a running turn waits on, answered.
+- **`Reacting`** — a reaction made or taken back.
+- **`TurnWaits`** — what waits on the user, an approval or an answer, for a
+  running turn or for one of the conversation's sub-agents: listed and
+  answered in the one place.
+- **`CallNotes`** — what is kept about a call after its turn: an event that
+  happened to it, and where the user moved its card.
 - **`Roster`** — who is in the room and who a message addresses. It is the
   one place routing is decided: a direct chat is a roster of one.
 - **`Agent`** — a participant that takes turns, over the repository's
@@ -34,6 +38,10 @@ each under `model/room/`:
 - **`RoomView`** and **`RoomLog`** — the room on screen and on disk.
   `ChatViewState` changes only through the view, and every record goes
   through the log's one queue, so two turns never interleave lines.
+  `isRunning` is not set by anyone: the view reads it off the turn table
+  (`Turns`) on every state it shows, so it cannot disagree with the turns
+  in flight. **`Loading`** is the first read off disk, the one thing that
+  says whether it is over.
 - **`RoomCommand`** — a `/skill` the room runs as code. `Goals` and
   `Compaction` are the two, each holding both moments a command has: sent,
   and a turn opening on it. Adding one is a class and its line in

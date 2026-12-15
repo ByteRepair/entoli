@@ -181,13 +181,7 @@ final class Turn {
     final reply = chat?.messages.firstWhereOrNull((m) => m.id == replyId);
     // A deleted chat has nothing to carry on.
     if (chat == null || reply == null) return;
-    _view.show(
-      _view.state.copyWith(
-        isRunning: true,
-        clearRetry: true,
-        clearStatus: true,
-      ),
-    );
+    _view.show(_view.state.copyWith(clearRetry: true, clearStatus: true));
     _finishing = null;
     _recorder.open(replyId, existing: reply.parts);
     await _begin(
@@ -236,7 +230,7 @@ final class Turn {
   Future<void> finish() => _finishing ??= _close();
 
   /// The room has put the turn away: whoever awaits [done] hears [reason].
-  void over(TurnEnd? reason) => _done.complete(reason);
+  void ended(TurnEnd? reason) => _done.complete(reason);
 
   /// The room's holder is gone: stop listening, and let the recorder go.
   void dispose() {

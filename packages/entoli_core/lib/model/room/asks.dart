@@ -24,7 +24,7 @@ final class Asks {
 
   /// The turn that wrote [replyId] is over, [end] how: whoever asked with
   /// the say it answered has their answer. [thread] is the conversation now.
-  void turnOver(List<Message> thread, String replyId, TurnEnd? end) {
+  void turnEnded(List<Message> thread, String replyId, TurnEnd? end) {
     for (final sayId in waitedOn) {
       final reply = replyTo(thread, sayId);
       if (reply?.id == replyId) answer(sayId, Answer(reply, end));

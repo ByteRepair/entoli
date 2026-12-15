@@ -8,6 +8,7 @@ import "../chat_repository.dart";
 import "../models.dart";
 import "../shell_job.dart" show ChatShellJobs, ShellJob;
 import "../sub_agents.dart";
+import "loading.dart";
 import "room_view.dart";
 
 /// What the conversation left running — background jobs, sub-agents — listed
@@ -25,16 +26,14 @@ final class Background {
     ChatRepository repo,
     this._subAgents,
     this._view, {
-    required this._loaded,
+    required this._loading,
     required this._note,
     required this._wake,
   }) : _jobs = _conversation.isChat ? repo.jobsOf(_conversation.chatId) : null,
        _inbox = repo.inboxOf(_conversation) {
     _jobs?.jobs.addListener(list);
     _subAgents.running.addListener(list);
-    _subAgents.approvals.addListener(_asked);
     _reports = _inbox.posted.listen(_reported);
-    unawaited(_loaded.then((_) => _isLoaded = true));
   }
 
   /// How many turns reports may start before the user says something: what
@@ -42,9 +41,6 @@ final class Background {
   /// each other for ever. Past it a report waits, read at the next step of
   /// the turn the user starts.
   static const maxWakesInARow = 25;
-
-  /// Where the approvals the sub-agents ask for sit among the turns'.
-  static const _subAgentsAsking = "sub-agents";
 
   final ConversationRef _conversation;
   final ChatSubAgents _subAgents;
@@ -55,8 +51,7 @@ final class Background {
   final ChatInbox _inbox;
   late final StreamSubscription<void> _reports;
 
-  final Future<void> _loaded;
-  bool _isLoaded = false;
+  final Loading _loading;
 
   /// Keep a call event on the log and on screen.
   final Future<void> Function(
@@ -102,19 +97,7 @@ final class Background {
   void dispose() {
     _jobs?.jobs.removeListener(list);
     _subAgents.running.removeListener(list);
-    _subAgents.approvals.removeListener(_asked);
     unawaited(_reports.cancel());
-  }
-
-  void _asked() {
-    if (_view.isClosed) return;
-    final asked = _subAgents.approvals.value;
-    final others = {..._view.state.approvals}..remove(_subAgentsAsking);
-    _view.show(
-      _view.state.copyWith(
-        approvals: {...others, if (asked.isNotEmpty) _subAgentsAsking: asked},
-      ),
-    );
   }
 
   /// Something a turn left running is over, likely between turns. A job's
@@ -124,8 +107,8 @@ final class Background {
   Future<void> _reported(BackgroundReport report) async {
     if (report case JobReport(:final callId, :final end)) {
       await _note(callId, jobEndedEvent, end.toJson());
-    } else if (!_isLoaded) {
-      await _loaded;
+    } else if (_loading.pending case final loading?) {
+      await loading;
     }
     wakeIfQuiet();
   }

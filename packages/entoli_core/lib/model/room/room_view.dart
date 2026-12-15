@@ -8,23 +8,27 @@ import "room_state.dart";
 /// of the room writes its facts here, and whoever holds the room hears each
 /// one whole.
 final class RoomView {
-  RoomView(this._changed);
+  RoomView(this._changed, {required this._running});
 
   final void Function(ChatViewState state) _changed;
+
+  /// Whether a turn is in flight: the turn table's answer, which every
+  /// state shown carries, so nothing else says it.
+  final bool Function() _running;
   ChatViewState _state = ChatViewState();
   bool _closed = false;
 
   ChatViewState get state => _state;
   Chat? get chat => _state.chat;
-  bool get isRunning => _state.isRunning;
+  bool get isRunning => _running();
 
   /// The room's holder is gone, and nothing is told from here on.
   bool get isClosed => _closed;
   void close() => _closed = true;
 
   void show(ChatViewState next) {
-    _state = next;
-    if (!_closed) _changed(next);
+    _state = next.copyWith(isRunning: _running());
+    if (!_closed) _changed(_state);
   }
 
   /// Change the chat as it is now — read after whatever was awaited, so what
@@ -73,12 +77,12 @@ final class RoomView {
     show(_state.copyWith(shellOutput: {...others, replyId: ?tail}));
   }
 
-  /// The turn that wrote [replyId] is over, [reason] how, and [quiet] says
-  /// no other still runs. What is left is what a reload would now make of
+  /// The turn that wrote [replyId] has ended, [reason] how. What is left is what a reload would now make of
   /// the log, so a turn that gave up is offered to be carried on straight
   /// away — and only one a reload would offer, a callback having nothing to
   /// carry on.
-  void turnOver(String replyId, TurnEnd? reason, {required bool quiet}) {
+  void turnEnded(String replyId, TurnEnd? reason) {
+    final quiet = !_running();
     final messages = _state.chat?.messages ?? const <Message>[];
     final at = messages.indexWhere((m) => m.id == replyId);
     final carriesOnFrom = at < 1 || carriesOn(messages[at - 1]);
@@ -90,7 +94,6 @@ final class RoomView {
               unfinished: (reason?.resumable ?? true) && carriesOnFrom,
               cutOff: reason == null && carriesOnFrom,
             ),
-            isRunning: !quiet,
             clearRetry: quiet,
             clearStatus: quiet,
             unfinishedNotice: reason == TurnEnd.stepLimit
