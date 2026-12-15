@@ -44,17 +44,17 @@ each under `model/room/`:
   (`Turns`) on every state it shows, so it cannot disagree with the turns
   in flight. `steering` is `Steers`'s snapshot, deliberately: a turn
   empties its inbox before its reply shows what it took.
-- **`Loading`** — the first read off disk, the one thing that says whether it is
-  over. Whatever may be the first thing asked of a room waits on it: the room
-  for what it decides, each piece for what it does, so a verb that only forwards
-  awaits nothing. Three kinds do not wait. What acts on a turn in flight — a
-  steer queued or taken back, an approval or a question answered, a stop — since
-  a turn runs, so the chat is read. A stop held for a turn not begun
-  (`stopAnswering`, `heldStops`), which reads no conversation. And `applyState`
-  and `applyTitle`, which do nothing before the load, since it reads the same
-  write off disk. A query, `reset` and `dispose` act on nothing read, and are
-  outside the rule; a call's event (`CallNotes.event`) goes on the log at once
-  and waits only to show it.
+- **`Loading`** — the first read off disk, the one thing that says whether it
+  is over. Whatever may be the first thing asked of a room waits on it: the
+  room for what it decides, each piece for what it does, so a verb that only
+  forwards awaits nothing. Three kinds do not wait. What acts on a turn in
+  flight — a steer queued or taken back, an approval or a question answered,
+  a stop — since a turn runs, so the chat is read. A stop held for a turn not
+  begun (`stopAnswering`, `heldStops`), which reads no conversation. And
+  `applyState` and `applyTitle`, which do nothing before the load, since it
+  reads the same write off disk. A query, `reset` and `dispose` act on
+  nothing read, and are outside the rule; a call's event (`CallNotes.event`)
+  goes on the log at once and waits only to show it.
 - **`RoomCommand`** — a `/skill` the room runs as code. `GoalChanges` and
   `Compactions` are the two, each holding both moments a command has: sent,
   and a turn opening on it. Adding one is a class and its line in
@@ -67,7 +67,8 @@ each under `model/room/`:
 - **`Answers`**, **`HeldStops`**, **`Withdrawals`** — what `ask` callers
   have of the room, by the say they asked with: the answer they wait on, a
   stop held for a turn not begun, and the say taken back before its turn.
-  `HeldStops` is what an asker reads; the room keeps them in `StopHolds`.
+  `HeldStops` is what an asker has of them, to look for and to let go; the
+  room keeps them in `StopHolds`.
 - **`IntegrationAnswers`** — the user's answer to what an integration asked
   for, said as the app's notification.
 - **`RoomHost`** and **`RoomSettings`** — what the room needs of whoever

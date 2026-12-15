@@ -75,7 +75,7 @@ class ChatViewState {
   /// are the other device's.
   final Map<String, ShellJob> runningJobs;
 
-  /// A chat whose home is another device: its jobs and their logs are there.
+  /// A chat that runs on another device: its jobs and their logs are there.
   final bool mirrored;
 
   /// Where the job [callId] started is: running here, or how the log says it

@@ -57,8 +57,9 @@ export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
 /// running turn, [Roster] who a message addresses, and [Answers],
 /// [HeldStops], [Withdrawals], [RoomReactions], [TurnWaits], [CallNotes],
 /// [IntegrationAnswers], [GoalChanges], [Compactions], [ThreadChanges],
-/// [Rewrites] and [Background] each own the one thing they are named for. See "The room
-/// and its participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
+/// [Rewrites] and [Background] each own the one thing they are named for.
+/// See "The room and its participants" in
+/// `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///
 /// Invariants:
 /// - An agent has at most one turn in flight.
@@ -98,6 +99,14 @@ class ChatRoom {
   String get chatId => conversation.chatId;
   final ChatRepository _repo;
   final RoomHost _host;
+
+  /// The first read of the chat off disk. **Whatever may be the first thing
+  /// asked of a room waits on it**: a room is built the moment something
+  /// asks for it and driven in the same breath, and a turn started before
+  /// this lands finds no chat and silently does nothing. What acts on a turn
+  /// in flight does not wait: a turn runs, so the chat is read.
+  late final Loading _loading;
+
   static const _uuid = Uuid();
 
   late final RoomView _view = RoomView(
@@ -166,13 +175,6 @@ class ChatRoom {
   ChatViewState get state => _view.state;
 
   bool get _disposed => _view.isClosed;
-
-  /// The first read of the chat off disk. **Whatever may be the first thing
-  /// asked of a room waits on it**: a room is built the moment something
-  /// asks for it and driven in the same breath, and a turn started before
-  /// this lands finds no chat and silently does nothing. What acts on a turn
-  /// in flight does not wait: a turn runs, so the chat is read.
-  late final Loading _loading;
 
   /// Completes once the conversation is read, so [state] holds it.
   Future<void> get loaded => _loading.done;
@@ -461,12 +463,11 @@ class ChatRoom {
     String text, {
     List<MessagePart> files = const [],
     Message? replacing,
-    bool spoken = false,
     MessageSender? sender,
   }) async {
     final chat = state.chat;
     if (chat == null || _view.isRunning) return;
-    final say = _compose(chat, text, files, spoken: spoken, sender: sender);
+    final say = _compose(chat, text, files, sender: sender);
     if (replacing != null) return _openTurn(say, replacing: replacing);
     await _floor.sayNow(chat, say);
   }
