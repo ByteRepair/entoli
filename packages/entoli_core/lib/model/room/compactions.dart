@@ -70,6 +70,7 @@ final class Compactions implements RoomCommand {
       turn.runInstead(() async {
         final failure = await _compact(
           instructions: instructions.isEmpty ? null : instructions,
+          stopped: () => turn.isStopped,
         );
         return failure == null
             ? null
@@ -91,11 +92,15 @@ final class Compactions implements RoomCommand {
   Future<String?> _compact({
     required String? instructions,
     bool recheck = false,
+    bool Function()? stopped,
   }) async {
     final chat = _view.chat;
     if (chat == null) return null;
     final outcome = await _summarize(chat, instructions);
     if (_view.isClosed || (recheck && _view.isRunning)) return null;
+    // A stop does not reach the summarizer: a command stopped meanwhile
+    // lands nothing.
+    if (stopped?.call() ?? false) return null;
     switch (outcome) {
       case NotCompacted(:final reason):
         if (recheck) _view.show(_view.state.copyWith(compactFailure: reason));

@@ -1,10 +1,13 @@
 import "dart:async";
 
+import "package:collection/collection.dart";
+
 import "../answer.dart";
 import "../chat_log.dart" show TurnEnd;
 import "../models.dart";
 import "../sub_agent_log.dart" show replyTo;
 import "room_view.dart";
+import "turn.dart";
 
 /// The answers callers of `ChatRoom.ask` wait on, by the say they asked
 /// with.
@@ -26,21 +29,27 @@ final class Answers {
   void unanswered(String sayId) =>
       _answer(sayId, Answer(replyTo(_thread, sayId), null));
 
-  /// The turn that wrote [replyId] is over, [end] how: whoever asked with
-  /// the say it answered has their answer.
-  void turnEnded(String replyId, TurnEnd? end) {
-    for (final sayId in [..._waits.keys]) {
-      final reply = replyTo(_thread, sayId);
-      if (reply?.id == replyId) _answer(sayId, Answer(reply, end));
+  /// [turn] is over, [end] how: whoever asked with the say it answered, or
+  /// with one it read while it worked, has their answer. Not whoever asked
+  /// with a say still waiting behind it, which its own turn answers.
+  void turnEnded(Turn turn, TurnEnd? end) {
+    final reply = _thread.firstWhereOrNull((m) => m.id == turn.replyId);
+    final heard = {
+      turn.replyId,
+      ?turn.answers,
+      for (final part in reply?.parts ?? const <MessagePart>[])
+        if (part is SteerPart) part.message.id,
+    };
+    for (final sayId in heard) {
+      _answer(sayId, Answer(reply, end));
     }
   }
 
-  /// The round is over, and what it had not reached is thrown away: a say
-  /// no reply answers gets nothing. One a reply answers is told at that
-  /// turn's own end.
-  void roundOver() {
-    for (final sayId in [..._waits.keys]) {
-      if (replyTo(_thread, sayId) == null) _answer(sayId, const Answer.none());
+  /// [says] are on the log with nothing to answer them: stopped or failed
+  /// before their turn.
+  void unsent(List<Message> says) {
+    for (final say in says) {
+      _answer(say.id, const Answer.none());
     }
   }
 

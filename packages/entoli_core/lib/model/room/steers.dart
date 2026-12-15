@@ -34,8 +34,8 @@ final class Steers {
     if (chat == null || isCommand(say.plainText)) return null;
     if (say.addressees.length > 1) return null;
     final turn = _turns.of(_settings.rosterOf(chat).answering(say));
-    // A turn being stopped reads no more: the say is the next round's.
-    return turn == null || turn.isStopped ? null : turn;
+    // One whose sitting is over reads no more: the say is the next one's.
+    return turn == null || turn.sitting.isOver ? null : turn;
   }
 
   /// Hand [say] to the running turn it addresses. False where there is none

@@ -14,7 +14,8 @@ each under `model/room/`:
   sub-agent's caller asks of it.
 - **`Turn`** — one participant's turn, from its reply opening to its true end.
   It hears the agent's events, writes them down, carries itself on from a
-  failure that may pass, and stops when told (`Stop.abort` or `Stop.interrupt`).
+  failure that may pass, and ends when its `Sitting` is stopped (`Stop.abort`
+  or `Stop.interrupt`).
   The room starts one and is told when it is over. `Turns` is the table of those
   in flight.
 - **`Opening`** — a turn about to open, worked out from the conversation:
@@ -25,7 +26,7 @@ each under `model/room/`:
   per-member FIFOs, the parked wave, the generation cap — with no I/O.
   `OmadaOrdering` carries the policy as two methods, `admits` and
   `waitsForWave`, rather than a scheduler per ordering. It holds the
-  current **`Round`**; see "When a turn is over".
+  current **`Sitting`**; see "When a turn is over".
 - **`Steers`** — what is said to a turn while it runs: offered to the
   turn it addresses, sent after it instead, or taken back.
 - **`RoomReactions`** — a reaction made or taken back.
@@ -83,7 +84,7 @@ A piece is named in the plural for the things it keeps or makes (`Turns`,
 `Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `Compactions`,
 `Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`, `IntegrationAnswers`,
 `ThreadChanges`), or in the singular for the one thing it is (`Floor`,
-`Round`, `Opening`, `Loading`, `Background`).
+`Sitting`, `Opening`, `Loading`, `Background`).
 
 The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.
@@ -339,22 +340,24 @@ app in that window would lose them — and would leave a log that reads as kille
 when it was not. The window is milliseconds on a disk. A write that fails still
 has to clear the flag, or the composer stays disabled with nothing running.
 
-**A round is what a stop or a failure ends, whenever it lands.** `Round`
-is that stretch of the room's speaking: each turn keeps the one it was
-seated in, a say being written the one it was made in, and `Floor` holds the
-current one. `_stopAll` stops it at once (`Floor.stop`), with every round a
-turn still speaks in, whether or not a turn is seated; a turn that fails
-ends it at its own end (`Floor.fail`), and its siblings run on. Either way
-the schedule is cleared, so a pass still seating members seats no more, and
-what is said from there is the next round's. Whatever was begun in a round
-asks it before going further: a turn whose end was already decided (its
-close or its unread says being written, or it had left the table) hands off
-to no one, and a say being written lands unsent. A turn is stopped only
-through its round, a stop held for its say included (`_stopIfHeld`), so it
-takes no more steers; what is said meanwhile waits, and is dispatched as the
-turns of the round that ended finish. The first stop is the one that stands.
-Whoever asked with a say the round never reached is answered with nothing;
-one whose reply was written hears at that turn's own end.
+**A stop or a failure ends the sitting, whenever it lands.** A `Sitting` is
+the room's speaking from one end to the next, which may be many rounds: each
+turn keeps the one it was seated in, a say being written the one it was made
+in, and `Floor` holds the current one. `_stopAll` stops it at once
+(`Floor.stop`), with every sitting a turn still speaks in, whether or not a
+turn is seated. A turn that fails ends it as it ends (`Floor.fail`), before
+anything is awaited, and its siblings run on. Either way the schedule is
+cleared, so a pass still seating members seats no more, and what is said from
+there is the next sitting's. Whatever was begun in a sitting asks it before
+going further: a turn whose end was already decided (its close or its unread
+says being written, or it had left the table) hands off to no one. A turn is
+stopped only through its sitting, a stop held for its say included
+(`_stopIfHeld`), and one whose sitting is over takes no more steers; what is
+said meanwhile waits, and is dispatched as that sitting's turns finish. The
+first stop is the one that stands. `Floor` tells `Answers` every say an end
+leaves with nothing to answer it — waiting in the schedule, being written, or
+unread by its turn — so whoever asked with one is answered with nothing, and
+whoever asked with a say a turn answered or read hears at that turn's own end.
 
 **What was left running can start the next turn.** A background job, a
 background sub-agent and a sub-session each report to the chat's inbox when they

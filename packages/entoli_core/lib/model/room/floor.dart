@@ -7,8 +7,8 @@ import "../prompt_library.dart" show nameOf;
 import "room_host.dart";
 import "room_log.dart";
 import "room_view.dart";
-import "round.dart";
 import "schedule.dart";
+import "sitting.dart";
 import "turn.dart";
 
 /// Who has the floor next: what is said waits here for its turn, and a
@@ -24,6 +24,7 @@ final class Floor {
     this._turns,
     this._settings, {
     required this._open,
+    required this._unsent,
   });
 
   final RoomView _view;
@@ -35,11 +36,14 @@ final class Floor {
   final Future<void> Function(Message prompt, {String? member, int generation})
   _open;
 
-  final _schedule = Schedule();
-  var _round = Round();
+  /// [says] are on the log with nothing to answer them.
+  final void Function(List<Message> says) _unsent;
 
-  /// The round what is seated or said now belongs to.
-  Round get round => _round;
+  final _schedule = Schedule();
+  var _sitting = Sitting();
+
+  /// The sitting what is seated or said now belongs to.
+  Sitting get sitting => _sitting;
 
   /// [say] with the routing record it lands on the log with.
   Message stamped(Message say) {
@@ -74,13 +78,20 @@ final class Floor {
   /// when it was said: the stamp is the room's answer, and is not re-read
   /// from the library while the room runs.
   Future<void> queue(List<Message> says) async {
-    final round = _round;
+    final sitting = _sitting;
     await land(says);
+    if (_view.chat == null) return;
     // Over while they were written: they stay on the log, unsent.
-    if (round.isOver || _view.chat == null) return;
+    if (sitting.isOver) return _unsent(says);
     for (final say in says) {
       _schedule.addPrompt([for (final a in say.addressees) ?nameOf(a)], say);
     }
+  }
+
+  /// Put [says] on the log with nothing to answer them.
+  Future<void> landUnsent(List<Message> says) async {
+    await land(says);
+    _unsent(says);
   }
 
   /// Put [says] on the log and on screen, after whatever is there. Nothing
@@ -106,26 +117,28 @@ final class Floor {
   /// The room is let go or started over: nothing waits any more.
   void clear() => _schedule.clear();
 
-  /// The round is stopped, at once and not as its turns end: nothing that
-  /// waited is said, a pass still seating its members seats no more, and
-  /// what is said from here is the next round's. Every round a turn still
-  /// speaks in stops with it.
+  /// The room is stopped, at once and not as its turns end: every sitting a
+  /// turn still speaks in is, with the current one. Nothing that waited is
+  /// said, a pass still seating members seats no more, and what is said
+  /// from here is the next sitting's.
   void stop(Stop how) {
-    for (final round in {_round, for (final turn in _turns.all) turn.round}) {
-      round.stop(how);
+    final sittings = {_sitting, for (final turn in _turns.all) turn.sitting};
+    for (final sitting in sittings) {
+      sitting.stop(how);
     }
     _next();
   }
 
-  /// A turn of the round failed, which ends it as a stop does.
-  void fail() {
-    _round.fail();
+  /// A turn of [sitting] failed, which ends it as a stop does.
+  void fail(Sitting sitting) {
+    assert(identical(sitting, _sitting), "a sitting not over is the current");
+    sitting.fail();
     _next();
   }
 
   void _next() {
-    _round = Round();
-    _schedule.clear();
+    _sitting = Sitting();
+    _unsent(_schedule.clear());
   }
 
   /// A turn has ended: the room may hand off. [own] is its reply where it

@@ -35,7 +35,7 @@ import "room_reactions.dart";
 import "room_state.dart";
 import "room_view.dart";
 import "roster.dart";
-import "round.dart";
+import "sitting.dart";
 import "steers.dart";
 import "thread_changes.dart";
 import "turn.dart";
@@ -43,7 +43,7 @@ import "turn_waits.dart";
 import "withdrawals.dart";
 
 export "room_host.dart";
-export "round.dart" show Stop;
+export "sitting.dart" show Stop;
 export "turn.dart" show Backoff, RetryPolicy, exponentialBackoff;
 
 /// A conversation is a room: a chat, with the user and its participants —
@@ -55,7 +55,7 @@ export "turn.dart" show Backoff, RetryPolicy, exponentialBackoff;
 /// The room is who decides: what a say becomes — a steer, a turn now, a turn
 /// later — who answers it, and what follows when a turn ends. What it decides
 /// with is each a piece of its own: [Turn] runs one participant's turn to its
-/// end, [Floor] holds the order of speaking and the [Round] a stop or a failure
+/// end, [Floor] holds the order of speaking and the [Sitting] a stop or a failure
 /// ends, [Steers] what is said to a running turn, [Roster] who a message
 /// addresses, and [Answers], [HeldStops], [Withdrawals], [RoomReactions],
 /// [TurnWaits], [CallNotes], [IntegrationAnswers], [GoalChanges],
@@ -145,6 +145,7 @@ class ChatRoom {
     _turns,
     _settings,
     open: _openTurn,
+    unsent: _answers.unsent,
   );
   late final Steers _steers = Steers(
     _view,
@@ -407,16 +408,16 @@ class ChatRoom {
 
   // Stopping.
 
-  /// Stop the round as the user does: every running turn ends `aborted`, and
+  /// Stop the room as the user does: every running turn ends `aborted`, and
   /// what was waiting to be said is dropped.
   Future<void> abort() => _stopAll(Stop.abort);
 
-  /// Stop the round as the app going away does: every turn is cancelled and
+  /// Stop the room as the app going away does: every turn is cancelled and
   /// its log left open, so the chat offers to carry it on.
   Future<void> interrupt() => _stopAll(Stop.interrupt);
 
   /// Stop the turn answering [sayId] as it begins, where it has not; where
-  /// it runs, the round it is in stops whole, its siblings' turns too.
+  /// it runs, the room stops whole, its siblings' turns too.
   Future<void> stopAnswering(String sayId, Stop how) async {
     if (_turns.answering(sayId) != null) return _stopAll(how);
     _stops.hold(sayId, how);
@@ -425,14 +426,20 @@ class ChatRoom {
   /// The stops [stopAnswering] holds for turns that have not begun.
   HeldStops get heldStops => _stops;
 
-  /// A stop held for the say [turn] answers stops its round as it begins,
+  /// A stop held for the say [turn] answers stops the room as it begins,
   /// as [stopAnswering] does one that runs. Not awaited: the turn is begun
   /// first, and ends at once.
   void _stopIfHeld(Turn turn) {
-    if (_stops.take(turn.answers) case final how?) unawaited(_stopAll(how));
+    final how = _stops.take(turn.answers);
+    if (how == null) return;
+    unawaited(
+      _stopAll(how).catchError(
+        (Object e) => logFailure("chat", "could not stop $conversation", e),
+      ),
+    );
   }
 
-  /// The round stops whole: it is stopped before the agent is cancelled —
+  /// The room stops whole: its sitting is stopped before the agent is cancelled —
   /// cancelling closes the stream, so a turn may finish from its stream's
   /// end and has to decide the same thing — then each turn is finished.
   ///
@@ -442,8 +449,6 @@ class ChatRoom {
     // With no turn too: one just off the table may be about to hand off.
     _floor.stop(how);
     if (turns.isEmpty) return;
-    // An interruption leaves its questions open, as it leaves its turns.
-    if (how == Stop.abort) _answers.roundOver();
     Future<void> cancel() => _repo.abort(conversation);
     await (how == Stop.interrupt ? _subAgents.interrupting(cancel) : cancel());
     await Future.wait([for (final turn in turns) turn.finish()]);
@@ -523,7 +528,7 @@ class ChatRoom {
       replyId: replyId,
       agent: Agent(_repo, conversation, handle, goal: () => state.chat?.goal),
       answers: answers,
-      round: _floor.round,
+      sitting: _floor.sitting,
       generation: generation,
     );
     _turns.seat(turn);
@@ -612,23 +617,25 @@ class ChatRoom {
 
   /// [turn] is over and written down: put it away, and decide what follows.
   ///
-  /// A round that goes on — the turn ended `done`, or at its step limit —
+  /// A sitting that goes on — the turn ended `done`, or at its step limit —
   /// says next what was said meanwhile, then hands off to whoever its replies
-  /// named. One that was stopped, failed or interrupted is over: what was
-  /// waiting stays on the log, unsent.
+  /// named. One that was stopped or failed is over: what was waiting stays
+  /// on the log, unsent.
   Future<void> _turnEnded(Turn turn, TurnEnd? reason) async {
     if (_disposed) return;
-    // Asked again after each wait: what ends the round meanwhile finds the
-    // turn's own end already decided.
-    bool goesOn() =>
-        !turn.round.isOver &&
-        (reason == TurnEnd.done || reason == TurnEnd.stepLimit);
+    final sitting = turn.sitting;
+    final ended = reason == TurnEnd.done || reason == TurnEnd.stepLimit;
+    // A failure ends the sitting as the turn does, before any wait.
+    if (!ended && !sitting.isOver) _floor.fail(sitting);
+    // Asked again after each wait: a stop landing meanwhile finds the turn's
+    // own end already decided.
+    bool goesOn() => !sitting.isOver;
     // What was said to the turn and never read goes after it. Landed while
     // the turn still holds the room, so a send racing this queues behind it.
     final unread = _steers.close(turn);
     // Nowhere to land them where the chat was deleted under the turn.
     if (unread.isNotEmpty && state.chat != null) {
-      await (goesOn() ? _floor.queue(unread) : _floor.land(unread));
+      await (goesOn() ? _floor.queue(unread) : _floor.landUnsent(unread));
       if (_disposed) return;
     }
     _turns.leave(turn);
@@ -640,14 +647,9 @@ class ChatRoom {
     // Let go meanwhile: its holder's settings are gone with it.
     if (_disposed) return;
     if (!goesOn()) {
-      _answers.turnEnded(turn.replyId, reason);
-      if (turn.round.isOver) {
-        // What was said since it ended is the next round's, and is heard.
-        unawaited(_floor.dispatchUnlessWaveRuns());
-      } else {
-        _floor.fail();
-        _answers.roundOver();
-      }
+      _answers.turnEnded(turn, reason);
+      // What was said since it ended is the next sitting's, and is heard.
+      unawaited(_floor.dispatchUnlessWaveRuns());
       return;
     }
     // The user's own words dispatch ahead of the agents': handoffs read the
@@ -657,7 +659,7 @@ class ChatRoom {
     // After the dispatch, so a say it just ran reads as a running room, and
     // before the asker hears, so whoever asks next finds the compaction.
     if (reason == TurnEnd.done) _host.settledDone();
-    _answers.turnEnded(turn.replyId, reason);
+    _answers.turnEnded(turn, reason);
     await _floor.settle(reason == TurnEnd.done ? turn.replyId : null);
     // After the settle, whose handoffs are the room's own next turns: a wake
     // waits behind them rather than talking over them.

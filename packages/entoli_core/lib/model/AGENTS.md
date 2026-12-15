@@ -661,9 +661,9 @@ stop, and it is the one outcome `resumable` refuses — the app does not offer t
 carry on something somebody chose to end. Nobody chooses an interruption, so it
 reads as what it is: a turn that stopped being written down.
 
-The mechanism is one mark rather than a second teardown. `Turn.stop` takes
-a `Stop` — `abort` or `interrupt` — and is called before the agent is
-cancelled: cancelling closes the stream, so `Turn.finish` can run from the
+The mechanism is one mark rather than a second teardown. `Floor.stop` takes
+a `Stop` — `abort` or `interrupt` — and marks the turns' `Sitting` before
+the agent is cancelled: cancelling closes the stream, so `Turn.finish` can run from the
 stream's end instead of from the caller, and both have to decide the same
 thing. The finish then reads a `TurnEnd?`, and null is the no-record case —
 the same `?? true` that `endsUnfinished` makes of a log missing one, so the

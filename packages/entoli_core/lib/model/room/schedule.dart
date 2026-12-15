@@ -201,12 +201,18 @@ class Schedule {
     return dropped;
   }
 
-  /// A round that was stopped, failed or interrupted is over: nothing
-  /// queued, nothing parked to hand off from.
-  void clear() {
+  /// Nothing queued, nothing parked to hand off from: what was stopped or
+  /// failed is over. The says that waited, which nothing answers now.
+  List<Message> clear() {
+    final waited = {
+      for (final queue in _queues.values)
+        for (final item in queue)
+          if (!item.isHandoff) item.prompt.id: item.prompt,
+    };
     _queues.clear();
     _parked.clear();
     _finished.clear();
+    return [...waited.values];
   }
 
   bool _oneHandoffEach() =>

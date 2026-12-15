@@ -1,6 +1,6 @@
 import "dart:async";
 
-/// How a round is stopped before it ends by itself.
+/// How the room is stopped before it comes to rest by itself.
 enum Stop {
   /// The user's: its turns close `aborted`, and nothing offers to carry them
   /// on.
@@ -12,13 +12,14 @@ enum Stop {
   interrupt,
 }
 
-/// A round of the room's speaking: what a stop or a failure ends whole.
-/// Each turn keeps the one it was seated in and a say being written the one
-/// it was made in, and asks it before going further, so an end holds
-/// whenever it lands — while a turn closes, while a say is written, after a
-/// turn has left the table. See "When a turn is over" in
+/// The room's speaking from one end to the next: what a stop or a failure
+/// ends whole. Each turn keeps the one it was seated in and a say being
+/// written the one it was made in, and asks it before going further, so an
+/// end holds whenever it lands — while a turn closes, while a say is
+/// written, after a turn has left the table. See "When a turn is over" in
 /// `packages/entoli_core/lib/model/room/AGENTS.md`.
-final class Round {
+final class Sitting {
+  // The future a retry's wait races, beside the value read at once.
   final _stopSignal = Completer<void>();
   Stop? _stopped;
   bool _failed = false;

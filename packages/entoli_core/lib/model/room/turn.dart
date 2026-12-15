@@ -11,7 +11,7 @@ import "../turn_recorder.dart";
 import "agent.dart";
 import "room_log.dart";
 import "room_view.dart";
-import "round.dart";
+import "sitting.dart";
 
 /// The wait before automatic retry round [round] (from 0), cut short when
 /// [stopped] completes.
@@ -32,8 +32,8 @@ Future<void> exponentialBackoff(int round, Future<void> stopped) {
   return waited.future;
 }
 
-/// How a retryable failure is carried on from: how many automatic rounds a
-/// turn gets, and the wait before each. See "Automatic retry rounds" in
+/// How a retryable failure is carried on from: how many automatic retry
+/// rounds a turn gets and the wait before each. See "Automatic retry rounds" in
 /// `packages/entoli_core/lib/model/room/AGENTS.md`.
 class RetryPolicy {
   const RetryPolicy({required this.rounds, this.wait = exponentialBackoff});
@@ -69,18 +69,18 @@ abstract interface class TurnRoom {
 
 /// One participant's turn, from the moment its reply opens to its true end:
 /// it hears what the participant answers, writes it down, carries itself on
-/// from a failure that may pass, and stops when told. The room starts it and
-/// is told when it is over.
+/// from a failure that may pass, and ends when its [Sitting] is stopped. The
+/// room starts it and is told when it is over.
 ///
-/// Everything a turn keeps is its own — recorder, retry rounds, stop — which
-/// is what lets a second turn run beside it without reaching across.
+/// What a turn keeps is its own — recorder, retry rounds — which is what
+/// lets a second turn run beside it without reaching across.
 final class Turn {
   Turn(
     this._room, {
     required this.replyId,
     required this.agent,
     required this.answers,
-    required this.round,
+    required this.sitting,
     this.generation = 0,
   }) {
     _recorder = TurnRecorder(
@@ -99,8 +99,8 @@ final class Turn {
   /// The say the reply answers: what a stop held for that say finds it by.
   final String? answers;
 
-  /// The round it was seated in.
-  final Round round;
+  /// The sitting it was seated in.
+  final Sitting sitting;
 
   /// Who this turn speaks for.
   final Agent agent;
@@ -137,8 +137,8 @@ final class Turn {
   /// Completes at the turn's true end — across retry rounds, one completion.
   Future<TurnEnd?> get done => _done.future;
 
-  /// Stopped with its round: a turn is stopped no other way.
-  bool get isStopped => round.isStopped;
+  /// Stopped with its sitting: a turn is stopped no other way.
+  bool get isStopped => sitting.isStopped;
 
   /// Write [records] — the say and the empty reply the turn opens with —
   /// behind [after], so a stop landing meanwhile closes the turn after its
@@ -237,7 +237,7 @@ final class Turn {
     // A sub-agent's call, cut off by the app's going: left unanswered, so
     // Continue carries the sub-agent on rather than reading it as over.
     if (event case ToolResultEvent(:final result)
-        when round.stopped == Stop.interrupt &&
+        when sitting.stopped == Stop.interrupt &&
             _delegations.contains(result.callId)) {
       return;
     }
@@ -336,11 +336,11 @@ final class Turn {
   /// whose last message has none was being written when the process died,
   /// which is exactly what an interruption leaves — null, and no record.
   Future<TurnEnd?> _writeEnd() async {
-    if (round.stopped == Stop.interrupt) {
+    if (sitting.stopped == Stop.interrupt) {
       await _recorder.interrupt();
       return null;
     }
-    if (round.stopped == Stop.abort) _recorder.outcome = TurnEnd.aborted;
+    if (sitting.stopped == Stop.abort) _recorder.outcome = TurnEnd.aborted;
     // A banner left outstanding was answered deny on the turn's way out —
     // the backend completes it as one — and the record says so.
     for (final approval in _view.state.approvals[replyId] ?? const []) {
@@ -361,7 +361,7 @@ final class Turn {
 
   /// A retryable failure is a blip the turn is carried on from, not an
   /// outcome: wait out the backoff, then carry on as Continue would. The
-  /// turn stays the room's across the rounds, so whoever awaits [done] gets
+  /// turn stays the room's across the retry rounds, so whoever awaits [done] gets
   /// one completion, at the true end. A stop ends the wait at once and is
   /// the turn's ending.
   Future<void> _retry(RetryPolicy retry) async {
@@ -375,19 +375,19 @@ final class Turn {
           ),
     );
     await Future.any([
-      retry.wait(retryRound, round.whenStopped),
-      round.whenStopped,
+      retry.wait(retryRound, sitting.whenStopped),
+      sitting.whenStopped,
     ]);
     if (isStopped) return _room.ended(this, await _stoppedWaiting());
     if (_view.isClosed) return;
     await carryOn();
   }
 
-  /// A stop during the wait is the turn's ending. The failed round closed
-  /// the reply as an error, which a reload would offer to carry on; one the
+  /// A stop during the wait is the turn's ending. The failure closed the
+  /// reply as an error, which a reload would offer to carry on; one the
   /// user stopped is closed again as stopped, the last record standing.
   Future<TurnEnd?> _stoppedWaiting() async {
-    if (round.stopped == Stop.interrupt) return null;
+    if (sitting.stopped == Stop.interrupt) return null;
     await _room.log.append([
       ChatRecord.turnEnd(messageId: replyId, reason: TurnEnd.aborted),
     ]);
