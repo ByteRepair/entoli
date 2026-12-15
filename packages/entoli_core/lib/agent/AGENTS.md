@@ -1535,15 +1535,8 @@ that was refused wrote nothing.
 **The list belongs to the chat, not to the turn.** A reply that stops with
 tasks left leaves them on screen for the next one, and the newest call anywhere
 in the log is the list until a newer call replaces it or an empty one clears it.
-Clearing is the model's to do, never a turn boundary's: a finished list stays
-saying it finished until the work it tracked is over and the model says so with
-an empty one. In an Omada room the strip shows the newest list whoever wrote it.
-
-**A turn is not sent back for a list it did not write.** `Turn.todos` is still
-what this turn's calls wrote, null until one has: the nudge at a stop is the
-promise the turn made, and a chat that asked one question should not be sent
-back to a job an earlier reply left. So the list persisting costs the model
-nothing but its own history, where the `todo` call that wrote it still stands.
+Clearing is the model's to do, never a turn boundary's, and the tool's
+description is what tells it to: without that a finished list never goes. In an Omada room the strip shows the newest list whoever wrote it.
 
 **The result reads the list back** — what is in progress and what is left —
 rather than "ok". That is half of what the tool is for: each call puts what
@@ -1553,7 +1546,9 @@ is the one rule enforced, the call refused otherwise, since it is what keeps
 a step from being passed over unmarked.
 
 **A turn that stops with its own list unfinished is told so once**, through
-`beforeStop` beside the plan's. Once, because the loop keeps a budget per tool
+`beforeStop` beside the plan's. Its own: `Turn.todos` is what this turn's calls
+wrote, so a one-line question is not sent back to a job an earlier reply left.
+Once, because the loop keeps a budget per tool
 (`stopNudges`, the plan's two, the list's one) inside its own, so a stop after
 the reminder is taken as meant. The reminder names the ways out — drop a task,
 clear the list, or say which are left and why — and the description asks for

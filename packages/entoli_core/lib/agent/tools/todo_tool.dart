@@ -42,8 +42,9 @@ class TodoTool extends AgentTool {
       "task in_progress before you begin it (only one at a time) and "
       "completed as soon as it is done, and add or drop tasks as the work "
       "changes. Finish every task or, if you stop with tasks left, say in "
-      "your reply which and why. Under an approved plan, use "
-      "$planDoneToolName instead.";
+      "your reply which and why. The list stays up after your reply, so "
+      "clear it with an empty one once the work it tracks is over. Under an "
+      "approved plan, use $planDoneToolName instead.";
 
   @override
   Map<String, dynamic> get schema => {
@@ -51,7 +52,8 @@ class TodoTool extends AgentTool {
     "properties": {
       "todos": {
         "type": "array",
-        "description": "The whole list, in the order the work goes.",
+        "description":
+            "The whole list, in the order the work goes. Empty clears it.",
         "items": {
           "type": "object",
           "properties": {
@@ -93,11 +95,9 @@ class TodoTool extends AgentTool {
     yield toolOk(call, list.summary);
   }
 
-  /// A turn that stops with the list unfinished is told so, once: a stop
-  /// after the reminder is taken as meant. Its own list: the chat keeps the
-  /// newest one, but a list left by another reply is not work this turn said it
-  /// would do, and a chat that asked one question would be sent back to an old
-  /// job for it.
+  /// A turn that stops with its own list unfinished is told so, once: a stop
+  /// after the reminder is taken as meant. Not for a list an earlier turn
+  /// left, or a one-line question would be sent back to an old job.
   @override
   int get stopNudges => 1;
 

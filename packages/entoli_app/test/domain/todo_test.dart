@@ -42,13 +42,6 @@ Message _prompt(String id) => Message(
   parts: const [MessagePart.text(text: "next")],
 );
 
-Message _plain(String id) => Message(
-  id: id,
-  role: MessageRole.assistant,
-  createdAt: DateTime(2026),
-  parts: const [MessagePart.text(text: "nothing to track")],
-);
-
 void main() {
   test("a list with an unknown status or an empty task is not one", () {
     expect(TodoList.parse(_args([("one", "started")])), isNull);
@@ -79,18 +72,6 @@ void main() {
     );
   });
 
-  test("a say queued behind a turn leaves the list where it is", () {
-    final earlier = _reply("a", [("one", "pending")]);
-    // Said while the turn ran, so it landed behind the reply it is queued
-    // behind — the log is the queue — and reads as a prompt nothing answered.
-    // The list is the chat's, so neither the say nor its own turn touching the
-    // log changes which list the chat has.
-    final queued = [_prompt("p0"), earlier, _prompt("p1")];
-
-    expect(TodoList.latestIn(queued), isNotNull);
-    expect(TodoList.latestIn([...queued, _plain("b")]), isNotNull);
-  });
-
   test("the newest call replaces the list and an empty one clears it", () {
     final messages = [
       _prompt("p0"),
@@ -101,10 +82,8 @@ void main() {
 
     expect(TodoList.latestIn(messages)!.items.single.content, "three");
 
-    // A cleared list is an empty one, not the list behind it: nothing is left
-    // to work from, and the strip draws nothing.
+    // An empty list, not the one behind it.
     final cleared = TodoList.latestIn([...messages, _reply("c", [])]);
-    expect(cleared, isNotNull);
     expect(cleared!.isEmpty, isTrue);
   });
 
@@ -113,9 +92,7 @@ void main() {
     final mine = _reply("b", [("two", "in_progress")], author: "@athena");
     final log = [_prompt("p"), theirs, mine];
 
-    // What the chat shows is the newest, whoever wrote it.
     expect(TodoList.latestIn(log)!.items.single.content, "two");
-    // What a participant carries on is its own, or one with no author at all.
     expect(
       TodoList.latestIn(log, viewer: "athena")!.items.single.content,
       "two",

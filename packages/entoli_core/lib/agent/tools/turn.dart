@@ -69,10 +69,8 @@ abstract interface class Turn {
   /// each.
   GrantNudges get grantNudges;
 
-  /// The task list this turn's `todo` calls last wrote; null until one has. The
-  /// chat keeps the newest list — the strip draws it, compaction carries it —
-  /// but what a stop is told off for is what this turn wrote: a list an earlier
-  /// reply left is not something this turn promised to finish.
+  /// The task list this turn's `todo` calls last wrote; null until one has,
+  /// so a list an earlier turn left is not this one's to finish.
   TodoList? get todos;
   set todos(TodoList? list);
 
