@@ -545,6 +545,8 @@ class _ModelCard extends StatelessWidget {
                     InfoTag(Icons.hearing, tr.models.transcribes),
                   if (info.speaks)
                     InfoTag(Icons.record_voice_over_outlined, tr.models.speaks),
+                  if (info.converses)
+                    InfoTag(Icons.forum_outlined, tr.models.converses),
                   if (entry.custom)
                     InfoTag(Icons.edit_outlined, tr.models.addedByYou),
                 ],

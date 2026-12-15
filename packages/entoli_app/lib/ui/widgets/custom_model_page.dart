@@ -28,6 +28,23 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
   var _saving = false;
   String? _failed;
 
+  /// What a model can be added as, and what each but chat is called for.
+  static final _kinds = {
+    ModelRole.text: (Phrase((tr) => tr.shell.chat), null),
+    ModelRole.transcription: (
+      Phrase((tr) => tr.models.transcribes),
+      Phrase((tr) => tr.models.calledAtAudioTranscriptionsFor),
+    ),
+    ModelRole.speech: (
+      Phrase((tr) => tr.models.speaks),
+      Phrase((tr) => tr.models.calledAtAudioSpeechFor),
+    ),
+    ModelRole.conversation: (
+      Phrase((tr) => tr.models.converses),
+      Phrase((tr) => tr.models.calledAtRealtimeCallsFor),
+    ),
+  };
+
   static final _caps = {
     ModelCap.toolCall: (
       Phrase((tr) => tr.models.toolCalling),
@@ -170,35 +187,22 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
               )?.said(tr),
             ),
             gap,
-            Text(tr.models.itIs, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 4),
-            SegmentedButton<ModelRole>(
-              segments: [
-                ButtonSegment(
-                  value: ModelRole.text,
-                  label: Text(tr.shell.chat),
-                ),
-                ButtonSegment(
-                  value: ModelRole.transcription,
-                  label: Text(tr.models.transcribes),
-                ),
-                ButtonSegment(
-                  value: ModelRole.speech,
-                  label: Text(tr.models.speaks),
-                ),
+            DropdownButtonFormField<ModelRole>(
+              initialValue: d.kind,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr.models.itIs),
+              items: [
+                for (final MapEntry(key: kind, value: (label, _))
+                    in _kinds.entries)
+                  DropdownMenuItem(value: kind, child: Text(label.said(tr))),
               ],
-              selected: {d.kind},
-              onSelectionChanged: (picked) =>
-                  _edit(() => d.kind = picked.first),
+              onChanged: (kind) {
+                if (kind != null) _edit(() => d.kind = kind);
+              },
             ),
             gap,
-            if (!d.chat)
-              Text(
-                d.kind == ModelRole.transcription
-                    ? tr.models.calledAtAudioTranscriptionsFor
-                    : tr.models.calledAtAudioSpeechFor,
-                style: theme.textTheme.bodyMedium,
-              )
+            if (_kinds[d.kind]?.$2 case final use?)
+              Text(use.said(tr), style: theme.textTheme.bodyMedium)
             else ...[
               Text(tr.models.whatItCanDo, style: theme.textTheme.titleSmall),
               for (final MapEntry(key: cap, value: (label, help))

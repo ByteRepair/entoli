@@ -31,6 +31,14 @@ void main() {
     expect(speech.build().info.toolCall, isFalse);
   });
 
+  test("a conversation model is edited as one", () {
+    final added = draft(role: ModelRole.conversation)..id = "live";
+    expect(added.kind, ModelRole.conversation);
+    final info = added.build().info;
+    expect((info.converses, info.talks), (true, false));
+    expect(draft(model: info).kind, ModelRole.conversation);
+  });
+
   test("needs an id and numbers where numbers go", () {
     final d = draft();
     expect(d.ready, isFalse);

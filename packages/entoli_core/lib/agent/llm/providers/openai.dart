@@ -34,4 +34,19 @@ class OpenAiProvider extends OpenAiCompatibleProvider {
   /// The fast tier: every earlier GPT Image model has shut down.
   @override
   String get imageModel => "gpt-image-2.6-flare";
+
+  /// The two OpenAI recommends first.
+  @override
+  List<String> get conversationVoices => const [
+    "marin",
+    "cedar",
+    "alloy",
+    "ash",
+    "ballad",
+    "coral",
+    "echo",
+    "sage",
+    "shimmer",
+    "verse",
+  ];
 }

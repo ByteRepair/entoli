@@ -11,6 +11,7 @@ import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/agent/llm/openai_client.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show
         CliProvider,
@@ -48,6 +49,7 @@ import "package:entoli_core/model/link_launcher.dart";
 import "package:entoli_core/model/link_opener.dart";
 import "package:entoli_core/model/share_sheet.dart";
 import "package:entoli_core/view/code_scanner.dart";
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/local_model_store.dart";
@@ -1149,11 +1151,21 @@ class FakeBackend implements AgentBackend {
   List<LlmProvider> Function() providers = () => const [];
   bool cutsUtterances = true;
 
+  /// What a resolved model runs through; unset, one is only looked at.
+  http.Client? modelClient;
+
   @override
   T? resolveModel<T extends Model>(ModelRef ref) => resolveIn<T>(
     providers(),
     ref,
-    (_) => ModelHost.resolving(cutsUtterances: cutsUtterances),
+    (provider) => switch (modelClient) {
+      null => ModelHost.resolving(cutsUtterances: cutsUtterances),
+      final client => ModelHost(
+        client: () =>
+            OpenAiClient(baseUrl: provider.baseUrl, httpClient: client),
+        cutsUtterances: cutsUtterances,
+      ),
+    },
   );
 }
 
@@ -1518,6 +1530,80 @@ class FakeVoiceSession implements VoiceSession {
   void hear(String text) => _events.add(VoiceHeard(text));
   void fallSilent() => _events.add(const VoiceFellSilent());
   void fail(String message) => _events.add(VoiceFailed(message));
+}
+
+/// Live calls with no device and no network under them. What a service says
+/// and hears on one is `LiveService`'s, in `live_service.dart`.
+class FakeLiveVoice implements LiveVoice {
+  /// Set to make the next call's microphone refuse.
+  String? refusal;
+
+  final List<FakeLiveCall> calls = [];
+
+  @override
+  FakeLiveCall call() {
+    final call = FakeLiveCall(refusal);
+    calls.add(call);
+    return call;
+  }
+}
+
+class FakeLiveCall implements LiveCall {
+  FakeLiveCall([this.refusal]);
+
+  final String? refusal;
+  final _messages = StreamController<String>();
+
+  /// Everything sent, oldest first.
+  final List<Map<String, dynamic>> sent = [];
+
+  var microphone = false;
+  var speaker = true;
+  var closed = false;
+
+  /// The far side's SDP, once it was taken.
+  String? answer;
+
+  @override
+  final ValueNotifier<double> microphoneLevel = ValueNotifier(0);
+
+  @override
+  final ValueNotifier<double> speakerLevel = ValueNotifier(0);
+
+  @override
+  Stream<String> get messages => _messages.stream;
+
+  @override
+  Future<String> offer(String channel) async {
+    if (refusal case final refusal?) throw StateError(refusal);
+    return "offer for $channel";
+  }
+
+  @override
+  Future<void> accept(String answer) async => this.answer = answer;
+
+  @override
+  void send(String message) =>
+      sent.add(jsonDecode(message) as Map<String, dynamic>);
+
+  @override
+  void setMicrophone(bool on) => microphone = on;
+
+  @override
+  void setSpeaker(bool on) => speaker = on;
+
+  @override
+  Future<void> close() async {
+    closed = true;
+    await drop();
+  }
+
+  void receive(String message) => _messages.add(message);
+
+  /// The far side hung up.
+  Future<void> drop() async {
+    if (!_messages.isClosed) unawaited(_messages.close());
+  }
 }
 
 /// A Linux or two, without one on disk.

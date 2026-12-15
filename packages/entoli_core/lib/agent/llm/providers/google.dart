@@ -51,6 +51,10 @@ class GoogleProvider extends OpenAiCompatibleProvider {
               id.startsWith("gemini-") &&
               !id.contains("embedding"));
 
+  /// Gemini's live models answer a protocol of their own, not this surface.
+  @override
+  bool converses(String id, ModelInfo? info) => false;
+
   /// Google answers a key it does not know with 400, not 401.
   @override
   Set<int> get refusingStatuses => const {400, 401, 403};

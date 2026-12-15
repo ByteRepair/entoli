@@ -545,6 +545,24 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
+  /// The model that holds a live conversation, the provider it is reached
+  /// through, and that provider's name for the voice it answers in. No model
+  /// is no live voice: voice mode is the two models above.
+  static const voiceConversationModelId = Setting<String>(
+    "voiceConversationModelId",
+    StringCodec(),
+  );
+
+  static const voiceConversationProviderId = Setting<String>(
+    "voiceConversationProviderId",
+    StringCodec(),
+  );
+
+  static const voiceConversationVoice = Setting<String>(
+    "voiceConversationVoice",
+    StringCodec(),
+  );
+
   /// Which language the device's own engines are asked to hear and speak in,
   /// as a BCP-47 tag. Null is the device's own — see `Voice.systemLanguages`.
   static const voiceLanguage = Setting<String>("voiceLanguage", StringCodec());

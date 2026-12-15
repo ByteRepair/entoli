@@ -1,3 +1,4 @@
+import "../../model/live_voice.dart";
 import "../../model/model_capability.dart";
 import "../../model/model_info.dart";
 import "../../model/voice.dart";
@@ -89,4 +90,25 @@ class HostedSynthesisModel implements SynthesisModel {
 
   @override
   int get speakers => 0;
+}
+
+class HostedConversationModel implements ConversationModel {
+  const HostedConversationModel(
+    this.ref,
+    this.info,
+    this._open, {
+    this.voices = const [],
+  });
+
+  @override
+  final ModelRef ref;
+  @override
+  final ModelInfo info;
+  @override
+  final List<String> voices;
+  final Future<LiveSession> Function(LiveCall call, LiveBrief brief) _open;
+
+  @override
+  Future<LiveSession> converse(LiveCall call, LiveBrief brief) =>
+      _open(call, brief);
 }

@@ -37,6 +37,7 @@ import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/chat_store.dart";
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
@@ -151,6 +152,9 @@ final appRestartProvider = Provider<AppRestart>(
   (ref) => throw UnimplementedError(),
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
+final liveVoiceProvider = Provider<LiveVoice>(
+  (ref) => throw UnimplementedError(),
+);
 final assistantLaunchProvider = Provider<AssistantLaunch>(
   (ref) => throw UnimplementedError(),
 );
@@ -490,6 +494,11 @@ ModelChoice voiceSpeechChoice(AppSettings s) => (
   modelId: s.voiceSpeechModelId,
 );
 
+ModelChoice voiceConversationChoice(AppSettings s) => (
+  providerId: s.voiceConversationProviderId,
+  modelId: s.voiceConversationModelId,
+);
+
 /// [choice] as a ref, where it names a model.
 ModelRef? refOf(ModelChoice choice) => switch (choice) {
   (providerId: final String providerId, modelId: final String modelId) => (
@@ -518,6 +527,16 @@ ModelRef? refOf(ModelChoice choice) => switch (choice) {
               ?.speaking(voice: settings.voiceSpeechVoice),
   );
 }
+
+/// The model a live conversation is held with: null where none is picked, or
+/// none serves the pick, which is voice mode by [voicePicks].
+ConversationModel? conversationPick(
+  AppSettings settings,
+  AgentBackend backend,
+) => switch (refOf(voiceConversationChoice(settings))) {
+  null => null,
+  final ref => backend.resolveModel<ConversationModel>(ref),
+};
 
 /// Every provider the app can reach, and the one list of them: the backend's
 /// registry runs models from it, and the pickers and gates resolve picks
@@ -575,6 +594,19 @@ final pickedSpeechProvider = Provider<SynthesisModel?>(
   ),
 );
 
+final pickedConversationProvider = Provider<ConversationModel?>(
+  (ref) => _resolved<ConversationModel>(
+    ref,
+    ref.watch(appSettingsProvider.select(voiceConversationChoice)),
+  ),
+);
+
+/// Whether voice mode would be a live conversation, which needs neither of
+/// the other two models.
+final liveVoiceReadyProvider = Provider<bool>(
+  (ref) => ref.watch(pickedConversationProvider) != null,
+);
+
 /// Whether a message can be read out: a speech model picked that a provider
 /// serves. Half of [voiceReadyProvider], because reading a message out needs
 /// nothing to hear with.
@@ -582,13 +614,13 @@ final speechReadyProvider = Provider<bool>(
   (ref) => ref.watch(pickedSpeechProvider) != null,
 );
 
-/// Whether the composer draws its voice button: two models picked and
-/// usable. Anything less and pressing it could only
-/// lead to an apology.
+/// Whether voice mode can start: a conversation model, or one to hear with
+/// and one to speak with, picked and usable.
 final voiceReadyProvider = Provider<bool>(
   (ref) =>
+      ref.watch(liveVoiceReadyProvider) ||
       ref.watch(speechReadyProvider) &&
-      ref.watch(pickedRecognitionProvider) != null,
+          ref.watch(pickedRecognitionProvider) != null,
 );
 
 /// The languages the device's own engines offer. A future rather than
@@ -847,6 +879,15 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       ..voiceSpeechProviderId = choice.providerId ?? localProviderId
       ..voiceSpeechModelId = choice.modelId
       ..voiceSpeaker = 0,
+  );
+
+  /// Picking a different one resets its voice, a name only the model before
+  /// may know.
+  Future<void> setVoiceConversation(ModelChoice choice) => _update(
+    (s) => s
+      ..voiceConversationProviderId = choice.providerId
+      ..voiceConversationModelId = choice.modelId
+      ..voiceConversationVoice = null,
   );
 
   /// An on-device model, by catalog id.
@@ -1159,6 +1200,10 @@ final _modelRoles = ModelRoleKeeper([
   const ModelSlot((
     provider: SettingKeys.voiceSpeechProviderId,
     model: SettingKeys.voiceSpeechModelId,
+  )),
+  const ModelSlot((
+    provider: SettingKeys.voiceConversationProviderId,
+    model: SettingKeys.voiceConversationModelId,
   )),
 ]);
 

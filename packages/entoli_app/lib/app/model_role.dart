@@ -26,7 +26,11 @@ enum ModelRole {
   transcription,
 
   /// Voice mode's voice through a provider: only models that speak.
-  speech;
+  speech,
+
+  /// Voice mode's whole conversation: only models that hear and answer aloud
+  /// themselves.
+  conversation;
 
   bool offers(Model m) => switch (this) {
     agent => m is ChatModel && m.info.answersTurns,
@@ -34,6 +38,7 @@ enum ModelRole {
     image => m is ImageModel,
     transcription => m is TranscriptionModel,
     speech => m is SynthesisModel,
+    conversation => m is ConversationModel,
   };
 
   /// Whether its models are chat models: the ones only an endpoint's own list
@@ -41,13 +46,15 @@ enum ModelRole {
   /// otherwise, and whether one sees images is worth filtering on.
   bool get chat => this == agent || this == text || this == shortAsk;
 
-  bool get voice => this == transcription || this == speech;
+  bool get voice =>
+      this == transcription || this == speech || this == conversation;
 
   /// What the picker's page is called.
   String title(Translations tr) => switch (this) {
     image => tr.models.chooseAnImageModel,
     transcription => tr.models.chooseATranscriptionModel,
     speech => tr.models.chooseASpeechModel,
+    conversation => tr.models.chooseAConversationModel,
     _ => tr.models.chooseAModel,
   };
 
@@ -65,6 +72,10 @@ enum ModelRole {
     speech => (
       title: tr.models.noSpeechModels,
       note: tr.models.nothingHereCanSpeakYet,
+    ),
+    conversation => (
+      title: tr.models.noConversationModels,
+      note: tr.models.noneOfYourProvidersListsOne,
     ),
     _ => null,
   };

@@ -112,6 +112,14 @@ void main() {
       // Gemini and gpt-audio answer chat completions, not the audio endpoints.
       expect(info(["text", "audio"], ["text"]).transcribes, isFalse);
       expect(info(["text", "audio"], ["text", "audio"]).speaks, isFalse);
+      // A live model is neither, whatever else it takes.
+      final live = info(["audio"], ["audio"]);
+      expect(live.converses, isTrue);
+      expect(
+        (live.talks, live.transcribes, live.speaks),
+        (false, false, false),
+      );
+      expect(info(["text", "audio"], ["text", "audio"]).converses, isTrue);
     });
 
     test("the speech flags survive the trimmed cache", () {
@@ -132,6 +140,12 @@ void main() {
                     "output": ["audio"],
                   },
                 },
+                "live": {
+                  "modalities": {
+                    "input": ["audio"],
+                    "output": ["audio"],
+                  },
+                },
               },
             },
           }),
@@ -140,6 +154,8 @@ void main() {
       expect(cached.lookup(_openai, "stt")!.transcribes, isTrue);
       expect(cached.lookup(_openai, "tts")!.speaks, isTrue);
       expect(cached.lookup(_openai, "tts")!.talks, isFalse);
+      final live = cached.lookup(_openai, "live")!;
+      expect((live.converses, live.talks, live.speaks), (true, false, false));
     });
 
     test("a turn wants tools and talk, nothing else", () {

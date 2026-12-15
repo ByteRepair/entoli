@@ -65,6 +65,9 @@ class AppSettings {
     String? voiceRecognitionProviderId,
     String? voiceSpeechProviderId,
     String? voiceSpeechVoice,
+    String? voiceConversationModelId,
+    String? voiceConversationProviderId,
+    String? voiceConversationVoice,
     String? voiceLanguage,
     bool? voicePushToTalk,
     String? assistantProject,
@@ -146,6 +149,12 @@ class AppSettings {
       ..set(SettingKeys.voiceRecognitionProviderId, voiceRecognitionProviderId)
       ..set(SettingKeys.voiceSpeechProviderId, voiceSpeechProviderId)
       ..set(SettingKeys.voiceSpeechVoice, voiceSpeechVoice)
+      ..set(SettingKeys.voiceConversationModelId, voiceConversationModelId)
+      ..set(
+        SettingKeys.voiceConversationProviderId,
+        voiceConversationProviderId,
+      )
+      ..set(SettingKeys.voiceConversationVoice, voiceConversationVoice)
       ..set(SettingKeys.voiceLanguage, voiceLanguage)
       ..set(SettingKeys.voicePushToTalk, voicePushToTalk)
       ..set(SettingKeys.assistantProject, assistantProject)
@@ -354,6 +363,21 @@ class AppSettings {
   String? get voiceSpeechVoice => doc.read(SettingKeys.voiceSpeechVoice);
   set voiceSpeechVoice(String? value) =>
       doc.set(SettingKeys.voiceSpeechVoice, value);
+
+  String? get voiceConversationModelId =>
+      doc.read(SettingKeys.voiceConversationModelId);
+  set voiceConversationModelId(String? value) =>
+      doc.set(SettingKeys.voiceConversationModelId, value);
+
+  String? get voiceConversationProviderId =>
+      doc.read(SettingKeys.voiceConversationProviderId);
+  set voiceConversationProviderId(String? value) =>
+      doc.set(SettingKeys.voiceConversationProviderId, value);
+
+  String? get voiceConversationVoice =>
+      doc.read(SettingKeys.voiceConversationVoice);
+  set voiceConversationVoice(String? value) =>
+      doc.set(SettingKeys.voiceConversationVoice, value);
 
   String? get voiceLanguage => doc.read(SettingKeys.voiceLanguage);
   set voiceLanguage(String? value) => doc.set(SettingKeys.voiceLanguage, value);
