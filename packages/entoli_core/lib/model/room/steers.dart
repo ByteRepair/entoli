@@ -7,10 +7,10 @@ import "room_view.dart";
 import "turn.dart";
 
 /// What is said to a turn while it runs, read at its next step rather than
-/// after it. See "Steering a turn" in
+/// after it. See "Steers a turn" in
 /// `packages/entoli_core/lib/model/room/AGENTS.md`.
-final class Steering {
-  Steering(
+final class Steers {
+  Steers(
     this._view,
     this._repo,
     this._chatId,

@@ -4,17 +4,25 @@ import "../chat_log.dart";
 import "../models.dart";
 import "../reaction.dart";
 import "floor.dart";
+import "loading.dart";
 import "room_log.dart";
 import "room_view.dart";
 
 /// Reacting to a message, and taking a reaction back. See "Reactions" in
 /// `packages/entoli_core/lib/model/AGENTS.md`.
-final class Reacting {
-  Reacting(this._view, this._log, this._floor, {required this._newId});
+final class RoomReactions {
+  RoomReactions(
+    this._view,
+    this._log,
+    this._floor,
+    this._loading, {
+    required this._newId,
+  });
 
   final RoomView _view;
   final RoomLog _log;
   final Floor _floor;
+  final Loading _loading;
   final String Function() _newId;
 
   /// React to [messageId] with [reaction], or take it back where it is
@@ -26,6 +34,7 @@ final class Reacting {
   /// reaction started carries on, while one still queued never runs, which
   /// the record says.
   Future<void> toggle(String messageId, Reaction reaction) async {
+    await _loading.done;
     final chat = _view.chat;
     final target = chat?.messages.firstWhereOrNull((m) => m.id == messageId);
     if (chat == null || target == null) return;

@@ -27,14 +27,14 @@ import "held_stops.dart";
 import "integration_answers.dart";
 import "loading.dart";
 import "opening.dart";
-import "reacting.dart";
+import "room_reactions.dart";
 import "room_command.dart";
 import "room_host.dart";
 import "room_log.dart";
 import "room_state.dart";
 import "room_view.dart";
 import "roster.dart";
-import "steering.dart";
+import "steers.dart";
 import "thread_changes.dart";
 import "turn.dart";
 import "turn_waits.dart";
@@ -52,9 +52,9 @@ export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
 /// The room is who decides: what a say becomes — a steer, a turn now, a turn
 /// later — who answers it, and what follows when a turn ends. What it decides
 /// with is each a piece of its own: [Turn] runs one participant's turn to its
-/// end, [Floor] holds the order of speaking, [Steering] what is said to a
+/// end, [Floor] holds the order of speaking, [Steers] what is said to a
 /// running turn, [Roster] who a message addresses, and [Answers],
-/// [HeldStops], [Withdrawals], [Reacting], [TurnWaits], [CallNotes],
+/// [HeldStops], [Withdrawals], [RoomReactions], [TurnWaits], [CallNotes],
 /// [IntegrationAnswers], [Goals], [Compaction], [ThreadChanges] and
 /// [Background] each own the one thing they are named for. See "The room
 /// and its participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
@@ -120,7 +120,7 @@ class ChatRoom {
   final Turns _turns = Turns();
   final _stops = StopHolds();
   late final Answers _answers = Answers(_view, _turns);
-  late final Withdrawals _withdrawals = Withdrawals(_view, _log);
+  late final Withdrawals _withdrawals = Withdrawals(_view, _log, _loading);
   late final RoomSettings _settings = _host.settings;
   late final Floor _floor = Floor(
     _view,
@@ -129,7 +129,7 @@ class ChatRoom {
     _settings,
     open: _openTurn,
   );
-  late final Steering _steering = Steering(
+  late final Steers _steers = Steers(
     _view,
     _repo,
     chatId,
@@ -137,10 +137,11 @@ class ChatRoom {
     _floor,
     _settings,
   );
-  late final Reacting _reactions = Reacting(
+  late final RoomReactions _reactions = RoomReactions(
     _view,
     _log,
     _floor,
+    _loading,
     newId: _uuid.v4,
   );
   late final TurnWaits _waits;
@@ -148,6 +149,7 @@ class ChatRoom {
     _view,
     _repo,
     _floor,
+    _loading,
   );
   late final CallNotes _notes = CallNotes(_view, _log, _repo, chatId, _loading);
   late final TurnRoom _forTurns = _RoomForTurns(this);
@@ -261,7 +263,7 @@ class ChatRoom {
   /// Say [say]: steering the running turn it addresses, where [steer] asks
   /// and one takes it, and as a turn of its own otherwise.
   Future<void> _say(Chat chat, Message say, {bool steer = true}) async {
-    if (steer && _view.isRunning && _steering.offer(_floor.stamped(say))) {
+    if (steer && _view.isRunning && _steers.offer(_floor.stamped(say))) {
       return;
     }
     await _floor.sayInTurn(chat, say);
@@ -282,25 +284,15 @@ class ChatRoom {
   }
 
   /// See [Withdrawals.beforeItsTurn].
-  Future<void> withdraw(Message say) async {
-    await _loading.done;
-    await _withdrawals.beforeItsTurn(say);
-  }
+  Future<void> withdraw(Message say) => _withdrawals.beforeItsTurn(say);
 
-  /// See [Reacting.toggle].
-  Future<void> react(String messageId, Reaction reaction) async {
-    await _loading.done;
-    await _reactions.toggle(messageId, reaction);
-  }
+  /// See [RoomReactions.toggle].
+  Future<void> react(String messageId, Reaction reaction) =>
+      _reactions.toggle(messageId, reaction);
 
   /// See [IntegrationAnswers.say].
-  Future<void> answerIntegration(
-    String requestId,
-    IntegrationAnswer answer,
-  ) async {
-    await _loading.done;
-    await _integrations.say(requestId, answer);
-  }
+  Future<void> answerIntegration(String requestId, IntegrationAnswer answer) =>
+      _integrations.say(requestId, answer);
 
   /// See [CallNotes.moveCard].
   Future<void> setCardState(String callId, Map<String, dynamic>? to) =>
@@ -313,22 +305,21 @@ class ChatRoom {
     suggested.toJson(),
   );
 
-  // Steering a running turn.
+  // Steers a running turn.
 
   /// Whether [text], sent now, would steer a running turn rather than wait
   /// for it: the composer asks, to offer the choice only where there is one.
   bool steers(String text) {
     final chat = state.chat;
     return chat != null &&
-        _steering.turnFor(_floor.stamped(_compose(chat, text, const []))) !=
-            null;
+        _steers.turnFor(_floor.stamped(_compose(chat, text, const []))) != null;
   }
 
-  /// See [Steering.queue].
-  Future<void> queueSteer(String id) => _steering.queue(id);
+  /// See [Steers.queue].
+  Future<void> queueSteer(String id) => _steers.queue(id);
 
-  /// See [Steering.withdraw].
-  Future<Draft?> withdrawSteer(String id) => _steering.withdraw(id);
+  /// See [Steers.withdraw].
+  Future<Draft?> withdrawSteer(String id) => _steers.withdraw(id);
 
   // Carrying on, and answering again.
 
@@ -606,7 +597,7 @@ class ChatRoom {
     final goesOn = reason == TurnEnd.done || reason == TurnEnd.stepLimit;
     // What was said to the turn and never read goes after it. Landed while
     // the turn still holds the room, so a send racing this queues behind it.
-    final unread = _steering.close(turn);
+    final unread = _steers.close(turn);
     // Nowhere to land them where the chat was deleted under the turn.
     if (unread.isNotEmpty && state.chat != null) {
       await (goesOn ? _floor.queue(unread) : _floor.land(unread));
@@ -681,7 +672,7 @@ final class _RoomForTurns implements TurnRoom {
   }
 
   @override
-  void steerRead(Turn turn) => _room._steering.show();
+  void steerRead(Turn turn) => _room._steers.show();
 
   @override
   void goalMoved(Turn turn, GoalEvent event) =>

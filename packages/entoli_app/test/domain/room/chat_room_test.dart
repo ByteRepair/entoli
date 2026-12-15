@@ -162,6 +162,8 @@ void main() {
 
   test("a steer the turn took stays shown until it is in the reply", () async {
     app.backend.hold = Completer<void>();
+    // No end scripted: the turn is still open when its inbox is taken.
+    app.backend.scriptedEvents = const [TextDelta("thinking")];
     addTearDown(() => app.backend.hold?.complete());
     final (room, _) = await openRoom();
     addTearDown(room.dispose);

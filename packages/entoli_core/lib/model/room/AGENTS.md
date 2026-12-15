@@ -24,9 +24,9 @@ each under `model/room/`:
   per-member FIFOs, the parked wave, the generation cap — with no I/O.
   `OmadaOrdering` carries the policy as two methods, `admits` and
   `waitsForWave`, rather than a scheduler per ordering.
-- **`Steering`** — what is said to a turn while it runs: offered to the
+- **`Steers`** — what is said to a turn while it runs: offered to the
   turn it addresses, sent after it instead, or taken back.
-- **`Reacting`** — a reaction made or taken back.
+- **`RoomReactions`** — a reaction made or taken back.
 - **`TurnWaits`** — what waits on the user, an approval or an answer, for a
   running turn or for one of the conversation's sub-agents: listed and
   answered in the one place.
@@ -41,9 +41,16 @@ each under `model/room/`:
   through the log's one queue, so two turns never interleave lines.
   `isRunning` is not set by anyone: the view reads it off the turn table
   (`Turns`) on every state it shows, so it cannot disagree with the turns
-  in flight. `steering` is `Steering`'s snapshot, deliberately: a turn
+  in flight. `steering` is `Steers`'s snapshot, deliberately: a turn
   empties its inbox before its reply shows what it took. **`Loading`** is the first read off disk, the one thing that
   says whether it is over.
+  Whoever acts on the chat waits on it: the room for what it decides, each
+  piece for what it does, so a verb that only forwards awaits nothing.
+
+A piece is named for what it holds (`Turns`, `Steers`, `Answers`,
+`HeldStops`, `Withdrawals`, `Goals`, `CallNotes`, `TurnWaits`,
+`RoomReactions`, `ThreadChanges`) or for the one thing it is (`Floor`,
+`Opening`, `Loading`, `Background`, `Compaction`).
 - **`RoomCommand`** — a `/skill` the room runs as code. `Goals` and
   `Compaction` are the two, each holding both moments a command has: sent,
   and a turn opening on it. Adding one is a class and its line in
@@ -224,7 +231,7 @@ is not possible. The rule is the route's, not a name's: it holds whoever the
 default route is. A resumed turn is carrying on a reply, never declining
 one, and is not offered it either.
 
-**A say is not refused: it steers, or it is queued.** See "Steering a turn"
+**A say is not refused: it steers, or it is queued.** See "Steers a turn"
 below for the default. A queued say — `send(queue: true)`, the outlined
 button beside Send or Alt+Enter, and every say no running turn can read —
 lands on the log the moment it is said and takes its place in the schedule,
@@ -240,9 +247,9 @@ else takes. Under relay the settle part of that rule shrinks to the
 member's: a say dispatches while the room is still busy, and the per-lane
 check is what keeps a say for a busy member on their FIFO.
 
-### Steering a turn
+### Steers a turn
 
-**Send over a running turn steers it.** `Steering.offer` hands the say to the
+**Send over a running turn steers it.** `Steers.offer` hands the say to the
 running turn it addresses — Athena's for a say naming nobody, a member's
 for a say naming that one member — through the turn's `SteerInbox`, and the
 composer shows it in a strip above the field until the turn reads it
