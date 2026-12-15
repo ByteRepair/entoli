@@ -1,5 +1,6 @@
 import "dart:io";
 import "dart:async";
+import "dart:convert";
 import "dart:typed_data";
 
 import "package:flutter_test/flutter_test.dart";
@@ -16,6 +17,7 @@ import "package:entoli_core/model/room/chat_room.dart" show retryWait;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
+import "package:entoli_core/model/todo.dart" show ChatTodos, todoToolName;
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_settings.dart"
     show OmadaOrdering, ProjectSettings;
@@ -2365,6 +2367,62 @@ void main() {
         hasLength(1),
       );
     });
+
+    test(
+      "a queued say leaves the task list up, and it outlives the turn",
+      () async {
+        app.backend
+          ..scriptedRounds = [
+            [
+              ToolCallEvent(
+                ToolCall(
+                  id: "c-todo",
+                  name: todoToolName,
+                  argumentsJson: jsonEncode({
+                    "todos": [
+                      {"content": "Read the parser", "status": "completed"},
+                      {"content": "Run the tests", "status": "in_progress"},
+                    ],
+                  }),
+                ),
+              ),
+              ToolResultEvent(
+                ToolResult(
+                  callId: "c-todo",
+                  returnCode: 0,
+                  output: "1 of 2 tasks done.",
+                ),
+              ),
+              const TextDelta("running them now"),
+            ],
+            const [TextDelta("and done"), DoneEvent()],
+          ]
+          ..hold = Completer<void>();
+        addTearDown(() => app.backend.hold?.complete());
+        final (id, controller) = await startTurn("take your time");
+        await waitFor(
+          () => viewOf(id).chat!.todos != null,
+          what: "the task list",
+        );
+
+        // On the log at once, with no reply behind it yet.
+        await controller.send("one more thing", queue: true);
+        expect(viewOf(id).isRunning, isTrue);
+        expect(viewOf(id).chat!.todos, isNotNull);
+
+        // Its own turn opens at the settle.
+        app.backend.hold?.complete();
+        app.backend.hold = null;
+        await waitFor(
+          () => app.backend.prompts.length >= 2,
+          what: "the queued say",
+          limit: const Duration(seconds: 5),
+        );
+        await waitIdle(id, limit: const Duration(seconds: 5));
+
+        expect(viewOf(id).chat!.todos!.items.last.content, "Run the tests");
+      },
+    );
 
     test("a say over a running turn steers it, landing in its reply", () async {
       app.backend.hold = Completer<void>();

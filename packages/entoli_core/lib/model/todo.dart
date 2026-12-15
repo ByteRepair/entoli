@@ -1,5 +1,6 @@
 import "models.dart";
 import "plan.dart" show PlanTaskStatus;
+import "prompt_library.dart" show nameOf;
 import "tool_arg.dart";
 
 const todoToolName = "todo";
@@ -40,10 +41,13 @@ class TodoItem {
   bool get finished => status == TodoStatus.completed;
 }
 
-/// The model's checklist for the turn's work, as its newest `todo` call wrote
-/// it. Every call sends the whole list, so the newest call is the list and
+/// The model's checklist for the work, as its newest `todo` call wrote it.
+/// Every call sends the whole list, so the newest call is the list and
 /// nothing else is kept: the conversation log is where it lives, a rewind
 /// takes it back with the message, and a mirror has it with the reply.
+///
+/// It is the chat's rather than a turn's: it stands, finished or not, until a
+/// newer call replaces it or an empty one clears it.
 class TodoList {
   const TodoList(this.items);
 
@@ -70,19 +74,16 @@ class TodoList {
 
   /// The newest list [messages] hold: the last `todo` call that ran, read
   /// back from the newest reply. A call that was refused wrote nothing.
-  static TodoList? latestIn(Iterable<Message> messages) {
-    for (final message in messages.toList().reversed) {
-      if (lastOf(message) case final list?) return list;
-    }
-    return null;
-  }
-
-  /// The list the replies since the last prompt wrote: what the chat shows
-  /// while that turn is the latest. A new prompt puts it away until the turn
-  /// it starts writes one of its own.
-  static TodoList? ofLastTurn(List<Message> messages) {
-    for (final message in messages.reversed) {
-      if (message.role == MessageRole.user) return null;
+  ///
+  /// [viewer] keeps to what that participant wrote, or what has no author;
+  /// null takes the newest whoever wrote it.
+  static TodoList? latestIn(Iterable<Message> messages, {String? viewer}) {
+    // Not copied where it can be helped: the strip asks on every rebuild.
+    final held = messages is List<Message> ? messages : messages.toList();
+    for (var i = held.length - 1; i >= 0; i--) {
+      final message = held[i];
+      final author = nameOf(message.author);
+      if (viewer != null && author != null && author != viewer) continue;
       if (lastOf(message) case final list?) return list;
     }
     return null;
@@ -154,6 +155,6 @@ class TodoList {
 }
 
 extension ChatTodos on Chat {
-  /// The task list the chat shows: the latest turn's.
-  TodoList? get todos => TodoList.ofLastTurn(messages);
+  /// The task list the chat shows: the newest, whoever wrote it.
+  TodoList? get todos => TodoList.latestIn(messages);
 }

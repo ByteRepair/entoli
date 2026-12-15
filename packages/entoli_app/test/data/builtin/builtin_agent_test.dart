@@ -3166,7 +3166,7 @@ void main() {
       expect(events.whereType<SteerEvent>(), isEmpty);
     });
 
-    test("a stop with this turn's list unfinished is told once", () async {
+    test("a stop with the list unfinished is told once", () async {
       final client = FakeLlmClient([
         [
           fileCall(
