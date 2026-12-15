@@ -279,9 +279,13 @@ void main() {
     });
 
     /// The project list is read with no spinner to settle on, so a badge
-    /// is waited for by name.
-    Future<void> badgeOf(WidgetTester tester, String project) =>
-        pumpUntil(tester, find.widgetWithText(ChoiceChip, project));
+    /// is waited for by name, and then for its row to stop growing: a tap
+    /// before that lands beside it.
+    Future<void> badgeOf(WidgetTester tester, String project) => settleUntil(
+      tester,
+      () => tester.any(find.widgetWithText(ChoiceChip, project)),
+      what: "the $project badge",
+    );
 
     Future<void> openWithProject(WidgetTester tester) async {
       await io(tester, () => app.repo.createProject("work"));

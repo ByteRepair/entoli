@@ -64,11 +64,13 @@ class _SidebarState extends ConsumerState<Sidebar> {
   }
 
   /// The buttons beside the switcher: the pages the project has beside its
-  /// chats, which `project_actions.dart` says.
+  /// chats, which `project_actions.dart` says. A project on several devices
+  /// has its memories and settings on each.
   List<Widget> _projectButtons(
     BuildContext context,
     WidgetRef ref,
     Project project,
+    List<Project> everywhere,
   ) => [
     if (project.hasWorkspace)
       IconButton(
@@ -79,16 +81,18 @@ class _SidebarState extends ConsumerState<Sidebar> {
         onPressed: () => openProjectWorkspace(context, ref, project.at),
       ),
     if (project.hasMemories)
-      IconButton(
-        icon: const Icon(Icons.psychology_outlined),
+      _ProjectPageButton(
+        icon: Icons.psychology_outlined,
         tooltip: context.tr.shell.memories,
-        onPressed: () => openProjectMemories(context, project.at),
+        places: everywhere,
+        open: openProjectMemories,
       ),
     if (project.hasSettings)
-      IconButton(
-        icon: const Icon(Icons.settings),
+      _ProjectPageButton(
+        icon: Icons.settings,
         tooltip: context.tr.shell.projectSettings,
-        onPressed: () => openProjectSettings(context, project.at),
+        places: everywhere,
+        open: openProjectSettings,
       ),
   ];
 
@@ -96,6 +100,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
   Widget build(BuildContext context) {
     final selected = ref.watch(selectedProjectProvider);
     final project = ref.watch(projectProvider(selected));
+    final everywhere = [
+      for (final at in ref.watch(shownProjectProvider).places)
+        ref.watch(projectProvider(at)),
+    ];
     // The list the query was written against has just been replaced, the same
     // reason switching clears the selected chat. Kept, it would answer a
     // project the user has left with "nothing matches".
@@ -127,7 +135,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               child: Row(
                 children: [
                   const Expanded(child: _ProjectMenu()),
-                  ..._projectButtons(context, ref, project),
+                  ..._projectButtons(context, ref, project, everywhere),
                 ],
               ),
             ),
@@ -140,6 +148,47 @@ class _SidebarState extends ConsumerState<Sidebar> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A button for a page the shown project has on each of [places]: the page
+/// where there is one, else a menu of the devices to open it on.
+class _ProjectPageButton extends ConsumerWidget {
+  const _ProjectPageButton({
+    required this.icon,
+    required this.tooltip,
+    required this.places,
+    required this.open,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final List<Project> places;
+  final void Function(BuildContext context, ProjectRef at) open;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (places.length == 1) {
+      return IconButton(
+        icon: Icon(icon),
+        tooltip: tooltip,
+        onPressed: () => open(context, places.single.at),
+      );
+    }
+    return PopupMenuButton<ProjectRef>(
+      icon: Icon(icon),
+      tooltip: tooltip,
+      onSelected: (at) => open(context, at),
+      itemBuilder: (context) => [
+        for (final place in places)
+          PopupMenuItem(
+            value: place.at,
+            child: Text(
+              ref.read(place.device.name) ?? context.tr.devices.thisDevice,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -215,10 +264,11 @@ class _ProjectChatList extends ConsumerWidget {
         ? ref.watch(chatListProvider)
         : const AsyncData(<ChatState>[]);
     final all = local.value;
+    final failed = all == null && local.hasError
+        ? Text(context.tr.shell.errorE(e: local.error!))
+        : null;
     if (all == null && mirrored.isEmpty) {
-      return local.hasError
-          ? Center(child: Text(context.tr.shell.errorE(e: local.error!)))
-          : const Center(child: CircularProgressIndicator());
+      return Center(child: failed ?? const CircularProgressIndicator());
     }
     // Expired chats are hidden here and deleted by the sweep; showing one in
     // the list that is about to vanish reads as a deletion on the next
@@ -228,7 +278,7 @@ class _ProjectChatList extends ConsumerWidget {
         if (chat.project == group.name && !chat.isExpired()) chat,
       for (final entry in mirrored.values) entry.state,
     ];
-    return _Searchable(
+    final list = _Searchable(
       search: search,
       nothing: group.here
           ? Phrase((tr) => tr.shell.noChatsInThisProject)
@@ -243,6 +293,13 @@ class _ProjectChatList extends ConsumerWidget {
                 final entry => _MirroredChatTile(entry),
               },
             ),
+    );
+    if (failed == null) return list;
+    return Column(
+      children: [
+        Padding(padding: const EdgeInsets.all(16), child: failed),
+        Expanded(child: list),
+      ],
     );
   }
 }
@@ -476,7 +533,6 @@ class _ProjectMenu extends ConsumerWidget {
     // The group stands still while a mirrored chat changes, which watching
     // the lists behind it would not.
     final group = ref.watch(shownProjectProvider);
-    final bool omada = group.omada ?? ref.watch(omadaOnProvider(group.name));
     return Tooltip(
       message: context.tr.shell.switchProject,
       child: InkWell(
@@ -487,7 +543,9 @@ class _ProjectMenu extends ConsumerWidget {
           child: Row(
             children: [
               Icon(
-                group.device == null ? projectGlyph(group.name) : remoteGlyph,
+                group.deviceName == null
+                    ? projectGlyph(group.name)
+                    : remoteGlyph,
                 size: 22,
               ),
               const SizedBox(width: 10),
@@ -497,7 +555,7 @@ class _ProjectMenu extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.bold)
-                      .merge(projectLabelStyle(omada)),
+                      .merge(projectLabelStyle(group.omada)),
                 ),
               ),
               Icon(

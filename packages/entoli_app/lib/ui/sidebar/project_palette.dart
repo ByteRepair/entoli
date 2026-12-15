@@ -186,9 +186,9 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
             active: active,
             current: g.holds(selected),
             running: g.here && busy.contains(g.name),
-            icon: g.device == null ? projectGlyph(g.name) : remoteGlyph,
+            icon: g.deviceName == null ? projectGlyph(g.name) : remoteGlyph,
             label: g.label(context.tr),
-            omada: g.omada ?? ref.watch(omadaOnProvider(g.name)),
+            omada: g.omada,
             trailing: _Count(
               (g.here ? counts[g.name] ?? 0 : 0) +
                   g.elsewhere.map((at) => countsElsewhere[at] ?? 0).sum,
@@ -260,7 +260,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
                 action: (context, ref) {
                   ref
                       .read(selectedChatIdProvider.notifier)
-                      .reveal(chat, at: projects.placeOf(at) ?? at);
+                      .reveal(chat, at: at);
                   closeNavDrawer(context);
                 },
               ),

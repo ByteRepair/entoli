@@ -1983,6 +1983,9 @@ void main() {
       expect([
         for (final p in app.backend.prompts) p.participant,
       ], unorderedEquals(["explore", "build"]));
+      final replies = {for (final m in messagesOf(id)) m.author: m};
+      expect(endedSilently(replies["@explore"]!), isTrue);
+      expect(textOf(replies["@build"]!), "on it");
     });
 
     for (final ordering in [

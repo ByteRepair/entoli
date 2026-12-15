@@ -20,9 +20,9 @@ class ProjectGroup {
     this.name, {
     this.here = false,
     this.elsewhere = const [],
-    this.device,
-    this.omadaElsewhere = false,
-  });
+    this.deviceName,
+    this.omada = false,
+  }) : assert(here || elsewhere.length > 0, "a group holds a project");
 
   /// Null is the default project.
   final String? name;
@@ -33,23 +33,23 @@ class ProjectGroup {
   /// The paired devices' projects in it.
   final List<ProjectRef> elsewhere;
 
-  /// The paired device it is listed under, by name, where it is that
-  /// device's alone; null where it is named by its name.
-  final String? device;
+  /// What the paired device it is listed under is called, where it is that
+  /// device's alone; null where it goes by its own name.
+  final String? deviceName;
 
-  final bool omadaElsewhere;
+  /// Whether it runs Omada: this device's where it is here.
+  final bool omada;
 
   /// What picking it selects, which is where a new chat goes: this device's
   /// project where it has one.
-  ProjectRef get home => here ? localProject(name) : elsewhere.first;
+  ProjectRef get home => places.first;
 
-  bool holds(ProjectRef at) =>
-      (here && at == localProject(name)) || elsewhere.contains(at);
+  /// Every device's project in it, this device's first.
+  List<ProjectRef> get places => [if (here) localProject(name), ...elsewhere];
 
-  /// Whether it runs Omada; null asks this device, whose project it is.
-  bool? get omada => here ? null : omadaElsewhere;
+  bool holds(ProjectRef at) => places.contains(at);
 
-  String label(Translations tr) => switch (device) {
+  String label(Translations tr) => switch (deviceName) {
     null => projectName(tr, name),
     final device => remoteLabel(tr, device, name),
   };
@@ -59,128 +59,151 @@ class ProjectGroup {
       other is ProjectGroup &&
       other.name == name &&
       other.here == here &&
-      other.device == device &&
-      other.omadaElsewhere == omadaElsewhere &&
+      other.deviceName == deviceName &&
+      other.omada == omada &&
       const ListEquality<ProjectRef>().equals(other.elsewhere, elsewhere);
 
   @override
-  int get hashCode => Object.hash(
-    name,
-    here,
-    device,
-    omadaElsewhere,
-    Object.hashAll(elsewhere),
-  );
+  int get hashCode =>
+      Object.hash(name, here, deviceName, omada, Object.hashAll(elsewhere));
 }
 
 /// Every project there is to open: this device's in its order, each a group,
-/// and the paired devices' either folded into the group of their name or
-/// listed [apart] under their device.
-class ProjectListing {
-  ProjectListing({
+/// and the paired devices', which the two views place differently.
+sealed class ProjectListing {
+  const ProjectListing._(this.groups, this.apart);
+
+  /// [named] is this device's projects and [omada] those of them running it.
+  factory ProjectListing({
     required List<String> named,
     required List<RemoteEntry> remotes,
-    required this.combined,
-  }) : groups = combined
-           ? _byName(named, remotes)
-           : [for (final p in everyProject(named)) ProjectGroup(p, here: true)],
-       apart = combined
-           ? const []
-           : [
-               for (final entry in remotes)
-                 ProjectGroup(
-                   entry.scope.project,
-                   elsewhere: [entry.scope],
-                   device: entry.device,
-                   omadaElsewhere: entry.omada,
-                 ),
-             ];
-
-  /// Whether projects of one name are one group.
-  final bool combined;
+    required bool combined,
+    Set<String?> omada = const {},
+  }) {
+    final here = [
+      for (final name in everyProject(named))
+        ProjectGroup(name, here: true, omada: omada.contains(name)),
+    ];
+    return combined
+        ? CombinedListing(here, remotes)
+        : PerDeviceListing(here, remotes);
+  }
 
   final List<ProjectGroup> groups;
 
-  /// The paired devices' projects, one group each, where not [combined].
+  /// The paired devices' projects listed under their device, one group each.
   final List<ProjectGroup> apart;
 
   /// The group [at] is in; a project not listed yet is one of its own.
   ProjectGroup groupOf(ProjectRef at) =>
       [...groups, ...apart].firstWhereOrNull((group) => group.holds(at)) ??
-      switch (at.device) {
-        null => ProjectGroup(at.project, here: true),
-        final device => ProjectGroup(
-          at.project,
-          elsewhere: [at],
-          device: combined ? null : device,
-        ),
-      };
+      (at.device == null
+          ? ProjectGroup(at.project, here: true)
+          : _unlisted(at));
 
-  /// What should be selected in place of [at]: in the combined view the
-  /// group of its name, at this device's project where it has one; else [at]
-  /// where it is listed. Null is a paired device's project not there to open.
-  ProjectRef? placeOf(ProjectRef at) {
-    if (combined) {
-      final group = groups.firstWhereOrNull((g) => g.name == at.project);
-      if (group != null) {
-        return group.here || !group.holds(at) ? group.home : at;
-      }
-    } else if (apart.any((group) => group.holds(at))) {
-      return at;
-    }
-    return at.device == null ? at : null;
-  }
+  /// What should be selected in place of [at], null where [at] is a paired
+  /// device's project not there to open. This device's are always their own.
+  ProjectRef? placeOf(ProjectRef at) => at.device == null ? at : _placeOf(at);
 
-  /// This device's projects first, then those only paired devices have, by
-  /// name.
-  static List<ProjectGroup> _byName(
-    List<String> named,
-    List<RemoteEntry> remotes,
-  ) {
-    final byName = remotes.groupListsBy((entry) => entry.scope.project);
-    final local = everyProject(named);
-    final onlyElsewhere = byName.keys.whereType<String>().toSet()
-      ..removeAll(local);
-    ProjectGroup group(String? name, {bool here = false}) {
-      final entries = byName[name] ?? const [];
-      return ProjectGroup(
-        name,
-        here: here,
-        elsewhere: [for (final entry in entries) entry.scope],
-        omadaElsewhere: entries.any((entry) => entry.omada),
-      );
-    }
+  ProjectGroup _unlisted(ProjectRef at);
 
-    return [
-      for (final p in local) group(p, here: true),
-      for (final p in onlyElsewhere.sorted(
-        (a, b) => a.toLowerCase().compareTo(b.toLowerCase()),
-      ))
-        group(p),
-    ];
-  }
+  ProjectRef? _placeOf(ProjectRef at);
 
   @override
   bool operator ==(Object other) =>
       other is ProjectListing &&
-      other.combined == combined &&
+      other.runtimeType == runtimeType &&
       const ListEquality<ProjectGroup>().equals(other.groups, groups) &&
       const ListEquality<ProjectGroup>().equals(other.apart, apart);
 
   @override
   int get hashCode =>
-      Object.hash(combined, Object.hashAll(groups), Object.hashAll(apart));
+      Object.hash(runtimeType, Object.hashAll(groups), Object.hashAll(apart));
 }
 
-final projectListingProvider = Provider<ProjectListing>(
-  (ref) => ProjectListing(
-    named: ref.watch(projectListProvider).value ?? const [],
+/// Projects of one name are one group: this device's first, then those only
+/// paired devices have, by name.
+class CombinedListing extends ProjectListing {
+  CombinedListing(List<ProjectGroup> here, List<RemoteEntry> remotes)
+    : super._(_byName(here, remotes), const []);
+
+  @override
+  ProjectGroup _unlisted(ProjectRef at) =>
+      ProjectGroup(at.project, elsewhere: [at]);
+
+  /// Its group's home, but for a project only paired devices have, which
+  /// stays on the one it was picked on.
+  @override
+  ProjectRef? _placeOf(ProjectRef at) {
+    final group = groups.firstWhereOrNull((g) => g.name == at.project);
+    if (group == null) return null;
+    return !group.here && group.holds(at) ? at : group.home;
+  }
+
+  static List<ProjectGroup> _byName(
+    List<ProjectGroup> here,
+    List<RemoteEntry> remotes,
+  ) {
+    final byName = remotes.groupListsBy((entry) => entry.scope.project);
+    List<ProjectRef> placesOf(String? name) => [
+      for (final entry in byName[name] ?? const <RemoteEntry>[]) entry.scope,
+    ];
+    final onlyElsewhere = byName.keys.whereType<String>().toSet()
+      ..removeAll(here.map((group) => group.name));
+    return [
+      for (final group in here)
+        ProjectGroup(
+          group.name,
+          here: true,
+          elsewhere: placesOf(group.name),
+          omada: group.omada,
+        ),
+      for (final name in onlyElsewhere.sortedBy((name) => name.toLowerCase()))
+        ProjectGroup(
+          name,
+          elsewhere: placesOf(name),
+          omada: byName[name]!.any((entry) => entry.omada),
+        ),
+    ];
+  }
+}
+
+/// Each paired device's projects are listed apart, under their device.
+class PerDeviceListing extends ProjectListing {
+  PerDeviceListing(List<ProjectGroup> here, List<RemoteEntry> remotes)
+    : super._(here, [
+        for (final entry in remotes)
+          ProjectGroup(
+            entry.scope.project,
+            elsewhere: [entry.scope],
+            deviceName: entry.device,
+            omada: entry.omada,
+          ),
+      ]);
+
+  @override
+  ProjectGroup _unlisted(ProjectRef at) =>
+      ProjectGroup(at.project, elsewhere: [at], deviceName: at.device);
+
+  @override
+  ProjectRef? _placeOf(ProjectRef at) =>
+      apart.any((group) => group.holds(at)) ? at : null;
+}
+
+final projectListingProvider = Provider<ProjectListing>((ref) {
+  final named = ref.watch(projectListProvider).value ?? const <String>[];
+  return ProjectListing(
+    named: named,
     remotes: ref.watch(remoteEntriesProvider),
     combined: ref.watch(
       appSettingsProvider.select((s) => s.combinedProjectView),
     ),
-  ),
-);
+    omada: {
+      for (final name in everyProject(named))
+        if (ref.watch(omadaOnProvider(name))) name,
+    },
+  );
+});
 
 /// The group of the project the sidebar is showing: whose chats it lists.
 final shownProjectProvider = Provider<ProjectGroup>(
@@ -189,20 +212,27 @@ final shownProjectProvider = Provider<ProjectGroup>(
       .groupOf(ref.watch(selectedProjectProvider)),
 );
 
-/// Moves the selection to where [ProjectListing.placeOf] says, and so to this
-/// device's default once a paired device's project is not there to open. The
-/// chat on screen stays: it is never one of that project's, which being read
-/// would keep there. Listened to in `main`: the listing it hears is a
-/// computed one, which stands still under a provider only read.
+/// Moves the selection to where [ProjectListing.placeOf] says, as either
+/// changes, and to this device's default once a paired device's project is no
+/// longer there to open. One never listed is left: it can be picked before its
+/// device has said it made it. The chat on screen stays: it is never one of
+/// that project's, which being read would keep there. Listened to in `main`,
+/// since a provider only read hears nothing.
 final placeSelectedProjectProvider = Provider<void>((ref) {
-  final selected = ref.watch(selectedProjectProvider);
+  void select(ProjectRef place) {
+    if (place != ref.read(selectedProjectProvider)) {
+      ref.read(selectedProjectProvider.notifier).select(place);
+    }
+  }
+
+  // Heard as it is set, so nothing drawn from the selection sees it unplaced.
   ref.listen(
-    projectListingProvider.select((listing) => listing.placeOf(selected)),
-    (_, place) {
-      if (place == selected) return;
-      ref
-          .read(selectedProjectProvider.notifier)
-          .select(place ?? localProject(null));
-    },
+    selectedProjectProvider,
+    (_, at) => select(ref.read(projectListingProvider).placeOf(at) ?? at),
   );
+  ref.listen(projectListingProvider, (was, now) {
+    final at = ref.read(selectedProjectProvider);
+    final gone = now.placeOf(at) == null && was?.placeOf(at) != null;
+    select(gone ? localProject(null) : now.placeOf(at) ?? at);
+  });
 });

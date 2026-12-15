@@ -65,12 +65,12 @@ class PairedProjectBadges extends ConsumerWidget {
 
 /// A project's badge: its built-in icon where it has one, then its name in
 /// the style that says whether it runs Omada.
-class ProjectBadge extends ConsumerWidget {
+class ProjectBadge extends StatelessWidget {
   const ProjectBadge(
     this.project, {
     required this.selected,
     required this.onSelected,
-    this.omada,
+    required this.omada,
     super.key,
   });
 
@@ -78,18 +78,17 @@ class ProjectBadge extends ConsumerWidget {
   final bool selected;
   final ValueChanged<bool> onSelected;
 
-  /// Whether [project] runs Omada; null asks this device, which is wrong for
-  /// a paired device's project of the same name.
-  final bool? omada;
+  /// Whether [project] runs Omada.
+  final bool omada;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final icon = projectIcon(project);
     return ToggleChip(
       leading: icon == null ? null : Icon(icon, size: 18),
       label: Text(
         projectName(context.tr, project),
-        style: projectLabelStyle(omada ?? ref.watch(omadaOnProvider(project))),
+        style: projectLabelStyle(omada),
       ),
       selected: selected,
       onSelected: onSelected,
