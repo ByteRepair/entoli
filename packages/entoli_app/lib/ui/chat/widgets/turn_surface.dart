@@ -18,7 +18,7 @@ import "todo_strip.dart";
 
 /// Everything a running turn puts on screen above whatever is used to answer
 /// it: the offer to carry on an interrupted one, the chat's goal, the
-/// sub-agents and browser still going, the turn's task list, and the commands
+/// sub-agents and browser still going, the task list, and the commands
 /// waiting to be approved.
 ///
 /// Shared because voice mode draws the same turn. The widgets were shared from
