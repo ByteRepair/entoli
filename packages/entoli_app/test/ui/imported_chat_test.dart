@@ -114,11 +114,7 @@ void main() {
         const IncomingLinks(child: Scaffold(body: Text("chat"))),
       );
       links.add(Uri.parse(link));
-      for (var i = 0; i < 500 && !done(); i++) {
-        await io(tester, () => Future<void>.delayed(Duration.zero));
-        await tester.pump();
-      }
-      await settleIo(tester);
+      await settleUntil(tester, done, what: "what the link brings");
     }
 
     bool opened() => app.container.read(selectedChatIdProvider) != null;

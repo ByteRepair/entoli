@@ -30,11 +30,8 @@ void main() {
   Future<Backup> opened(String path) => openBackup(path);
 
   /// The launch's sweep is unawaited; wait out the tree it is deleting.
-  Future<void> settleDeletes(String path) async {
-    for (var i = 0; i < 100 && Directory(path).existsSync(); i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-  }
+  Future<void> settleDeletes(String path) =>
+      waitFor(() => !Directory(path).existsSync(), what: "the sweep");
 
   void write(String relative, String text) {
     final file = File("${config.dataDir}/$relative");

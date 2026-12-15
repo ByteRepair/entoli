@@ -177,13 +177,11 @@ arrives through. A save is written into a directory of the fake's own, where a
 save dialog would have put it, and kept by name and path rather than counted,
 since reading the file back is the only witness there is that Export did
 anything. `scripted` is a path, staged by the test in a `tempDir()`.
-`settings_data_test.dart` raises `settleIo`'s `tries` rather than its `least`:
-reading and writing the whole data directory outlasts the default cap of real
-rounds, and the busy bar animates until it is done — so a run that gave up early
-would land on `pumpAndSettle` with a running animation and time out. It reads
-the restored chats through a `FileChatStore` of its own rather than the app's,
-which caches which project each chat is in and was built before the restore —
-the store a restart would build is the honest one to ask.
+A backup is written and read in an isolate, which neither `settleIo` nor the
+tracked disk sees, so `settings_data_test.dart` waits for what each press
+brings. It reads the restored chats through a `FileChatStore` of its own rather
+than the app's, which caches which project each chat is in and was built before
+the restore — the store a restart would build is the honest one to ask.
 
 `FakeAppRestart` counts, and runs the `whileStopped` work it is handed — that
 work *is* the restore, so a fake that swallowed it would leave every test
@@ -273,13 +271,23 @@ writes through the store or the settings goes through `io(tester, …)`.
 exists rather than the plain call: anything reading the store draws a spinner
 until it answers and a spinner is a running animation, so settling on one times
 out; and a write started by a tap shows no spinner at all while it runs, so an
-idle frame is not evidence that it landed. Hence `least` — a floor of real
-rounds that happen whatever the tree looks like. Raise it at a call site where a
-UI action kicks off store work the assertion depends on, rather than raising the
-default.
+idle frame is not evidence that it landed. It asks the disk instead:
+`tempConfig`'s filesystem is a `TrackedDisk` (`test/tracked_disk.dart`), which
+counts what it has not answered. `least` is a floor of real rounds for work the
+disk does not see, an image decoding or a hash.
 
 `pumpUntil` is the same idea aimed at a finder, for waiting on something to
-appear.
+appear, and `settleUntil` at a condition. Both fail where it never comes.
+
+In a `test`, `TrackedDisk.atRest()` is when everything asked of the disk has
+been answered and led to no more, which is how to assert that something did
+*not* happen. A room is idle only then: between two members' turns nothing runs
+(`waitIdle` in `chat_controller_test.dart`). `tempConfig` waits for it before
+deleting the directory, so what a test leaves running cannot fail after it.
+
+`ENTOLI_SLOW_DISK=25 flutter test` holds every answer back 25 ms. A test that
+guesses how long the disk takes then fails every time rather than on a loaded
+runner alone, so run a new one that way.
 
 `io` is for work that starts inside it; a future the test already holds is
 `settleOn`'s, which says why.

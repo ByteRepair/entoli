@@ -288,6 +288,7 @@ class ChatRoom {
   /// and let go.
   void dispose() {
     _disposed = true;
+    _schedule.clear();
     _asks.close();
     if (conversation.isChat) unawaited(_repo.cards.unload(chatId));
     _jobs?.jobs.removeListener(_backgroundChanged);
@@ -808,7 +809,7 @@ class ChatRoom {
   /// wave holds what it scheduled.
   Future<void> _drainSaid() async {
     final chat = state.chat;
-    if (chat == null) return;
+    if (_disposed || chat == null) return;
     while (_said.isNotEmpty) {
       final said = _said.removeAt(0);
       // The routing is the stamp: the record the say landed with is the
@@ -1684,6 +1685,7 @@ class ChatRoom {
     done.complete(reason);
     _tellParent(turn, reason);
     await _host.turnEnded(reason, turn.errorLine);
+    if (_disposed) return;
     if (reason == TurnEnd.aborted || reason == TurnEnd.error) {
       // An aborted round is a stopped one: the unsaid is dropped, and a
       // sibling's parked reply goes with it rather than handing off from a

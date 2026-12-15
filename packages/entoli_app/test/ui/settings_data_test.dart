@@ -20,16 +20,31 @@ void main() {
   Future<void> openData(WidgetTester tester) =>
       pumpSettings(tester, app, SettingsCategory.data);
 
-  /// Whole-data-directory I/O outlasts the default cap of real rounds — see
-  /// `packages/entoli_app/test/AGENTS.md`.
-  Future<void> settle(WidgetTester tester) =>
-      settleIo(tester, least: 20, tries: 200);
+  bool shows(Finder finder) => finder.evaluate().isNotEmpty;
 
+  final asked = find.text("Restore this backup?");
+
+  /// Press [label] and wait for what it brings, [done]: a backup is written
+  /// and read in an isolate, which nothing on screen or on the disk counts.
   /// The button's own label rather than the button: `.icon` builds a private
   /// subclass, so `find.byType` has nothing to match on.
-  Future<void> press(WidgetTester tester, String label) async {
+  Future<void> press(
+    WidgetTester tester,
+    String label, {
+    required bool Function() done,
+  }) async {
     await tester.tap(find.text(label));
-    await settle(tester);
+    await settleUntil(tester, done, what: "what $label brings");
+  }
+
+  /// Agree to the restore, which ends with the app built again.
+  Future<void> restore(WidgetTester tester) async {
+    await tester.tap(find.widgetWithText(TextButton, "Restore"));
+    await settleUntil(
+      tester,
+      () => app.restart.restarts == 1,
+      what: "the restore",
+    );
   }
 
   /// The chats a restarted app would find, read through a store of their own:
@@ -52,7 +67,7 @@ void main() {
     app.backups.scripted = await exported(tester);
     await io(tester, () => app.seedChat(title: "added since"));
     await openData(tester);
-    await press(tester, "Import");
+    await press(tester, "Import", done: () => shows(asked));
   }
 
   testWidgets("Export hands the whole data directory over as a zip", (
@@ -61,7 +76,11 @@ void main() {
     await io(tester, () => app.seedChat(title: "kept"));
     await openData(tester);
 
-    await press(tester, "Export");
+    await press(
+      tester,
+      "Export",
+      done: () => app.backups.saved.isNotEmpty && shows(find.text("Log")),
+    );
 
     expect(app.backups.saved, hasLength(1));
     expect(app.backups.saved.single.name, endsWith(".zip"));
@@ -73,7 +92,7 @@ void main() {
     expect(backup.members, contains(endsWith("state.json")));
 
     await tester.tap(find.text("Log"));
-    await settle(tester);
+    await settleIo(tester);
     expect(find.textContaining("Adding projects/default"), findsOneWidget);
     expect(find.textContaining("Wrote "), findsOneWidget);
   });
@@ -81,9 +100,8 @@ void main() {
   testWidgets("Import asks before it replaces anything", (tester) async {
     await offerRestore(tester);
 
-    expect(find.text("Restore this backup?"), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, "Cancel"));
-    await settle(tester);
+    await settleIo(tester);
 
     expect(await onDisk(tester), hasLength(2));
     expect(app.restart.restarts, 0);
@@ -92,8 +110,7 @@ void main() {
   testWidgets("and replaces them once it has been told to", (tester) async {
     await offerRestore(tester);
 
-    await tester.tap(find.widgetWithText(TextButton, "Restore"));
-    await settle(tester);
+    await restore(tester);
 
     expect((await onDisk(tester)).map((c) => c.title), ["in the backup"]);
   });
@@ -105,9 +122,8 @@ void main() {
     app.backups.scripted = await exported(tester);
     await openData(tester);
 
-    await press(tester, "Import");
-    await tester.tap(find.widgetWithText(TextButton, "Restore"));
-    await settle(tester);
+    await press(tester, "Import", done: () => shows(asked));
+    await restore(tester);
 
     expect(app.restart.restarts, 1);
   });
@@ -121,10 +137,13 @@ void main() {
     app.backups.scripted = notBackup.path;
     await openData(tester);
 
-    await press(tester, "Import");
+    await press(
+      tester,
+      "Import",
+      done: () => shows(find.textContaining("cannot be restored")),
+    );
 
-    expect(find.text("Restore this backup?"), findsNothing);
-    expect(find.textContaining("cannot be restored"), findsOneWidget);
+    expect(asked, findsNothing);
     expect(await onDisk(tester), hasLength(1));
     expect(app.restart.restarts, 0);
   });
@@ -138,11 +157,14 @@ void main() {
     app.backups.scripted = await exported(tester);
     await openData(tester);
 
-    await press(tester, "Import");
+    await press(
+      tester,
+      "Import",
+      done: () => shows(find.textContaining("Stop it first")),
+    );
 
-    expect(find.textContaining("Stop it first"), findsOneWidget);
     expect(app.backups.scripted, isNotNull);
-    expect(find.text("Restore this backup?"), findsNothing);
+    expect(asked, findsNothing);
   });
 
   testWidgets("a restored chat is readable, attachments and all", (
@@ -161,9 +183,8 @@ void main() {
     await io(tester, () => app.repo.deleteAllChats());
     await openData(tester);
 
-    await press(tester, "Import");
-    await tester.tap(find.widgetWithText(TextButton, "Restore"));
-    await settle(tester);
+    await press(tester, "Import", done: () => shows(asked));
+    await restore(tester);
 
     expect((await onDisk(tester)).single.title, "with a file");
     final resources = Directory(app.config.resourcesDir(chat.state.id));
