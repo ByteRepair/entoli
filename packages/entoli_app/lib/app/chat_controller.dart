@@ -405,7 +405,7 @@ class _TurnGate {
 final chatControllerProvider = NotifierProvider.autoDispose
     .family<ChatController, ChatViewState, String>(ChatController.new);
 
-/// The chat [id] as this device, its home, drives it. The one way to the
+/// The chat [id] as this device drives it. The one way to the
 /// controller from outside this file: reading it builds one, and loads the
 /// conversation.
 ProviderListenable<HomeChat> homeChatOf(String id) =>

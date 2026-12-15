@@ -214,8 +214,8 @@ Moving between threads is deliberately *not* worked out in memory, and that is
 the split. `selectThread` and `deleteThread` append their record and load the
 chat back, because which messages another thread leaves live is `replayTree`'s
 to answer, and a second version of that walk is a second version to disagree.
-That reload is why the room's `ThreadChanges` refuses a thread change while one is still
-in flight: a held-down arrow would otherwise compute each move from a
+That reload is why the room's `ThreadChanges` refuses a thread change while one
+is still in flight: a held-down arrow would otherwise compute each move from a
 conversation the previous load is about to replace.
 
 Starting a turn on a thread the model has not been down is where the session
@@ -560,14 +560,14 @@ the goal is cannot disagree. A new record type is what a build from before
 this stops decoding at, as `compaction` was when it landed.
 
 **The room is the one writer.** `/goal <objective>` and `/goal resume` write
-theirs as the turn opens (`Goals.opened`), after the prompt; `pause` and `clear` write theirs
-after the last message, mid-turn or not, and nothing else — no message, no
-turn. The review is the agent's but the record is not: a verdict that moves
-the goal (met, blocked, or the stall pause) goes out as a `GoalEvent`, and the
-room appends it after the reply through the one append queue, as it does a
-job's end. Each is applied to the room's chat at once, which is what the
-running turn reads — `TurnSettings.goal` is a reader over the room's copy,
-handed through `Agent` — so a pause mid-turn lands before the next review.
+theirs as the turn opens (`Goals.opened`), after the prompt; `pause` and `clear`
+write theirs after the last message, mid-turn or not, and nothing else — no
+message, no turn. The review is the agent's but the record is not: a verdict
+that moves the goal (met, blocked, or the stall pause) goes out as a
+`GoalEvent`, and the room appends it after the reply through the one append
+queue, as it does a job's end. Each is applied to the room's chat at once, which
+is what the running turn reads — `TurnSettings.goal` is a reader over the room's
+copy, handed through `Agent` — so a pause mid-turn lands before the next review.
 
 **Each mark is a row.** `entriesOf` puts a `GoalEntry` after the message the
 mark names, drawn as an activity label — "Goal set: …", "Goal met: …" — that
@@ -1012,8 +1012,8 @@ replaces and the `2/3` is under the user's message. A regenerate is a new reply
 to a prompt that has not changed, so the prompt is the branch point and is not
 written a second time — the counter is under the reply, which is the message the
 arrows actually move between. That is why `regenerate` no longer goes through
-`Chat.promptOf` to rewrite the exchange from the top: it did, and it would have put
-the counter on the wrong message.
+`Chat.promptOf` to rewrite the exchange from the top: it did, and it would have
+put the counter on the wrong message.
 
 Continuing an interrupted turn is deliberately neither of these. It adds to a
 reply that is already there, so there is nothing to branch — see "Carrying on an

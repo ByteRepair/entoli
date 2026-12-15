@@ -42,10 +42,14 @@ final class Goals implements RoomCommand {
         await _answer(command, goal);
       case GoalPause():
         if (goal == null || !goal.isActive) return _answer(command, goal);
-        await mark(GoalChange.paused, goal.objective, reason: "Paused by you.");
+        await _mark(
+          GoalChange.paused,
+          goal.objective,
+          reason: "Paused by you.",
+        );
       case GoalClear():
         if (goal == null) return _answer(command, goal);
-        await mark(GoalChange.cleared, goal.objective);
+        await _mark(GoalChange.cleared, goal.objective);
       case GoalResume():
         if (goal == null) return _answer(command, goal);
         await _start(
@@ -67,10 +71,12 @@ final class Goals implements RoomCommand {
   bool opened(Turn turn, Message prompt, String arguments) {
     switch (goalCommandOf(arguments)) {
       case GoalSet(:final objective):
-        unawaited(mark(GoalChange.set, objective, after: prompt.id));
+        unawaited(_mark(GoalChange.set, objective, after: prompt.id));
       case GoalResume():
         if (_view.chat?.goal case final goal?) {
-          unawaited(mark(GoalChange.resumed, goal.objective, after: prompt.id));
+          unawaited(
+            _mark(GoalChange.resumed, goal.objective, after: prompt.id),
+          );
         }
       case GoalShow() || GoalPause() || GoalClear():
     }
@@ -79,13 +85,13 @@ final class Goals implements RoomCommand {
 
   /// A turn's review moved the goal: recorded after the reply [after].
   void moved(GoalEvent event, {required String after}) => unawaited(
-    mark(event.change, event.objective, reason: event.reason, after: after),
+    _mark(event.change, event.objective, reason: event.reason, after: after),
   );
 
   /// A goal record after [after], or after the last message where none is
   /// named. Completes when the line has landed; the chat on screen has it at
   /// once, so the turn reading the goal next sees it.
-  Future<void> mark(
+  Future<void> _mark(
     GoalChange change,
     String objective, {
     String? reason,
@@ -120,6 +126,6 @@ final class Goals implements RoomCommand {
   /// — as its own message, which no model is asked to answer.
   Future<void> _answer(GoalCommand command, ChatGoal? goal) async {
     if (_view.chat?.messages.isEmpty ?? false) await _note(command.text);
-    await mark(GoalChange.answered, goalAnswer(goal));
+    await _mark(GoalChange.answered, goalAnswer(goal));
   }
 }

@@ -48,7 +48,7 @@ class SubAgentRooms {
   /// the chat open still wakes its agent.
   final void Function(String chatId) openChat;
 
-  final _rooms = <ConversationRef, _SubAgent>{};
+  final _subAgents = <ConversationRef, _SubAgent>{};
   final _children = <ConversationRef, _Children>{};
 
   /// The app is going away: a sub-agent is interrupted rather than stopped,
@@ -95,13 +95,13 @@ class SubAgentRooms {
     required String agent,
     List<ChatRecord> forked = const [],
   }) async {
-    if (_rooms[ref] case final open?) return open.ready;
+    if (_subAgents[ref] case final open?) return open.ready;
     if (forked.isNotEmpty &&
         (await _repo.subAgentRecords(ref.chatId, ref.agentId!)).isEmpty) {
       await _repo.appendTo(ref, forked);
     }
     // A second open of the same id while the first awaited.
-    final open = _rooms[ref] ??= _SubAgent(
+    final open = _subAgents[ref] ??= _SubAgent(
       ref,
       ChatRoom(ref, _repo, _SubAgentHost(this, ref, agent)),
       agent,
@@ -112,7 +112,7 @@ class SubAgentRooms {
   /// Sub-agent [ref] where it has a transcript to open, as whoever wrote its
   /// replies; null where it never ran.
   Future<_SubAgent?> _reopen(ConversationRef ref) async {
-    if (_rooms[ref] case final open?) return open.ready;
+    if (_subAgents[ref] case final open?) return open.ready;
     final transcript = replay(
       await _repo.subAgentRecords(ref.chatId, ref.agentId!),
     );
@@ -145,7 +145,7 @@ class SubAgentRooms {
   /// chat's banner shows what it asks.
   void _changed(ConversationRef ref, ChatViewState state) {
     _children[ref.parent!]?.list(ref.agentId!);
-    final sub = _rooms[ref];
+    final sub = _subAgents[ref];
     if (sub == null) return;
     _children[ConversationRef.chat(ref.chatId)]?.asking(sub, [
       for (final list in state.approvals.values)
@@ -190,7 +190,7 @@ class SubAgentRooms {
       children.slots.close();
     }
     await parents();
-    await Future.wait(_rooms.values.map((sub) => sub.room.interrupt()));
+    await Future.wait(_subAgents.values.map((sub) => sub.room.interrupt()));
   }
 
   /// Let go of the chats [event] says are gone.
@@ -208,7 +208,7 @@ class SubAgentRooms {
   /// Let go of every room in [chatId]: the chat is gone.
   Future<void> closeChat(String chatId) async {
     final refs = [
-      for (final ref in _rooms.keys)
+      for (final ref in _subAgents.keys)
         if (ref.chatId == chatId) ref,
     ];
     // Let go of first: nothing the stops below change makes them again.
@@ -218,7 +218,7 @@ class SubAgentRooms {
       return true;
     });
     for (final ref in refs) {
-      final room = _rooms.remove(ref)!.room;
+      final room = _subAgents.remove(ref)!.room;
       await room.abort();
       room.dispose();
     }
@@ -228,10 +228,10 @@ class SubAgentRooms {
 /// A sub-agent's room's host: nobody watches it, and what it does reaches
 /// its parent through the registry.
 class _SubAgentHost implements RoomHost {
-  _SubAgentHost(this._rooms, this._ref, String agent)
-    : settings = SoloSettings(_rooms._repo.libraryOf, lead: agent);
+  _SubAgentHost(this._registry, this._ref, String agent)
+    : settings = SoloSettings(_registry._repo.libraryOf, lead: agent);
 
-  final SubAgentRooms _rooms;
+  final SubAgentRooms _registry;
   final ConversationRef _ref;
 
   @override
@@ -239,10 +239,10 @@ class _SubAgentHost implements RoomHost {
 
   @override
   void report(ConversationRef to, BackgroundReport report) =>
-      _rooms.report(to, report);
+      _registry.report(to, report);
 
   @override
-  void stateChanged(ChatViewState state) => _rooms._changed(_ref, state);
+  void stateChanged(ChatViewState state) => _registry._changed(_ref, state);
 
   @override
   void firstSaid(String text) {}
@@ -251,8 +251,8 @@ class _SubAgentHost implements RoomHost {
   Future<void> turnEnded(TurnEnd? reason, String errorLine) async {}
 
   @override
-  void settledDone() => _rooms._rooms[_ref]?.compactIfFull();
+  void settledDone() => _registry._subAgents[_ref]?.compactIfFull();
 
   @override
-  ChatSubAgents get subAgents => _rooms._childrenOf(_ref);
+  ChatSubAgents get subAgents => _registry._childrenOf(_ref);
 }

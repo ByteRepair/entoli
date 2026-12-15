@@ -3,8 +3,9 @@ import "package:entoli_core/model/chat_log.dart" show TurnEnd;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/turn_driver.dart";
 
-/// A chat on the device it lives on: a [TurnDriver], and what only its home
-/// can do — nothing here crosses to a paired device. What drives a chat with
+/// A chat as this device runs it — its own, or its copy of a paired
+/// device's: a [TurnDriver], and what only the device running it can do —
+/// nothing here crosses to a paired device. What drives a chat with
 /// no page in front of it (a trigger, voice, a mirror's requests, the app
 /// going away) holds this; a page holds a `DeviceChat`.
 abstract interface class HomeChat implements TurnDriver {

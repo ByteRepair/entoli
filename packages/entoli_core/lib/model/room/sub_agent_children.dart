@@ -26,7 +26,7 @@ class _Children implements ChatSubAgents {
   /// What each was last asked, by id: what the list shows of one at work.
   final _asked = <String, RunningSubAgent>{};
 
-  /// The rooms, to stop: set by the registry as each opens.
+  /// The rooms, to stop: set as each is asked.
   final _rooms = <String, ChatRoom>{};
 
   /// [sub] was asked [prompt] as the call [callId].

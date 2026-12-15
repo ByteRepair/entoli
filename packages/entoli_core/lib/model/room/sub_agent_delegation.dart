@@ -5,7 +5,7 @@ part of "sub_agent_rooms.dart";
 /// where it has one.
 class _TurnDelegation implements Delegation {
   _TurnDelegation(
-    this._rooms,
+    this._registry,
     this._ref, {
     required this.project,
     required this.conversation,
@@ -14,7 +14,7 @@ class _TurnDelegation implements Delegation {
     this.sessions,
   });
 
-  final SubAgentRooms _rooms;
+  final SubAgentRooms _registry;
   final ConversationRef _ref;
   final String? project;
   final List<Message> conversation;
@@ -30,7 +30,7 @@ class _TurnDelegation implements Delegation {
   /// never asked.
   bool _stopped = false;
 
-  _Children get _children => _rooms._childrenOf(_ref);
+  _Children get _children => _registry._childrenOf(_ref);
 
   /// Only a chat's sub-agents run in the background: a sub-agent's report
   /// would reach nobody once the sub-agent had finished.
@@ -50,9 +50,9 @@ class _TurnDelegation implements Delegation {
     bool fork = false,
     bool background = false,
   }) async {
-    final sub = await _rooms._open(
+    final sub = await _registry._open(
       _ref.child(id),
-      agent: _rooms._agentName(agent, project),
+      agent: _registry._agentName(agent, project),
       forked: fork ? forkRecords(forkOf(conversation), compactions) : const [],
     );
     return _ask(sub, callId: id, text: prompt, background: background);
@@ -157,7 +157,7 @@ class _TurnDelegation implements Delegation {
       return _waitFor(sub, callId, () => _children.carryOn(sub, asked));
     }
     // Finished as the turn waiting on it was cut off.
-    return (await sub.answered(_rooms._repo, callId))?.resultFor(sub.who);
+    return (await sub.answered(_registry._repo, callId))?.resultFor(sub.who);
   }
 
   /// [text] said to [sub] as the call [callId], and its answer as the
@@ -236,7 +236,7 @@ class _TurnDelegation implements Delegation {
   @override
   Future<void> cancel() async {
     _stopped = true;
-    final how = _rooms._leaving || _children.interrupts
+    final how = _registry._leaving || _children.interrupts
         ? Stop.interrupt
         : Stop.abort;
     final waited = [..._waitedOn];

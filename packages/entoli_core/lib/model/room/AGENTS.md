@@ -12,10 +12,11 @@ each under `model/room/`:
   turn later), who answers it, and what follows when a turn ends. Its public
   methods are what is done to a conversation: the user's verbs, and what a
   sub-agent's caller asks of it.
-- **`Turn`** — one participant's turn, from its reply opening to its true
-  end. It hears the agent's events, writes them down, carries itself on from
-  a failure that may pass, and stops when told (`Stop.abort` or
-  `Stop.interrupt`). The room starts one and is told when it is over. `Turns` is the table of those in flight.
+- **`Turn`** — one participant's turn, from its reply opening to its true end.
+  It hears the agent's events, writes them down, carries itself on from a
+  failure that may pass, and stops when told (`Stop.abort` or `Stop.interrupt`).
+  The room starts one and is told when it is over. `Turns` is the table of those
+  in flight.
 - **`Opening`** — a turn about to open, worked out from the conversation:
   who answers, what they have heard, and the records that start it.
 - **`Floor`** — who has the floor next: a say lands on the log and waits
@@ -42,15 +43,12 @@ each under `model/room/`:
   `isRunning` is not set by anyone: the view reads it off the turn table
   (`Turns`) on every state it shows, so it cannot disagree with the turns
   in flight. `steering` is `Steers`'s snapshot, deliberately: a turn
-  empties its inbox before its reply shows what it took. **`Loading`** is the first read off disk, the one thing that
-  says whether it is over.
-  Whoever acts on the chat waits on it: the room for what it decides, each
-  piece for what it does, so a verb that only forwards awaits nothing.
-
-A piece is named for what it holds (`Turns`, `Steers`, `Answers`,
-`HeldStops`, `Withdrawals`, `Goals`, `CallNotes`, `TurnWaits`,
-`RoomReactions`, `ThreadChanges`) or for the one thing it is (`Floor`,
-`Opening`, `Loading`, `Background`, `Compaction`).
+  empties its inbox before its reply shows what it took.
+- **`Loading`** — the first read off disk, the one thing that says whether
+  it is over. Whoever acts on a message or a say by name waits on it: the
+  room for what it decides, each piece for what it does, so a verb that only
+  forwards awaits nothing. What answers a turn — a steer, an approval, a
+  compaction after one — waits on nothing: a turn ran, so the chat is read.
 - **`RoomCommand`** — a `/skill` the room runs as code. `Goals` and
   `Compaction` are the two, each holding both moments a command has: sent,
   and a turn opening on it. Adding one is a class and its line in
@@ -70,6 +68,12 @@ A piece is named for what it holds (`Turns`, `Steers`, `Answers`,
   Riverpod `Notifier` that builds one room and implements `TurnDriver` over
   it. `SoloSettings` is a room of one.
 
+A piece is named in the plural for the things it keeps or makes (`Turns`,
+`Steers`, `Answers`, `HeldStops`, `Withdrawals`, `Goals`, `CallNotes`,
+`TurnWaits`, `RoomReactions`, `IntegrationAnswers`, `ThreadChanges`), or in
+the singular for the one thing it is (`Floor`, `Opening`, `Loading`,
+`Background`, `Compaction`).
+
 The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.
 
@@ -79,15 +83,14 @@ with a host of its own. The registry is one library in a file per class —
 `sub_agent_rooms.dart` and its parts `sub_agent.dart` (one sub-agent),
 `sub_agent_children.dart` (a conversation's sub-agents at work),
 `sub_agent_delegation.dart` (what one turn hands work to) and
-`sub_agent_parent.dart` (whoever started a conversation) — parts because
-they share the registry's private state. The host is a roster led by the sub-agent's agent alone, no
-retries, no Omada, nobody watching. What it is asked arrives by `ask`, which
-says a message the way `send` does (queued, or steered into a turn under way)
-and completes with the `Answer`: the reply and how its turn ended. Only a
-chat's room wakes for a report; a sub-agent's reads its inbox at its next
-step. Its log is
-`subagents/<id>.jsonl` rather than `conv.jsonl`, and it has no `state.json`.
-See "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`.
+`sub_agent_parent.dart` (whoever started a conversation) — parts because they
+share the registry's private state. The host is a roster led by the sub-agent's
+agent alone, no retries, no Omada, nobody watching. What it is asked arrives by
+`ask`, which says a message the way `send` does (queued, or steered into a turn
+under way) and completes with the `Answer`: the reply and how its turn ended.
+Only a chat's room wakes for a report; a sub-agent's reads its inbox at its next
+step. Its log is `subagents/<id>.jsonl` rather than `conv.jsonl`, and it has no
+`state.json`. See "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`.
 
 **A room is a list of participants.** A direct chat — Omada off, the
 default — holds one: Athena (`athena`, a bundled agent like any other,
@@ -140,28 +143,27 @@ the participant the schedule routed the turn to, and nowhere else: never
 where a participant merely used another agent's instructions, which would
 put a name on a voice that was not theirs.
 
-**The routing record rides the say.** `Message.addressees` is stamped where
-the say is written — a fresh send as its turn opens (`Opening`), a say queued
-while the room ran as it lands — with who the room resolved it to, sigils on. A reply's
-is stamped on its `turnEnd` record when it closes `done` — its routing is
-only known once its text is — and the handoff schedules off that stamp, not
-a re-read of the text. A reply never addresses its own author: "hello @a, @b
-and @me" was every member rescheduling itself. It is room data, not text:
-`references` say what the text *named*, this says who the room sent it
-to, and a member deleted from the library after the fact does not rewrite
-the room's past. The wording half of it is the projection's, per viewer —
-see "The room's mail is worded per viewer too" in
-`packages/entoli_core/lib/model/AGENTS.md` — and what makes each participant's
-session current with it is the dispatch-time sync, **`_syncSession`** (see "The
-agent loop": `BuiltinBackend._syncSession`): every dispatch's history is the
-room's whole thread, and a participant's session words what it has never heard,
-confirmed against the log before a word is appended.
+**The routing record rides the say.** `Message.addressees` is stamped where the
+say is written — a fresh send as its turn opens (`Opening`), a say queued while
+the room ran as it lands — with who the room resolved it to, sigils on. A
+reply's is stamped on its `turnEnd` record when it closes `done` — its routing
+is only known once its text is — and the handoff schedules off that stamp, not a
+re-read of the text. A reply never addresses its own author: "hello @a, @b and
+@me" was every member rescheduling itself. It is room data, not text:
+`references` say what the text *named*, this says who the room sent it to, and a
+member deleted from the library after the fact does not rewrite the room's past.
+The wording half of it is the projection's, per viewer — see "The room's mail is
+worded per viewer too" in `packages/entoli_core/lib/model/AGENTS.md` — and what
+makes each participant's session current with it is the dispatch-time sync,
+**`_syncSession`** (see "The agent loop": `BuiltinBackend._syncSession`): every
+dispatch's history is the room's whole thread, and a participant's session words
+what it has never heard, confirmed against the log before a word is appended.
 
 **Logs from before Athena had a name** were brought forward by the 8.0.0
-migration (`packages/entoli_core/lib/model/migrations.dart`): every reply with no
-author became hers, every say with no addressees was addressed to her. The sync
-protocol moved to 6 in the same release, so no older build's records reach a
-newer one. Nothing reads the older shape.
+migration (`packages/entoli_core/lib/model/migrations.dart`): every reply with
+no author became hers, every say with no addressees was addressed to her. The
+sync protocol moved to 6 in the same release, so no older build's records reach
+a newer one. Nothing reads the older shape.
 
 **The room contract is My Team's note, not a per-turn overlay.** Every Omada
 turn runs under `MyTeamProject`'s bundled note (`assets/prompts/projects/
@@ -209,16 +211,15 @@ wave that would pass it. Under relay the finished turn's generation entry is
 spent when its handoff is scheduled — waves overlap, so a wave's cleanup
 cannot be the thing that retires the entry.
 
-**A participant says nothing by calling `end_turn`, and silence is not a
-row.** A reply is a message, and a model given only messages writes one — a
-thank-you, an "all set" — that hands the room another turn; a text `pass`
-convention was tried first and models wrote around it. The tool takes an
-optional `reason`, ends the loop without another model call, and leaves the call on
-the log. A reply that ended with it and wrote no text (`endedSilently`)
-names no one, so it hands to no one; it is not drawn (`entriesOf`) and not
-worded into any other participant's session, and it shows no running label.
-It does not clear what siblings handed off — silence is nothing said, not a
-veto.
+**A participant says nothing by calling `end_turn`, and silence is not a row.**
+A reply is a message, and a model given only messages writes one — a thank-you,
+an "all set" — that hands the room another turn; a text `pass` convention was
+tried first and models wrote around it. The tool takes an optional `reason`,
+ends the loop without another model call, and leaves the call on the log. A
+reply that ended with it and wrote no text (`endedSilently`) names no one, so it
+hands to no one; it is not drawn (`entriesOf`) and not worded into any other
+participant's session, and it shows no running label. It does not clear what
+siblings handed off — silence is nothing said, not a veto.
 
 **A say nobody else was asked cannot be declined.** `end_turn` is offered
 where the turn may decline its say, which the room decides as it opens the
@@ -231,23 +232,23 @@ is not possible. The rule is the route's, not a name's: it holds whoever the
 default route is. A resumed turn is carrying on a reply, never declining
 one, and is not offered it either.
 
-**A say is not refused: it steers, or it is queued.** See "Steers a turn"
-below for the default. A queued say — `send(queue: true)`, the outlined
-button beside Send or Alt+Enter, and every say no running turn can read —
-lands on the log the moment it is said and takes its place in the schedule,
-which is the one queue, and dispatches when the room settles. The composer names what is on offer:
-an empty field while the agent speaks shows Stop; anything typed shows Send,
-and the queue button beside it where the say would steer — the room's
-`steers`, asked rather than copied, since only the room knows who is
-speaking. Where the say lands after the settle already read the
-queue — the turn was finishing while it was typed — the say dispatches
-itself rather than waiting for a settle that already happened. A say
-whose members are named schedules them through the same ordering anything
-else takes. Under relay the settle part of that rule shrinks to the
-member's: a say dispatches while the room is still busy, and the per-lane
-check is what keeps a say for a busy member on their FIFO.
+**A say is not refused: it steers, or it is queued.** See "Steering a turn"
+below for the default. A queued say — `send(queue: true)`, the outlined button
+beside Send or Alt+Enter, and every say no running turn can read — lands on the
+log the moment it is said and takes its place in the schedule, which is the one
+queue, and dispatches when the room settles. The composer names what is on
+offer: an empty field while the agent speaks shows Stop; anything typed shows
+Send, and the queue button beside it where the say would steer — the room's
+`steers`, asked rather than copied, since only the room knows who is speaking.
+Where the say lands after the settle already read the queue — the turn was
+finishing while it was typed — the say dispatches itself rather than waiting for
+a settle that already happened. A say whose members are named schedules them
+through the same ordering anything else takes. Under relay the settle part of
+that rule shrinks to the member's: a say dispatches while the room is still
+busy, and the per-lane check is what keeps a say for a busy member on their
+FIFO.
 
-### Steers a turn
+### Steering a turn
 
 **Send over a running turn steers it.** `Steers.offer` hands the say to the
 running turn it addresses — Athena's for a say naming nobody, a member's
@@ -268,18 +269,18 @@ turn's halves would split one reply in two in the log, and the turn, its
 cost is that regenerating the reply drops what was steered into it, and
 another participant's view of the reply (`_saidText`) does not include it.
 
-**What the turn never reads is queued after it.** A reply with no tool
-calls ends the turn without another step, and so does the step limit; at
-the turn's true end the room closes the inbox and lands what is left as
-queued says, ahead of anything sent while it closes. They dispatch at the
-settle like any queued say, or stay on the log unsent where the round was
-stopped, failed or interrupted. A `!` command, a say naming several members, or one whose
-addressee is not speaking is queued from the start. The strip's buttons are
-`queueSteer` (send it after the turn instead) and `withdrawSteer` (take it
-back into the composer, its files read back from the chat's `resources/`
-where sending saved them and deleted there, ahead of anything typed since;
-a resend saves its own). The voice screen has no composer to take a say
-back into, so its strip offers only the first.
+**What the turn never reads is queued after it.** A reply with no tool calls
+ends the turn without another step, and so does the step limit; at the turn's
+true end the room closes the inbox and lands what is left as queued says, ahead
+of anything sent while it closes. They dispatch at the settle like any queued
+say, or stay on the log unsent where the round was stopped, failed or
+interrupted. A `!` command, a say naming several members, or one whose addressee
+is not speaking is queued from the start. The strip's buttons are `queueSteer`
+(send it after the turn instead) and `withdrawSteer` (take it back into the
+composer, its files read back from the chat's `resources/` where sending saved
+them and deleted there, ahead of anything typed since; a resend saves its own).
+The voice screen has no composer to take a say back into, so its strip offers
+only the first.
 
 A mirror sends the queue flag with the prompt (`SyncPromptSend.queue`); an
 older home device ignores it and queues everything. The strip is the home
@@ -320,34 +321,33 @@ composer, and stay their own list.
 
 ## When a turn is over
 
-`Turn.finish` drains the append queue and writes the `turnEnd` record before
-the turn leaves the table, which is what `isRunning` reads. Returning earlier would report a finished turn whose last
-records are still in flight, and closing the app in that window would lose them
-— and would leave a log that reads as killed when it was not. The window is
-milliseconds on a disk. A write that fails still has to
-clear the flag, or the composer stays disabled with nothing running.
+`Turn.finish` drains the append queue and writes the `turnEnd` record before the
+turn leaves the table, which is what `isRunning` reads. Returning earlier would
+report a finished turn whose last records are still in flight, and closing the
+app in that window would lose them — and would leave a log that reads as killed
+when it was not. The window is milliseconds on a disk. A write that fails still
+has to clear the flag, or the composer stays disabled with nothing running.
 
 **What was left running can start the next turn.** A background job, a
-background sub-agent and a sub-session each report to the chat's inbox when
-they finish (`ChatInbox`, `model/background_report.dart`), and with no turn
-running `Background` prompts the room with the report's
-`<system-notification>` (over `system_notification.dart`'s one format). A
-job's report also carries what the room writes for it, the `jobEnded` call
-event, so nothing is looked up in a list about to drop it. It goes through
-`_prompt` like anything said, so it is on the log as a user message and a
-reload words it the same; the bubble draws a user message that is a system
-notification as "System" rather than "You", and a steer that is one — the
-plan's tasks-left note — as "System, while it worked". A report of something
-stopped starts nothing. One landing while a turn runs is left in the inbox,
-unheard: the running turn reads it on its next tool result if it makes one,
-and when the turn is over and settled, `Background.wakeIfQuiet` wakes the agent for
-the first report no call carried. It runs once the room has loaded too, so a
-report posted while the chat was closed is heard when it opens. A stopped or
-failed turn wakes nothing, and past `maxWakesInARow` turns since the user last
-said something nothing wakes it, so two agents cannot wake each other for ever.
-A wake's prompt carries `MessageSender.app`, so the room never mistakes it for
-the say whose turn it carries on. See "Hearing what was left running" in
-`packages/entoli_core/lib/agent/AGENTS.md`.
+background sub-agent and a sub-session each report to the chat's inbox when they
+finish (`ChatInbox`, `model/background_report.dart`), and with no turn running
+`Background` prompts the room with the report's `<system-notification>` (over
+`system_notification.dart`'s one format). A job's report also carries what the
+room writes for it, the `jobEnded` call event, so nothing is looked up in a list
+about to drop it. It goes through `_prompt` like anything said, so it is on the
+log as a user message and a reload words it the same; the bubble draws a user
+message that is a system notification as "System" rather than "You", and a steer
+that is one — the plan's tasks-left note — as "System, while it worked". A
+report of something stopped starts nothing. One landing while a turn runs is
+left in the inbox, unheard: the running turn reads it on its next tool result if
+it makes one, and when the turn is over and settled, `Background.wakeIfQuiet`
+wakes the agent for the first report no call carried. It runs once the room has
+loaded too, so a report posted while the chat was closed is heard when it opens.
+A stopped or failed turn wakes nothing, and past `maxWakesInARow` turns since
+the user last said something nothing wakes it, so two agents cannot wake each
+other for ever. A wake's prompt carries `MessageSender.app`, so the room never
+mistakes it for the say whose turn it carries on. See "Hearing what was left
+running" in `packages/entoli_core/lib/agent/AGENTS.md`.
 
 **A turn's opener can carry a note from the app.** A fresh turn's opening
 writes the task list's reminder ahead of the prompt as a system-role notice

@@ -67,7 +67,7 @@ abstract interface class TurnRoom {
   List<String> routeOf(Turn turn);
 
   /// [turn] read something said to it, so less is waiting to be read.
-  void steerRead(Turn turn);
+  void steerRead();
 
   /// [turn]'s review moved the conversation's goal.
   void goalMoved(Turn turn, GoalEvent event);
@@ -276,7 +276,7 @@ final class Turn {
       case InfoEvent():
         break;
       case SteerEvent():
-        _room.steerRead(this);
+        _room.steerRead();
       case ToolResultEvent():
       case ShellRunEvent():
         // The pair completing is the live block's end: the result and the

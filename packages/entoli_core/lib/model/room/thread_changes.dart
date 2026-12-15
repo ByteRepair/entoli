@@ -1,5 +1,6 @@
 import "../chat_repository.dart";
 import "../models.dart";
+import "loading.dart";
 import "room_view.dart";
 
 /// Moving between the conversation's threads. A change appends its record
@@ -9,10 +10,11 @@ import "room_view.dart";
 /// load is about to replace. See "Threads" in
 /// `packages/entoli_core/lib/model/AGENTS.md`.
 final class ThreadChanges {
-  ThreadChanges(this._view, this._repo);
+  ThreadChanges(this._view, this._repo, this._loading);
 
   final RoomView _view;
   final ChatRepository _repo;
+  final Loading _loading;
   bool _changing = false;
 
   /// The conversation a change can be worked out from, or null where none
@@ -21,6 +23,7 @@ final class ThreadChanges {
 
   /// Read the thread beside the one [messageId] is on. [step] is -1 or 1.
   Future<void> step(String messageId, int step) async {
+    await _loading.done;
     final chat = _changeable;
     final to = chat?.threadBeside(messageId, step);
     if (chat == null || to == null) return;
@@ -29,6 +32,7 @@ final class ThreadChanges {
 
   /// Delete the thread [messageId] heads, and everything below it.
   Future<void> delete(String messageId) async {
+    await _loading.done;
     final chat = _changeable;
     if (chat == null) return;
     await change((repo) => repo.deleteThread(chat, messageId));

@@ -106,7 +106,7 @@ class ChatRoom {
   late final RoomLog _log = RoomLog(_repo, conversation);
   late final ChatSubAgents _subAgents = _host.subAgents;
   late final Background _background;
-  late final ThreadChanges _threads = ThreadChanges(_view, _repo);
+  late final ThreadChanges _threads = ThreadChanges(_view, _repo, _loading);
   late final Goals _goals = Goals(_view, _log, say: _prompt, note: _note);
   late final Compaction _compaction = Compaction(
     _view,
@@ -159,8 +159,8 @@ class ChatRoom {
 
   bool get _disposed => _view.isClosed;
 
-  /// The first read of the chat off disk. **Anything that drives a turn waits
-  /// on it**: a room is built the moment something asks for it and driven in
+  /// The first read of the chat off disk. **Whatever acts on a message or a
+  /// say by name waits on it**: a room is built the moment something asks for it and driven in
   /// the same breath, and a turn started before this lands finds no chat and
   /// silently does nothing.
   late final Loading _loading;
@@ -305,7 +305,7 @@ class ChatRoom {
     suggested.toJson(),
   );
 
-  // Steers a running turn.
+  // Steering a running turn.
 
   /// Whether [text], sent now, would steer a running turn rather than wait
   /// for it: the composer asks, to offer the choice only where there is one.
@@ -361,6 +361,7 @@ class ChatRoom {
   /// parts come across as they are: the resources are already under this
   /// chat, and branching leaves the message they belong to where it is.
   Future<void> editAndResend(String messageId, String text) async {
+    await _loading.done;
     final chat = state.chat;
     if (chat == null || _view.isRunning) return;
     final prompt = chat.promptOf(messageId);
@@ -374,6 +375,7 @@ class ChatRoom {
   /// answered as it would be routed now: by the agent it named while that
   /// agent is still in the room, by the default route otherwise.
   Future<void> regenerate(String messageId) async {
+    await _loading.done;
     final chat = state.chat;
     if (chat == null || _view.isRunning) return;
     final prompt = chat.promptOf(messageId);
@@ -672,7 +674,7 @@ final class _RoomForTurns implements TurnRoom {
   }
 
   @override
-  void steerRead(Turn turn) => _room._steers.show();
+  void steerRead() => _room._steers.show();
 
   @override
   void goalMoved(Turn turn, GoalEvent event) =>

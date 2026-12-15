@@ -65,7 +65,7 @@ final class Compaction implements RoomCommand {
     final instructions = arguments.trim();
     unawaited(
       turn.runInstead(() async {
-        final failure = await compact(
+        final failure = await _compact(
           instructions: instructions.isEmpty ? null : instructions,
         );
         return failure == null
@@ -85,7 +85,7 @@ final class Compaction implements RoomCommand {
   /// meanwhile. So the landing is skipped whole — null, and no failure — and
   /// the next settle may try again. Its failures have no turn to be said on,
   /// and go to `ChatViewState.compactFailure`.
-  Future<String?> compact({
+  Future<String?> _compact({
     required String? instructions,
     bool recheck = false,
   }) async {
@@ -129,7 +129,7 @@ final class Compaction implements RoomCommand {
         chat.messages.lastOrNull?.id) {
       return;
     }
-    await compact(instructions: null, recheck: true);
+    await _compact(instructions: null, recheck: true);
   }
 
   Future<CompactOutcome> _summarize(Chat chat, String? instructions) async {

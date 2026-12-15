@@ -11,7 +11,7 @@ class _SubAgent {
   String get id => ref.agentId!;
 
   /// How a result or a report names it.
-  String get who => "Sub-agent $id (@$agent)";
+  String get who => _named(id, agent);
 
   Future<void> _inTurn = Future.value();
 
@@ -110,3 +110,6 @@ class _SubAgent {
     addressees: ["@$agent"],
   );
 }
+
+/// How a result or a report names a sub-agent.
+String _named(String id, String agent) => "Sub-agent $id (@$agent)";

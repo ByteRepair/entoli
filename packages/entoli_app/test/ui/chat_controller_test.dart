@@ -2697,7 +2697,7 @@ void main() {
     });
 
     test("a handoff survives a settle the schedule holds something", () async {
-      // The shape the `_endTurn` guard removal exists for: the settle that
+      // The shape the `_turnEnded` guard removal exists for: the settle that
       // ends this turn reads a schedule it cannot finish — sequential order
       // runs the head member's item and leaves the next member's queued —
       // and a schedule non-empty at the settle must not stop the reply's
