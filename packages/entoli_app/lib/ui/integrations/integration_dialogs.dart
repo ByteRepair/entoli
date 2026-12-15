@@ -11,7 +11,6 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../app/chat_controller.dart";
 import "../../app/settings/integrations.dart";
 import "../../core/l10n/translation.dart";
 import "../../app/devices/chat.dart";
@@ -55,10 +54,7 @@ Future<void> _answer(
       message: context.tr.devices.labelWouldBeSwitchedOn(label: label),
     );
   }
-  final messages = container
-      .read(chatControllerProvider(chatId))
-      .chat
-      ?.messages;
+  final messages = container.read(chatViewProvider(chatId)).chat?.messages;
   if (integrationAnswered(messages ?? const [], request.requestId)) {
     return tell(
       context,

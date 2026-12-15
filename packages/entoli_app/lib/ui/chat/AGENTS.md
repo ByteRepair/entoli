@@ -124,6 +124,14 @@ call in the reply is a label (`TodoActivity`) reading as the task it moved to, "
 
 ## A chat whose home device is elsewhere
 
+**A page reaches a chat through its `DeviceChat`, never through
+`chatControllerProvider`.** Its state is `chatViewProvider`, what drives it
+`DeviceChat.driver`, and the few things only its home device does
+`DeviceChat.controller`, null elsewhere. `ui/` does not import
+`app/chat_controller.dart` at all, which `test/core/import_graph_test.dart`
+holds; what still names the controller is in `app/`, and is this device's by
+definition — serving a mirror, a trigger's send, voice, the app going away.
+
 `MirrorChatController` is the counterpart of `ChatController` for a chat being
 mirrored from a paired device, and `TurnDriver` is what both implement so that
 every widget between them — the composer, the turn surface, the question panel,

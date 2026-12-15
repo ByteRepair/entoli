@@ -153,6 +153,18 @@ void main() {
     },
   );
 
+  // A chat may live on a paired device, and only `DeviceChat` knows which:
+  // a page that named this device's controller would drive the wrong one.
+  test("no page reaches a chat's controller but through its DeviceChat", () {
+    final ui = p.join(appLib, "ui");
+    final controller = p.join(appLib, "app", "chat_controller.dart");
+    expect([
+      for (final MapEntry(key: file, value: imports) in _graph.entries)
+        if (p.isWithin(ui, file) && imports.contains(controller))
+          _relative(file),
+    ], isEmpty);
+  });
+
   // The share viewer runs the core without the app, which is what
   // keeps voice and the native plugins out of it.
   test("the core imports nothing of the app or an adapter", () {
