@@ -1089,9 +1089,7 @@ void main() {
 
   test("an app notice is read as the app's, never dressed as the user's "
       "first task", () async {
-    final noticeText = todoReminderNotification(
-      const TodoList([TodoItem("one", TodoStatus.pending)]),
-    );
+    final noticeText = systemNotification(["a job ended"]);
     final notice = Message(
       id: "n",
       role: MessageRole.user,

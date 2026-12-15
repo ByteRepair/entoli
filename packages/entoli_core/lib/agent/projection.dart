@@ -157,39 +157,28 @@ Future<List<LlmMessage>> projectionOf(
     // Before the marker: summarized, and the attachments with it — the bytes
     // are the expensive half of what the summary replaces.
     if (index < from) continue;
-    // The app's own notice is not mail, whichever role it was logged under: it
-    // is read as what the app said, never dressed as the user's task and never
-    // counted as their first word, and only the participant it was addressed
-    // to reads it. A user message taken back before its turn ran nobody was
-    // told at all.
+    // Taken back before its turn ran: nobody was ever told it.
+    if (message.retraction == Retraction.beforeItsTurn) continue;
+    // Before the roles, the app logging its notices under two of them.
     if (isNotice(message)) {
-      final retracted =
-          message.role == MessageRole.user &&
-          message.retraction == Retraction.beforeItsTurn;
-      if (retracted || !noticeFor(message, viewer)) continue;
-      projected.add(
-        LlmMessage(
-          role: LlmRole.user,
-          text: noticeTurnText(
-            message.role == MessageRole.user
-                ? _userText(message, resourcesDir, library)
-                : message.plainText,
-            at: message.createdAt,
+      if (noticeFor(message, viewer)) {
+        projected.add(
+          LlmMessage(
+            role: LlmRole.user,
+            text: noticeTurnText(message.plainText, at: message.createdAt),
           ),
-        ),
-      );
+        );
+      }
       continue;
     }
     switch (message.role) {
       case MessageRole.user:
-        // Taken back before its turn ran: nobody was ever told it.
-        if (message.retraction == Retraction.beforeItsTurn) break;
         final text = _userText(message, resourcesDir, library);
         if (text.isEmpty) break;
         // The dress is the viewer's first mail: in [first], once. A call
         // that worded a delta or a live prompt already decided it is that
         // message, and a fragment (first false) dresses nothing.
-        final mine = isMailTo(message, viewer);
+        final mine = addressedTo(message, viewer);
         final wording = mine
             ? userTurnText(
                 text,

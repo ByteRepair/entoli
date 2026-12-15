@@ -1562,16 +1562,14 @@ projection, through the summary's generic `carried` text), since the
 summarizer's prose would only paraphrase it. Only the viewer's own replies'
 lists, as a peer's tool calls are never projected.
 
-**A later turn is reminded of an open list, off the log.** Where a fresh
-turn's opening finds the viewer's list unfinished and `todoReminderGap`
-messages since the newer of that write and the last reminder, the opener
-carries one system-role `<system-notification>` reminder — the list with its
-`[ ]`/`[x]` marks — written ahead of the prompt with the rest of the turn, so
-the transcript keeps it and a reload reads it back. Nothing counts beside the
-log (`dueTodoReminder`), and the reminder is itself the mark the gap is
-measured from, so it stays occasional rather than every turn. A prompt already
-on the log (a queued say, a mention list's later member), a regenerated
-branch and a command that runs no model get none.
+**A later turn is reminded of an open list, off the log.** `TodoReminder`
+(`model/todo_reminder.dart`) is both what a stop is told and this. Where a
+fresh turn finds the viewer's list unfinished and `TodoReminder.gap` messages
+since it was written or last reminded of, the turn opens with the list as a
+system-role `<system-notification>`, logged ahead of the prompt. Nothing is
+counted beside the log, the last reminder on it being the mark. A prompt
+already on the log (a queued say, a mention list's later member), a
+regenerated branch and a command that runs no model get none.
 
 Under an approved plan the description points at `plan_done` instead, so the
 two never track the same work. Offered where the plan is: not to a
