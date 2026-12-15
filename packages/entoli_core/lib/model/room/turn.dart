@@ -66,7 +66,7 @@ abstract interface class TurnRoom {
   /// Who [turn]'s reply hands the floor to, read off the parts it ends on.
   List<String> routeOf(Turn turn);
 
-  /// [turn] read something said to it, so less is waiting to be read.
+  /// A turn read something said to it, so less is waiting to be read.
   void steerRead();
 
   /// [turn]'s review moved the conversation's goal.

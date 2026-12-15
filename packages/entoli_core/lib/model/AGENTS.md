@@ -120,7 +120,7 @@ on a write, this one is per-controller and write-only. It has a trap of its own
 `Future.value()` built on a widget test's fake clock only completes when the
 tree is pumped, and the first append is awaited from inside `runAsync`, where
 nothing can pump.
-`ChatController` writes a part the moment it lands, from `_appendPart` /
+`TurnRecorder` writes a part the moment it lands, from `addPart` /
 `_endReasoning` / `_appendError` rather than from the event arms that call them,
 so a new kind of event cannot forget to log what it added. Text is the exception
 and goes on a one-second timer, since it grows with no event to hang a write
@@ -692,12 +692,12 @@ straight away rather than only after the chat is opened again.
 
 Continuing **adds to the same reply** rather than starting another. There is one
 assistant message per turn and the interrupted turn is not over, so
-`ChatController.resume` seeds `_logged` with the parts the log already holds and a
-checkpoint writes only what this turn puts on the end. The message is then closed
-by a second `turnEnd`, which is why the classifier reads the last record naming a
-message rather than the first — and why `_outcome` is turn-scoped rather than
-read off the reply's parts, which is what it used to be. One message was one turn
-until this landed.
+`Turn.carryOn` seeds the recorder's `_logged` with the parts the log already
+holds and a checkpoint writes only what this turn puts on the end. The message
+is then closed by a second `turnEnd`, which is why the classifier reads the last
+record naming a message rather than the first — and why `_outcome` is
+turn-scoped rather than read off the reply's parts, which is what it used to be.
+One message was one turn until this landed.
 
 `BuiltinAgent.resume` is `run` without the task, over a session rebuilt from
 `projectionOf` the conversation **whether or not one is already held**. Not

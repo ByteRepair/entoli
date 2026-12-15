@@ -33,7 +33,7 @@ abstract interface class HomeChat implements TurnDriver {
   Future<void> interrupt();
 
   /// An integration is this device's, so a request for one is answered only
-  /// where the chat lives.
+  /// where the chat runs.
   Future<void> answerIntegration(String requestId, IntegrationAnswer answer);
 
   /// Take [written], the chat's state as something else just saved it.

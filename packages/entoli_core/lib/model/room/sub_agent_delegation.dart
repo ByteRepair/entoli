@@ -248,7 +248,7 @@ class _TurnDelegation implements Delegation {
 /// What sub-agent [id] answers to a call it got in the background: the
 /// call's own result, said at once.
 String startedInBackground(String id, String agent) =>
-    "Sub-agent $id (@$agent) is working in the background. Its report "
+    "${_named(id, agent)} is working in the background. Its report "
     "reaches you when it finishes; `$sendMessageToolName` to $id tells it "
     "more.";
 

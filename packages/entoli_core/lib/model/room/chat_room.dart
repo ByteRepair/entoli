@@ -159,10 +159,11 @@ class ChatRoom {
 
   bool get _disposed => _view.isClosed;
 
-  /// The first read of the chat off disk. **Whatever acts on a message or a
-  /// say by name waits on it**: a room is built the moment something asks for it and driven in
-  /// the same breath, and a turn started before this lands finds no chat and
-  /// silently does nothing.
+  /// The first read of the chat off disk. **Whatever reads the conversation
+  /// to act waits on it**: a room is built the moment something asks for it
+  /// and driven in the same breath, and a turn started before this lands
+  /// finds no chat and silently does nothing. What acts on a turn in flight,
+  /// or on a stop held for one, reads no conversation and waits on nothing.
   late final Loading _loading;
 
   /// Completes once the conversation is read, so [state] holds it.
