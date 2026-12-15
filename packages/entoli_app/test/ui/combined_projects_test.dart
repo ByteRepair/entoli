@@ -3,14 +3,24 @@ import "package:entoli_app/app/remote_projects.dart" show RemoteEntry;
 import "package:entoli_app/data/sync/sync_hub.dart" show RemoteChatEntry;
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
+import "package:entoli_app/providers.dart" show projectListProvider;
 import "package:entoli_app/ui/selection.dart";
+import "package:entoli_app/ui/sidebar/project_settings_page.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
+import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
+import "../fakes.dart";
 import "../harness.dart";
+
+/// A disk whose chats cannot be listed.
+class _UnreadableStore extends FakeChatStore {
+  @override
+  Future<List<ChatState>> list() async => throw StateError("no disk");
+}
 
 /// The combined project view: a project of one name is one project across
 /// this device and the paired ones.
@@ -67,7 +77,7 @@ void main() {
       expect(listing.apart, hasLength(remotes.length));
       final there = listing.groupOf((device: "desk", project: "work"));
       expect(there.home, (device: "desk", project: "work"));
-      expect(there.device, "desk");
+      expect(there.deviceName, "desk");
     });
   });
 
@@ -123,6 +133,74 @@ void main() {
       online: true,
     );
 
+    group("selecting a paired device's project", () {
+      const there = (device: "desk", project: "work");
+
+      Future<ProjectRef> select({
+        bool here = false,
+        List<RemoteChatEntry> remotes = const [],
+      }) async {
+        app = TestApp.create(remotes: remotes);
+        if (here) await app.repo.createProject("work");
+        app.container.listen(placeSelectedProjectProvider, (_, _) {});
+        await app.container.read(projectListProvider.future);
+        app.container.read(selectedProjectProvider.notifier).select(there);
+        return app.container.read(selectedProjectProvider);
+      }
+
+      test("selects this device's of its name", () async {
+        expect(
+          await select(here: true, remotes: [mirror("r1", "work")]),
+          localProject("work"),
+        );
+      });
+
+      test("stays on it where this one has none of the name", () async {
+        expect(await select(remotes: [mirror("r1", "work")]), there);
+      });
+
+      test("stays on one its device has not listed yet", () async {
+        expect(await select(), there);
+      });
+    });
+
+    testWidgets("a project on two devices has its settings on each", (
+      tester,
+    ) async {
+      app = TestApp.create(remotes: [mirror("r1", "work")]);
+      await io(tester, () => app.repo.createProject("work"));
+      app.container
+          .read(selectedProjectProvider.notifier)
+          .select(localProject("work"));
+      await app.pump(tester, const Scaffold(body: Sidebar()));
+      await pumpUntil(tester, find.text("Test chat r1"));
+
+      await tester.tap(find.byTooltip("Project settings"));
+      await settleIo(tester);
+      expect(find.text("This device"), findsOneWidget);
+      await tester.tap(find.byType(PopupMenuItem<ProjectRef>).last);
+      await tester.pump();
+      await pumpUntil(tester, find.byType(ProjectSettingsPage));
+
+      final page = tester.widget<ProjectSettingsPage>(
+        find.byType(ProjectSettingsPage),
+      );
+      expect((page.device, page.project), ("desk", "work"));
+    });
+
+    testWidgets("this device's chats failing to load is said over the paired "
+        "devices'", (tester) async {
+      app = TestApp.create(
+        store: _UnreadableStore(),
+        remotes: [mirror("r1", null)],
+      );
+      await app.pump(tester, const Scaffold(body: Sidebar()));
+      await settleIo(tester);
+
+      expect(find.textContaining("no disk"), findsOneWidget);
+      expect(find.text("Test chat r1"), findsOneWidget);
+    });
+
     testWidgets("the sidebar lists a project's chats from every device", (
       tester,
     ) async {
@@ -136,7 +214,11 @@ void main() {
           .select(localProject("work"));
       await app.pump(tester, const Scaffold(body: Sidebar()));
       // The paired device's chat is listed before this device's are read.
-      await pumpUntil(tester, find.text("On this one"));
+      await settleUntil(
+        tester,
+        () => tester.any(find.text("On this one")),
+        what: "this device's chats",
+      );
 
       expect(find.text("On this one"), findsOneWidget);
       expect(find.text("Test chat r1"), findsOneWidget);
@@ -152,8 +234,13 @@ void main() {
       );
       await io(tester, () => app.seedChat(project: "work"));
       await app.pump(tester, const ChatPage(), settle: false);
-      await pumpUntil(tester, find.byType(Composer));
-      await settleIo(tester);
+      await settleUntil(
+        tester,
+        () =>
+            tester.any(find.byType(Composer)) &&
+            app.container.read(projectListProvider).value != null,
+        what: "this device's projects",
+      );
 
       expect(find.widgetWithText(ChoiceChip, "work"), findsOneWidget);
       expect(find.byType(ConversationSeparator), findsNothing);
