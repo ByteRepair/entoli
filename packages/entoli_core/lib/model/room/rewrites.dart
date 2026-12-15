@@ -16,12 +16,19 @@ final class Rewrites {
 
   bool get inFlight => _inFlight > 0;
 
-  /// Make [change] and show the conversation it leaves.
-  Future<void> make(Future<Chat> Function(ChatRepository repo) change) async {
+  /// Make [change] and show the conversation it leaves. [movesEnd] where
+  /// that may end on another reply: what was said of the last end goes.
+  Future<void> make(
+    Future<Chat> Function(ChatRepository repo) change, {
+    bool movesEnd = false,
+  }) async {
     _inFlight++;
     try {
       final now = await change(_repo);
-      if (!_view.isClosed) _view.show(_view.state.copyWith(chat: now));
+      if (_view.isClosed) return;
+      _view.show(
+        _view.state.copyWith(chat: now, clearUnfinishedNotice: movesEnd),
+      );
     } finally {
       _inFlight--;
     }

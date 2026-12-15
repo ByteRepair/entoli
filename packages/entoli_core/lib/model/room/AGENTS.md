@@ -342,8 +342,9 @@ has to clear the flag, or the composer stays disabled with nothing running.
 
 **A stop is the round's, whenever it lands.** `_stopAll` clears the floor at
 once, so a pass still seating the round's members seats no more. A stop
-arriving while a turn's close is being written finds its end decided — the
-log says `done` — and the room still treats the round as stopped
+arriving while a turn's close or its unread says are being written finds
+its end decided — the log says `done` — and the room still treats the round
+as stopped
 (`Turn.stopped`): what was unread lands unsent, nothing hands off, and
 whoever waits on what the round had not reached is answered as stopped.
 

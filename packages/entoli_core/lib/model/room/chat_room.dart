@@ -607,9 +607,10 @@ class ChatRoom {
   /// waiting stays on the log, unsent.
   Future<void> _turnEnded(Turn turn, TurnEnd? reason) async {
     if (_disposed) return;
-    // A stop that landed as the turn closed finds its end already written,
-    // and still stops the round.
-    final goesOn =
+    // Asked again after each wait: a stop landing while the turn closes, or
+    // while its unread says are written, finds the end already decided and
+    // still stops the round.
+    bool goesOn() =>
         !turn.isStopped &&
         (reason == TurnEnd.done || reason == TurnEnd.stepLimit);
     // What was said to the turn and never read goes after it. Landed while
@@ -617,7 +618,7 @@ class ChatRoom {
     final unread = _steers.close(turn);
     // Nowhere to land them where the chat was deleted under the turn.
     if (unread.isNotEmpty && state.chat != null) {
-      await (goesOn ? _floor.queue(unread) : _floor.land(unread));
+      await (goesOn() ? _floor.queue(unread) : _floor.land(unread));
       if (_disposed) return;
     }
     _turns.leave(turn);
@@ -628,7 +629,7 @@ class ChatRoom {
     await _host.turnEnded(reason, turn.errorLine);
     // Let go meanwhile: its holder's settings are gone with it.
     if (_disposed) return;
-    if (!goesOn) {
+    if (!goesOn()) {
       _floor.clear();
       _answers.turnEnded(turn.replyId, reason);
       // An interruption leaves its questions open, as it leaves its turns.

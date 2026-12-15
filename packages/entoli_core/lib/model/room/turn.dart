@@ -122,7 +122,7 @@ final class Turn {
   late final TurnRecorder _recorder;
   StreamSubscription<AgentEvent>? _listening;
   final _done = Completer<TurnEnd?>();
-  final _stopped = Completer<void>();
+  final _stopSignal = Completer<void>();
   Stop? _stop;
   Future<void>? _finishing;
 
@@ -218,7 +218,7 @@ final class Turn {
   /// gets there first.
   void stop(Stop how) {
     _stop = how;
-    if (!_stopped.isCompleted) _stopped.complete();
+    if (!_stopSignal.isCompleted) _stopSignal.complete();
   }
 
   /// The banner [approvalId] was answered: part of the turn's record, so a
@@ -390,7 +390,10 @@ final class Turn {
           .withoutTurn(replyId)
           .copyWith(retry: "Retrying ($_round/${retry.rounds}) — $_errorLine"),
     );
-    await Future.any([retry.wait(round, _stopped.future), _stopped.future]);
+    await Future.any([
+      retry.wait(round, _stopSignal.future),
+      _stopSignal.future,
+    ]);
     if (isStopped) return _room.ended(this, await _stoppedWaiting());
     if (_view.isClosed) return;
     await carryOn();

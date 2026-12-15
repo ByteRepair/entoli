@@ -59,6 +59,9 @@ class _Host implements RoomHost, RoomSettings {
   /// Run once, at the next reading of the roster.
   void Function()? onRoster;
 
+  /// Run once, the first time nothing said to a turn is left unread.
+  void Function()? onSteersRead;
+
   @override
   Roster roster(String? project) {
     final reading = onRoster;
@@ -86,7 +89,13 @@ class _Host implements RoomHost, RoomSettings {
   void report(ConversationRef to, BackgroundReport report) {}
 
   @override
-  void stateChanged(ChatViewState state) => states.add(state);
+  void stateChanged(ChatViewState state) {
+    states.add(state);
+    if (state.steering.isNotEmpty) return;
+    final read = onSteersRead;
+    onSteersRead = null;
+    read?.call();
+  }
 
   @override
   void firstSaid(String text) {
@@ -252,6 +261,35 @@ void main() {
       [for (final p in app.backend.prompts) p.prompt.plainText],
       ["hello"],
     );
+    expect(room.state.chat!.messages.last.plainText, "and another thing");
+  });
+
+  test("a stop landing as unread says are written stops it too", () async {
+    final hold = app.backend.hold = Completer<void>();
+    app.backend.scriptedEvents = const [TextDelta("hi")];
+    addTearDown(() => app.backend.hold?.complete());
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+    await room.send("and another thing");
+    final done = room.turnDone;
+    // The turn's end takes the unread say off the strip, then writes it.
+    Future<void>? stopped;
+    host.onSteersRead = () => stopped = room.abort();
+
+    app.backend.hold = null;
+    hold.complete();
+    await done;
+    await stopped;
+
+    expect(stopped, isNotNull);
+    expect(room.state.isRunning, isFalse);
+    expect(
+      [for (final p in app.backend.prompts) p.prompt.plainText],
+      ["hello"],
+    );
+    expect(room.state.chat!.messages.last.plainText, "and another thing");
   });
 
   test("a step limit's notice goes with the next turn's end", () async {
@@ -269,6 +307,19 @@ void main() {
     await waitFor(() => host.ended.length == 2, what: "the failure");
 
     expect(host.ended, [TurnEnd.stepLimit, TurnEnd.error]);
+    expect(room.state.unfinishedNotice, isNull);
+  });
+
+  test("a step limit's notice goes with a change of thread", () async {
+    app.backend.scriptedEvents = const [StepLimitEvent(3), DoneEvent()];
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => host.ended.length == 1, what: "the step limit");
+    expect(room.state.unfinishedNotice, isNotNull);
+
+    await room.deleteThread(room.state.chat!.messages.first.id);
+
     expect(room.state.unfinishedNotice, isNull);
   });
 

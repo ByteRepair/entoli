@@ -98,7 +98,9 @@ final class RoomView {
             ),
             clearRetry: quiet,
             clearStatus: quiet,
-            unfinishedNotice: Phrase((tr) => tr.transcript.stepLimitReached),
+            unfinishedNotice: reason == TurnEnd.stepLimit
+                ? Phrase((tr) => tr.transcript.stepLimitReached)
+                : null,
             clearUnfinishedNotice: reason != TurnEnd.stepLimit,
           ),
     );

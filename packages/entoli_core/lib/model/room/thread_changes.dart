@@ -26,7 +26,7 @@ final class ThreadChanges {
     final chat = _changeable;
     final to = chat?.threadBeside(messageId, step);
     if (chat == null || to == null) return;
-    await _rewrites.make((repo) => repo.selectThread(chat, to));
+    await _rewrites.make((repo) => repo.selectThread(chat, to), movesEnd: true);
   }
 
   /// Delete the thread [messageId] heads, and everything below it.
@@ -34,6 +34,9 @@ final class ThreadChanges {
     await _loading.done;
     final chat = _changeable;
     if (chat == null) return;
-    await _rewrites.make((repo) => repo.deleteThread(chat, messageId));
+    await _rewrites.make(
+      (repo) => repo.deleteThread(chat, messageId),
+      movesEnd: true,
+    );
   }
 }
