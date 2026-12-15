@@ -68,6 +68,7 @@ import "app/chat_edits.dart" show chatEditsProvider;
 import "ui/command_intents.dart";
 import "ui/routes.dart";
 import "app/chat_controller.dart";
+import "app/devices/chat.dart";
 import "ui/app_shell.dart";
 import "app/controller_turn_sender.dart";
 import "app/l10n/language.dart";
@@ -542,7 +543,7 @@ class AppSession {
           .chatsOwedAWake()
           .then((ids) {
             for (final id in ids) {
-              container.read(chatControllerProvider(id));
+              container.read(container.read(localChatProvider(id)).view);
             }
           })
           .catchError((Object e) {

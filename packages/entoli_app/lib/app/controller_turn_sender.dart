@@ -5,7 +5,7 @@ import "package:entoli_core/model/sub_sessions.dart";
 import "package:entoli_core/model/turn_sender.dart";
 
 import "../providers.dart";
-import "chat_controller.dart";
+import "devices/chat.dart";
 import "home_chat.dart";
 
 /// Sends a turn — a trigger's, a shortcut's — through its [HomeChat], the
@@ -29,9 +29,10 @@ class ChatControllerTurnSender implements TurnSender {
   ) async {
     // Held until the reply is read: the turn ending can let go a chat
     // nobody has open.
-    final hold = _ref.listen(chatControllerProvider(chatId), (_, _) {});
+    final chat = _ref.read(localChatProvider(chatId));
+    final hold = _ref.listen(chat.view, (_, _) {});
     try {
-      final controller = _ref.read(homeChatOf(chatId));
+      final controller = chat.home;
       // Not the turn this send will start: whatever is running now. One await
       // covers a fan-out, the way the runner's own completion does.
       final running = controller.turnDone;
@@ -55,10 +56,10 @@ class ChatControllerSessionChats implements SessionChats {
   @override
   Future<Answer> ask(String chatId, Message say) async {
     // Held until answered: the turn ending can let go a chat nobody has open.
-    final chat = chatControllerProvider(chatId);
-    final hold = _container.listen(chat, (_, _) {});
+    final chat = _container.read(localChatProvider(chatId));
+    final hold = _container.listen(chat.view, (_, _) {});
     try {
-      return await _container.read(homeChatOf(chatId)).ask(say);
+      return await chat.home.ask(say);
     } finally {
       hold.close();
     }
@@ -81,9 +82,9 @@ class ChatControllerTurnControl implements TurnControl {
 
   @override
   TurnStatus statusOf(String chatId) {
-    final controller = chatControllerProvider(chatId);
-    if (_ref.exists(controller)) {
-      final state = _ref.read(controller);
+    final chat = _ref.read(localChatProvider(chatId));
+    if (chat.isOpen) {
+      final state = _ref.read(chat.view);
       if (state.approvals.values.any((a) => a.isNotEmpty)) {
         return TurnStatus.waitingForApproval;
       }
@@ -103,7 +104,7 @@ class ChatControllerTurnControl implements TurnControl {
   @override
   Future<bool> stop(String chatId) async {
     if (statusOf(chatId) == TurnStatus.idle) return false;
-    await _ref.read(homeChatOf(chatId)).abort();
+    await _ref.read(localChatProvider(chatId)).home.abort();
     return true;
   }
 }

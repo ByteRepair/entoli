@@ -118,6 +118,23 @@ class LocalChat extends DeviceChat {
   @override
   HomeChat get home => _ref.read(homeChatOf(id));
 
+  /// Whether it is held in memory. Reading [home] or [view] of one that is
+  /// not builds its controller, and loads a conversation nobody may be
+  /// looking at.
+  bool get isOpen => _ref.exists(chatControllerProvider(id));
+
+  /// [home], where it is open.
+  HomeChat? get openHome => isOpen ? home : null;
+
+  /// Whether a turn of its own runs; false where it is not open.
+  bool get isRunning => isOpen && _ref.read(view).isRunning;
+
+  /// Let it go where it is open, to be read from disk again when next
+  /// asked for: what it held is no longer what the disk says.
+  void reload() {
+    if (isOpen) _ref.invalidate(chatControllerProvider(id));
+  }
+
   @override
   ({String own, String home}) workspace({required String? project}) {
     final config = _ref.read(appConfigProvider);
@@ -238,6 +255,10 @@ final _entryProvider = Provider.family<RemoteChatEntry?, String>(
 
 ProviderListenable<String?> _homeNameOf(String id) =>
     _entryProvider(id).select((entry) => entry?.deviceName);
+
+/// The chat [id] as this device runs it: what drives one with no page in
+/// front of it holds this, the chat being its own by construction.
+final localChatProvider = Provider.family<LocalChat, String>(LocalChat.new);
 
 final deviceChatProvider = Provider.family<DeviceChat, String>((ref, id) {
   final paired = ref.watch(

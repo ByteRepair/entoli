@@ -165,14 +165,21 @@ void main() {
     ], isEmpty);
   });
 
-  // Whatever else drives a chat on its home device holds a `HomeChat`, so
-  // what the controller is made of stays its own.
-  test("only the controller's own file names its class", () {
-    final named = RegExp(r"^(?!\s*//).*\bChatController\b", multiLine: true);
-    final own = p.join(appLib, "app", "chat_controller.dart");
+  // Whatever else drives a chat on its home device holds a `HomeChat`, and
+  // reaches it through its `LocalChat`, so what the controller is made of
+  // and when one is built stay in two files.
+  test("only the controller and LocalChat name the controller", () {
+    final named = RegExp(
+      r"^(?!\s*//).*\b(ChatController|chatControllerProvider)\b",
+      multiLine: true,
+    );
+    final own = {
+      p.join(appLib, "app", "chat_controller.dart"),
+      p.join(appLib, "app", "devices", "chat.dart"),
+    };
     expect([
       for (final MapEntry(key: file, value: text) in _texts.entries)
-        if (file != own && named.hasMatch(text)) _relative(file),
+        if (!own.contains(file) && named.hasMatch(text)) _relative(file),
     ], isEmpty);
   });
 

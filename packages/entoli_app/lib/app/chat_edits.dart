@@ -3,7 +3,6 @@ import "package:entoli_core/model/chat_intents.dart" show ChatEditor;
 import "package:entoli_core/model/models.dart";
 
 import "../providers.dart";
-import "chat_controller.dart";
 import "home_chat.dart";
 import "devices/chat.dart";
 import "selection.dart";
@@ -52,7 +51,7 @@ class ChatEdits implements ChatEditor {
   @override
   Future<void> move(ChatState chat, String? project) async {
     await _ref.read(chatRepositoryProvider).moveChat(chat.id, project);
-    _ref.invalidate(chatControllerProvider(chat.id));
+    _ref.read(localChatProvider(chat.id)).reload();
     _ref.invalidate(chatListProvider);
   }
 
