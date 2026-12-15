@@ -28,6 +28,10 @@ abstract class Listener {
   /// How loud the microphone is, 0 to 1, for the circle to follow.
   ValueListenable<double> get level;
 
+  /// Whether the device takes what it plays out of what this hears. See
+  /// [VoiceSession.canBeSpokenOver].
+  bool get cancelsEcho;
+
   /// Open or shut the microphone. Nothing to listen with makes it a no-op.
   /// [finish] is [VoiceSession.setListening]'s: keep the utterance in progress
   /// rather than dropping it with the session.
@@ -61,6 +65,12 @@ abstract class MicrophoneListener implements Listener {
 
   bool closed = false;
 
+  /// [VoiceBegan] was said of the utterance in progress.
+  var _begun = false;
+
+  @override
+  bool get cancelsEcho => false;
+
   @override
   Stream<VoiceEvent> get events => _events.stream;
 
@@ -80,6 +90,7 @@ abstract class MicrophoneListener implements Listener {
   /// [ComposedVoiceSession] is where it is answered.
   void asked(bool on) {
     listening = on;
+    _begun = false;
     gate.quiet();
     _levelOf.value = 0;
   }
@@ -100,6 +111,21 @@ abstract class MicrophoneListener implements Listener {
 
   static const _levelFall = 0.8;
 
+  /// The engine hears somebody speaking. Said where it is loud enough to have
+  /// been meant for the phone, which is asked again when it ends.
+  void began() {
+    if (closed || !listening || _begun || !gate.carries) return;
+    _begun = true;
+    _events.add(const VoiceBegan());
+  }
+
+  /// What the engine heard held no words.
+  void nothing() {
+    if (closed || !_begun) return;
+    _begun = false;
+    _events.add(const VoiceCameToNothing());
+  }
+
   /// An utterance, transcribed — emitted only if it was loud enough to have
   /// been meant for the phone. [judged] is an utterance the gate already let
   /// through when it ended, before it was sent away to be transcribed.
@@ -108,13 +134,17 @@ abstract class MicrophoneListener implements Listener {
     final spoken = judged || gate.spoken();
     final words = text.trim();
     // A cough is a speech segment to a detector and nothing to a conversation.
-    if (words.isEmpty) return;
+    if (words.isEmpty) return nothing();
     // The arm nothing draws: a turn that never happens, and no way to tell it
     // from a microphone that is not working.
-    if (!spoken) {
-      return voiceFailed("utterance refused: too quiet for this room");
-    }
+    if (!spoken) return refused();
+    _begun = false;
     _events.add(VoiceHeard(words));
+  }
+
+  void refused() {
+    voiceFailed("utterance refused: too quiet for this room");
+    nothing();
   }
 
   void fail(String message) {
@@ -158,6 +188,10 @@ class SpeechFailed extends SpeechSignal {
 /// drained, nothing pending) and failure.
 abstract class Speaker {
   Stream<SpeechSignal> get signals;
+
+  /// Play as the far side of a call does, from before the first sentence. Only
+  /// asked on Android, where what is played has to say so.
+  Future<void> joinCall();
 
   Future<void> speak(String text);
 
@@ -242,6 +276,9 @@ class ComposedVoiceSession implements VoiceSession {
 
   @override
   Stream<VoiceEvent> get events => _events.stream;
+
+  @override
+  bool get canBeSpokenOver => _listener?.cancelsEcho ?? false;
 
   @override
   ValueListenable<double> get level {

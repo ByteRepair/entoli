@@ -456,9 +456,9 @@ the input into a several-channel stream (seven on a MacBook) that its
 convert-to-16 kHz-mono step renders as pure zeros: measured, a source peak of
 0.099 became an output peak of 0. Silero heard nothing, so every sherpa
 listener — a downloaded model or a provider's — was deaf, while speaking
-worked. The microphone is shut while a reply is read out, so nothing needed
-the cancellation; the channel's own tap never asks for voice processing
-either.
+worked. The channel's own tap asks for voice processing in a live conversation
+alone, and takes its first channel instead of mixing them: see "Being spoken
+over" in `packages/entoli_voice/lib/AGENTS.md`.
 
 What the mic costs is the prompts: `NSMicrophoneUsageDescription` and
 `NSSpeechRecognitionUsageDescription` in `Info.plist` are the text TCC

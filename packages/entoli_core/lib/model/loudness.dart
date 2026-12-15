@@ -118,10 +118,19 @@ class LoudnessGate {
     // Decayed before the comparison rather than after it, so a bar that has
     // been refusing things comes down whether or not anything gets past it.
     _voice *= _forget;
-    if (peak < _voice * _share) return false;
+    if (!_carries(peak)) return false;
     _voice = math.max(_voice, peak);
     return true;
   }
+
+  /// Whether the utterance in progress is loud enough already, judged without
+  /// ending it.
+  bool get carries => switch (_peak) {
+    final peak? => _carries(peak),
+    null => true,
+  };
+
+  bool _carries(double peak) => peak >= _voice * _share;
 
   /// How loud it is now against the loudest it has been, 0 to 1 — what the orb
   /// follows. Relative for the same reason the bar is: there is no scale here

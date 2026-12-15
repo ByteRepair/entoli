@@ -22,9 +22,11 @@ import Speech
 /// Talk button. A refusal arrives as a recognition error, which the voice
 /// screen shows; it is not remembered here, and the next launch re-probes.
 ///
-/// The input is tapped as it comes, never through voice processing: on a Mac
-/// that turns the microphone into several channels, which is what silenced
-/// the sherpa path when `record` was asked for echo cancellation.
+/// The input is tapped as it comes, except in a live conversation, which is
+/// spoken over: there it goes through voice processing, which takes out what
+/// the device plays. On a Mac that turns the microphone into several channels,
+/// the first of them the voice — mixed down instead, as `record` does, they
+/// come to silence.
 class VoiceChannel: NSObject {
   private static var instance: VoiceChannel?
 
@@ -50,6 +52,12 @@ class VoiceChannel: NSObject {
   private var quietSince: Double?
   private var endpointTimer: Timer?
   private var hasPartial = false
+
+  /// The request under way has heard a word, and `began` was sent for it.
+  private var hasWords = false
+
+  /// Listening in a live conversation, whose replies play while this hears.
+  private var calling = false
 
   private var languages: [[String: String]]?
   private var pendingUtterances: [ObjectIdentifier: Int] = [:]
@@ -96,9 +104,11 @@ class VoiceChannel: NSObject {
       let args = call.arguments as? [String: Any] ?? [:]
       setListening(on: args["on"] as? Bool ?? false,
                    finish: args["finish"] as? Bool ?? false,
-                   language: args["language"] as? String)
+                   language: args["language"] as? String,
+                   calling: args["calling"] as? Bool ?? false)
       result(nil)
     case "stopRecognition":
+      calling = false
       stopRecognizing()
       result(nil)
     case "initSpeech":
@@ -165,9 +175,14 @@ class VoiceChannel: NSObject {
     }
   }
 
-  private func setListening(on: Bool, finish: Bool, language: String?) {
+  private func setListening(on: Bool, finish: Bool, language: String?, calling: Bool) {
     if on {
       wantListening = true
+      if calling != self.calling {
+        // Voice processing changes only with the engine stopped.
+        teardownRecognition()
+        self.calling = calling
+      }
       startRecognizing(language: language)
     } else {
       wantListening = false
@@ -207,7 +222,9 @@ class VoiceChannel: NSObject {
   }
 
   private func recognize(language: String?) {
-    teardownRecognition()
+    // On a call the engine runs on from one utterance to the next: a canceller
+    // started over in the middle of a reply lets its first moments through.
+    teardownRecognition(stoppingEngine: !calling)
 
     let locale = (language?.isEmpty ?? true) ? nil : Locale(identifier: language!)
     let forLocale = locale.map { SFSpeechRecognizer(locale: $0) } ?? SFSpeechRecognizer()
@@ -227,12 +244,15 @@ class VoiceChannel: NSObject {
 
     do {
       let session = AVAudioSession.sharedInstance()
-      // playAndRecord routes output to the earpiece unless told otherwise,
-      // and the replies spoken between turns would come out there.
-      try session.setCategory(
-        .playAndRecord, mode: .measurement,
-        options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
-      try session.setActive(true)
+      // On a call the engine is running, and a reply may be playing over it.
+      if !engine.isRunning {
+        // playAndRecord routes output to the earpiece unless told otherwise,
+        // and the replies spoken between turns would come out there.
+        try session.setCategory(
+          .playAndRecord, mode: calling ? .voiceChat : .measurement,
+          options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
+        try session.setActive(true)
+      }
     } catch {
       send("recognitionError", "The microphone could not be opened.")
       return
@@ -260,6 +280,7 @@ class VoiceChannel: NSObject {
     request = newRequest
     self.recognizer = recognizer
     hasPartial = false
+    hasWords = false
     peak = -90
     quietSince = nil
 
@@ -269,16 +290,24 @@ class VoiceChannel: NSObject {
     // there is nothing to restart on but the endpoint timer.
     let input = engine.inputNode
     input.removeTap(onBus: 0)
+    do {
+      try processVoice()
+    } catch {
+      stopRecognizing()
+      send("recognitionError", "The microphone could not be opened.")
+      return
+    }
     input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) {
       [weak self] buffer, _ in
       // The local, not the field: the tap runs on the engine's queue while
       // main may already be starting the next request's, and a request alive
       // beyond its own tap dies with the tap's removal.
-      newRequest.append(buffer)
-      self?.tapped(buffer)
+      guard let heard = Self.firstChannel(of: buffer) else { return }
+      newRequest.append(heard)
+      self?.tapped(heard)
     }
     do {
-      try engine.start()
+      if !engine.isRunning { try engine.start() }
     } catch {
       stopRecognizing()
       send("recognitionError", "The microphone could not be opened.")
@@ -301,11 +330,15 @@ class VoiceChannel: NSObject {
     // cancelled task's last callback can land after the next request started.
     guard let live, live === task else { return }
     if let result {
+      let text = result.bestTranscription.formattedString
       hasPartial = true
-      log("transcription \(result.isFinal ? "final" : "partial"): "
-          + "\(result.bestTranscription.formattedString.count) chars")
+      log("transcription \(result.isFinal ? "final" : "partial"): \(text.count) chars")
+      if !result.isFinal && !hasWords && !text.isEmpty {
+        hasWords = true
+        send("began")
+      }
       if result.isFinal {
-        hear(result.bestTranscription.formattedString)
+        hear(text)
         if wantListening {
           // Posted rather than called where it happens: tearing the task down
           // inside its own callback is the shape Android's
@@ -322,6 +355,37 @@ class VoiceChannel: NSObject {
     log("recognition task failed: \(error.localizedDescription)")
     stopRecognizing()
     send("recognitionError", error.localizedDescription)
+  }
+
+  /// Voice processing on for a call and off otherwise. Throws where the device
+  /// refuses: the Dart side has been told the echo is cancelled.
+  private func processVoice() throws {
+    let input = engine.inputNode
+    guard input.isVoiceProcessingEnabled != calling else { return }
+    try input.setVoiceProcessingEnabled(calling)
+    guard calling else { return }
+    // Voice processing runs the output too, which nothing here plays through.
+    _ = engine.mainMixerNode
+    // The reply is other audio to it, and turned down for it by default.
+    input.voiceProcessingOtherAudioDuckingConfiguration =
+      .init(enableAdvancedDucking: false, duckingLevel: .min)
+  }
+
+  /// [buffer] itself where it is one channel already.
+  private static func firstChannel(of buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    guard buffer.format.channelCount > 1 else { return buffer }
+    guard let from = buffer.floatChannelData,
+          let format = AVAudioFormat(
+            standardFormatWithSampleRate: buffer.format.sampleRate, channels: 1),
+          let mono = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+          let to = mono.floatChannelData
+    else { return nil }
+    mono.frameLength = buffer.frameLength
+    let step = buffer.stride
+    for i in 0..<Int(buffer.frameLength) {
+      to[0][i] = from[0][i * step]
+    }
+    return mono
   }
 
   private func tapped(_ buffer: AVAudioPCMBuffer) {
@@ -368,7 +432,7 @@ class VoiceChannel: NSObject {
 
   private func hear(_ text: String) {
     let spoken = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !spoken.isEmpty else { return }
+    guard !spoken.isEmpty else { return send("nothing") }
     send("heard", spoken)
   }
 
@@ -396,14 +460,14 @@ class VoiceChannel: NSObject {
     }
   }
 
-  private func teardownRecognition() {
+  private func teardownRecognition(stoppingEngine: Bool = true) {
     endpointTimer?.invalidate()
     task?.cancel()
     task = nil
     request = nil
     if engine.isRunning {
       engine.inputNode.removeTap(onBus: 0)
-      engine.stop()
+      if stoppingEngine { engine.stop() }
     }
   }
 
@@ -411,7 +475,8 @@ class VoiceChannel: NSObject {
     wantListening = false
     teardownRecognition()
 #if os(iOS)
-    if !synthesizer.isSpeaking {
+    // A mute on a call leaves the reply playing, whoever is playing it.
+    if !calling && !synthesizer.isSpeaking {
       try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 #endif

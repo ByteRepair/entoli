@@ -12,6 +12,9 @@ class _FakeListener implements Listener {
   @override
   final level = ValueNotifier(0.0);
 
+  @override
+  bool cancelsEcho = false;
+
   var listening = true;
   var finished = 0;
   var disposed = false;
@@ -44,6 +47,9 @@ class _FakeSpeaker implements Speaker {
 
   @override
   Stream<SpeechSignal> get signals => _signals.stream;
+
+  @override
+  Future<void> joinCall() async {}
 
   @override
   Future<void> speak(String text) async => spoken.add(text);

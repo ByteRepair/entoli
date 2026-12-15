@@ -32,7 +32,7 @@ class CustomModelDraft {
        kind = switch (model) {
          ModelInfo(transcribes: true) => ModelRole.transcription,
          ModelInfo(speaks: true) => ModelRole.speech,
-         ModelInfo(converses: true, talks: false) => ModelRole.conversation,
+         ModelInfo(converses: true, talks: false) => ModelRole.speechToSpeech,
          ModelInfo() => ModelRole.text,
          null => role.voice ? role : ModelRole.text,
        },
@@ -130,7 +130,7 @@ class CustomModelDraft {
         talks: chat,
         transcribes: kind == ModelRole.transcription,
         speaks: kind == ModelRole.speech,
-        converses: kind == ModelRole.conversation,
+        converses: kind == ModelRole.speechToSpeech,
         toolCall: can(ModelCap.toolCall),
         reasoning: can(ModelCap.reasoning),
         readsImages: can(ModelCap.readsImages),

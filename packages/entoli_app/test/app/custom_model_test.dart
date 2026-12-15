@@ -31,12 +31,12 @@ void main() {
     expect(speech.build().info.toolCall, isFalse);
   });
 
-  test("a conversation model is edited as one", () {
-    final added = draft(role: ModelRole.conversation)..id = "live";
-    expect(added.kind, ModelRole.conversation);
+  test("a speech-to-speech model is edited as one", () {
+    final added = draft(role: ModelRole.speechToSpeech)..id = "live";
+    expect(added.kind, ModelRole.speechToSpeech);
     final info = added.build().info;
     expect((info.converses, info.talks), (true, false));
-    expect(draft(model: info).kind, ModelRole.conversation);
+    expect(draft(model: info).kind, ModelRole.speechToSpeech);
   });
 
   test("needs an id and numbers where numbers go", () {

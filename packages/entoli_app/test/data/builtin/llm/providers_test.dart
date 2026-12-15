@@ -171,6 +171,7 @@ void main() {
           ImageModel() => ImageModel,
           TranscriptionModel() => TranscriptionModel,
           SynthesisModel() => SynthesisModel,
+          SpeechToSpeechModel() => SpeechToSpeechModel,
           _ => Model,
         },
     ];
@@ -184,6 +185,15 @@ void main() {
       });
       expect(kinds(const OpenAiProvider().serve("tts-1", tts, host)), [
         SynthesisModel,
+      ]);
+      final live = ModelInfo.fromJson("gpt-realtime", {
+        "modalities": {
+          "input": ["audio"],
+          "output": ["audio"],
+        },
+      });
+      expect(kinds(const OpenAiProvider().serve("gpt-realtime", live, host)), [
+        SpeechToSpeechModel,
       ]);
       final chat = ModelInfo.fromJson("gpt-5", {
         "modalities": {
@@ -202,6 +212,7 @@ void main() {
         ImageModel,
         TranscriptionModel,
         SynthesisModel,
+        SpeechToSpeechModel,
       ]);
       expect(kinds(const AnthropicProvider().serve("any", null, host)), [
         ChatModel,

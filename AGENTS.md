@@ -87,7 +87,7 @@ named in a cross-reference is findable from this list.
   page a share link opens where the app is not installed, the app's code over
   an in-memory disk
 - `packages/entoli_voice/lib/AGENTS.md` — Voice mode, What listens and what
-  speaks, The Android system engines, Which language it is asked in, Ending the utterance,
+  speaks, Being spoken over, The Android system engines, Which language it is asked in, Ending the utterance,
   What counts as being spoken to, One listener, two engines, Mute is the user,
   not the conversation, Per side, not per session, The Kotlin, Where the models
   live, Hearing and speaking, Live calls

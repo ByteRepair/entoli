@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
@@ -40,10 +41,14 @@ class ReadAloud extends Notifier<String?> {
     if (reading == id) return null;
 
     final settings = ref.read(appSettingsProvider);
-    final speaking = voicePicks(
-      settings,
-      ref.read(agentBackendProvider),
-    ).speaking;
+    final speaking = switch (refOf(voiceSpeechChoice(settings))) {
+      final pick? =>
+        ref
+            .read(agentBackendProvider)
+            .resolveModel<SynthesisModel>(pick)
+            ?.speaking(voice: settings.voiceSpeechVoice),
+      null => null,
+    };
     if (speaking == null) {
       return ref.read(translationProvider).chat.noSpeechModelIsPicked;
     }

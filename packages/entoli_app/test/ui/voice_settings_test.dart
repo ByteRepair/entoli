@@ -82,7 +82,7 @@ void main() {
     },
   );
 
-  testWidgets("a conversation model brings its voice, and does the hearing", (
+  testWidgets("a speech-to-speech model brings its voice, and does it all", (
     tester,
   ) async {
     app = TestApp.create(voiceModels: voiceModelIds);
@@ -95,18 +95,19 @@ void main() {
       ),
     );
     await pumpVoice(tester);
-    expect(find.text("Conversation voice"), findsNothing);
+    expect(find.text("Speech-to-speech voice"), findsNothing);
     expect(live("Recognition model"), isTrue);
 
-    await io(tester, app.pickConversationModel);
+    await io(tester, app.pickSpeechToSpeechModel);
     await settleIo(tester);
     expect(live("Recognition model"), isFalse);
+    expect(live("Conversation model"), isFalse);
     expect(live("Speech model"), isTrue, reason: "it reads messages out");
 
     // This provider documents no voices, so one is typed.
     await tester.tap(
       find.descendant(
-        of: find.widgetWithText(LabelledField, "Conversation voice"),
+        of: find.widgetWithText(LabelledField, "Speech-to-speech voice"),
         matching: find.byType(ListTile),
       ),
     );
@@ -121,8 +122,31 @@ void main() {
     await tester.tap(find.text("Save"));
     await settleIo(tester);
     expect(
-      app.container.read(appSettingsProvider).voiceConversationVoice,
+      app.container.read(appSettingsProvider).voiceSpeechToSpeechVoice,
       "marin",
+    );
+  });
+
+  testWidgets("the page says how voice mode is held with what is picked", (
+    tester,
+  ) async {
+    app = TestApp.create(voiceModels: voiceModelIds);
+    await pumpVoice(tester);
+    expect(find.textContaining("In voice mode"), findsNothing);
+
+    await io(tester, app.pickVoiceModels);
+    await settleIo(tester);
+    expect(find.textContaining("In voice mode"), findsOneWidget);
+
+    await io(tester, app.pickConversationModel);
+    await settleIo(tester);
+    expect(find.textContaining("with the conversation model"), findsOneWidget);
+
+    await io(tester, app.pickSpeechToSpeechModel);
+    await settleIo(tester);
+    expect(
+      find.textContaining("with the speech-to-speech model"),
+      findsOneWidget,
     );
   });
 
@@ -538,12 +562,15 @@ void main() {
             modelId: "tts",
           ));
         });
-        final picks = voicePicks(
+        final plan = VoicePlan.of(
           app.container.read(appSettingsProvider),
-          app.backend,
+          app.backend.resolveModel,
         );
-        expect(picks.speaking, isA<SpeakThrough>());
-        expect(picks.hearing is HearThrough, sherpa);
+        if (sherpa) {
+          final turns = plan! as TurnsPlan;
+          expect(turns.speaking.speaking(), isA<SpeakThrough>());
+          expect(turns.hearing.hearing, isA<HearThrough>());
+        }
         final ready = app.container.read(voiceReadyProvider);
         app.dispose();
         return ready;

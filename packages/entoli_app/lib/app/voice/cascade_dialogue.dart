@@ -133,6 +133,9 @@ class CascadeDialogue implements VoiceDialogue {
         if (_stage.status == VoiceStatus.speaking) {
           _stage.show(VoiceStatus.listening);
         }
+      // The microphone is open on nothing else, so there is nothing to cut.
+      case VoiceBegan() || VoiceCameToNothing():
+        break;
       case VoiceFailed(:final message):
         _stage.show(VoiceStatus.failed, error: message);
     }

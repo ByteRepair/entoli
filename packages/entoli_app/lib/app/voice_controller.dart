@@ -4,6 +4,8 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/live_voice.dart";
+import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
@@ -169,33 +171,47 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     dialogue?.setMicrophone(dialogue.hears(state), finish: state.paused);
   }
 
-  /// A live conversation where a model for one is picked and served, and two
-  /// models taking turns otherwise. Null where those are not picked either.
+  /// What the picks give to hold the session with, or null.
   VoiceDialogue? _pick(AppSettings settings) {
-    final backend = ref.read(agentBackendProvider);
-    if (conversationPick(settings, backend) case final model?) {
-      return LiveDialogue(
-        this,
-        model,
-        voice: settings.voiceConversationVoice,
-        calls: ref.read(liveVoiceProvider),
-        briefing: LiveBriefing(ref, _chatId).write,
-        ended: ref.read(translationProvider).chat.theCallEnded,
-      );
-    }
-    final (:hearing, :speaking) = voicePicks(settings, backend);
-    if (hearing == null || speaking == null) return null;
-    return CascadeDialogue(
+    VoiceDialogue live(LiveSession session) => LiveDialogue(
       this,
-      () => ref
-          .read(voiceProvider)
-          .start(
-            hearing: hearing,
-            speaking: speaking,
-            speaker: settings.voiceSpeaker,
-            language: settings.voiceLanguage,
-          ),
+      session,
+      briefing: LiveBriefing(ref, _chatId).write,
+      ended: ref.read(translationProvider).chat.theCallEnded,
     );
+    Future<VoiceSession> Function() voice(
+      TranscriptionModel hearing,
+      SynthesisModel speaking, {
+      bool calling = false,
+    }) =>
+        () => ref
+            .read(voiceProvider)
+            .start(
+              hearing: hearing.hearing,
+              speaking: speaking.speaking(voice: settings.voiceSpeechVoice),
+              speaker: settings.voiceSpeaker,
+              language: settings.voiceLanguage,
+              calling: calling,
+            );
+    return switch (VoicePlan.of(
+      settings,
+      ref.read(agentBackendProvider).resolveModel,
+    )) {
+      SpeechToSpeechPlan(:final model) => live(
+        model.converse(
+          ref.read(liveVoiceProvider).call(),
+          voice: settings.voiceSpeechToSpeechVoice,
+        ),
+      ),
+      ConversationPlan(:final talking, :final hearing, :final speaking) => live(
+        talking.converse(voice(hearing, speaking, calling: true)),
+      ),
+      TurnsPlan(:final hearing, :final speaking) => CascadeDialogue(
+        this,
+        voice(hearing, speaking),
+      ),
+      null => null,
+    };
   }
 
   Future<void> start({ChatMeta? meta}) async {

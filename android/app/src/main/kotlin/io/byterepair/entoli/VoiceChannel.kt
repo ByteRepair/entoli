@@ -3,6 +3,10 @@ package io.byterepair.entoli
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -128,6 +132,9 @@ object VoiceChannel {
                 )
                 result.success(null)
             }
+            "cancelsEcho" -> result.success(AcousticEchoCanceler.isAvailable())
+            "startCall" -> { startCall(); result.success(null) }
+            "endCall" -> { endCall(); result.success(null) }
             "stopRecognition" -> { stopRecognition(); result.success(null) }
             else -> result.notImplemented()
         }
@@ -226,6 +233,66 @@ object VoiceChannel {
             .getString(context.contentResolver, "voice_recognition_service")
             ?.let { ComponentName.unflattenFromString(it) }
 
+    // --- A live conversation's calling mode ---
+    //
+    // See "Being spoken over" in AGENTS.md. The mode takes speech to the
+    // earpiece, so the route is asked for with it: a headset where one is on,
+    // the loudspeaker where not.
+
+    private var calling = false
+
+    private val audio: AudioManager
+        get() = appContext.getSystemService(AudioManager::class.java)
+
+    private val headsets = buildSet {
+        add(AudioDeviceInfo.TYPE_WIRED_HEADSET)
+        add(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        add(AudioDeviceInfo.TYPE_USB_HEADSET)
+        add(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+    }
+
+    private fun startCall() {
+        calling = true
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val devices = audio.availableCommunicationDevices
+            val device = devices.firstOrNull { it.type in headsets }
+                ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            device?.let { audio.setCommunicationDevice(it) }
+        } else {
+            // Bluetooth needs a link of its own opened here, so only a wired
+            // one keeps the loudspeaker off.
+            val wired = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+                it.type in headsets && it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            }
+            @Suppress("DEPRECATION")
+            audio.isSpeakerphoneOn = !wired
+        }
+        tts?.let { speakOnCall(it) }
+    }
+
+    private fun endCall() {
+        if (!calling) return
+        calling = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audio.clearCommunicationDevice()
+        } else {
+            @Suppress("DEPRECATION")
+            audio.isSpeakerphoneOn = false
+        }
+        audio.mode = AudioManager.MODE_NORMAL
+    }
+
+    private fun speakOnCall(engine: TextToSpeech) {
+        engine.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build(),
+        )
+    }
+
     // --- Speech synthesis ---
 
     // `TextToSpeech` may be constructed long before it can speak: a `speak` in
@@ -248,6 +315,7 @@ object VoiceChannel {
             ttsReady = true
             send("speechReady", null)
             tts?.let { speakIn(it) }
+            if (calling) tts?.let { speakOnCall(it) }
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
 
@@ -618,6 +686,7 @@ object VoiceChannel {
 
         override fun onError(error: Int) {
             disarmEndpoint()
+            send("nothing", null)
             // Silence is not a fault while listening continuously: a room with
             // nobody talking in it produces one of these every few seconds, and
             // reporting them would put voice mode in the failed state for the
@@ -708,6 +777,7 @@ object VoiceChannel {
                     "empty final result (matches=${matches?.size ?: 0}, " +
                         "partial=${if (partialHeld) "held" else "empty"})",
                 )
+                send("nothing", null)
             }
             restart()
         }
@@ -722,6 +792,8 @@ object VoiceChannel {
                 ?.trim()
                 .orEmpty()
             if (text == lastPartial) return
+            // A word rather than `onBeginningOfSpeech`, which a fan is too.
+            if (lastPartial.isEmpty()) send("began", null)
             lastPartial = text
             armEndpoint()
         }

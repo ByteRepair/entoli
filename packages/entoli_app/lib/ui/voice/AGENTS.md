@@ -199,15 +199,31 @@ half nobody hears.
 (`RunningVoice`), the chat it speaks into and makes on the first word, the
 foreground hold, mute and Touch to speak, and the one place the state is
 written. How it is held is a `VoiceDialogue` (`packages/entoli_app/lib/app/voice/`),
-picked once in `start`: `LiveDialogue` where a conversation model is picked and a
-provider serves it, `CascadeDialogue` otherwise. A dialogue reaches its session
-through `VoiceStage` alone. After every state write the controller asks it
-`hears` and opens or shuts the microphone by the answer. "Taking turns" below is
-the cascade's, but for the chat and the one session, which are both's.
+which reaches its session through `VoiceStage` alone. After every state write the
+controller asks it `hears` and opens or shuts the microphone by the answer.
+"Taking turns" below is the cascade's, but for the chat and the one session,
+which are both's.
+
+Which one is `VoicePlan.of` (`providers.dart`), decided once as a session starts
+from what the picks resolve to, and by the settings page to say which it would
+be. Nothing after it asks again:
+
+| What resolves | Plan | Dialogue | Engine |
+| --- | --- | --- | --- |
+| a speech-to-speech model | `SpeechToSpeechPlan` | `LiveDialogue` | `RealtimeSession` |
+| else a conversation, a recognition and a speech model | `ConversationPlan` | `LiveDialogue` | `SpokenChatSession` |
+| else a recognition and a speech model | `TurnsPlan` | `CascadeDialogue` | none |
+
+No conversation model picked is the last row, not a model chosen for the user:
+a live conversation sends everything said to another model beside the agent.
 
 ## A live conversation
 
-`LiveConversation` is the one place a `LiveSession` and the chat meet. The
+A `LiveSession` is whatever plays the voice's part, its devices included, and
+`LiveConversation` is the one place it and the chat meet. Neither it nor anything
+below learns which engine it has: what differs between them is a member of
+`LiveSession`, like `canBeSpokenOver`. The engines are in "The two live engines"
+in `packages/entoli_core/lib/agent/llm/AGENTS.md`. The
 model talks with the user by itself and hands anything that is work to the
 chat's agent, whose turn it does not wait on.
 
@@ -223,9 +239,6 @@ chat's agent, whose turn it does not wait on.
   parks, as something to answer on screen: the banner is the same one, and
   nothing spoken answers it. `AgentReport` is every wording, and bounds what the
   agent wrote by keeping both ends.
-- **`LiveReply`**: the user speaking shuts the speaker at once, and the turn runs
-  on. The speaker comes back as the reply ends rather than as the next starts,
-  whose first sound would race it.
 - **`LiveCaptions`** keeps both sides' words in the chat, and holds what is being
   said until it is there. A greeting alone makes no chat.
 
@@ -238,8 +251,10 @@ asset, and where it is by `LiveBriefing`: the title, the project, the top of the
 workspace and the last few turns, all bounded.
 
 The status is `speaking` while a reply plays, `thinking` while the agent works
-and nothing is said, and `listening` otherwise; the microphone is open in all of
-them unless muted. A call that ends by itself is `failed`, with its reason.
+and nothing is said, and `listening` otherwise. The microphone is open in all of
+them unless muted, but for `speaking` where the session cannot be spoken over: it
+would hear itself. Speaking over a reply cuts it and leaves the agent's turn
+running. A call that ends by itself is `failed`, with its reason.
 
 ## Taking turns
 

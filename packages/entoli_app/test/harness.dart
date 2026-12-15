@@ -17,6 +17,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
+import "package:entoli_core/agent/llm/openai_client.dart";
 import "package:http/testing.dart" show MockClient;
 import "package:entoli_core/model/config.dart";
 import "package:entoli_app/data/local/local_instance.dart";
@@ -88,6 +89,7 @@ import "package:entoli_core/view/widgets/decorative_motion.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_core/model/rootfs.dart";
 
+import "fake_talker.dart";
 import "fakes.dart";
 import "live_service.dart";
 import "tracked_disk.dart";
@@ -549,9 +551,9 @@ class TestApp {
     await settings.setVoiceSpeechModel(voiceModelPair.speech);
   }
 
-  /// Pick a conversation model, which makes voice mode a live call, and the
+  /// Pick a speech-to-speech model, which makes voice mode a live call, and the
   /// service it calls.
-  Future<LiveService> pickConversationModel() async {
+  Future<LiveService> pickSpeechToSpeechModel() async {
     const provider = LlmProviderConfig(
       id: "live",
       name: "Live",
@@ -560,13 +562,36 @@ class TestApp {
     );
     final settings = container.read(appSettingsProvider.notifier);
     await settings.upsertProvider(provider);
-    await settings.setVoiceConversation((
+    await settings.setVoiceSpeechToSpeech((
       providerId: provider.id,
       modelId: "gpt-realtime",
     ));
     final service = LiveService(liveVoice);
-    backend.modelClient = service.client;
+    backend.modelClient = (baseUrl) =>
+        OpenAiClient(baseUrl: baseUrl, httpClient: service.client);
     return service;
+  }
+
+  /// Pick a chat model to talk between [pickVoiceModels]' pair, which makes
+  /// voice mode a live conversation put together from the three, and what
+  /// answers for it.
+  Future<FakeTalker> pickConversationModel() async {
+    const provider = LlmProviderConfig(
+      id: "talk",
+      name: "Talk",
+      api: LlmApi.openai,
+      baseUrl: "https://talk.example/v1",
+    );
+    await pickVoiceModels();
+    final settings = container.read(appSettingsProvider.notifier);
+    await settings.upsertProvider(provider);
+    await settings.setVoiceConversation((
+      providerId: provider.id,
+      modelId: "talker",
+    ));
+    final talker = FakeTalker();
+    backend.modelClient = (_) => talker;
+    return talker;
   }
 
   /// A chat that is already in the sidebar, which creating one now is.

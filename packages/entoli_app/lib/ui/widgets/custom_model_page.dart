@@ -39,7 +39,7 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
       Phrase((tr) => tr.models.speaks),
       Phrase((tr) => tr.models.calledAtAudioSpeechFor),
     ),
-    ModelRole.conversation: (
+    ModelRole.speechToSpeech: (
       Phrase((tr) => tr.models.converses),
       Phrase((tr) => tr.models.calledAtRealtimeCallsFor),
     ),

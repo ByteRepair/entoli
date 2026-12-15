@@ -545,9 +545,9 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
-  /// The model that holds a live conversation, the provider it is reached
-  /// through, and that provider's name for the voice it answers in. No model
-  /// is no live voice: voice mode is the two models above.
+  /// The chat model that talks in a live conversation put together from the two
+  /// models above, and the provider it is reached through. No model is no such
+  /// conversation: those two take turns with the agent.
   static const voiceConversationModelId = Setting<String>(
     "voiceConversationModelId",
     StringCodec(),
@@ -558,8 +558,21 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
-  static const voiceConversationVoice = Setting<String>(
-    "voiceConversationVoice",
+  /// The model that holds a live conversation by itself, the provider it is
+  /// reached through, and that provider's name for the voice it answers in.
+  /// Picked, it goes before the three above.
+  static const voiceSpeechToSpeechModelId = Setting<String>(
+    "voiceSpeechToSpeechModelId",
+    StringCodec(),
+  );
+
+  static const voiceSpeechToSpeechProviderId = Setting<String>(
+    "voiceSpeechToSpeechProviderId",
+    StringCodec(),
+  );
+
+  static const voiceSpeechToSpeechVoice = Setting<String>(
+    "voiceSpeechToSpeechVoice",
     StringCodec(),
   );
 

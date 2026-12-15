@@ -14,7 +14,6 @@ import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
-import "package:entoli_core/agent/llm/openai_client.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show
         CliProvider,
@@ -1158,7 +1157,7 @@ class FakeBackend implements AgentBackend {
   bool cutsUtterances = true;
 
   /// What a resolved model runs through; unset, one is only looked at.
-  http.Client? modelClient;
+  LlmClient Function(Uri baseUrl)? modelClient;
 
   @override
   T? resolveModel<T extends Model>(ModelRef ref) => resolveIn<T>(
@@ -1167,8 +1166,7 @@ class FakeBackend implements AgentBackend {
     (provider) => switch (modelClient) {
       null => ModelHost.resolving(cutsUtterances: cutsUtterances),
       final client => ModelHost(
-        client: () =>
-            OpenAiClient(baseUrl: provider.baseUrl, httpClient: client),
+        client: () => client(provider.baseUrl),
         cutsUtterances: cutsUtterances,
       ),
     },
@@ -1453,6 +1451,9 @@ class FakeVoice extends Voice {
     speech: nativeSpeech.id,
   );
 
+  /// Whether a session asked to be a call cancels its echo.
+  bool cancelsEcho = false;
+
   /// Set to make [start] throw, which is a model that will not load or a
   /// microphone the user said no to.
   String? refusal;
@@ -1482,16 +1483,22 @@ class FakeVoice extends Voice {
     required Speaking speaking,
     int speaker = 0,
     String? language,
+    bool calling = false,
   }) async {
     if (refusal != null) throw StateError(refusal!);
     listeningWith = hearing is HearOnDevice ? hearing.model : null;
     speakingWith = speaking;
     startedIn = language;
-    return session = FakeVoiceSession();
+    return session = FakeVoiceSession(canBeSpokenOver: calling && cancelsEcho);
   }
 }
 
 class FakeVoiceSession implements VoiceSession {
+  FakeVoiceSession({this.canBeSpokenOver = false});
+
+  @override
+  final bool canBeSpokenOver;
+
   final List<String> spoken = [];
   final _events = StreamController<VoiceEvent>.broadcast();
 
@@ -1533,6 +1540,8 @@ class FakeVoiceSession implements VoiceSession {
     await _events.close();
   }
 
+  void begin() => _events.add(const VoiceBegan());
+  void comeToNothing() => _events.add(const VoiceCameToNothing());
   void hear(String text) => _events.add(VoiceHeard(text));
   void fallSilent() => _events.add(const VoiceFellSilent());
   void fail(String message) => _events.add(VoiceFailed(message));
@@ -1561,6 +1570,24 @@ class FakeLiveSession implements LiveSession {
 
   @override
   void cutReply() {}
+
+  @override
+  Future<void> open(String instructions) async {}
+
+  @override
+  bool get canBeSpokenOver => true;
+
+  @override
+  ValueListenable<double>? get microphoneLevel => null;
+
+  @override
+  ValueListenable<double>? get speakerLevel => null;
+
+  @override
+  void setMicrophone(bool on, {bool finish = false}) {}
+
+  @override
+  Future<void> close() async {}
 }
 
 /// A voice session with no chat to speak into.

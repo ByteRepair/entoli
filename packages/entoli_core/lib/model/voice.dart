@@ -130,11 +130,16 @@ abstract class Voice {
   ///
   /// [language] is a BCP-47 tag the system engines are asked to hear and speak
   /// in, null being whatever the device is set to. See [systemLanguages].
+  ///
+  /// [calling] asks for what the device does for a call: the echo of what it
+  /// plays taken out of what it hears. [VoiceSession.canBeSpokenOver] is
+  /// whether it could.
   Future<VoiceSession> start({
     Hearing? hearing,
     required Speaking speaking,
     int speaker = 0,
     String? language,
+    bool calling = false,
   });
 }
 
@@ -174,6 +179,11 @@ class NativeVoiceEngines {
 abstract class VoiceSession {
   Stream<VoiceEvent> get events;
 
+  /// Whether what is heard is free of the echo of what is spoken, so the
+  /// microphone can stay open over it. It is the capture's to say: a path that
+  /// claims it and echoes has the session hearing itself.
+  bool get canBeSpokenOver;
+
   /// How loud the microphone is, 0 to 1, for the circle to follow. A listenable
   /// rather than an event because it changes every audio frame, and the
   /// transcript above the circle has no business rebuilding for it.
@@ -209,6 +219,18 @@ abstract class VoiceSession {
 
 sealed class VoiceEvent {
   const VoiceEvent();
+}
+
+/// Someone started speaking, loud enough to have meant it for the device.
+/// [VoiceHeard] follows, or [VoiceCameToNothing], unless the microphone shuts
+/// first. Not every engine can say it, and then only [VoiceHeard] comes.
+class VoiceBegan extends VoiceEvent {
+  const VoiceBegan();
+}
+
+/// What [VoiceBegan] announced held no words, or was not meant for the device.
+class VoiceCameToNothing extends VoiceEvent {
+  const VoiceCameToNothing();
 }
 
 /// An utterance, transcribed. Empty transcriptions never reach here — a cough

@@ -499,6 +499,11 @@ ModelChoice voiceConversationChoice(AppSettings s) => (
   modelId: s.voiceConversationModelId,
 );
 
+ModelChoice voiceSpeechToSpeechChoice(AppSettings s) => (
+  providerId: s.voiceSpeechToSpeechProviderId,
+  modelId: s.voiceSpeechToSpeechModelId,
+);
+
 /// [choice] as a ref, where it names a model.
 ModelRef? refOf(ModelChoice choice) => switch (choice) {
   (providerId: final String providerId, modelId: final String modelId) => (
@@ -508,35 +513,57 @@ ModelRef? refOf(ModelChoice choice) => switch (choice) {
   _ => null,
 };
 
-/// What a voice session is started with. Null halves are nothing usable: no
-/// pick, or one no provider serves as that kind on this platform.
-({Hearing? hearing, Speaking? speaking}) voicePicks(
-  AppSettings settings,
-  AgentBackend backend,
-) {
-  final hears = refOf(voiceRecognitionChoice(settings));
-  final speaks = refOf(voiceSpeechChoice(settings));
-  return (
-    hearing: hears == null
-        ? null
-        : backend.resolveModel<TranscriptionModel>(hears)?.hearing,
-    speaking: speaks == null
-        ? null
-        : backend
-              .resolveModel<SynthesisModel>(speaks)
-              ?.speaking(voice: settings.voiceSpeechVoice),
-  );
+/// How voice mode is held, which is decided here and nowhere else, by what the
+/// picks resolve to: a model that does it all, else three that do it together,
+/// else two that take turns with the agent.
+sealed class VoicePlan {
+  const VoicePlan();
+
+  /// Null where the picks give nothing to hold it with.
+  static VoicePlan? of(
+    AppSettings settings,
+    T? Function<T extends Model>(ModelRef ref) resolve,
+  ) {
+    T? picked<T extends Model>(ModelChoice choice) => switch (refOf(choice)) {
+      final ref? => resolve<T>(ref),
+      null => null,
+    };
+    if (picked<SpeechToSpeechModel>(voiceSpeechToSpeechChoice(settings))
+        case final model?) {
+      return SpeechToSpeechPlan(model);
+    }
+    final hearing = picked<TranscriptionModel>(
+      voiceRecognitionChoice(settings),
+    );
+    final speaking = picked<SynthesisModel>(voiceSpeechChoice(settings));
+    if (hearing == null || speaking == null) return null;
+    return switch (picked<ChatModel>(voiceConversationChoice(settings))) {
+      final talking? => ConversationPlan(talking, hearing, speaking),
+      null => TurnsPlan(hearing, speaking),
+    };
+  }
 }
 
-/// The model a live conversation is held with: null where none is picked, or
-/// none serves the pick, which is voice mode by [voicePicks].
-ConversationModel? conversationPick(
-  AppSettings settings,
-  AgentBackend backend,
-) => switch (refOf(voiceConversationChoice(settings))) {
-  null => null,
-  final ref => backend.resolveModel<ConversationModel>(ref),
-};
+/// A live conversation with one model.
+final class SpeechToSpeechPlan extends VoicePlan {
+  const SpeechToSpeechPlan(this.model);
+  final SpeechToSpeechModel model;
+}
+
+/// A live conversation put together from three.
+final class ConversationPlan extends VoicePlan {
+  const ConversationPlan(this.talking, this.hearing, this.speaking);
+  final ChatModel talking;
+  final TranscriptionModel hearing;
+  final SynthesisModel speaking;
+}
+
+/// The user and the agent taking turns, through two.
+final class TurnsPlan extends VoicePlan {
+  const TurnsPlan(this.hearing, this.speaking);
+  final TranscriptionModel hearing;
+  final SynthesisModel speaking;
+}
 
 /// Every provider the app can reach, and the one list of them: the backend's
 /// registry runs models from it, and the pickers and gates resolve picks
@@ -564,18 +591,25 @@ final modelProvidersProvider = Provider<List<LlmProvider>>((ref) {
   ];
 });
 
-/// [choice] as the [T] some provider serves on this platform, or null. A
+/// Resolves a pick as what some provider serves on this platform, or null. A
 /// system-engine pick is served only where the device has the engine, so a
 /// settings file carried off a phone does not light up voice on a machine
 /// that cannot use it.
-T? _resolved<T extends Model>(Ref ref, ModelChoice choice) {
-  final pick = refOf(choice);
-  if (pick == null) return null;
+final _resolverProvider = Provider<T? Function<T extends Model>(ModelRef ref)>((
+  ref,
+) {
+  final providers = ref.watch(modelProvidersProvider);
   final host = ModelHost.resolving(
     cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
   );
-  return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
-}
+  return <T extends Model>(pick) => resolveIn<T>(providers, pick, (_) => host);
+});
+
+T? _resolved<T extends Model>(Ref ref, ModelChoice choice) =>
+    switch (refOf(choice)) {
+      final pick? => ref.watch(_resolverProvider)<T>(pick),
+      null => null,
+    };
 
 /// The voice picks as what they resolve to, for the settings that depend on
 /// which kind of model each is. Resolved to look at, not to run: a session
@@ -594,33 +628,31 @@ final pickedSpeechProvider = Provider<SynthesisModel?>(
   ),
 );
 
-final pickedConversationProvider = Provider<ConversationModel?>(
-  (ref) => _resolved<ConversationModel>(
+final pickedSpeechToSpeechProvider = Provider<SpeechToSpeechModel?>(
+  (ref) => _resolved<SpeechToSpeechModel>(
     ref,
-    ref.watch(appSettingsProvider.select(voiceConversationChoice)),
+    ref.watch(appSettingsProvider.select(voiceSpeechToSpeechChoice)),
   ),
 );
 
-/// Whether voice mode would be a live conversation, which needs neither of
-/// the other two models.
-final liveVoiceReadyProvider = Provider<bool>(
-  (ref) => ref.watch(pickedConversationProvider) != null,
+/// How voice mode would be held now. Looked at, not run, as the picks above.
+final voicePlanProvider = Provider<VoicePlan?>(
+  (ref) => VoicePlan.of(
+    ref.watch(appSettingsProvider),
+    ref.watch(_resolverProvider),
+  ),
 );
 
 /// Whether a message can be read out: a speech model picked that a provider
-/// serves. Half of [voiceReadyProvider], because reading a message out needs
+/// serves. Apart from [voiceReadyProvider], because reading a message out needs
 /// nothing to hear with.
 final speechReadyProvider = Provider<bool>(
   (ref) => ref.watch(pickedSpeechProvider) != null,
 );
 
-/// Whether voice mode can start: a conversation model, or one to hear with
-/// and one to speak with, picked and usable.
+/// Whether voice mode can start at all.
 final voiceReadyProvider = Provider<bool>(
-  (ref) =>
-      ref.watch(liveVoiceReadyProvider) ||
-      ref.watch(speechReadyProvider) &&
-          ref.watch(pickedRecognitionProvider) != null,
+  (ref) => ref.watch(voicePlanProvider.select((plan) => plan != null)),
 );
 
 /// The languages the device's own engines offer. A future rather than
@@ -881,13 +913,19 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       ..voiceSpeaker = 0,
   );
 
-  /// Picking a different one resets its voice, a name only the model before
-  /// may know.
   Future<void> setVoiceConversation(ModelChoice choice) => _update(
     (s) => s
       ..voiceConversationProviderId = choice.providerId
-      ..voiceConversationModelId = choice.modelId
-      ..voiceConversationVoice = null,
+      ..voiceConversationModelId = choice.modelId,
+  );
+
+  /// Picking a different one resets its voice, a name only the model before
+  /// may know.
+  Future<void> setVoiceSpeechToSpeech(ModelChoice choice) => _update(
+    (s) => s
+      ..voiceSpeechToSpeechProviderId = choice.providerId
+      ..voiceSpeechToSpeechModelId = choice.modelId
+      ..voiceSpeechToSpeechVoice = null,
   );
 
   /// An on-device model, by catalog id.
@@ -1204,6 +1242,10 @@ final _modelRoles = ModelRoleKeeper([
   const ModelSlot((
     provider: SettingKeys.voiceConversationProviderId,
     model: SettingKeys.voiceConversationModelId,
+  )),
+  const ModelSlot((
+    provider: SettingKeys.voiceSpeechToSpeechProviderId,
+    model: SettingKeys.voiceSpeechToSpeechModelId,
   )),
 ]);
 

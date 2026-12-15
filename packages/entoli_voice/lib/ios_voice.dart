@@ -49,6 +49,7 @@ class IosVoice extends Voice {
     required Speaking speaking,
     int speaker = 0,
     String? language,
+    bool calling = false,
   }) async {
     // A provider's speech model needs only a player; its transcription model
     // needs Silero, which is sherpa's — see [Voice.hasModelCatalog].
@@ -72,7 +73,9 @@ class IosVoice extends Voice {
     // picker the settings page draws instead — the same shapes Android's
     // native halves take.
     return composeSession(
-      hearing == null ? null : NativeSpeechRecognizer(language: language),
+      hearing == null
+          ? null
+          : NativeSpeechRecognizer(language: language, calling: calling),
       Future.value(switch (speaking) {
         SpeakThrough(:final synthesize) => RemoteSpeaker(synthesize),
         SpeakOnDevice() => NativeTextToSpeech(language: language),

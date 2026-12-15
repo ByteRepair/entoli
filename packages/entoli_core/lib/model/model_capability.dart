@@ -24,7 +24,11 @@ abstract class Model {
 
 /// Answers turns and background completions. Run through the provider's
 /// client, which the registry keys by [Model.ref]'s provider.
-abstract interface class ChatModel implements Model {}
+abstract interface class ChatModel implements Model {
+  /// A live conversation it holds over [voice], which hears the user for it
+  /// and speaks what it answers.
+  LiveSession converse(Future<VoiceSession> Function() voice);
+}
 
 /// Hears speech, for voice mode.
 abstract interface class TranscriptionModel implements Model {
@@ -52,14 +56,13 @@ abstract interface class SynthesisModel implements Model {
   int get speakers;
 }
 
-/// Holds a live spoken conversation, hearing and answering in its own voice.
-abstract interface class ConversationModel implements Model {
+/// Speech in, speech out: holds a live conversation by itself.
+abstract interface class SpeechToSpeechModel implements Model {
   /// The provider's names for its voices, to pick from. Empty where it lists
   /// none, and a name is typed.
   List<String> get voices;
 
-  /// Opens a session over [call], which must not have been offered yet.
-  /// Throws where the provider or the call refuses; the call is the caller's
-  /// to close either way.
-  Future<LiveSession> converse(LiveCall call, LiveBrief brief);
+  /// A live conversation it holds over [call], which nothing has been asked
+  /// of yet. [voice] is the provider's name for one; null takes its default.
+  LiveSession converse(LiveCall call, {String? voice});
 }

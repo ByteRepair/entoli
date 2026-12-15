@@ -37,7 +37,7 @@ class OpenAiProvider extends OpenAiCompatibleProvider {
 
   /// The two OpenAI recommends first.
   @override
-  List<String> get conversationVoices => const [
+  List<String> get speechToSpeechVoices => const [
     "marin",
     "cedar",
     "alloy",

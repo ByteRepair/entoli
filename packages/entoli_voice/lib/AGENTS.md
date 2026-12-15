@@ -132,7 +132,7 @@ models from the same list.
 
 **The port knows no HTTP.** `Voice.start` takes one `Hearing` and one
 `Speaking`, each a model on the device or a provider's call (`Transcribe`,
-`Synthesize`), which the resolved model hands over; `voicePicks` resolves the
+`Synthesize`), which the resolved model hands over; `VoicePlan` resolves the
 settings through the backend's registry, so a provider's call runs over its
 cached client. A provider's
 speaker is `RemoteSpeaker`: a request per sentence, one at a time — so they
@@ -790,9 +790,51 @@ sentences, which in voice mode flickers the circle and in a message being read
 out would stop it after the first sentence. The WAV of what is playing is kept
 until something else is: `play` returns when playback *starts*.
 
-**Nothing here has to tell the reply from the room**, because the microphone is
+**Taking turns, nothing here has to tell the reply from the room**, because the microphone is
 shut while one is being read out — see "Taking turns" for what that replaced and
 what it costs. Stop, under the orb, is how a reply is cut off.
+
+## Being spoken over
+
+A live conversation put together from a listener, a chat model and a speaker
+(`SpokenChatSession` in the core) asks `Voice.start` for `calling`: what the
+device does for a call, the echo of what it plays taken out of what it hears.
+`VoiceSession.canBeSpokenOver` is whether it could, and it is the listener's
+answer (`Listener.cancelsEcho`), the capture being what cancels. Where it is
+false the microphone is shut while a reply plays, as it is taking turns. **A path
+that claims it and echoes has the assistant answering itself, so one is false
+until something says otherwise.** Taking turns never asks, and records as it did.
+
+| Listener | Speaker | Cancelled | Concluded from |
+| --- | --- | --- | --- |
+| iOS, system | system, or a provider's | yes | `setVoiceProcessingEnabled`: what the device plays is taken out of the input |
+| macOS, system | system, downloaded, or a provider's | yes | the same |
+| macOS, downloaded or a provider's | any | no | `record` hands over silence with voice processing on (`macos/AGENTS.md`) |
+| Android, downloaded or a provider's | any | where `AcousticEchoCanceler.isAvailable()` | `record` attaches the canceller to a `VOICE_COMMUNICATION` source, and every speaker plays as `USAGE_VOICE_COMMUNICATION` |
+| Android, system | any | no | `SpeechRecognizer` opens the microphone in another process, on a source no app chooses |
+| Linux, Windows | any | no | `record` passes the request on and nothing acts on it |
+
+All of it is read from the platforms' documentation and the plugins' sources.
+**None of it has been heard on a device**, which is the only proof of a
+canceller.
+
+- **Android's mode and route are `VoiceChannel.kt`'s** (`AndroidCall`), asked for
+  after the speaker is made. `audioplayers` sets both as its context is applied
+  and `record` as it starts, each its own way, so the one is given the call's mode
+  and the other is told to leave them alone.
+- **`record` asks for no audio focus on a call.** It pauses as focus is lost, and
+  the player takes it with every sentence.
+- **Apple's engine runs on between utterances on a call**, and only the tap and
+  the request are new: the canceller has to learn the room again each time it
+  starts. Voice processing turns other audio down, the reply included, so the
+  ducking is set to its least.
+- **The first channel is the voice** where voice processing gives a Mac several.
+  Mixing them down is what comes to silence.
+
+`VoiceBegan` is somebody starting to speak, which is what cuts a reply: the first
+word of a system recogniser, Silero's detection of a downloaded one. The gate is
+asked whether it is loud enough to have been meant for the device without ending
+the utterance, and again when it ends; `VoiceCameToNothing` takes it back.
 
 ## Live calls
 
@@ -801,7 +843,7 @@ one peer connection: the microphone's track out, the far side's in, and a data
 channel for the messages. It shares nothing with the rest of this package.
 WebRTC brings its own capture, playback and echo cancellation, which is what
 lets the microphone stay open over a reply, and it knows no service's protocol
-(see "A conversation model talks over a call" in
+(see "The two live engines" in
 `packages/entoli_core/lib/agent/llm/AGENTS.md`).
 
 - **Muting turns the track off, not the device.** A track that is off is sent as

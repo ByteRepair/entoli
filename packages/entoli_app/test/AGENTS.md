@@ -55,8 +55,11 @@ do by hand. `TestApp.pickVoiceModels` picks them, and wants a real clock:
 which way the microphone and the speaker were left. `LiveService`
 (`test/live_service.dart`) is the far side of one as the Realtime API is — the
 user speaking, a reply, a hand-off — with what it was told read back out of the
-call. `TestApp.pickConversationModel` picks a model served by one, so a test of a
+call. `TestApp.pickSpeechToSpeechModel` picks a model served by one, so a test of a
 live conversation runs the real protocol, controller and room between the two.
+`TestApp.pickConversationModel` is the other engine: `FakeVoice` hears and speaks,
+with `cancelsEcho` for a device it can be spoken over on, and the `FakeTalker` it
+gives back is the chat model between them, whose answer stays open until `ends`.
 `FakeBackend.push` is what the agent does next in a turn held open; wait for it
 to show before letting the hold go, which drops what has not arrived.
 

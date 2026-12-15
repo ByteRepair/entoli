@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
+import "package:entoli_core/agent/llm/live_tools.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/openai_client.dart";
 import "package:entoli_core/model/live_voice.dart";
@@ -18,8 +19,8 @@ void main() {
   late LiveSession session;
   late List<LiveEvent> events;
 
-  ConversationModel model() =>
-      const OpenAiProvider().resolve<ConversationModel>(
+  SpeechToSpeechModel model() =>
+      const OpenAiProvider().resolve<SpeechToSpeechModel>(
         "gpt-realtime",
         ModelHost(
           client: () => OpenAiClient(
@@ -30,8 +31,6 @@ void main() {
         ),
       )!;
 
-  const brief = LiveBrief(instructions: "Be brief.", voice: "marin");
-
   setUp(() {
     final calls = FakeLiveVoice();
     voice = calls;
@@ -39,7 +38,8 @@ void main() {
   });
 
   Future<void> open() async {
-    session = await model().converse(voice.call(), brief);
+    session = model().converse(voice.call(), voice: "marin");
+    await session.open("Be brief.");
     events = [];
     session.events.listen(events.add);
   }
@@ -64,7 +64,7 @@ void main() {
     expect(settings["audio"]["input"]["transcription"], isNotEmpty);
     expect(
       [for (final tool in settings["tools"] as List) tool["name"]],
-      [LiveBrief.handOffTool, LiveBrief.staySilentTool],
+      [handOffName, staySilentName],
     );
     expect(service.call.answer, "answer");
   });
@@ -113,7 +113,7 @@ void main() {
         "type": "function_call",
         "status": "incomplete",
         "call_id": "cut",
-        "name": LiveBrief.handOffTool,
+        "name": handOffName,
         "arguments": '{"request": "List the',
       },
     });
@@ -129,7 +129,7 @@ void main() {
 
   test("staying silent is answered without asking for a reply", () async {
     await open();
-    final id = service.calls(LiveBrief.staySilentTool, const {});
+    final id = service.calls(staySilentName, const {});
     await pumpEventQueue();
 
     expect(service.results, {id: ""});

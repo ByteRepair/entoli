@@ -370,18 +370,15 @@ class OpenAiClient implements LlmClient {
   }
 
   /// A live conversation with [model] over [call].
-  Future<LiveSession> converse(
-    LiveCall call,
-    LiveBrief brief, {
-    required String model,
-  }) => RealtimeSession.open(
-    call,
-    brief,
-    model: model,
-    client: _http,
-    baseUrl: baseUrl,
-    headers: _auth,
-  );
+  LiveSession converse(LiveCall call, {required String model, String? voice}) =>
+      RealtimeSession(
+        call,
+        model: model,
+        voice: voice,
+        client: _http,
+        baseUrl: baseUrl,
+        headers: _auth,
+      );
 
   /// [text] spoken, through `/audio/speech`. WAV is asked for, since every
   /// player here takes it; what comes back is whatever the server sent.

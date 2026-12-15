@@ -67,7 +67,9 @@ class AppSettings {
     String? voiceSpeechVoice,
     String? voiceConversationModelId,
     String? voiceConversationProviderId,
-    String? voiceConversationVoice,
+    String? voiceSpeechToSpeechModelId,
+    String? voiceSpeechToSpeechProviderId,
+    String? voiceSpeechToSpeechVoice,
     String? voiceLanguage,
     bool? voicePushToTalk,
     String? assistantProject,
@@ -154,7 +156,12 @@ class AppSettings {
         SettingKeys.voiceConversationProviderId,
         voiceConversationProviderId,
       )
-      ..set(SettingKeys.voiceConversationVoice, voiceConversationVoice)
+      ..set(SettingKeys.voiceSpeechToSpeechModelId, voiceSpeechToSpeechModelId)
+      ..set(
+        SettingKeys.voiceSpeechToSpeechProviderId,
+        voiceSpeechToSpeechProviderId,
+      )
+      ..set(SettingKeys.voiceSpeechToSpeechVoice, voiceSpeechToSpeechVoice)
       ..set(SettingKeys.voiceLanguage, voiceLanguage)
       ..set(SettingKeys.voicePushToTalk, voicePushToTalk)
       ..set(SettingKeys.assistantProject, assistantProject)
@@ -374,10 +381,20 @@ class AppSettings {
   set voiceConversationProviderId(String? value) =>
       doc.set(SettingKeys.voiceConversationProviderId, value);
 
-  String? get voiceConversationVoice =>
-      doc.read(SettingKeys.voiceConversationVoice);
-  set voiceConversationVoice(String? value) =>
-      doc.set(SettingKeys.voiceConversationVoice, value);
+  String? get voiceSpeechToSpeechModelId =>
+      doc.read(SettingKeys.voiceSpeechToSpeechModelId);
+  set voiceSpeechToSpeechModelId(String? value) =>
+      doc.set(SettingKeys.voiceSpeechToSpeechModelId, value);
+
+  String? get voiceSpeechToSpeechProviderId =>
+      doc.read(SettingKeys.voiceSpeechToSpeechProviderId);
+  set voiceSpeechToSpeechProviderId(String? value) =>
+      doc.set(SettingKeys.voiceSpeechToSpeechProviderId, value);
+
+  String? get voiceSpeechToSpeechVoice =>
+      doc.read(SettingKeys.voiceSpeechToSpeechVoice);
+  set voiceSpeechToSpeechVoice(String? value) =>
+      doc.set(SettingKeys.voiceSpeechToSpeechVoice, value);
 
   String? get voiceLanguage => doc.read(SettingKeys.voiceLanguage);
   set voiceLanguage(String? value) => doc.set(SettingKeys.voiceLanguage, value);

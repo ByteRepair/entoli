@@ -1,11 +1,13 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:flutter/foundation.dart" show ValueListenable;
 import "package:http/http.dart" as http;
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "http_stream.dart";
+import "live_tools.dart";
 
 /// OpenAI's Realtime API over WebRTC: the call is made by posting this side's
 /// SDP with the session's settings to `/realtime/calls`, and everything but
@@ -15,7 +17,31 @@ import "http_stream.dart";
 /// where the user speaks over it. It plays the audio out, so it knows how much
 /// of a cut reply was heard and forgets the rest by itself.
 class RealtimeSession implements LiveSession {
-  RealtimeSession._(this._call) {
+  RealtimeSession(
+    this._call, {
+    required this._model,
+    required this._client,
+    required this._baseUrl,
+    required this._headers,
+    this._voice,
+  });
+
+  final LiveCall _call;
+  final String _model;
+  final http.Client _client;
+  final Uri _baseUrl;
+  final Map<String, String> _headers;
+  final String? _voice;
+
+  @override
+  Future<void> open(String instructions) async {
+    final request =
+        http.MultipartRequest("POST", under(_baseUrl, "realtime/calls"))
+          ..headers.addAll({..._headers, "accept": "application/sdp"})
+          ..fields["sdp"] = await _call.offer("oai-events")
+          ..fields["session"] = jsonEncode(_settings(instructions));
+    final response = await sendChecked(_client, request);
+    await _call.accept(await response.stream.bytesToString());
     _call.messages.listen(
       _read,
       onError: (Object e) => _end("$e"),
@@ -24,30 +50,15 @@ class RealtimeSession implements LiveSession {
     );
   }
 
-  static Future<LiveSession> open(
-    LiveCall call,
-    LiveBrief brief, {
-    required String model,
-    required http.Client client,
-    required Uri baseUrl,
-    required Map<String, String> headers,
-  }) async {
-    final request =
-        http.MultipartRequest("POST", under(baseUrl, "realtime/calls"))
-          ..headers.addAll({...headers, "accept": "application/sdp"})
-          ..fields["sdp"] = await call.offer("oai-events")
-          ..fields["session"] = jsonEncode(_settings(brief, model));
-    final response = await sendChecked(client, request);
-    await call.accept(await response.stream.bytesToString());
-    return RealtimeSession._(call);
-  }
+  @override
+  Future<void> close() => _call.close();
 
   static const _transcriber = "gpt-4o-mini-transcribe";
 
-  static Map<String, dynamic> _settings(LiveBrief brief, String model) => {
+  Map<String, dynamic> _settings(String instructions) => {
     "type": "realtime",
-    "model": model,
-    "instructions": brief.instructions,
+    "model": _model,
+    "instructions": instructions,
     "output_modalities": ["audio"],
     "audio": {
       "input": {
@@ -58,37 +69,20 @@ class RealtimeSession implements LiveSession {
         },
         "transcription": {"model": _transcriber},
       },
-      "output": {"voice": ?brief.voice},
+      "output": {"voice": ?_voice},
     },
     "tools": [
-      {
-        "type": "function",
-        "name": LiveBrief.handOffTool,
-        "description":
-            "Hand work to the agent: anything to look up, run, read, write or "
-            "change. It starts at once and reports back here.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "request": {
-              "type": "string",
-              "description": "What to do, in full, in the user's terms.",
-            },
-          },
-          "required": ["request"],
+      for (final tool in liveTools)
+        {
+          "type": "function",
+          "name": tool.name,
+          "description": tool.description,
+          "parameters": tool.schema,
         },
-      },
-      {
-        "type": "function",
-        "name": LiveBrief.staySilentTool,
-        "description": "Say nothing, where nothing needs saying.",
-        "parameters": {"type": "object", "properties": <String, dynamic>{}},
-      },
     ],
     "tool_choice": "auto",
   };
 
-  final LiveCall _call;
   final _events = StreamController<LiveEvent>();
 
   /// What each caption still being spoken holds so far.
@@ -114,6 +108,20 @@ class RealtimeSession implements LiveSession {
 
   @override
   Stream<LiveEvent> get events => _events.stream;
+
+  /// The call takes out of what it hears what it plays.
+  @override
+  bool get canBeSpokenOver => true;
+
+  @override
+  ValueListenable<double> get microphoneLevel => _call.microphoneLevel;
+
+  @override
+  ValueListenable<double> get speakerLevel => _call.speakerLevel;
+
+  /// The service hears the silence, and takes the utterance for finished.
+  @override
+  void setMicrophone(bool on, {bool finish = false}) => _call.setMicrophone(on);
 
   @override
   void tell(String context) => _create({
@@ -142,8 +150,16 @@ class RealtimeSession implements LiveSession {
 
   @override
   void cutReply() {
+    _shutSpeaker();
     if (_replying) _send({"type": "response.cancel"});
     if (_playing) _send({"type": "output_audio_buffer.clear"});
+  }
+
+  /// What was already sent of the reply is not to be heard. The speaker comes
+  /// back as the reply ends rather than as the next starts, whose first sound
+  /// would race it.
+  void _shutSpeaker() {
+    if (_playing) _call.setSpeaker(false);
   }
 
   /// A reply under way was started before what the ask is about, so it never
@@ -174,6 +190,7 @@ class RealtimeSession implements LiveSession {
         "item_id": final String item,
       }:
         _userSpeaking = true;
+        _shutSpeaker();
         _events.add(UserSpoke(item));
       case {
         "type": "conversation.item.input_audio_transcription.delta",
@@ -238,6 +255,7 @@ class RealtimeSession implements LiveSession {
         "type": "output_audio_buffer.stopped" || "output_audio_buffer.cleared",
       }:
         _playing = false;
+        _call.setSpeaker(true);
         _events.add(const ReplyEnded());
       case {"type": "error", "error": final Map error}:
         _refused(error);
@@ -256,29 +274,16 @@ class RealtimeSession implements LiveSession {
 
   void _called(String id, String tool, String arguments) {
     switch (tool) {
-      case LiveBrief.handOffTool:
-        final request = _requestIn(arguments);
+      case handOffName:
+        final request = handOffRequestIn(arguments);
         if (request != null) return _events.add(HandOffAsked(id, request));
         completeHandOff(id, "Nothing was passed on: the request was empty.");
         askReply();
-      case LiveBrief.staySilentTool:
+      case staySilentName:
         completeHandOff(id, "");
       default:
         logFailure("voice", "a live model called an unknown tool");
     }
-  }
-
-  static String? _requestIn(String arguments) {
-    try {
-      if (jsonDecode(arguments) case {
-        "request": final String request,
-      } when request.trim().isNotEmpty) {
-        return request.trim();
-      }
-    } on FormatException {
-      // As empty.
-    }
-    return null;
   }
 
   /// Most errors are one event refused, the session going on. An ask refused

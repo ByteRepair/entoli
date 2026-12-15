@@ -27,7 +27,7 @@ void main() {
 
   setUp(() async {
     app = TestApp.create();
-    service = await app.pickConversationModel();
+    service = await app.pickSpeechToSpeechModel();
   });
   tearDown(() => app.dispose());
 

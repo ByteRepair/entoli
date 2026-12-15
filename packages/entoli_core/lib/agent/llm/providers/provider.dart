@@ -142,10 +142,11 @@ abstract class LlmProvider {
   /// taken to be anything the API answers, since it was picked for that.
   List<Model> serve(String id, ModelInfo? info, ModelHost host) => [
     if (info?.talks ?? true)
-      HostedChatModel((
-        providerId: this.id,
-        modelId: id,
-      ), info ?? ModelInfo(id: id)),
+      HostedChatModel(
+        (providerId: this.id, modelId: id),
+        info ?? ModelInfo(id: id),
+        host.client,
+      ),
   ];
 
   /// Every model it describes, as what each can do.
@@ -309,11 +310,11 @@ class OpenAiCompatibleProvider extends LlmProvider {
               (text) => client().speak(text, model: id, voice: voice),
         ),
       if (converses(id, info))
-        HostedConversationModel(
+        HostedSpeechToSpeechModel(
           ref,
           known,
-          (call, brief) => client().converse(call, brief, model: id),
-          voices: conversationVoices,
+          (call, {voice}) => client().converse(call, model: id, voice: voice),
+          voices: speechToSpeechVoices,
         ),
     ];
   }
@@ -325,8 +326,8 @@ class OpenAiCompatibleProvider extends LlmProvider {
   /// Whether [id] holds a live conversation here, the same way.
   bool converses(String id, ModelInfo? info) => info?.converses ?? true;
 
-  /// The voices its conversation models answer in, where it documents them.
-  List<String> get conversationVoices => const [];
+  /// The voices its speech-to-speech models answer in, where it documents them.
+  List<String> get speechToSpeechVoices => const [];
 
   /// What the key is asked about: the model list, which most of these keep
   /// behind it.

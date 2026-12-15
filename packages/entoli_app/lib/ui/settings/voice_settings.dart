@@ -25,10 +25,9 @@ import "settings_part_page.dart";
 
 const _app = AppAddress();
 
-/// Settings > Voice: the model that holds voice mode's conversation, or the two
-/// that take turns at it, picked on the same catalog page as every other model,
-/// and where Android's assistant gesture
-/// lands. Downloading is Settings > On-device's.
+/// Settings > Voice: the model that holds voice mode's conversation, or those
+/// that do it between them, picked on the same catalog page as every other
+/// model, and where Android's assistant gesture lands. Downloading is Settings > On-device's.
 class VoiceSettings extends SettingsCategoryPage {
   const VoiceSettings({super.key});
 
@@ -59,7 +58,8 @@ class _VoiceSection extends ConsumerWidget {
     final voice = ref.watch(voiceProvider);
     final settings = ref.watch(appSettingsProvider);
     final notifier = ref.read(appSettingsProvider.notifier);
-    final live = ref.watch(liveVoiceReadyProvider);
+    final plan = ref.watch(voicePlanProvider);
+    final alone = plan is SpeechToSpeechPlan;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -68,20 +68,31 @@ class _VoiceSection extends ConsumerWidget {
           description: context.tr.settings.whatListensAndWhatSpeaks,
         ),
         _VoicePicker(
-          label: context.tr.settings.conversationModel,
-          role: ModelRole.conversation,
-          off: context.tr.settings.voiceModeUsesTheTwo,
-          choice: voiceConversationChoice(settings),
-          onChanged: notifier.setVoiceConversation,
+          label: context.tr.settings.speechToSpeechModel,
+          role: ModelRole.speechToSpeech,
+          off: context.tr.settings.voiceModeUsesTheModels,
+          choice: voiceSpeechToSpeechChoice(settings),
+          onChanged: notifier.setVoiceSpeechToSpeech,
         ),
-        const _ConversationVoiceField(),
+        const _SpeechToSpeechVoiceField(),
+        EnabledRows(
+          enabled: !alone,
+          child: _VoicePicker(
+            label: context.tr.settings.conversationModel,
+            // It hands work over through a tool.
+            role: ModelRole.agent,
+            off: context.tr.settings.withoutOneYouAndThe,
+            choice: voiceConversationChoice(settings),
+            onChanged: notifier.setVoiceConversation,
+          ),
+        ),
         // Where neither a download nor a provider can listen, the system's
         // engine is the only answer, and a picker of one says nothing. A
-        // conversation model hears for itself; the speech model below is still
-        // what reads a message out.
+        // speech-to-speech model hears for itself; the speech model below is
+        // still what reads a message out.
         if (voice.hasModelCatalog)
           EnabledRows(
-            enabled: !live,
+            enabled: !alone,
             child: _VoicePicker(
               label: context.tr.settings.recognitionModel,
               role: ModelRole.transcription,
@@ -106,7 +117,7 @@ class _VoiceSection extends ConsumerWidget {
         // Without a picker, the system's engine always listens.
         EnabledRows(
           enabled:
-              live ||
+              alone ||
               !voice.hasModelCatalog ||
               voiceRecognitionChoice(settings).modelId != null,
           child: ScopedSwitch(
@@ -116,6 +127,12 @@ class _VoiceSection extends ConsumerWidget {
             subtitle: context.tr.settings.openTheMicrophoneOnlyWhile,
           ),
         ),
+        if (plan != null)
+          mutedParagraph(context, switch (plan) {
+            SpeechToSpeechPlan() => context.tr.settings.voiceModeIsALive,
+            ConversationPlan() => context.tr.settings.voiceModeIsAConversation,
+            TurnsPlan() => context.tr.settings.voiceModeTakesTurns,
+          }),
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],
     );
@@ -153,22 +170,22 @@ class _VoicePicker extends StatelessWidget {
   );
 }
 
-/// The voice a conversation model answers in: one of those its provider
+/// The voice a speech-to-speech model answers in: one of those its provider
 /// documents, or the provider's own name for one typed where it documents none.
-class _ConversationVoiceField extends ConsumerWidget {
-  const _ConversationVoiceField();
+class _SpeechToSpeechVoiceField extends ConsumerWidget {
+  const _SpeechToSpeechVoiceField();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final model = ref.watch(pickedConversationProvider);
+    final model = ref.watch(pickedSpeechToSpeechProvider);
     if (model == null) return const SizedBox.shrink();
     final scope = scopeOf(ref, _app);
-    final picked = scope.resolve(SettingKeys.voiceConversationVoice);
+    final picked = scope.resolve(SettingKeys.voiceSpeechToSpeechVoice);
     Future<void> write(String? voice) =>
-        scope.write(SettingKeys.voiceConversationVoice, voice);
+        scope.write(SettingKeys.voiceSpeechToSpeechVoice, voice);
     if (model.voices.isNotEmpty) {
       return InstalledPicker(
-        label: context.tr.settings.conversationVoice,
+        label: context.tr.settings.speechToSpeechVoice,
         description: context.tr.settings.itHearsYouAndAnswers,
         none: context.tr.settings.theModelsDefault,
         value: picked,
@@ -179,15 +196,15 @@ class _ConversationVoiceField extends ConsumerWidget {
       );
     }
     return PromptedRow(
-      label: context.tr.settings.conversationVoice,
+      label: context.tr.settings.speechToSpeechVoice,
       shown: picked ?? context.tr.settings.theModelsDefault,
       subtitle: context.tr.settings.itHearsYouAndAnswers,
       initial: picked ?? "",
       hint: context.tr.settings.asTheProviderNamesIt,
       allowBlank: true,
       reset: scope.resetOf(
-        SettingKeys.voiceConversationVoice,
-        title: context.tr.settings.conversationVoice,
+        SettingKeys.voiceSpeechToSpeechVoice,
+        title: context.tr.settings.speechToSpeechVoice,
         write: (voice) => guarded(context, () => write(voice)),
       ),
       onSaved: (text) {

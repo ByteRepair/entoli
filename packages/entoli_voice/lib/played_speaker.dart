@@ -5,6 +5,7 @@ import "dart:typed_data";
 import "package:audioplayers/audioplayers.dart";
 import "package:path/path.dart" as p;
 
+import "android_call.dart";
 import "voice_strategies.dart";
 
 /// Where a spoken sentence is written on its way to the player. Genuinely
@@ -26,6 +27,9 @@ abstract class PlayingSpeaker implements Speaker {
     _player.onPlayerComplete.listen((_) => unawaited(_playNext()));
     unawaited(_open());
   }
+
+  @override
+  Future<void> joinCall() => _player.setAudioContext(AndroidCall.audio);
 
   final _player = AudioPlayer();
   final _signals = StreamController<SpeechSignal>();

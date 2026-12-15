@@ -7,8 +7,10 @@ import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 
+import "android_call.dart";
 import "remote_speaker.dart";
 import "sherpa_voice.dart";
+import "voice_channel.dart";
 import "voice_strategies.dart";
 
 /// Voice mode on Android: the device's own `TextToSpeech` and
@@ -52,16 +54,23 @@ class AndroidVoice extends Voice {
     required Speaking speaking,
     int speaker = 0,
     String? language,
+    bool calling = false,
   }) async {
     Listener? listener;
+    final onCall = calling && hearing != null && !_hearsNatively(hearing)
+        ? await placeableCall()
+        : null;
     if (hearing case HearOnDevice(:final model) when model.isNative) {
       // Asked for even where nothing is about to listen: the grant is what
       // makes the Talk button work, and a permission sheet on the first press
       // is one nobody expected.
       (await openMicrophone()).dispose();
-      listener = NativeSpeechRecognizer(language: language);
+      listener = NativeSpeechRecognizer(
+        language: language,
+        calling: calling && recognizerCancelsEcho,
+      );
     } else if (hearing != null) {
-      listener = await _sherpa.sherpaListener(hearing);
+      listener = await _sherpa.sherpaListener(hearing, call: onCall);
     }
     // `speaker` is the sherpa catalog's idea of which voice in a model file to
     // use, and the system synthesiser has no such thing — the voice is the
@@ -69,31 +78,43 @@ class AndroidVoice extends Voice {
     // native half and nothing is passed on. The language is the picker it
     // draws instead — and is likewise the native synthesiser's: a downloaded
     // model speaks the language it was trained on.
-    return composeSession(listener, switch (speaking) {
-      SpeakOnDevice(:final model) when model.isNative => Future.value(
-        NativeTextToSpeech(language: language),
-      ),
-      SpeakOnDevice(:final model) => _sherpa.sherpaSpeaker(model, speaker),
-      SpeakThrough(:final synthesize) => Future.value(
-        RemoteSpeaker(synthesize),
-      ),
-    });
+    Future<Speaker> speaks() async {
+      final Speaker made = switch (speaking) {
+        SpeakOnDevice(:final model) when model.isNative => NativeTextToSpeech(
+          language: language,
+        ),
+        SpeakOnDevice(:final model) => await _sherpa.sherpaSpeaker(
+          model,
+          speaker,
+        ),
+        SpeakThrough(:final synthesize) => RemoteSpeaker(synthesize),
+      };
+      if (onCall != null) {
+        await made.joinCall();
+        await onCall.place();
+      }
+      return made;
+    }
+
+    return composeSession(listener, speaks());
   }
+
+  static bool _hearsNatively(Hearing hearing) =>
+      hearing is HearOnDevice && hearing.model.isNative;
+
+  /// Whether the system recognizer can be put on a call. Android's opens the
+  /// microphone in a process of its own, on a source no app chooses.
+  bool get recognizerCancelsEcho => false;
+
+  /// The call a microphone this app opens listens on, where the device cancels
+  /// echo on one.
+  Future<AndroidCall?> placeableCall() async =>
+      await AndroidCall.available() ? AndroidCall() : null;
 
   @override
   ({String recognition, String speech}) get nativePicks =>
       (recognition: nativeRecognition.id, speech: nativeSpeech.id);
 }
-
-/// The platform channel bridging the systems' engines — Android's
-/// `TextToSpeech` and `SpeechRecognizer`, iOS's on-device pair — to the
-/// [Listener]/[Speaker] strategies. One channel for
-/// both, registered on the cached engine against the application context like
-/// the other channels — see `VoiceChannel.kt` and `VoiceChannel.swift`.
-/// Compiles everywhere; a platform
-/// with nothing answering throws, which the strategies surface as
-/// [VoiceFailed] the way any other engine fault is surfaced.
-const voiceChannel = MethodChannel("agent_chat/voice");
 
 /// What the device's own engines are, by the probe both `VoiceChannel.kt` and
 /// `VoiceChannel.swift` answer, or none where nothing is on the other end —
@@ -159,18 +180,29 @@ final Stream<MethodCall> nativeVoiceCalls = () {
 /// this hands all three to [MicrophoneListener], which is where the gate, the
 /// level and the event stream are. What is left here is the channel.
 class NativeSpeechRecognizer extends MicrophoneListener {
-  NativeSpeechRecognizer({this.language}) : super(LoudnessGate()) {
+  NativeSpeechRecognizer({this.language, this.calling = false})
+    : super(LoudnessGate()) {
     _calls = nativeVoiceCalls.listen(_onCall);
   }
 
   /// The BCP-47 tag to hear in, or null for the device's own.
   final String? language;
 
+  /// Whether the channel is to cancel the echo, which only the Apples' can.
+  final bool calling;
+
+  @override
+  bool get cancelsEcho => calling;
+
   late final StreamSubscription<MethodCall> _calls;
 
   void _onCall(MethodCall call) {
     if (closed) return;
     switch (call.method) {
+      case "began":
+        began();
+      case "nothing":
+        nothing();
       case "heard":
         heard((call.arguments as String?) ?? "");
       case "rms":
@@ -189,6 +221,7 @@ class NativeSpeechRecognizer extends MicrophoneListener {
         "on": on,
         "finish": finish,
         if (on) "language": language,
+        if (on) "calling": calling,
       });
     } on PlatformException catch (e) {
       // Only opening it is a failure worth the session: nothing that goes wrong
@@ -333,6 +366,10 @@ class NativeTextToSpeech implements Speaker {
 
   @override
   Stream<SpeechSignal> get signals => _signals.stream;
+
+  /// The channel's own call does it for the synthesiser it holds.
+  @override
+  Future<void> joinCall() async {}
 
   @override
   Future<void> speak(String text) async {

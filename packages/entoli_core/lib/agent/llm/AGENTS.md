@@ -128,7 +128,8 @@ CLI providers in `packages/entoli_app/lib/data/builtin/llm/AGENTS.md`.
 **What a model can do is its type.** A provider `serve`s a model id as one
 `Model` per thing it does
 (`packages/entoli_core/lib/model/model_capability.dart`): a `ChatModel`, an
-`ImageModel`, a `TranscriptionModel`, a `SynthesisModel`, a `ConversationModel`.
+`ImageModel`, a `TranscriptionModel`, a `SynthesisModel`, a
+`SpeechToSpeechModel`.
 `LlmProvider` serves chat alone; `OpenAiCompatibleProvider` adds the others over
 its client's image, audio and realtime endpoints, as the model's catalog entry
 describes it, or all of them for an id the catalog does not describe. `OnDeviceProvider` serves the
@@ -147,10 +148,14 @@ answering yet" arrives without the registry knowing there is such a thing. See
 "Running a model on the device" in
 `packages/entoli_app/lib/data/local/AGENTS.md`.
 
-**A conversation model talks over a call, and its protocol is one class.**
-`ConversationModel.converse` takes a `LiveCall` (`model/live_voice.dart`, the
-port WebRTC answers) and gives back a `LiveSession`: `LiveEvent`s out, and what
-can be asked of it in. `RealtimeSession` is OpenAI's Realtime API as that. The
+**The two live engines are two classes behind `LiveSession`**
+(`model/live_voice.dart`): `LiveEvent`s out, what can be asked of it in, and the
+devices it runs on. A model's `converse` builds one. They share the two tools
+(`live_tools.dart`) and no base class: one answers a service's protocol and the
+other makes requests of its own, and nothing else in them is the same.
+
+**`RealtimeSession`** is OpenAI's Realtime API over a `LiveCall`, the port
+WebRTC answers, which it owns. The
 call is made with one HTTP request, the offer and the whole session in it, so
 the key stays this side of the connection; everything after is JSON on the
 call's channel. Three rules in it:
@@ -161,11 +166,30 @@ call's channel. Three rules in it:
   refused ask is matched by its `event_id`, the only thing that names it.
 - **What was heard of a cut reply is the service's to know.** Over WebRTC it
   holds the audio it has yet to send, so it truncates its own record when the
-  user speaks; `cutReply` cancels and clears, and sends no position.
+  user speaks; `cutReply` cancels and clears, and sends no position. What was
+  already sent is kept from being heard by shutting the speaker, which comes
+  back as the reply ends rather than as the next starts, whose first sound would
+  race it.
 - **An utterance nobody could transcribe still finishes**, with no text, so
   nothing waits on its words.
 
-Which models converse is models.dev's word, audio in and audio out, and it
+**`SpokenChatSession`** is any `ChatModel` between the two halves of a
+`VoiceSession`, which it owns: the halves are the voice package's, and the port
+is what the core has of them. `_SpokenReply` is one answer, spoken by the
+sentence while it is written, and `_SpokenLog` what the model has heard, said and
+been told.
+
+- **A reply is owed, not made, while somebody is speaking or one is under way.**
+  `VoiceBegan` is what cuts a reply; an engine that cannot say it cuts on
+  `VoiceHeard`. A reply cut before any of it was spoken is owed again.
+- **A tool call is answered as it is made**, since no request may go out with
+  one open. What came of a hand-off is told after, and everything told is a user
+  message: Anthropic's and Apple's clients move a system one to the top. User
+  messages in a row are sent as one, which some local templates insist on.
+- **A cut reply is kept as far as it was handed over to be spoken**, with a note
+  that it was cut. How far it was heard is not known here.
+
+Which models are speech-to-speech is models.dev's word, audio in and audio out, and it
 lists them for gateways that may not answer `/realtime/calls`. Its `openai`
 entry lists none: "Add model" has a kind for one. Google's live models speak
 another protocol, so `GoogleProvider` serves none.

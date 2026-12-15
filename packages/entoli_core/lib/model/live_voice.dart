@@ -39,30 +39,32 @@ abstract interface class LiveCall {
   Future<void> close();
 }
 
-/// What a session opens with.
-class LiveBrief {
-  const LiveBrief({required this.instructions, this.voice});
-
-  /// What the model is told. They name the two tools every session offers it,
-  /// [handOffTool] and [staySilentTool].
-  final String instructions;
-
-  /// The provider's name for a voice; null takes its default.
-  final String? voice;
-
-  /// Passes work to the agent: a [HandOffAsked].
-  static const handOffTool = "hand_off";
-
-  /// Answers with nothing, where a reply was asked for and none is due.
-  static const staySilentTool = "stay_silent";
-}
-
-/// A conversation a model is holding over a [LiveCall]: one provider's
-/// protocol, read into [LiveEvent]s and driven by what can be asked of it.
-/// Closing the call ends it.
+/// Whatever plays the voice's part in a live conversation, device and all: one
+/// model that hears and answers by itself, or several put together. It is read
+/// as [LiveEvent]s and driven by what can be asked of it, and nothing above
+/// knows which it is.
 abstract interface class LiveSession {
-  /// Done after the one [LiveEnded].
+  /// Opens the devices, the microphone shut, and starts the conversation with
+  /// [instructions]. They name the two tools every session gives its model,
+  /// `hand_off` and `stay_silent`. Throws where something refused; [close] is
+  /// the caller's either way, and may come before this is done.
+  Future<void> open(String instructions);
+
+  /// Done after the one [LiveEnded], where it ends by itself.
   Stream<LiveEvent> get events;
+
+  /// Whether the microphone can stay open while a reply plays, the echo of it
+  /// cancelled before it is heard. Where it cannot, a microphone left open
+  /// would have the voice answering itself. False until [open] is done.
+  bool get canBeSpokenOver;
+
+  /// How loud each side is, 0 to 1. Null where that is not known.
+  ValueListenable<double>? get microphoneLevel;
+  ValueListenable<double>? get speakerLevel;
+
+  /// [finish] keeps what was being said as it shut, which otherwise may be
+  /// dropped.
+  void setMicrophone(bool on, {bool finish = false});
 
   /// Adds [context] to what the model knows, without asking it to speak.
   void tell(String context);
@@ -77,9 +79,10 @@ abstract interface class LiveSession {
   /// Takes back an ask still waiting.
   void withdrawAsk();
 
-  /// Cuts the reply where it has been played to, which is all of it the model
-  /// remembers having said.
+  /// Cuts the reply, at once and for good. The model is left knowing it was.
   void cutReply();
+
+  Future<void> close();
 }
 
 enum LiveSpeaker { user, assistant }

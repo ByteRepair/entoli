@@ -1,6 +1,7 @@
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/model_host/model_process.dart";
+import "package:entoli_voice/android_call.dart";
 import "package:entoli_voice/android_voice.dart";
 import "package:entoli_voice/voice_strategies.dart"
     show SpeechFailed, SpeechSignal, SpeechSilent;
@@ -113,6 +114,71 @@ void main() {
       "on": true,
       "finish": false,
       "language": null,
+      "calling": false,
+    });
+  });
+
+  testWidgets("the first word is said, and a room away it is not", (
+    tester,
+  ) async {
+    final (recognizer, events) = await listening(tester);
+    await room(0.0);
+    await incoming("rms", 20.0);
+    await incoming("began");
+    await incoming("heard", "somebody talking");
+    await incoming("rms", 5.0);
+    await incoming("began");
+    await incoming("heard", "the next room over");
+    await tester.pump();
+    expect(events.map((e) => e.runtimeType), [VoiceBegan, VoiceHeard]);
+
+    events.clear();
+    await incoming("rms", 20.0);
+    await incoming("began");
+    await incoming("nothing");
+    await tester.pump();
+    expect(events.map((e) => e.runtimeType), [VoiceBegan, VoiceCameToNothing]);
+  });
+
+  testWidgets("a live conversation asks the channel to cancel the echo", (
+    tester,
+  ) async {
+    final recognizer = NativeSpeechRecognizer(calling: true);
+    addTearDown(recognizer.dispose);
+    await recognizer.setListening(true);
+    expect(invoked.single.arguments["calling"], isTrue);
+    expect(recognizer.cancelsEcho, isTrue);
+  });
+
+  group("Android's calling mode", () {
+    void answering(Object? Function(String method) answer) =>
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              channel,
+              (call) async => answer(call.method),
+            );
+
+    testWidgets("is for a phone that says it cancels echo", (tester) async {
+      answering((_) => true);
+      expect(await AndroidCall.available(), isTrue);
+      answering((_) => false);
+      expect(await AndroidCall.available(), isFalse);
+      answering((_) => throw PlatformException(code: "error"));
+      expect(await AndroidCall.available(), isFalse);
+    });
+
+    testWidgets("cancels nothing where it would not start", (tester) async {
+      answering((_) => throw PlatformException(code: "error"));
+      final refused = AndroidCall();
+      await refused.place();
+      expect(refused.isPlaced, isFalse);
+
+      answering((_) => null);
+      final call = AndroidCall();
+      await call.place();
+      expect(call.isPlaced, isTrue);
+      await call.end();
+      expect(call.isPlaced, isFalse);
     });
   });
 

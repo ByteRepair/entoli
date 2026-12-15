@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/live_voice.dart";
-import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 
@@ -10,38 +9,33 @@ import "live_conversation.dart";
 import "voice_dialogue.dart";
 import "voice_state.dart";
 
-/// Talking with one model that hears and answers by itself, both at once,
-/// while the agent works in the chat: a call, and the [LiveConversation] on it.
+/// Talking with a model that answers by itself while the agent works in the
+/// chat: a [LiveSession], and the [LiveConversation] over it.
 class LiveDialogue implements VoiceDialogue {
   LiveDialogue(
     this._stage,
-    this._model, {
-    required this._voice,
-    required this._calls,
+    this._session, {
     required this._briefing,
     required this._ended,
   });
 
   final VoiceStage _stage;
-  final ConversationModel _model;
-  final String? _voice;
-  final LiveVoice _calls;
+  final LiveSession _session;
 
   /// Writes what the model is told as it starts.
   final Future<String> Function() _briefing;
 
-  /// What the user is told where the call ends without them.
+  /// What the user is told where the session ends without them.
   final String _ended;
 
-  LiveCall? _call;
   LiveConversation? _conversation;
   var _closed = false;
 
   @override
   ValueListenable<double>? levelIn(VoiceStatus status) =>
       status == VoiceStatus.speaking
-      ? _call?.speakerLevel
-      : _call?.microphoneLevel;
+      ? _session.speakerLevel
+      : _session.microphoneLevel;
 
   @override
   ValueListenable<List<Caption>>? get captions =>
@@ -51,30 +45,26 @@ class LiveDialogue implements VoiceDialogue {
   Future<void> open() async {
     final instructions = await _briefing();
     if (_closed) return;
-    final call = _call = _calls.call();
-    final session = await _model.converse(
-      call,
-      LiveBrief(instructions: instructions, voice: _voice),
-    );
-    // Closing while it opened closed the call under it.
+    await _session.open(instructions);
     if (_closed) return;
     _conversation = LiveConversation(
-      session,
-      call,
+      _session,
       _stage,
       onEnded: (error) => unawaited(_stage.fail(error ?? _ended)),
     );
   }
 
-  /// The whole time: the call cancels the echo of the reply, so what it hears
-  /// over one is the user.
+  /// The whole time, the agent's turn included, but for a reply it would hear
+  /// itself say.
   @override
-  bool hears(VoiceViewState state) => state.isOn && !state.paused;
+  bool hears(VoiceViewState state) =>
+      state.isOn &&
+      !state.paused &&
+      (_session.canBeSpokenOver || state.status != VoiceStatus.speaking);
 
-  /// The service hears the silence, and takes the utterance for finished.
   @override
   void setMicrophone(bool on, {required bool finish}) =>
-      _call?.setMicrophone(on);
+      _session.setMicrophone(on, finish: finish);
 
   @override
   void follow(ChatViewState? was, ChatViewState now) =>
@@ -87,6 +77,6 @@ class LiveDialogue implements VoiceDialogue {
   Future<void> close() async {
     _closed = true;
     _conversation?.close();
-    await _call?.close();
+    await _session.close();
   }
 }
