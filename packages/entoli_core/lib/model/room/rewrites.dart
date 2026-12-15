@@ -5,8 +5,8 @@ import "room_view.dart";
 /// Changes that replace the conversation whole: a move between threads, a
 /// thread deleted, a compaction's marker. Each appends its record and loads
 /// the chat back, so while any is in flight the conversation on screen is
-/// about to be replaced: a thread change, worked out from it, asks
-/// [inFlight] first.
+/// about to be replaced. A thread change is worked out from it, so it
+/// asks [inFlight] first.
 final class Rewrites {
   Rewrites(this._view, this._repo);
 

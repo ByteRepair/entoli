@@ -101,10 +101,7 @@ class ChatRoom {
   final RoomHost _host;
 
   /// The first read of the chat off disk. **Whatever may be the first thing
-  /// asked of a room waits on it**: a room is built the moment something
-  /// asks for it and driven in the same breath, and a turn started before
-  /// this lands finds no chat and silently does nothing. What acts on a turn
-  /// in flight does not wait: a turn runs, so the chat is read.
+  /// asked of a room waits on it**; see `Loading` in the room's notes.
   late final Loading _loading;
 
   static const _uuid = Uuid();
