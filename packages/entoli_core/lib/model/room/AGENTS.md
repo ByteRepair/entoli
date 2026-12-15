@@ -24,9 +24,8 @@ each under `model/room/`:
   It is the room around **`Schedule`**, which is the order alone — the
   per-member FIFOs, the parked wave, the generation cap — with no I/O.
   `OmadaOrdering` carries the policy as two methods, `admits` and
-  `waitsForWave`, rather than a scheduler per ordering.
-  A stop clears it at once, not as the turns end, so a pass still seating
-  a round's members seats no more.
+  `waitsForWave`, rather than a scheduler per ordering. It holds the
+  current **`Round`**; see "When a turn is over".
 - **`Steers`** — what is said to a turn while it runs: offered to the
   turn it addresses, sent after it instead, or taken back.
 - **`RoomReactions`** — a reaction made or taken back.
@@ -84,7 +83,7 @@ A piece is named in the plural for the things it keeps or makes (`Turns`,
 `Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `Compactions`,
 `Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`, `IntegrationAnswers`,
 `ThreadChanges`), or in the singular for the one thing it is (`Floor`,
-`Opening`, `Loading`, `Background`).
+`Round`, `Opening`, `Loading`, `Background`).
 
 The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.
@@ -340,13 +339,17 @@ app in that window would lose them — and would leave a log that reads as kille
 when it was not. The window is milliseconds on a disk. A write that fails still
 has to clear the flag, or the composer stays disabled with nothing running.
 
-**A stop is the round's, whenever it lands.** `_stopAll` clears the floor at
-once, so a pass still seating the round's members seats no more. A stop
-arriving while a turn's close or its unread says are being written finds
-its end decided — the log says `done` — and the room still treats the round
-as stopped
-(`Turn.stopped`): what was unread lands unsent, nothing hands off, and
-whoever waits on what the round had not reached is answered as stopped.
+**A stop is the round's, whenever it lands.** A `Round` is a stretch of the
+room's speaking that one stop ends: each turn keeps the one it was seated in,
+and `Floor` holds the current one. `_stopAll` stops it at once (`Floor.stop`)
+— the schedule is cleared, so a pass still seating its members seats no more,
+and what is said from there is the next round's. Whatever was begun in a
+round asks it before going further: a turn whose end was already decided
+(its close or its unread says being written, or it had left the table while
+a sibling still spoke) hands off to no one, and a say being written lands
+unsent. A turn being stopped takes no more steers; what is said meanwhile
+waits, and is answered once a round the user stopped has ended. The first
+stop is the one that stands.
 
 **What was left running can start the next turn.** A background job, a
 background sub-agent and a sub-session each report to the chat's inbox when they

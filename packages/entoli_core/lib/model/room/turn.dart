@@ -11,17 +11,7 @@ import "../turn_recorder.dart";
 import "agent.dart";
 import "room_log.dart";
 import "room_view.dart";
-
-/// How a turn is stopped before it ends by itself.
-enum Stop {
-  /// The user's: the turn closes `aborted`, and nothing offers to carry it on.
-  abort,
-
-  /// The app going away: the log is left open, so the chat offers Continue.
-  /// See "Carrying on an interrupted turn" in
-  /// `packages/entoli_core/lib/model/AGENTS.md`.
-  interrupt,
-}
+import "round.dart";
 
 /// The wait before automatic retry round [round] (from 0), cut short when
 /// [stopped] completes.
@@ -90,6 +80,7 @@ final class Turn {
     required this.replyId,
     required this.agent,
     required this.answers,
+    required this.round,
     this.generation = 0,
   }) {
     _recorder = TurnRecorder(
@@ -107,6 +98,9 @@ final class Turn {
 
   /// The say the reply answers: what a stop held for that say finds it by.
   final String? answers;
+
+  /// The round it was seated in.
+  final Round round;
 
   /// Who this turn speaks for.
   final Agent agent;
@@ -145,8 +139,6 @@ final class Turn {
   /// Completes at the turn's true end — across retry rounds, one completion.
   Future<TurnEnd?> get done => _done.future;
 
-  /// How it was told to stop, where it was.
-  Stop? get stopped => _stop;
   bool get isStopped => _stop != null;
 
   /// Write [records] — the say and the empty reply the turn opens with —
@@ -217,7 +209,7 @@ final class Turn {
   /// rather than from the caller, and has to decide the same thing whichever
   /// gets there first.
   void stop(Stop how) {
-    _stop = how;
+    _stop ??= how;
     if (!_stopSignal.isCompleted) _stopSignal.complete();
   }
 

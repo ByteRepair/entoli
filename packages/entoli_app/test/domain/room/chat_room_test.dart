@@ -59,8 +59,8 @@ class _Host implements RoomHost, RoomSettings {
   /// Run once, at the next reading of the roster.
   void Function()? onRoster;
 
-  /// Run once, the first time nothing said to a turn is left unread.
-  void Function()? onSteersRead;
+  /// Run at each state the room shows.
+  void Function(ChatViewState state)? onState;
 
   @override
   Roster roster(String? project) {
@@ -91,10 +91,7 @@ class _Host implements RoomHost, RoomSettings {
   @override
   void stateChanged(ChatViewState state) {
     states.add(state);
-    if (state.steering.isNotEmpty) return;
-    final read = onSteersRead;
-    onSteersRead = null;
-    read?.call();
+    onState?.call(state);
   }
 
   @override
@@ -276,7 +273,9 @@ void main() {
     final done = room.turnDone;
     // The turn's end takes the unread say off the strip, then writes it.
     Future<void>? stopped;
-    host.onSteersRead = () => stopped = room.abort();
+    host.onState = (state) {
+      if (state.steering.isEmpty) stopped ??= room.abort();
+    };
 
     app.backend.hold = null;
     hold.complete();
@@ -290,6 +289,144 @@ void main() {
       ["hello"],
     );
     expect(room.state.chat!.messages.last.plainText, "and another thing");
+  });
+
+  group("in a team", () {
+    PromptLibrary team() => PromptLibrary([
+      for (final name in ["explore", "build", "general"])
+        PromptDocument.parse(
+          CompletionKind.agent,
+          name,
+          "---\ndescription: $name\n---\n\nDo $name.\n",
+        ),
+    ]);
+
+    test("a say being written when the round stops is not answered", () async {
+      app.backend.hold = Completer<void>();
+      app.backend.scriptedEvents = const [TextDelta("thinking")];
+      addTearDown(() => app.backend.hold?.complete());
+      final (room, host) = await openRoom();
+      addTearDown(room.dispose);
+      host.team = team();
+      await room.send("@explore, look");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+      // On screen once written, and not yet given to its member.
+      Future<void>? stopped;
+      host.onState = (state) {
+        final last = state.chat?.messages.lastOrNull?.plainText;
+        if (last == "@build, you too") stopped ??= room.abort();
+      };
+
+      await room.send("@build, you too");
+      await stopped;
+
+      expect(stopped, isNotNull);
+      expect(room.state.isRunning, isFalse);
+      expect([for (final p in app.backend.prompts) p.participant], ["explore"]);
+    });
+
+    test("a reply that ended before the stop hands off to no one", () async {
+      final held = app.backend.hold = Completer<void>();
+      addTearDown(() {
+        if (!held.isCompleted) held.complete();
+      });
+      app.backend.scriptedFor = {
+        "build": [
+          const [TextDelta("thinking")],
+        ],
+        "explore": [
+          const [TextDelta("ask @general"), DoneEvent()],
+        ],
+      };
+      final (room, host) = await openRoom();
+      addTearDown(room.dispose);
+      host.team = team();
+      await room.send("@build, look");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "build");
+      // The second member's turn ends by itself, and its end is held open.
+      app.backend.hold = null;
+      final ending = host.ending = Completer<void>();
+      await room.send("@explore, look");
+      await waitFor(() => host.ended.length == 1, what: "explore's end");
+
+      final stopped = room.abort();
+      ending.complete();
+      await stopped;
+      await room.turnDone;
+
+      expect(host.ended, [TurnEnd.done, TurnEnd.aborted]);
+      expect(
+        [for (final p in app.backend.prompts) p.participant],
+        ["build", "explore"],
+      );
+    });
+  });
+
+  test("a say made as the round is stopped is the next round's", () async {
+    final held = app.backend.hold = Completer<void>();
+    addTearDown(() {
+      if (!held.isCompleted) held.complete();
+    });
+    app.backend.scriptedEvents = const [TextDelta("thinking")];
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+    app.backend.hold = null;
+    app.backend.scriptedEvents = const [TextDelta("hi"), DoneEvent()];
+    // Stopped after the say was made and before any turn was offered it.
+    Future<void>? stopped;
+    host.onRoster = () => stopped = room.abort();
+
+    await room.send("next");
+    await stopped;
+    await waitFor(() => app.backend.prompts.length == 2, what: "the answer");
+
+    expect(
+      [for (final p in app.backend.prompts) p.prompt.plainText],
+      ["hello", "next"],
+    );
+    expect(room.state.steering, isEmpty);
+  });
+
+  test("a command stopped as its turn opens does not run", () async {
+    app.backend.scriptedEvents = const [TextDelta("hi"), DoneEvent()];
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => host.settled == 1, what: "the settle");
+    Future<void>? stopped;
+    host.onState = (state) {
+      final last = state.chat?.messages.lastOrNull;
+      if (state.isRunning && last?.role == MessageRole.assistant) {
+        stopped ??= room.abort();
+      }
+    };
+
+    await room.send("/compact");
+    await stopped;
+    // A whole turn later, so a summarizer asked for meanwhile has been.
+    host.onState = null;
+    await room.send("again");
+    await waitFor(() => host.settled == 2, what: "the next turn");
+
+    expect(stopped, isNotNull);
+    expect(app.backend.compactionCalls, isEmpty);
+  });
+
+  test("the first stop is the one that stands", () async {
+    app.backend.hold = Completer<void>();
+    app.backend.scriptedEvents = const [TextDelta("thinking")];
+    addTearDown(() => app.backend.hold?.complete());
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+
+    await Future.wait([room.abort(), room.interrupt()]);
+
+    expect(host.ended, [TurnEnd.aborted]);
+    expect(room.state.chat!.cutOff, isFalse);
   });
 
   test("a step limit's notice goes with the next turn's end", () async {

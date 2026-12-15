@@ -7,6 +7,7 @@ import "../prompt_library.dart" show nameOf;
 import "room_host.dart";
 import "room_log.dart";
 import "room_view.dart";
+import "round.dart";
 import "schedule.dart";
 import "turn.dart";
 
@@ -35,6 +36,10 @@ final class Floor {
   _open;
 
   final _schedule = Schedule();
+  var _round = Round();
+
+  /// The round what is seated or said now belongs to.
+  Round get round => _round;
 
   /// [say] with the routing record it lands on the log with.
   Message stamped(Message say) {
@@ -69,8 +74,10 @@ final class Floor {
   /// when it was said: the stamp is the room's answer, and is not re-read
   /// from the library while the room runs.
   Future<void> queue(List<Message> says) async {
+    final round = _round;
     await land(says);
-    if (_view.chat == null) return;
+    // Stopped while they were written: they stay on the log, unsent.
+    if (round.isStopped || _view.chat == null) return;
     for (final say in says) {
       _schedule.addPrompt([for (final a in say.addressees) ?nameOf(a)], say);
     }
@@ -96,8 +103,17 @@ final class Floor {
   void turnEnded(Turn turn) =>
       _schedule.finished(turn.replyId, turn.generation);
 
-  /// The round was stopped: nothing that waited is said.
+  /// The round failed: nothing that waited is said.
   void clear() => _schedule.clear();
+
+  /// The round is stopped, at once and not as its turns end: nothing that
+  /// waited is said, a pass still seating its members seats no more, and
+  /// what is said from here is the next round's.
+  void stop(Stop how) {
+    _round.stop(how);
+    _round = Round();
+    _schedule.clear();
+  }
 
   /// A turn has ended: the room may hand off. [own] is its reply where it
   /// ended `done` — nothing a failure leaves hands off. Under the wave

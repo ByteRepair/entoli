@@ -40,7 +40,9 @@ final class Steers {
   /// to take it.
   bool offer(Message say) {
     final turn = turnFor(say);
-    if (turn == null || !turn.steers.offer(say)) return false;
+    // A turn being stopped reads no more: the say is the next round's.
+    if (turn == null || turn.isStopped) return false;
+    if (!turn.steers.offer(say)) return false;
     show();
     return true;
   }

@@ -35,6 +35,7 @@ import "room_reactions.dart";
 import "room_state.dart";
 import "room_view.dart";
 import "roster.dart";
+import "round.dart";
 import "steers.dart";
 import "thread_changes.dart";
 import "turn.dart";
@@ -42,7 +43,8 @@ import "turn_waits.dart";
 import "withdrawals.dart";
 
 export "room_host.dart";
-export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
+export "round.dart" show Stop;
+export "turn.dart" show Backoff, RetryPolicy, exponentialBackoff;
 
 /// A conversation is a room: a chat, with the user and its participants —
 /// Athena alone, or with Omada on every agent of the project's library — or
@@ -429,12 +431,12 @@ class ChatRoom {
   Future<void> _stopAll(Stop how) async {
     final turns = _turns.all;
     if (turns.isEmpty) return;
-    // At once, not as the turns end: a pass still seating the round's
-    // members would seat the rest meanwhile.
-    _floor.clear();
+    _floor.stop(how);
     for (final turn in turns) {
       turn.stop(how);
     }
+    // An interruption leaves its questions open, as it leaves its turns.
+    if (how == Stop.abort) _answers.roundStopped(TurnEnd.aborted);
     Future<void> cancel() => _repo.abort(conversation);
     await (how == Stop.interrupt ? _subAgents.interrupting(cancel) : cancel());
     await Future.wait([for (final turn in turns) turn.finish()]);
@@ -514,6 +516,7 @@ class ChatRoom {
       replyId: replyId,
       agent: Agent(_repo, conversation, handle, goal: () => state.chat?.goal),
       answers: answers,
+      round: _floor.round,
       generation: generation,
     );
     _turns.seat(turn);
@@ -574,9 +577,9 @@ class ChatRoom {
     // Disposed mid-open — a chat moved while a turn was starting. The move
     // aborted whatever was running, so this turn never starts.
     if (_disposed) return;
-    if (_commandTakes(turn, prompt)) return;
     // Stopped while it was being written down: the stop has ended it.
     if (turn.isStopped) return;
+    if (_commandTakes(turn, prompt)) return;
     _stops.apply(turn);
     await turn.answer(
       opening.say,
@@ -607,11 +610,10 @@ class ChatRoom {
   /// waiting stays on the log, unsent.
   Future<void> _turnEnded(Turn turn, TurnEnd? reason) async {
     if (_disposed) return;
-    // Asked again after each wait: a stop landing while the turn closes, or
-    // while its unread says are written, finds the end already decided and
-    // still stops the round.
+    // Asked again after each wait: a stop finds the turn's end already
+    // decided, and still stops its round.
     bool goesOn() =>
-        !turn.isStopped &&
+        !turn.round.isStopped &&
         (reason == TurnEnd.done || reason == TurnEnd.stepLimit);
     // What was said to the turn and never read goes after it. Landed while
     // the turn still holds the room, so a send racing this queues behind it.
@@ -630,15 +632,15 @@ class ChatRoom {
     // Let go meanwhile: its holder's settings are gone with it.
     if (_disposed) return;
     if (!goesOn()) {
-      _floor.clear();
       _answers.turnEnded(turn.replyId, reason);
-      // An interruption leaves its questions open, as it leaves its turns.
-      final roundEnd = switch (turn.stopped) {
-        Stop.interrupt => null,
-        Stop.abort => TurnEnd.aborted,
-        null => reason,
-      };
-      if (roundEnd != null) _answers.roundStopped(roundEnd);
+      if (turn.round.stopped == Stop.abort) {
+        // What was said since the stop is the next round's, and is heard.
+        unawaited(_floor.dispatchUnlessWaveRuns());
+      } else if (!turn.round.isStopped) {
+        // A failure ends what waited, as a stop does.
+        _floor.clear();
+        if (reason != null) _answers.roundStopped(reason);
+      }
       return;
     }
     // The user's own words dispatch ahead of the agents': handoffs read the
