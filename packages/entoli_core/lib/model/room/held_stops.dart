@@ -3,8 +3,20 @@ import "dart:async";
 import "turn.dart";
 
 /// The stops asked of turns that have not begun, by the say each will
-/// answer: held until the turn opens, or dropped.
-final class HeldStops {
+/// answer, as whoever asked for one reads them.
+abstract interface class HeldStops {
+  bool holds(String sayId);
+
+  /// Completes as the next stop is held: a caller waiting on something else
+  /// before it asks looks again.
+  Future<void> get next;
+
+  /// The stop held for [sayId] is no longer wanted.
+  void drop(String sayId);
+}
+
+/// Where the room keeps them: held until the turn opens, or dropped.
+final class StopHolds implements HeldStops {
   final _stops = <String, Stop>{};
   var _held = Completer<void>();
 
@@ -15,13 +27,13 @@ final class HeldStops {
     _held = Completer<void>();
   }
 
+  @override
   bool holds(String sayId) => _stops.containsKey(sayId);
 
-  /// Completes as the next stop is held: a caller waiting on something else
-  /// before it asks looks again.
+  @override
   Future<void> get next => _held.future;
 
-  /// The stop held for [sayId] is no longer wanted.
+  @override
   void drop(String sayId) => _stops.remove(sayId);
 
   /// The stop held for the say [turn] answers is the turn's, before its

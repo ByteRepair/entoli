@@ -53,6 +53,7 @@ each under `model/room/`:
 - **`Answers`**, **`HeldStops`**, **`Withdrawals`** — what `ask` callers
   have of the room, by the say they asked with: the answer they wait on, a
   stop held for a turn not begun, and the say taken back before its turn.
+  `HeldStops` is what an asker reads; the room keeps them in `StopHolds`.
 - **`IntegrationAnswers`** — the user's answer to what an integration asked
   for, said as the app's notification.
 - **`RoomHost`** and **`RoomSettings`** — what the room needs of whoever

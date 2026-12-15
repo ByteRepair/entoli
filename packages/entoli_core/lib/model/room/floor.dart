@@ -45,8 +45,8 @@ final class Floor {
   }
 
   /// Say [say] as its own turn: now where the room is idle, in its turn
-  /// where it is not. For what never steers — a reaction, an answer to the
-  /// app's request.
+  /// where it is not. For what does not steer a running turn — a reaction,
+  /// an answer to the app's request, a say no turn took.
   Future<void> sayInTurn(Chat chat, Message say) =>
       _view.isRunning ? sayLater(stamped(say)) : sayNow(chat, say);
 

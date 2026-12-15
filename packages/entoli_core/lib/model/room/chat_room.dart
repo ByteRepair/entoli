@@ -53,10 +53,11 @@ export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
 /// later — who answers it, and what follows when a turn ends. What it decides
 /// with is each a piece of its own: [Turn] runs one participant's turn to its
 /// end, [Floor] holds the order of speaking, [Steering] what is said to a
-/// running turn, [Roster] who a message addresses, [Answers] what an asker
-/// waits on, and [Goals], [Compaction], [ThreadChanges] and [Background]
-/// each own the one thing they are named for. See "The room and its
-/// participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
+/// running turn, [Roster] who a message addresses, and [Answers],
+/// [HeldStops], [Withdrawals], [Reacting], [TurnWaits], [CallNotes],
+/// [IntegrationAnswers], [Goals], [Compaction], [ThreadChanges] and
+/// [Background] each own the one thing they are named for. See "The room
+/// and its participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///
 /// Invariants:
 /// - An agent has at most one turn in flight.
@@ -117,6 +118,7 @@ class ChatRoom {
   );
 
   final Turns _turns = Turns();
+  final _stops = StopHolds();
   late final Answers _answers = Answers(_view, _turns);
   late final Withdrawals _withdrawals = Withdrawals(_view, _log);
   late final RoomSettings _settings = _host.settings;
@@ -348,7 +350,7 @@ class ChatRoom {
       nameOf(reply.author)!,
       answers: at > 0 ? chat.messages[at - 1].id : null,
     );
-    heldStops.apply(turn);
+    _stops.apply(turn);
     await turn.carryOn();
   }
 
@@ -408,15 +410,15 @@ class ChatRoom {
   /// cancelled and its log left open, so the chat offers to carry it on.
   Future<void> interrupt() => _stopAll(Stop.interrupt);
 
-  /// Stop the turn answering [sayId]: now where it runs, or as it begins
-  /// where it has not.
+  /// Stop the turn answering [sayId] as it begins, where it has not; where
+  /// it runs, the round it is in stops whole.
   Future<void> stopAnswering(String sayId, Stop how) async {
     if (_turns.answering(sayId) != null) return _stopAll(how);
-    heldStops.hold(sayId, how);
+    _stops.hold(sayId, how);
   }
 
   /// The stops [stopAnswering] holds for turns that have not begun.
-  final heldStops = HeldStops();
+  HeldStops get heldStops => _stops;
 
   /// The round stops whole: every running turn is marked before the agent is
   /// cancelled, then each is finished.
@@ -571,7 +573,7 @@ class ChatRoom {
     if (_commandTakes(turn, prompt)) return;
     // Stopped while it was being written down: the stop has ended it.
     if (turn.isStopped) return;
-    heldStops.apply(turn);
+    _stops.apply(turn);
     await turn.answer(
       opening.say,
       history: opening.history,

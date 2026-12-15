@@ -62,7 +62,7 @@ sealed class DeviceChat {
   /// and not written to.
   ProviderListenable<TurnDriver?> get driver;
 
-  /// It as its home drives it: null where that is another device.
+  /// It as this device drives it: null where it runs on another.
   HomeChat? get home;
 
   /// Whether [item] can run on it, and why not where it cannot.

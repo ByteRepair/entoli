@@ -81,6 +81,8 @@ final class RoomView {
   /// what a reload would now make of the log, so a turn that gave up is
   /// offered to be carried on straight away — and only one a reload would
   /// offer, a callback having nothing to carry on.
+  ///
+  /// Pre: the turn has left the table.
   void turnEnded(String replyId, TurnEnd? reason) {
     final quiet = !_running();
     final messages = _state.chat?.messages ?? const <Message>[];
