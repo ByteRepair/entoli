@@ -347,6 +347,9 @@ void main() {
         what: "the failure",
       );
       expect(voiceState(id).error, "The call dropped.");
+      // With nothing left to hear, the devices are let go without waiting
+      // for the dock to be dismissed.
+      await waitFor(() => live.closed, what: "the session closing");
     });
   });
 

@@ -356,7 +356,16 @@ that way uses. **The way is picked, never read off the models**: pickers whose
 combination decided it left nobody able to say what the page would do, and a
 way missing a model is not ready rather than another way. Realtime answers in
 a voice of its own, so its speech model is labelled for what it still does,
-reading messages out. Under the pickers are
+reading messages out. **Each picker has a provider's Default**, the model it
+suggests for that half (`transcriptionModel`, `speechModel`, `liveModel` on
+`LlmProvider`, the light default for what talks), resolved when voice mode
+starts (`voiceRecognitionPick` and its kin in `providers.dart`) and adopted
+when a provider is added, like every other role's. A suggestion need not be
+on models.dev, which lists few voice models. **A provider's voice is picked
+from its list** (`speechVoices`, `liveVoices`, the first used until one is
+picked, and in place of a pick made for another provider's model:
+`voiceAmong`), since a request naming none is one some refuse; it is typed
+only where the provider lists none. Under the pickers are
 two fields that never appear together, because each belongs to a kind of engine:
 which voice, for a downloaded model, and which language, for the device's own —
 see "Which language it is asked in". Where Android's assistant gesture lands is

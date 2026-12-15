@@ -32,7 +32,8 @@ class RealtimeSession implements LiveSession {
   final String? _voice;
 
   /// What turns the user's speech into the words the chat keeps.
-  static const _transcriber = "gpt-4o-mini-transcribe";
+  static const _transcriber = "gpt-transcribe";
+  static const _alreadyReplying = "conversation_already_has_active_response";
 
   final _events = StreamController<LiveEvent>();
 
@@ -47,6 +48,14 @@ class RealtimeSession implements LiveSession {
   /// another; [_owed] is the one to ask for after it.
   var _replying = false;
   var _owed = false;
+
+  /// A reply was asked for and the service has not said it started.
+  var _asked = false;
+
+  /// An answer does not wait on words for ever: an utterance the service
+  /// never puts into words would hold every answer after it.
+  Timer? _waiting;
+  static const _wordsWithin = Duration(seconds: 5);
   var _userSpeaking = false;
   var _playing = false;
 
@@ -130,7 +139,7 @@ class RealtimeSession implements LiveSession {
     if (_replying) {
       _owed = true;
     } else {
-      _replying = true;
+      _replying = _asked = true;
       _send({"type": "response.create"});
     }
   }
@@ -142,7 +151,10 @@ class RealtimeSession implements LiveSession {
   }
 
   @override
-  Future<void> close() => _call.close();
+  Future<void> close() {
+    _waiting?.cancel();
+    return _call.close();
+  }
 
   void _send(Map<String, dynamic> event) => _call.send(jsonEncode(event));
 
@@ -179,6 +191,7 @@ class RealtimeSession implements LiveSession {
       case {"type": "response.created"}:
         _userSpeaking = false;
         _replying = true;
+        _asked = false;
       case {"type": "response.done", "response": final Map response}:
         _replying = false;
         _replied(response);
@@ -196,6 +209,16 @@ class RealtimeSession implements LiveSession {
         _events.add(const VoiceSpeaking(false));
       case {"type": "error", "error": final Map error}:
         logFailure("voice", "a live event was refused", error["code"]);
+        // Refused for a reply already being made, it is asked again after
+        // that one; refused otherwise, there is no reply to wait for.
+        if (_asked) {
+          _asked = false;
+          if (error["code"] == _alreadyReplying) {
+            _owed = true;
+          } else {
+            _replying = false;
+          }
+        }
     }
   }
 
@@ -241,7 +264,17 @@ class RealtimeSession implements LiveSession {
   /// Reports the answer once every utterance before it is in words.
   void _settle() {
     final answer = _answer;
-    if (answer == null || _transcribing.isNotEmpty) return;
+    if (answer == null) return;
+    if (_transcribing.isNotEmpty) {
+      _waiting ??= Timer(_wordsWithin, () {
+        logFailure("voice", "an utterance was never put into words");
+        _transcribing.clear();
+        _settle();
+      });
+      return;
+    }
+    _waiting?.cancel();
+    _waiting = null;
     _answer = null;
     final heard = _heard.join(" ");
     _heard.clear();
@@ -249,6 +282,7 @@ class RealtimeSession implements LiveSession {
   }
 
   void _end([String? error]) {
+    _waiting?.cancel();
     if (_events.isClosed) return;
     _events.add(LiveEnded(error));
     unawaited(_events.close());

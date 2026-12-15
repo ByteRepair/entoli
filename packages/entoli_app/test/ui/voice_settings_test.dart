@@ -6,6 +6,8 @@ import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_style.dart";
+import "package:entoli_app/data/builtin/llm/providers/presets.dart"
+    show GoogleProvider;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/widgets/catalog.dart";
 import "package:entoli_app/ui/settings/voice_settings.dart";
@@ -211,6 +213,44 @@ void main() {
       expect(app.voice.speakingWith, isA<SpeakThrough>());
     },
   );
+
+  testWidgets("a provider's voices are a list, the first picked until one is", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await io(
+      tester,
+      () => app.seedProviders([GoogleProvider.preset.copyWith(id: "google")]),
+    );
+    await io(
+      tester,
+      () => app.container.read(appSettingsProvider.notifier).setVoiceSpeech((
+        providerId: "google",
+        modelId: null,
+      )),
+    );
+    await pumpVoice(tester);
+
+    // Its Default is the model it suggests, and reads as one.
+    expect(
+      find.textContaining("Default (gemini-3.8-flash-lite-tts)"),
+      findsOneWidget,
+    );
+    expect(app.container.read(speechReadyProvider), isTrue);
+    expect(find.text("None sent"), findsNothing);
+    final voices = find.byType(DropdownButtonFormField<String>);
+    expect(
+      find.descendant(of: voices, matching: find.text("Kore")),
+      findsOneWidget,
+    );
+
+    await tester.tap(voices);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Puck").last);
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+    expect(app.container.read(appSettingsProvider).voiceSpeechVoice, "Puck");
+  });
 
   testWidgets("deleting the model that was picked unpicks it", (tester) async {
     app = TestApp.create(voiceModels: const {"whisper-tiny"});

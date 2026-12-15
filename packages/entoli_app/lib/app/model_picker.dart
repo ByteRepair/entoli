@@ -124,7 +124,8 @@ String modelFieldLabel({
   required List<LlmProvider> serving,
   required Translations tr,
 }) {
-  if (role.voice) {
+  // A provider's Default reads as one, below, whatever the role.
+  if (role.voice && choice.modelId != null) {
     final pick = refOf(choice);
     return (pick == null
                 ? null

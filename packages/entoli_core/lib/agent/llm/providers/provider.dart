@@ -77,6 +77,18 @@ abstract class LlmProvider {
   /// What the Image LLM's Default resolves to. Null where it makes no images.
   String? get imageModel => null;
 
+  /// What voice mode's Defaults resolve to: the model that hears, the one
+  /// that speaks, and the one that holds a conversation by itself. Null
+  /// where it offers none.
+  String? get transcriptionModel => null;
+  String? get speechModel => null;
+  String? get liveModel => null;
+
+  /// Its names for the voices its speech models read in and its live models
+  /// answer in, the one used unasked first. Empty where it lists none.
+  List<String> get speechVoices => const [];
+  List<String> get liveVoices => const [];
+
   /// Models the provider has retired but models.dev still lists, kept out of
   /// the picker. By hand: nothing a provider answers says which they are.
   Set<String> get retiredModels => const {};
@@ -307,12 +319,14 @@ class OpenAiCompatibleProvider extends LlmProvider {
           known,
           ({voice}) =>
               (text) => client().speak(text, model: id, voice: voice),
+          voices: speechVoices,
         ),
       if (converses(id, info))
         HostedSpeechToSpeechModel(
           ref,
           known,
           (call, {voice}) => client().converse(call, model: id, voice: voice),
+          voices: liveVoices,
         ),
     ];
   }
@@ -321,8 +335,10 @@ class OpenAiCompatibleProvider extends LlmProvider {
   /// one it does not describe, yes — it was picked for that.
   bool transcribes(String id, ModelInfo? info) => info?.transcribes ?? true;
 
-  /// Whether [id] holds a live conversation here, the same way.
-  bool converses(String id, ModelInfo? info) => info?.converses ?? true;
+  /// Whether [id] holds a live conversation here. Not by its description
+  /// alone: an audio chat model has the same one, and the call is a surface
+  /// few of these serve.
+  bool converses(String id, ModelInfo? info) => false;
 
   /// What the key is asked about: the model list, which most of these keep
   /// behind it.

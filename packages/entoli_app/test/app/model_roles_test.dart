@@ -1,6 +1,6 @@
 import "package:entoli_app/app/settings/model_roles.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show OpenAiProvider;
+    show GoogleProvider, OpenAiProvider;
 import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -66,6 +66,30 @@ void main() {
     expect(settings().titleProviderId, "openai");
     expect(settings().imageProviderId, "openai");
     expect(settings().imageModelId, isNull);
+  });
+
+  test("a new provider's voice models are picked where none were", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    AppSettings settings() => app.container.read(appSettingsProvider);
+
+    await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
+    expect(voiceRecognitionPick(settings()), (
+      providerId: "google",
+      modelId: "gemini-flash-lite-latest",
+    ));
+    expect(voiceSpeechPick(settings())?.providerId, "google");
+    // It holds no conversation by itself.
+    expect(voiceLivePick(settings()), isNull);
+
+    await notifier.upsertProvider(OpenAiProvider.preset.copyWith(id: "openai"));
+    expect(voiceLivePick(settings()), (
+      providerId: "openai",
+      modelId: "gpt-realtime-2.1",
+    ));
+    // What was picked stays where it was.
+    expect(voiceRecognitionPick(settings())?.providerId, "google");
   });
 
   test("a role turned off stays off when another provider is added", () async {

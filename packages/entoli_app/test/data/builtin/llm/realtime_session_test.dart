@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:entoli_core/agent/llm/openai_client.dart";
 import "package:entoli_core/model/live_voice.dart";
+import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
@@ -118,6 +119,41 @@ void main() {
     });
     await pumpEventQueue();
     expect(events.whereType<Answered>().single.heard, "how are you");
+  });
+
+  test("an answer stops waiting for words that never come", () {
+    fakeAsync((async) {
+      open();
+      async.flushMicrotasks();
+      call.receive({
+        "type": "input_audio_buffer.committed",
+        "item_id": "item_1",
+      });
+      reply([spoken("Well, thanks.")]);
+      async.elapse(const Duration(seconds: 4));
+      expect(events.whereType<Answered>(), isEmpty);
+
+      async.elapse(const Duration(seconds: 1));
+      expect(events.whereType<Answered>().single.heard, isEmpty);
+    });
+  });
+
+  test("a refused ask to speak does not hold the next one back", () async {
+    await open();
+    session.report("The agent finished.");
+    call.receive({
+      "type": "error",
+      "error": {"code": "invalid_request_error"},
+    });
+    await pumpEventQueue();
+
+    session.report("The agent finished again.");
+    expect(sent().map((event) => event["type"]), [
+      "conversation.item.create",
+      "response.create",
+      "conversation.item.create",
+      "response.create",
+    ]);
   });
 
   test("a hand-off carries the user's own words", () async {

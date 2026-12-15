@@ -1,6 +1,9 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
+import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/model_capability.dart" show voiceAmong;
+import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model.dart";
@@ -94,6 +97,7 @@ class _VoiceSection extends ConsumerWidget {
           _VoicePicker(
             label: tr.hearsAndAnswersYou,
             role: ModelRole.speechToSpeech,
+            suggested: suggestedLive,
             off: tr.nothingToTalkWithVoice,
             choice: voiceLiveChoice(settings),
             onChanged: notifier.setVoiceLive,
@@ -105,6 +109,7 @@ class _VoiceSection extends ConsumerWidget {
             label: tr.talksWithYou,
             // It hands work over through a tool.
             role: ModelRole.agent,
+            suggested: LlmProviderConfig.lightDefaultOf,
             off: tr.nothingToTalkWithVoice,
             choice: voiceTalkerChoice(settings),
             onChanged: notifier.setVoiceTalker,
@@ -115,6 +120,7 @@ class _VoiceSection extends ConsumerWidget {
           _VoicePicker(
             label: tr.recognitionModel,
             role: ModelRole.transcription,
+            suggested: suggestedRecognition,
             off: tr.nothingToListenWithVoice,
             choice: voiceRecognitionChoice(settings),
             onChanged: notifier.setVoiceRecognition,
@@ -126,6 +132,7 @@ class _VoiceSection extends ConsumerWidget {
               ? tr.readsMessagesOut
               : tr.speechModel,
           role: ModelRole.speech,
+          suggested: suggestedSpeech,
           off: tr.nothingToSpeakWithReplies,
           choice: voiceSpeechChoice(settings),
           onChanged: notifier.setVoiceSpeech,
@@ -141,7 +148,7 @@ class _VoiceSection extends ConsumerWidget {
           enabled:
               style == VoiceStyle.realtime ||
               !voice.hasModelCatalog ||
-              voiceRecognitionChoice(settings).modelId != null,
+              voiceRecognitionPick(settings) != null,
           child: ScopedSwitch(
             setting: SettingKeys.voicePushToTalk,
             at: _app,
@@ -155,39 +162,92 @@ class _VoiceSection extends ConsumerWidget {
   }
 }
 
-/// The provider's name for the voice a speech-to-speech model answers in.
+/// The voice a speech-to-speech model answers in.
 class _LiveVoiceField extends ConsumerWidget {
   const _LiveVoiceField();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scope = scopeOf(ref, _app);
-    final name = scope.resolve(SettingKeys.voiceLiveVoice);
-    Future<void> write(String? voice) =>
-        scope.write(SettingKeys.voiceLiveVoice, voice);
-    return PromptedRow(
-      label: context.tr.chat.voice,
-      shown: name ?? context.tr.settings.theProvidersOwn,
-      subtitle: context.tr.settings.theVoiceItAnswersIn,
-      initial: name ?? "",
-      hint: context.tr.settings.asTheProviderNamesIt,
-      allowBlank: true,
-      reset: scope.resetOf(
-        SettingKeys.voiceLiveVoice,
-        title: context.tr.chat.voice,
-        write: (voice) => guarded(context, () => write(voice)),
-      ),
-      onSaved: (text) => write(text.trim().isEmpty ? null : text.trim()),
+    final live = ref.watch(pickedLiveVoiceProvider);
+    if (live == null) return const SizedBox.shrink();
+    return _NamedVoiceField(
+      setting: SettingKeys.voiceLiveVoice,
+      voices: live.voices,
     );
   }
 }
 
-/// One half's picker. No provider recommends a voice model, so no Default
-/// entry.
+/// Which of a provider's voices is used, by its own name for one: picked from
+/// a list where the provider names its voices, the first of them until one
+/// is, and typed where it names none.
+class _NamedVoiceField extends ConsumerWidget {
+  const _NamedVoiceField({
+    required this.setting,
+    required this.voices,
+    this.trailing,
+  });
+
+  final Setting<String> setting;
+  final List<String> voices;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scope = scopeOf(ref, _app);
+    final name = scope.resolve(setting);
+    Future<void> write(String? voice) => scope.write(setting, voice);
+    if (voices.isEmpty) {
+      return PromptedRow(
+        label: context.tr.chat.voice,
+        shown: name ?? context.tr.settings.noneSent,
+        subtitle: context.tr.settings.theProvidersOwnNameFor,
+        initial: name ?? "",
+        hint: context.tr.settings.asTheProviderNamesIt,
+        allowBlank: true,
+        reset: scope.resetOf(
+          setting,
+          title: context.tr.chat.voice,
+          write: (voice) => guarded(context, () => write(voice)),
+        ),
+        onSaved: (text) => write(text.trim().isEmpty ? null : text.trim()),
+        trailing: trailing,
+      );
+    }
+    final value = voiceAmong(voices, name);
+    return LabelledField(
+      label: context.tr.chat.voice,
+      child: Row(
+        children: [
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              key: ValueKey(value),
+              isExpanded: true,
+              initialValue: value,
+              items: [
+                for (final voice in voices)
+                  DropdownMenuItem(value: voice, child: Text(_titled(voice))),
+              ],
+              onChanged: (picked) => guarded(context, () => write(picked)),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+
+  /// A provider's lower-case id for a voice, as a name.
+  static String _titled(String voice) =>
+      voice.isEmpty ? voice : voice[0].toUpperCase() + voice.substring(1);
+}
+
+/// One of voice mode's pickers. Its Default entries are the models each
+/// provider suggests for it.
 class _VoicePicker extends StatelessWidget {
   const _VoicePicker({
     required this.label,
     required this.role,
+    required this.suggested,
     required this.off,
     required this.choice,
     required this.onChanged,
@@ -195,6 +255,7 @@ class _VoicePicker extends StatelessWidget {
 
   final String label;
   final ModelRole role;
+  final String? Function(LlmProviderConfig) suggested;
   final String off;
   final ModelChoice choice;
   final Future<void> Function(ModelChoice) onChanged;
@@ -205,7 +266,7 @@ class _VoicePicker extends StatelessWidget {
     child: ModelPicker(
       role: role,
       nullLabel: context.tr.common.none,
-      defaultOf: (_) => null,
+      defaultOf: suggested,
       helperOffText: off,
       choice: choice,
       onChanged: (choice) => guarded(context, () => onChanged(choice)),
@@ -236,40 +297,17 @@ class _PreviewButton extends ConsumerWidget {
   }
 }
 
-/// The provider's name for the voice its speech model reads in. Free text:
-/// models.dev lists no voices, and each provider names its own.
+/// The voice a provider's speech model reads in.
 class _VoiceNameField extends ConsumerWidget {
   const _VoiceNameField();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(pickedSpeechProvider)?.namesVoices != true) {
-      return const SizedBox.shrink();
-    }
-    final scope = scopeOf(ref, _app);
-    final name = scope.resolve(SettingKeys.voiceSpeechVoice);
-    return PromptedRow(
-      label: context.tr.chat.voice,
-      shown: name ?? context.tr.settings.noneSent,
-      subtitle: context.tr.settings.theProvidersOwnNameFor,
-      initial: name ?? "",
-      hint: context.tr.settings.asTheProviderNamesIt,
-      allowBlank: true,
-      reset: scope.resetOf(
-        SettingKeys.voiceSpeechVoice,
-        title: context.tr.chat.voice,
-        write: (voice) => guarded(
-          context,
-          () => scope.write(SettingKeys.voiceSpeechVoice, voice),
-        ),
-      ),
-      onSaved: (text) {
-        final voice = text.trim();
-        return scope.write(
-          SettingKeys.voiceSpeechVoice,
-          voice.isEmpty ? null : voice,
-        );
-      },
+    final speech = ref.watch(pickedSpeechProvider);
+    if (speech == null || !speech.namesVoices) return const SizedBox.shrink();
+    return _NamedVoiceField(
+      setting: SettingKeys.voiceSpeechVoice,
+      voices: speech.voices,
       trailing: _PreviewButton(enabled: ref.watch(speechReadyProvider)),
     );
   }

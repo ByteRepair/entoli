@@ -123,5 +123,8 @@ class OnDeviceSynthesisModel implements SynthesisModel {
   bool get namesVoices => false;
 
   @override
+  List<String> get voices => const [];
+
+  @override
   int get speakers => model.isNative ? 0 : model.speakers;
 }

@@ -24,9 +24,67 @@ void main() {
       expect(openai.converses("gpt-audio", speech), isFalse);
     });
 
-    test("is not Google's, whose live models speak another protocol", () {
-      final google = providerOf(GoogleProvider.preset) as GoogleProvider;
-      expect(google.converses("gemini-live", speech), isFalse);
+    test("is no other provider's, whose audio chat models take no call", () {
+      for (final preset in [GoogleProvider.preset, OpenRouterProvider.preset]) {
+        final provider = providerOf(preset) as OpenAiCompatibleProvider;
+        expect(provider.converses("gpt-audio", speech), isFalse);
+      }
+    });
+  });
+
+  group("what a provider suggests for voice", () {
+    T? served<T extends Model>(LlmProviderConfig preset, String? id) =>
+        id == null
+        ? null
+        : resolveIn<T>(
+            [providerOf(preset.copyWith(id: "p"))],
+            (providerId: "p", modelId: id),
+            (_) => ModelHost.resolving(),
+          );
+
+    test("is a model it serves as that kind", () {
+      final openai = providerOf(OpenAiProvider.preset);
+      final google = providerOf(GoogleProvider.preset);
+      expect(
+        served<SpeechToSpeechModel>(OpenAiProvider.preset, openai.liveModel),
+        isNotNull,
+      );
+      expect(
+        served<TranscriptionModel>(
+          OpenAiProvider.preset,
+          openai.transcriptionModel,
+        ),
+        isNotNull,
+      );
+      expect(
+        served<SynthesisModel>(GoogleProvider.preset, google.speechModel),
+        isNotNull,
+      );
+      expect(
+        served<TranscriptionModel>(
+          GoogleProvider.preset,
+          google.transcriptionModel,
+        ),
+        isNotNull,
+      );
+      // Nothing is suggested where nothing is offered.
+      expect(google.liveModel, isNull);
+      expect(providerOf(OpenRouterProvider.preset).speechModel, isNull);
+    });
+
+    test("a model's voices are its provider's, the first used unasked", () {
+      final speech = served<SynthesisModel>(
+        GoogleProvider.preset,
+        "gemini-3.8-flash-lite-tts",
+      )!;
+      expect(speech.voices.first, "Kore");
+      expect(voiceAmong(speech.voices, null), "Kore");
+      expect(voiceAmong(speech.voices, "Puck"), "Puck");
+      // A voice picked for another provider's model is nobody here.
+      expect(voiceAmong(speech.voices, "alloy"), "Kore");
+      // Where none are listed, what was typed is what is sent.
+      expect(voiceAmong(const [], "narrator"), "narrator");
+      expect(voiceAmong(const [], null), isNull);
     });
   });
 

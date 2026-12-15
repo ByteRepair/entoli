@@ -47,6 +47,10 @@ abstract interface class SynthesisModel implements Model {
   /// Whether a voice is picked by the provider's name for one.
   bool get namesVoices;
 
+  /// Those names, where the provider lists them: the first is the voice used
+  /// with none picked.
+  List<String> get voices;
+
   /// How many voices it has to pick between by number, none where a voice is
   /// named or the OS picks it.
   int get speakers;
@@ -57,4 +61,13 @@ abstract interface class SpeechToSpeechModel implements Model {
   /// The conversation it holds over [call], which nothing has been asked of
   /// yet. [voice] is the provider's name for one; null takes its default.
   LiveSession converse(LiveCall call, {String? voice});
+
+  /// See [SynthesisModel.voices].
+  List<String> get voices;
 }
+
+/// The voice a model is asked for: [picked] where it is one of [voices], else
+/// the first of them, a pick made for another provider's model being nobody
+/// here. As picked where none are listed.
+String? voiceAmong(List<String> voices, String? picked) =>
+    voices.isEmpty || voices.contains(picked) ? picked : voices.first;

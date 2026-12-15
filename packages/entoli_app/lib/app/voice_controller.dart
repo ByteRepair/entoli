@@ -181,13 +181,13 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
         case VoiceStyle.turns:
           return null;
         case VoiceStyle.conversation:
-          final talker = refOf(voiceTalkerChoice(settings));
+          final talker = voiceTalkerPick(settings);
           final open = voice();
           return talker == null || open == null
               ? null
               : backend.converse(talker, open);
         case VoiceStyle.realtime:
-          return liveVoicePick(settings, backend)?.converse(
+          return liveVoiceModel(settings, backend)?.converse(
             ref.read(liveVoiceProvider).call(),
             voice: settings.voiceLiveVoice,
           );
@@ -251,7 +251,10 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     } catch (e) {
       voiceFailed("session did not start: $e");
       unawaited(dialogue.close());
-      if (ref.mounted) _show(VoiceStatus.failed, error: "$e");
+      if (ref.mounted) {
+        // A StateError's own text is its message under a prefix.
+        _show(VoiceStatus.failed, error: e is StateError ? e.message : "$e");
+      }
     }
   }
 

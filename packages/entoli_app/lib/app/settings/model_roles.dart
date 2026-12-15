@@ -49,13 +49,22 @@ void assignRole(AppSettings s, ModelRoleKeys keys, ModelChoice choice) => s.doc
 
 /// One model setting, and the model each provider suggests for it.
 class ModelSlot {
-  const ModelSlot(this.keys, {this.suggested, this.shortAsk = false});
+  const ModelSlot(
+    this.keys, {
+    this.suggested,
+    this.shortAsk = false,
+    this.listed = true,
+  });
 
   final ModelRoleKeys keys;
 
   /// A provider's own pick for this role; null where providers suggest
-  /// none, as for voice.
+  /// none.
   final String? Function(LlmProviderConfig)? suggested;
+
+  /// Whether a provider's own list of models names every one it has for
+  /// this role. Not a voice model, which no endpoint lists.
+  final bool listed;
 
   /// Whether the device's own small model answers it before any provider.
   final bool shortAsk;
@@ -111,6 +120,7 @@ class ModelRoleKeeper {
       final provider = choice.providerId;
       if (provider == null) continue;
       final dropped =
+          slot.listed &&
           slot.suggested != null &&
           choice.modelId != null &&
           listed[provider]?.contains(choice.modelId) == false;

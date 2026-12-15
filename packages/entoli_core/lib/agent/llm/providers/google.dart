@@ -51,9 +51,46 @@ class GoogleProvider extends OpenAiCompatibleProvider {
               id.startsWith("gemini-") &&
               !id.contains("embedding"));
 
-  /// Gemini's live models answer a protocol of their own, not this surface.
+  /// A chat model, asked to write down what it hears.
   @override
-  bool converses(String id, ModelInfo? info) => false;
+  String get transcriptionModel => "gemini-flash-lite-latest";
+
+  @override
+  String get speechModel => "gemini-3.8-flash-lite-tts";
+
+  @override
+  List<String> get speechVoices => const [
+    "Kore",
+    "Zephyr",
+    "Puck",
+    "Charon",
+    "Fenrir",
+    "Leda",
+    "Orus",
+    "Aoede",
+    "Callirrhoe",
+    "Autonoe",
+    "Enceladus",
+    "Iapetus",
+    "Umbriel",
+    "Algieba",
+    "Despina",
+    "Erinome",
+    "Algenib",
+    "Rasalgethi",
+    "Laomedeia",
+    "Achernar",
+    "Alnilam",
+    "Schedar",
+    "Gacrux",
+    "Pulcherrima",
+    "Achird",
+    "Zubenelgenubi",
+    "Vindemiatrix",
+    "Sadachbia",
+    "Sadaltager",
+    "Sulafat",
+  ];
 
   /// Google answers a key it does not know with 400, not 401.
   @override

@@ -744,6 +744,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           ],
         ),
       ),
+      // Whatever else stands there, a session that is on can be ended.
+      _ when voice != null => VoiceDock(sessionKey: voice.key),
       ComposerReady(:final binding) => over(
         Composer(key: _composer, model: _model, binding: binding),
       ),

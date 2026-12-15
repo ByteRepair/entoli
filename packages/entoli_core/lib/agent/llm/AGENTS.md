@@ -199,9 +199,11 @@ above them knows which.
   told apart from the words it answers; a reply cut short answers nothing and
   its words join the next. `response.create` is refused while a reply is being
   made, so a report made then is spoken after `response.done` (`_owed`).
-  `OpenAi.converses` keeps this to ids naming realtime, its audio chat models
-  having the same modalities, and Google's live models speak another protocol
-  and are not offered.
+  **Conversing is opt-in per provider** (`converses`, false unless
+  overridden): an audio chat model has the same modalities and takes no
+  call, so OpenAI offers only ids naming realtime and nobody else offers
+  any. A reply asked for and refused leaves nothing to wait for (`_asked`),
+  and an answer waits five seconds at most for words that never come.
 - **`ComposedSession`** puts one together from a `VoiceSession` and a chat
   model: an utterance is answered by one streamed completion with the tool,
   read out a sentence at a time. Slower to the first sound and flatter of

@@ -92,8 +92,12 @@ class ComposedSession implements LiveSession {
     _spoke(false);
   }
 
+  Future<void>? _closing;
+
   @override
-  Future<void> close() async {
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     await _answering?.cancel();
     await _hearing?.cancel();
     await _voice?.dispose();

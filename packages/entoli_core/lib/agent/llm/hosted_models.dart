@@ -70,7 +70,12 @@ class HostedTranscriptionModel implements TranscriptionModel {
 }
 
 class HostedSynthesisModel implements SynthesisModel {
-  const HostedSynthesisModel(this.ref, this.info, this._synthesizer);
+  const HostedSynthesisModel(
+    this.ref,
+    this.info,
+    this._synthesizer, {
+    this.voices = const [],
+  });
 
   @override
   final ModelRef ref;
@@ -79,8 +84,11 @@ class HostedSynthesisModel implements SynthesisModel {
   final Synthesize Function({String? voice}) _synthesizer;
 
   @override
+  final List<String> voices;
+
+  @override
   Speaking speaking({String? voice}) =>
-      SpeakThrough(_synthesizer(voice: voice));
+      SpeakThrough(_synthesizer(voice: voiceAmong(voices, voice)));
 
   @override
   bool get systemEngine => false;
@@ -93,7 +101,12 @@ class HostedSynthesisModel implements SynthesisModel {
 }
 
 class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
-  const HostedSpeechToSpeechModel(this.ref, this.info, this._converse);
+  const HostedSpeechToSpeechModel(
+    this.ref,
+    this.info,
+    this._converse, {
+    this.voices = const [],
+  });
 
   @override
   final ModelRef ref;
@@ -102,6 +115,9 @@ class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
   final LiveSession Function(LiveCall call, {String? voice}) _converse;
 
   @override
+  final List<String> voices;
+
+  @override
   LiveSession converse(LiveCall call, {String? voice}) =>
-      _converse(call, voice: voice);
+      _converse(call, voice: voiceAmong(voices, voice));
 }

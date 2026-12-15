@@ -36,7 +36,46 @@ class OpenAiProvider extends OpenAiCompatibleProvider {
   /// only the realtime ones answer a call.
   @override
   bool converses(String id, ModelInfo? info) =>
-      super.converses(id, info) && id.contains("realtime");
+      id.contains("realtime") && (info?.converses ?? true);
+
+  @override
+  String get transcriptionModel => "gpt-transcribe";
+
+  @override
+  String get liveModel => "gpt-realtime-2.1";
+
+  // No speech model: those its speech endpoint serves are being retired.
+
+  @override
+  List<String> get speechVoices => const [
+    "marin",
+    "cedar",
+    "alloy",
+    "ash",
+    "ballad",
+    "coral",
+    "echo",
+    "fable",
+    "nova",
+    "onyx",
+    "sage",
+    "shimmer",
+    "verse",
+  ];
+
+  @override
+  List<String> get liveVoices => const [
+    "marin",
+    "cedar",
+    "alloy",
+    "ash",
+    "ballad",
+    "coral",
+    "echo",
+    "sage",
+    "shimmer",
+    "verse",
+  ];
 
   /// The fast tier: every earlier GPT Image model has shut down.
   @override
