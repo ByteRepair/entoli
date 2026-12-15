@@ -467,7 +467,7 @@ class BuiltinBackend implements AgentBackend {
       // loads are not a queue.
       // A sub-agent's brief is its prompt: it reads no instruction files and
       // keeps no memories.
-      final bundled = seat.own(() => settings.bundledInstructions);
+      final bundled = seat.ifAttended(() => settings.bundledInstructions);
       final readFiles =
           seat.attended &&
           (bundled == null || settings.includesUserInstructions);
@@ -486,7 +486,7 @@ class BuiltinBackend implements AgentBackend {
       // The project's memory store, when the subsystem runs at all. Which
       // project's is on the settings; the dir is never built twice for a
       // turn, so recall and the agent's tools share one.
-      final memoryStore = seat.own(
+      final memoryStore = seat.ifAttended(
         () => switch (settings.memory) {
           MemorySettings(autoMemory: true, :final memoryDir?) => MemoryStore(
             config.fs,
@@ -632,7 +632,7 @@ class BuiltinBackend implements AgentBackend {
         // tier-walked (the default set under My Team's under the project's
         // own). Null — a direct room, Athena alone — keeps the roster tool
         // and `end_turn` off the list.
-        roomParticipants: seat.own(
+        roomParticipants: seat.ifAttended(
           () => settings.omada
               ? libraryFor(settings.project)?.entries(CompletionKind.agent)
               : null,
@@ -641,8 +641,8 @@ class BuiltinBackend implements AgentBackend {
         // the chat, naming it.
         approveMode: settings.approveMode,
         classifierFor: _resolveClassifier,
-        goal: seat.own(() => settings.goal),
-        goalReviewer: seat.own(
+        goal: seat.ifAttended(() => settings.goal),
+        goalReviewer: seat.ifAttended(
           () => settings.goal == null
               ? null
               : DeferredGoalReviewer(
@@ -674,7 +674,7 @@ class BuiltinBackend implements AgentBackend {
           BrowserApproval.classifier => ApproveMode.auto,
           BrowserApproval.always => ApproveMode.ask,
         },
-        profile: seat.own(() => settings.profile),
+        profile: seat.ifAttended(() => settings.profile),
         tone: settings.tone,
         citations: settings.citations,
         rateLimitGate: rateLimitGate,
@@ -726,11 +726,13 @@ class BuiltinBackend implements AgentBackend {
             store.saveResource(chatId, filename, bytes),
         attachmentsDir: config.resourcesDir(chatId, project: project),
         readOnlyDirs: readOnly,
-        registerTrigger: seat.own(() => triggerRegistry?.call(chatId, project)),
-        backgroundJobs: seat.own(
+        registerTrigger: seat.ifAttended(
+          () => triggerRegistry?.call(chatId, project),
+        ),
+        backgroundJobs: seat.ifAttended(
           () => shell.canRunInBackground ? _jobs.forChat(chatId) : null,
         ),
-        editSettings: seat.own(() => editSettings),
+        editSettings: seat.ifAttended(() => editSettings),
         packageSkill: (path, name) async {
           final resolved = resolvePath(path);
           final pkg = await packageSkillDirectory(config.fs, resolved, name);
@@ -749,7 +751,7 @@ class BuiltinBackend implements AgentBackend {
         },
         onShellOutput: (callId, text) =>
             controller.add(ShellOutputEvent(callId: callId, text: text)),
-        onUsage: seat.own(
+        onUsage: seat.ifAttended(
           () =>
               (LlmUsage usage) => _usage[chatId] = usage.contextTokens,
         ),

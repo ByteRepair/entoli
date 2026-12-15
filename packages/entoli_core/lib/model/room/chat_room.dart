@@ -334,7 +334,11 @@ class ChatRoom {
   /// Open a turn: its recorder, its completer, and its place in the table.
   ///
   /// Pre: [agent] has no turn in flight.
-  _RunningTurn _openTurnEntry(String replyId, Agent agent) {
+  _RunningTurn _openTurnEntry(
+    String replyId,
+    Agent agent, {
+    required String? answers,
+  }) {
     assert(
       !_turns.values.any((t) => t.agent.handle == agent.handle),
       "an agent has at most one turn in flight",
@@ -342,6 +346,7 @@ class ChatRoom {
     final turn = _RunningTurn(
       replyId: replyId,
       agent: agent,
+      answers: answers,
       done: Completer<TurnEnd?>(),
     );
     turn.recorder = TurnRecorder(
@@ -1166,7 +1171,7 @@ class ChatRoom {
     // what relay's busy lane reads — and the one the stream goes to are the
     // same fact.
     final agent = _agent(handle);
-    final turn = _openTurnEntry(reply.id, agent)..answers = say.id;
+    final turn = _openTurnEntry(reply.id, agent, answers: say.id);
     turn.generation = generation;
     // A sub-agent's room borrows its chat's state, and never writes it. The
     // opening is queued before the save is awaited, so a stop landing during
@@ -1285,14 +1290,19 @@ class ChatRoom {
     // The member who wrote the reply carries it on; a fresh entry takes them
     // as its lane, which is what relay's busy check reads.
     final agent = _agent(nameOf(reply.author)!);
+    final at = chat.messages.indexOf(reply);
     // Kept open across the round: a caller awaiting [turnDone] gets one
     // completion, at the true end, not one per attempt.
-    final turn = _turns[reply.id] ?? _openTurnEntry(reply.id, agent);
+    final turn =
+        _turns[reply.id] ??
+        _openTurnEntry(
+          reply.id,
+          agent,
+          answers: at > 0 ? chat.messages[at - 1].id : null,
+        );
     turn.interrupted = false;
     turn.finishing = null;
     turn.recorder.open(reply.id, existing: reply.parts);
-    final at = chat.messages.indexOf(reply);
-    turn.answers = at > 0 ? chat.messages[at - 1].id : null;
     if (await _stoppedAsItBegins(turn)) return;
 
     _listen(
@@ -1666,9 +1676,6 @@ class ChatRoom {
       _said.clear();
       _schedule.clear();
       _answered(dropped: true, end: reason);
-      // What background work reported meanwhile is owed a wake as much as
-      // what reports a moment later; a stopped sub-agent's wakes nobody.
-      _wakeForUnheard();
       return;
     }
 
@@ -1823,14 +1830,14 @@ class ChatRoom {
   }
 
   /// Whether a stop waits for the turn answering [sayId].
-  bool stopsAsItBegins(String sayId) => _asks.holdsStop(sayId);
+  bool holdsStop(String sayId) => _asks.holdsStop(sayId);
 
   /// Completes as the next stop is held: a caller waiting on something else
   /// before it asks looks again.
   Future<void> get stopHeld => _asks.stopHeld;
 
   /// The stop held for [sayId], dropped: its wait is over.
-  void forgetStop(String sayId) => _asks.takeStop(sayId);
+  void dropStop(String sayId) => _asks.takeStop(sayId);
 
   /// End [turn] before its model is asked, where a stop waits for the say it
   /// answers.
@@ -1933,6 +1940,7 @@ class _RunningTurn {
   _RunningTurn({
     required this.replyId,
     required this.agent,
+    required this.answers,
     required this.done,
   });
 
@@ -1940,7 +1948,7 @@ class _RunningTurn {
   final String replyId;
 
   /// The say the reply answers: what a stop held for that say finds it by.
-  String? answers;
+  final String? answers;
 
   /// Who this turn speaks for — what the relay ordering's per-lane busy
   /// check reads.

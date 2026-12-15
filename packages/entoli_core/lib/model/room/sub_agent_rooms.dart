@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:convert";
 
 import "package:flutter/foundation.dart" show ValueNotifier;
 
@@ -21,6 +20,7 @@ import "../shell.dart" show ShellResult;
 import "../sub_agent_log.dart" show replyTo;
 import "../sub_agents.dart";
 import "../sub_sessions.dart";
+import "../tool_arg.dart" show decodeArgs;
 import "chat_room.dart";
 import "room_state.dart";
 import "roster.dart";
@@ -239,11 +239,27 @@ class _SubAgent {
 
   /// [answer], once what it was asked in the background before has been
   /// answered: two given places at once would otherwise be one turn, the
-  /// second steered into the first.
-  Future<Answer> inTurn(Future<Answer> Function() answer) {
-    final mine = _inTurn.then((_) => answer());
-    _inTurn = mine.then((_) {}, onError: (Object _) {});
+  /// second steered into the first. A stop for [callId] ends the wait, and
+  /// it is never asked.
+  Future<Answer> inTurn(String callId, Future<Answer> Function() answer) {
+    final before = _inTurn;
+    Future<Answer> afterIt() async =>
+        await _reached(before, callId) ? await answer() : const Answer.none();
+    final mine = afterIt();
+    // Whoever is next waits for what was before this one too, which a stop
+    // leaves running.
+    _inTurn = before.then((_) => mine).then((_) {}, onError: (Object _) {});
     return mine;
+  }
+
+  /// Wait for [ready]; false where a stop for [callId] came first.
+  Future<bool> _reached(Future<void> ready, String callId) async {
+    var isReady = false;
+    final waited = ready.then((_) => isReady = true);
+    while (!isReady && !room.holdsStop(callId)) {
+      await Future.any([waited, room.stopHeld]);
+    }
+    return !room.holdsStop(callId);
   }
 
   Future<_SubAgent> get ready => room.loaded.then((_) => this);
@@ -302,13 +318,10 @@ class _SubAgent {
   /// Say [text] to it as the call [callId], and its answer once the turn
   /// writing it is over.
   Future<Answer> ask(String callId, String text) async {
-    // Stopped while it waited: never asked.
-    while (!room.stopsAsItBegins(callId)) {
-      final compacting = _compacting;
-      if (compacting == null) return room.ask(_say(callId, text));
-      await Future.any([compacting, room.stopHeld]);
+    if (!await _reached(_compacting ?? Future.value(), callId)) {
+      return const Answer.none();
     }
-    return const Answer.none();
+    return room.ask(_say(callId, text));
   }
 
   Message _say(String callId, String text) => Message(
@@ -436,7 +449,7 @@ class _Children implements ChatSubAgents {
     // Started in the background, as the call asked: anything else was
     // answered, or refused, where it was made.
     if (answer.returnCode != 0) return;
-    final args = jsonDecode(task.argumentsJson ?? "{}");
+    final args = decodeArgs(task.argumentsJson);
     if (args case {
       "agent": final String agent,
       "prompt": final String prompt,
@@ -484,6 +497,7 @@ class _Children implements ChatSubAgents {
         .hold(
           (id: sub.id, callId: callId),
           () => sub.inTurn(
+            callId,
             () => _registry._closedTo(_parent)
                 ? Future.value(const Answer.none())
                 : answer(),
@@ -899,7 +913,7 @@ class _TurnDelegation implements Delegation {
       return _waitFor(
         sub,
         callId,
-        () => sub.inTurn(() => sub.ask(callId, text)),
+        () => sub.inTurn(callId, () => sub.ask(callId, text)),
       );
     }
     _children.inBackground(sub, callId, text, () => sub.ask(callId, text));
@@ -991,7 +1005,7 @@ final class _Wait {
   }
 
   void over() {
-    sub.room.forgetStop(callId);
+    sub.room.dropStop(callId);
     _over.complete();
   }
 }

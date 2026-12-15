@@ -1394,18 +1394,19 @@ void main() {
     expect(first.end, TurnEnd.done);
     expect(second.end, TurnEnd.aborted);
     expect(client.calls, hasLength(1));
-    expect(room.stopsAsItBegins("m2"), isFalse);
+    expect(room.holdsStop("m2"), isFalse);
   });
 
   for (final (how, fails, end) in [
     ("gave up", true, (ChatRoom room) async {}),
     ("was stopped", false, (ChatRoom room) => room.abort()),
   ]) {
-    test("a report that lands during a turn that $how wakes the chat after "
-        "it", () async {
+    test("a report that lands during a turn that $how wakes nobody, and is "
+        "heard with the next that does", () async {
       await wire([
         [saidOnly("never said")],
         [saidOnly("Heard it.")],
+        [saidOnly("And that.")],
       ]);
       if (fails) {
         client.failures[0] = const LlmException("bad key", statusCode: 401);
@@ -1419,24 +1420,28 @@ void main() {
       final asking = client.started.firstWhere((at) => at == 0);
       unawaited(room.send("hi"));
       await asking;
+      SubAgentReport done(String id) => SubAgentReport(
+        agentId: id,
+        agent: "general",
+        callId: id,
+        output: "bg done",
+      );
+      final during = done("w1");
+      final ended = room.turnDone;
 
-      repo
-          .inboxOf(chat)
-          .post(
-            const SubAgentReport(
-              agentId: "w1",
-              agent: "general",
-              callId: "w1",
-              output: "bg done",
-            ),
-          );
-      final woke = client.started.firstWhere((at) => at == 1);
+      repo.inboxOf(chat).post(during);
       await end(room);
-      hold.complete();
-      await woke;
-      await room.turnDone;
+      if (!hold.isCompleted) hold.complete();
+      await ended;
+      await pumpEventQueue();
 
-      expect(room.state.chat!.messages.last.plainText, "Heard it.");
+      expect(client.calls, hasLength(1));
+      expect(repo.inboxOf(chat).unheard, [during]);
+
+      final both = client.started.firstWhere((at) => at == 2);
+      repo.inboxOf(chat).post(done("w2"));
+      await both;
+      await room.turnDone;
       expect(repo.inboxOf(chat).unheard, isEmpty);
     });
   }
@@ -1639,6 +1644,46 @@ void main() {
 
       expect(calledWhileCompacting, 2);
       expect(client.calls, hasLength(2));
+    });
+
+    test("a turn stopped while its call waits behind a background one's turn "
+        "returns at once, and leaves that turn alone", () async {
+      await wire([
+        [saidOnly("done")],
+        [saidOnly("It looked and was done.")],
+        [saidOnly("bg answer")],
+        [saidOnly("never asked")],
+      ], totalContext: AppSettings.minTotalContext);
+      final compaction = client.holds[1] = Completer<void>();
+      final background = client.holds[2] = Completer<void>();
+      addTearDown(() {
+        for (final hold in [compaction, background]) {
+          if (!hold.isCompleted) hold.complete();
+        }
+      });
+      final compacting = client.started.firstWhere((at) => at == 1);
+      await delegation().start(id: "s1", agent: "general", prompt: "look");
+      await compacting;
+      // The background call first, so the one waited on is behind it.
+      await delegation().message("s1", "a", callId: "b1", background: true);
+      final d = delegation();
+      final waited = d.message("s1", "b", callId: "m1");
+      final working = client.started.firstWhere((at) => at == 2);
+      compaction.complete();
+      await working;
+
+      await d.cancel();
+      await waited;
+
+      final reported = repo.inboxOf(chat).posted.first;
+      background.complete();
+      final report = await reported as SubAgentReport;
+      expect(report.callId, "b1");
+      expect(report.output, contains("bg answer"));
+      await pumpEventQueue();
+      final said = [for (final m in await transcript("s1")) m.plainText];
+      expect(said, contains("a"));
+      expect(said, isNot(contains("b")));
     });
 
     test("a message waited on, to one whose background call waits for a "
