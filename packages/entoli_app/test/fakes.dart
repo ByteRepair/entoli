@@ -474,6 +474,7 @@ class FakeClipboardFiles implements ClipboardFiles {
 /// handed to it still runs — that is a restore, and a fake that swallowed it
 /// would leave every test asserting on a data directory nothing had touched.
 class FakeAppRestart implements AppRestart {
+  /// Those whose work has run.
   var restarts = 0;
 
   /// Heard as a restart begins, before its work runs.
@@ -481,9 +482,9 @@ class FakeAppRestart implements AppRestart {
 
   @override
   Future<void> restart({Future<void> Function()? whileStopped}) async {
-    restarts++;
     onRestart?.call();
     await whileStopped?.call();
+    restarts++;
   }
 }
 

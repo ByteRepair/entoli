@@ -7,6 +7,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/triggers/incoming_open.dart";
 import "package:entoli_app/ui/settings/settings_page.dart";
 import "package:entoli_app/ui/widgets/prompt_field.dart";
@@ -464,7 +465,10 @@ void main() {
       const IncomingTriggerOpen(child: Scaffold(body: Text("whatever was up"))),
       settle: false,
     );
+    expect(app.container.read(selectedChatIdProvider), isNull);
     alarms.tap(chat.state.id);
-    await pumpUntil(tester, find.text(chat.state.title));
+    await settleIo(tester);
+
+    expect(app.container.read(selectedChatIdProvider), chat.state.id);
   });
 }

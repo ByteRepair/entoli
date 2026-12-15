@@ -179,6 +179,7 @@ class ChatRoom {
   void dispose() {
     _disposed = true;
     _view.close();
+    _floor.clear();
     _asks.close();
     if (conversation.isChat) unawaited(_repo.cards.unload(chatId));
     _background.dispose();
@@ -692,6 +693,8 @@ class ChatRoom {
     turn.over(reason);
     _tellParent(turn, reason);
     await _host.turnEnded(reason, turn.errorLine);
+    // Let go meanwhile: its holder's settings are gone with it.
+    if (_disposed) return;
     if (!goesOn) {
       _floor.clear();
       _asks.turnOver(_thread, turn.replyId, reason);

@@ -32,6 +32,7 @@ import "package:entoli_core/agent/builtin_options.dart";
 
 import "../../fakes.dart";
 import "../../harness.dart";
+import "../../tracked_disk.dart";
 import "builtin_fakes.dart";
 
 void main() {
@@ -2955,13 +2956,10 @@ void main() {
 
       await send(backend, "let me correct the record", memory: memory());
 
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
-      while ((await store.entries()).isNotEmpty) {
-        if (DateTime.now().isAfter(deadline)) {
-          fail("the store never dropped the memory");
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      await waitFor(
+        () async => (await store.entries()).isEmpty,
+        what: "the drop",
+      );
     });
 
     test("kept facts land as a note the page can see", () async {
@@ -2978,13 +2976,7 @@ void main() {
 
       await send(backend, "a little about me", memory: memory());
 
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
-      while (notes.isEmpty) {
-        if (DateTime.now().isAfter(deadline)) {
-          fail("the note never landed");
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      await waitFor(() => notes.isNotEmpty, what: "the note");
       await subscription.cancel();
       expect(notes.single.chatId, chatId);
       expect(notes.single.kept, 2);
@@ -3108,13 +3100,10 @@ void main() {
     /// The pass's stamp is what says it is done: whatever it wrote is in by
     /// the time it leaves one.
     Future<void> untilStamped() async {
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
-      while (await store.lastConsolidated() == null) {
-        if (DateTime.now().isAfter(deadline)) {
-          fail("the pass never stamped");
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      await waitFor(
+        () async => await store.lastConsolidated() != null,
+        what: "the stamp",
+      );
     }
 
     test("a store that has not grown is never asked to be tidied", () async {
@@ -3221,13 +3210,10 @@ void main() {
 
       await send(backend, "hello again", memory: memory());
 
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
-      while ((await store.entries()).any((e) => e.id == spend.id)) {
-        if (DateTime.now().isAfter(deadline)) {
-          fail("the store never spent the memory");
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      await waitFor(
+        () async => !(await store.entries()).any((e) => e.id == spend.id),
+        what: "the spending",
+      );
       final remaining = await store.entries();
       expect(
         remaining.where((e) => e.id == pinnedEntry.id).single.pinned,
@@ -3265,50 +3251,28 @@ void main() {
   });
 }
 
-/// Let the agent's own async work run before looking at what it has published.
-/// Let the turn get as far as it can before the test looks. A prompt now lays
-/// down the chat's directories before the agent starts, so a handful of empty
-/// microtasks no longer reaches the first tool call.
-Future<void> pumpEvents() async {
-  for (var i = 0; i < 20; i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 1));
-  }
-}
+/// Let the turn get as far as it can before the test looks: the prompt lays
+/// down the chat's directories before the agent starts.
+Future<void> pumpEvents() => TrackedDisk.atRest();
 
-/// A question or an approval is published when the turn's own async hops
-/// deliver it — on a loaded runner, more than one [pumpEvents] round's worth
-/// of hops, and nothing the turn is wrong about. So the arrival is polled
-/// ([read], to a deadline, the event-driven wait [untilMemory] is) and
-/// returned once it says something is on screen for the test to act on.
+/// [read]'s first answer that holds anything: a question or an approval, for
+/// the test to act on once it is on screen.
 Future<List> untilPending(String what, FutureOr<List> Function() read) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
-  while (true) {
-    final pending = await read();
-    if (pending.isNotEmpty) return pending;
-    if (DateTime.now().isAfter(deadline)) {
-      fail("$what never went pending");
-    }
-    await pumpEvents();
-  }
+  var pending = const [];
+  await waitFor(
+    () async => (pending = await read()).isNotEmpty,
+    what: "$what pending",
+  );
+  return pending;
 }
 
 /// Extraction runs unwatched, so a test polls the store until [want] is in it
-/// rather than awaiting the turn — which is over the moment the extraction
+/// rather than awaiting the turn, which is over the moment the extraction
 /// starts.
-Future<void> untilMemory(MemoryStore store, String want) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
-  while (true) {
-    final entries = await store.entries();
-    if ([for (final e in entries) e.text].contains(want)) return;
-    if (DateTime.now().isAfter(deadline)) {
-      fail(
-        "the store never held '$want'; it held "
-        "${[for (final e in entries) e.text]}",
-      );
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-}
+Future<void> untilMemory(MemoryStore store, String want) => waitFor(
+  () async => (await store.entries()).any((e) => e.text == want),
+  what: "the memory '$want'",
+);
 
 /// [inner]'s first answer, held until [gate] completes: a classifier still
 /// thinking.

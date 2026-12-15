@@ -312,6 +312,9 @@ void main() {
       return dmg;
     }
 
+    // Real images, made and mounted by a daemon the whole machine shares.
+    const imaging = Timeout.factor(4);
+
     DesktopUpdater appUpdater(FakeNetwork network) => DesktopUpdater(
       flavour: UpdateFlavour.macos,
       cacheDir: "${tmp.path}/cache",
@@ -320,52 +323,59 @@ void main() {
       debug: false,
     );
 
-    test("a newer release swaps the bundle under the running one", () async {
-      // The staged tree is the volume's root: what the image mounts as.
-      final tree = Directory("${tmp.path}/volume/")..createSync();
-      bundle(tree.path, "Entoli.app", "new-engine");
-      final dmg = package(tree.path);
-      bundle("${tmp.path}/Applications", "Entoli.app", "old-engine");
-      final applications = Directory("${tmp.path}/Applications");
+    test(
+      "a newer release swaps the bundle under the running one",
+      timeout: imaging,
+      () async {
+        // The staged tree is the volume's root: what the image mounts as.
+        final tree = Directory("${tmp.path}/volume/")..createSync();
+        bundle(tree.path, "Entoli.app", "new-engine");
+        final dmg = package(tree.path);
+        bundle("${tmp.path}/Applications", "Entoli.app", "old-engine");
+        final applications = Directory("${tmp.path}/Applications");
 
-      await appUpdater(
-        release("v1.3.0", dmgAsset, dmg.readAsBytesSync()),
-      ).check(version: "1.2.3", enabled: true);
+        await appUpdater(
+          release("v1.3.0", dmgAsset, dmg.readAsBytesSync()),
+        ).check(version: "1.2.3", enabled: true);
 
-      expect(
-        File(
-          "${applications.path}/Entoli.app/Contents/MacOS/entoli",
-        ).readAsStringSync(),
-        "new-engine",
-      );
-      // The image is gone once the swap landed, and with it anything staged
-      // beside the bundle or mounted for the copy.
-      expect(
-        File("${tmp.path}/cache/updates/$pid-$dmgAsset").existsSync(),
-        isFalse,
-        reason: "put in place is not keep a copy",
-      );
-      expect(
-        Directory("${tmp.path}/cache/updates/mount-$pid").existsSync(),
-        isFalse,
-      );
-      expect(
-        applications.listSync().where((e) => e.path.contains(".entoli-update")),
-        isEmpty,
-      );
-      // The old build waits under `.entoli-old-` for the sweep a day out:
-      // this process may still read from the bundle it just left.
-      expect(
-        File(
-          "${applications.path}/.entoli-old-$pid/"
-          "Entoli.app/Contents/MacOS/entoli",
-        ).readAsStringSync(),
-        "old-engine",
-      );
-    });
+        expect(
+          File(
+            "${applications.path}/Entoli.app/Contents/MacOS/entoli",
+          ).readAsStringSync(),
+          "new-engine",
+        );
+        // The image is gone once the swap landed, and with it anything staged
+        // beside the bundle or mounted for the copy.
+        expect(
+          File("${tmp.path}/cache/updates/$pid-$dmgAsset").existsSync(),
+          isFalse,
+          reason: "put in place is not keep a copy",
+        );
+        expect(
+          Directory("${tmp.path}/cache/updates/mount-$pid").existsSync(),
+          isFalse,
+        );
+        expect(
+          applications.listSync().where(
+            (e) => e.path.contains(".entoli-update"),
+          ),
+          isEmpty,
+        );
+        // The old build waits under `.entoli-old-` for the sweep a day out:
+        // this process may still read from the bundle it just left.
+        expect(
+          File(
+            "${applications.path}/.entoli-old-$pid/"
+            "Entoli.app/Contents/MacOS/entoli",
+          ).readAsStringSync(),
+          "old-engine",
+        );
+      },
+    );
 
     test(
       "refuses a download that is not an app, and keeps the old one",
+      timeout: imaging,
       () async {
         // The staged tree has the bundle's shape and nothing in the engine
         // directory, which is the whole of what "the app came over whole"
@@ -401,30 +411,34 @@ void main() {
       },
     );
 
-    test("refuses a release image that holds two apps", () async {
-      final tree = Directory("${tmp.path}/volume/")..createSync();
-      bundle(tree.path, "Entoli.app", "new-engine");
-      bundle(tree.path, "Second.app", "other-engine");
-      final dmg = package(tree.path);
-      bundle("${tmp.path}/Applications", "Entoli.app", "old-engine");
-      final applications = Directory("${tmp.path}/Applications");
+    test(
+      "refuses a release image that holds two apps",
+      timeout: imaging,
+      () async {
+        final tree = Directory("${tmp.path}/volume/")..createSync();
+        bundle(tree.path, "Entoli.app", "new-engine");
+        bundle(tree.path, "Second.app", "other-engine");
+        final dmg = package(tree.path);
+        bundle("${tmp.path}/Applications", "Entoli.app", "old-engine");
+        final applications = Directory("${tmp.path}/Applications");
 
-      await appUpdater(
-        release("v1.3.0", dmgAsset, dmg.readAsBytesSync()),
-      ).check(version: "1.2.3", enabled: true);
+        await appUpdater(
+          release("v1.3.0", dmgAsset, dmg.readAsBytesSync()),
+        ).check(version: "1.2.3", enabled: true);
 
-      expect(
-        File(
-          "${applications.path}/Entoli.app/Contents/MacOS/entoli",
-        ).readAsStringSync(),
-        "old-engine",
-      );
-      expect(
-        File("${tmp.path}/cache/updates/$pid-$dmgAsset").existsSync(),
-        isFalse,
-        reason: "the refused download goes with the refusal",
-      );
-    });
+        expect(
+          File(
+            "${applications.path}/Entoli.app/Contents/MacOS/entoli",
+          ).readAsStringSync(),
+          "old-engine",
+        );
+        expect(
+          File("${tmp.path}/cache/updates/$pid-$dmgAsset").existsSync(),
+          isFalse,
+          reason: "the refused download goes with the refusal",
+        );
+      },
+    );
   }, skip: !Platform.isMacOS ? "hdiutil and ditto" : null);
 }
 

@@ -204,15 +204,7 @@ void main() {
   Future<void> save(WidgetTester tester) async {
     await tester.tap(find.widgetWithText(FilledButton, "Save"));
     final page = tester.widget<DiscardGuard>(find.byType(DiscardGuard));
-    final end = DateTime.now().add(const Duration(seconds: 20));
-    while (page.edited()) {
-      if (DateTime.now().isAfter(end)) fail("it was never saved");
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump();
-    }
-    await settleIo(tester);
+    await settleUntil(tester, () => !page.edited(), what: "the save");
   }
 
   testWidgets("settings half changed are not saved to the other device", (

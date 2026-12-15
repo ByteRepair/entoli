@@ -34,6 +34,7 @@ import "package:entoli_core/transcript/transcript.dart"
 
 import "../fakes.dart";
 import "../harness.dart";
+import "../tracked_disk.dart";
 
 void main() {
   late TestApp app;
@@ -50,7 +51,14 @@ void main() {
     Duration limit = const Duration(seconds: 2),
     TestApp? target,
   }) => waitFor(
-    () => !(target ?? app).container.read(chatControllerProvider(id)).isRunning,
+    // Between one member's turn and the next nothing runs, and the disk owes
+    // the next one its opening.
+    () async {
+      await TrackedDisk.atRest();
+      return !(target ?? app).container
+          .read(chatControllerProvider(id))
+          .isRunning;
+    },
     what: "the turn",
     limit: limit,
   );
@@ -1454,7 +1462,7 @@ void main() {
 
       // A wait that runs out after the stop does not carry the turn on.
       backoff.complete();
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
       expect(app.backend.resumes, isEmpty);
     });
 

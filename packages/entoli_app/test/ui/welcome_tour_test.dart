@@ -691,11 +691,10 @@ void main() {
     testWidgets(
       "a later launch whose catalog has gone fetches it, then the app",
       (tester) async {
+        final answer = Completer<http.Response>();
         app = TestApp.create(
           modelCatalogCached: false,
-          modelsDev: MockClient(
-            (_) async => http.Response('{"acme":{"models":{}}}', 200),
-          ),
+          modelsDev: MockClient((_) => answer.future),
         );
         await io(
           tester,
@@ -703,6 +702,7 @@ void main() {
         );
         await app.pump(tester, const _Shell(), settle: false);
         await pumpUntil(tester, find.textContaining("the model catalog"));
+        answer.complete(http.Response('{"acme":{"models":{}}}', 200));
         await settleUntil(
           tester,
           () => find.byType(SetupPage).evaluate().isEmpty,

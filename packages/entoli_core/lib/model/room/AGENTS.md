@@ -18,10 +18,16 @@ each under `model/room/`:
   over. `Turns` is the table of those in flight.
 - **`Opening`** — a turn about to open, worked out from the conversation:
   who answers, what they have heard, and the records that start it.
-- **`Schedule`** — who speaks next: the per-member FIFOs, the parked wave,
-  the generation cap. No I/O; the room hands it the one call that opens a
-  turn. `OmadaOrdering` carries the policy as two methods, `admits` and
+- **`Floor`** — who has the floor next: a say lands on the log and waits
+  here for its turn, and a finished reply hands the floor on at the settle.
+  It is the room around **`Schedule`**, which is the order alone — the
+  per-member FIFOs, the parked wave, the generation cap — with no I/O.
+  `OmadaOrdering` carries the policy as two methods, `admits` and
   `waitsForWave`, rather than a scheduler per ordering.
+- **`Steering`** — what is said to a turn while it runs: offered to the
+  turn it addresses, sent after it instead, or taken back.
+- **`Reacting`** and **`TurnWaits`** — a reaction made or taken back, and
+  the approvals and questions a running turn waits on, answered.
 - **`Roster`** — who is in the room and who a message addresses. It is the
   one place routing is decided: a direct chat is a roster of one.
 - **`Agent`** — a participant that takes turns, over the repository's
@@ -48,7 +54,12 @@ room's public methods, reached through `TurnDriver`.
 
 **A sub-agent is a room too.** A room is built over a `ConversationRef`, a
 chat's or one of its sub-agents', and `SubAgentRooms` holds one per sub-agent
-with a host of its own: a roster led by the sub-agent's agent alone, no
+with a host of its own. The registry is one library in a file per class —
+`sub_agent_rooms.dart` and its parts `sub_agent.dart` (one sub-agent),
+`sub_agent_children.dart` (a conversation's sub-agents at work),
+`sub_agent_delegation.dart` (what one turn hands work to) and
+`sub_agent_parent.dart` (whoever started a conversation) — parts because
+they share the registry's private state. The host is a roster led by the sub-agent's agent alone, no
 retries, no Omada, nobody watching. What it is asked arrives by `ask`, which
 says a message the way `send` does (queued, or steered into a turn under way)
 and completes with the `Answer`: the reply and how its turn ended. Only a
@@ -217,7 +228,7 @@ check is what keeps a say for a busy member on their FIFO.
 
 ### Steering a turn
 
-**Send over a running turn steers it.** `_steer` hands the say to the
+**Send over a running turn steers it.** `Steering.offer` hands the say to the
 running turn it addresses — Athena's for a say naming nobody, a member's
 for a say naming that one member — through the turn's `SteerInbox`, and the
 composer shows it in a strip above the field until the turn reads it

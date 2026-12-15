@@ -28,6 +28,7 @@ import "package:entoli_core/model/sub_sessions.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 
 import "../../harness.dart";
+import "../../tracked_disk.dart";
 import "builtin_fakes.dart";
 
 /// A chat's room hosted the way `ChatController` hosts one, with nobody
@@ -989,6 +990,7 @@ void main() {
       final first = reports(1);
       final started = await startSession();
       await first;
+      await TrackedDisk.atRest();
       opened.clear();
       // Gone from the disk, as a run before this one left it.
       await FileChatStore(config).delete(chatId);
@@ -999,7 +1001,7 @@ void main() {
           sender: MessageSender.parentAgent,
         ),
       );
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
 
       expect(opened, isEmpty);
     });
@@ -1181,7 +1183,7 @@ void main() {
       chats.remove(chatId)!.dispose();
       final again = chatRoom(chatId);
       await again.loaded;
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
       expect(client.calls, hasLength(cap));
       expect(again.owesAWake, isFalse);
 
@@ -1424,7 +1426,7 @@ void main() {
       await end(room);
       if (!hold.isCompleted) hold.complete();
       await ended;
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
 
       expect(client.calls, hasLength(1));
       expect(repo.inboxOf(chat).unheard, [during]);
@@ -1507,7 +1509,7 @@ void main() {
     await room.interrupt();
     hold.complete();
     await room.turnDone;
-    await pumpEventQueue();
+    await TrackedDisk.atRest();
     expect(
       room.state.chat!.messages.last.parts.whereType<ToolResultPart>(),
       isEmpty,
@@ -1625,13 +1627,13 @@ void main() {
       await compacting;
       final d = delegation();
       final waited = d.message("s1", "and then?", callId: "m1");
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
 
       await d.cancel();
       await waited;
       final calledWhileCompacting = client.calls.length;
       hold.complete();
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
 
       expect(calledWhileCompacting, 2);
       expect(client.calls, hasLength(2));
@@ -1700,7 +1702,7 @@ void main() {
       final report = await reported as SubAgentReport;
       expect(report.callId, "b1");
       expect(report.output, contains("bg answer"));
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
       final said = [for (final m in await transcript("s1")) m.plainText];
       expect(said, contains("a"));
       expect(said, isNot(contains("b")));
@@ -1741,7 +1743,7 @@ void main() {
           .take(2)
           .toList();
       first.complete();
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
       second.complete();
 
       final answered = (await waited).output;
@@ -1897,7 +1899,7 @@ void main() {
       holdX.complete();
       // Its place given to the second ask while the first is mid-step.
       await xDone;
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
       holdB.complete();
       final told = (await reports).cast<SubAgentReport>();
 
@@ -1995,7 +1997,7 @@ void main() {
       ).resume("s1", callId: "m1");
 
       // Whatever else the reopening set going has posted by now.
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
 
       expect(result?.output, contains("more done"));
       expect(client.calls, hasLength(3));
@@ -2080,7 +2082,7 @@ void main() {
 
       rooms = SubAgentRooms(repo, openChat: opened.add);
       await rooms.of(chatId).carryOnBackground(history);
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
 
       expect(rooms.of(chatId).running.value, isEmpty);
       expect(client.calls, hasLength(1));
@@ -2209,7 +2211,7 @@ void main() {
       await d.cancel();
 
       expect((await result).exceptionInfo, contains("was not asked"));
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
       expect(client.calls, isEmpty);
     });
 
@@ -2225,7 +2227,7 @@ void main() {
 
       await d.cancel();
       await result;
-      await pumpEventQueue();
+      await TrackedDisk.atRest();
 
       expect(client.calls, isEmpty);
     });

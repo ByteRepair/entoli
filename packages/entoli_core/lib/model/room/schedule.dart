@@ -122,6 +122,8 @@ class Schedule {
       await _pass(ordering(), cap(), busy, run);
       while (_dispatchPending) {
         _dispatchPending = false;
+        // Cleared meanwhile: a room let go has no settings left to read.
+        if (isEmpty) break;
         await _pass(ordering(), cap(), busy, run);
       }
     } finally {

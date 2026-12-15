@@ -89,6 +89,7 @@ import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_core/model/rootfs.dart";
 
 import "fakes.dart";
+import "tracked_disk.dart";
 
 /// The shell a test gets by default: a real host shell where the test pretends
 /// to be a phone — any [LinuxHost] but a desktop's — and `UnavailableShell`
@@ -733,16 +734,15 @@ ChatState makeState(String id, {String? project, int day = 2}) => ChatState(
   project: project,
 );
 
-/// Settle, giving the app's own file I/O real time as it goes. Anything that
-/// reads the store draws a spinner until it answers, and a spinner is a running
-/// animation, so plain `pumpAndSettle` times out where it used to return. Loops
-/// while anything is animating: a real round for the I/O, then a frame so the
-/// animation itself advances.
-/// [least] rounds happen whatever the tree looks like: a store write started by
-/// a tap shows no spinner while it runs, so an empty frame is not evidence that
-/// it landed. Past [tries], a round still follows while anything animates, up
-/// to [limit] of real time: a loaded machine's I/O outlasts any count, and a
-/// spinner handed to `pumpAndSettle` is a timeout, since it advances no I/O.
+/// Settle, giving the app's own file I/O real time as it goes: rounds of real
+/// time and a frame until the disk owes no answer and nothing animates. The
+/// disk is asked rather than guessed at ([TrackedDisk]), since a store write
+/// started by a tap shows no spinner while it runs.
+///
+/// [least] rounds happen whatever the disk says, for what is real work and not
+/// a file: an image decoding, a hash. Past [tries], a round still follows while
+/// something animates, up to [limit] of real time; a disk that has not answered
+/// by then fails the test.
 Future<void> settleIo(
   WidgetTester tester, {
   int least = 6,
@@ -750,30 +750,43 @@ Future<void> settleIo(
   Duration limit = const Duration(seconds: 20),
 }) async {
   final end = DateTime.now().add(limit);
-  for (
-    var i = 0;
-    i < least ||
+  var rounds = 0;
+  do {
+    var quiet = false;
+    while (rounds < least ||
+        !quiet ||
         (tester.binding.transientCallbackCount > 0 &&
-            (i < tries || DateTime.now().isBefore(end)));
-    i++
-  ) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
-    );
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-  await tester.pumpAndSettle();
+            (rounds < tries || DateTime.now().isBefore(end)))) {
+      if (!quiet && rounds >= least && DateTime.now().isAfter(end)) {
+        fail("the disk never came to rest");
+      }
+      quiet = await _round(tester);
+      rounds++;
+    }
+    await tester.pumpAndSettle();
+  } while (TrackedDisk.busy);
+}
+
+/// Real time for what is in flight to land, then a frame to read it in. True
+/// where the disk owed nothing on either side: an answer given during the
+/// round is read in its frame, which may ask for more.
+Future<bool> _round(WidgetTester tester) async {
+  final before = TrackedDisk.busy;
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 5)),
+  );
+  await tester.pump(const Duration(milliseconds: 16));
+  return !before && !TrackedDisk.busy;
 }
 
 /// [settleIo]'s rounds without the settle, for a page holding something that
 /// never comes to rest — a live Bot Avatar: real rounds for the I/O, then a
-/// frame, [n] times.
+/// frame, until [n] in a row in which the disk owed nothing, since what it
+/// answers may start an animation of its own.
 Future<void> frames(WidgetTester tester, [int n = 20]) async {
-  for (var i = 0; i < n; i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
-    );
-    await tester.pump(const Duration(milliseconds: 16));
+  var still = 0;
+  while (still < n) {
+    still = await _round(tester) ? still + 1 : 0;
   }
 }
 
@@ -791,10 +804,7 @@ Future<void> settleUntil(
   final end = DateTime.now().add(limit);
   while (!done()) {
     if (DateTime.now().isAfter(end)) fail("$what never happened");
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
-    );
-    await tester.pump(const Duration(milliseconds: 16));
+    await _round(tester);
   }
   await tester.pumpAndSettle();
 }
@@ -846,13 +856,17 @@ Future<void> sendMessage(WidgetTester tester, String text) async {
 
 /// Pump until [until] matches, letting real file I/O run in between. A widget
 /// test's clock is fake and never advances it, so anything read off disk needs
-/// real time and a rebuild interleaved by hand.
+/// real time and a rebuild interleaved by hand. Fails where nothing ever does.
 Future<void> pumpUntil(
   WidgetTester tester,
   Finder until, {
-  int tries = 50,
+  Duration limit = const Duration(seconds: 15),
 }) async {
-  for (var i = 0; i < tries && until.evaluate().isEmpty; i++) {
+  final end = DateTime.now().add(limit);
+  while (until.evaluate().isEmpty) {
+    if (DateTime.now().isAfter(end)) {
+      fail("never found ${until.describeMatch(Plurality.one)}");
+    }
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 5)),
     );
@@ -1264,10 +1278,12 @@ Future<void> waitFor(
 /// directories — made with `dart:io` so this stays synchronous.
 AppConfig tempConfig([String prefix = "agent_chat_test_"]) {
   final tmp = Directory.systemTemp.createTempSync(prefix);
-  final config = AppConfig.forDirectory(const LocalFileSystem(), tmp.path);
+  final disk = TrackedDisk();
+  final config = AppConfig.forDirectory(disk, tmp.path);
   Directory(config.chatsDir()).createSync(recursive: true);
   Directory(config.projectWorkspaceDir()).createSync(recursive: true);
-  addTearDown(() {
+  addTearDown(() async {
+    await disk.retire();
     if (!tmp.existsSync()) return;
     // The read-only guard leaves the skills directories `555`; a deletion
     // needs the parent writable, so give it back before tearing down.
