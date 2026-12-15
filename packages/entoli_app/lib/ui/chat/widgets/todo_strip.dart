@@ -6,13 +6,13 @@ import "package:entoli_core/view/translation.dart";
 
 import "../../../core/l10n/translation.dart";
 
-/// The latest turn's task list, one row above the composer while it has one:
+/// The chat's task list, one row above the composer while it has one:
 /// how far it is and the task under way, opening to every task. See "The
 /// task list, on screen" in `packages/entoli_app/lib/ui/chat/AGENTS.md`.
 class TodoStrip extends StatefulWidget {
   const TodoStrip({super.key, required this.list});
 
-  /// The list as the latest turn left it; null or empty draws nothing.
+  /// The chat's newest list; null or empty draws nothing.
   final TodoList? list;
 
   @override

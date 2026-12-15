@@ -64,11 +64,8 @@ class TodoItem {
 /// nothing else is kept: the conversation log is where it lives, a rewind
 /// takes it back with the message, and a mirror has it with the reply.
 ///
-/// It is the chat's list rather than a turn's: a reply that ends with tasks
-/// left leaves them for the next turn to carry on, and the newest call
-/// anywhere in the log is the list until a newer one replaces it or an empty
-/// one clears it. A finished list is still a list — it says the work ended
-/// where it did — so clearing it is the model's to do, not a turn boundary's.
+/// It is the chat's rather than a turn's: it stands, finished or not, until a
+/// newer call replaces it or an empty one clears it.
 class TodoList {
   const TodoList(this.items);
 
@@ -96,14 +93,10 @@ class TodoList {
   /// The newest list [messages] hold: the last `todo` call that ran, read
   /// back from the newest reply. A call that was refused wrote nothing.
   ///
-  /// [viewer] keeps to the lists that participant wrote, a peer's list being
-  /// the peer's work rather than this turn's to finish; null takes the newest
-  /// whoever wrote it, which is what the chat shows. A message with no author
-  /// is everyone's, as the projection words one.
-  ///
-  /// Walked from the end without copying: this is read on every rebuild of the
-  /// strip and on every turn that opens.
+  /// [viewer] keeps to what that participant wrote, or what has no author;
+  /// null takes the newest whoever wrote it.
   static TodoList? latestIn(Iterable<Message> messages, {String? viewer}) {
+    // Not copied where it can be helped: the strip asks on every rebuild.
     final held = messages is List<Message> ? messages : messages.toList();
     for (var i = held.length - 1; i >= 0; i--) {
       final message = held[i];
@@ -236,8 +229,6 @@ TodoList? dueTodoReminder(List<Message> messages, String? viewer) {
 }
 
 extension ChatTodos on Chat {
-  /// The task list the chat shows: the newest one its log holds, whoever
-  /// wrote it and however many turns ago — until a newer call replaces it, an
-  /// empty one clears it, or a rewind takes it away with its message.
+  /// The task list the chat shows: the newest, whoever wrote it.
   TodoList? get todos => TodoList.latestIn(messages);
 }

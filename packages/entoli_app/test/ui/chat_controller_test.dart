@@ -2411,19 +2411,12 @@ void main() {
           what: "the task list",
         );
 
-        // Said while the turn runs, so it is on the log at once with no reply
-        // behind it. It is queued rather than asked, and the list is the work
-        // in hand: the strip must not go the moment it lands.
+        // On the log at once, with no reply behind it yet.
         await controller.send("one more thing", queue: true);
         expect(viewOf(id).isRunning, isTrue);
-        expect(
-          viewOf(id).chat!.todos,
-          isNotNull,
-          reason: "a queued say is not yet a prompt",
-        );
+        expect(viewOf(id).chat!.todos, isNotNull);
 
-        // Its own turn opens at the settle and leaves the list alone: it is
-        // the chat's, and nothing has replaced or cleared it.
+        // Its own turn opens at the settle.
         app.backend.hold?.complete();
         app.backend.hold = null;
         await waitFor(
@@ -2433,9 +2426,7 @@ void main() {
         );
         await waitIdle(id, limit: const Duration(seconds: 5));
 
-        final left = viewOf(id).chat!.todos;
-        expect(left, isNotNull, reason: "the chat's list, not the turn's");
-        expect(left!.items.last.content, "Run the tests");
+        expect(viewOf(id).chat!.todos!.items.last.content, "Run the tests");
       },
     );
 
