@@ -335,7 +335,12 @@ class MessageActions {
 
   String get markdown => message.plainText;
 
-  bool get canDelete => _mutable;
+  /// An app's note between turns is not a thread anyone branched: cutting
+  /// from it would take the prompt and reply below it with it. Only the
+  /// messages a turn is made of can be deleted, or answered again.
+  bool get _turnMade => message.role != MessageRole.system;
+
+  bool get canDelete => _mutable && _turnMade;
 
   DeleteQuestion deleteQuestion(Translations tr) {
     final others = threadCount - 1;
@@ -360,7 +365,7 @@ class MessageActions {
     }
   }
 
-  bool get canRegenerate => _mutable;
+  bool get canRegenerate => _mutable && _turnMade;
 
   Future<void> regenerate() async {
     if (canRegenerate) await driver!.regenerate(message.id);

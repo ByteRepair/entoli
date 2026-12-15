@@ -16,6 +16,7 @@ import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
 import "../integration_request.dart";
 import "../reaction.dart";
+import "../todo.dart";
 import "../turn_recorder.dart";
 import "../wired_skill.dart";
 import "agent.dart";
@@ -619,6 +620,21 @@ class ChatRoom {
     _said.addAll(says);
   }
 
+  /// The app's reminder about [handle]'s task list, where the log says one is
+  /// due as its turn opens; null where none is. A system-role note: the app
+  /// said it, not the user, so nothing reads it as a prompt.
+  Message? _todoReminderFor(Chat chat, String handle) {
+    final list = dueTodoReminder(chat.messages, handle);
+    if (list == null) return null;
+    return Message(
+      id: _uuid.v4(),
+      role: MessageRole.system,
+      createdAt: DateTime.now(),
+      addressees: ["${CompletionKind.agent.trigger}$handle"],
+      parts: [MessagePart.text(text: todoReminderNotification(list))],
+    );
+  }
+
   /// What was said while a turn ran, in the order it was said: schedule each,
   /// and dispatch what the room may run now. The schedule is the queue — what
   /// waits sits in its member's FIFO, and the settle that ends the turn
@@ -912,25 +928,40 @@ class ChatRoom {
     String? member,
     int generation = 0,
   }) async {
-    final logged = chat.messages.contains(prompt);
+    // Where the prompt is already on the log — a queued say, a handoff, or a
+    // mention list's later member answering the copy the first one logged —
+    // it is one message with one id there, whatever copy arrived here.
+    final loggedAt = chat.messages.indexWhere((m) => m.id == prompt.id);
+    final logged = loggedAt >= 0;
     final at = logged
-        ? chat.messages.indexOf(prompt)
+        ? loggedAt
         : replacing == null
         ? chat.messages.length
-        : chat.messages.indexOf(replacing);
+        : chat.messages.indexWhere((m) => m.id == replacing.id);
     // An edit whose message has gone since: nothing to stand beside.
     if (at < 0) return;
-    final history = chat.messages.take(at).toList();
     final roster = _roster(chat);
     final omada = roster.omada;
     final handle = member ?? roster.answering(prompt);
+    // A fresh turn's opening is where the app can speak before the model
+    // does: a task list left open gets one reminder, written by the turn's
+    // own opener ahead of the prompt. Never on a prompt already on the log, a
+    // branch on one, or a command that runs no model.
+    final reminder =
+        replacing == null &&
+            !logged &&
+            prompt.role == MessageRole.user &&
+            answeredByModel(prompt.plainText)
+        ? _todoReminderFor(chat, handle)
+        : null;
+    final history = [...chat.messages.take(at), ?reminder];
     // The routing record rides the say where it is written — a fresh send's
     // or an edit's say, stamped the one time here and the same copy logged
     // and sent; a say already on the log keeps the record the room made
     // where it landed, the way [omadaOn] is kept, since a member the library
     // lost since does not rewrite the room's past.
     final say = logged
-        ? prompt
+        ? chat.messages[loggedAt]
         : prompt.copyWith(
             omadaOn: omada,
             addressees: roster.addressees(prompt),
@@ -944,7 +975,7 @@ class ChatRoom {
     final reply = _newReply(author: "${CompletionKind.agent.trigger}$handle");
     final openingWithMode = logged
         ? [reply.copyWith(omadaOn: omada)]
-        : [say, reply];
+        : [?reminder, say, reply];
     final updated = chat
         .withTurn(openingWithMode, replacing: replacing)
         .copyWith(state: chat.state.copyWith(updatedAt: DateTime.now()));

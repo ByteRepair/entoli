@@ -1,9 +1,27 @@
 import "models.dart";
 import "plan.dart" show PlanTaskStatus;
 import "prompt_library.dart" show nameOf;
+import "system_notification.dart";
 import "tool_arg.dart";
 
 const todoToolName = "todo";
+
+/// What the app's reminder about the task list opens with: the stop nudge
+/// and the reminder a later turn is handed say it the same way, so the log's
+/// reader knows a reminder by its opening.
+const todoReminderLead = "Your task list still has";
+
+/// How many messages the log must gain after the list was last touched, or
+/// last reminded of, before the next turn opening is handed the reminder
+/// again. Read off the log rather than counted: no state of its own to keep
+/// level across a reload.
+const todoReminderGap = 6;
+
+/// What the app tells the model to do about a list left open: the stop nudge
+/// and the reminder a later turn is handed say it the same way.
+const todoCarryOn =
+    "Carry on with them. If one turned out unnecessary, drop it from the "
+    "list; if the work they track is over, clear it with an empty one";
 
 /// Where one step of a [TodoList] stands. The wire names are Claude Code's
 /// `TodoWrite`'s, the shape models are most often trained on.
@@ -89,8 +107,7 @@ class TodoList {
     final held = messages is List<Message> ? messages : messages.toList();
     for (var i = held.length - 1; i >= 0; i--) {
       final message = held[i];
-      final author = nameOf(message.author);
-      if (viewer != null && author != null && author != viewer) continue;
+      if (!_writtenFor(message, viewer)) continue;
       if (lastOf(message) case final list?) return list;
     }
     return null;
@@ -159,6 +176,63 @@ class TodoList {
   /// The list as it ends a compaction summary that swallowed it.
   String get carried =>
       "Your task list, as you last wrote it with `$todoToolName`:\n$summary";
+}
+
+/// Whether [message]'s list is [viewer]'s to work from: their own reply, or
+/// one with no author at all, which is everyone's. Null takes anything.
+bool _writtenFor(Message message, String? viewer) {
+  if (viewer == null) return true;
+  final author = nameOf(message.author);
+  return author == null || author == viewer;
+}
+
+/// The app's reminder that [list] still has work open, as the model reads it:
+/// the whole list with its marks, so what is done and what is left sit in the
+/// newest part of its context.
+String todoReminderNotification(TodoList list) => systemNotification([
+  "$todoReminderLead ${list.unfinished.length} task(s) not completed:",
+  for (final item in list.items)
+    "${item.finished ? "[x]" : "[ ]"} ${item.content}",
+  "$todoCarryOn.",
+]);
+
+/// Whether [message] is the app's reminder about a task list: a system-role
+/// notification opening with [todoReminderLead].
+bool isTodoReminder(Message message) {
+  if (message.role != MessageRole.system) return false;
+  final text = message.plainText;
+  return isSystemNotification(text) &&
+      systemNotificationBody(text).startsWith(todoReminderLead);
+}
+
+/// The reminder due to [viewer]'s task list as a turn opens: their newest
+/// list where it still has tasks open and [todoReminderGap] messages have
+/// gone by since the newer of that write and the last reminder about it;
+/// null where none is due. Read off the log in one pass — nothing is counted
+/// beside it, so a reload answers the same.
+TodoList? dueTodoReminder(List<Message> messages, String? viewer) {
+  // Fewer messages than the gap holds cannot have one due.
+  if (messages.length <= todoReminderGap) return null;
+  int? remindedAt;
+  for (var at = messages.length - 1; at >= 0; at--) {
+    final message = messages[at];
+    if (_writtenFor(message, viewer)) {
+      if (TodoList.lastOf(message) case final list?) {
+        if (list.unfinished.isEmpty) return null;
+        final mark = remindedAt ?? at;
+        return messages.length - 1 - mark >= todoReminderGap ? list : null;
+      }
+    }
+    if (remindedAt == null &&
+        isTodoReminder(message) &&
+        noticeFor(message, viewer)) {
+      // Nothing older can move the mark, so a fresh reminder means none is
+      // due at all.
+      if (messages.length - 1 - at < todoReminderGap) return null;
+      remindedAt = at;
+    }
+  }
+  return null;
 }
 
 extension ChatTodos on Chat {

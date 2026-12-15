@@ -274,29 +274,30 @@ class MessageLayout {
   /// Whether this prompt runs a callback (`/compact`).
   late final bool wired = _isUser && wiredSkillFromText(_text) != null;
 
-  /// Whether this prompt is the app's notification rather than the user's.
-  late final bool notice = _isUser && isSystemNotification(_text);
+  /// Whether this message is the app's notification rather than the user's.
+  late final bool notice = isNotice(message);
 
   Phrase? get _author => switch (message.author) {
     final author? => Verbatim(author),
     null => null,
   };
 
-  Speaker get speaker => switch (message.role) {
-    MessageRole.user when notice => Speaker(noticeSpeaker, BubbleTint.notice),
-    // A command the user ran is not something they said, so it is not in
-    // the colour the things they said are in.
-    MessageRole.user => Speaker(
-      Phrase((tr) => tr.transcript.you),
-      command == null && !wired ? BubbleTint.prompt : BubbleTint.command,
-    ),
-    MessageRole.assistant => Speaker(_author, BubbleTint.none),
-    MessageRole.tool => Speaker(
-      Phrase((tr) => tr.transcript.tool),
-      BubbleTint.tool,
-    ),
-    MessageRole.system => Speaker(noticeSpeaker, BubbleTint.system),
-  };
+  Speaker get speaker => notice
+      ? Speaker(noticeSpeaker, BubbleTint.notice)
+      : switch (message.role) {
+          // A command the user ran is not something they said, so it is not
+          // in the colour the things they said are in.
+          MessageRole.user => Speaker(
+            Phrase((tr) => tr.transcript.you),
+            command == null && !wired ? BubbleTint.prompt : BubbleTint.command,
+          ),
+          MessageRole.assistant => Speaker(_author, BubbleTint.none),
+          MessageRole.tool => Speaker(
+            Phrase((tr) => tr.transcript.tool),
+            BubbleTint.tool,
+          ),
+          MessageRole.system => Speaker(noticeSpeaker, BubbleTint.system),
+        };
 
   /// The turn's last round failed: within a round nothing follows an error,
   /// so a turn that ended on one has it trailing.
@@ -406,12 +407,7 @@ class _Assembler {
         case SteerPart(:final message):
           _flushRun();
           _closeBubble();
-          _out.add(
-            SteerBlock(
-              message,
-              notice: isSystemNotification(message.plainText),
-            ),
-          );
+          _out.add(SteerBlock(message, notice: isNotice(message)));
       }
     }
     _flushRun();

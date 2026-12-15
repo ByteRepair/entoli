@@ -9,6 +9,7 @@ import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/end_turn.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/model/reaction.dart";
 
@@ -1085,4 +1086,103 @@ void main() {
       ]);
     },
   );
+
+  test("an app notice is read as the app's, never dressed as the user's "
+      "first task", () async {
+    final noticeText = todoReminderNotification(
+      const TodoList([TodoItem("one", TodoStatus.pending)]),
+    );
+    final notice = Message(
+      id: "n",
+      role: MessageRole.user,
+      createdAt: at,
+      addressees: const ["@athena"],
+      parts: [MessagePart.text(text: noticeText)],
+    );
+    final prompt = Message(
+      id: "p",
+      role: MessageRole.user,
+      createdAt: at,
+      addressees: const ["@athena"],
+      parts: const [MessagePart.text(text: "carry on")],
+    );
+
+    final projected = await project([notice, prompt], viewer: "athena");
+
+    // The notice is worded as the app's own, and the prompt after it is still
+    // the first mail, free to be dressed as the task.
+    expect(projected.map((m) => m.text), [
+      noticeTurnText(noticeText, at: at),
+      userTurnText("carry on", at: at, first: true),
+    ]);
+  });
+
+  test("a notice addressed to another participant is not worded to this "
+      "viewer", () async {
+    final notice = Message(
+      id: "n",
+      role: MessageRole.user,
+      createdAt: at,
+      addressees: const ["@scout"],
+      parts: [
+        MessagePart.text(text: systemNotification(["hello"])),
+      ],
+    );
+    final prompt = Message(
+      id: "p",
+      role: MessageRole.user,
+      createdAt: at,
+      addressees: const ["@athena"],
+      parts: const [MessagePart.text(text: "hi")],
+    );
+
+    final projected = await project([notice, prompt], viewer: "athena");
+
+    expect(projected.map((m) => m.text), [
+      userTurnText("hi", at: at, first: true),
+    ]);
+  });
+
+  test("a system-role notice reads as the app's, and an unaddressed one is "
+      "everyone's", () async {
+    final noticeText = systemNotification(["the list is still open"]);
+    Message note(String id, List<String> to) => Message(
+      id: id,
+      role: MessageRole.system,
+      createdAt: at,
+      addressees: to,
+      parts: [MessagePart.text(text: noticeText)],
+    );
+
+    final mine = await project([
+      note("n", const ["@athena"]),
+    ], viewer: "athena");
+    expect(mine.single.text, noticeTurnText(noticeText, at: at));
+
+    // Another participant's note is not this viewer's to read.
+    expect(
+      await project([
+        note("n", const ["@athena"]),
+      ], viewer: "scout"),
+      isEmpty,
+    );
+
+    // One addressed to nobody is everyone's, as a message with no author is.
+    final all = await project([note("e", const [])], viewer: "athena");
+    expect(all.single.text, noticeTurnText(noticeText, at: at));
+  });
+
+  test("an unaddressed notice is not dropped for a named viewer", () async {
+    final noticeText = systemNotification(["a job ended"]);
+    final notice = Message(
+      id: "n",
+      role: MessageRole.user,
+      createdAt: at,
+      parts: [MessagePart.text(text: noticeText)],
+    );
+
+    final projected = await project([notice], viewer: "athena");
+
+    expect(projected.single.text, noticeTurnText(noticeText, at: at));
+  });
 }

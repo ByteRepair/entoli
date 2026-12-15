@@ -17,6 +17,7 @@ import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/model/quote.dart";
@@ -2630,6 +2631,45 @@ void main() {
     );
     expect(chip.onPressed, isNull);
   });
+
+  testWidgets(
+    "a system notice reads as the app's own and offers no prompt actions",
+    (tester) async {
+      var acted = 0;
+      final notice = Message(
+        id: "n1",
+        role: MessageRole.system,
+        createdAt: DateTime(2026),
+        addressees: const ["@athena"],
+        parts: [
+          MessagePart.text(
+            text: systemNotification(["The task list is still open."]),
+          ),
+        ],
+      );
+      await pump(
+        tester,
+        notice,
+        onEdit: (_) => acted++,
+        onRegenerate: () => acted++,
+        onDelete: () => acted++,
+      );
+
+      // Drawn as the app's note, its tags off: the markdown renderer would
+      // read the tagged block as HTML and draw nothing.
+      expect(
+        find.textContaining("The task list is still open."),
+        findsOneWidget,
+      );
+      expect(find.text("System"), findsOneWidget);
+
+      await reveal(tester, find.textContaining("The task list is still open."));
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(find.byIcon(Icons.refresh), findsNothing);
+      expect(find.byIcon(Icons.delete_outline), findsNothing);
+      expect(acted, 0);
+    },
+  );
 }
 
 class _Live extends Notifier<LiveMessage> {

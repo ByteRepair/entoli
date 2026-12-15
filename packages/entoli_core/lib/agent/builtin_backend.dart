@@ -901,9 +901,7 @@ class BuiltinBackend implements AgentBackend {
   /// call — the held words stand.
   bool mayDress(BuiltinSession session, List<Message> history, String viewer) =>
       (session.isFresh || history.isNotEmpty) &&
-      !history
-          .where((m) => m.role == MessageRole.user)
-          .any((m) => addressedTo(m, viewer));
+      !history.any((m) => isMailTo(m, viewer));
 
   /// The chat's session for the participant [viewer], filled
   /// from [history] where a fill is due: a participant's first turn fills
@@ -988,7 +986,7 @@ class BuiltinBackend implements AgentBackend {
     // covered span has had theirs; it carries through the walk.
     var ownBefore = history
         .take(covered.length)
-        .any((m) => addressedTo(m, viewer));
+        .any((m) => isMailTo(m, viewer));
 
     final tail = session.tail;
     // The live tail beyond the covered prefix is the last turns' own wording,
@@ -1002,7 +1000,7 @@ class BuiltinBackend implements AgentBackend {
     final fresh = <Message>[];
     for (final (index, message) in gained.indexed) {
       if (confirmed < tail.length) {
-        final mine = addressedTo(message, viewer);
+        final mine = isMailTo(message, viewer);
         final entries = await _projected(
           chatId,
           [message],
