@@ -64,7 +64,7 @@ final class Goals implements RoomCommand {
   /// other: the record goes after the prompt, and the projection words the
   /// message as the kickoff.
   @override
-  bool runs(Turn turn, Message prompt, String arguments) {
+  bool opened(Turn turn, Message prompt, String arguments) {
     switch (goalCommandOf(arguments)) {
       case GoalSet(:final objective):
         unawaited(mark(GoalChange.set, objective, after: prompt.id));

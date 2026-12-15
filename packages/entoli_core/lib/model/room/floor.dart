@@ -37,14 +37,14 @@ final class Floor {
 
   final _schedule = Schedule();
 
-  Roster rosterOf(Chat chat) => _settings.roster(chat.state.project);
+  Roster _roster(Chat chat) => _settings.roster(chat.state.project);
 
   /// [say] with the routing record it lands on the log with.
   Message stamped(Message say) {
     final chat = _view.chat;
     return chat == null
         ? say
-        : say.copyWith(addressees: rosterOf(chat).addressees(say));
+        : say.copyWith(addressees: _roster(chat).addressees(say));
   }
 
   /// Say [say] as its own turn: now where the room is idle, in its turn
@@ -56,7 +56,7 @@ final class Floor {
   /// Schedule a say made while nothing runs, and run what it addresses: one
   /// turn per member it names, through the room's ordering.
   Future<void> sayNow(Chat chat, Message say) async {
-    _schedule.addPrompt(rosterOf(chat).mentioned(say), say);
+    _schedule.addPrompt(_roster(chat).mentioned(say), say);
     await _dispatch();
   }
 
@@ -114,9 +114,10 @@ final class Floor {
     }
     final chat = _view.chat;
     if (chat == null) return;
-    // Every reply the wave finished hands off, in the order they finished.
-    // What a prior wave parked is drained here too, rather than stranded
-    // when the user flips the ordering mid-round.
+    // Every reply the wave finished hands off, in the order they finished —
+    // or none does, where the turn ending it did not end `done`. What a
+    // prior wave parked is drained here too, rather than stranded when the
+    // user flips the ordering mid-round.
     final handingOff = _schedule.settle(own);
     if (own != null && !_view.isClosed) {
       for (final id in handingOff) {

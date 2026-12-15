@@ -2,6 +2,7 @@ import "../chat_repository.dart";
 import "../models.dart";
 import "../wired_skill.dart" show isCommand;
 import "floor.dart";
+import "room_host.dart";
 import "room_view.dart";
 import "turn.dart";
 
@@ -9,13 +10,21 @@ import "turn.dart";
 /// after it. See "Steering a turn" in
 /// `packages/entoli_core/lib/model/room/AGENTS.md`.
 final class Steering {
-  Steering(this._view, this._repo, this._chatId, this._turns, this._floor);
+  Steering(
+    this._view,
+    this._repo,
+    this._chatId,
+    this._turns,
+    this._floor,
+    this._settings,
+  );
 
   final RoomView _view;
   final ChatRepository _repo;
   final String _chatId;
   final Turns _turns;
   final Floor _floor;
+  final RoomSettings _settings;
 
   /// The running turn [say] would steer: its one addressee's. None for a
   /// command, a say naming several members, or one whose addressee is not
@@ -24,7 +33,7 @@ final class Steering {
     final chat = _view.chat;
     if (chat == null || isCommand(say.plainText)) return null;
     if (say.addressees.length > 1) return null;
-    return _turns.of(_floor.rosterOf(chat).answering(say));
+    return _turns.of(_settings.roster(chat.state.project).answering(say));
   }
 
   /// Hand [say] to the running turn it addresses. False where there is none

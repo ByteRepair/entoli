@@ -14,8 +14,7 @@ each under `model/room/`:
 - **`Turn`** — one participant's turn, from its reply opening to its true
   end. It hears the agent's events, writes them down, carries itself on from
   a failure that may pass, and stops when told (`Stop.abort` or
-  `Stop.interrupt`). The room starts one and hears from it once, when it is
-  over. `Turns` is the table of those in flight.
+  `Stop.interrupt`). The room starts one and is told when it is over. `Turns` is the table of those in flight.
 - **`Opening`** — a turn about to open, worked out from the conversation:
   who answers, what they have heard, and the records that start it.
 - **`Floor`** — who has the floor next: a say lands on the log and waits

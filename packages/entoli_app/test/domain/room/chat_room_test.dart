@@ -49,17 +49,19 @@ class _Host implements RoomHost, RoomSettings {
 
   @override
   Roster roster(String? project) =>
-      Roster(omada: false, library: testLibrary());
+      _read(Roster(omada: false, library: testLibrary()));
 
   @override
-  OmadaOrdering ordering(String? project) =>
-      gone ? throw StateError("read after dispose") : OmadaOrdering.relay;
+  OmadaOrdering ordering(String? project) => _read(OmadaOrdering.relay);
 
   @override
-  int maxGenerations(String? project) => 10;
+  int maxGenerations(String? project) => _read(10);
 
   @override
-  RetryPolicy get retry => const RetryPolicy.none();
+  RetryPolicy get retry => _read(const RetryPolicy.none());
+
+  T _read<T>(T setting) =>
+      gone ? throw StateError("read after dispose") : setting;
 
   @override
   ChatSubAgents get subAgents => const NoSubAgents();

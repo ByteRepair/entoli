@@ -26,7 +26,7 @@ abstract interface class RoomSettings {
 
 /// A room of one: [lead] answers everything said in it, so nobody hands off,
 /// and a failed turn is a result whoever asked can redo rather than one the
-/// room tries again. A sub-agent's room, and a chat's with nobody watching.
+/// room tries again. A sub-agent's room.
 class SoloSettings implements RoomSettings {
   const SoloSettings(this._library, {this.lead = athena});
 

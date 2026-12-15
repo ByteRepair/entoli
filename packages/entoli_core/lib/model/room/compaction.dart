@@ -60,7 +60,7 @@ final class Compaction implements RoomCommand {
   /// with an empty reply, the divider being its whole trace — or, where no
   /// marker landed, as a turn that failed, saying why.
   @override
-  bool runs(Turn turn, Message prompt, String arguments) {
+  bool opened(Turn turn, Message prompt, String arguments) {
     _view.status(englishWords.transcript.compactingTheConversation);
     final instructions = arguments.trim();
     unawaited(

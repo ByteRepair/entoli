@@ -59,7 +59,12 @@ final class Background {
   bool _isLoaded = false;
 
   /// Keep a call event on the log and on screen.
-  final Future<void> Function(String callId, String kind, Json data) _note;
+  final Future<void> Function(
+    String callId,
+    String kind,
+    Map<String, dynamic> data,
+  )
+  _note;
 
   /// Say [notification] to the room as the app's, starting a turn.
   final Future<void> Function(String notification) _wake;
@@ -149,5 +154,3 @@ final class Background {
     return wakes;
   }
 }
-
-typedef Json = Map<String, dynamic>;

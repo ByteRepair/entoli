@@ -80,7 +80,7 @@ abstract interface class TurnRoom {
 /// One participant's turn, from the moment its reply opens to its true end:
 /// it hears what the participant answers, writes it down, carries itself on
 /// from a failure that may pass, and stops when told. The room starts it and
-/// hears from it once, when it is over.
+/// is told when it is over.
 ///
 /// Everything a turn keeps is its own — recorder, retry rounds, stop — which
 /// is what lets a second turn run beside it without reaching across.
@@ -345,9 +345,11 @@ final class Turn {
     _listening?.cancel();
     _listening = null;
     final reason = await _writeEnd();
-    final retry = _room.retry;
-    if (reason == TurnEnd.error && _retryable && _round < retry.rounds) {
-      return _retry(retry);
+    // The policy is read only for a failure that may pass: a turn ending any
+    // other way may be ending in a room already let go.
+    if (reason == TurnEnd.error && _retryable) {
+      final retry = _room.retry;
+      if (_round < retry.rounds) return _retry(retry);
     }
     await _room.ended(this, reason);
   }

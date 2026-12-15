@@ -14,5 +14,5 @@ abstract interface class RoomCommand {
   /// A turn opened on the command: [prompt] is on the log and [turn] has the
   /// floor. True where the command runs the turn itself, false where a
   /// participant answers it like anything said.
-  bool runs(Turn turn, Message prompt, String arguments);
+  bool opened(Turn turn, Message prompt, String arguments);
 }

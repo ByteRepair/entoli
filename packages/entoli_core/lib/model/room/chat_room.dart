@@ -107,7 +107,7 @@ class ChatRoom {
     _repo,
     conversation,
     _threads,
-    lead: (chat) => _floor.rosterOf(chat).lead,
+    lead: (chat) => _roster(chat).lead,
     open: _openTurn,
   );
 
@@ -126,6 +126,7 @@ class ChatRoom {
     chatId,
     _turns,
     _floor,
+    _host.settings,
   );
   late final Reacting _reactions = Reacting(
     _view,
@@ -146,7 +147,7 @@ class ChatRoom {
   ChatViewState get state => _view.state;
 
   bool _loaded = false;
-  bool _disposed = false;
+  bool get _disposed => _view.isClosed;
 
   /// The first read of the chat off disk. **Anything that drives a turn waits
   /// on it**: a room is built the moment something asks for it and driven in
@@ -177,7 +178,6 @@ class ChatRoom {
   /// room still has in flight reaches it, and its card states are written
   /// and let go.
   void dispose() {
-    _disposed = true;
     _view.close();
     _floor.clear();
     _asks.close();
@@ -193,6 +193,8 @@ class ChatRoom {
   /// when it is done — the trigger runner, a voice handover — awaits this.
   /// Null where nothing is running.
   Future<TurnEnd?>? get turnDone => _turns.done;
+
+  Roster _roster(Chat chat) => _host.settings.roster(chat.state.project);
 
   List<Message> get _thread => state.chat?.messages ?? const [];
 
@@ -605,7 +607,7 @@ class ChatRoom {
   }) async {
     final chat = state.chat;
     if (chat == null) return;
-    final roster = _floor.rosterOf(chat);
+    final roster = _roster(chat);
     final opening = Opening.of(
       chat,
       prompt,
@@ -646,7 +648,7 @@ class ChatRoom {
     // Disposed mid-open — a chat moved while a turn was starting. The move
     // aborted whatever was running, so this turn never starts.
     if (_disposed) return;
-    if (_commandRuns(turn, prompt)) return;
+    if (_commandTakes(turn, prompt)) return;
     // Stopped while it was being written down: the stop has ended it.
     if (turn.isStopped) return;
     _stopIfHeld(turn);
@@ -662,11 +664,11 @@ class ChatRoom {
 
   /// Whether [prompt] is a command that runs [turn] itself, rather than a
   /// say a participant answers.
-  bool _commandRuns(Turn turn, Message prompt) {
+  bool _commandTakes(Turn turn, Message prompt) {
     if (prompt.role != MessageRole.user) return false;
     final wired = wiredSkillFromText(prompt.plainText);
     return wired != null &&
-        _command(wired.skill).runs(turn, prompt, wired.arguments);
+        _command(wired.skill).opened(turn, prompt, wired.arguments);
   }
 
   // When a turn is over.
@@ -756,9 +758,7 @@ final class _TurnsRoom implements TurnRoom {
     final chat = _room.state.chat;
     final reply = chat?.messages.firstWhereOrNull((m) => m.id == turn.replyId);
     if (chat == null || reply == null) return const [];
-    return _room._floor
-        .rosterOf(chat)
-        .addressees(reply.copyWith(parts: turn.parts));
+    return _room._roster(chat).addressees(reply.copyWith(parts: turn.parts));
   }
 
   @override

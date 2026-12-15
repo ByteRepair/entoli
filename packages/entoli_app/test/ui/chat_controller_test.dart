@@ -1592,6 +1592,26 @@ void main() {
       },
     );
 
+    test("a chat rebuilt under its page answers the next message", () async {
+      final (id, controller) = await chatWithOneTurn("hello");
+      final page = app.container.listen(chatControllerProvider(id), (_, _) {});
+      addTearDown(page.close);
+
+      // What a move does to an open chat: the same notifier, built again.
+      app.container.invalidate(chatControllerProvider(id));
+      expect(
+        app.container.read(chatControllerProvider(id).notifier),
+        controller,
+      );
+      await controller.send("and again");
+      await waitIdle(id);
+
+      expect(
+        [for (final p in app.backend.prompts) p.prompt.plainText],
+        ["hello", "and again"],
+      );
+    });
+
     test(
       "a chat whose controller was never built does not build one",
       () async {

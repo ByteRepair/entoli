@@ -87,8 +87,10 @@ class ChatController extends Notifier<ChatViewState>
 
   // The room's host.
 
+  /// Over the `ref` of the build that asks: a rebuild's room must not read
+  /// through the last build's.
   @override
-  late final RoomSettings settings = _ChatSettings(ref);
+  RoomSettings get settings => _ChatSettings(ref);
 
   @override
   void stateChanged(ChatViewState next) {
@@ -128,7 +130,12 @@ class ChatController extends Notifier<ChatViewState>
   /// See [ChatRoom.ask]: what a sub-session is told by the chat that
   /// started it. Said once any compaction has landed, as a send is.
   @override
-  Future<Answer> ask(Message say) => _gate.enter(() => _room.ask(say));
+  Future<Answer> ask(Message say) async {
+    // Through the gate to be said, not to be answered: an answer may never
+    // come, and the chat is not busy for waiting on one.
+    final asked = await _gate.enter(() async => (answer: _room.ask(say)));
+    return asked.answer;
+  }
 
   @override
   void applyState(ChatState written) => _room.applyState(written);
