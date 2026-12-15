@@ -411,6 +411,28 @@ extension Threads on Chat {
     return to < 0 || to >= threads.length ? null : threads[to];
   }
 
+  /// The user message that produced [messageId] — itself when it is one,
+  /// otherwise the closest one above it.
+  Message? promptOf(String messageId) {
+    final from = messages.indexWhere((m) => m.id == messageId);
+    if (from < 0) return null;
+    final at = messages.lastIndexWhere((m) => m.role == MessageRole.user, from);
+    return at < 0 ? null : messages[at];
+  }
+
+  /// The reply [messageId] names — itself when it is one, otherwise the first
+  /// one under it. Null where the turn has none, which is a prompt whose only
+  /// reply has been deleted.
+  Message? replyOf(String messageId) {
+    final from = messages.indexWhere((m) => m.id == messageId);
+    if (from < 0) return null;
+    final at = messages.indexWhere(
+      (m) => m.role == MessageRole.assistant,
+      from,
+    );
+    return at < 0 ? null : messages[at];
+  }
+
   /// Whether replacing [message] should leave it behind as a thread to go back
   /// to. A turn stopped before it said anything is not one: the counter under
   /// the answer would offer a blank page. Anything said after it is worth

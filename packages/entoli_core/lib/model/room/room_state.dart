@@ -96,6 +96,14 @@ class ChatViewState {
       ? RoomPhase.agentSpeaking
       : RoomPhase.open;
 
+  /// Without what the turn writing [replyId] was holding: its banners, its
+  /// questions and its command's live output leave with it, a sibling's kept.
+  ChatViewState withoutTurn(String replyId) => copyWith(
+    approvals: {...approvals}..remove(replyId),
+    questions: {...questions}..remove(replyId),
+    shellOutput: {...shellOutput}..remove(replyId),
+  );
+
   ChatViewState copyWith({
     Chat? chat,
     bool? isRunning,

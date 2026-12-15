@@ -14,7 +14,6 @@ import "../delegation.dart";
 import "../fifo_limit.dart";
 import "../log.dart";
 import "../models.dart";
-import "../omada_ordering.dart";
 import "../prompt_library.dart" show nameOf;
 import "../shell.dart" show ShellResult;
 import "../sub_agent_log.dart" show replyTo;
@@ -23,7 +22,6 @@ import "../sub_sessions.dart";
 import "../tool_arg.dart" show decodeArgs;
 import "chat_room.dart";
 import "room_state.dart";
-import "roster.dart";
 
 /// Every sub-agent's room, by its conversation: built the first time one is
 /// started or spoken to, and kept while its chat is, so one in the background
@@ -618,36 +616,21 @@ class _Children implements ChatSubAgents {
   }
 }
 
-/// A sub-agent's room's host: nobody watches it, it answers as its agent
-/// alone, and what it does reaches its parent through the registry.
+/// A sub-agent's room's host: nobody watches it, and what it does reaches
+/// its parent through the registry.
 class _SubAgentHost implements RoomHost {
-  _SubAgentHost(this._rooms, this._ref, this._agent);
+  _SubAgentHost(this._rooms, this._ref, String agent)
+    : settings = SoloSettings(_rooms._repo.libraryOf, lead: agent);
 
   final SubAgentRooms _rooms;
   final ConversationRef _ref;
-  final String _agent;
+
+  @override
+  final RoomSettings settings;
 
   @override
   void report(ConversationRef to, BackgroundReport report) =>
       _rooms.report(to, report);
-
-  @override
-  Roster roster(String? project) => Roster(
-    omada: false,
-    library: _rooms._repo.libraryOf(project),
-    lead: _agent,
-  );
-
-  @override
-  OmadaOrdering ordering(String? project) => defaultOmadaOrdering;
-
-  @override
-  int maxGenerations(String? project) => 0;
-
-  /// None: a sub-agent's requests keep the backend's own patience, and a
-  /// failed one is a result its parent can redo.
-  @override
-  int get turnRetries => 0;
 
   @override
   void stateChanged(ChatViewState state) => _rooms._changed(_ref, state);
@@ -968,10 +951,12 @@ class _TurnDelegation implements Delegation {
   @override
   Future<void> cancel() async {
     _stopped = true;
-    final interrupt = _rooms._leaving || _children.interrupts;
+    final how = _rooms._leaving || _children.interrupts
+        ? Stop.interrupt
+        : Stop.abort;
     final waited = [..._waitedOn];
     _waitedOn.clear();
-    await Future.wait(waited.map((wait) => wait.stop(interrupt: interrupt)));
+    await Future.wait(waited.map((wait) => wait.stop(how)));
   }
 }
 
@@ -999,8 +984,8 @@ final class _Wait {
 
   /// Stop [sub]'s turn for this call, and return once the wait is over: a
   /// turn not begun yet is stopped as it begins, or the call never asked.
-  Future<void> stop({required bool interrupt}) async {
-    await sub.room.stopAnswering(callId, interrupt: interrupt);
+  Future<void> stop(Stop how) async {
+    await sub.room.stopAnswering(callId, how);
     await _over.future;
   }
 

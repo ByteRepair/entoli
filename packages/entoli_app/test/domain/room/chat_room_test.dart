@@ -19,10 +19,8 @@ import "package:entoli_core/model/models.dart"
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/shell_job.dart";
 import "package:entoli_core/model/system_notification.dart";
-import "package:entoli_core/model/project_settings.dart" show OmadaOrdering;
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
-import "package:entoli_core/model/room/roster.dart";
 import "package:entoli_core/model/sub_agents.dart";
 
 import "../../fakes.dart";
@@ -37,17 +35,7 @@ class _Host implements RoomHost {
   var settled = 0;
 
   @override
-  Roster roster(String? project) =>
-      Roster(omada: false, library: testLibrary());
-
-  @override
-  OmadaOrdering ordering(String? project) => OmadaOrdering.relay;
-
-  @override
-  int maxGenerations(String? project) => 10;
-
-  @override
-  int get turnRetries => 0;
+  RoomSettings get settings => SoloSettings((_) => testLibrary());
 
   @override
   ChatSubAgents get subAgents => const NoSubAgents();
@@ -74,7 +62,10 @@ void main() {
     test("runs its doubling wait out when nothing stops it", () {
       fakeAsync((async) {
         var waited = false;
-        retryWait(2, Completer<void>().future).then((_) => waited = true);
+        exponentialBackoff(
+          2,
+          Completer<void>().future,
+        ).then((_) => waited = true);
         async.elapse(const Duration(milliseconds: 3999));
         expect(waited, isFalse);
         async.elapse(const Duration(milliseconds: 1));
@@ -86,7 +77,7 @@ void main() {
       fakeAsync((async) {
         final stopped = Completer<void>();
         var waited = false;
-        retryWait(10, stopped.future).then((_) => waited = true);
+        exponentialBackoff(10, stopped.future).then((_) => waited = true);
         async.elapse(const Duration(seconds: 1));
 
         stopped.complete();
@@ -124,6 +115,42 @@ void main() {
     expect(host.states.last, same(room.state));
     expect(room.state.isRunning, isFalse);
     expect(room.replyText, "hi");
+  });
+
+  test("a bare /goal on an empty chat is never handed to a model", () async {
+    app.backend.scriptedEvents = const [TextDelta("hi"), DoneEvent()];
+    final (room, host) = await openRoom();
+    await room.send("/goal");
+    await room.send("hello");
+    await waitFor(() => host.settled == 1, what: "the settle");
+    // A turn the settle opened is running by now, and over once awaited.
+    await room.turnDone;
+
+    expect(
+      [for (final p in app.backend.prompts) p.prompt.plainText],
+      ["hello"],
+    );
+  });
+
+  test("a steer unread at an interruption stays on the log, unsent", () async {
+    app.backend.hold = Completer<void>();
+    app.backend.scriptedEvents = const [TextDelta("thinking")];
+    addTearDown(() => app.backend.hold?.complete());
+    final (room, _) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+    await room.send("and another thing");
+    expect(room.state.steering, hasLength(1));
+
+    await room.interrupt();
+
+    expect(room.state.isRunning, isFalse);
+    expect(
+      [for (final p in app.backend.prompts) p.prompt.plainText],
+      ["hello"],
+    );
+    expect(room.state.chat!.messages.last.plainText, "and another thing");
   });
 
   test("a reaction to any message is said, and answered", () async {

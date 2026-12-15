@@ -5,11 +5,19 @@
 A chat is a room, and `ChatRoom` is it. Every widget on the chat page
 renders a fact about the room; none of them permits or refuses anything.
 
-The room is plain Dart, in pieces that each answer one question:
+The room is plain Dart, in pieces that each answer one question, a file
+each under `model/room/`:
 
-- **`ChatRoom`** — the turns in flight, what was said while they ran, the
-  log they append to, threads, approvals and questions. Its state is
-  `ChatViewState`, which it owns.
+- **`ChatRoom`** — who decides: what a say becomes (a steer, a turn now, a
+  turn later), who answers it, and what follows when a turn ends. Its public
+  methods are the user's verbs.
+- **`Turn`** — one participant's turn, from its reply opening to its true
+  end. It hears the agent's events, writes them down, carries itself on from
+  a failure that may pass, and stops when told (`Stop.abort` or
+  `Stop.interrupt`). The room starts one and hears from it once, when it is
+  over. `Turns` is the table of those in flight.
+- **`Opening`** — a turn about to open, worked out from the conversation:
+  who answers, what they have heard, and the records that start it.
 - **`Schedule`** — who speaks next: the per-member FIFOs, the parked wave,
   the generation cap. No I/O; the room hands it the one call that opens a
   turn. `OmadaOrdering` carries the policy as two methods, `admits` and
@@ -18,11 +26,22 @@ The room is plain Dart, in pieces that each answer one question:
   one place routing is decided: a direct chat is a roster of one.
 - **`Agent`** — a participant that takes turns, over the repository's
   `sendPrompt` and `resumeTurn`.
-- **`RoomHost`** — what the room needs of whoever holds it: settings read at
-  each use, where its state goes, and the services around a turn (naming the
-  chat, the failure notification, auto-compact). `ChatController` is the
-  host: a Riverpod `Notifier` that builds one room and implements
-  `TurnDriver` over it.
+- **`RoomView`** and **`RoomLog`** — the room on screen and on disk.
+  `ChatViewState` changes only through the view, and every record goes
+  through the log's one queue, so two turns never interleave lines.
+- **`RoomCommand`** — a `/skill` the room runs as code. `Goals` and
+  `Compaction` are the two, each holding both moments a command has: sent,
+  and a turn opening on it. Adding one is a class and its line in
+  `ChatRoom._command`.
+- **`ThreadChanges`**, **`Background`**, **`Asks`** — moving between
+  threads; what was left running, listed and told to the agent when it ends;
+  and the answers `ask` callers wait on.
+- **`RoomHost`** and **`RoomSettings`** — what the room needs of whoever
+  holds it: where its state goes and what it is told as turns come and go
+  (naming the chat, the failure notification, auto-compact), and the
+  settings it reads fresh at each use. `ChatController` is the host: a
+  Riverpod `Notifier` that builds one room and implements `TurnDriver` over
+  it. `SoloSettings` is a room of one.
 
 The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.
@@ -90,8 +109,8 @@ where a participant merely used another agent's instructions, which would
 put a name on a voice that was not theirs.
 
 **The routing record rides the say.** `Message.addressees` is stamped where
-the say is written — a fresh send in `_openTurn`, a say queued while the room
-ran in `_sayLater` — with who the room resolved it to, sigils on. A reply's
+the say is written — a fresh send as its turn opens (`Opening`), a say queued
+while the room ran as it lands — with who the room resolved it to, sigils on. A reply's
 is stamped on its `turnEnd` record when it closes `done` — its routing is
 only known once its text is — and the handoff schedules off that stamp, not
 a re-read of the text. A reply never addresses its own author: "hello @a, @b
@@ -183,14 +202,14 @@ one, and is not offered it either.
 **A say is not refused: it steers, or it is queued.** See "Steering a turn"
 below for the default. A queued say — `send(queue: true)`, the outlined
 button beside Send or Alt+Enter, and every say no running turn can read —
-lands on the log the moment it is said (`_sayLater` — the log is the queue)
-and dispatches when the room settles. The composer names what is on offer:
+lands on the log the moment it is said and takes its place in the schedule,
+which is the one queue, and dispatches when the room settles. The composer names what is on offer:
 an empty field while the agent speaks shows Stop; anything typed shows Send,
 and the queue button beside it where the say would steer — the room's
 `steers`, asked rather than copied, since only the room knows who is
 speaking. Where the say lands after the settle already read the
-queue — the turn was finishing while it was typed — `_sayLater` dispatches
-it itself rather than waiting for a settle that already happened. A say
+queue — the turn was finishing while it was typed — the say dispatches
+itself rather than waiting for a settle that already happened. A say
 whose members are named schedules them through the same ordering anything
 else takes. Under relay the settle part of that rule shrinks to the
 member's: a say dispatches while the room is still busy, and the per-lane
@@ -219,10 +238,10 @@ another participant's view of the reply (`_saidText`) does not include it.
 
 **What the turn never reads is queued after it.** A reply with no tool
 calls ends the turn without another step, and so does the step limit; at
-the turn's true end `_endTurn` closes the inbox and lands what is left as
+the turn's true end the room closes the inbox and lands what is left as
 queued says, ahead of anything sent while it closes. They dispatch at the
 settle like any queued say, or stay on the log unsent where the round was
-stopped. A `!` command, a say naming several members, or one whose
+stopped, failed or interrupted. A `!` command, a say naming several members, or one whose
 addressee is not speaking is queued from the start. The strip's buttons are
 `queueSteer` (send it after the turn instead) and `withdrawSteer` (take it
 back into the composer, its files read back from the chat's `resources/`
@@ -269,8 +288,8 @@ composer, and stay their own list.
 
 ## When a turn is over
 
-`_finishTurn` drains the append queue and writes the `turnEnd` record before it
-clears `isRunning`. Returning earlier would report a finished turn whose last
+`Turn.finish` drains the append queue and writes the `turnEnd` record before
+the room clears `isRunning`. Returning earlier would report a finished turn whose last
 records are still in flight, and closing the app in that window would lose them
 — and would leave a log that reads as killed when it was not. The window is
 milliseconds on a disk. A write that fails still has to
@@ -279,7 +298,7 @@ clear the flag, or the composer stays disabled with nothing running.
 **What was left running can start the next turn.** A background job, a
 background sub-agent and a sub-session each report to the chat's inbox when
 they finish (`ChatInbox`, `model/background_report.dart`), and with no turn
-running `_reported` prompts the room with the report's
+running `Background` prompts the room with the report's
 `<system-notification>` (over `system_notification.dart`'s one format). A
 job's report also carries what the room writes for it, the `jobEnded` call
 event, so nothing is looked up in a list about to drop it. It goes through
@@ -289,7 +308,7 @@ notification as "System" rather than "You", and a steer that is one — the
 plan's tasks-left note — as "System, while it worked". A report of something
 stopped starts nothing. One landing while a turn runs is left in the inbox,
 unheard: the running turn reads it on its next tool result if it makes one,
-and when the turn is over and settled, `_wakeForUnheard` wakes the agent for
+and when the turn is over and settled, `Background.wakeIfQuiet` wakes the agent for
 the first report no call carried. It runs once the room has loaded too, so a
 report posted while the chat was closed is heard when it opens. A stopped or
 failed turn wakes nothing, and past `maxWakesInARow` turns since the user last
@@ -301,7 +320,7 @@ the say whose turn it carries on. See "Hearing what was left running" in
 **A turn's opener can carry a note from the app.** A fresh turn's opening
 writes the task list's reminder ahead of the prompt as a system-role notice
 addressed to the member whose turn it is — one write with the prompt and
-reply (`_openTurn`), never a turn of its own and never through the user's
+reply (`Opening`), never a turn of its own and never through the user's
 steering inbox, which is the user's to withdraw and queue. The projection
 words a notice as what the app said (`noticeTurnText`), never as the user's
 mail, and `MessageRole.system` keeps it out of the prompts, chapters and
@@ -311,7 +330,7 @@ actions it is not one of.
 
 **A retryable failure is a blip the turn is carried on from, not an outcome.**
 `ErrorEvent` says whether it was one — a connection that dropped, a provider
-that hiccuped — and `_finishTurn` answers by re-entering `resume()`, the same
+that hiccuped — and the turn answers by carrying itself on, the same
 mechanism the Continue bar drives, up to the `turnRetries` setting (Off, or
 1–10, default 5) with exponential backoff, 1s doubling to a 30s cap. The turn
 stays `isRunning` across the rounds, the composer never flickers, and the
@@ -320,7 +339,7 @@ its job. When the rounds run out — or the failure was never retryable, a
 rejected key or no model selected — the turn ends `TurnEnd.error` as it always
 did, and the Continue bar is the way on.
 
-The round is `_startResume()`, which is `resume()` without the guards: there is
+The round is `Turn.carryOn`, which `resume()` calls too: there is
 one carry-on mechanism, and a retry that built a second one would drift from
 it the way every second copy here has drifted. The round re-opens the reply
 **its own turn** was writing — passed by id — not "the last assistant
@@ -330,10 +349,14 @@ the wrong recorder. The user-facing Continue keeps the last-reply rule, an
 open chat with one unfinished reply being what it offers to carry on.
 `turnDone` stays open across
 the rounds — a trigger awaiting it, or a voice handover, gets one completion,
-at the true end, not one per attempt. A per-turn `retryGen` bumped by `abort` and
-`interrupt` is what keeps a round waiting out its backoff from firing after
-the user pressed stop: the wait holds nothing, and the generation is how it
-notices the turn was ended behind it.
+at the true end, not one per attempt. A stop — `abort` or `interrupt`
+— ends the wait at once and is the turn's ending: the wait holds nothing.
+One the user stopped is closed again as `aborted` after the failed round's
+`error`, the last record standing, so a reload does not offer to carry on
+what they ended. The policy is a `RetryPolicy` — the rounds and the wait
+before each — read from `RoomSettings` at each failure; the wait is a
+provider in the app (`retryBackoffProvider`), which is how a test holds a
+round rather than betting on a clock.
 
 Each failed round writes a `turnEnd error` record the next round's supersedes
 — last wins, the same bargain parts make — and the recorder replaces a

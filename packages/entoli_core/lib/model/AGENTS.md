@@ -214,7 +214,7 @@ Moving between threads is deliberately *not* worked out in memory, and that is
 the split. `selectThread` and `deleteThread` append their record and load the
 chat back, because which messages another thread leaves live is `replayTree`'s
 to answer, and a second version of that walk is a second version to disagree.
-That reload is why `ChatController` refuses a thread change while one is still
+That reload is why the room's `ThreadChanges` refuses a thread change while one is still
 in flight: a held-down arrow would otherwise compute each move from a
 conversation the previous load is about to replace.
 
@@ -560,7 +560,7 @@ the goal is cannot disagree. A new record type is what a build from before
 this stops decoding at, as `compaction` was when it landed.
 
 **The room is the one writer.** `/goal <objective>` and `/goal resume` write
-theirs in `_openTurn`, after the prompt; `pause` and `clear` write theirs
+theirs as the turn opens (`Goals.runs`), after the prompt; `pause` and `clear` write theirs
 after the last message, mid-turn or not, and nothing else — no message, no
 turn. The review is the agent's but the record is not: a verdict that moves
 the goal (met, blocked, or the stall pause) goes out as a `GoalEvent`, and the
@@ -663,14 +663,13 @@ stop, and it is the one outcome `resumable` refuses — the app does not offer t
 carry on something somebody chose to end. Nobody chooses an interruption, so it
 reads as what it is: a turn that stopped being written down.
 
-The mechanism is one flag rather than a second teardown. `_interrupted` is set
-before the agent is cancelled, the way `abort` sets its outcome first and for
-the same reason — cancelling closes the stream, so `_finishTurn` can run from
-the `onDone` instead of from the caller, and both have to decide the same thing.
-It clears where a turn opens, beside the recorder's own `outcome`. `_finishTurn`
-then reads a `TurnEnd?`, and null is the no-record case — the same `?? true`
-that `endsUnfinished` makes of a log missing one, so the state on screen and the
-state a reload would build cannot disagree.
+The mechanism is one mark rather than a second teardown. `Turn.stop` takes
+a `Stop` — `abort` or `interrupt` — and is called before the agent is
+cancelled: cancelling closes the stream, so `Turn.finish` can run from the
+stream's end instead of from the caller, and both have to decide the same
+thing. The finish then reads a `TurnEnd?`, and null is the no-record case —
+the same `?? true` that `endsUnfinished` makes of a log missing one, so the
+state on screen and the state a reload would build cannot disagree.
 
 **Anything that stops watching a turn it did not choose to end wants this.** A
 voice session handing the microphone to another is one — see "Taking turns".
@@ -687,7 +686,7 @@ trigger's turn now has one — `TriggerRunner` drives the turn through
 only ever be `messages.last.id`, an invariant nothing could enforce. The chat page
 draws a `ResumeBar` above the composer from it, with the turn's age on it:
 continuing one from ten minutes ago is a different proposition from continuing
-one from a week ago, and only the reader can tell which this is. `_finishTurn`
+one from a week ago, and only the reader can tell which this is. The room
 sets the flag to what a reload would now say, so a turn that gives up is offered
 straight away rather than only after the chat is opened again.
 
@@ -1013,7 +1012,7 @@ replaces and the `2/3` is under the user's message. A regenerate is a new reply
 to a prompt that has not changed, so the prompt is the branch point and is not
 written a second time — the counter is under the reply, which is the message the
 arrows actually move between. That is why `regenerate` no longer goes through
-`_promptFor` to rewrite the exchange from the top: it did, and it would have put
+`Chat.promptOf` to rewrite the exchange from the top: it did, and it would have put
 the counter on the wrong message.
 
 Continuing an interrupted turn is deliberately neither of these. It adds to a

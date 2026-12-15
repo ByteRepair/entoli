@@ -18,10 +18,9 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
-import "package:entoli_core/model/omada_ordering.dart";
+import "package:entoli_core/model/room/background.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
-import "package:entoli_core/model/room/roster.dart";
 import "package:entoli_core/model/room/sub_agent_rooms.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/sub_agents.dart";
@@ -42,17 +41,7 @@ class _ChatHost implements RoomHost {
   final StreamController<ChatViewState> _states;
 
   @override
-  Roster roster(String? project) =>
-      Roster(omada: false, library: _repo.libraryOf(project));
-
-  @override
-  OmadaOrdering ordering(String? project) => defaultOmadaOrdering;
-
-  @override
-  int maxGenerations(String? project) => 0;
-
-  @override
-  int get turnRetries => 0;
+  RoomSettings get settings => SoloSettings(_repo.libraryOf);
 
   @override
   void stateChanged(ChatViewState state) => _states.add(state);
@@ -1142,7 +1131,7 @@ void main() {
 
     test("reports wake a chat so many times in a row, then wait for the "
         "user", () async {
-      const cap = ChatRoom.maxWakesInARow;
+      const cap = Background.maxWakesInARow;
       await wire([
         for (var i = 0; i <= cap + 1; i++) [saidOnly("heard $i")],
       ]);
@@ -1389,7 +1378,7 @@ void main() {
       parts: [MessagePart.text(text: "say $id")],
     );
 
-    await room.stopAnswering("m2", interrupt: false);
+    await room.stopAnswering("m2", Stop.abort);
     final first = await room.ask(say("m1"));
     final second = await room.ask(say("m2"));
 

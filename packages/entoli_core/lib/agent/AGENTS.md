@@ -1617,8 +1617,8 @@ that is known, since a bigger ask is fewer pieces.
 
 The marker lands through `ChatRepository.appendCompaction` —
 `_rethread` with a `CompactionRecord`, the same append/reload/rebuild walk a
-thread change takes, for a chat or a sub-agent alike, reached from the controller through its own
-reentrancy-guarded wrapper. The summarizer's one-shot read is
+thread change takes, for a chat or a sub-agent alike, reached from the room through
+`ThreadChanges.change`, its reentrancy-guarded wrapper. The summarizer's one-shot read is
 `_oneCompletion`, shared with `ask` and the memory extraction; the one-shot
 call sites differ only in timeout and what an empty answer means.
 

@@ -19,6 +19,10 @@ controller dispatches. `packages/entoli_app/test/fakes.dart` holds
 `FakeFilePicker`, `FakeBackgroundWork`, `FakeFileHandoff`, `FakeBackupHandoff`,
 `FakeAppRestart`, `FakeVoice`, `FakeAssistantLaunch` and `testLibrary`.
 
+`TestApp.retry` is the wait before a turn's automatic retry round: the real
+backoff until a test sets `app.retry.wait`, to let a round go at once or hold
+it on a completer.
+
 The suite runs from the package's root, so a test reading a file the
 repository holds outside the package (the bundled prompts) names it with
 `repoPath` (`test/repo.dart`). A test about other packages' files or the root's

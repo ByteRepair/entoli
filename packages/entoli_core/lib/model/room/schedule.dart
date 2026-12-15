@@ -3,22 +3,18 @@ import "dart:async";
 import "../models.dart";
 import "../project_settings.dart" show OmadaOrdering;
 
-/// One item of the room's schedule: what a participant has been addressed to
-/// run. Either a user
-/// prompt — already on the log where it was said while the room ran — or a
-/// handoff, the reply that names the member. [generation] is the dispatch
-/// wave the item belongs to: zero is the user's own, uncapped, and one and
-/// up counts against the cap.
+/// One item of the room's schedule: the message a participant has been
+/// addressed to answer, and the dispatch wave it belongs to. Generation zero
+/// is something said to the room — already on the log — and is uncapped; one
+/// and up is a handoff, the reply that names the member, counted against the
+/// cap.
 class ScheduledItem {
-  ScheduledItem({this.userPrompt, this.reply, required this.generation})
-    : assert(
-        (userPrompt == null) != (reply == null),
-        "an item is a prompt or a handoff, never both or neither",
-      );
+  const ScheduledItem(this.prompt, {required this.generation});
 
-  final Message? userPrompt;
-  final Message? reply;
+  final Message prompt;
   final int generation;
+
+  bool get isHandoff => generation > 0;
 }
 
 /// The room's order of speaking: one FIFO per member of what they have been
@@ -52,9 +48,7 @@ class Schedule {
   /// Queue a user prompt for [members].
   void addPrompt(List<String> members, Message prompt) {
     for (final member in members) {
-      (_queues[member] ??= []).add(
-        ScheduledItem(userPrompt: prompt, generation: 0),
-      );
+      (_queues[member] ??= []).add(ScheduledItem(prompt, generation: 0));
     }
   }
 
@@ -71,16 +65,16 @@ class Schedule {
   }) {
     for (final member in members) {
       final queue = _queues[member] ??= [];
-      final waiting = queue.indexWhere((item) => item.reply != null);
+      final waiting = queue.indexWhere((item) => item.isHandoff);
       final deeper = waiting < 0 ? 0 : queue[waiting].generation;
       // The later of the two in the thread is the one kept: the turn's
       // history stops before its prompt, so the earlier must be inside it.
-      final held = waiting < 0 ? null : queue[waiting].reply!;
+      final held = waiting < 0 ? null : queue[waiting].prompt;
       final later = held != null && thread.indexOf(held) > thread.indexOf(reply)
           ? held
           : reply;
       final next = ScheduledItem(
-        reply: later,
+        later,
         generation: deeper > generation + 1 ? deeper : generation + 1,
       );
       if (waiting < 0) {
@@ -155,7 +149,7 @@ class Schedule {
       // The cap stops a member's handoff wave, not the user's words: a capped
       // head is dropped and the generation zero item behind it kept.
       final item = items.first;
-      if (item.generation > 0 && item.generation >= cap) {
+      if (item.isHandoff && item.generation >= cap) {
         items.removeAt(0);
         if (items.isEmpty) _queues.remove(member);
         continue;
@@ -199,18 +193,14 @@ class Schedule {
     var dropped = false;
     for (final queue in _queues.values) {
       final before = queue.length;
-      queue.removeWhere((item) => item.userPrompt?.id == id);
+      queue.removeWhere((item) => !item.isHandoff && item.prompt.id == id);
       dropped |= queue.length < before;
     }
     return dropped;
   }
 
-  /// An interruption drops what is queued and keeps the wave's bookkeeping:
-  /// the turns are carried on, not the round restarted.
-  void clearQueues() => _queues.clear();
-
-  /// An aborted or failed round is a stopped one: nothing queued, nothing
-  /// parked to hand off from.
+  /// A round that was stopped, failed or interrupted is over: nothing
+  /// queued, nothing parked to hand off from.
   void clear() {
     _queues.clear();
     _parked.clear();
@@ -218,5 +208,5 @@ class Schedule {
   }
 
   bool _oneHandoffEach() =>
-      _queues.values.every((q) => q.where((i) => i.reply != null).length <= 1);
+      _queues.values.every((q) => q.where((i) => i.isHandoff).length <= 1);
 }

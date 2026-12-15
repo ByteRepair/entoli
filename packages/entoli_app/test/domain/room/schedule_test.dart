@@ -23,7 +23,7 @@ void main() {
       cap: () => cap,
       busy: () => busy,
       run: (member, item) async {
-        ran.add((member, (item.userPrompt ?? item.reply)!.id));
+        ran.add((member, item.prompt.id));
       },
     );
     return ran;
@@ -90,7 +90,7 @@ void main() {
         busy: () => {},
         run: (_, item) async => items.add(item),
       );
-      expect(items.single.reply, late);
+      expect(items.single.prompt, late);
       expect(items.single.generation, 4);
       expect(s.isEmpty, isTrue);
     },
@@ -103,7 +103,7 @@ void main() {
       final ran = <String>[];
       final opening = Completer<void>();
       Future<void> run(String? member, ScheduledItem item) async {
-        ran.add(item.userPrompt!.id);
+        ran.add(item.prompt.id);
         // The first item's turn is still opening when the say lands.
         if (ran.length == 1) await opening.future;
       }
