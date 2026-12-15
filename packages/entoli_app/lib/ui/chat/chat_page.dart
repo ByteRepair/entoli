@@ -20,7 +20,6 @@ import "../widgets/completion_field.dart";
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
 import "chat_settings_page.dart";
-import "../../app/chat_controller.dart";
 import "../../app/chat_session.dart";
 import "../../app/devices/project.dart";
 import "../../app/project_groups.dart";
@@ -56,6 +55,7 @@ import "widgets/view_only_bar.dart";
 import "../voice/voice_page.dart" show openVoice, startVoiceChat;
 import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
+import "package:entoli_core/transcript/turn_driver.dart";
 import "../../data/app_assets.dart";
 
 class ChatPage extends ConsumerWidget {

@@ -1,16 +1,15 @@
 import "../agent_definition.dart" show athena;
 import "../models.dart";
-import "../reaction.dart";
 import "../prompt_library.dart"
     show mentionedAgents, mentionsIn, nameOf, PromptLibrary;
+import "../reaction.dart";
 import "../wired_skill.dart";
 
 /// Who is in the room, and who a message addresses. A room is a list of
 /// participants: a direct chat holds [athena] alone, an Omada chat every
 /// agent in the project's library. A say addressing a participant goes to
-/// them; one addressing nobody goes to Athena, the default route; a mention of
-/// an
-/// agent who is not in the room is the speaker's to delegate to, not an
+/// them; one addressing nobody goes to Athena, the default route; a mention
+/// of an agent who is not in the room is the speaker's to delegate to, not an
 /// address. **The one place routing is decided.** See "The room and its
 /// participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///
@@ -63,7 +62,7 @@ class Roster {
 
   /// The participants a user's say names, in order: none for a command or a
   /// callback, which addresses no one it names.
-  List<String> _named(Message say) => _notSaid(say)
+  List<String> _named(Message say) => _isCommand(say)
       ? const []
       : [
           for (final name in _namesOf(say))
@@ -71,7 +70,8 @@ class Roster {
         ];
 
   /// The routing record a say carries, `Message.addressees`: [mentioned],
-  /// sigils on — the dialect author stamps and the projection read.
+  /// sigils on, the form a reply's author is stamped in and the projection
+  /// reads.
   List<String> addressees(Message message) => [
     for (final name in mentioned(message))
       "${CompletionKind.agent.trigger}$name",
@@ -92,5 +92,5 @@ class Roster {
     return mentionedAgents(say.references);
   }
 
-  static bool _notSaid(Message message) => isCommand(message.plainText);
+  static bool _isCommand(Message message) => isCommand(message.plainText);
 }

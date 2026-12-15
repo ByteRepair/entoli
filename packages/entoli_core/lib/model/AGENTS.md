@@ -111,22 +111,20 @@ nothing else for a conversation, because a whole-log write is the truncation the
 format exists to avoid — a chat assembled in memory is
 `append(id, recordsOf(messages))`, which is what the tests seed with.
 
-Two writers would interleave lines, so the controller's appends go through one
-queue. Queued work reads the state when it runs rather than capturing it, so
-calls that pile up behind a slow write collapse into one no-op each. Not the
+Two writers would interleave lines, so the room's appends go through one queue
+(`RoomLog`). Queued work reads the state when it runs rather than capturing it,
+so calls that pile up behind a slow write collapse into one no-op each. Not the
 serialising queue rejected above: that one was in the store and made a read wait
-on a write, this one is per-controller and write-only. It has a trap of its own
-— the chain starts null rather than at a completed future, because a
-`Future.value()` built on a widget test's fake clock only completes when the
-tree is pumped, and the first append is awaited from inside `runAsync`, where
-nothing can pump.
-`ChatController` writes a part the moment it lands, from `_appendPart` /
+on a write, this one is per-room and write-only. It has a trap of its own — the
+chain starts null rather than at a completed future, because a `Future.value()`
+built on a widget test's fake clock only completes when the tree is pumped, and
+the first append is awaited from inside `runAsync`, where nothing can pump.
+`TurnRecorder` writes a part the moment it lands, from `addPart` /
 `_endReasoning` / `_appendError` rather than from the event arms that call them,
 so a new kind of event cannot forget to log what it added. Text is the exception
 and goes on a one-second timer, since it grows with no event to hang a write
-off. That timer is one-shot and re-armed by the
-next delta, not periodic: a timer that rearms itself forever is a widget test
-that never settles.
+off. That timer is one-shot and re-armed by the next delta, not periodic: a
+timer that rearms itself forever is a widget test that never settles.
 
 One thing the format still wants: nothing compacts. A chat regenerated ten times
 carries eleven copies of that turn's records and pays for them on every open.
@@ -214,9 +212,9 @@ Moving between threads is deliberately *not* worked out in memory, and that is
 the split. `selectThread` and `deleteThread` append their record and load the
 chat back, because which messages another thread leaves live is `replayTree`'s
 to answer, and a second version of that walk is a second version to disagree.
-That reload is why `ChatController` refuses a thread change while one is still
-in flight: a held-down arrow would otherwise compute each move from a
-conversation the previous load is about to replace.
+That reload is why the room's `ThreadChanges` refuses a thread change while a
+rewrite (`Rewrites`) is still in flight: a held-down arrow would otherwise
+compute each move from a conversation the previous load is about to replace.
 
 Starting a turn on a thread the model has not been down is where the session
 has to be forgotten, and that rides on `sendPrompt` as `replaces` rather than
@@ -236,7 +234,7 @@ rejected, so the split has to be right. Named `projectionOf` rather than
 `project`, which everywhere else here is the directory a chat lives in.
 
 That is what `responseId` is for. `BuiltinAgent` names each step before it runs
-and emits `ResponseStart`; every part the controller writes while it is set
+and emits `ResponseStart`; every part the turn writes while it is set
 carries it, so the grouping is read out of the log rather than guessed from the
 order parts happen to be in. A part naming no response — a result, an error —
 belongs to the response before it.
@@ -304,7 +302,7 @@ forget.
 
 So the agent no longer accumulates. It emits events, as it always did, and
 `_recorded` puts every one of them through a `TurnRecorder.parts()` on its way
-out — the same class, the same `handle`, that `ChatController` uses to write the
+out — the same class, the same `handle`, that a room's `Turn` uses to write the
 log. What the session sends is then a function of those parts:
 
     scaffolding + prefix + projectionOf(the turn's parts so far)
@@ -437,7 +435,7 @@ That is why `history` is a `sendPrompt` parameter rather than a call of its own.
 A separate "give the backend the conversation" method is one a caller can
 forget, and forgetting it is silent — the model answers fluently from nothing
 rather than failing. Riding with the prompt, there is no order to get wrong. It
-comes from the controller rather than being read back off the store, since the
+comes from the room rather than being read back off the store, since the
 turn's own records are still on their way there.
 
 What the projection restores is not free. `seed` collapsed any history into two
@@ -560,14 +558,14 @@ the goal is cannot disagree. A new record type is what a build from before
 this stops decoding at, as `compaction` was when it landed.
 
 **The room is the one writer.** `/goal <objective>` and `/goal resume` write
-theirs in `_openTurn`, after the prompt; `pause` and `clear` write theirs
-after the last message, mid-turn or not, and nothing else — no message, no
-turn. The review is the agent's but the record is not: a verdict that moves
-the goal (met, blocked, or the stall pause) goes out as a `GoalEvent`, and the
-room appends it after the reply through the one append queue, as it does a
-job's end. Each is applied to the room's chat at once, which is what the
-running turn reads — `TurnSettings.goal` is a reader over the room's copy,
-handed through `Agent` — so a pause mid-turn lands before the next review.
+theirs as the turn opens (`GoalChanges.opened`), after the prompt; `pause` and `clear`
+write theirs after the last message, mid-turn or not, and nothing else — no
+message, no turn. The review is the agent's but the record is not: a verdict
+that moves the goal (met, blocked, or the stall pause) goes out as a
+`GoalEvent`, and the room appends it after the reply through the one append
+queue, as it does a job's end. Each is applied to the room's chat at once, which
+is what the running turn reads — `TurnSettings.goal` is a reader over the room's
+copy, handed through `Agent` — so a pause mid-turn lands before the next review.
 
 **Each mark is a row.** `entriesOf` puts a `GoalEntry` after the message the
 mark names, drawn as an activity label — "Goal set: …", "Goal met: …" — that
@@ -613,7 +611,7 @@ being read, if it is a reply, and the last record naming it. `TurnEnd.resumable`
 decides — missing means the process was killed and `error` means the turn gave
 up, and nobody chose either; `done` finished and `aborted` is the one case where
 the user has already said to stop. It is on the enum because two places ask, the
-log's reader and the controller closing a turn, and they have to agree or the
+log's reader and the turn closing itself, and they have to agree or the
 offer flickers on the next reload. `chatFrom` is the classifier and `replayTree`
 together, and it is what both stores load through.
 
@@ -663,14 +661,13 @@ stop, and it is the one outcome `resumable` refuses — the app does not offer t
 carry on something somebody chose to end. Nobody chooses an interruption, so it
 reads as what it is: a turn that stopped being written down.
 
-The mechanism is one flag rather than a second teardown. `_interrupted` is set
-before the agent is cancelled, the way `abort` sets its outcome first and for
-the same reason — cancelling closes the stream, so `_finishTurn` can run from
-the `onDone` instead of from the caller, and both have to decide the same thing.
-It clears where a turn opens, beside the recorder's own `outcome`. `_finishTurn`
-then reads a `TurnEnd?`, and null is the no-record case — the same `?? true`
-that `endsUnfinished` makes of a log missing one, so the state on screen and the
-state a reload would build cannot disagree.
+The mechanism is one mark rather than a second teardown. `Floor.stop` takes
+a `Stop` — `abort` or `interrupt` — and marks the turns' `Sitting` before
+the agent is cancelled: cancelling closes the stream, so `Turn.finish` can run from the
+stream's end instead of from the caller, and both have to decide the same
+thing. The finish then reads a `TurnEnd?`, and null is the no-record case —
+the same `?? true` that `endsUnfinished` makes of a log missing one, so the
+state on screen and the state a reload would build cannot disagree.
 
 **Anything that stops watching a turn it did not choose to end wants this.** A
 voice session handing the microphone to another is one — see "Taking turns".
@@ -687,18 +684,18 @@ trigger's turn now has one — `TriggerRunner` drives the turn through
 only ever be `messages.last.id`, an invariant nothing could enforce. The chat page
 draws a `ResumeBar` above the composer from it, with the turn's age on it:
 continuing one from ten minutes ago is a different proposition from continuing
-one from a week ago, and only the reader can tell which this is. `_finishTurn`
+one from a week ago, and only the reader can tell which this is. The room
 sets the flag to what a reload would now say, so a turn that gives up is offered
 straight away rather than only after the chat is opened again.
 
 Continuing **adds to the same reply** rather than starting another. There is one
 assistant message per turn and the interrupted turn is not over, so
-`ChatController.resume` seeds `_logged` with the parts the log already holds and a
-checkpoint writes only what this turn puts on the end. The message is then closed
-by a second `turnEnd`, which is why the classifier reads the last record naming a
-message rather than the first — and why `_outcome` is turn-scoped rather than
-read off the reply's parts, which is what it used to be. One message was one turn
-until this landed.
+`Turn.carryOn` seeds the recorder's `_logged` with the parts the log already
+holds and a checkpoint writes only what this turn puts on the end. The message
+is then closed by a second `turnEnd`, which is why the classifier reads the last
+record naming a message rather than the first — and why `TurnRecorder.outcome`
+is turn-scoped rather than read off the reply's parts, which is what it used to
+be. One message was one turn until this landed.
 
 `BuiltinAgent.resume` is `run` without the task, over a session rebuilt from
 `projectionOf` the conversation **whether or not one is already held**. Not
@@ -748,9 +745,9 @@ slot — two reminders firing together would otherwise overwrite each other's.
 Deciding *when* to create instead of *whether* to write buys the same thing and
 costs none of that.
 
-`ChatController` invalidates `chatListProvider` after the first save and after a
-rename, and `createChat`'s caller does the same for the chat it just made —
-those are the only things that change what the sidebar shows. Refreshing it on
+`ChatController` invalidates `chatListProvider` after it names a chat, and
+`createChat`'s caller does the same for the chat it just made — those are the
+only things that change what the sidebar shows. Refreshing it on
 every message would re-read every chat off disk to draw the same list.
 
 A chat is created as "New chat" and stays that way unless a **title LLM** is
@@ -772,10 +769,11 @@ so no hourglass in the sidebar and no countdown in the bar, until a second turn
 re-anchored it a day late. Taking an id is the fix that keeps: there is no
 stale state to write.
 
-`ChatController` is the other half. `saveState` returns what it wrote *because*
-it is not what went in, and the head of a turn keeps that return rather than
-the copy it passed — otherwise the bar draws a chat with no anchor for the rest
-of the turn, and everything the controller writes from there carries the gap.
+`ChatRoom._openTurn` is the other half. `saveState` returns what it wrote
+*because* it is not what went in, and the head of a turn keeps that return
+rather than the copy it passed — otherwise the bar draws a chat with no anchor
+for the rest of the turn, and everything the room writes from there carries the
+gap.
 
 A `!` message names nothing either, and `suggestTitle` is where that is decided
 rather than in the controller that calls it — it is the same kind of rule as "no
@@ -1013,8 +1011,8 @@ replaces and the `2/3` is under the user's message. A regenerate is a new reply
 to a prompt that has not changed, so the prompt is the branch point and is not
 written a second time — the counter is under the reply, which is the message the
 arrows actually move between. That is why `regenerate` no longer goes through
-`_promptFor` to rewrite the exchange from the top: it did, and it would have put
-the counter on the wrong message.
+`Chat.promptOf` to rewrite the exchange from the top: it did, and it would have
+put the counter on the wrong message.
 
 Continuing an interrupted turn is deliberately neither of these. It adds to a
 reply that is already there, so there is nothing to branch — see "Carrying on an

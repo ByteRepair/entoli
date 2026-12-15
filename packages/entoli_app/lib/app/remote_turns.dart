@@ -19,12 +19,14 @@ import "devices/device.dart";
 import "devices/project.dart";
 import "selection.dart";
 import "settings/confinement.dart";
-import "chat_controller.dart";
+import "chat_controller.dart" show chatSubAgentsProvider;
+import "devices/chat.dart";
+import "hosted_chat.dart";
 
 /// This device's end of a chat somebody else is watching or driving.
 ///
 /// Nothing about a turn moves: a prompt typed on a mirror is run *here*, by
-/// the same [ChatController] a locally typed one goes through, against the
+/// the same [HostedChat] a locally typed one goes through, against the
 /// same model and the same workspace. What crosses the wire is the asking and
 /// the answering.
 ///
@@ -101,8 +103,9 @@ class RemoteTurnDriver implements RemoteTurns {
   /// them.
   final _published = <String, String>{};
 
-  ChatController _of(String chatId) =>
-      _ref.read(chatControllerProvider(chatId).notifier);
+  HeldChat _chat(String chatId) => _ref.read(heldChatProvider(chatId));
+
+  HostedChat _of(String chatId) => _chat(chatId).hosted;
 
   /// The controller is held by the subscription rather than by the page: a
   /// mirror can be reading a chat this device has nothing on screen for.
@@ -117,7 +120,7 @@ class RemoteTurnDriver implements RemoteTurns {
       _watching.putIfAbsent(
         chatId,
         () => _ref.listen<ChatViewState>(
-          chatControllerProvider(chatId),
+          _chat(chatId).view,
           (_, view) => _publish(chatId, view),
           fireImmediately: true,
         ),
@@ -217,8 +220,7 @@ class RemoteTurnDriver implements RemoteTurns {
 
   /// The controller to tell, where there is one: building it would load a
   /// conversation nobody is looking at — a rename from a paired sidebar.
-  ChatController? _openOf(String chatId) =>
-      _ref.exists(chatControllerProvider(chatId)) ? _of(chatId) : null;
+  HostedChat? _openOf(String chatId) => _chat(chatId).openHosted;
 
   @override
   Future<void> saveState(
@@ -256,8 +258,7 @@ class RemoteTurnDriver implements RemoteTurns {
   @override
   bool isBusy(String chatId) =>
       _ref.read(agentBackendProvider).runningTurns.value.contains(chatId) ||
-      (_ref.exists(chatControllerProvider(chatId)) &&
-          _ref.read(chatControllerProvider(chatId)).isRunning);
+      _chat(chatId).isRunning;
 
   @override
   Future<void> idle(String chatId) async {
@@ -270,9 +271,8 @@ class RemoteTurnDriver implements RemoteTurns {
     final turns = _ref.read(agentBackendProvider).runningTurns
       ..addListener(check);
     // A room settles after its turn has left the backend's.
-    final room = _ref.exists(chatControllerProvider(chatId))
-        ? _ref.listen(chatControllerProvider(chatId), (_, _) => check())
-        : null;
+    final chat = _chat(chatId);
+    final room = chat.isOpen ? _ref.listen(chat.view, (_, _) => check()) : null;
     await idle.future;
     turns.removeListener(check);
     room?.close();
@@ -283,9 +283,7 @@ class RemoteTurnDriver implements RemoteTurns {
     _ref.invalidate(chatListProvider);
     // A room disposed of in the middle of a turn loses it.
     await idle(chatId);
-    if (_ref.exists(chatControllerProvider(chatId))) {
-      _ref.invalidate(chatControllerProvider(chatId));
-    }
+    _chat(chatId).reload();
   }
 
   @override

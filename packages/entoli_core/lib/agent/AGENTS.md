@@ -911,7 +911,7 @@ stopping one by its own `stop`, the user by their own hand — so its
 note on its next tool result. Nor does a sub-session's turn the user drove: the
 agent did not ask for it, and hears it at its next step. One report is one wake, so a watcher that keeps dying
 cannot loop. Two conversations, or an agent and its own background work, can
-still wake each other, so reports start at most `ChatRoom.maxWakesInARow` (25)
+still wake each other, so reports start at most `Background.maxWakesInARow` (25)
 turns before the user says something, counted off the log (`MessageSender.app`
 on each wake's prompt) so a room let go and opened again counts on; past it a report waits, read at the next
 step of the turn the user starts. The chat draws the wake's prompt as the app's note, not the
@@ -1615,12 +1615,12 @@ draws the same capped window, so its 80% mark is where compaction fires. The
 summarizer is not held to it: its budget is half the model's real window where
 that is known, since a bigger ask is fewer pieces.
 
-The marker lands through `ChatRepository.appendCompaction` —
-`_rethread` with a `CompactionRecord`, the same append/reload/rebuild walk a
-thread change takes, for a chat or a sub-agent alike, reached from the controller through its own
-reentrancy-guarded wrapper. The summarizer's one-shot read is
-`_oneCompletion`, shared with `ask` and the memory extraction; the one-shot
-call sites differ only in timeout and what an empty answer means.
+The marker lands through `ChatRepository.appendCompaction` — `_rethread` with a
+`CompactionRecord`, the same append/reload/rebuild walk a thread change takes,
+for a chat or a sub-agent alike, reached from the room through
+`Rewrites.make`, which marks it in flight. The summarizer's
+one-shot read is `_oneCompletion`, shared with `ask` and the memory extraction;
+the one-shot call sites differ only in timeout and what an empty answer means.
 
 ## The plan (PLAN.md)
 

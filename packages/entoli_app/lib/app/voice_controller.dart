@@ -12,7 +12,8 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
-import "chat_controller.dart";
+import "devices/chat.dart";
+import "hosted_chat.dart";
 import "selection.dart";
 import "read_aloud.dart";
 
@@ -77,7 +78,7 @@ class VoiceViewState {
 }
 
 /// Voice mode over one chat. **It has no conversation of its own**: it hands
-/// what it heard to [ChatController.send] and reads the reply back out of the
+/// what it heard to [HostedChat.send] and reads the reply back out of the
 /// chat, so a spoken turn is an ordinary turn — same model, same tools, same
 /// records in `conv.jsonl` — and leaving voice mode leaves a chat to read.
 class VoiceController extends Notifier<VoiceViewState> {
@@ -156,7 +157,7 @@ class VoiceController extends Notifier<VoiceViewState> {
   void _listenToChat() {
     final id = _chatId;
     if (_chatEvents != null || id == null) return;
-    _chatEvents = ref.listen(chatControllerProvider(id), _onChat);
+    _chatEvents = ref.listen(ref.read(heldChatProvider(id)).view, _onChat);
   }
 
   /// Point the session at the chat it has just made. Publishing is the
@@ -168,8 +169,9 @@ class VoiceController extends Notifier<VoiceViewState> {
     _listenToChat();
   }
 
-  ChatController get _chat =>
-      ref.read(chatControllerProvider(_chatId!).notifier);
+  HeldChat get _local => ref.read(heldChatProvider(_chatId!));
+
+  HostedChat get _chat => _local.hosted;
 
   /// Every state write goes through here. Written out at each call site, the
   /// two `failed` arms silently omitted the level, which is the sort of
@@ -307,7 +309,7 @@ class VoiceController extends Notifier<VoiceViewState> {
     final id = _chatId;
     await stop();
     if (id == null || !ref.mounted) return;
-    await ref.read(chatControllerProvider(id).notifier).interrupt();
+    await ref.read(heldChatProvider(id)).hosted.interrupt();
   }
 
   Future<void> stop() async {
@@ -411,7 +413,7 @@ class VoiceController extends Notifier<VoiceViewState> {
     // microphone is shut for as long as one runs. Aborting waits for the turn
     // to be written and closed, so what is said next lands after it rather than
     // into it.
-    if (ref.read(chatControllerProvider(_chatId!)).isRunning) {
+    if (ref.read(_local.view).isRunning) {
       await _chat.abort();
     }
     if (!ref.mounted) return;
@@ -494,7 +496,7 @@ class VoiceController extends Notifier<VoiceViewState> {
     _due?.cancel();
     _due = null;
     if (_chatId == null) return;
-    final messages = ref.read(chatControllerProvider(_chatId!)).chat?.messages;
+    final messages = ref.read(_local.view).chat?.messages;
     final last = messages == null || messages.isEmpty ? null : messages.last;
     if (last == null || last.id != _reading) return;
     for (final sentence in _heard(last)) {

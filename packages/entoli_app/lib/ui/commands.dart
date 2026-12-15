@@ -10,7 +10,6 @@ import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "app_command.dart";
-import "../app/chat_controller.dart";
 import "../app/devices/chat.dart";
 import "../app/devices/project.dart";
 import "chat/chat_settings_page.dart";
@@ -58,7 +57,7 @@ class Commands {
     final open = chat == null || !chat.runsHere
         ? null
         : get(
-            chatControllerProvider(chat.id).select(
+            chatViewProvider(chat.id).select(
               (s) => s.chat == null
                   ? null
                   : (pinned: s.chat!.state.pinned, running: s.isRunning),
@@ -130,10 +129,11 @@ class Commands {
           AppAction.shareChat ||
           AppAction.deleteChat:
         // Read as it is now: what the menu was drawn from is two facts of it.
-        final chat = ref.read(chatControllerProvider(chatId!)).chat!.state;
+        final chat = ref.read(chatViewProvider(chatId!)).chat!.state;
         await runOnChat(context, ref, chat, action);
       case AppAction.stopTurn:
-        await ref.read(chatControllerProvider(chatId!).notifier).abort();
+        final chat = ref.read(deviceChatProvider(chatId!));
+        await ref.read(chat.driver)?.abort();
     }
   }
 

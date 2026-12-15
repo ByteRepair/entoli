@@ -13,7 +13,6 @@ import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/transcript.dart" show MessageActions;
 import "package:entoli_core/model/reply_suggestions.dart";
-import "package:entoli_core/model/room/chat_room.dart" show retryWait;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
@@ -1360,9 +1359,7 @@ void main() {
   group("automatic retry rounds", () {
     // No round waits out a real backoff: one that is let go at once, or held
     // until the test lets it, is the same round without the bet on a clock.
-    final backoff = retryWait;
-    setUp(() => retryWait = (_, _) async {});
-    tearDown(() => retryWait = backoff);
+    setUp(() => app.retry.wait = (_, _) async {});
 
     /// A turn that fails retryably on every round: the send and every resume
     /// the controller makes get the same script, the last entry repeating.
@@ -1387,7 +1384,7 @@ void main() {
       "carries a retryable failure on, showing the row between rounds",
       () async {
         final backoff = Completer<void>();
-        retryWait = (_, _) => backoff.future;
+        app.retry.wait = (_, _) => backoff.future;
         app.backend.scriptedRounds = [
           [ErrorEvent("connection lost", retryable: true), DoneEvent()],
           [TextDelta("now it worked"), DoneEvent()],
@@ -1440,9 +1437,28 @@ void main() {
       },
     );
 
+    test("a chat deleted during the backoff is left with no turn", () async {
+      final backoff = Completer<void>();
+      app.retry.wait = (_, _) => backoff.future;
+      app.backend.scriptedRounds = [
+        [ErrorEvent("connection lost", retryable: true), DoneEvent()],
+        [DoneEvent()],
+      ];
+      final (id, controller) = await startTurn("hello");
+      await waitFor(() => viewOf(id).retry != null, what: "the retry row");
+      final done = controller.turnDone;
+
+      await app.repo.deleteChat(id);
+      backoff.complete();
+      await done;
+
+      expect(viewOf(id).isRunning, isFalse);
+      expect(app.backend.resumes, isEmpty);
+    });
+
     test("stop during the backoff ends the turn without a resume", () async {
       final backoff = Completer<void>();
-      retryWait = (_, _) => backoff.future;
+      app.retry.wait = (_, _) => backoff.future;
       await app.seedSettings(AppSettings(turnRetries: 3));
       app.backend.scriptedRounds = [
         [ErrorEvent("connection lost", retryable: true), DoneEvent()],
@@ -1470,7 +1486,7 @@ void main() {
     });
 
     test("abort during the backoff ends the turn there and then", () async {
-      retryWait = (_, _) => Completer<void>().future;
+      app.retry.wait = (_, _) => Completer<void>().future;
       await app.seedSettings(AppSettings(turnRetries: 3));
       app.backend.scriptedRounds = [
         [ErrorEvent("connection lost", retryable: true), DoneEvent()],
@@ -1488,6 +1504,9 @@ void main() {
       expect(await done, TurnEnd.aborted);
       expect(app.backend.resumes, isEmpty);
       expect(app.container.read(chatControllerProvider(id)).isRunning, isFalse);
+      // What a reload reads: stopped, not a failure to carry on.
+      final ends = (await app.store.readRecords(id)).whereType<TurnEndRecord>();
+      expect(ends.last.reason, TurnEnd.aborted);
     });
 
     test("notifies a failure only while the app is hidden", () async {
@@ -1591,6 +1610,26 @@ void main() {
         expect(app.backend.prompts.last.prompt.references, isEmpty);
       },
     );
+
+    test("a chat rebuilt under its page answers the next message", () async {
+      final (id, controller) = await chatWithOneTurn("hello");
+      final page = app.container.listen(chatControllerProvider(id), (_, _) {});
+      addTearDown(page.close);
+
+      // What a move does to an open chat: the same notifier, built again.
+      app.container.invalidate(chatControllerProvider(id));
+      expect(
+        app.container.read(chatControllerProvider(id).notifier),
+        controller,
+      );
+      await controller.send("and again");
+      await waitIdle(id);
+
+      expect(
+        [for (final p in app.backend.prompts) p.prompt.plainText],
+        ["hello", "and again"],
+      );
+    });
 
     test(
       "a chat whose controller was never built does not build one",
@@ -2232,10 +2271,8 @@ void main() {
         await app.container
             .read(appSettingsProvider.notifier)
             .setTurnRetries(1);
-        final backoff = retryWait;
-        addTearDown(() => retryWait = backoff);
         final held = Completer<void>();
-        retryWait = (_, _) => held.future;
+        app.retry.wait = (_, _) => held.future;
         // Explore's turn fails; its round re-enters resume and streams the
         // recovery. Build's say opens a turn beside it — its reply is the
         // last assistant message by the time the recovery lands — and the
@@ -2660,7 +2697,7 @@ void main() {
     });
 
     test("a handoff survives a settle the schedule holds something", () async {
-      // The shape the `_endTurn` guard removal exists for: the settle that
+      // The shape the `_turnEnded` guard removal exists for: the settle that
       // ends this turn reads a schedule it cannot finish — sequential order
       // runs the head member's item and leaves the next member's queued —
       // and a schedule non-empty at the settle must not stop the reply's

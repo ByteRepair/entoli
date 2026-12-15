@@ -122,7 +122,7 @@ the service down, since an uncaught one in `onStartCommand` is a crash and the
 daily cap can already have been spent.
 
 `runningTurns` drops a chat *after* its event stream closes rather than when the
-agent stops, which is the whole of what the seam is for: `_finishTurn` is still
+agent stops, which is the whole of what the seam is for: `Turn.finish` is still
 draining the append queue and writing the `turnEnd` record when the loop ends,
 and that is the window "When a turn is over" says the process must survive. What
 is still not covered is the last few milliseconds of that write — the listener's

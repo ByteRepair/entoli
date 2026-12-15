@@ -7,7 +7,6 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
-import "../../app/chat_controller.dart";
 import "../../app/devices/chat.dart";
 import "../chat/widgets/turn_surface.dart";
 import "../settings/settings_category.dart";
@@ -173,9 +172,7 @@ class _Title extends ConsumerWidget {
     final title = chatId == null
         ? null
         : ref.watch(
-            chatControllerProvider(
-              chatId!,
-            ).select((view) => view.chat?.state.title),
+            chatViewProvider(chatId!).select((view) => view.chat?.state.title),
           );
     return Text(
       title == null ? context.tr.chat.voice : title.titled(context.tr),
@@ -207,12 +204,10 @@ class _ScriptState extends ConsumerState<_Script> {
     // at its own height either way, so the orb does not jump up the screen when
     // the first line lands. One shape rather than two, or the empty one is
     // shorter than the state it stands in for by exactly the gap below it.
-    final chat = chatId == null
-        ? null
-        : ref.watch(chatControllerProvider(chatId));
+    final chat = chatId == null ? null : ref.watch(chatViewProvider(chatId));
     final driver = chatId == null
         ? null
-        : ref.read(chatControllerProvider(chatId).notifier);
+        : ref.watch(ref.watch(deviceChatProvider(chatId)).driver);
     final lines = _transcript.of(
       chat?.chat?.messages ?? const <Message>[],
       context.tr,

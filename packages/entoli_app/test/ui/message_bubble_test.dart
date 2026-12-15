@@ -10,7 +10,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:flutter_markdown_plus/flutter_markdown_plus.dart";
 
-import "package:entoli_app/app/chat_controller.dart" show TurnDriver;
 import "package:entoli_core/transcript/message.dart" show MessageMoment;
 import "package:entoli_core/transcript/transcript.dart" show MessageActions;
 import "package:entoli_core/model/agent_face.dart";
@@ -28,6 +27,7 @@ import "package:entoli_core/view/chat/activity/card.dart"
 import "package:entoli_core/view/chat/activity/label.dart" show ActivityGroup;
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/message_text.dart";
+import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../fakes.dart";
 import "../harness.dart";

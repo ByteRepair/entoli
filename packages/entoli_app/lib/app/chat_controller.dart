@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
@@ -18,19 +19,18 @@ import "package:entoli_core/model/room/sub_agent_rooms.dart";
 import "package:entoli_core/model/agent_backend.dart" show ConversationRef;
 import "package:entoli_core/model/sub_agents.dart" show ChatSubAgents;
 import "package:entoli_core/transcript/translation.dart";
-import "package:entoli_core/transcript/turn_driver.dart";
-export "package:entoli_core/transcript/turn_driver.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
+import "hosted_chat.dart";
 import "open_chats.dart";
 
 /// A chat on this device: the [ChatRoom] that drives it, held by Riverpod.
-/// What is here is what the room is not — the settings it reads, and the
-/// services around a turn: naming the chat, saying a failure out loud,
-/// compacting a session that has grown.
+/// What is here is what the room is not — the services around a turn:
+/// naming the chat, saying a failure out loud, compacting a session that has
+/// grown.
 class ChatController extends Notifier<ChatViewState>
-    implements TurnDriver, RoomHost {
+    implements HostedChat, RoomHost {
   ChatController(this.chatId);
 
   @override
@@ -39,49 +39,7 @@ class ChatController extends Notifier<ChatViewState>
   final String chatId;
 
   late ChatRoom _room;
-
-  /// Turns being started and automatic compactions under way, which
-  /// [OpenChats] counts as working: a start is not yet a running turn.
-  int _inFlight = 0;
-
-  Future<void> _working(Future<void> Function() run) async {
-    _inFlight++;
-    try {
-      await run();
-    } finally {
-      _inFlight--;
-    }
-  }
-
-  /// The automatic compaction under way, which a turn starting waits for.
-  Future<void>? _compacting;
-
-  /// Queued behind the one under way rather than joined to it: that one may
-  /// have read the window before a switch shrank it.
-  Future<void> _autoCompact() {
-    final ahead = _compacting;
-    late final Future<void> mine;
-    mine =
-        _working(() async {
-          await ahead;
-          await _maybeAutoCompact();
-        }).whenComplete(() {
-          if (identical(_compacting, mine)) _compacting = null;
-        });
-    return _compacting = mine;
-  }
-
-  /// [run], once any automatic compaction has landed: a turn started under it
-  /// would send the session it is about to replace. With none, [run] starts
-  /// synchronously, as the page expects of a send.
-  Future<void> _turn(Future<void> Function() run) {
-    final pending = _compacting;
-    if (pending == null) return _working(run);
-    return _working(() async {
-      await pending;
-      await run();
-    });
-  }
+  final _gate = _TurnGate();
 
   @override
   ChatViewState build() {
@@ -98,13 +56,14 @@ class ChatController extends Notifier<ChatViewState>
         // What it left running is still to report back, and only a room
         // that is open hears it.
         working: () =>
-            _inFlight > 0 ||
+            _gate.isBusy ||
             room.owesAWake ||
             state.isRunning ||
             state.runningJobs.isNotEmpty ||
             state.runningSubAgents.isNotEmpty,
       );
-    // Kept alive past its page: clear a controller that outlived it, or its id re-opens the deleted chat from memory.
+    // Kept alive past its page: clear a controller that outlived it, or its
+    // id re-opens the deleted chat from memory.
     final deletionSub = ref.read(chatRepositoryProvider).changes.listen((
       event,
     ) {
@@ -116,7 +75,7 @@ class ChatController extends Notifier<ChatViewState>
     ref.listen(contextWindowProvider(chatId), (previous, next) {
       final (before, now) = (previous?.value, next.value);
       if (before != null && now != null && now < before) {
-        unawaited(_autoCompact());
+        unawaited(_gate.compact(_maybeAutoCompact));
       }
     });
     ref.onDispose(() {
@@ -130,32 +89,7 @@ class ChatController extends Notifier<ChatViewState>
   // The room's host.
 
   @override
-  Roster roster(String? project) => Roster(
-    omada: ref.read(omadaOnProvider(project)),
-    library: ref.read(promptLibraryProvider(project)),
-  );
-
-  /// The project's pick, else the app default, else relay.
-  @override
-  OmadaOrdering ordering(String? project) =>
-      ref.read(projectSettingsProvider(project)).omadaOrdering ??
-      ref.read(appSettingsProvider).omadaOrdering ??
-      defaultOmadaOrdering;
-
-  /// Dispatch waves, not turns — a three-member fan-out is one generation
-  /// whatever it fans out to. The project's override wins over the app
-  /// default, and the user speaking resets the count: the cap is about agents
-  /// talking to each other without end, not about how long a conversation
-  /// may run.
-  @override
-  int maxGenerations(String? project) =>
-      ref.read(projectSettingsProvider(project)).omadaMaxGenerations ??
-      ref.read(appSettingsProvider).omadaMaxGenerations;
-
-  /// Resolved at the round the same way the approve mode is, so an edit
-  /// reaches the next failure rather than the next launch.
-  @override
-  int get turnRetries => ref.read(appSettingsProvider).turnRetries;
+  late final RoomSettings settings = _ChatSettings(() => ref);
 
   @override
   void stateChanged(ChatViewState next) {
@@ -178,7 +112,7 @@ class ChatController extends Notifier<ChatViewState>
 
   @override
   void settledDone() {
-    unawaited(_autoCompact());
+    unawaited(_gate.compact(_maybeAutoCompact));
     unawaited(_maybeSuggestReplies());
   }
 
@@ -186,22 +120,27 @@ class ChatController extends Notifier<ChatViewState>
 
   /// Completes with the last [TurnEnd] when every turn in flight now is over.
   /// Null where nothing is running. See [ChatRoom.turnDone].
+  @override
   Future<TurnEnd?>? get turnDone => _room.turnDone;
 
+  @override
   String get replyText => _room.replyText;
 
   /// See [ChatRoom.ask]: what a sub-session is told by the chat that
   /// started it. Said once any compaction has landed, as a send is.
+  @override
   Future<Answer> ask(Message say) async {
-    late final Future<Answer> answer;
-    await _turn(() async {
-      answer = _room.ask(say);
-    });
-    return answer;
+    // Through the gate to be said, not to be answered: an answer may never
+    // come, and the chat is not busy for waiting on one. In a record, since
+    // an async body returning the future itself would await it.
+    final asked = await _gate.enter(() async => (answer: _room.ask(say)));
+    return asked.answer;
   }
 
+  @override
   void applyState(ChatState written) => _room.applyState(written);
 
+  @override
   void applyTitle(String title) => _room.applyTitle(title);
 
   @override
@@ -210,7 +149,7 @@ class ChatController extends Notifier<ChatViewState>
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
-  }) => _turn(
+  }) => _gate.enter(
     () => _room.send(
       text,
       attachments: attachments,
@@ -229,15 +168,15 @@ class ChatController extends Notifier<ChatViewState>
   bool steers(String text) => _room.steers(text);
 
   @override
-  Future<void> resume() => _turn(_room.resume);
+  Future<void> resume() => _gate.enter(_room.resume);
 
   @override
   Future<void> editAndResend(String messageId, String text) =>
-      _turn(() => _room.editAndResend(messageId, text));
+      _gate.enter(() => _room.editAndResend(messageId, text));
 
   @override
   Future<void> regenerate(String messageId) =>
-      _turn(() => _room.regenerate(messageId));
+      _gate.enter(() => _room.regenerate(messageId));
 
   @override
   Future<void> react(String messageId, Reaction reaction) =>
@@ -247,8 +186,7 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> setCardState(String callId, Map<String, dynamic>? state) =>
       _room.setCardState(callId, state);
 
-  /// Not on [TurnDriver]: an integration is this device's, so a request is
-  /// answered only where the chat lives.
+  @override
   Future<void> answerIntegration(String requestId, IntegrationAnswer answer) =>
       _room.answerIntegration(requestId, answer);
 
@@ -263,6 +201,7 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> abort() => _room.abort();
 
   /// See [ChatRoom.interrupt].
+  @override
   Future<void> interrupt() => _room.interrupt();
 
   @override
@@ -327,8 +266,8 @@ class ChatController extends Notifier<ChatViewState>
   /// Compacts when the session has grown past the configured share of the
   /// model's window: once the room settles, and when the chat's model changes
   /// to one with a smaller window. Runs unawaited, the next turn waiting on it
-  /// through [_turn], and refuses while anything else is running, which the
-  /// compact callback also guards.
+  /// at the [_TurnGate], and refuses while anything else is running, which
+  /// the compaction also guards.
   ///
   /// Skipped where nothing has reported a usage: a provider that says
   /// nothing and a chat with no turn yet are both "unknown", and compacting
@@ -351,7 +290,7 @@ class ChatController extends Notifier<ChatViewState>
   /// The notification. A failure the user cannot see is a failure the app has
   /// to say — the turn is over, the chat is on disk, and the tap opens it.
   /// [line] is what the failing turn reported. Gated on the app being hidden
-  /// and the chat not headless: a reminder's completion is the scheduler's,
+  /// and the chat not headless: a trigger's completion is its manager's,
   /// and a second would be a double. Where the platform has no notification
   /// route the port is the no-op it always was.
   Future<void> _notifyFailure(TurnEnd? reason, String line) async {
@@ -369,15 +308,108 @@ class ChatController extends Notifier<ChatViewState>
     );
   }
 
-  /// A chat nobody watches — a reminder's — is the scheduler's to notify.
+  /// A chat nobody watches — a trigger's — is its manager's to notify.
   Future<bool> _isHeadless() async =>
       (await ref.read(chatRepositoryProvider).loadMeta(chatId)).headless ==
       true;
 }
 
+/// What a room on this device runs by: the project's settings over the
+/// app's, each read when the room asks.
+class _ChatSettings implements RoomSettings {
+  _ChatSettings(this._currentRef);
+
+  /// The `ref` of the build that asks: a rebuild keeps the notifier and
+  /// retires the `ref` its last build read through.
+  final Ref Function() _currentRef;
+
+  Ref get _ref => _currentRef();
+
+  @override
+  Roster roster(String? project) => Roster(
+    omada: _ref.read(omadaOnProvider(project)),
+    library: _ref.read(promptLibraryProvider(project)),
+  );
+
+  /// The project's pick, else the app default, else relay.
+  @override
+  OmadaOrdering ordering(String? project) =>
+      _ref.read(projectSettingsProvider(project)).omadaOrdering ??
+      _ref.read(appSettingsProvider).omadaOrdering ??
+      defaultOmadaOrdering;
+
+  /// Dispatch waves, not turns — a three-member fan-out is one generation
+  /// whatever it fans out to. The user speaking resets the count: the cap is
+  /// about agents talking to each other without end, not about how long a
+  /// conversation may run.
+  @override
+  int maxGenerations(String? project) =>
+      _ref.read(projectSettingsProvider(project)).omadaMaxGenerations ??
+      _ref.read(appSettingsProvider).omadaMaxGenerations;
+
+  @override
+  RetryPolicy get retry => RetryPolicy(
+    rounds: _ref.read(appSettingsProvider).turnRetries,
+    wait: _ref.read(retryBackoffProvider),
+  );
+}
+
+/// What a turn passes on its way to the room: an automatic compaction under
+/// way holds it, since a turn started under one would send the session the
+/// compaction is about to replace.
+class _TurnGate {
+  int _entering = 0;
+  Future<void>? _compacting;
+
+  /// A turn being started or a compaction under way: not yet a running turn,
+  /// and work all the same.
+  bool get isBusy => _entering > 0;
+
+  /// [run], once any compaction under way has landed. With none, [run]
+  /// starts synchronously, as the page expects of a send.
+  Future<T> enter<T>(Future<T> Function() run) {
+    final pending = _compacting;
+    if (pending == null) return _counted(run);
+    return _counted(() async {
+      await pending;
+      return run();
+    });
+  }
+
+  /// Run [compact] behind the one under way rather than joined to it: that
+  /// one may have read the window before a model switch shrank it.
+  Future<void> compact(Future<void> Function() compact) {
+    final ahead = _compacting;
+    late final Future<void> mine;
+    mine =
+        _counted(() async {
+          await ahead;
+          await compact();
+        }).whenComplete(() {
+          if (identical(_compacting, mine)) _compacting = null;
+        });
+    return _compacting = mine;
+  }
+
+  Future<T> _counted<T>(Future<T> Function() run) async {
+    _entering++;
+    try {
+      return await run();
+    } finally {
+      _entering--;
+    }
+  }
+}
+
 /// Disposed once nothing listens and [OpenChats] lets it go.
 final chatControllerProvider = NotifierProvider.autoDispose
     .family<ChatController, ChatViewState, String>(ChatController.new);
+
+/// The chat [id] as this device drives it. The one way to the
+/// controller from outside this file: reading it builds one, and loads the
+/// conversation.
+ProviderListenable<HostedChat> hostedChatOf(String id) =>
+    chatControllerProvider(id).notifier;
 
 /// Every sub-agent's room, kept while its chat is: a deleted chat's go with
 /// it.
@@ -410,6 +442,6 @@ Future<void> interruptLiveTurns(ProviderContainer container) => container
         for (final id
             in container.read(agentBackendProvider).runningTurns.value)
           if (container.exists(chatControllerProvider(id)))
-            container.read(chatControllerProvider(id).notifier).interrupt(),
+            container.read(hostedChatOf(id)).interrupt(),
       ]),
     );

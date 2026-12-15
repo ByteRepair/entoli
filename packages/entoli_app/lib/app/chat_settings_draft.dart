@@ -76,7 +76,7 @@ class ChatSettingsEditor {
       // turn; the write decides the anchor, so the bar is told what it wrote.
       if (await repo.reanchorTtl(chatId) case final written?) {
         // A mirror's controller hears it from the home device.
-        _ref.read(deviceChatProvider(chatId)).controller?.applyState(written);
+        _ref.read(deviceChatProvider(chatId)).hosted?.applyState(written);
       }
       draft.edited = false;
     } finally {

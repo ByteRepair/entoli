@@ -56,6 +56,8 @@ import "package:entoli_app/ui/settings/project_prompts_page.dart";
 import "package:entoli_app/ui/settings/providers_editor.dart"
     show ProvidersEditorPage;
 import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/model/room/turn.dart"
+    show Backoff, exponentialBackoff;
 import "package:entoli_app/core/app_transcript_bindings.dart";
 import "package:entoli_app/ui/widgets/resettable_field.dart"
     show LabelledField, ResettableSwitch;
@@ -106,9 +108,18 @@ final _testNow = DateTime(2026, 7, 1, 12);
 
 /// The app over a throwaway data directory, with the backend faked. Create one
 /// per test and [dispose] it in `tearDown`.
+/// The wait before a turn's retry round, which a test sets rather than waits
+/// out: the real backoff until it does.
+class TestRetry {
+  Backoff wait = exponentialBackoff;
+
+  Future<void> call(int round, Future<void> stopped) => wait(round, stopped);
+}
+
 class TestApp {
   TestApp._({
     required this.config,
+    required this.retry,
     required this.secrets,
     required this.backend,
     required this.chooser,
@@ -278,8 +289,10 @@ class TestApp {
     // after it writes is [AppSecrets]'s own, so faking it would only prove
     // the fake.
     final appSecrets = AppSecrets(FakeSecretStore());
+    final retry = TestRetry();
     final app = TestApp._(
       config: config,
+      retry: retry,
       secrets: appSecrets,
       backend: backend,
       chooser: chooser,
@@ -305,6 +318,7 @@ class TestApp {
           appTranslationOverride,
           chatStoreProvider.overrideWithValue(chats),
           agentBackendProvider.overrideWithValue(backend),
+          retryBackoffProvider.overrideWithValue(retry.call),
           chatSubAgentsProvider.overrideWith(
             (ref, chatId) => subAgents.putIfAbsent(chatId, FakeSubAgents.new),
           ),
@@ -447,6 +461,7 @@ class TestApp {
   }
 
   final AppConfig config;
+  final TestRetry retry;
   final FakeBackend backend;
 
   /// Each chat's sub-agents at work, set by a test the way a turn would.

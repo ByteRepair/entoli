@@ -4,6 +4,7 @@ import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 import "package:entoli_core/transcript/storage.dart";
+import "package:entoli_core/transcript/turn_driver.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
@@ -13,6 +14,7 @@ import "../../data/sync/sync_hub.dart"
 import "../../providers.dart";
 import "../app_items.dart";
 import "../chat_controller.dart";
+import "../hosted_chat.dart";
 import "../mirror_controller.dart";
 import "../sub_agent_records.dart";
 import "device.dart";
@@ -22,7 +24,7 @@ import "device.dart";
 ///
 /// Which it is changes as a paired device goes and comes back, so one is
 /// looked up for each use rather than held across an await.
-abstract class DeviceChat {
+sealed class DeviceChat {
   DeviceChat(this._ref, this.id);
 
   final Ref _ref;
@@ -60,8 +62,8 @@ abstract class DeviceChat {
   /// and not written to.
   ProviderListenable<TurnDriver?> get driver;
 
-  /// This device's controller of it, null where another's it is.
-  ChatController? get controller;
+  /// It as this device drives it: null where it runs on another.
+  HostedChat? get hosted;
 
   /// Whether [item] can run on it, and why not where it cannot.
   Availability allows(AppItem item) =>
@@ -111,12 +113,10 @@ class LocalChat extends DeviceChat {
   ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
 
   @override
-  ProviderListenable<TurnDriver> get driver =>
-      chatControllerProvider(id).notifier;
+  ProviderListenable<TurnDriver> get driver => hostedChatOf(id);
 
   @override
-  ChatController get controller =>
-      _ref.read(chatControllerProvider(id).notifier);
+  HostedChat get hosted => _ref.read(hostedChatOf(id));
 
   @override
   ({String own, String home}) workspace({required String? project}) {
@@ -204,7 +204,7 @@ class MirroredChat extends DeviceChat {
   );
 
   @override
-  ChatController? get controller => null;
+  Null get hosted => null;
 
   @override
   Null workspace({required String? project}) => null;
@@ -238,6 +238,41 @@ final _entryProvider = Provider.family<RemoteChatEntry?, String>(
 
 ProviderListenable<String?> _homeNameOf(String id) =>
     _entryProvider(id).select((entry) => entry?.deviceName);
+
+/// What this device holds of a chat in memory, whoever runs it now: for
+/// what drives or asks after one with no page in front of it. Not a
+/// [DeviceChat], which says where a chat runs: a copy kept of a paired
+/// device's chat is a mirror while that device is near, and what is open of
+/// it here is still asked after and let go.
+final class HeldChat {
+  HeldChat(this._ref, this.id);
+
+  final Ref _ref;
+  final String id;
+
+  ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
+
+  HostedChat get hosted => _ref.read(hostedChatOf(id));
+
+  /// Whether it is held in memory. Reading [hosted] or [view] of one that is
+  /// not builds its controller, and loads a conversation nobody may be
+  /// looking at.
+  bool get isOpen => _ref.exists(chatControllerProvider(id));
+
+  /// [hosted], where it is open.
+  HostedChat? get openHosted => isOpen ? hosted : null;
+
+  /// Whether a turn of its own runs; false where it is not open.
+  bool get isRunning => isOpen && _ref.read(view).isRunning;
+
+  /// Let it go where it is open, to be read from disk again when next
+  /// asked for: what it held is no longer what the disk says.
+  void reload() {
+    if (isOpen) _ref.invalidate(chatControllerProvider(id));
+  }
+}
+
+final heldChatProvider = Provider.family<HeldChat, String>(HeldChat.new);
 
 final deviceChatProvider = Provider.family<DeviceChat, String>((ref, id) {
   final paired = ref.watch(

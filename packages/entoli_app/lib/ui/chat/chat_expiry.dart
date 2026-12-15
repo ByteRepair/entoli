@@ -4,7 +4,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
-import "../../app/chat_controller.dart";
+import "../../app/devices/chat.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../selection.dart";
@@ -34,7 +34,7 @@ Future<void> checkChatExpiry(
   final repo = container.read(chatRepositoryProvider);
   if (keep) {
     final written = await repo.keepExpiredChat(chatId, state);
-    container.read(chatControllerProvider(chatId).notifier).applyState(written);
+    container.read(deviceChatProvider(chatId)).hosted?.applyState(written);
   } else {
     container.read(selectedChatIdProvider.notifier).select(null);
     await repo.deleteChat(chatId);

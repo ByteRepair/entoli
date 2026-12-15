@@ -75,7 +75,7 @@ class ChatViewState {
   /// are the other device's.
   final Map<String, ShellJob> runningJobs;
 
-  /// A chat whose home is another device: its jobs and their logs are there.
+  /// A chat that runs on another device: its jobs and their logs are there.
   final bool mirrored;
 
   /// Where the job [callId] started is: running here, or how the log says it
@@ -95,6 +95,14 @@ class ChatViewState {
       : isRunning
       ? RoomPhase.agentSpeaking
       : RoomPhase.open;
+
+  /// Without what the turn writing [replyId] was holding: its banners, its
+  /// questions and its command's live output leave with it, a sibling's kept.
+  ChatViewState withoutTurn(String replyId) => copyWith(
+    approvals: {...approvals}..remove(replyId),
+    questions: {...questions}..remove(replyId),
+    shellOutput: {...shellOutput}..remove(replyId),
+  );
 
   ChatViewState copyWith({
     Chat? chat,

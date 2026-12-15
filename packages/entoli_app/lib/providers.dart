@@ -69,6 +69,8 @@ import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
+import "package:entoli_core/model/room/turn.dart"
+    show Backoff, exponentialBackoff;
 import "package:entoli_core/agent/llm/providers/provider.dart"
     show LlmProvider, resolveIn;
 import "package:entoli_core/agent/builtin_backend.dart";
@@ -1442,6 +1444,11 @@ final autoConnectProvider = Provider<AutoConnect>((ref) {
 final reminderAlarmsProvider = Provider<ReminderAlarms>(
   (ref) => const UnavailableReminderAlarms(),
 );
+
+/// The wait before each automatic retry round of a turn. A provider so a test
+/// can hold a round or let it go at once, a real backoff being a bet on the
+/// clock.
+final retryBackoffProvider = Provider<Backoff>((ref) => exponentialBackoff);
 
 /// Whether the app is out of the user's sight, which a turn's tail reads from
 /// outside the widget tree. An `AppLifecycleListener` writes it from the app

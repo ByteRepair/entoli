@@ -13,7 +13,7 @@ import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/transcript/translation.dart";
 
 import "../../providers.dart";
-import "../chat_controller.dart";
+import "chat.dart";
 import "../remote_projects.dart" show remoteLabel;
 import "../selection.dart";
 import "../settings/confinement.dart";
@@ -193,7 +193,8 @@ class LocalProject extends Project {
     if (id == null) return false;
     unawaited(
       _ref
-          .read(chatControllerProvider(id).notifier)
+          .read(heldChatProvider(id))
+          .hosted
           .send(text, attachments: attachments),
     );
     return true;
