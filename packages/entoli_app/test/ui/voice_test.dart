@@ -463,6 +463,7 @@ void main() {
     );
 
     expect(voiceState(id).error, contains("microphone was taken"));
+    expect(app.voice.session!.disposed, isTrue);
   });
 
   test("leaving voice mode closes the session", () async {

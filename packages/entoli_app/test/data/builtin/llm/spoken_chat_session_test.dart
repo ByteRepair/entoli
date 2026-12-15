@@ -108,9 +108,15 @@ void main() {
     expect(talker.asked, hasLength(2));
     talker.calls(handOffName, {"request": " "});
     await pumpEventQueue();
-
     expect(talker.asked, hasLength(2));
     expect(events.whereType<HandOffAsked>(), isEmpty);
+
+    // Nor does it take an ask made meanwhile with it.
+    session.askReply();
+    session.askReply();
+    talker.calls(handOffName, {"request": " "});
+    await pumpEventQueue();
+    expect(talker.asked, hasLength(4));
   });
 
   test("what is told meanwhile goes after the reply it interrupted", () async {

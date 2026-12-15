@@ -180,7 +180,7 @@ class SpokenChatSession implements LiveSession {
           _events.add(HandOffAsked(call.id, request));
           return "Passed on. What comes of it will be told here.";
         }
-        _owed = !_corrected;
+        if (!_corrected) _owed = true;
         _corrected = true;
         return "Nothing was passed on: the request was empty.";
       case staySilentName:

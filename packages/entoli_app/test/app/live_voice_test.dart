@@ -332,6 +332,19 @@ void main() {
     );
   });
 
+  test("a chat that cannot be made ends the call", () async {
+    await open(null);
+    final chats = app.config.fs.directory(app.config.chatsDir());
+    if (chats.existsSync()) chats.deleteSync(recursive: true);
+    app.config.fs.file(chats.path).createSync(recursive: true);
+    service.userSays("hello");
+    await waitFor(
+      () => page.read().status == VoiceStatus.failed,
+      what: "the failure",
+    );
+    expect(service.call.closed, isTrue);
+  });
+
   test("a call that ends by itself says so, and Done closes one", () async {
     await openOver(await app.seedChat());
     await service.call.drop();

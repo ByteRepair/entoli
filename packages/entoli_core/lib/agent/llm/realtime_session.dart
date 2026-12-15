@@ -104,6 +104,10 @@ class RealtimeSession implements LiveSession {
   var _ask = 0;
   var _asking = false;
 
+  /// An empty hand-off has been sent back since the user last spoke. A model
+  /// that repeats one is not asked a third time.
+  var _corrected = false;
+
   String get _askId => "ask-$_ask";
 
   @override
@@ -190,6 +194,7 @@ class RealtimeSession implements LiveSession {
         "item_id": final String item,
       }:
         _userSpeaking = true;
+        _corrected = false;
         _shutSpeaker();
         _events.add(UserSpoke(item));
       case {
@@ -278,7 +283,8 @@ class RealtimeSession implements LiveSession {
         final request = handOffRequestIn(arguments);
         if (request != null) return _events.add(HandOffAsked(id, request));
         completeHandOff(id, "Nothing was passed on: the request was empty.");
-        askReply();
+        if (!_corrected) askReply();
+        _corrected = true;
       case staySilentName:
         completeHandOff(id, "");
       default:

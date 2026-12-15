@@ -137,7 +137,7 @@ class CascadeDialogue implements VoiceDialogue {
       case VoiceBegan() || VoiceCameToNothing():
         break;
       case VoiceFailed(:final message):
-        _stage.show(VoiceStatus.failed, error: message);
+        unawaited(_stage.fail(message));
     }
   }
 

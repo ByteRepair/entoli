@@ -123,6 +123,26 @@ void main() {
   });
 
   group("MicrophoneListener", () {
+    test("one started while the last is out is said after it", () async {
+      final engine = _Engine();
+      await engine.setListening(true);
+      final events = <Type>[];
+      engine.events.listen((e) => events.add(e.runtimeType));
+
+      engine
+        ..began()
+        ..began();
+      await pumpEventQueue();
+      expect(events, [VoiceBegan]);
+      engine.heard("the first");
+      await pumpEventQueue();
+      expect(events, [VoiceBegan, VoiceHeard, VoiceBegan]);
+      engine.nothing();
+      await pumpEventQueue();
+      expect(events.last, VoiceCameToNothing);
+      await engine.dispose();
+    });
+
     test(
       "an engine is gated by being a listener, not by remembering to be",
       () async {

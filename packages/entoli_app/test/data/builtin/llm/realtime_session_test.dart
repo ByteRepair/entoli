@@ -137,6 +137,17 @@ void main() {
     expect(events, isEmpty);
   });
 
+  test("an empty hand-off is sent back once, and not again", () async {
+    await open();
+    service.handsOff(" ");
+    await pumpEventQueue();
+    expect(service.asked, 1);
+    service.handsOff(" ");
+    await pumpEventQueue();
+    expect(service.asked, 1);
+    expect(events.whereType<HandOffAsked>(), isEmpty);
+  });
+
   group("a reply asked for", () {
     test(
       "waits for the one under way, and asks made meanwhile are one",

@@ -65,8 +65,10 @@ abstract class MicrophoneListener implements Listener {
 
   bool closed = false;
 
-  /// [VoiceBegan] was said of the utterance in progress.
+  /// [VoiceBegan] was said of an utterance whose words are not here yet, and
+  /// another has started since.
   var _begun = false;
+  var _another = false;
 
   @override
   bool get cancelsEcho => false;
@@ -90,7 +92,7 @@ abstract class MicrophoneListener implements Listener {
   /// [ComposedVoiceSession] is where it is answered.
   void asked(bool on) {
     listening = on;
-    _begun = false;
+    _begun = _another = false;
     gate.quiet();
     _levelOf.value = 0;
   }
@@ -114,16 +116,31 @@ abstract class MicrophoneListener implements Listener {
   /// The engine hears somebody speaking. Said where it is loud enough to have
   /// been meant for the phone, which is asked again when it ends.
   void began() {
-    if (closed || !listening || _begun || !gate.carries) return;
+    if (closed || !listening || !gate.carries) return;
+    if (_begun) {
+      _another = true;
+    } else {
+      _begin();
+    }
+  }
+
+  void _begin() {
     _begun = true;
     _events.add(const VoiceBegan());
   }
 
+  void _ended(VoiceEvent last) {
+    _events.add(last);
+    _begun = false;
+    if (_another) {
+      _another = false;
+      _begin();
+    }
+  }
+
   /// What the engine heard held no words.
   void nothing() {
-    if (closed || !_begun) return;
-    _begun = false;
-    _events.add(const VoiceCameToNothing());
+    if (!closed && _begun) _ended(const VoiceCameToNothing());
   }
 
   /// An utterance, transcribed — emitted only if it was loud enough to have
@@ -138,8 +155,7 @@ abstract class MicrophoneListener implements Listener {
     // The arm nothing draws: a turn that never happens, and no way to tell it
     // from a microphone that is not working.
     if (!spoken) return refused();
-    _begun = false;
-    _events.add(VoiceHeard(words));
+    _ended(VoiceHeard(words));
   }
 
   void refused() {

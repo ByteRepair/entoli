@@ -55,12 +55,14 @@ class LiveDialogue implements VoiceDialogue {
   }
 
   /// The whole time, the agent's turn included, but for a reply it would hear
-  /// itself say.
+  /// itself say. A held Talk button is the user speaking, whatever is playing.
   @override
   bool hears(VoiceViewState state) =>
       state.isOn &&
       !state.paused &&
-      (_session.canBeSpokenOver || state.status != VoiceStatus.speaking);
+      (state.pushToTalk ||
+          _session.canBeSpokenOver ||
+          state.status != VoiceStatus.speaking);
 
   @override
   void setMicrophone(bool on, {required bool finish}) =>

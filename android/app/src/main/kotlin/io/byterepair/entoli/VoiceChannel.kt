@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.audiofx.AcousticEchoCanceler
@@ -252,9 +253,22 @@ object VoiceChannel {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(AudioDeviceInfo.TYPE_BLE_HEADSET)
     }
 
+    // Told once as it is registered, and as a headset comes or goes.
+    private val routes = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = route()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = route()
+    }
+
     private fun startCall() {
         calling = true
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        route()
+        audio.registerAudioDeviceCallback(routes, main)
+        tts?.let { speakOnCall(it) }
+    }
+
+    private fun route() {
+        if (!calling) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val devices = audio.availableCommunicationDevices
             val device = devices.firstOrNull { it.type in headsets }
@@ -269,12 +283,12 @@ object VoiceChannel {
             @Suppress("DEPRECATION")
             audio.isSpeakerphoneOn = !wired
         }
-        tts?.let { speakOnCall(it) }
     }
 
     private fun endCall() {
         if (!calling) return
         calling = false
+        audio.unregisterAudioDeviceCallback(routes)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audio.clearCommunicationDevice()
         } else {

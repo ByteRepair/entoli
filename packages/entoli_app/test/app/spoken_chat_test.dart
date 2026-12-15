@@ -118,6 +118,19 @@ void main() {
     expect(view().isRunning, isTrue);
   });
 
+  test("a held Talk button keeps the microphone through a reply", () async {
+    await app.container
+        .read(appSettingsProvider.notifier)
+        .setVoicePushToTalk(true);
+    await open();
+    await controller.talk(true);
+    session().hear("hello");
+    await asked(1);
+    talker.says("Good morning to you. What");
+    await status(VoiceStatus.speaking);
+    expect(session().listening, isTrue);
+  });
+
   test("with the echo cancelled a reply is spoken over", () async {
     await open(cancelsEcho: true);
     session().hear("hello");

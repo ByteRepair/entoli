@@ -801,7 +801,8 @@ A live conversation put together from a listener, a chat model and a speaker
 device does for a call, the echo of what it plays taken out of what it hears.
 `VoiceSession.canBeSpokenOver` is whether it could, and it is the listener's
 answer (`Listener.cancelsEcho`), the capture being what cancels. Where it is
-false the microphone is shut while a reply plays, as it is taking turns. **A path
+false the microphone is shut while a reply plays, as it is taking turns. A held
+Talk button keeps it open either way: holding it is the user speaking. **A path
 that claims it and echoes has the assistant answering itself, so one is false
 until something says otherwise.** Taking turns never asks, and records as it did.
 
@@ -834,7 +835,9 @@ canceller.
 `VoiceBegan` is somebody starting to speak, which is what cuts a reply: the first
 word of a system recogniser, Silero's detection of a downloaded one. The gate is
 asked whether it is loud enough to have been meant for the device without ending
-the utterance, and again when it ends; `VoiceCameToNothing` takes it back.
+the utterance, and again when it ends; `VoiceCameToNothing` takes it back. One
+that starts while a provider is still transcribing the last is said once that one
+is answered, so a pause in what the user is saying is not taken for its end.
 
 ## Live calls
 

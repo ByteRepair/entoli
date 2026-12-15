@@ -378,10 +378,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     // is. Nothing to do but speak into it.
     if (_chatId != null) return true;
     if (id == null) {
-      _show(
-        VoiceStatus.failed,
-        error: ref.read(translationProvider).shell.couldNotStartAChat,
-      );
+      await fail(ref.read(translationProvider).shell.couldNotStartAChat);
       return false;
     }
     _speakInto(id);
