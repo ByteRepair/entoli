@@ -5,6 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/chat_log.dart";
+import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/models.dart"
     show
         CallEvents,
@@ -20,6 +21,7 @@ import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/shell_job.dart";
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/model/project_settings.dart" show OmadaOrdering;
+import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/room/roster.dart";
 import "package:entoli_core/model/room/chat_room.dart";
 import "package:entoli_core/model/room/room_state.dart";
@@ -47,12 +49,19 @@ class _Host implements RoomHost, RoomSettings {
   @override
   RoomSettings get settings => this;
 
-  @override
-  Roster roster(String? project) =>
-      _read(Roster(omada: false, library: testLibrary()));
+  /// The members of an Omada room, where the test wants one.
+  PromptLibrary? team;
+  var order = OmadaOrdering.relay;
+
+  /// Run as the room names its chat: mid-pass, its first turn just seated.
+  void Function()? onFirstSaid;
 
   @override
-  OmadaOrdering ordering(String? project) => _read(OmadaOrdering.relay);
+  Roster roster(String? project) =>
+      _read(Roster(omada: team != null, library: team ?? testLibrary()));
+
+  @override
+  OmadaOrdering ordering(String? project) => _read(order);
 
   @override
   int maxGenerations(String? project) => _read(10);
@@ -73,7 +82,10 @@ class _Host implements RoomHost, RoomSettings {
   void stateChanged(ChatViewState state) => states.add(state);
 
   @override
-  void firstSaid(String text) => said.add(text);
+  void firstSaid(String text) {
+    said.add(text);
+    onFirstSaid?.call();
+  }
 
   @override
   Future<void> turnEnded(TurnEnd? reason, String errorLine) async {
@@ -178,6 +190,33 @@ void main() {
 
     expect(taken, hasLength(1));
     expect(room.state.steering, hasLength(1));
+  });
+
+  test("a round stopped while it seats its members seats no more", () async {
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    host
+      ..order = OmadaOrdering.parallel
+      ..team = PromptLibrary([
+        for (final name in ["explore", "build", "general"])
+          PromptDocument.parse(
+            CompletionKind.agent,
+            name,
+            "---\ndescription: $name\n---\n\nDo $name.\n",
+          ),
+      ]);
+    Future<void>? stopped;
+    host.onFirstSaid = () => stopped = room.abort();
+
+    await room.send("@explore, @build and @general, look");
+    await stopped;
+
+    expect(app.backend.prompts, isEmpty);
+    expect(room.state.isRunning, isFalse);
+    final replies = room.state.chat!.messages.where(
+      (m) => m.role == MessageRole.assistant,
+    );
+    expect(replies, hasLength(1));
   });
 
   test("a steer unread at an interruption stays on the log, unsent", () async {

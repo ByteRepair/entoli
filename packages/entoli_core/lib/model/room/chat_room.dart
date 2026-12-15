@@ -429,6 +429,9 @@ class ChatRoom {
   Future<void> _stopAll(Stop how) async {
     final turns = _turns.all;
     if (turns.isEmpty) return;
+    // At once, not as the turns end: a pass still seating the round's
+    // members would seat the rest meanwhile.
+    _floor.clear();
     for (final turn in turns) {
       turn.stop(how);
     }

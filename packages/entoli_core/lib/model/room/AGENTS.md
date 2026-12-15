@@ -25,6 +25,8 @@ each under `model/room/`:
   per-member FIFOs, the parked wave, the generation cap — with no I/O.
   `OmadaOrdering` carries the policy as two methods, `admits` and
   `waitsForWave`, rather than a scheduler per ordering.
+  A stop clears it at once, not as the turns end, so a pass still seating
+  a round's members seats no more.
 - **`Steers`** — what is said to a turn while it runs: offered to the
   turn it addresses, sent after it instead, or taken back.
 - **`RoomReactions`** — a reaction made or taken back.
