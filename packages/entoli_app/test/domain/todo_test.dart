@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/model/todo.dart";
 
 String _args(List<(String, String)> items) => jsonEncode({
@@ -47,6 +48,21 @@ Message _plain(String id) => Message(
   role: MessageRole.assistant,
   createdAt: DateTime(2026),
   parts: const [MessagePart.text(text: "nothing to track")],
+);
+
+Message _reminder(String id, {String to = "@athena"}) => Message(
+  id: id,
+  role: MessageRole.user,
+  createdAt: DateTime(2026),
+  addressees: [to],
+  parts: [
+    MessagePart.text(
+      text: systemNotification([
+        "$todoReminderLead 1 task(s) not completed:",
+        "[ ] one",
+      ]),
+    ),
+  ],
 );
 
 void main() {
@@ -121,5 +137,72 @@ void main() {
       "two",
     );
     expect(TodoList.latestIn([_prompt("p"), theirs], viewer: "athena"), isNull);
+  });
+
+  test("the reminder is due only after a gap since the list or the last "
+      "reminder", () {
+    final list = _reply("a", [("one", "pending")]);
+    final opened = [_prompt("p0"), list];
+    expect(todoReminderDue(opened, "athena"), isFalse);
+
+    // Four messages later is still short of the gap.
+    final short = [
+      ...opened,
+      _prompt("p1"),
+      _plain("b"),
+      _prompt("p2"),
+      _plain("c"),
+    ];
+    expect(todoReminderDue(short, "athena"), isFalse);
+
+    final due = [...short, _prompt("p3"), _plain("d")];
+    expect(todoReminderDue(due, "athena"), isTrue);
+
+    // The reminder it lands is the newest mark: the gap starts again.
+    final reminded = [...due, _reminder("n"), _prompt("p4"), _plain("e")];
+    expect(todoReminderDue(reminded, "athena"), isFalse);
+  });
+
+  test("a finished or cleared list is not reminded of", () {
+    final done = _reply("a", [("one", "completed")]);
+    final cleared = _reply("b", []);
+
+    expect(todoReminderDue([_prompt("p0"), done], "athena"), isFalse);
+    expect(todoReminderDue([_prompt("p0"), cleared], "athena"), isFalse);
+  });
+
+  test("a peer's list and a peer's reminder do not reset my gap", () {
+    final mine = _reply("a", [("one", "pending")], author: "@athena");
+    final log = [
+      _prompt("p0"),
+      mine,
+      _prompt("p1"),
+      _plain("b"),
+      _prompt("p2"),
+      _plain("c"),
+      _reply("t", [("x", "pending")], author: "@scout"),
+      _reminder("n", to: "@scout"),
+    ];
+
+    // My own list is six messages back, whatever the peer wrote since.
+    expect(todoReminderDue(log, "athena"), isTrue);
+    // The peer's list was written a message ago, so theirs is not due.
+    expect(todoReminderDue(log, "scout"), isFalse);
+  });
+
+  test("the reminder says what the list holds, marks and all", () {
+    final list = TodoList([
+      const TodoItem("first", TodoStatus.completed),
+      const TodoItem("second", TodoStatus.inProgress),
+    ]);
+    final text = todoReminderNotification(list);
+    final body = systemNotificationBody(text);
+
+    expect(isSystemNotification(text), isTrue);
+    expect(body, contains("$todoReminderLead 1 task(s) not completed:"));
+    expect(body, contains("[x] first"));
+    expect(body, contains("[ ] second"));
+    expect(isTodoReminder(_reminder("n")), isTrue);
+    expect(isTodoReminder(_prompt("p")), isFalse);
   });
 }

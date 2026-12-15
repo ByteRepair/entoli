@@ -106,7 +106,7 @@ class TodoTool extends AgentTool {
     final left = turn.todos?.unfinished ?? const [];
     if (left.isEmpty) return null;
     return systemNotification([
-      "Your task list still has ${left.length} task(s) not completed:",
+      "$todoReminderLead ${left.length} task(s) not completed:",
       for (final item in left) "- ${item.content}",
       "Carry on with them. If one turned out unnecessary, drop it from the "
           "list; if the work they track is over, clear it with an empty one; "

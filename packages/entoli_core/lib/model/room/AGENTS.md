@@ -285,6 +285,14 @@ jobs (`ChatShellJobs.unheard`) and wakes the agent for the first end no call
 carried — the last reply's own end was the one that went unsaid. A stopped or
 failed turn wakes nothing.
 
+**The app can say a notice without a turn of its own.** `_promptSteer` is that
+path: a `<system-notification>` message the app wrote, addressed to one
+participant. A running turn for them reads it as a steer at its next step;
+with none it lands on the log where it stands (`_landNotice`), and no turn
+opens and nothing is scheduled. The task list's reminder is the first caller,
+landed ahead of a fresh turn's prompt; the projection words a standalone
+notice as what the app said (`noticeTurnText`), never as the user's mail.
+
 ## Automatic retry rounds
 
 **A retryable failure is a blip the turn is carried on from, not an outcome.**

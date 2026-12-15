@@ -16,6 +16,7 @@ import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
 import "../integration_request.dart";
 import "../reaction.dart";
+import "../todo.dart";
 import "../turn_recorder.dart";
 import "../wired_skill.dart";
 import "agent.dart";
@@ -619,6 +620,48 @@ class ChatRoom {
     _said.addAll(says);
   }
 
+  /// Say [notice] as the app, not the user: a running turn for [to] reads it
+  /// as a steer at its next step, and with none it lands on the log where it
+  /// stands. Either way the log keeps it — inside the reply that read it, or
+  /// as a message of its own the next turn reads there — and nothing is
+  /// scheduled: a notice is the app's word to the model, never a prompt.
+  Future<void> _promptSteer(Message notice, {required String to}) async {
+    final turn = _turns.values.firstWhereOrNull((t) => t.agent.handle == to);
+    if (turn != null && turn.steers.offer(notice)) {
+      _showSteering();
+      return;
+    }
+    await _landNotice(notice);
+  }
+
+  /// Put [notice] on the log and on screen as it stands. Unlike [_land] it is
+  /// no say waiting in the queue: nothing is scheduled and no turn opens.
+  Future<void> _landNotice(Message notice) async {
+    await _append(recordsOf([notice]));
+    final chat = state.chat;
+    if (chat == null) return;
+    _view = state.copyWith(
+      chat: chat.copyWith(
+        messages: [...chat.messages, notice],
+        state: chat.state.copyWith(updatedAt: DateTime.now()),
+      ),
+    );
+  }
+
+  /// The app's reminder about [handle]'s task list, where the log says one is
+  /// due as its turn opens; null where none is.
+  Message? _todoReminderFor(Chat chat, String handle) {
+    if (!todoReminderDue(chat.messages, handle)) return null;
+    final list = TodoList.latestIn(chat.messages, viewer: handle);
+    if (list == null) return null;
+    return _repo
+        .composeUserPrompt(
+          todoReminderNotification(list),
+          project: chat.state.project,
+        )
+        .copyWith(addressees: ["${CompletionKind.agent.trigger}$handle"]);
+  }
+
   /// What was said while a turn ran, in the order it was said: schedule each,
   /// and dispatch what the room may run now. The schedule is the queue — what
   /// waits sits in its member's FIFO, and the settle that ends the turn
@@ -912,6 +955,22 @@ class ChatRoom {
     String? member,
     int generation = 0,
   }) async {
+    var roster = _roster(chat);
+    final handle = member ?? roster.answering(prompt);
+    // A fresh turn's opening is where the app can speak before the model
+    // does: a task list left open gets one reminder, landed on the log ahead
+    // of the prompt. Never on a queued say already logged, a branch on one,
+    // or a command that runs no model.
+    if (replacing == null &&
+        prompt.role == MessageRole.user &&
+        !chat.messages.contains(prompt) &&
+        !isCommand(prompt.plainText)) {
+      if (_todoReminderFor(chat, handle) case final notice?) {
+        await _promptSteer(notice, to: handle);
+        chat = state.chat ?? chat;
+        roster = _roster(chat);
+      }
+    }
     final logged = chat.messages.contains(prompt);
     final at = logged
         ? chat.messages.indexOf(prompt)
@@ -921,9 +980,7 @@ class ChatRoom {
     // An edit whose message has gone since: nothing to stand beside.
     if (at < 0) return;
     final history = chat.messages.take(at).toList();
-    final roster = _roster(chat);
     final omada = roster.omada;
-    final handle = member ?? roster.answering(prompt);
     // The routing record rides the say where it is written — a fresh send's
     // or an edit's say, stamped the one time here and the same copy logged
     // and sent; a say already on the log keeps the record the room made

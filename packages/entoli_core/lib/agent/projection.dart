@@ -10,6 +10,7 @@ import "../model/models.dart";
 import "../model/prompt_library.dart";
 import "../model/reaction.dart";
 import "../model/shell_command_analysis.dart" show isFileToolWork;
+import "../model/system_notification.dart" show isSystemNotification;
 import "../model/todo.dart";
 import "../model/tool_arg.dart";
 import "../model/wired_skill.dart";
@@ -162,6 +163,19 @@ Future<List<LlmMessage>> projectionOf(
         if (message.retraction == Retraction.beforeItsTurn) break;
         final text = _userText(message, resourcesDir, library);
         if (text.isEmpty) break;
+        // The app's own notice is not mail: it is read as what the app said,
+        // never dressed as the user's task and never counted as their first
+        // word, and only the participant it was addressed to reads it.
+        if (isSystemNotification(text)) {
+          if (!addressedTo(message, viewer)) break;
+          projected.add(
+            LlmMessage(
+              role: LlmRole.user,
+              text: noticeTurnText(text, at: message.createdAt),
+            ),
+          );
+          break;
+        }
         // The dress is the viewer's first mail: in [first], once. A call
         // that worded a delta or a live prompt already decided it is that
         // message, and a fragment (first false) dresses nothing.
@@ -240,6 +254,16 @@ Future<List<LlmMessage>> projectionOf(
 /// one that is no longer on disk, which is a file named to the model rather
 /// than a turn that fails.
 typedef ResourceLoader = Future<Uint8List?> Function(String resource);
+
+/// Whether [message] is the app's own notice rather than anything a person
+/// said: a user-role message carrying a `<system-notification>`.
+bool isNotice(Message message) =>
+    message.role == MessageRole.user && isSystemNotification(message.plainText);
+
+/// Whether [message] is mail for [viewer], the way the projection counts it:
+/// addressed to them, and not the app's own notice.
+bool isMailTo(Message message, String? viewer) =>
+    addressedTo(message, viewer) && !isNotice(message);
 
 /// A projection with nothing behind it to read bytes from: a sub-agent's
 /// transcript, which holds no user message and so no file part, and the tests

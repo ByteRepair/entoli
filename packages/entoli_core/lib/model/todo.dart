@@ -1,9 +1,21 @@
 import "models.dart";
 import "plan.dart" show PlanTaskStatus;
-import "prompt_library.dart" show nameOf;
+import "prompt_library.dart" show addressedTo, nameOf;
+import "system_notification.dart";
 import "tool_arg.dart";
 
 const todoToolName = "todo";
+
+/// What the app's reminder about the task list opens with: the stop nudge
+/// and the reminder a later turn is handed say it the same way, so the log's
+/// reader knows a reminder by its opening.
+const todoReminderLead = "Your task list still has";
+
+/// How many messages the log must gain after the list was last touched, or
+/// last reminded of, before the next turn opening is handed the reminder
+/// again. Read off the log rather than counted: no state of its own to keep
+/// level across a reload.
+const todoReminderGap = 6;
 
 /// Where one step of a [TodoList] stands. The wire names are Claude Code's
 /// `TodoWrite`'s, the shape models are most often trained on.
@@ -159,6 +171,44 @@ class TodoList {
   /// The list as it ends a compaction summary that swallowed it.
   String get carried =>
       "Your task list, as you last wrote it with `$todoToolName`:\n$summary";
+}
+
+/// The app's reminder that [list] still has work open, as the model reads it:
+/// the whole list with its marks, so what is done and what is left sit in the
+/// newest part of its context.
+String todoReminderNotification(TodoList list) => systemNotification([
+  "$todoReminderLead ${list.unfinished.length} task(s) not completed:",
+  for (final item in list.items)
+    "${item.finished ? "[x]" : "[ ]"} ${item.content}",
+  "Carry on with them. If one turned out unnecessary, drop it from the list; "
+      "if the work they track is over, clear it with an empty one.",
+]);
+
+/// Whether [message] is the app's reminder about a task list: a user-role
+/// notification opening with [todoReminderLead].
+bool isTodoReminder(Message message) =>
+    message.role == MessageRole.user &&
+    isSystemNotification(message.plainText) &&
+    systemNotificationBody(message.plainText).startsWith(todoReminderLead);
+
+/// Whether the next turn opening should be handed the reminder about
+/// [viewer]'s task list. Read off the log: [viewer]'s newest list still has
+/// tasks open, and [todoReminderGap] messages have gone by since the newer of
+/// that write and the last reminder about it. Nothing is counted beside the
+/// log, so a reload reads the same answer.
+bool todoReminderDue(List<Message> messages, String? viewer) {
+  final list = TodoList.latestIn(messages, viewer: viewer);
+  if (list == null || list.unfinished.isEmpty) return false;
+  for (var at = messages.length - 1; at >= 0; at--) {
+    final message = messages[at];
+    final author = nameOf(message.author);
+    final wrote =
+        (viewer == null || author == null || author == viewer) &&
+        TodoList.lastOf(message) != null;
+    final reminded = isTodoReminder(message) && addressedTo(message, viewer);
+    if (wrote || reminded) return messages.length - 1 - at >= todoReminderGap;
+  }
+  return false;
 }
 
 extension ChatTodos on Chat {

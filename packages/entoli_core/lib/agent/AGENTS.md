@@ -1567,6 +1567,16 @@ projection, through the summary's generic `carried` text), since the
 summarizer's prose would only paraphrase it. Only the viewer's own replies'
 lists, as a peer's tool calls are never projected.
 
+**A later turn is reminded of an open list, off the log.** Where a fresh
+turn's opening finds the viewer's list unfinished and `todoReminderGap`
+messages since the newer of that write and the last reminder, `ChatRoom`
+hands it one `<system-notification>` reminder — the list with its `[ ]`/`[x]`
+marks — landed on the log ahead of the prompt, so the transcript keeps it and
+a reload reads it back. Nothing counts beside the log (`todoReminderDue`),
+and the reminder is itself the mark the gap is measured from, so it stays
+occasional rather than every turn. A queued say already on the log, a
+regenerated branch and a callback that runs no model get none.
+
 Under an approved plan the description points at `plan_done` instead, so the
 two never track the same work. Offered where the plan is: not to a
 sub-agent.

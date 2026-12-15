@@ -285,6 +285,13 @@ someone else does not read as work for the viewer; a reply naming nobody
 words as a plain reply. Only user messages are mail
 for the dress: `addressedTo` is false for a reply.
 
+**The app's own notice is not mail.** A user-role message that is a
+`<system-notification>` (`isNotice`) words as what the app said
+(`noticeTurnText`: the tagged text with its moment): never dressed as the
+task, never counted as the viewer's first mail, and read only by the
+participant its addressees name. It is how a reminder written between turns
+reaches the next turn without looking like the user asked for it.
+
 ### One accumulation
 
 Wording a turn once was half of it. A turn was still *built up* twice — the
