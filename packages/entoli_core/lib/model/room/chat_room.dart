@@ -20,17 +20,18 @@ import "agent.dart";
 import "answers.dart";
 import "background.dart";
 import "call_notes.dart";
-import "compaction.dart";
+import "compactions.dart";
 import "floor.dart";
-import "goals.dart";
+import "goal_changes.dart";
 import "held_stops.dart";
 import "integration_answers.dart";
 import "loading.dart";
 import "opening.dart";
-import "room_reactions.dart";
+import "rewrites.dart";
 import "room_command.dart";
 import "room_host.dart";
 import "room_log.dart";
+import "room_reactions.dart";
 import "room_state.dart";
 import "room_view.dart";
 import "roster.dart";
@@ -55,7 +56,7 @@ export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
 /// end, [Floor] holds the order of speaking, [Steers] what is said to a
 /// running turn, [Roster] who a message addresses, and [Answers],
 /// [HeldStops], [Withdrawals], [RoomReactions], [TurnWaits], [CallNotes],
-/// [IntegrationAnswers], [Goals], [Compaction], [ThreadChanges] and
+/// [IntegrationAnswers], [GoalChanges], [Compactions], [ThreadChanges] and
 /// [Background] each own the one thing they are named for. See "The room
 /// and its participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///
@@ -106,13 +107,20 @@ class ChatRoom {
   late final RoomLog _log = RoomLog(_repo, conversation);
   late final ChatSubAgents _subAgents = _host.subAgents;
   late final Background _background;
-  late final ThreadChanges _threads = ThreadChanges(_view, _repo, _loading);
-  late final Goals _goals = Goals(_view, _log, say: _prompt, note: _note);
-  late final Compaction _compaction = Compaction(
+  late final Rewrites _rewrites = Rewrites(_view, _repo);
+  late final ThreadChanges _threads = ThreadChanges(_view, _rewrites, _loading);
+  late final GoalChanges _goals = GoalChanges(
+    _view,
+    _log,
+    say: _prompt,
+    note: _note,
+  );
+  late final Compactions _compactions = Compactions(
     _view,
     _repo,
     conversation,
-    _threads,
+    _rewrites,
+    _loading,
     lead: (chat) => _settings.rosterOf(chat).lead,
     open: _openTurn,
   );
@@ -163,7 +171,7 @@ class ChatRoom {
   /// asked of a room waits on it**: a room is built the moment something
   /// asks for it and driven in the same breath, and a turn started before
   /// this lands finds no chat and silently does nothing. What acts on a turn
-  /// in flight or just over does not wait: a turn ran, so the chat is read.
+  /// in flight does not wait: a turn runs, so the chat is read.
   late final Loading _loading;
 
   /// Completes once the conversation is read, so [state] holds it.
@@ -392,8 +400,8 @@ class ChatRoom {
   /// Delete the thread [messageId] heads, and everything below it.
   Future<void> deleteThread(String messageId) => _threads.delete(messageId);
 
-  /// See [Compaction.ifFull].
-  Future<void> compactIfFull({int? used}) => _compaction.ifFull(used: used);
+  /// See [Compactions.ifFull].
+  Future<void> compactIfFull({int? used}) => _compactions.ifFull(used: used);
 
   // Stopping.
 
@@ -487,7 +495,7 @@ class ChatRoom {
   // Opening a turn.
 
   RoomCommand _command(WiredSkill skill) => switch (skill) {
-    WiredSkill.compact => _compaction,
+    WiredSkill.compact => _compactions,
     WiredSkill.goal => _goals,
   };
 

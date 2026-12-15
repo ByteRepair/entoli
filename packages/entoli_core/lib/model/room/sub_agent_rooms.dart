@@ -105,6 +105,7 @@ class SubAgentRooms {
       ref,
       ChatRoom(ref, _repo, _SubAgentHost(this, ref, agent)),
       agent,
+      _repo,
     );
     return open.ready;
   }

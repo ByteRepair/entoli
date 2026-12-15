@@ -6,9 +6,9 @@ import "package:entoli_core/model/turn_sender.dart";
 
 import "../providers.dart";
 import "devices/chat.dart";
-import "home_chat.dart";
+import "hosted_chat.dart";
 
-/// Sends a turn — a trigger's, a shortcut's — through its [HomeChat], the
+/// Sends a turn — a trigger's, a shortcut's — through its [HostedChat], the
 /// same path the user takes — the same path [VoiceController] takes when it speaks into a chat.
 /// The controller is the single owner of `isRunning`, the recorder and the
 /// event stream, so a turn started headlessly is the one the user sees if
@@ -32,7 +32,7 @@ class ChatControllerTurnSender implements TurnSender {
     final chat = _ref.read(heldChatProvider(chatId));
     final hold = _ref.listen(chat.view, (_, _) {});
     try {
-      final controller = chat.home;
+      final controller = chat.hosted;
       // Not the turn this send will start: whatever is running now. One await
       // covers a fan-out, the way the runner's own completion does.
       final running = controller.turnDone;
@@ -59,7 +59,7 @@ class ChatControllerSessionChats implements SessionChats {
     final chat = _container.read(heldChatProvider(chatId));
     final hold = _container.listen(chat.view, (_, _) {});
     try {
-      return await chat.home.ask(say);
+      return await chat.hosted.ask(say);
     } finally {
       hold.close();
     }
@@ -104,7 +104,7 @@ class ChatControllerTurnControl implements TurnControl {
   @override
   Future<bool> stop(String chatId) async {
     if (statusOf(chatId) == TurnStatus.idle) return false;
-    await _ref.read(heldChatProvider(chatId)).home.abort();
+    await _ref.read(heldChatProvider(chatId)).hosted.abort();
     return true;
   }
 }

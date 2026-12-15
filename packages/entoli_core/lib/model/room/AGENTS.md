@@ -48,17 +48,20 @@ each under `model/room/`:
   it is over. Whatever may be the first thing asked of a room waits on it:
   the room for what it decides, each piece for what it does, so a verb that
   only forwards awaits nothing. Three kinds do not wait. What acts on a turn
-  in flight or just over — a steer queued or taken back, an approval, a
-  compaction at the settle — since a turn ran, so the chat is read. A stop
-  held for a turn not begun (`stopAnswering`, `heldStops`), which reads no
-  conversation. And `applyState` and `applyTitle`, which do nothing before
-  the load, since it reads the same write off disk.
-- **`RoomCommand`** — a `/skill` the room runs as code. `Goals` and
-  `Compaction` are the two, each holding both moments a command has: sent,
+  in flight — a steer queued or taken back, an approval, a stop — since a
+  turn runs, so the chat is read. A stop held for a turn not begun
+  (`stopAnswering`, `heldStops`), which reads no conversation. And
+  `applyState` and `applyTitle`, which do nothing before the load, since it
+  reads the same write off disk. A query, `reset` and `dispose` act on
+  nothing read, and are outside the rule.
+- **`RoomCommand`** — a `/skill` the room runs as code. `GoalChanges` and
+  `Compactions` are the two, each holding both moments a command has: sent,
   and a turn opening on it. Adding one is a class and its line in
   `ChatRoom._command`.
 - **`ThreadChanges`**, **`Background`** — moving between threads; and what
   was left running, listed and told to the agent when it ends.
+- **`Rewrites`** — the changes that replace the conversation whole, one at
+  a time: a thread step or deletion, a compaction's marker.
 - **`Answers`**, **`HeldStops`**, **`Withdrawals`** — what `ask` callers
   have of the room, by the say they asked with: the answer they wait on, a
   stop held for a turn not begun, and the say taken back before its turn.
@@ -73,10 +76,10 @@ each under `model/room/`:
   it. `SoloSettings` is a room of one.
 
 A piece is named in the plural for the things it keeps or makes (`Turns`,
-`Steers`, `Answers`, `HeldStops`, `Withdrawals`, `Goals`, `CallNotes`,
-`TurnWaits`, `RoomReactions`, `IntegrationAnswers`, `ThreadChanges`), or in
-the singular for the one thing it is (`Floor`, `Opening`, `Loading`,
-`Background`, `Compaction`).
+`Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `Compactions`,
+`Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`, `IntegrationAnswers`,
+`ThreadChanges`), or in the singular for the one thing it is (`Floor`,
+`Opening`, `Loading`, `Background`).
 
 The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.

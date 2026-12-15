@@ -7,21 +7,23 @@ import "../chat_repository.dart";
 import "../l10n/translation.dart";
 import "../log.dart";
 import "../models.dart";
+import "loading.dart";
 import "room_command.dart";
+import "rewrites.dart";
 import "room_view.dart";
-import "thread_changes.dart";
 import "turn.dart";
 
 /// Compacting the conversation: `/compact`, whose turn is the summarizer
 /// rather than a participant, and the automatic one between turns. Either
 /// way the result is a marker on the log and no reply. See "Compaction" in
 /// `packages/entoli_core/lib/model/AGENTS.md`.
-final class Compaction implements RoomCommand {
-  Compaction(
+final class Compactions implements RoomCommand {
+  Compactions(
     this._view,
     this._repo,
     this._conversation,
-    this._threads, {
+    this._rewrites,
+    this._loading, {
     required this._lead,
     required this._open,
   });
@@ -29,7 +31,8 @@ final class Compaction implements RoomCommand {
   final RoomView _view;
   final ChatRepository _repo;
   final ConversationRef _conversation;
-  final ThreadChanges _threads;
+  final Rewrites _rewrites;
+  final Loading _loading;
 
   /// Whose reading of the conversation is summarized.
   final String Function(Chat chat) _lead;
@@ -98,7 +101,7 @@ final class Compaction implements RoomCommand {
         if (recheck) _view.show(_view.state.copyWith(compactFailure: reason));
         return reason;
       case Compacted(:final marker):
-        await _threads.change(
+        await _rewrites.make(
           (repo) => repo.appendCompaction(_conversation, marker),
         );
         _view.show(_view.state.copyWith(clearCompactFailure: true));
@@ -110,6 +113,7 @@ final class Compaction implements RoomCommand {
   /// of the model's window. [used] is the context the last request held,
   /// where the caller knows it better than the last reply's record does.
   Future<void> ifFull({int? used}) async {
+    await _loading.done;
     final reading =
         used ??
         _view.chat?.messages

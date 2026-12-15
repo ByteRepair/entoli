@@ -157,7 +157,7 @@ class _TurnDelegation implements Delegation {
       return _waitFor(sub, callId, () => _children.carryOn(sub, asked));
     }
     // Finished as the turn waiting on it was cut off.
-    return (await sub.answered(_registry._repo, callId))?.resultFor(sub.who);
+    return (await sub.answered(callId))?.resultFor(sub.who);
   }
 
   /// [text] said to [sub] as the call [callId], and its answer as the
@@ -215,10 +215,7 @@ class _TurnDelegation implements Delegation {
   /// The ids of the sub-agents this conversation started: transcripts are
   /// kept by id alone, whoever started them, so one is this conversation's
   /// only where it started it — this run, or in a `task` it holds.
-  Set<String> get _started => {
-    ..._children._asked.keys,
-    ...taskIds(conversation),
-  };
+  Set<String> get _started => {..._children.askedIds, ...taskIds(conversation)};
 
   Future<_SubAgent?> _reopenChild(String id) =>
       _children.reopen(id, conversation);

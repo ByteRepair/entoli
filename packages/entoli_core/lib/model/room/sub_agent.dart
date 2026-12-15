@@ -2,11 +2,12 @@ part of "sub_agent_rooms.dart";
 
 /// A sub-agent: its room, and the agent it runs as.
 class _SubAgent {
-  _SubAgent(this.ref, this.room, this.agent);
+  _SubAgent(this.ref, this.room, this.agent, this._repo);
 
   final ConversationRef ref;
   final ChatRoom room;
   final String agent;
+  final ChatRepository _repo;
 
   String get id => ref.agentId!;
 
@@ -67,11 +68,11 @@ class _SubAgent {
   }
 
   /// Its answer to [callId], where the turn writing it closed.
-  Future<Answer?> answered(ChatRepository repo, String callId) async {
+  Future<Answer?> answered(String callId) async {
     if (room.state.isRunning) return null;
     final reply = replyTo(room.state.chat?.messages ?? const [], callId);
     if (reply == null) return null;
-    final end = (await repo.subAgentRecords(ref.chatId, ref.agentId!))
+    final end = (await _repo.subAgentRecords(ref.chatId, ref.agentId!))
         .whereType<TurnEndRecord>()
         .lastWhereOrNull((record) => record.messageId == reply.id);
     return end == null ? null : Answer(reply, end.reason);
@@ -82,7 +83,7 @@ class _SubAgent {
       room.withdraw(_say(callId, prompt));
 
   /// Whether it was ever asked the call [callId].
-  bool asks(String callId) =>
+  bool wasAsked(String callId) =>
       room.state.chat?.messages.any((m) => m.id == callId) ?? false;
 
   /// The call whose answer the app's going cut off, where there is one.

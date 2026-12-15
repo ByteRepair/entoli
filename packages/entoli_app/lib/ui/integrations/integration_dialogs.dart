@@ -46,7 +46,7 @@ Future<void> _answer(
 ) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final label = integrationLabel(request).said(context.tr);
-  final chat = container.read(deviceChatProvider(chatId)).home;
+  final chat = container.read(deviceChatProvider(chatId)).hosted;
   if (chat == null) {
     return tell(
       context,

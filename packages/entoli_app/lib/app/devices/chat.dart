@@ -14,7 +14,7 @@ import "../../data/sync/sync_hub.dart"
 import "../../providers.dart";
 import "../app_items.dart";
 import "../chat_controller.dart";
-import "../home_chat.dart";
+import "../hosted_chat.dart";
 import "../mirror_controller.dart";
 import "../sub_agent_records.dart";
 import "device.dart";
@@ -63,7 +63,7 @@ sealed class DeviceChat {
   ProviderListenable<TurnDriver?> get driver;
 
   /// It as this device drives it: null where it runs on another.
-  HomeChat? get home;
+  HostedChat? get hosted;
 
   /// Whether [item] can run on it, and why not where it cannot.
   Availability allows(AppItem item) =>
@@ -113,10 +113,10 @@ class LocalChat extends DeviceChat {
   ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
 
   @override
-  ProviderListenable<TurnDriver> get driver => homeChatOf(id);
+  ProviderListenable<TurnDriver> get driver => hostedChatOf(id);
 
   @override
-  HomeChat get home => _ref.read(homeChatOf(id));
+  HostedChat get hosted => _ref.read(hostedChatOf(id));
 
   @override
   ({String own, String home}) workspace({required String? project}) {
@@ -204,7 +204,7 @@ class MirroredChat extends DeviceChat {
   );
 
   @override
-  Null get home => null;
+  Null get hosted => null;
 
   @override
   Null workspace({required String? project}) => null;
@@ -252,15 +252,15 @@ final class HeldChat {
 
   ProviderListenable<ChatViewState> get view => chatControllerProvider(id);
 
-  HomeChat get home => _ref.read(homeChatOf(id));
+  HostedChat get hosted => _ref.read(hostedChatOf(id));
 
-  /// Whether it is held in memory. Reading [home] or [view] of one that is
+  /// Whether it is held in memory. Reading [hosted] or [view] of one that is
   /// not builds its controller, and loads a conversation nobody may be
   /// looking at.
   bool get isOpen => _ref.exists(chatControllerProvider(id));
 
-  /// [home], where it is open.
-  HomeChat? get openHome => isOpen ? home : null;
+  /// [hosted], where it is open.
+  HostedChat? get openHosted => isOpen ? hosted : null;
 
   /// Whether a turn of its own runs; false where it is not open.
   bool get isRunning => isOpen && _ref.read(view).isRunning;

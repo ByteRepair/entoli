@@ -15,8 +15,8 @@ import "turn.dart";
 /// the log through the room's queue and on the chat on screen at once; the
 /// goal itself is never kept beside the log, being what the records fold to.
 /// See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
-final class Goals implements RoomCommand {
-  Goals(this._view, this._log, {required this._say, required this._note});
+final class GoalChanges implements RoomCommand {
+  GoalChanges(this._view, this._log, {required this._say, required this._note});
 
   final RoomView _view;
   final RoomLog _log;

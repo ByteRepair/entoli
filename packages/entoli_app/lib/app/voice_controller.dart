@@ -13,7 +13,7 @@ import "package:entoli_core/transcript/translation.dart";
 import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "devices/chat.dart";
-import "home_chat.dart";
+import "hosted_chat.dart";
 import "selection.dart";
 import "read_aloud.dart";
 
@@ -78,7 +78,7 @@ class VoiceViewState {
 }
 
 /// Voice mode over one chat. **It has no conversation of its own**: it hands
-/// what it heard to [HomeChat.send] and reads the reply back out of the
+/// what it heard to [HostedChat.send] and reads the reply back out of the
 /// chat, so a spoken turn is an ordinary turn — same model, same tools, same
 /// records in `conv.jsonl` — and leaving voice mode leaves a chat to read.
 class VoiceController extends Notifier<VoiceViewState> {
@@ -171,7 +171,7 @@ class VoiceController extends Notifier<VoiceViewState> {
 
   HeldChat get _local => ref.read(heldChatProvider(_chatId!));
 
-  HomeChat get _chat => _local.home;
+  HostedChat get _chat => _local.hosted;
 
   /// Every state write goes through here. Written out at each call site, the
   /// two `failed` arms silently omitted the level, which is the sort of
@@ -309,7 +309,7 @@ class VoiceController extends Notifier<VoiceViewState> {
     final id = _chatId;
     await stop();
     if (id == null || !ref.mounted) return;
-    await ref.read(heldChatProvider(id)).home.interrupt();
+    await ref.read(heldChatProvider(id)).hosted.interrupt();
   }
 
   Future<void> stop() async {

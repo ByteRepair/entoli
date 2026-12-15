@@ -23,11 +23,12 @@ class _Children implements ChatSubAgents {
 
   bool _waits(String id) => slots.waiting.any((wait) => wait.id == id);
 
-  /// What each was last asked, by id: what the list shows of one at work.
-  final _asked = <String, RunningSubAgent>{};
+  /// Each one asked, by id: what it was last asked, which the list shows of
+  /// one at work, and its room, to stop.
+  final _asked = <String, ({RunningSubAgent info, ChatRoom room})>{};
 
-  /// The rooms, to stop: set as each is asked.
-  final _rooms = <String, ChatRoom>{};
+  /// The ids of those asked this run.
+  Iterable<String> get askedIds => _asked.keys;
 
   /// [sub] was asked [prompt] as the call [callId].
   void asked(
@@ -36,14 +37,16 @@ class _Children implements ChatSubAgents {
     required String prompt,
     bool background = false,
   }) {
-    _asked[sub.id] = RunningSubAgent(
-      id: sub.id,
-      callId: callId,
-      agent: sub.agent,
-      prompt: prompt,
-      background: background,
+    _asked[sub.id] = (
+      info: RunningSubAgent(
+        id: sub.id,
+        callId: callId,
+        agent: sub.agent,
+        prompt: prompt,
+        background: background,
+      ),
+      room: sub.room,
     );
-    _rooms[sub.id] = sub.room;
   }
 
   /// Sub-agent [id], where [_parent] started it: in [conversation], or
@@ -98,7 +101,7 @@ class _Children implements ChatSubAgents {
           asked.plainText,
           () => sub.room.resumeAnswering(asked.id),
         );
-      } else if (sub == null || !sub.asks(task.id)) {
+      } else if (sub == null || !sub.wasAsked(task.id)) {
         await _askAgain(task, results[task.id]!, sub);
       }
     }
@@ -217,10 +220,9 @@ class _Children implements ChatSubAgents {
       for (final r in running.value)
         if (r.id != id) r,
     ];
-    final info = _asked[id];
-    final listed =
-        info != null && ((_rooms[id]?.state.isRunning ?? false) || _waits(id));
-    running.value = listed ? [...rest, info] : rest;
+    final asked = _asked[id];
+    final listed = asked != null && (asked.room.state.isRunning || _waits(id));
+    running.value = listed ? [...rest, asked.info] : rest;
   }
 
   /// Only a chat's holds any: every sub-agent in the chat, at any depth,
@@ -264,22 +266,23 @@ class _Children implements ChatSubAgents {
   }
 
   /// Whether a stop under way interrupts the ones its turn waits on.
-  bool interrupts = false;
+  bool get interrupts => _interrupts;
+  bool _interrupts = false;
 
   @override
   Future<void> interrupting(Future<void> Function() stop) async {
-    interrupts = true;
+    _interrupts = true;
     try {
       await stop();
     } finally {
-      interrupts = false;
+      _interrupts = false;
     }
   }
 
   @override
   Future<void> stop(String id) async {
     if (slots.dropWhere((wait) => wait.id == id)) return;
-    final room = _rooms[id];
+    final room = _asked[id]?.room;
     if (room == null || !room.state.isRunning) return;
     await room.abort();
   }

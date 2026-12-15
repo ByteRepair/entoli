@@ -165,7 +165,7 @@ void main() {
     ], isEmpty);
   });
 
-  // Whatever else drives a chat on its home device holds a `HomeChat`, and
+  // Whatever else drives a chat on its home device holds a `HostedChat`, and
   // reaches it through `devices/chat.dart`, so what the controller is made of
   // and when one is built stay in two files.
   test("only the controller and devices/chat.dart name the controller", () {

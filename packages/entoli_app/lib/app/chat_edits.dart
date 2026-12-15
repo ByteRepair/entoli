@@ -3,7 +3,7 @@ import "package:entoli_core/model/chat_intents.dart" show ChatEditor;
 import "package:entoli_core/model/models.dart";
 
 import "../providers.dart";
-import "home_chat.dart";
+import "hosted_chat.dart";
 import "devices/chat.dart";
 import "selection.dart";
 
@@ -18,9 +18,9 @@ class ChatEdits implements ChatEditor {
   final Ref _ref;
 
   /// [chat] as its home, where it is on screen and this device's.
-  HomeChat? _open(ChatState chat) =>
+  HostedChat? _open(ChatState chat) =>
       _ref.read(selectedChatIdProvider) == chat.id
-      ? _ref.read(deviceChatProvider(chat.id)).home
+      ? _ref.read(deviceChatProvider(chat.id)).hosted
       : null;
 
   /// Pinning ends a temporary chat, which the title bar of the open one says

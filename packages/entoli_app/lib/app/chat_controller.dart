@@ -22,7 +22,7 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
-import "home_chat.dart";
+import "hosted_chat.dart";
 import "open_chats.dart";
 
 /// A chat on this device: the [ChatRoom] that drives it, held by Riverpod.
@@ -30,7 +30,7 @@ import "open_chats.dart";
 /// naming the chat, saying a failure out loud, compacting a session that has
 /// grown.
 class ChatController extends Notifier<ChatViewState>
-    implements HomeChat, RoomHost {
+    implements HostedChat, RoomHost {
   ChatController(this.chatId);
 
   @override
@@ -408,7 +408,7 @@ final chatControllerProvider = NotifierProvider.autoDispose
 /// The chat [id] as this device drives it. The one way to the
 /// controller from outside this file: reading it builds one, and loads the
 /// conversation.
-ProviderListenable<HomeChat> homeChatOf(String id) =>
+ProviderListenable<HostedChat> hostedChatOf(String id) =>
     chatControllerProvider(id).notifier;
 
 /// Every sub-agent's room, kept while its chat is: a deleted chat's go with
@@ -442,6 +442,6 @@ Future<void> interruptLiveTurns(ProviderContainer container) => container
         for (final id
             in container.read(agentBackendProvider).runningTurns.value)
           if (container.exists(chatControllerProvider(id)))
-            container.read(homeChatOf(id)).interrupt(),
+            container.read(hostedChatOf(id)).interrupt(),
       ]),
     );

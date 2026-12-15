@@ -8,7 +8,7 @@ import "package:entoli_core/transcript/turn_driver.dart";
 /// nothing here crosses to a paired device. What drives a chat with
 /// no page in front of it (a trigger, voice, a mirror's requests, the app
 /// going away) holds this; a page holds a `DeviceChat`.
-abstract interface class HomeChat implements TurnDriver {
+abstract interface class HostedChat implements TurnDriver {
   /// [spoken] where the words were heard rather than typed.
   @override
   Future<void> send(

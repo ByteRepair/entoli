@@ -33,7 +33,7 @@ void main() {
 
       expect(held.isOpen, isFalse);
       expect(held.isRunning, isFalse);
-      expect(held.openHome, isNull);
+      expect(held.openHosted, isNull);
       held.reload();
       expect(held.isOpen, isFalse);
     });
