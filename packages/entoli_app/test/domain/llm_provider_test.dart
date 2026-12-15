@@ -97,6 +97,31 @@ void main() {
       });
       expect(read!.api, LlmApi.openai);
     });
+
+    test("its hand-added models travel in its portable form", () {
+      final provider = LlmProviderConfig.fromJson(const {
+        "id": "p1",
+        "api": "openai",
+        "baseUrl": "https://x.test/v1",
+        "name": "Example",
+        "customModels": {
+          "mine": {
+            "name": "Mine",
+            "tool_call": true,
+            "limit": {"context": 8192},
+          },
+        },
+      })!;
+      final portable =
+          jsonDecode(jsonEncode(provider.toPortableJson()))
+              as Map<String, dynamic>;
+      expect(portable.containsKey("id"), isFalse);
+      final read = LlmProviderConfig.fromPortable("p1", portable)!;
+      expect(read.customModels.single.id, "mine");
+      expect(read.customModels.single.name, "Mine");
+      expect(read.customModels.single.context, 8192);
+      expect(read.customModels.single.toolCall, isTrue);
+    });
   });
 
   group("finding the key", () {

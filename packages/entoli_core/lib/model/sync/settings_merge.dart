@@ -86,6 +86,21 @@ class SyncedProviders extends SyncedKind {
 
 const _deep = DeepCollectionEquality();
 
+/// A provider's hand-added models, in its JSON map form: model id to model.
+const _customModelsField = "customModels";
+const _customModelsPrefix = "$_customModelsField:";
+
+/// [value] as a map of model id to model JSON, or null where it is not one.
+Map<String, Object?>? _modelsOf(Object? value) {
+  if (value is! Map) return null;
+  final models = <String, Object?>{};
+  for (final MapEntry(:key, :value) in value.entries) {
+    if (key is! String) return null;
+    models[key] = value;
+  }
+  return models;
+}
+
 /// Who wins where both devices changed the same thing since they last
 /// agreed: one of the two, or neither, which is the two not syncing these at
 /// all. Chosen on one device, the first time the two meet, and carried to
@@ -136,7 +151,8 @@ class SyncPrecedence {
 
 /// What two devices last agreed each item was, field by field, as hashes:
 /// enough to tell which side changed a field since, and nothing a provider's
-/// key could be read back out of. A field that is null is not in it.
+/// key could be read back out of. A field that is null is not in it. A
+/// provider's hand-added models are kept a model at a time.
 class MergeBase {
   const MergeBase(this.items);
 
@@ -147,11 +163,26 @@ class MergeBase {
     for (final MapEntry(:key, :value) in items.entries) key: fieldsOf(value),
   });
 
-  /// [item]'s fields that hold anything, each as its hash.
-  static Map<String, String> fieldsOf(Map<String, Object?> item) => {
-    for (final MapEntry(:key, :value) in item.entries)
-      if (value != null) key: hashOf(value),
-  };
+  /// [item]'s fields that hold anything, each as its hash. A provider's
+  /// hand-added `customModels` are recorded one model at a time, so two
+  /// devices that each changed a different model keep both.
+  static Map<String, String> fieldsOf(Map<String, Object?> item) {
+    final fields = <String, String>{};
+    for (final MapEntry(:key, :value) in item.entries) {
+      if (value == null) continue;
+      final models = key == _customModelsField ? _modelsOf(value) : null;
+      if (models != null) {
+        for (final MapEntry(:key, :value) in models.entries) {
+          if (value != null) {
+            fields["$_customModelsPrefix$key"] = hashOf(value);
+          }
+        }
+      } else {
+        fields[key] = hashOf(value);
+      }
+    }
+    return fields;
+  }
 
   /// One value's hash, over its JSON with keys in order, so two maps that
   /// differ only in how they were built hash the same.
@@ -192,7 +223,9 @@ class MergeBase {
 ///
 /// An item the two never agreed on — every item at a first sync — is kept
 /// where only one side has it, and taken whole from the winner where both
-/// do: the profile the user chose to keep, not a mix of the two.
+/// do: the profile the user chose to keep, not a mix of the two. A provider's
+/// hand-added models are the exception: they merge one model at a time, so
+/// models added on either device are both kept.
 ///
 /// Each [SyncedKind] then settles what is left, [MergedSettings.replaced]
 /// saying which providers went for which.
@@ -249,17 +282,73 @@ Map<String, Object?>? _mergeItem(
   final fields = <String, Object?>{};
   for (final field in {...mine.keys, ...theirs.keys}) {
     final a = mine[field], b = theirs[field];
-    final was = agreed[field];
-    final aHash = a == null ? null : MergeBase.hashOf(a);
-    final bHash = b == null ? null : MergeBase.hashOf(b);
-    final value = aHash == bHash || bHash == was
-        ? a
-        : aHash == was
-        ? b
-        : (localWins ? a : b);
+    final value = field == _customModelsField
+        ? _mergeCustomModels(a, b, agreed, localWins)
+        : _mergeFieldValue(a, b, agreed[field], localWins);
     if (value != null) fields[field] = value;
   }
   return fields;
+}
+
+Object? _mergeFieldValue(Object? a, Object? b, String? was, bool localWins) {
+  final aHash = a == null ? null : MergeBase.hashOf(a);
+  final bHash = b == null ? null : MergeBase.hashOf(b);
+  return aHash == bHash || bHash == was
+      ? a
+      : aHash == was
+      ? b
+      : (localWins ? a : b);
+}
+
+/// A provider's hand-added models merged one model at a time, each model id
+/// playing the part a field does. A model one side added is kept; one both
+/// changed is the winner's; one removed against an edit is the winner's to
+/// keep or drop. A base from before models were merged this way has only the
+/// field's whole hash, which is read the old way.
+Object? _mergeCustomModels(
+  Object? mine,
+  Object? theirs,
+  Map<String, String> agreed,
+  bool localWins,
+) {
+  final was = agreed[_customModelsField];
+  final perModel = {
+    for (final MapEntry(:key, :value) in agreed.entries)
+      if (key.startsWith(_customModelsPrefix))
+        key.substring(_customModelsPrefix.length): value,
+  };
+  final mineModels = mine == null ? const <String, Object?>{} : _modelsOf(mine);
+  final theirsModels = theirs == null
+      ? const <String, Object?>{}
+      : _modelsOf(theirs);
+  if (mineModels == null ||
+      theirsModels == null ||
+      was != null && perModel.isEmpty) {
+    return _mergeFieldValue(mine, theirs, was, localWins);
+  }
+  final ids = {...mineModels.keys, ...theirsModels.keys}.toList()..sort();
+  final merged = <String, Object?>{};
+  for (final id in ids) {
+    final a = mineModels[id], b = theirsModels[id];
+    final agreedHash = perModel[id];
+    Object? value;
+    if (a != null && b != null) {
+      value = _mergeFieldValue(a, b, agreedHash, localWins);
+    } else {
+      final present = a ?? b;
+      if (present == null) continue;
+      final presentHash = MergeBase.hashOf(present);
+      if (agreedHash == null) {
+        value = present;
+      } else if (presentHash == agreedHash) {
+        value = null;
+      } else {
+        value = (a != null) == localWins ? present : null;
+      }
+    }
+    if (value != null) merged[id] = value;
+  }
+  return merged.isEmpty ? null : merged;
 }
 
 /// Whether [a] and [b] hold the same items, field for field, a null field
