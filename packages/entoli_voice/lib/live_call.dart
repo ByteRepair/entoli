@@ -76,7 +76,12 @@ class WebRtcCall implements LiveCall {
           };
     final offer = await connection.createOffer({});
     await connection.setLocalDescription(offer);
-    if (_closed) throw _over;
+    // Closed while it opened: what was opened since is let go here, the
+    // close having found nothing to.
+    if (_closed) {
+      await _letGo();
+      throw _over;
+    }
     return offer.sdp!;
   }
 
@@ -170,7 +175,11 @@ class WebRtcCall implements LiveCall {
     if (!_joined.isCompleted) _joined.complete();
     unawaited(_messages.close());
     _level.value = 0;
-    // The microphone first: it is what the user sees still open.
+    await _letGo();
+  }
+
+  /// The microphone first: it is what the user sees still open.
+  Future<void> _letGo() async {
     for (final letGo in [
       for (final track in _microphone?.getTracks() ?? const []) track.stop,
       ?_microphone?.dispose,
