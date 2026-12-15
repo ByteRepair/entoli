@@ -17,19 +17,19 @@ void main() {
   );
 
   group("what this device holds of a chat", () {
-    test("is a chat of this device's own", () async {
+    test("is not open until something reads it", () async {
       app = TestApp.create();
       final chat = await app.repo.createChat();
+      final held = app.container.read(heldChatProvider(chat.state.id));
 
-      expect(
-        app.container.read(localChatProvider(chat.state.id)).livesHere,
-        isTrue,
-      );
+      expect(held.isOpen, isFalse);
+      app.container.read(held.view);
+      expect(held.isOpen, isTrue);
     });
 
     test("answers for one a paired device runs, and builds nothing", () {
       app = TestApp.create(remotes: [onDesk("theirs")]);
-      final held = app.container.read(localChatProvider("theirs"));
+      final held = app.container.read(heldChatProvider("theirs"));
 
       expect(held.isOpen, isFalse);
       expect(held.isRunning, isFalse);

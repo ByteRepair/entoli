@@ -103,7 +103,7 @@ class RemoteTurnDriver implements RemoteTurns {
   /// them.
   final _published = <String, String>{};
 
-  LocalChat _chat(String chatId) => _ref.read(localChatProvider(chatId));
+  HeldChat _chat(String chatId) => _ref.read(heldChatProvider(chatId));
 
   HomeChat _of(String chatId) => _chat(chatId).home;
 

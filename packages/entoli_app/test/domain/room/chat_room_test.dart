@@ -160,6 +160,24 @@ void main() {
     );
   });
 
+  test("a steer the turn took stays shown until it is in the reply", () async {
+    app.backend.hold = Completer<void>();
+    addTearDown(() => app.backend.hold?.complete());
+    final (room, _) = await openRoom();
+    addTearDown(room.dispose);
+    await room.send("hello");
+    await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+    await room.send("and another thing");
+
+    // The agent empties the inbox before it reports the say read, and the
+    // page is redrawn in between.
+    final taken = app.backend.steers!.take();
+    room.applyTitle("renamed");
+
+    expect(taken, hasLength(1));
+    expect(room.state.steering, hasLength(1));
+  });
+
   test("a steer unread at an interruption stays on the log, unsent", () async {
     app.backend.hold = Completer<void>();
     app.backend.scriptedEvents = const [TextDelta("thinking")];

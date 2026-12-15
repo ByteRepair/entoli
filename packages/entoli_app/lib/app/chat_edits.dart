@@ -51,7 +51,7 @@ class ChatEdits implements ChatEditor {
   @override
   Future<void> move(ChatState chat, String? project) async {
     await _ref.read(chatRepositoryProvider).moveChat(chat.id, project);
-    _ref.read(localChatProvider(chat.id)).reload();
+    _ref.read(heldChatProvider(chat.id)).reload();
     _ref.invalidate(chatListProvider);
   }
 

@@ -130,10 +130,10 @@ call in the reply is a label (`TodoActivity`) reading as the task it moved to, "
 `DeviceChat.home`, null elsewhere. `ui/` does not import
 `app/chat_controller.dart` at all.
 
-**Nothing but its own file and `LocalChat` names the controller.** What
+**Nothing but its own file and `devices/chat.dart` names the controller.** What
 drives a chat on its home device with no page in front of it — serving a
 mirror, a trigger's send, voice, the app going away — reads
-`localChatProvider(id)`: a `LocalChat`, whose `home` is a `HomeChat`
+`heldChatProvider(id)`: a `HeldChat`, whose `home` is a `HomeChat`
 (`app/home_chat.dart`: `TurnDriver`, and what only the home does — `ask`,
 `interrupt`, `turnDone`, `applyState`, answering an integration) and whose
 `view` is its state. Reading either builds the controller and loads the

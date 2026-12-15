@@ -166,9 +166,9 @@ void main() {
   });
 
   // Whatever else drives a chat on its home device holds a `HomeChat`, and
-  // reaches it through its `LocalChat`, so what the controller is made of
+  // reaches it through `devices/chat.dart`, so what the controller is made of
   // and when one is built stay in two files.
-  test("only the controller and LocalChat name the controller", () {
+  test("only the controller and devices/chat.dart name the controller", () {
     final named = RegExp(
       r"^(?!\s*//).*\b(ChatController|chatControllerProvider)\b",
       multiLine: true,

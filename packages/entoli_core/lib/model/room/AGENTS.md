@@ -50,9 +50,9 @@ each under `model/room/`:
   `ChatRoom._command`.
 - **`ThreadChanges`**, **`Background`** — moving between threads; and what
   was left running, listed and told to the agent when it ends.
-- **`Asks`** — what `ask` callers wait on, by the say they asked with: the
-  answer, a stop held for a turn not begun (`HeldStops`), and the say taken
-  back.
+- **`Answers`**, **`HeldStops`**, **`Withdrawals`** — what `ask` callers
+  have of the room, by the say they asked with: the answer they wait on, a
+  stop held for a turn not begun, and the say taken back before its turn.
 - **`IntegrationAnswers`** — the user's answer to what an integration asked
   for, said as the app's notification.
 - **`RoomHost`** and **`RoomSettings`** — what the room needs of whoever

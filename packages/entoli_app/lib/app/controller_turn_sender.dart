@@ -29,7 +29,7 @@ class ChatControllerTurnSender implements TurnSender {
   ) async {
     // Held until the reply is read: the turn ending can let go a chat
     // nobody has open.
-    final chat = _ref.read(localChatProvider(chatId));
+    final chat = _ref.read(heldChatProvider(chatId));
     final hold = _ref.listen(chat.view, (_, _) {});
     try {
       final controller = chat.home;
@@ -56,7 +56,7 @@ class ChatControllerSessionChats implements SessionChats {
   @override
   Future<Answer> ask(String chatId, Message say) async {
     // Held until answered: the turn ending can let go a chat nobody has open.
-    final chat = _container.read(localChatProvider(chatId));
+    final chat = _container.read(heldChatProvider(chatId));
     final hold = _container.listen(chat.view, (_, _) {});
     try {
       return await chat.home.ask(say);
@@ -82,7 +82,7 @@ class ChatControllerTurnControl implements TurnControl {
 
   @override
   TurnStatus statusOf(String chatId) {
-    final chat = _ref.read(localChatProvider(chatId));
+    final chat = _ref.read(heldChatProvider(chatId));
     if (chat.isOpen) {
       final state = _ref.read(chat.view);
       if (state.approvals.values.any((a) => a.isNotEmpty)) {
@@ -104,7 +104,7 @@ class ChatControllerTurnControl implements TurnControl {
   @override
   Future<bool> stop(String chatId) async {
     if (statusOf(chatId) == TurnStatus.idle) return false;
-    await _ref.read(localChatProvider(chatId)).home.abort();
+    await _ref.read(heldChatProvider(chatId)).home.abort();
     return true;
   }
 }

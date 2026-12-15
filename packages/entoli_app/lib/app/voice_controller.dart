@@ -157,7 +157,7 @@ class VoiceController extends Notifier<VoiceViewState> {
   void _listenToChat() {
     final id = _chatId;
     if (_chatEvents != null || id == null) return;
-    _chatEvents = ref.listen(ref.read(localChatProvider(id)).view, _onChat);
+    _chatEvents = ref.listen(ref.read(heldChatProvider(id)).view, _onChat);
   }
 
   /// Point the session at the chat it has just made. Publishing is the
@@ -169,7 +169,7 @@ class VoiceController extends Notifier<VoiceViewState> {
     _listenToChat();
   }
 
-  LocalChat get _local => ref.read(localChatProvider(_chatId!));
+  HeldChat get _local => ref.read(heldChatProvider(_chatId!));
 
   HomeChat get _chat => _local.home;
 
@@ -309,7 +309,7 @@ class VoiceController extends Notifier<VoiceViewState> {
     final id = _chatId;
     await stop();
     if (id == null || !ref.mounted) return;
-    await ref.read(localChatProvider(id)).home.interrupt();
+    await ref.read(heldChatProvider(id)).home.interrupt();
   }
 
   Future<void> stop() async {

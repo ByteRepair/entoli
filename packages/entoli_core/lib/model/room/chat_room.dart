@@ -17,12 +17,13 @@ import "../reply_suggestions.dart";
 import "../sub_agents.dart";
 import "../wired_skill.dart";
 import "agent.dart";
-import "asks.dart";
+import "answers.dart";
 import "background.dart";
 import "call_notes.dart";
 import "compaction.dart";
 import "floor.dart";
 import "goals.dart";
+import "held_stops.dart";
 import "integration_answers.dart";
 import "loading.dart";
 import "opening.dart";
@@ -37,6 +38,7 @@ import "steering.dart";
 import "thread_changes.dart";
 import "turn.dart";
 import "turn_waits.dart";
+import "withdrawals.dart";
 
 export "room_host.dart";
 export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
@@ -50,8 +52,9 @@ export "turn.dart" show Backoff, RetryPolicy, Stop, exponentialBackoff;
 /// The room is who decides: what a say becomes — a steer, a turn now, a turn
 /// later — who answers it, and what follows when a turn ends. What it decides
 /// with is each a piece of its own: [Turn] runs one participant's turn to its
-/// end, [Schedule] holds the order of speaking, [Roster] says who a message
-/// addresses, and [Goals], [Compaction], [ThreadChanges] and [Background]
+/// end, [Floor] holds the order of speaking, [Steering] what is said to a
+/// running turn, [Roster] who a message addresses, [Answers] what an asker
+/// waits on, and [Goals], [Compaction], [ThreadChanges] and [Background]
 /// each own the one thing they are named for. See "The room and its
 /// participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///
@@ -103,16 +106,7 @@ class ChatRoom {
   late final ChatSubAgents _subAgents = _host.subAgents;
   late final Background _background;
   late final ThreadChanges _threads = ThreadChanges(_view, _repo);
-  late final Goals _goals = Goals(
-    _view,
-    _log,
-    say: _prompt,
-    note: (text) async {
-      final chat = state.chat;
-      if (chat == null) return;
-      await _floor.land([_floor.stamped(_compose(chat, text, const []))]);
-    },
-  );
+  late final Goals _goals = Goals(_view, _log, say: _prompt, note: _note);
   late final Compaction _compaction = Compaction(
     _view,
     _repo,
@@ -123,7 +117,8 @@ class ChatRoom {
   );
 
   final Turns _turns = Turns();
-  late final Asks _asks = Asks(_view, _log, _turns);
+  late final Answers _answers = Answers(_view, _turns);
+  late final Withdrawals _withdrawals = Withdrawals(_view, _log);
   late final RoomSettings _settings = _host.settings;
   late final Floor _floor = Floor(
     _view,
@@ -186,7 +181,7 @@ class ChatRoom {
   void reset() {
     _view.show(ChatViewState());
     _floor.clear();
-    _asks.close();
+    _answers.close();
   }
 
   /// The holder is gone: running turns stop being listened to, nothing the
@@ -195,7 +190,7 @@ class ChatRoom {
   void dispose() {
     _view.close();
     _floor.clear();
-    _asks.close();
+    _answers.close();
     if (conversation.isChat) unawaited(_repo.cards.unload(chatId));
     _background.dispose();
     _waits.dispose();
@@ -279,15 +274,15 @@ class ChatRoom {
     await _loading.done;
     final chat = state.chat;
     if (chat == null) return const Answer.none();
-    final answer = _asks.awaiting(message.id);
+    final answer = _answers.awaiting(message.id);
     await _say(chat, message);
     return answer;
   }
 
-  /// See [Asks.withdraw].
+  /// See [Withdrawals.beforeItsTurn].
   Future<void> withdraw(Message say) async {
     await _loading.done;
-    await _asks.withdraw(say);
+    await _withdrawals.beforeItsTurn(say);
   }
 
   /// See [Reacting.toggle].
@@ -353,7 +348,7 @@ class ChatRoom {
       nameOf(reply.author)!,
       answers: at > 0 ? chat.messages[at - 1].id : null,
     );
-    _asks.stopIfHeld(turn);
+    heldStops.apply(turn);
     await turn.carryOn();
   }
 
@@ -362,10 +357,10 @@ class ChatRoom {
   /// after a restart owes its caller.
   Future<Answer> resumeAnswering(String sayId) async {
     await _loading.done;
-    final answer = _asks.awaiting(sayId);
+    final answer = _answers.awaiting(sayId);
     await resume();
     // Nothing was carried on: the answer is what the log holds, unfinished.
-    if (!_view.isRunning) _asks.unanswered(sayId);
+    if (!_view.isRunning) _answers.unanswered(sayId);
     return answer;
   }
 
@@ -417,11 +412,11 @@ class ChatRoom {
   /// where it has not.
   Future<void> stopAnswering(String sayId, Stop how) async {
     if (_turns.answering(sayId) != null) return _stopAll(how);
-    _asks.holdStop(sayId, how);
+    heldStops.hold(sayId, how);
   }
 
   /// The stops [stopAnswering] holds for turns that have not begun.
-  HeldStops get heldStops => _asks;
+  final heldStops = HeldStops();
 
   /// The round stops whole: every running turn is marked before the agent is
   /// cancelled, then each is finished.
@@ -469,6 +464,13 @@ class ChatRoom {
     final say = _compose(chat, text, files, spoken: spoken, sender: sender);
     if (replacing != null) return _openTurn(say, replacing: replacing);
     await _floor.sayNow(chat, say);
+  }
+
+  /// Put [text] on the log as said, with no turn to answer it.
+  Future<void> _note(String text) async {
+    final chat = state.chat;
+    if (chat == null) return;
+    await _floor.land([_floor.stamped(_compose(chat, text, const []))]);
   }
 
   Message _compose(
@@ -569,7 +571,7 @@ class ChatRoom {
     if (_commandTakes(turn, prompt)) return;
     // Stopped while it was being written down: the stop has ended it.
     if (turn.isStopped) return;
-    _asks.stopIfHeld(turn);
+    heldStops.apply(turn);
     await turn.answer(
       opening.say,
       history: opening.history,
@@ -618,9 +620,9 @@ class ChatRoom {
     if (_disposed) return;
     if (!goesOn) {
       _floor.clear();
-      _asks.turnEnded(turn.replyId, reason);
+      _answers.turnEnded(turn.replyId, reason);
       // An interruption leaves its questions open, as it leaves its turns.
-      if (reason != null) _asks.roundStopped(reason);
+      if (reason != null) _answers.roundStopped(reason);
       return;
     }
     // The user's own words dispatch ahead of the agents': handoffs read the
@@ -630,7 +632,7 @@ class ChatRoom {
     // After the dispatch, so a say it just ran reads as a running room, and
     // before the asker hears, so whoever asks next finds the compaction.
     if (reason == TurnEnd.done) _host.settledDone();
-    _asks.turnEnded(turn.replyId, reason);
+    _answers.turnEnded(turn.replyId, reason);
     await _floor.settle(reason == TurnEnd.done ? turn.replyId : null);
     // After the settle, whose handoffs are the room's own next turns: a wake
     // waits behind them rather than talking over them.

@@ -543,7 +543,7 @@ class AppSession {
           .chatsOwedAWake()
           .then((ids) {
             for (final id in ids) {
-              container.read(container.read(localChatProvider(id)).view);
+              container.read(container.read(heldChatProvider(id)).view);
             }
           })
           .catchError((Object e) {

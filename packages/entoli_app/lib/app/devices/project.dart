@@ -192,10 +192,7 @@ class LocalProject extends Project {
         .create(at, meta: meta);
     if (id == null) return false;
     unawaited(
-      _ref
-          .read(localChatProvider(id))
-          .home
-          .send(text, attachments: attachments),
+      _ref.read(heldChatProvider(id)).home.send(text, attachments: attachments),
     );
     return true;
   }
