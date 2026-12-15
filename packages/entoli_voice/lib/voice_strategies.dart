@@ -205,10 +205,6 @@ class SpeechFailed extends SpeechSignal {
 abstract class Speaker {
   Stream<SpeechSignal> get signals;
 
-  /// Play as the far side of a call does, from before the first sentence. Only
-  /// asked on Android, where what is played has to say so.
-  Future<void> joinCall();
-
   Future<void> speak(String text);
 
   /// Drop what is queued and stop what is playing. What talking over the reply

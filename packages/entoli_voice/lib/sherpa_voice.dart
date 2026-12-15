@@ -179,7 +179,7 @@ class SherpaListener extends MicrophoneListener {
     try {
       final stream = await _recorder.startStream(
         cancelsEcho
-            ? _onCall
+            ? AndroidCall.microphone(sampleRate: sampleRate)
             : RecordConfig(
                 encoder: AudioEncoder.pcm16bits,
                 sampleRate: sampleRate,
@@ -204,23 +204,6 @@ class SherpaListener extends MicrophoneListener {
       fail("$e");
     }
   }
-
-  /// The source a phone cancels echo on. The mode and the route are the
-  /// call's, and the focus the speaker's: with `record` asking for it too, the
-  /// reply would pause the microphone it is to be spoken over through.
-  static const _onCall = RecordConfig(
-    encoder: AudioEncoder.pcm16bits,
-    sampleRate: sampleRate,
-    numChannels: 1,
-    echoCancel: true,
-    noiseSuppress: true,
-    autoGain: true,
-    audioInterruption: AudioInterruptionMode.none,
-    androidConfig: AndroidRecordConfig(
-      audioSource: AndroidAudioSource.voiceCommunication,
-      manageBluetooth: false,
-    ),
-  );
 
   void _onAudio(Uint8List bytes) {
     if (closed) return;

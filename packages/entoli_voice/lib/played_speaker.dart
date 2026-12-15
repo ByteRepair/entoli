@@ -28,7 +28,8 @@ abstract class PlayingSpeaker implements Speaker {
     unawaited(_open());
   }
 
-  @override
+  /// Plays as the far side of a call does, from before the first sentence:
+  /// Android wants what is played to say so.
   Future<void> joinCall() => _player.setAudioContext(AndroidCall.audio);
 
   final _player = AudioPlayer();

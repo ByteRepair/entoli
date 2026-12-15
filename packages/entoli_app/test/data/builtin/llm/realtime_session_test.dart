@@ -132,7 +132,7 @@ void main() {
     final id = service.calls(staySilentName, const {});
     await pumpEventQueue();
 
-    expect(service.results, {id: ""});
+    expect(service.results, {id: "Nothing said."});
     expect(service.asked, 0);
     expect(events, isEmpty);
   });

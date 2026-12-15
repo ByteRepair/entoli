@@ -49,9 +49,6 @@ class _FakeSpeaker implements Speaker {
   Stream<SpeechSignal> get signals => _signals.stream;
 
   @override
-  Future<void> joinCall() async {}
-
-  @override
   Future<void> speak(String text) async => spoken.add(text);
 
   @override

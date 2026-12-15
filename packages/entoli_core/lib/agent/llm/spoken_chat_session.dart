@@ -34,9 +34,7 @@ class SpokenChatSession implements LiveSession {
   /// A reply is to be made once nobody is speaking.
   var _owed = false;
 
-  /// An empty hand-off has been sent back since the user last spoke. A model
-  /// that repeats one is not asked a third time.
-  var _corrected = false;
+  final _tools = LiveTools();
 
   @override
   Future<void> open(String instructions) async {
@@ -142,7 +140,7 @@ class SpokenChatSession implements LiveSession {
     );
     _utterance = null;
     if (text.isNotEmpty) {
-      _corrected = false;
+      _tools.userSpoke();
       _log.add(text);
       _owed = true;
     }
@@ -173,21 +171,13 @@ class SpokenChatSession implements LiveSession {
 
   /// Does what [call] asks, and answers it.
   String _run(LlmToolCall call) {
-    switch (call.name) {
-      case handOffName:
-        final request = handOffRequestIn(call.argumentsJson);
-        if (request != null) {
-          _events.add(HandOffAsked(call.id, request));
-          return "Passed on. What comes of it will be told here.";
-        }
-        if (!_corrected) _owed = true;
-        _corrected = true;
-        return "Nothing was passed on: the request was empty.";
-      case staySilentName:
-        return "Nothing said.";
-      default:
-        logFailure("voice", "a live model called an unknown tool");
-        return "There is no such tool.";
+    switch (_tools.call(call.name, call.argumentsJson)) {
+      case WorkWanted(:final request):
+        _events.add(HandOffAsked(call.id, request));
+        return "Passed on. What comes of it will be told here.";
+      case CallAnswered(:final result, :final again):
+        if (again) _owed = true;
+        return result;
     }
   }
 }

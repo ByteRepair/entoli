@@ -8,6 +8,7 @@ import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 
 import "android_call.dart";
+import "played_speaker.dart";
 import "remote_speaker.dart";
 import "sherpa_voice.dart";
 import "voice_channel.dart";
@@ -57,9 +58,7 @@ class AndroidVoice extends Voice {
     bool calling = false,
   }) async {
     Listener? listener;
-    final onCall = calling && hearing != null && !_hearsNatively(hearing)
-        ? await placeableCall()
-        : null;
+    AndroidCall? onCall;
     if (hearing case HearOnDevice(:final model) when model.isNative) {
       // Asked for even where nothing is about to listen: the grant is what
       // makes the Talk button work, and a permission sheet on the first press
@@ -70,6 +69,7 @@ class AndroidVoice extends Voice {
         calling: calling && recognizerCancelsEcho,
       );
     } else if (hearing != null) {
+      if (calling && await microphoneCancelsEcho()) onCall = AndroidCall();
       listener = await _sherpa.sherpaListener(hearing, call: onCall);
     }
     // `speaker` is the sherpa catalog's idea of which voice in a model file to
@@ -89,9 +89,10 @@ class AndroidVoice extends Voice {
         ),
         SpeakThrough(:final synthesize) => RemoteSpeaker(synthesize),
       };
-      if (onCall != null) {
-        await made.joinCall();
-        await onCall.place();
+      if (onCall case final call?) {
+        // The system synthesiser's is told by the channel that places it.
+        if (made is PlayingSpeaker) await made.joinCall();
+        await call.place();
       }
       return made;
     }
@@ -99,17 +100,12 @@ class AndroidVoice extends Voice {
     return composeSession(listener, speaks());
   }
 
-  static bool _hearsNatively(Hearing hearing) =>
-      hearing is HearOnDevice && hearing.model.isNative;
-
   /// Whether the system recognizer can be put on a call. Android's opens the
   /// microphone in a process of its own, on a source no app chooses.
   bool get recognizerCancelsEcho => false;
 
-  /// The call a microphone this app opens listens on, where the device cancels
-  /// echo on one.
-  Future<AndroidCall?> placeableCall() async =>
-      await AndroidCall.available() ? AndroidCall() : null;
+  /// Whether a microphone this app opens has the echo taken out on a call.
+  Future<bool> microphoneCancelsEcho() => AndroidCall.available();
 
   @override
   ({String recognition, String speech}) get nativePicks =>
@@ -366,10 +362,6 @@ class NativeTextToSpeech implements Speaker {
 
   @override
   Stream<SpeechSignal> get signals => _signals.stream;
-
-  /// The channel's own call does it for the synthesiser it holds.
-  @override
-  Future<void> joinCall() async {}
 
   @override
   Future<void> speak(String text) async {

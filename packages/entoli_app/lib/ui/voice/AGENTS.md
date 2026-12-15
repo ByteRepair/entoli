@@ -101,7 +101,8 @@ button nobody can find. `openVoice` is that rule for the open chat, and
 gesture's voice view, which goes to that screen first. Either closes what covers
 the chat pane, since that is where the dock stands. Both read
 `voiceReadyProvider` themselves, which they can because **which models are
-installed is read before the app is built** — `AppSession.start` scans for them and seeds
+installed is read before the app is built** — `AppSession.start` scans for them
+and seeds
 `InstalledVoiceModels` with what it found, the bargain `promptLibraryProvider`
 already makes and for the reason it makes it. Asked lazily it is a disk scan
 that answers "none" until it finishes, and a button's callback reads rather than
@@ -110,7 +111,8 @@ models however long the app had been open. That was first fixed by making it
 the caller's problem — a `ready` parameter, and two comments saying it had to be
 watched and not read — which is a contract every next way in has to be told
 about, and is silently wrong when it is not. **It gives the field its width back
-the moment there is a message in it**: something typed is something to send rather than to say. That
+the moment there is a message in it**: something typed is something to send
+rather than to say. That
 is an `AnimatedSize` around the button and nothing else — the row is laid out
 again on every frame of it, and the `Expanded` field takes whatever it gives up.
 
@@ -183,13 +185,14 @@ half nobody hears.
 
 `VoiceController` is what every session is: the chat it speaks into and makes on
 the first word, the foreground hold, mute and Touch to speak, and the one place
-the state is written. How it is held is a `VoiceDialogue` (`packages/entoli_app/lib/app/voice/`),
+the state is written. How it is held is a `VoiceDialogue`
+(`packages/entoli_app/lib/app/voice/`),
 which reaches its session through `VoiceStage` alone. With every state write the
 controller asks it `hearsDuring` the status and opens or shuts the microphone by
 the answer, Mute and Talk coming before it. "Taking turns" below is the
 cascade's, but for the chat, which is both's.
 
-Which one is `VoicePlan.of` (`providers.dart`), decided once as a session starts
+Which one is `VoicePlan.of` (`app/voice/voice_plan.dart`), decided once as a session starts
 from what the picks resolve to, and by the settings page to say which it would
 be. Nothing after it asks again:
 

@@ -45,14 +45,10 @@ class ReadAloud extends Notifier<String?> {
     if (reading == id) return null;
 
     final settings = ref.read(appSettingsProvider);
-    final speaking = switch (refOf(voiceSpeechChoice(settings))) {
-      final pick? =>
-        ref
-            .read(agentBackendProvider)
-            .resolveModel<SynthesisModel>(pick)
-            ?.speaking(voice: settings.voiceSpeechVoice),
-      null => null,
-    };
+    final speaking = resolveChoice<SynthesisModel>(
+      voiceSpeechChoice(settings),
+      ref.read(agentBackendProvider).resolveModel,
+    )?.speaking(voice: settings.voiceSpeechVoice);
     if (speaking == null) {
       return ref.read(translationProvider).chat.noSpeechModelIsPicked;
     }

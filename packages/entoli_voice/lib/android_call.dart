@@ -1,5 +1,6 @@
 import "package:audioplayers/audioplayers.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:record/record.dart";
 
 import "voice_channel.dart";
 
@@ -16,6 +17,23 @@ class AndroidCall {
       audioMode: AndroidAudioMode.inCommunication,
       usageType: AndroidUsageType.voiceCommunication,
       contentType: AndroidContentType.speech,
+    ),
+  );
+
+  /// The source a phone cancels echo on. The mode and the route are the
+  /// call's, and the focus the speaker's: with `record` asking for it too, the
+  /// reply would pause the microphone it is to be spoken over through.
+  static RecordConfig microphone({required int sampleRate}) => RecordConfig(
+    encoder: AudioEncoder.pcm16bits,
+    sampleRate: sampleRate,
+    numChannels: 1,
+    echoCancel: true,
+    noiseSuppress: true,
+    autoGain: true,
+    audioInterruption: AudioInterruptionMode.none,
+    androidConfig: const AndroidRecordConfig(
+      audioSource: AndroidAudioSource.voiceCommunication,
+      manageBluetooth: false,
     ),
   );
 

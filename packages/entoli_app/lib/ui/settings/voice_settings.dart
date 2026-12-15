@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/formatting.dart" show nonBlank;
+import "package:entoli_core/model/settings/setting.dart" show Setting;
 import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/keys.dart";
@@ -181,8 +183,6 @@ class _SpeechToSpeechVoiceField extends ConsumerWidget {
     if (model == null) return const SizedBox.shrink();
     final scope = scopeOf(ref, _app);
     final picked = scope.resolve(SettingKeys.voiceSpeechToSpeechVoice);
-    Future<void> write(String? voice) =>
-        scope.write(SettingKeys.voiceSpeechToSpeechVoice, voice);
     if (model.voices.isNotEmpty) {
       return InstalledPicker(
         label: context.tr.settings.speechToSpeechVoice,
@@ -192,25 +192,57 @@ class _SpeechToSpeechVoiceField extends ConsumerWidget {
         options: {
           for (final voice in {...model.voices, ?picked}) voice: voice,
         },
-        onPick: (voice) => guarded(context, () => write(voice)),
+        onPick: (voice) => guarded(
+          context,
+          () => scope.write(SettingKeys.voiceSpeechToSpeechVoice, voice),
+        ),
       );
     }
-    return PromptedRow(
+    return _TypedVoiceRow(
+      setting: SettingKeys.voiceSpeechToSpeechVoice,
       label: context.tr.settings.speechToSpeechVoice,
-      shown: picked ?? context.tr.settings.theModelsDefault,
+      unset: context.tr.settings.theModelsDefault,
       subtitle: context.tr.settings.itHearsYouAndAnswers,
-      initial: picked ?? "",
+    );
+  }
+}
+
+/// A voice by the name its provider gives it, typed.
+class _TypedVoiceRow extends ConsumerWidget {
+  const _TypedVoiceRow({
+    required this.setting,
+    required this.label,
+    required this.unset,
+    required this.subtitle,
+    this.trailing,
+  });
+
+  final Setting<String> setting;
+  final String label;
+
+  /// What is shown where none is named.
+  final String unset;
+  final String subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scope = scopeOf(ref, _app);
+    final name = scope.resolve(setting);
+    return PromptedRow(
+      label: label,
+      shown: name ?? unset,
+      subtitle: subtitle,
+      initial: name ?? "",
       hint: context.tr.settings.asTheProviderNamesIt,
       allowBlank: true,
       reset: scope.resetOf(
-        SettingKeys.voiceSpeechToSpeechVoice,
-        title: context.tr.settings.speechToSpeechVoice,
-        write: (voice) => guarded(context, () => write(voice)),
+        setting,
+        title: label,
+        write: (voice) => guarded(context, () => scope.write(setting, voice)),
       ),
-      onSaved: (text) {
-        final voice = text.trim();
-        return write(voice.isEmpty ? null : voice);
-      },
+      onSaved: (text) => scope.write(setting, nonBlank(text)),
+      trailing: trailing,
     );
   }
 }
@@ -248,30 +280,11 @@ class _VoiceNameField extends ConsumerWidget {
     if (ref.watch(pickedSpeechProvider)?.namesVoices != true) {
       return const SizedBox.shrink();
     }
-    final scope = scopeOf(ref, _app);
-    final name = scope.resolve(SettingKeys.voiceSpeechVoice);
-    return PromptedRow(
+    return _TypedVoiceRow(
+      setting: SettingKeys.voiceSpeechVoice,
       label: context.tr.chat.voice,
-      shown: name ?? context.tr.settings.noneSent,
+      unset: context.tr.settings.noneSent,
       subtitle: context.tr.settings.theProvidersOwnNameFor,
-      initial: name ?? "",
-      hint: context.tr.settings.asTheProviderNamesIt,
-      allowBlank: true,
-      reset: scope.resetOf(
-        SettingKeys.voiceSpeechVoice,
-        title: context.tr.chat.voice,
-        write: (voice) => guarded(
-          context,
-          () => scope.write(SettingKeys.voiceSpeechVoice, voice),
-        ),
-      ),
-      onSaved: (text) {
-        final voice = text.trim();
-        return scope.write(
-          SettingKeys.voiceSpeechVoice,
-          voice.isEmpty ? null : voice,
-        );
-      },
       trailing: _PreviewButton(enabled: ref.watch(speechReadyProvider)),
     );
   }

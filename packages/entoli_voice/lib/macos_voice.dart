@@ -1,7 +1,6 @@
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 
-import "android_call.dart";
 import "android_voice.dart";
 
 /// Voice mode on macOS: Apple's own engines — on-device `SFSpeechRecognizer`
@@ -25,7 +24,7 @@ class MacosVoice extends AndroidVoice {
 
   /// `record` hands over silence once a Mac's voice processing is on.
   @override
-  Future<AndroidCall?> placeableCall() async => null;
+  Future<bool> microphoneCancelsEcho() async => false;
 
   @override
   ({String recognition, String speech}) get nativePicks =>

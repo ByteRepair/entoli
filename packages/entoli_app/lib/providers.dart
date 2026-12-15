@@ -69,6 +69,7 @@ import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
+export "app/voice/voice_plan.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/model/room/turn.dart"
     show Backoff, exponentialBackoff;
@@ -80,6 +81,7 @@ import "package:entoli_core/store/prompts/prompt_sources.dart" show promptTiers;
 
 import "app/app_menus.dart";
 import "app/settings/model_roles.dart";
+import "app/voice/voice_plan.dart";
 import "../core/platform/platform.dart"
     show createFileWatches, createPromptSources, processEnv, setupComplete;
 import "data/builtin/llm/on_device_provider.dart" show OnDeviceProvider;
@@ -480,91 +482,6 @@ final busyChatsProvider = Provider<ValueListenable<Set<String>>>((ref) {
   return busy;
 });
 
-/// What voice mode listens and speaks with, as the catalog page offers it:
-/// an on-device model under [localProviderId], a provider's under its id.
-ModelChoice voiceRecognitionChoice(AppSettings s) => (
-  providerId: s.voiceRecognitionModelId == null
-      ? null
-      : s.voiceRecognitionProviderId,
-  modelId: s.voiceRecognitionModelId,
-);
-
-ModelChoice voiceSpeechChoice(AppSettings s) => (
-  providerId: s.voiceSpeechModelId == null ? null : s.voiceSpeechProviderId,
-  modelId: s.voiceSpeechModelId,
-);
-
-ModelChoice voiceConversationChoice(AppSettings s) => (
-  providerId: s.voiceConversationProviderId,
-  modelId: s.voiceConversationModelId,
-);
-
-ModelChoice voiceSpeechToSpeechChoice(AppSettings s) => (
-  providerId: s.voiceSpeechToSpeechProviderId,
-  modelId: s.voiceSpeechToSpeechModelId,
-);
-
-/// [choice] as a ref, where it names a model.
-ModelRef? refOf(ModelChoice choice) => switch (choice) {
-  (providerId: final String providerId, modelId: final String modelId) => (
-    providerId: providerId,
-    modelId: modelId,
-  ),
-  _ => null,
-};
-
-/// How voice mode is held, which is decided here and nowhere else, by what the
-/// picks resolve to: a model that does it all, else three that do it together,
-/// else two that take turns with the agent.
-sealed class VoicePlan {
-  const VoicePlan();
-
-  /// Null where the picks give nothing to hold it with.
-  static VoicePlan? of(
-    AppSettings settings,
-    T? Function<T extends Model>(ModelRef ref) resolve,
-  ) {
-    T? picked<T extends Model>(ModelChoice choice) => switch (refOf(choice)) {
-      final ref? => resolve<T>(ref),
-      null => null,
-    };
-    if (picked<SpeechToSpeechModel>(voiceSpeechToSpeechChoice(settings))
-        case final model?) {
-      return SpeechToSpeechPlan(model);
-    }
-    final hearing = picked<TranscriptionModel>(
-      voiceRecognitionChoice(settings),
-    );
-    final speaking = picked<SynthesisModel>(voiceSpeechChoice(settings));
-    if (hearing == null || speaking == null) return null;
-    return switch (picked<ChatModel>(voiceConversationChoice(settings))) {
-      final talking? => ConversationPlan(talking, hearing, speaking),
-      null => TurnsPlan(hearing, speaking),
-    };
-  }
-}
-
-/// A live conversation with one model.
-final class SpeechToSpeechPlan extends VoicePlan {
-  const SpeechToSpeechPlan(this.model);
-  final SpeechToSpeechModel model;
-}
-
-/// A live conversation put together from three.
-final class ConversationPlan extends VoicePlan {
-  const ConversationPlan(this.talking, this.hearing, this.speaking);
-  final ChatModel talking;
-  final TranscriptionModel hearing;
-  final SynthesisModel speaking;
-}
-
-/// The user and the agent taking turns, through two.
-final class TurnsPlan extends VoicePlan {
-  const TurnsPlan(this.hearing, this.speaking);
-  final TranscriptionModel hearing;
-  final SynthesisModel speaking;
-}
-
 /// Every provider the app can reach, and the one list of them: the backend's
 /// registry runs models from it, and the pickers and gates resolve picks
 /// against it. What the user configured, after the models on this device —
@@ -606,10 +523,7 @@ final _resolverProvider = Provider<T? Function<T extends Model>(ModelRef ref)>((
 });
 
 T? _resolved<T extends Model>(Ref ref, ModelChoice choice) =>
-    switch (refOf(choice)) {
-      final pick? => ref.watch(_resolverProvider)<T>(pick),
-      null => null,
-    };
+    resolveChoice<T>(choice, ref.watch(_resolverProvider));
 
 /// The voice picks as what they resolve to, for the settings that depend on
 /// which kind of model each is. Resolved to look at, not to run: a session

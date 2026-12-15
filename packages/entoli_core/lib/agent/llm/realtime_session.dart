@@ -104,9 +104,7 @@ class RealtimeSession implements LiveSession {
   var _ask = 0;
   var _asking = false;
 
-  /// An empty hand-off has been sent back since the user last spoke. A model
-  /// that repeats one is not asked a third time.
-  var _corrected = false;
+  final _tools = LiveTools();
 
   String get _askId => "ask-$_ask";
 
@@ -194,7 +192,7 @@ class RealtimeSession implements LiveSession {
         "item_id": final String item,
       }:
         _userSpeaking = true;
-        _corrected = false;
+        _tools.userSpoke();
         _shutSpeaker();
         _events.add(UserSpoke(item));
       case {
@@ -278,17 +276,12 @@ class RealtimeSession implements LiveSession {
   }
 
   void _called(String id, String tool, String arguments) {
-    switch (tool) {
-      case handOffName:
-        final request = handOffRequestIn(arguments);
-        if (request != null) return _events.add(HandOffAsked(id, request));
-        completeHandOff(id, "Nothing was passed on: the request was empty.");
-        if (!_corrected) askReply();
-        _corrected = true;
-      case staySilentName:
-        completeHandOff(id, "");
-      default:
-        logFailure("voice", "a live model called an unknown tool");
+    switch (_tools.call(tool, arguments)) {
+      case WorkWanted(:final request):
+        _events.add(HandOffAsked(id, request));
+      case CallAnswered(:final result, :final again):
+        completeHandOff(id, result);
+        if (again) askReply();
     }
   }
 

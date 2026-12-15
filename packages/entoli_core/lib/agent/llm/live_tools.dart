@@ -1,5 +1,6 @@
-import "dart:convert";
-
+import "../../model/formatting.dart" show nonBlank;
+import "../../model/log.dart";
+import "../../model/tool_arg.dart" show stringArg;
 import "llm_client.dart";
 
 /// What every live conversation's model is given, whichever engine runs it.
@@ -32,16 +33,46 @@ const _staySilent = LlmTool(
   schema: {"type": "object", "properties": <String, dynamic>{}},
 );
 
-/// What a call of [handOffName] asks for, or null where it says nothing.
-String? handOffRequestIn(String arguments) {
-  try {
-    if (jsonDecode(arguments) case {
-      "request": final String request,
-    } when request.trim().isNotEmpty) {
-      return request.trim();
+/// What comes of a call of one of [liveTools].
+sealed class LiveToolOutcome {
+  const LiveToolOutcome();
+}
+
+/// The agent is to do [request].
+final class WorkWanted extends LiveToolOutcome {
+  const WorkWanted(this.request);
+  final String request;
+}
+
+/// Done with, the model being told [result]. [again] where it is to have
+/// another go.
+final class CallAnswered extends LiveToolOutcome {
+  const CallAnswered(this.result, {this.again = false});
+  final String result;
+  final bool again;
+}
+
+/// The tools of one live conversation.
+final class LiveTools {
+  /// An empty hand-off has been sent back since the user last spoke. A model
+  /// that repeats one is not asked a third time.
+  var _corrected = false;
+
+  void userSpoke() => _corrected = false;
+
+  LiveToolOutcome call(String tool, String arguments) {
+    if (tool == staySilentName) return const CallAnswered("Nothing said.");
+    if (tool != handOffName) {
+      logFailure("voice", "a live model called an unknown tool");
+      return const CallAnswered("There is no such tool.");
     }
-  } on FormatException {
-    // As empty.
+    final request = nonBlank(stringArg(arguments, "request") ?? "");
+    if (request != null) return WorkWanted(request);
+    final again = !_corrected;
+    _corrected = true;
+    return CallAnswered(
+      "Nothing was passed on: the request was empty.",
+      again: again,
+    );
   }
-  return null;
 }
