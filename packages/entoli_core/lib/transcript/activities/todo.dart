@@ -14,9 +14,6 @@ final class TodoActivity extends ToolActivity {
   @override
   String get tool => todoToolName;
 
-  @override
-  String? spoken(Translations tr) => null;
-
   static TodoList? _listOf(Run run) =>
       run.failed ? null : TodoList.parse(run.call?.argumentsJson);
 

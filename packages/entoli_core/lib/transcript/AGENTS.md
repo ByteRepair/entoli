@@ -16,9 +16,8 @@ knowing only the one below:
   or the plan, is watched by whoever draws it. `follow` is how an open detail
   re-reads its message as the turn runs: a tool run by its call, a thinking
   block by where it sits. **How a tool's calls look is its `ToolActivity`**: the
-  node and detail, what voice mode says of a call (`spoken`, null for nothing)
-  and the approval banner's glyph and question. `toolActivityFor` gives every
-  other name the defaults ("Used x", "Allow x?"). `BashActivity` sets the
+  node and detail, and the approval banner's glyph and question.
+  `toolActivityFor` gives every other name the default ("Allow x?"). `BashActivity` sets the
   command apart with the exit code under it, labels it with the call's
   `description` where the model gave one (see "The command's label" in
   `packages/entoli_shell/lib/AGENTS.md`), and is the job once a call started one

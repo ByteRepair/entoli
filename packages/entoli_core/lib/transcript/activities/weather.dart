@@ -1,5 +1,4 @@
 import "../../model/cards/forecast.dart" show weatherToolName;
-import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
 import "../translation.dart";
@@ -12,9 +11,6 @@ final class WeatherActivity extends ToolActivity {
 
   @override
   String get tool => weatherToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.checkedTheWeather;
 
   @override
   ActivityNode node(SettingReader reader, Run run) {

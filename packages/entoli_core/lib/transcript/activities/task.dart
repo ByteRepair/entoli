@@ -1,5 +1,4 @@
 import "../../model/agent_backend.dart" show sendMessageToolName, taskToolName;
-import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/tool_arg.dart";
 import "../reader.dart" show SettingReader;
@@ -15,9 +14,6 @@ final class TaskActivity extends ToolActivity {
 
   @override
   String get tool => taskToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.ranASubAgent;
 
   SubAgentActivity _agentOf(Run run) => SubAgentActivity(
     agent: stringArg(run.call?.argumentsJson, "agent") ?? "task",
@@ -41,9 +37,6 @@ final class SendMessageActivity extends ToolActivity {
 
   @override
   String get tool => sendMessageToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.ranASubAgent;
 
   /// The sub-agent [run]'s call is to, or null for a sub-session. Read
   /// rather than watched: the `task` it names was written before this call.

@@ -1,5 +1,4 @@
 import "../../model/ask.dart";
-import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
 import "../translation.dart";
@@ -15,9 +14,6 @@ final class AskActivity extends ToolActivity {
 
   @override
   String get tool => askToolName;
-
-  @override
-  String? spoken(Translations tr) => null;
 
   @override
   bool important(Run run) => true;

@@ -19,9 +19,6 @@ abstract class ToolActivity extends Activity {
   /// The tool's name, as the log records it.
   String get tool;
 
-  /// What voice mode says the call did, or null to say nothing.
-  String? spoken(Translations tr) => tr.transcript.usedTool(tool: tool);
-
   /// The approval banner's icon and question for a call of this tool.
   (TranscriptGlyph, String) approval(Translations tr) =>
       (TranscriptGlyph.shield, tr.transcript.allowTool(tool: tool));

@@ -16,9 +16,6 @@ final class QuietPlanActivity extends ToolActivity {
 
   @override
   final String tool;
-
-  @override
-  String? spoken(Translations tr) => null;
 }
 
 /// The plan put to the user is what the turn stopped to show, not activity on
@@ -29,9 +26,6 @@ final class PresentPlanActivity extends ToolActivity {
 
   @override
   String get tool => presentPlanToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.presentedThePlan;
 
   @override
   bool important(Run run) => !run.failed;

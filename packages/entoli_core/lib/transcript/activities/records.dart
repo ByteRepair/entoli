@@ -230,9 +230,6 @@ final class IntegrationEnableToolActivity extends ToolActivity {
 
   @override
   String get tool => integrationEnableName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.askedToSwitchOnAn;
 }
 
 /// The `artifact` call itself; its card is the part's.
@@ -241,9 +238,6 @@ final class ArtifactToolActivity extends ToolActivity {
 
   @override
   String get tool => artifactToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.madeAnArtifact;
 }
 
 /// The directory grant: its banner is the whole grant.
