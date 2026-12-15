@@ -213,11 +213,16 @@ class TurnRecorder {
       _enqueue(() => append(records));
 
   /// [write], queued now but written once [first] is done: whatever the turn
-  /// writes meanwhile, its close included, goes after these.
+  /// writes meanwhile, its close included, goes after these. Written where
+  /// [first] failed too, which the caller hears after: the turn's close
+  /// names a reply the log has to hold.
   Future<void> writeAfter(Future<void>? first, List<ChatRecord> records) =>
       _enqueue(() async {
-        await first;
-        await append(records);
+        try {
+          await first;
+        } finally {
+          await append(records);
+        }
       });
 
   /// Close the turn: the last of the reply and the record saying why it ended,

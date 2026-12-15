@@ -117,15 +117,12 @@ final class Floor {
   /// The room is let go or started over: nothing waits any more.
   void clear() => _schedule.clear();
 
-  /// The room is stopped, at once and not as its turns end: every sitting a
-  /// turn still speaks in is, with the current one. Nothing that waited is
-  /// said, a pass still seating members seats no more, and what is said
-  /// from here is the next sitting's.
+  /// The room is stopped, at once and not as its turns end. Nothing that
+  /// waited is said, a pass still seating members seats no more, and what
+  /// is said from here is the next sitting's, a second stop too: the first
+  /// is the one that stands for a turn already stopped.
   void stop(Stop how) {
-    final sittings = {_sitting, for (final turn in _turns.all) turn.sitting};
-    for (final sitting in sittings) {
-      sitting.stop(how);
-    }
+    _sitting.stop(how);
     _sitting = Sitting();
     _dropWaiting();
   }
@@ -175,7 +172,7 @@ final class Floor {
   /// ends the wave. Relay drops the room's part of that rule and keeps the
   /// member's.
   Future<void> dispatchUnlessWaveRuns() async {
-    if (_view.chat == null) return;
+    if (_view.isClosed || _view.chat == null) return;
     if (_turns.isNotEmpty && _ordering.waitsForWave) return;
     await _dispatch();
   }

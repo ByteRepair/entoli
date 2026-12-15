@@ -386,6 +386,7 @@ void main() {
     /// @build held on its first reply and @explore failed beside it.
     Future<(ChatRoom, _Host, Completer<void>)> buildOutlivesAFailure({
       Future<void> Function(ChatRoom room)? before,
+      String says = "thinking",
     }) async {
       final held = app.backend.hold = Completer<void>();
       addTearDown(() {
@@ -393,11 +394,14 @@ void main() {
       });
       app.backend.scriptedFor = {
         "build": [
-          const [TextDelta("thinking")],
+          [TextDelta(says)],
           const [TextDelta("more done"), DoneEvent()],
         ],
         "explore": [
           const [ErrorEvent("nope"), DoneEvent()],
+        ],
+        "general": [
+          const [TextDelta("here"), DoneEvent()],
         ],
       };
       final (room, host) = await openRoom();
@@ -438,6 +442,57 @@ void main() {
       held.complete();
 
       expect(await said, "more done");
+    });
+
+    test("a reply after a sibling's failure hands off", () async {
+      final (_, _, held) = await buildOutlivesAFailure(says: "ask @general");
+
+      held.complete();
+      await waitFor(
+        () => app.backend.prompts.any((p) => p.participant == "general"),
+        what: "the handoff",
+      );
+    });
+
+    test("a say one member answers and another waits on, stopped", () async {
+      final held = app.backend.hold = Completer<void>();
+      addTearDown(() {
+        if (!held.isCompleted) held.complete();
+      });
+      app.backend.scriptedEvents = const [TextDelta("on it")];
+      final (room, host) = await openRoom();
+      addTearDown(room.dispose);
+      host.team = team();
+      host.order = OmadaOrdering.sequential;
+      final answer = room.ask(
+        app.repo.composeUserPrompt("@build @explore, look", project: null),
+      );
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the first");
+
+      await room.abort();
+
+      // The turn answering it, not the member it never reached.
+      expect((await answer).said, "on it");
+      expect(app.backend.prompts, hasLength(1));
+    });
+
+    test("a say answered as the room stops keeps its answer", () async {
+      app.backend.scriptedEvents = const [TextDelta("done"), DoneEvent()];
+      final (room, host) = await openRoom();
+      addTearDown(room.dispose);
+      host.team = team();
+      host.order = OmadaOrdering.sequential;
+      final telling = host.ending = Completer<void>();
+      final answer = room.ask(
+        app.repo.composeUserPrompt("@build @explore, look", project: null),
+      );
+      await waitFor(() => host.ended.length == 1, what: "the first's end");
+
+      await room.abort();
+      telling.complete();
+
+      expect((await answer).said, "done");
+      expect(app.backend.prompts, hasLength(1));
     });
 
     test("a reply after a sibling's failure settles like any other", () async {
@@ -557,16 +612,16 @@ void main() {
     });
   });
 
-  test("a turn whose opening cannot be written ends", () async {
+  test("a turn whose state cannot be saved ends, its say kept", () async {
     app.backend.scriptedEvents = const [TextDelta("hi"), DoneEvent()];
     final (room, host) = await openRoom();
     addTearDown(room.dispose);
     await room.send("hello");
     await waitFor(() => host.settled == 1, what: "the settle");
     // A directory where the state is renamed into place refuses the write.
-    final state = "${app.config.chatDir(room.chatId)}/state.json";
-    app.config.fs.file(state).deleteSync();
-    app.config.fs.directory("$state/held").createSync(recursive: true);
+    final dir = app.config.chatDir(room.chatId);
+    app.config.fs.file("$dir/state.json").deleteSync();
+    app.config.fs.directory("$dir/state.json/held").createSync(recursive: true);
 
     await room.send("again");
     await waitFor(() => host.ended.length == 2, what: "its end");
@@ -574,6 +629,47 @@ void main() {
     expect(host.ended, [TurnEnd.done, TurnEnd.error]);
     expect(room.state.isRunning, isFalse);
     expect(app.backend.prompts, hasLength(1));
+    final log = app.config.fs.file("$dir/conv.jsonl").readAsStringSync();
+    expect(log, contains("again"));
+  });
+
+  test("Continue finds its say past a sibling's reply", () async {
+    final held = Completer<void>();
+    addTearDown(() {
+      if (!held.isCompleted) held.complete();
+    });
+    app.backend.scriptedFor = {
+      "build": [
+        const [TextDelta("built"), DoneEvent()],
+      ],
+      "explore": [
+        const [TextDelta("looking")],
+      ],
+    };
+    final (room, host) = await openRoom();
+    addTearDown(room.dispose);
+    host.team = PromptLibrary([
+      for (final name in ["explore", "build"])
+        PromptDocument.parse(
+          CompletionKind.agent,
+          name,
+          "---\ndescription: $name\n---\n\nDo $name.\n",
+        ),
+    ]);
+    host.order = OmadaOrdering.sequential;
+    await room.send("@build @explore, look");
+    await waitFor(() => host.ended.length == 1, what: "build's end");
+    app.backend.hold = held;
+    await waitFor(() => app.backend.prompts.length == 2, what: "explore");
+    await room.interrupt();
+    final say = room.state.chat!.messages.first;
+
+    // Held for the say, so found only by a turn that knows it answers it.
+    await room.stopAnswering(say.id, Stop.abort);
+    await room.resume();
+    await waitFor(() => host.ended.length == 3, what: "the carried turn");
+
+    expect(host.ended.last, TurnEnd.aborted);
   });
 
   test("a turn opened as another's failure is told runs whole", () async {

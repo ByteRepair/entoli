@@ -30,9 +30,8 @@ final class Sitting {
   /// Completes as it is stopped.
   Future<void> get whenStopped => _stopSignal.future;
 
-  /// The first stop is the one that stands.
+  /// Once: the room starts another as it stops this one.
   void stop(Stop how) {
-    if (isStopped) return;
     _stopped = how;
     _stopSignal.complete();
   }

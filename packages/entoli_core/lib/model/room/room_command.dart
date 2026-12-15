@@ -8,7 +8,7 @@ import "turn.dart";
 abstract interface class RoomCommand {
   /// The user sent the command, with [arguments] after its name. Checked
   /// ahead of the room's own rules for a say, the way the `!` bypass is: a
-  /// command never steers and is never queued.
+  /// command the user sends never steers a turn.
   Future<void> sent(String arguments);
 
   /// A turn opened on the command: [prompt] is on the log and [turn] has the

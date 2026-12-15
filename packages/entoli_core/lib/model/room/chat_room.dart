@@ -287,12 +287,13 @@ class ChatRoom {
   /// a sub-agent tells it — and complete with the reply that answers it once
   /// that reply's turn is over. It steers the turn under way where there is
   /// one and opens one where there is not; a command in it runs as its turn
-  /// opens, as one queued does. Nothing answers it where a stop or a failure
+  /// opens, as one queued does. Where it names several members the first
+  /// turn to end answers it. Nothing answers it where a stop or a failure
   /// dropped it first, or it was taken back.
   Future<Answer> ask(Message message) async {
     await _loading.done;
     final chat = state.chat;
-    if (chat == null) return const Answer.none();
+    if (chat == null || _disposed) return const Answer.none();
     final answer = _answers.awaiting(message.id);
     await _say(chat, message);
     return answer;
@@ -351,7 +352,8 @@ class ChatRoom {
     );
     if (at < 0) return;
     final reply = chat.messages[at];
-    // The say before it, past any sibling's reply to the same one.
+    // The say before it, past any sibling's reply to the same one. A
+    // handed-off reply's too: the log does not say which reply handed off.
     final say = chat.messages
         .take(at)
         .lastWhereOrNull((m) => m.role == MessageRole.user);
@@ -368,7 +370,7 @@ class ChatRoom {
     final answer = _answers.awaiting(sayId);
     await resume();
     // Nothing was carried on: the answer is what the log holds, unfinished.
-    if (!_view.isRunning) _answers.unanswered(sayId);
+    if (_turns.answering(sayId) == null) _answers.unanswered(sayId);
     return answer;
   }
 
@@ -442,9 +444,9 @@ class ChatRoom {
   }
 
   /// The room stops whole: its sitting is stopped before the agent is
-  /// cancelled —
-  /// cancelling closes the stream, so a turn may finish from its stream's
-  /// end and has to decide the same thing — then each turn is finished.
+  /// cancelled — cancelling closes the stream, so a turn may finish from
+  /// its stream's end and has to decide the same thing — then each turn is
+  /// finished.
   ///
   /// Post: none of the turns it found is in flight.
   Future<void> _stopAll(Stop how) async {
@@ -647,6 +649,7 @@ class ChatRoom {
       if (_disposed) return;
     }
     _turns.leave(turn);
+    _answers.turnLeft(turn);
     _floor.turnEnded(turn);
     _view.turnEnded(turn.replyId, reason);
     turn.announce(reason);

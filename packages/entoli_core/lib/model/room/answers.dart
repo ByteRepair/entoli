@@ -17,6 +17,9 @@ final class Answers {
   final RoomView _view;
   final _waits = <String, Completer<Answer>>{};
 
+  /// The waits of turns off the table and not yet put away.
+  final _owed = <Turn, List<Completer<Answer>>>{};
+
   List<Message> get _thread => _view.chat?.messages ?? const [];
 
   Future<Answer> awaiting(String sayId) =>
@@ -29,26 +32,34 @@ final class Answers {
   void unanswered(String sayId) =>
       _answer(sayId, Answer(replyTo(_thread, sayId), null));
 
-  /// [turn] is over, [end] how: whoever asked with the say it answered, or
-  /// with one it read while it worked, has their answer. Not whoever asked
-  /// with a say still waiting behind it, which its own turn answers.
-  void turnEnded(Turn turn, TurnEnd? end) {
-    final reply = _thread.firstWhereOrNull((m) => m.id == turn.replyId);
+  /// [turn] has left the table: whoever asked with the say it answered, or
+  /// with one it read while it worked, is its to answer from here, whatever
+  /// is dropped before the room has put it away. Not whoever asked with a
+  /// say still waiting behind it, which its own turn answers.
+  void turnLeft(Turn turn) {
     final heard = {
       // A sub-agent's transcript from before follow-ups names its one reply
       // after its say.
       turn.replyId,
       ?turn.answers,
-      for (final part in reply?.parts ?? const <MessagePart>[])
+      for (final part in _replyOf(turn)?.parts ?? const <MessagePart>[])
         if (part is SteerPart) part.message.id,
     };
-    for (final sayId in heard) {
-      _answer(sayId, Answer(reply, end));
+    _owed[turn] = [for (final sayId in heard) ?_waits.remove(sayId)];
+  }
+
+  /// [turn] is put away, [end] how: those it owes have their answer.
+  void turnEnded(Turn turn, TurnEnd? end) {
+    final answer = Answer(_replyOf(turn), end);
+    for (final wait in _owed.remove(turn) ?? const <Completer<Answer>>[]) {
+      wait.complete(answer);
     }
   }
 
-  /// [says] are on the log with nothing to answer them: stopped or failed
-  /// before their turn.
+  Message? _replyOf(Turn turn) =>
+      _thread.firstWhereOrNull((m) => m.id == turn.replyId);
+
+  /// Nothing answers [says]: dropped before their turn, or taken back.
   void unsent(List<Message> says) {
     for (final say in says) {
       _answer(say.id, const Answer.none());
@@ -57,9 +68,10 @@ final class Answers {
 
   /// Nobody is left to answer: every wait ends with nothing.
   void close() {
-    for (final wait in _waits.values) {
+    for (final wait in [..._waits.values, ..._owed.values.flattened]) {
       wait.complete(const Answer.none());
     }
     _waits.clear();
+    _owed.clear();
   }
 }

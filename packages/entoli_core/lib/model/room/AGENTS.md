@@ -301,8 +301,8 @@ until it lands in the reply.
 
 **Abort stops the room whole.** Every running turn is ended `aborted`, the
 queue of unsaid says is dropped, and the schedule is cleared — whatever
-the user says next is the first thing of a new sitting. An interruption (`interrupt`, the app going away) does the
-same to every turn but leaves the logs open, so each reply offers to be
+the user says next is the first thing of a new sitting. An interruption
+(`interrupt`, the app going away) does the same to every turn but leaves the logs open, so each reply offers to be
 carried on.
 
 **Attribution rides the turn that asked for it.** Approvals, questions and
@@ -343,7 +343,7 @@ has to clear the flag, or the composer stays disabled with nothing running.
 speaking from one stop to the next, which may be many rounds: each turn keeps
 the one it was seated in, a say being written the one it was made in, and
 `Floor` holds the current one. `_stopAll` stops it at once (`Floor.stop`),
-with every sitting a turn still speaks in, whether or not a turn is seated.
+whether or not a turn is seated, and the room starts another.
 The schedule is cleared, so a pass still seating members seats no more, and
 what is said from there is the next sitting's. Whatever was begun in a sitting
 asks it before going further: a turn whose end was already decided (its close
