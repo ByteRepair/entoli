@@ -989,6 +989,9 @@ class FakeBackend implements AgentBackend {
     }
   }
 
+  /// Fail a turn held open by [hold], which ends it once the hold is let go.
+  void failHeld(String message) => _pushed.add(ErrorEvent(message));
+
   /// While [hold] is set, the turn stays open and streams what is pushed.
   Stream<AgentEvent> _held() {
     final held = hold;

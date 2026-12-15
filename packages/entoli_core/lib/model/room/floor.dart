@@ -118,9 +118,9 @@ final class Floor {
   void clear() => _schedule.clear();
 
   /// The room is stopped, at once and not as its turns end. Nothing that
-  /// waited is said, a pass still seating members seats no more, and what
-  /// is said from here is the next sitting's, a second stop too: the first
-  /// is the one that stands for a turn already stopped.
+  /// waited is said, and a pass still seating members seats no more. What
+  /// is said from here is the next sitting's, so a second stop leaves a
+  /// turn already stopped as the first one stopped it.
   void stop(Stop how) {
     _sitting.stop(how);
     _sitting = Sitting();

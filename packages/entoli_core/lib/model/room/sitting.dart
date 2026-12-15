@@ -32,6 +32,7 @@ final class Sitting {
 
   /// Once: the room starts another as it stops this one.
   void stop(Stop how) {
+    assert(!isStopped, "a sitting is stopped once");
     _stopped = how;
     _stopSignal.complete();
   }

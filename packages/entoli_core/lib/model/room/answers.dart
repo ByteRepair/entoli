@@ -49,7 +49,7 @@ final class Answers {
   }
 
   /// [turn] is put away, [end] how: those it owes have their answer.
-  void turnEnded(Turn turn, TurnEnd? end) {
+  void putAway(Turn turn, TurnEnd? end) {
     final answer = Answer(_replyOf(turn), end);
     for (final wait in _owed.remove(turn) ?? const <Completer<Answer>>[]) {
       wait.complete(answer);

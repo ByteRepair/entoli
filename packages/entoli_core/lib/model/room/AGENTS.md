@@ -302,8 +302,8 @@ until it lands in the reply.
 **Abort stops the room whole.** Every running turn is ended `aborted`, the
 queue of unsaid says is dropped, and the schedule is cleared — whatever
 the user says next is the first thing of a new sitting. An interruption
-(`interrupt`, the app going away) does the same to every turn but leaves the logs open, so each reply offers to be
-carried on.
+(`interrupt`, the app going away) does the same to every turn but leaves
+the logs open, so each reply offers to be carried on.
 
 **Attribution rides the turn that asked for it.** Approvals, questions and
 running sub-agents are keyed by the reply that raised them, so two turns

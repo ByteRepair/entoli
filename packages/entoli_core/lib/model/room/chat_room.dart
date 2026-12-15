@@ -344,7 +344,8 @@ class ChatRoom {
   Future<void> resume() async {
     await _loading.done;
     final chat = state.chat;
-    if (chat == null || _view.isRunning || !chat.unfinished) return;
+    if (chat == null || _disposed) return;
+    if (_view.isRunning || !chat.unfinished) return;
     // What a turn can be carried on from is a reply; a command's turn is
     // ruled out by its prompt, in `endsUnfinished`.
     final at = chat.messages.lastIndexWhere(
@@ -455,8 +456,14 @@ class ChatRoom {
     _floor.stop(how);
     if (turns.isEmpty) return;
     Future<void> cancel() => _repo.abort(conversation);
-    await (how == Stop.interrupt ? _subAgents.interrupting(cancel) : cancel());
-    await Future.wait([for (final turn in turns) turn.finish()]);
+    try {
+      await (how == Stop.interrupt
+          ? _subAgents.interrupting(cancel)
+          : cancel());
+    } finally {
+      // Where the cancel threw too, or the turns stay seated.
+      await Future.wait([for (final turn in turns) turn.finish()]);
+    }
   }
 
   // What a turn waits on.
@@ -654,11 +661,16 @@ class ChatRoom {
     _view.turnEnded(turn.replyId, reason);
     turn.announce(reason);
     _tellParent(turn, reason);
-    await _host.turnEnded(reason, turn.errorLine);
+    try {
+      await _host.turnEnded(reason, turn.errorLine);
+    } catch (e) {
+      // The room still has to put the turn away and go on.
+      logFailure("chat", "the host failed at a turn's end", e);
+    }
     // Let go meanwhile: its holder's settings are gone with it.
     if (_disposed) return;
     if (!goesOn()) {
-      _answers.turnEnded(turn, reason);
+      _answers.putAway(turn, reason);
       // What was said since is heard.
       unawaited(_floor.dispatchUnlessWaveRuns());
       return;
@@ -670,7 +682,7 @@ class ChatRoom {
     // After the dispatch, so a say it just ran reads as a running room, and
     // before the asker hears, so whoever asks next finds the compaction.
     if (reason == TurnEnd.done) _host.settledDone();
-    _answers.turnEnded(turn, reason);
+    _answers.putAway(turn, reason);
     await _floor.settle(reason == TurnEnd.done ? turn.replyId : null);
     // After the settle, whose handoffs are the room's own next turns: a wake
     // waits behind them rather than talking over them.

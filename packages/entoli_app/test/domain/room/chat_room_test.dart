@@ -589,6 +589,33 @@ void main() {
       expect((await answer).reply, isNull);
     });
 
+    test("with a say behind a turn that failed hears so", () async {
+      final held = app.backend.hold = Completer<void>();
+      addTearDown(() {
+        if (!held.isCompleted) held.complete();
+      });
+      app.backend.scriptedEvents = const [TextDelta("thinking")];
+      final (room, host) = await openRoom();
+      addTearDown(room.dispose);
+      await room.send("hello");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+      // A command waits its turn rather than steering the one running.
+      final say = app.repo.composeUserPrompt("/compact", project: null);
+      final answer = room.ask(say);
+      await waitFor(
+        () => room.state.chat!.messages.last.id == say.id,
+        what: "the say",
+      );
+
+      app.backend.failHeld("nope");
+      app.backend.hold = null;
+      held.complete();
+
+      expect((await answer).reply, isNull);
+      expect(host.ended, [TurnEnd.error]);
+      expect(app.backend.compactionCalls, isEmpty);
+    });
+
     test("with a say the room was stopped before reaching hears so", () async {
       app.backend.hold = Completer<void>();
       app.backend.scriptedEvents = const [TextDelta("thinking")];
