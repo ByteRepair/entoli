@@ -1646,6 +1646,35 @@ void main() {
       expect(client.calls, hasLength(2));
     });
 
+    test("a message queued behind another's turn waits for the compaction "
+        "that turn leaves running", () async {
+      await wire([
+        [saidOnly("done")],
+        [saidOnly("It looked and was done.")],
+        [saidOnly("a answer")],
+        [saidOnly("It said a.")],
+        [saidOnly("b answer")],
+        [saidOnly("It said b.")],
+      ], totalContext: AppSettings.minTotalContext);
+      final first = client.holds[1] = Completer<void>();
+      addTearDown(() {
+        if (!first.isCompleted) first.complete();
+      });
+      final compacting = client.started.firstWhere((at) => at == 1);
+      await delegation().start(id: "s1", agent: "general", prompt: "look");
+      await compacting;
+      await delegation().message("s1", "a", callId: "b1", background: true);
+      final waited = delegation().message("s1", "b", callId: "m1");
+      first.complete();
+
+      expect((await waited).output, contains("b answer"));
+      // A compaction is offered no tools.
+      expect(
+        [for (final call in client.calls.take(5)) call.tools.isEmpty],
+        [false, true, false, true, false],
+      );
+    });
+
     test("a turn stopped while its call waits behind a background one's turn "
         "returns at once, and leaves that turn alone", () async {
       await wire([

@@ -1667,7 +1667,6 @@ class ChatRoom {
     );
     done.complete(reason);
     _tellParent(turn, reason);
-    _answered(replyId: turn.replyId, end: reason);
     await _host.turnEnded(reason, turn.errorLine);
     if (reason == TurnEnd.aborted || reason == TurnEnd.error) {
       // An aborted round is a stopped one: the unsaid is dropped, and a
@@ -1675,6 +1674,7 @@ class ChatRoom {
       // round the user stopped.
       _said.clear();
       _schedule.clear();
+      _answered(replyId: turn.replyId, end: reason);
       _answered(dropped: true, end: reason);
       return;
     }
@@ -1693,6 +1693,8 @@ class ChatRoom {
     // over a session the loop is still rewriting — and after the drain, so a
     // say it just dispatched reads as a running room.
     if (reason == TurnEnd.done) _host.settledDone();
+    // Only now, so whoever asks next on hearing it finds the compaction.
+    _answered(replyId: turn.replyId, end: reason);
     await _settle(turn, reason);
     // After the settle, whose handoffs are the room's own next turns: a
     // wake waits behind them rather than talking over them.
