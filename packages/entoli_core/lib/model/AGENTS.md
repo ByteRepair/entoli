@@ -304,7 +304,7 @@ forget.
 
 So the agent no longer accumulates. It emits events, as it always did, and
 `_recorded` puts every one of them through a `TurnRecorder.parts()` on its way
-out — the same class, the same `handle`, that `ChatController` uses to write the
+out — the same class, the same `handle`, that a room's `Turn` uses to write the
 log. What the session sends is then a function of those parts:
 
     scaffolding + prefix + projectionOf(the turn's parts so far)
@@ -747,9 +747,9 @@ slot — two reminders firing together would otherwise overwrite each other's.
 Deciding *when* to create instead of *whether* to write buys the same thing and
 costs none of that.
 
-`ChatController` invalidates `chatListProvider` after the first save and after a
-rename, and `createChat`'s caller does the same for the chat it just made —
-those are the only things that change what the sidebar shows. Refreshing it on
+`ChatController` invalidates `chatListProvider` after it names a chat, and
+`createChat`'s caller does the same for the chat it just made — those are the
+only things that change what the sidebar shows. Refreshing it on
 every message would re-read every chat off disk to draw the same list.
 
 A chat is created as "New chat" and stays that way unless a **title LLM** is
@@ -771,10 +771,11 @@ so no hourglass in the sidebar and no countdown in the bar, until a second turn
 re-anchored it a day late. Taking an id is the fix that keeps: there is no
 stale state to write.
 
-`ChatController` is the other half. `saveState` returns what it wrote *because*
-it is not what went in, and the head of a turn keeps that return rather than
-the copy it passed — otherwise the bar draws a chat with no anchor for the rest
-of the turn, and everything the controller writes from there carries the gap.
+`ChatRoom._openTurn` is the other half. `saveState` returns what it wrote
+*because* it is not what went in, and the head of a turn keeps that return
+rather than the copy it passed — otherwise the bar draws a chat with no anchor
+for the rest of the turn, and everything the room writes from there carries the
+gap.
 
 A `!` message names nothing either, and `suggestTitle` is where that is decided
 rather than in the controller that calls it — it is the same kind of rule as "no
