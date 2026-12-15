@@ -349,10 +349,14 @@ the same at its own, where each switch inherits the default project's until set.
 **On-device** is the model that answers without a network — the pick, what it
 runs on, and the catalog it is downloaded from; beside Terminal rather than
 under LLMs, since it is a machine question rather than a question about models,
-and a model loaded there appears under LLMs like any other. **Voice** is what
-listens and what speaks, over the catalog they are downloaded from — its own
-category rather than a section under General because the two pickers are two
-lines and the catalog under them is the rest of the page. Under the pickers are
+and a model loaded there appears under LLMs like any other. **Voice** asks how
+you talk first (`VoiceStyle`, `ScopedRadios`): taking turns, a conversation, or
+realtime, each with a line on what it does, and then shows only the models
+that way uses. **The way is picked, never read off the models**: pickers whose
+combination decided it left nobody able to say what the page would do, and a
+way missing a model is not ready rather than another way. Realtime answers in
+a voice of its own, so its speech model is labelled for what it still does,
+reading messages out. Under the pickers are
 two fields that never appear together, because each belongs to a kind of engine:
 which voice, for a downloaded model, and which language, for the device's own —
 see "Which language it is asked in". Where Android's assistant gesture lands is

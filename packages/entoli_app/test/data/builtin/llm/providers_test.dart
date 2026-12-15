@@ -14,6 +14,22 @@ import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/voice.dart";
 
 void main() {
+  group("a speech-to-speech model", () {
+    const speech = ModelInfo(id: "m", converses: true);
+
+    test("is OpenAI's only where it is a realtime one", () {
+      final openai = providerOf(OpenAiProvider.preset) as OpenAiProvider;
+      expect(openai.converses("gpt-realtime", speech), isTrue);
+      // The same modalities, over chat completions.
+      expect(openai.converses("gpt-audio", speech), isFalse);
+    });
+
+    test("is not Google's, whose live models speak another protocol", () {
+      final google = providerOf(GoogleProvider.preset) as GoogleProvider;
+      expect(google.converses("gemini-live", speech), isFalse);
+    });
+  });
+
   group("providerOf", () {
     test("reads a renamed entry by its host", () {
       final provider = providerOf(GoogleProvider.preset.copyWith(id: "gemini"));

@@ -114,6 +114,26 @@ void main() {
       expect(info(["text", "audio"], ["text", "audio"]).speaks, isFalse);
     });
 
+    test("a model that hears and answers in speech converses", () {
+      ModelInfo info(List<String> input, List<String> output) =>
+          ModelInfo.fromJson("m", {
+            "modalities": {"input": input, "output": output},
+          });
+      final realtime = info(["text", "audio"], ["text", "audio"]);
+      expect(realtime.converses, isTrue);
+      expect(info(["audio"], ["text"]).converses, isFalse);
+      expect(info(["text"], ["audio"]).converses, isFalse);
+      // And still does after the trimmed cache wrote it down.
+      expect(ModelInfo.fromJson("m", realtime.toJson()).converses, isTrue);
+      expect(
+        ModelInfo.fromJson(
+          "m",
+          const ModelInfo(id: "m", talks: false, converses: true).toJson(),
+        ).converses,
+        isTrue,
+      );
+    });
+
     test("the speech flags survive the trimmed cache", () {
       final cached = ModelCatalog.parse(
         ModelCatalog.parse(

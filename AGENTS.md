@@ -44,8 +44,8 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_core/lib/agent/integrations/AGENTS.md` — Integrations:
   the classes, sub-integrations, one source per device, switched on and
   granted, settings, External Files, per agent
-- `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, How
-  long a reply may be, How much of an allowance is spent, Errors, and how long
+- `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, A live
+  conversation, How long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits
 - `packages/entoli_app/lib/data/builtin/llm/AGENTS.md` — A program in the
   model's place (the CLI providers)
@@ -86,8 +86,8 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_share_viewer/AGENTS.md` — The shared-chat viewer: the web
   page a share link opens where the app is not installed, the app's code over
   an in-memory disk
-- `packages/entoli_voice/lib/AGENTS.md` — Voice mode, What listens and what
-  speaks, The Android system engines, Which language it is asked in, Ending the utterance,
+- `packages/entoli_voice/lib/AGENTS.md` — Voice mode, Live calls, What listens
+  and what speaks, The Android system engines, Which language it is asked in, Ending the utterance,
   What counts as being spoken to, One listener, two engines, Mute is the user,
   not the conversation, Per side, not per session, The Kotlin, Where the models
   live, Hearing and speaking
@@ -119,7 +119,7 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
   data and cache directories on each platform, iOS's App Group
 - `packages/entoli_app/lib/ui/voice/AGENTS.md` — Reading one message out, The
-  screen, Touch to speak, Taking turns
+  dock, Touch to speak, Taking turns, How a session talks
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `packages/entoli_app/lib/ui/share/AGENTS.md` — Sharing to Entoli
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,

@@ -1,7 +1,6 @@
 # Voice mode
 
-A circle for what the microphone hears and five scrolling lines of what has been
-said, over a chat that was already open. It runs on the device unless the user
+A dock in the composer's place, over a chat that was already open. It runs on the device unless the user
 picks a provider's model for a half (see "A provider's models"), and which
 device decides how: **the desktops run `sherpa_onnx`** — speech recognition,
 speech synthesis and voice activity detection from one dependency, with the
@@ -14,19 +13,19 @@ sherpa catalog beside them (see `macos/AGENTS.md` for the Mac's). See "The
 system engines", which is also where the reasoning for that split is.
 
 **A voice turn is an ordinary turn, and that is the constraint the rest is
-written to keep.** `VoiceController` hands what it heard to
-`ChatController.send` and reads the reply back out of the chat: same
+written to keep.** Taking turns, `VoiceController` hands what it heard to
+`ChatController.send` and reads the reply back out of the chat; in a live
+conversation the voice hands the agent the user's own words the same way (see
+"How a session talks" in `packages/entoli_app/lib/ui/voice/AGENTS.md`): same
 `TurnSettings`, same model, same approve mode, same tools — `bash`, `task`,
 `ask_user`, the lot — and the same records in `conv.jsonl`, so threads, resume
 and rewind all work on a conversation that was spoken. Nothing in the backend
 knows voice mode exists. Leaving it leaves a chat to read, and a chat being read
 can be carried on out loud.
 
-So `VoicePage` is a *view*, and its job is surfacing what a turn already does in
-a shape you can use without looking. The approval banner, the question panel and
-the sub-agent strip are **the same widgets** drawn here too, rather than reduced
-voice-only versions: a turn waiting on an answer nobody can see is a hung turn,
-and a second copy of either is a second thing to keep right.
+So voice mode is a *view* of the chat page rather than a screen: the approval
+banner, the question panel and the sub-agent strip are the page's own, with
+`VoiceDock` where the composer is.
 
 The port is `Voice`, in the core's `model/voice.dart`; this package is its
 implementations, behind `entoli_voice.dart`: `registerVoice`, which the app's
@@ -57,6 +56,21 @@ app does, and cannot be fixed from here: which service the framework trusts
 is the user's setting, not the app's. So the catalog is on Android as it is on
 the desktops, and a phone whose system recognizer is unusable picks a
 downloaded model instead.
+
+## Live calls
+
+`WebRtcVoice` (`live_call.dart`) is the core's `LiveVoice`: one `LiveCall` per
+realtime conversation, a peer connection carrying the microphone's track out,
+the service's voice in, and a data channel for the session's JSON. It is the
+whole of the audio for `VoiceStyle.realtime`: nothing of sherpa or the system
+engines runs, **WebRTC cancels its own echo on every platform**, which is why
+that session can be spoken over, and the platform plays the incoming track by
+itself. A muted microphone is a disabled track, which goes on being sent as
+silence. The level is read out of the connection's statistics
+(`media-source`), ten times a second and only while the microphone is open.
+`flutter_webrtc` is held below 1.6.2 as in `entoli_sync_transport`, which
+says why; Android needs `MODIFY_AUDIO_SETTINGS` to pick the speaker over the
+earpiece.
 
 ## What listens and what speaks
 
@@ -526,7 +540,7 @@ move it and no amount of talking will. That is also why nothing tells the gate
 where speech began any more — it does not need protecting from it.
 
 The same measurement is what `level` follows, against the loudest anything has
-been rather than against a scale, so the orb moves the same amount in a quiet
+been rather than against a scale, so the voiceprint moves the same amount in a quiet
 room and a noisy one.
 
 ### One listener, two engines
@@ -785,4 +799,4 @@ until something else is: `play` returns when playback *starts*.
 
 **Nothing here has to tell the reply from the room**, because the microphone is
 shut while one is being read out — see "Taking turns" for what that replaced and
-what it costs. Stop, under the orb, is how a reply is cut off.
+what it costs. Stop, in the dock, is how a reply is cut off.

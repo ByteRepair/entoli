@@ -439,7 +439,7 @@ switching project, deleting the open chat, deleting them all — lands here too,
 and now means what it says rather than "and quietly make one".
 
 **Voice mode keeps the same rule**, and there is no exception left anywhere in
-the app: `startVoiceChat` opens the page on no chat and `VoiceController` makes
+the app: `startVoiceChat` opens the dock on no chat and `VoiceController` makes
 one when it hears the first word, so a session nobody spoke in leaves nothing
 either. What that cost is written up in "Taking turns" — the session had to
 stop being keyed on the chat to be able to exist without one.

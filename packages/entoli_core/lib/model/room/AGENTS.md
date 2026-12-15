@@ -330,6 +330,14 @@ the turn itself (the spinner, editability, the `ResumeBar`'s `unfinished`)
 keep reading `isRunning`. Approvals are not a phase — they overlay an open
 composer, and stay their own list.
 
+**A spoken exchange is the one reply no turn makes.** `ChatRoom.exchange`
+lands what the user said aloud and what a live conversation's voice answered
+by itself (`Floor.landAnswered`): a `spoken` user message and a reply by
+whoever would have answered, closed with a `turnEnd` so a reload does not
+offer to continue it. Nothing while a turn runs, its reply being the end of
+the thread. See "How a session talks" in
+`packages/entoli_app/lib/ui/voice/AGENTS.md`.
+
 ## When a turn is over
 
 `Turn.finish` drains the append queue and writes the `turnEnd` record before the

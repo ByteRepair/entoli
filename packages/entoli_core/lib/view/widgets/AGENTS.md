@@ -58,8 +58,8 @@ transcript disagree about how close that is. `ScrollFollow` is whether a list
 keeps itself at the end while new content lands on it, and the answer is the
 user's, not the position's: a gesture toward the older messages detaches,
 reaching the end again by any means attaches, and the caller's
-`NotificationListener` is what tells it which happened. The chat page and the
-voice transcript window both run one; the chat page's jump button and the
+`NotificationListener` is what tells it which happened. The chat page runs
+one; its jump button and the
 `_settleAtBottom` that lands a chat at its end are its callers' halves, not
 parts of the class.
 

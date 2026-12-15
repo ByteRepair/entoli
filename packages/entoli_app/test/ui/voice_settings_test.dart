@@ -5,6 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/widgets/catalog.dart";
 import "package:entoli_app/ui/settings/voice_settings.dart";
@@ -53,6 +54,36 @@ void main() {
     await tester.pumpAndSettle();
     return labels;
   }
+
+  testWidgets("the page shows only the models the picked way uses", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await pumpVoice(tester);
+
+    // Taking turns, until another way is picked.
+    expect(find.text("Recognition model"), findsOneWidget);
+    expect(find.text("Talks with you"), findsNothing);
+    expect(find.text("Hears and answers you"), findsNothing);
+
+    await tester.tap(find.text("A conversation"));
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+    expect(find.text("Talks with you"), findsOneWidget);
+    expect(find.text("Recognition model"), findsOneWidget);
+
+    await tester.tap(find.text("Realtime"));
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+    expect(
+      app.container.read(appSettingsProvider).voiceStyle,
+      VoiceStyle.realtime,
+    );
+    expect(find.text("Hears and answers you"), findsOneWidget);
+    expect(find.text("Recognition model"), findsNothing);
+    // Still there for reading a message out.
+    expect(find.text("Reads messages out"), findsOneWidget);
+  });
 
   testWidgets(
     "a multilingual model wears the badge and an English one does not",

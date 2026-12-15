@@ -38,7 +38,8 @@ allowances the Providers section draws.
 routes a launch takes: `pending` is one Kotlin noticed before Dart was
 listening, which is the gesture that started the app, and `launch()` is one
 arriving while it is already up. A launch into voice mode wants
-`pump(settle: false)` and `pumpUntil`, since the orb never comes to rest.
+`pump(settle: false)` and `pumpUntil`, since a starting voiceprint never comes
+to rest.
 
 `FakeVoice` is voice mode with neither a microphone nor a model: `hear` is the
 user saying something and `spoken` is what the reply came out as, which is the
@@ -51,11 +52,16 @@ it taking the settings branch rather than failing — is not something a test ca
 do by hand. `TestApp.pickVoiceModels` picks them, and wants a real clock:
 `io(tester, app.pickVoiceModels)`.
 
+`FakeLiveSession` is a live conversation with nobody at the other end, which
+`FakeBackend.composed` hands a session in `VoiceStyle.conversation`: `say` is
+what the voice reports and `reports` what it was told. `FakeLiveCall` is a
+realtime call's device half, for `RealtimeSession` over a `MockClient`.
+
 `voiceControllerProvider` is auto-disposed — a voice session lives as long as
-its page — so a test that only `read`s it gets a controller that is gone by the
+its seat — so a test that only `read`s it gets a controller that is gone by the
 next line. `voice_test.dart` holds one `container.listen` per session to stand
-in for the page that would be watching, and `leaveVoice` closing that hold is
-how a test leaves the page. Anything else auto-disposed wants the same shape.
+in for the seat that would be holding it, and `leaveVoice` closing that hold
+is how a test ends the session. Anything else auto-disposed wants the same shape.
 
 **The turn-level voice tests are `test`, not `testWidgets`**, for the reason
 `chat_controller_test.dart` is: a turn is driven by real futures, and
