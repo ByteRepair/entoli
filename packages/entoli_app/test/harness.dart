@@ -89,6 +89,7 @@ import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_core/model/rootfs.dart";
 
 import "fakes.dart";
+import "live_service.dart";
 import "tracked_disk.dart";
 
 /// The shell a test gets by default: a real host shell where the test pretends
@@ -546,6 +547,26 @@ class TestApp {
     final settings = container.read(appSettingsProvider.notifier);
     await settings.setVoiceRecognitionModel(voiceModelPair.recognition);
     await settings.setVoiceSpeechModel(voiceModelPair.speech);
+  }
+
+  /// Pick a conversation model, which makes voice mode a live call, and the
+  /// service it calls.
+  Future<LiveService> pickConversationModel() async {
+    const provider = LlmProviderConfig(
+      id: "live",
+      name: "Live",
+      api: LlmApi.openai,
+      baseUrl: "https://live.example/v1",
+    );
+    final settings = container.read(appSettingsProvider.notifier);
+    await settings.upsertProvider(provider);
+    await settings.setVoiceConversation((
+      providerId: provider.id,
+      modelId: "gpt-realtime",
+    ));
+    final service = LiveService(liveVoice);
+    backend.modelClient = service.client;
+    return service;
   }
 
   /// A chat that is already in the sidebar, which creating one now is.

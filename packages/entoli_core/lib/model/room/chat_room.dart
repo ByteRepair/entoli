@@ -6,6 +6,7 @@ import "package:uuid/uuid.dart";
 import "../agent_backend.dart";
 import "../answer.dart";
 import "../background_report.dart";
+import "../caption.dart";
 import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../goal.dart";
@@ -252,12 +253,14 @@ class ChatRoom {
   /// A `/skill` flagged `invocation: callback` is a [RoomCommand], and is
   /// asked before any of that.
   ///
-  /// [spoken] is a say from voice mode, whose reply is read aloud.
+  /// [spoken] is a say from voice mode, whose reply is read aloud. [relayed]
+  /// is one a live conversation handed over: see [Message.relayed].
   Future<void> send(
     String text, {
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
+    String? relayed,
   }) async {
     await _loading.done;
     if (state.chat == null) return;
@@ -269,7 +272,7 @@ class ChatRoom {
     if (chat == null) return;
     await _say(
       chat,
-      _compose(chat, text, files, spoken: spoken),
+      _compose(chat, text, files, spoken: spoken, relayed: relayed),
       steer: !queue,
     );
   }
@@ -320,6 +323,10 @@ class ChatRoom {
     SuggestedReplies.eventKind,
     suggested.toJson(),
   );
+
+  /// Keep what was said aloud, in the chat's history.
+  Future<void> keepCaption(Caption caption) =>
+      _notes.event(caption.id, Caption.eventKind, caption.toJson());
 
   // Steering a running turn.
 
@@ -510,12 +517,14 @@ class ChatRoom {
     String text,
     List<MessagePart> files, {
     bool spoken = false,
+    String? relayed,
     MessageSender? sender,
   }) => _repo.composeUserPrompt(
     text,
     project: chat.state.project,
     files: files,
     spoken: spoken,
+    relayed: relayed,
     sender: sender,
   );
 

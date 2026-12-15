@@ -5,6 +5,7 @@ import "../../translation.dart";
 import "goal_mark_row.dart";
 import "message_text.dart";
 import "omada_separator.dart";
+import "spoken_row.dart";
 
 /// The conversation's share of a wide window. Past this a reply is a line of
 /// text too long to track back to the start of.
@@ -24,6 +25,7 @@ class TranscriptRowView extends StatelessWidget {
   Widget build(BuildContext context) => switch (row) {
     final ModeRow row => ConversationSeparator(text: row.text(context.tr)),
     final GoalRow row => GoalMarkRow(row: row),
+    CaptionsRow(:final captions) => SpokenRow(captions: captions),
     CompactionRow(:final summary) => ConversationSeparator(
       text: CompactionRow.text.said(context.tr),
       body: _text(context, summary, isError: false),

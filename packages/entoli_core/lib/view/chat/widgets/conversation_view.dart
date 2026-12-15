@@ -166,7 +166,7 @@ class ConversationView extends ConsumerStatefulWidget {
   /// Under the conversation: whatever answers the turn.
   final Widget bottom;
 
-  /// In place of the list while the chat has nothing said in it.
+  /// In place of the list while the chat has nothing in it.
   final Widget whenEmpty;
 
   /// Above the conversation, full width; see [ReadableColumn.banner].
@@ -466,22 +466,23 @@ class ConversationViewState extends ConsumerState<ConversationView>
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(_source);
-    final chat = view.chat;
+    final transcript = switch (view.chat) {
+      null => null,
+      final chat => Transcript.of(
+        widget.chatId,
+        chat,
+        compactFailure: view.compactFailure,
+      ),
+    };
     return ReadableColumn(
       banner: widget.banner,
       bottom: widget.bottom,
       side: _rail,
       sideWidth: ChapterRail.width,
       narrowSide: _railDrawer,
-      child: chat == null || chat.messages.isEmpty
+      child: transcript == null || transcript.rows.isEmpty
           ? widget.whenEmpty
-          : _conversation(
-              Transcript.of(
-                widget.chatId,
-                chat,
-                compactFailure: view.compactFailure,
-              ),
-            ),
+          : _conversation(transcript),
     );
   }
 

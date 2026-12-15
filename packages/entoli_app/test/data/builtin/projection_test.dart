@@ -510,6 +510,26 @@ void main() {
     expect(projected.last.text, isNot(contains(spokenNote)));
   });
 
+  test("a say handed over in a live conversation carries what was said "
+      "around it", () async {
+    final projected = await project([
+      asked(
+        "list the files",
+      ).copyWith(spoken: true, relayed: "User: what is in here"),
+    ]);
+
+    expect(
+      projected.single.text,
+      userTurnText(
+        relayedText("list the files", "User: what is in here"),
+        at: at,
+        first: true,
+      ),
+    );
+    expect(projected.single.text, contains("User: what is in here"));
+    expect(projected.single.text, isNot(contains(spokenNote)));
+  });
+
   test("what the user attached is named and sent", () async {
     final projected = await projectionOf([
       said(MessageRole.user, const [

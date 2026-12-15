@@ -604,6 +604,7 @@ void main() {
       role: MessageRole.user,
       createdAt: at,
       spoken: true,
+      relayed: "User: hello",
     );
     final records = [
       message("m1"),
@@ -614,7 +615,9 @@ void main() {
       jsonDecode(jsonEncode(records[1].toJson())) as Map<String, dynamic>,
     );
     expect((back as MessageRecord).spoken, isTrue);
+    expect(back.relayed, "User: hello");
     expect(replay(records).map((m) => m.spoken), [null, true]);
+    expect(replay(records).map((m) => m.relayed), [null, "User: hello"]);
   });
 
   test("who said a message in the user's place survives the round trip and "

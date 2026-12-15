@@ -1,4 +1,7 @@
+import "package:collection/collection.dart";
+import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveSpeaker;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/transcript/activities/catalog.dart"
@@ -13,6 +16,12 @@ enum VoiceLineKind { said, replied, activity }
 
 class VoiceLine {
   const VoiceLine(this.kind, this.text);
+
+  VoiceLine.caption(Caption caption)
+    : this(switch (caption.speaker) {
+        LiveSpeaker.user => VoiceLineKind.said,
+        LiveSpeaker.assistant => VoiceLineKind.replied,
+      }, caption.text);
 
   final VoiceLineKind kind;
   final String text;
@@ -33,36 +42,54 @@ class Transcript {
   /// a reply with a tool call in it is several parts.
   var _cache = Map<MessagePart, List<VoiceLine>>.identity();
   List<Message>? _of;
+  Map<String?, List<Caption>> _captions = const {};
   var _lines = const <VoiceLine>[];
+
+  static const _same = MapEquality<String?, List<Caption>>(
+    values: ListEquality(),
+  );
 
   /// The one part identity cannot answer for: the part being written is a new
   /// object on every flush, so it is the whole reply stripped again each time.
   final _growing = SpeakableText();
 
-  List<VoiceLine> of(List<Message> messages, Translations tr) {
+  /// [captions] are what was said in a live conversation, by the message each
+  /// followed. A say one handed over is left out, being what they ask for.
+  List<VoiceLine> of(
+    List<Message> messages,
+    Translations tr, [
+    Map<String?, List<Caption>> captions = const {},
+  ]) {
     // The whole list, not only its pieces: the page rebuilds on every coalesced
     // delta, and flattening a conversation to draw five lines of it is the cost
     // this class exists to avoid.
-    if (identical(_of, messages)) return _lines;
+    if (identical(_of, messages) && _same.equals(_captions, captions)) {
+      return _lines;
+    }
     final kept = Map<MessagePart, List<VoiceLine>>.identity();
-    final out = <VoiceLine>[];
+    final out = <VoiceLine>[...?captions[null]?.map(VoiceLine.caption)];
     final last = messages.isEmpty ? null : messages.last;
     for (final message in messages) {
       final growing = identical(message, last) && message.parts.isNotEmpty
           ? message.parts.last
           : null;
-      for (final part in message.parts) {
+      final parts = message.relayed == null
+          ? message.parts
+          : const <MessagePart>[];
+      for (final part in parts) {
         final lines = identical(part, growing)
             ? linesOf(message.role, part, tr, _growing)
             : _cache[part] ?? linesOf(message.role, part, tr);
         kept[part] = lines;
         out.addAll(lines);
       }
+      out.addAll([...?captions[message.id]?.map(VoiceLine.caption)]);
     }
     // Replaced rather than added to, so a rewound or re-threaded conversation
     // does not leave the parts it dropped in here for the session.
     _cache = kept;
     _of = messages;
+    _captions = captions;
     return _lines = out;
   }
 }
@@ -106,7 +133,8 @@ List<VoiceLine> linesOf(
     // The user's own words, where they landed in the reply.
     case SteerPart(:final message):
       return [
-        for (final p in message.parts) ...linesOf(MessageRole.user, p, tr),
+        if (message.relayed == null)
+          for (final p in message.parts) ...linesOf(MessageRole.user, p, tr),
       ];
     case ReasoningPart():
     case ToolResultPart():

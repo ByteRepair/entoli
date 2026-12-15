@@ -1,5 +1,7 @@
+import "package:flutter/foundation.dart" show ValueListenable;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/view/translation.dart";
@@ -138,7 +140,7 @@ class _VoicePageState extends ConsumerState<VoicePage> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-            _Script(chatId: voice.chatId),
+            _Script(chatId: voice.chatId, saying: voice.captions),
             const SizedBox(height: 16),
             // Bottom-most, where the composer is on the page this stands in
             // for: it is what there is to do here.
@@ -185,10 +187,13 @@ class _Title extends ConsumerWidget {
 /// delta: the orb and the controls answer to the session, which moves a
 /// handful of times a turn, and both are expensive to build.
 class _Script extends ConsumerStatefulWidget {
-  const _Script({required this.chatId});
+  const _Script({required this.chatId, required this.saying});
 
   /// The chat being spoken into, null until the first word makes one.
   final String? chatId;
+
+  /// See [VoiceViewState.captions].
+  final ValueListenable<List<Caption>>? saying;
 
   @override
   ConsumerState<_Script> createState() => _ScriptState();
@@ -211,6 +216,10 @@ class _ScriptState extends ConsumerState<_Script> {
     final lines = _transcript.of(
       chat?.chat?.messages ?? const <Message>[],
       context.tr,
+      switch (chat?.chat) {
+        null => const {},
+        final chat => Caption.of(chat),
+      },
     );
 
     return Column(
@@ -218,7 +227,15 @@ class _ScriptState extends ConsumerState<_Script> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: TranscriptWindow(lines: lines),
+          child: switch (widget.saying) {
+            null => TranscriptWindow(lines: lines),
+            final saying => ValueListenableBuilder(
+              valueListenable: saying,
+              builder: (context, captions, _) => TranscriptWindow(
+                lines: [...lines, ...captions.map(VoiceLine.caption)],
+              ),
+            ),
+          },
         ),
         const SizedBox(height: 12),
         if (chat != null && driver != null) ...[

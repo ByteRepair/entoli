@@ -1,3 +1,6 @@
+import "package:entoli_app/app/hosted_chat.dart";
+import "package:entoli_app/app/voice/voice_dialogue.dart";
+import "package:entoli_app/app/voice/voice_state.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "dart:async";
 import "dart:convert";
@@ -987,12 +990,15 @@ class FakeBackend implements AgentBackend {
   /// steps. Reaches a turn held open by [hold].
   void deliverSteers() {
     for (final said in steers?.take() ?? const <Message>[]) {
-      _pushed.add(SteerEvent(said));
+      push(SteerEvent(said));
     }
   }
 
+  /// What the turn held open by [hold] does next.
+  void push(AgentEvent event) => _pushed.add(event);
+
   /// Fail a turn held open by [hold], which ends it once the hold is let go.
-  void failHeld(String message) => _pushed.add(ErrorEvent(message));
+  void failHeld(String message) => push(ErrorEvent(message));
 
   /// While [hold] is set, the turn stays open and streams what is pushed.
   Stream<AgentEvent> _held() {
@@ -1530,6 +1536,58 @@ class FakeVoiceSession implements VoiceSession {
   void hear(String text) => _events.add(VoiceHeard(text));
   void fallSilent() => _events.add(const VoiceFellSilent());
   void fail(String message) => _events.add(VoiceFailed(message));
+}
+
+/// A live session that only writes down what it is told.
+class FakeLiveSession implements LiveSession {
+  final List<String> told = [];
+  final Map<String, String> results = {};
+  var asked = 0;
+
+  @override
+  Stream<LiveEvent> get events => const Stream.empty();
+
+  @override
+  void tell(String context) => told.add(context);
+
+  @override
+  void completeHandOff(String id, String result) => results[id] = result;
+
+  @override
+  void askReply() => asked++;
+
+  @override
+  void withdrawAsk() {}
+
+  @override
+  void cutReply() {}
+}
+
+/// A voice session with no chat to speak into.
+class FakeVoiceStage implements VoiceStage {
+  @override
+  bool get mounted => true;
+
+  @override
+  VoiceStatus status = VoiceStatus.listening;
+
+  @override
+  bool get isOn => true;
+
+  @override
+  HostedChat? get chat => null;
+
+  @override
+  ChatViewState? get view => null;
+
+  @override
+  Future<HostedChat?> openChat() async => null;
+
+  @override
+  void show(VoiceStatus status, {String? error}) => this.status = status;
+
+  @override
+  Future<void> fail(String error) async {}
 }
 
 /// Live calls with no device and no network under them. What a service says

@@ -7,8 +7,8 @@ import "room_log.dart";
 import "room_view.dart";
 
 /// What is kept about a call after its turn: an event that happened to it
-/// — a job's end, the replies suggested under an answer — and where the
-/// user moved its card.
+/// — a job's end, the replies suggested under an answer, a caption of a live
+/// conversation — and where the user moved its card.
 final class CallNotes {
   CallNotes(this._view, this._log, this._repo, this._chatId, this._loading);
 

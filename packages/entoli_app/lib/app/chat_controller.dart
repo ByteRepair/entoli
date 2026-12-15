@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
@@ -149,14 +150,19 @@ class ChatController extends Notifier<ChatViewState>
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
+    String? relayed,
   }) => _gate.enter(
     () => _room.send(
       text,
       attachments: attachments,
       queue: queue,
       spoken: spoken,
+      relayed: relayed,
     ),
   );
+
+  @override
+  Future<void> keepCaption(Caption caption) => _room.keepCaption(caption);
 
   @override
   Future<void> queueSteer(String id) => _room.queueSteer(id);

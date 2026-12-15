@@ -1,6 +1,7 @@
 import "package:collection/collection.dart";
 
 import "../model/agent_face.dart";
+import "../model/caption.dart";
 import "../model/goal.dart";
 import "../model/end_turn.dart" show drawnAsRow;
 import "../model/l10n/translation.dart";
@@ -24,7 +25,9 @@ class Transcript {
   /// [chat] walked off its thread in order. A turn opener carrying a mode
   /// that differs from the running one leads with a [ModeRow] — both flips
   /// are rows. A compaction boundary is said after the message it covers,
-  /// and a goal's change after the message its record names. A reply that
+  /// and a goal's change after the message its record names. What was said in
+  /// a live conversation is one row after the message it followed, or at the
+  /// top where nothing had been said to the agent yet. A reply that
   /// ended with `end_turn` is not a row: it is on the log, not the page. Nor
   /// is a reaction: it shows on the message it answers.
   factory Transcript.of(String chatId, Chat chat, {String? compactFailure}) {
@@ -32,11 +35,18 @@ class Transcript {
     var on = false;
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
     final goals = chat.goals.groupListsBy((g) => g.afterMessageId);
+    final captions = Caption.of(chat);
+    void saidAfter(String? id) {
+      final said = captions[id];
+      if (said != null) rows.add(CaptionsRow(said));
+    }
+
     final reactions = reactionsOn(chat.messages);
     final answers = integrationAnswers(chat.messages);
     // What a running turn appends to: the newest message that is not a
     // reaction, which a reaction queued behind the turn must not displace.
     final newest = chat.messages.lastWhereOrNull((m) => m.reaction == null);
+    saidAfter(null);
     for (final m in chat.messages) {
       final opener = m.omadaOn;
       if (opener != null && opener != on) {
@@ -63,6 +73,7 @@ class Transcript {
       for (final (i, mark) in (goals[m.id] ?? const <GoalMark>[]).indexed) {
         rows.add(GoalRow(mark, key: "goal:${m.id}:$i"));
       }
+      saidAfter(m.id);
     }
     if (compactFailure != null) rows.add(CompactionFailedRow(compactFailure));
     return Transcript(chatId, rows);
@@ -138,6 +149,17 @@ final class MessageRow extends TranscriptRow {
         )
         .value;
   }
+}
+
+/// What was said in a live conversation between two messages, in order. Never
+/// empty.
+final class CaptionsRow extends TranscriptRow {
+  const CaptionsRow(this.captions);
+
+  final List<Caption> captions;
+
+  @override
+  String get key => "captions:${captions.first.id}";
 }
 
 /// A line saying the room's mode changed before message [at].

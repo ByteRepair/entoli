@@ -1,4 +1,5 @@
 import "package:entoli_core/model/answer.dart";
+import "package:entoli_core/model/caption.dart";
 import "package:entoli_core/model/chat_log.dart" show TurnEnd;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/turn_driver.dart";
@@ -9,14 +10,19 @@ import "package:entoli_core/transcript/turn_driver.dart";
 /// no page in front of it (a trigger, voice, a mirror's requests, the app
 /// going away) holds this; a page holds a `DeviceChat`.
 abstract interface class HostedChat implements TurnDriver {
-  /// [spoken] where the words were heard rather than typed.
+  /// [spoken] where the words were heard rather than typed, [relayed] where a
+  /// live conversation handed them over: see `Message.relayed`.
   @override
   Future<void> send(
     String text, {
     List<Attachment> attachments,
     bool queue,
     bool spoken,
+    String? relayed,
   });
+
+  /// Keep what was said aloud, in the chat's history.
+  Future<void> keepCaption(Caption caption);
 
   /// What a sub-session is told by the chat that started it, and its answer.
   Future<Answer> ask(Message say);

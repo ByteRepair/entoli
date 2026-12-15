@@ -361,6 +361,22 @@ const spokenNote =
     "backticks or a code block, and say in words what it is, since it is shown "
     "on screen but not read out.)";
 
+/// A say the model of a live conversation handed over: what it asks for, what
+/// was [said] around it, and how to answer someone who passes it on.
+String relayedText(String request, String said) => [
+  request,
+  if (said.isNotEmpty)
+    "What was said since the last request, transcribed:\n\n"
+        "<conversation>\n$said\n</conversation>",
+  _relayedNote,
+].join("\n\n");
+
+const _relayedNote =
+    "(Asked for out loud, in a live voice conversation, and passed on by the "
+    "model holding it. Words may have been misheard: go by what was meant. "
+    "That model tells the user what you reply, and the reply is also on "
+    "screen, so lead with the result and be concise.)";
+
 /// A reaction, as its text: the handle of who wrote what it reacts to first,
 /// the way a mention typed to them would be, then what was reacted to. The
 /// same words for every reader; how another participant is told whose mail

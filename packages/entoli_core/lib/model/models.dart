@@ -545,6 +545,11 @@ abstract class Message with _$Message {
     /// the projection tells the model so. Null on everything else.
     bool? spoken,
 
+    /// What was said around a say the model of a live conversation handed over
+    /// (`HandOff.talk`): the projection gives it to the agent beneath the say,
+    /// and tells it who relays the reply. Null on everything else.
+    String? relayed,
+
     /// Who said a user's message where the user did not. Null on the user's
     /// own and on replies.
     MessageSender? sender,

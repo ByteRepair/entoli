@@ -74,6 +74,9 @@ abstract interface class LiveSession {
   /// finish and for a reply under way; asks made meanwhile are one.
   void askReply();
 
+  /// Takes back an ask still waiting.
+  void withdrawAsk();
+
   /// Cuts the reply where it has been played to, which is all of it the model
   /// remembers having said.
   void cutReply();

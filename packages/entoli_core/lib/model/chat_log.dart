@@ -95,6 +95,9 @@ sealed class ChatRecord with _$ChatRecord {
     /// See [Message.spoken]. About the message, like [references].
     bool? spoken,
 
+    /// See [Message.relayed]. About the message, like [references].
+    @JsonKey(includeIfNull: false) String? relayed,
+
     /// See [Message.sender]. About the message, like [references].
     MessageSender? sender,
   }) = MessageRecord;
@@ -363,6 +366,7 @@ class ChatTree {
         :final addressees,
         :final omadaOn,
         :final spoken,
+        :final relayed,
         :final sender,
       ):
         // A branch of a message that has since been deleted goes on the end
@@ -389,6 +393,7 @@ class ChatTree {
           addressees: addressees,
           omadaOn: omadaOn,
           spoken: spoken,
+          relayed: relayed,
           sender: sender,
         );
         // After this one has joined them, so what it replaces is still there to
@@ -638,6 +643,7 @@ List<ChatRecord> recordsOf(
       addressees: message.addressees,
       omadaOn: message.omadaOn,
       spoken: message.spoken,
+      relayed: message.relayed,
       sender: message.sender,
       siblingOf: at == 0 ? siblingOf : null,
       replacesSibling: at == 0 && replacing,

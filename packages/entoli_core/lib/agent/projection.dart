@@ -290,7 +290,11 @@ String _userText(
   final said =
       _goalText(message.plainText) ??
       expandedPrompt(message.plainText, message.references, library).trim();
-  final text = message.spoken == true ? "$said\n\n$spokenNote" : said;
+  final text = switch (message) {
+    Message(:final relayed?) => relayedText(said, relayed),
+    Message(spoken: true) => "$said\n\n$spokenNote",
+    _ => said,
+  };
   if (message.files.isEmpty) return text;
   final files = message.files
       .map(

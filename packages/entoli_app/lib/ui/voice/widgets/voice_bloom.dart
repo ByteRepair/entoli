@@ -73,12 +73,13 @@ class _VoiceBloomState extends State<VoiceBloom> with TickerProviderStateMixin {
   ValueListenable<double> get _level =>
       widget.state.level ?? const AlwaysStoppedAnimation(0.0);
 
-  /// The microphone stays open while the reply is spoken, so following it there
-  /// would repaint the orb thirty times a second for a level nothing draws.
-  /// Everywhere else [_cycle] is the whole of what moves, stopped included.
-  Listenable _driver() => _mode == BloomMode.listening
-      ? Listenable.merge([_cycle, _breath, _level])
-      : _cycle;
+  /// The level only where somebody is talking: elsewhere [_cycle] is the whole
+  /// of what moves, stopped included.
+  Listenable _driver() => switch (_mode) {
+    BloomMode.listening => Listenable.merge([_cycle, _breath, _level]),
+    BloomMode.speaking => Listenable.merge([_cycle, _level]),
+    BloomMode.thinking || BloomMode.still => _cycle,
+  };
 
   /// Only what this mode has moving. Left running, a hushed microphone or a
   /// failed session is repainted sixty times a second to draw the same frame,
@@ -182,7 +183,11 @@ class _VoiceBloomState extends State<VoiceBloom> with TickerProviderStateMixin {
                         light: light,
                         phase: _cycle.value,
                         breath: _breath.value,
-                        level: mode == BloomMode.listening ? _level.value : 0,
+                        level: switch (mode) {
+                          BloomMode.listening ||
+                          BloomMode.speaking => _level.value,
+                          BloomMode.thinking || BloomMode.still => 0,
+                        },
                       ),
                       child: const SizedBox.expand(),
                     ),
@@ -232,7 +237,7 @@ class BloomPainter extends CustomPainter {
   /// The orb's own breath, 0 to 1 and back.
   final double breath;
 
-  /// How loud the microphone is, and zero wherever that is not being followed.
+  /// How loud whoever is talking is, and zero where that is not followed.
   final double level;
 
   /// How far a ring gets from the orb before it is gone, as a multiple of it,
@@ -257,7 +262,7 @@ class BloomPainter extends CustomPainter {
           // The breath is what keeps a quiet room alive; the voice rides on
           // top of it.
           BloomMode.listening => (0.86 + 0.28 * breath) * (1 + level * 0.22),
-          BloomMode.speaking => 1.02 + 0.2 * _beat,
+          BloomMode.speaking => (1.02 + 0.2 * _beat) * (1 + level * 0.22),
           BloomMode.thinking => 0.74,
           BloomMode.still => 0.66,
         };

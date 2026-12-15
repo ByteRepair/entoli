@@ -138,6 +138,9 @@ class RealtimeSession implements LiveSession {
   }
 
   @override
+  void withdrawAsk() => _owed = false;
+
+  @override
   void cutReply() {
     if (_replying) _send({"type": "response.cancel"});
     if (_playing) _send({"type": "output_audio_buffer.clear"});
