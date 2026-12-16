@@ -85,6 +85,8 @@ void main() {
     expect(microphone.dx, lessThan(voice.dx));
 
     await press(tester, "Dictate");
+    final voiceButton = find.widgetWithIcon(IconButton, Icons.graphic_eq);
+    expect(tester.widget<IconButton>(voiceButton).onPressed, isNull);
     app.voice.session!.hear("Fix it.");
     await settleIo(tester);
     expect(tester.getCenter(find.byTooltip("Stop dictating")), microphone);

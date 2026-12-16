@@ -199,9 +199,9 @@ class ComposerState extends ConsumerState<Composer> {
   /// The field is the microphone's: nothing else edits it meanwhile.
   bool get _dictating => _model.dictation?.isOn ?? false;
 
-  /// Whether the voice button is drawn. Held as it was while dictating: words
-  /// landing would otherwise take it away and slide the X beside it out from
-  /// under the pointer.
+  /// Whether the voice button is drawn. Held as it was while dictating, and
+  /// disabled: words landing would otherwise take it away and slide the X
+  /// beside it out from under the pointer.
   bool _offersVoice(bool canSend) {
     if (!_dictating) {
       _voiceOffered =
@@ -434,7 +434,9 @@ class ComposerState extends ConsumerState<Composer> {
                         child: Padding(
                           padding: const EdgeInsets.only(left: 4),
                           child: IconButton(
-                            onPressed: () => _run(ComposerAction.voice),
+                            onPressed: _dictating
+                                ? null
+                                : () => _run(ComposerAction.voice),
                             icon: const Icon(Icons.graphic_eq),
                             tooltip: context.tr.chat.voiceMode,
                           ),
