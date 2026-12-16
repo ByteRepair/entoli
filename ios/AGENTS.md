@@ -861,6 +861,10 @@ the background is refused and left as it was before, and so is a task the
 system expired. Both are held again when the app next becomes active. It is
 `.fail`, not queued: a queued task would say the work waits while it runs.
 
+**A request that begins no task is made again**, every five seconds while the
+app is in front and once more as it leaves. iOS refuses one under load, and
+iOS 26's `submit` does not report every refusal.
+
 **The task must report progress or it is expired as stalled**, and nothing
 it holds knows its length: a turn, its sub-agents, a long command, a setup.
 Dart already says exactly when work is held, so the progress is a native
@@ -884,9 +888,9 @@ download, sign-in, sync), the paths Android's buttons take, since the app is
 suspended next and the work would be cut off anyway: a sync connection lasts
 exactly as long as the activity. A backup has no stop and is left to finish.
 In front, it drops the hold and leaves the work running, killable again, as
-Android's `onTimeout` does; the jobs held then are not held again, or every
-progress report would bring the activity back, but a job that starts later
-is.
+Android's `onTimeout` does; the jobs held then are not held again until the app
+is next opened, or every progress report would bring the activity back, but a
+job that starts later is.
 
 The task asks for no GPU: background GPU wants the
 `continued-processing.gpu` entitlement, so an MLX turn stops off screen:

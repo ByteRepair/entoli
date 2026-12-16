@@ -26,11 +26,12 @@ enum WorkHold {
   ]
 
   private static var task: BGContinuedProcessingTask?
-  /// Submitted, its launch handler not yet run.
-  private static var pending = false
+  /// The identifier of the request submitted, its task not yet begun.
+  private static var requested: String?
   /// The jobs held when the user stopped the activity in front. They go on,
-  /// unheld, and only a job not among them holds again: otherwise a
-  /// download's next percent would bring the activity straight back.
+  /// unheld, until the app is next opened, and only a job not among them
+  /// holds again: otherwise a download's next percent would bring the
+  /// activity straight back.
   private static var declined: Set<String> = []
   private static var heartbeat: Timer?
   private static var channel: FlutterMethodChannel?
@@ -47,10 +48,18 @@ enum WorkHold {
     channel = FlutterMethodChannel(name: "agent_chat/background", binaryMessenger: messenger)
     channel?.setMethodCallHandler(handle)
     // Refused from the background: work that began there, or a task the
-    // system expired, is held again once the app is in front.
+    // system expired, is held again once the app is in front. Leaving is the
+    // last chance to replace a request the system dropped.
+    for moment in [
+      UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification,
+    ] {
+      NotificationCenter.default.addObserver(forName: moment, object: nil, queue: .main) { _ in
+        resubmit()
+      }
+    }
     NotificationCenter.default.addObserver(
-      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-    ) { _ in if busy { update() } }
+      forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+    ) { _ in declined = [] }
   }
 
   private static func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
@@ -98,17 +107,24 @@ enum WorkHold {
   private static func update() {
     declined.formIntersection(held.keys)
     guard busy else { return finish() }
-    if task == nil && !pending && !Set(held.keys).isSubset(of: declined) { submit() }
+    if task == nil && requested == nil && !Set(held.keys).isSubset(of: declined) { submit() }
     task?.updateTitle(title, subtitle: summary)
   }
 
   private static func submit() {
+    guard UIApplication.shared.applicationState != .background else { return }
     let identifier = "\(taskPrefix).\(UUID().uuidString)"
+    requested = identifier
+    // Asked again until one begins: the system refuses under load, and before
+    // iOS 27 it does not always say so.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+      if requested == identifier { resubmit() }
+    }
     // The wildcard is Info.plist's alone: a handler registers under the
     // concrete id, and a submit with none raises an exception `try` cannot
     // catch. Each id is fresh, since registering one twice kills the app.
     guard BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main, launchHandler: {
-      begin($0 as! BGContinuedProcessingTask)
+      begin($0 as! BGContinuedProcessingTask, for: identifier)
     }) else {
       return NSLog("[background] the continued task's handler was refused")
     }
@@ -116,17 +132,31 @@ enum WorkHold {
       identifier: identifier, title: title, subtitle: summary)
     // Queued, the task would say the work is waiting while it already runs.
     request.strategy = .fail
-    do {
-      try BGTaskScheduler.shared.submit(request)
-      pending = true
-    } catch {
-      NSLog("[background] the continued task was refused: %@", "\(error)")
+    // Not from the main thread, as iOS 27's submit asks.
+    DispatchQueue.global(qos: .userInitiated).async {
+      if #available(iOS 27.0, *) {
+        BGTaskScheduler.shared.submitTaskRequest(request) { if let error = $0 { refused(error) } }
+      } else {
+        do { try BGTaskScheduler.shared.submit(request) } catch { refused(error) }
+      }
     }
   }
 
-  private static func begin(_ started: BGContinuedProcessingTask) {
-    pending = false
-    guard busy, task == nil else { return started.setTaskCompleted(success: true) }
+  private static func refused(_ error: Error) {
+    NSLog("[background] the continued task was refused: %@", "\(error)")
+  }
+
+  /// Give up on a request that has begun no task, and hold what is unheld.
+  private static func resubmit() {
+    if let requested { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: requested) }
+    requested = nil
+    update()
+  }
+
+  private static func begin(_ started: BGContinuedProcessingTask, for identifier: String) {
+    guard requested == identifier else { return started.setTaskCompleted(success: true) }
+    requested = nil
+    guard busy else { return started.setTaskCompleted(success: true) }
     task = started
     started.updateTitle(title, subtitle: summary)
     // The user's stop and the system's expiry both land here, and iOS does
