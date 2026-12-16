@@ -78,6 +78,7 @@ void main() {
     say(sockets.single, " the build.");
 
     await session.setListening(false, finish: true);
+    expect(audio.released, isTrue);
     expect(sockets.single.sent.last["type"], "input_audio.end");
     sockets.single.receive({"type": "transcription.done"});
     await pumpEventQueue();

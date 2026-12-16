@@ -111,6 +111,20 @@ void main() {
     });
   });
 
+  test("the device is let go as the user stops, for the last words", () async {
+    final session = await start();
+    addTearDown(session.dispose);
+    final call = devices.calls.single;
+    await session.setListening(true);
+    await session.setListening(false, finish: true);
+    expect(call.released, isTrue);
+    expect(call.closed, isFalse);
+
+    await session.setListening(true);
+    expect(call.microphone, isTrue);
+    expect(call.released, isFalse);
+  });
+
   test("a commit of nothing said is not waited on", () {
     fakeAsync((async) {
       late ListeningSession session;

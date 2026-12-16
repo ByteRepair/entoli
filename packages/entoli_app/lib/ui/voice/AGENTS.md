@@ -55,8 +55,9 @@ ends, and writes to a `DictationPad`. The composer's is `DictatedWords`: the
 utterance being said stands at the caret as a draft, replaced as more of it is
 heard, and what is written before it is the provider's context. The field is
 disabled while it is on, so the two never edit it at once; a draft the user
-edits after the X is theirs, and what comes for it is dropped. The X shuts the
-microphone at once and keeps the session until what was said before it has been
+edits after the X is theirs, and what comes for it is dropped. The X lets the
+microphone's device go at once, whichever engine hears it, and keeps the
+session until what was said before it has been
 transcribed (`VoiceHeardOut`), or ten seconds pass with nothing new. Sending
 ends it and drops what is still being transcribed, whose message has gone. It
 ends with the composer: a question taking its place, or another chat.
@@ -106,7 +107,9 @@ one accent whoever is talking; what tells the two apart is how they move.
 reply up and is dead unless one is being spoken, and Done goes back to typing,
 which is the seat closing. Pausing is a flag beside the status rather than one
 of its values, because a turn can be running and its reply spoken while the
-microphone is shut. **It is the microphone and nothing else.**
+microphone is shut. **It is the microphone and nothing else**, so the dock goes
+on saying Thinking or Speaking under a mute, and Paused only where it would be
+listening (`hushed`).
 
 The way in is a waveform button left of the composer's send button, drawn
 wherever the platform can listen; with nothing picked it leads to Settings >

@@ -44,6 +44,8 @@ abstract class ServiceTranscription implements StreamingSession {
   @protected
   Future<void> begin();
 
+  /// Off lets the device go: the user has finished, and only waits for what
+  /// they said to be written.
   @protected
   void setMicrophone(bool on);
 

@@ -46,7 +46,8 @@ class VoiceViewState {
 
   bool get isOn => status != VoiceStatus.off && status != VoiceStatus.failed;
 
-  /// The microphone is shut and nothing is being said, which is the one look
-  /// that is about the state rather than the status.
-  bool get hushed => paused && status != VoiceStatus.speaking;
+  /// It would be the user's turn and they are muted, which is the one look
+  /// that is about the state rather than the status. The agent at work or
+  /// talking is not muted with them, and goes on looking so.
+  bool get hushed => paused && status == VoiceStatus.listening;
 }

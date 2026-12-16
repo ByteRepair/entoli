@@ -26,6 +26,10 @@ class DeviceLiveAudio implements LiveAudio {
   StreamSubscription<Uint8List>? _microphone;
   final _whole = WholeSamples();
   var _open = false;
+
+  /// Whether the recorder is wanted, which a mute leaves running: stopping it
+  /// takes the phones' echo canceller and audio focus from under the speaker.
+  var _held = false;
   var _closed = false;
 
   /// What is queued before the speaker refuses more: far past any answer.
@@ -104,7 +108,18 @@ class DeviceLiveAudio implements LiveAudio {
   void setMicrophone(bool on) {
     if (_closed || on == _open) return;
     _open = on;
-    if (!on) _level.value = 0;
+    if (!on) {
+      _level.value = 0;
+      return;
+    }
+    _held = true;
+    unawaited(_settle());
+  }
+
+  @override
+  void releaseMicrophone() {
+    setMicrophone(false);
+    _held = false;
     unawaited(_settle());
   }
 
@@ -112,7 +127,7 @@ class DeviceLiveAudio implements LiveAudio {
   /// another: it takes a moment to open, and a second start inside that
   /// moment is a second recording.
   Future<void> _settle() => _settling = _settling.then((_) async {
-    final wanted = _open && !_closed;
+    final wanted = _held && !_closed;
     if (wanted == (_microphone != null)) return;
     await (wanted ? _listen() : _shut());
   });
@@ -158,9 +173,9 @@ class DeviceLiveAudio implements LiveAudio {
   /// Passed on in whole samples, which a chunk does not have to end on, with
   /// how loud they were.
   void _onHeard(Uint8List chunk) {
-    if (_closed || !_open) return;
+    // Cut even while it is muted: the next chunk follows on from this one.
     final samples = _whole.of(chunk);
-    if (samples.isEmpty) return;
+    if (_closed || !_open || samples.isEmpty) return;
     _level.value = _loudness(samples);
     _heard.add(samples);
   }

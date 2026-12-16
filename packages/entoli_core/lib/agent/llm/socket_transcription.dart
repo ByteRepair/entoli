@@ -118,12 +118,12 @@ abstract class SocketTranscription<S extends LiveSocket>
 
   @override
   void setMicrophone(bool on) {
-    _audio.setMicrophone(on);
     if (!on) {
-      _endAudio();
-    } else if (_socket == null) {
-      unawaited(renew());
+      _audio.releaseMicrophone();
+      return _endAudio();
     }
+    _audio.setMicrophone(true);
+    if (_socket == null) unawaited(renew());
   }
 
   @override

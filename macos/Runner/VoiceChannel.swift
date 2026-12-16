@@ -177,7 +177,9 @@ class VoiceChannel: NSObject {
         // the final deliver what was said — with no partial arrived yet,
         // ending still answers the nothing it heard where a cancellation
         // carries it away. recognizing then tears itself down, wantListening
-        // being false.
+        // being false. The microphone is let go first: the request has all it
+        // is going to hear.
+        stopEngine()
         request?.endAudio()
       } else {
         stopRecognizing()
@@ -413,10 +415,13 @@ class VoiceChannel: NSObject {
     task?.cancel()
     task = nil
     request = nil
-    if engine.isRunning {
-      engine.inputNode.removeTap(onBus: 0)
-      engine.stop()
-    }
+    stopEngine()
+  }
+
+  private func stopEngine() {
+    guard engine.isRunning else { return }
+    engine.inputNode.removeTap(onBus: 0)
+    engine.stop()
   }
 
   private func stopRecognizing() {

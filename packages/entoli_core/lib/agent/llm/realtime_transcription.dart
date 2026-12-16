@@ -134,9 +134,9 @@ class RealtimeTranscription extends ServiceTranscription {
 
   @override
   void setMicrophone(bool on) {
-    _call.setMicrophone(on);
     _finishing?.cancel();
-    if (on) return;
+    if (on) return _call.setMicrophone(true);
+    _call.releaseMicrophone();
     _finishing = Timer(_underWay, () {
       _owed++;
       _call.send(jsonEncode({"type": "input_audio_buffer.commit"}));
