@@ -64,6 +64,9 @@ class LiveSocket {
   /// Not waited on: the service may never answer the goodbye.
   void close() => unawaited(_channel.sink.close());
 
+  /// The scheme of a socket at [server], which is reached over HTTP.
+  static String schemeAt(Uri server) => server.isScheme("http") ? "ws" : "wss";
+
   static StateError get _refused => StateError("The call did not connect.");
 
   /// The service sends its JSON as text or as bytes.

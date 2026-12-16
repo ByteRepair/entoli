@@ -10,6 +10,7 @@ import "../providers.dart";
 import "composer.dart";
 import "devices/chat.dart";
 import "mirror_controller.dart" show Undelivered;
+import "voice/dictated_words.dart";
 import "voice/dictation.dart";
 
 /// One chat's composer apart from how it is drawn: the words, and what they
@@ -21,7 +22,7 @@ class ChatSession {
       text,
       pick: (kind) => pickAttachments(_ref.read(filePickerProvider), kind),
       camera: _ref.read(filePickerProvider).canTakePhoto,
-      dictation: Dictation(_ref),
+      dictation: Dictation(_ref, DictatedWords(text)),
     );
   }
 

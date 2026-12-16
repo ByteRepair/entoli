@@ -9,6 +9,7 @@ import "../../model/voice.dart";
 import "http_stream.dart";
 import "live_socket.dart";
 import "socket_transcription.dart";
+import "speech_socket.dart";
 import "transcription_context.dart";
 
 /// Mistral's realtime transcription. Everything said until the microphone
@@ -46,7 +47,7 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
     );
     final session = jsonDecode(await made.stream.bytesToString());
     final endpoint = under(_baseUrl, "audio/transcriptions/realtime").replace(
-      scheme: _baseUrl.isScheme("http") ? "ws" : "wss",
+      scheme: LiveSocket.schemeAt(_baseUrl),
       queryParameters: {"model": _model},
     );
     final socket = MistralSocket(
@@ -67,20 +68,6 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
   }
 
   @override
-  void hear(MistralSocket socket, Uint8List samples) => socket.send({
-    "type": "input_audio.append",
-    "audio": base64Encode(samples),
-  });
-
-  @override
-  bool endAudio(MistralSocket socket) {
-    socket
-      ..send({"type": "input_audio.flush"})
-      ..send({"type": "input_audio.end"});
-    return false;
-  }
-
-  @override
   void read(MistralSocket socket, Map<String, dynamic> message) {
     switch (message) {
       case {"type": "transcription.text.delta", "text": final String more}:
@@ -95,9 +82,23 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
   }
 }
 
-class MistralSocket extends LiveSocket {
+/// One utterance to Mistral, the audio inside its JSON.
+class MistralSocket extends SpeechSocket {
   MistralSocket(super._channel);
 
-  /// Its utterance so far.
+  /// The utterance so far.
   var said = "";
+
+  @override
+  void hear(Uint8List samples) =>
+      send({"type": "input_audio.append", "audio": base64Encode(samples)});
+
+  @override
+  void endAudio() {
+    send({"type": "input_audio.flush"});
+    send({"type": "input_audio.end"});
+  }
+
+  @override
+  bool get reusable => false;
 }

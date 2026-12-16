@@ -38,7 +38,7 @@ enum ComposerAction {
   stop,
 
   /// Start dictating into the field, or stop.
-  transcribe,
+  dictate,
   voice,
   attachImage,
   takePhoto,
@@ -176,9 +176,7 @@ class ComposerModel extends ChangeNotifier {
     this.dictation,
   }) {
     field.addListener(_sync);
-    dictation
-      ?..pad = DictatedWords(field)
-      ..addListener(_changed);
+    dictation?.addListener(_changed);
     _sync();
   }
 
@@ -188,7 +186,7 @@ class ComposerModel extends ChangeNotifier {
   /// Whether [ComposerAction.takePhoto] has a camera to open.
   final bool camera;
 
-  /// What [ComposerAction.transcribe] listens with, null for none. This
+  /// What [ComposerAction.dictate] listens with, null for none. This
   /// model's own, and disposed with it.
   final Dictation? dictation;
 
@@ -271,7 +269,7 @@ class ComposerModel extends ChangeNotifier {
         submit(queue: true);
       case ComposerAction.stop:
         _turn.onAbort();
-      case ComposerAction.transcribe:
+      case ComposerAction.dictate:
         await dictation?.toggle();
       case ComposerAction.voice:
         _turn.onVoice?.call();
@@ -423,82 +421,12 @@ int triggerPosition(String text, int? caret, CompletionKind kind) =>
   );
 }
 
-/// What is dictated into a field at its caret. The utterance still being said
-/// stands there as a draft, replaced as more of it is heard.
-class DictatedWords implements DictationPad {
-  DictatedWords(this._field);
-
-  final ComposerText _field;
-  ({int start, String text})? _draft;
-
-  /// Short enough for any service: some refuse a long one outright.
-  static const _longest = 400;
-
-  /// The characters that stand for embeds in a field.
-  static final _embeds = RegExp("[\uE000-\uF8FF]");
-
-  @override
-  String? get before {
-    final text = _field.text;
-    final end = _draft?.start ?? _field.caret ?? text.length;
-    var start = 0;
-    if (end > _longest) {
-      start = end - _longest;
-      // From a whole word on.
-      while (start < end && !isCompletionSpace(text.codeUnitAt(start))) {
-        start++;
-      }
-    }
-    final written = text.substring(start, end).replaceAll(_embeds, " ").trim();
-    return written.isEmpty ? null : written;
-  }
-
-  @override
-  void hearing(String words) => _draft = _write(words);
-
-  @override
-  void heard(String words) {
-    _write(words);
-    settle();
-  }
-
-  @override
-  void settle() => _draft = null;
-
-  /// Puts [words] in the draft's place, and answers where they are. A draft
-  /// the user has edited since is theirs, and is left alone.
-  ({int start, String text})? _write(String words) {
-    final draft = _draft;
-    if (draft == null && words.isEmpty) return null;
-    final text = _field.text;
-    final caret = _field.caret ?? text.length;
-    final start = draft?.start ?? caret;
-    final end = start + (draft?.text.length ?? 0);
-    if (end > text.length ||
-        text.substring(start, end) != (draft?.text ?? "")) {
-      return draft;
-    }
-    final rest = text.replaceRange(start, end, "");
-    final written = words.isEmpty
-        ? (text: rest, caret: start)
-        : dictationInserted(rest, start, words);
-    _field.edit(written.text, switch (caret) {
-      _ when caret < start => caret,
-      _ when caret > end => caret + written.caret - end,
-      _ => written.caret,
-    });
-    return (start: start, text: written.text.substring(start, written.caret));
-  }
-}
-
-/// [text] with [words] said at the [caret], or at the end where there is none,
-/// spaced off what is either side.
+/// [text] with [words] said [at] a caret, spaced off what is either side.
 ({String text, int caret}) dictationInserted(
   String text,
-  int? caret,
+  int at,
   String words,
 ) {
-  final at = caret ?? text.length;
   final runsOn = at < text.length && !isCompletionSpace(text.codeUnitAt(at));
   return _typedAt(text, at, runsOn ? "$words " : words);
 }

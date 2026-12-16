@@ -5,11 +5,11 @@ import "package:flutter/foundation.dart" show ValueListenable, protected;
 
 import "../../model/live_voice.dart";
 import "../../model/voice.dart";
-import "live_socket.dart";
+import "speech_socket.dart";
 
-/// A service that writes down, over a socket, the samples it is sent. What
-/// its socket is and how it is spoken to is the subclass's.
-abstract class SocketTranscription<S extends LiveSocket>
+/// A service that writes down, over a socket, the samples it is sent. How to
+/// open one and what it answers is the subclass's.
+abstract class SocketTranscription<S extends SpeechSocket>
     implements ListeningSession {
   SocketTranscription(this._audio);
 
@@ -27,15 +27,6 @@ abstract class SocketTranscription<S extends LiveSocket>
 
   @protected
   Future<S> connect();
-
-  /// Sends [samples] of the microphone, at [LiveAudio.heardRate].
-  @protected
-  void hear(S socket, Uint8List samples);
-
-  /// Says nothing more is coming for now, so the last words are settled.
-  /// Whether [socket] can be spoken into again after it.
-  @protected
-  bool endAudio(S socket);
 
   @protected
   void read(S socket, Map<String, dynamic> message);
@@ -64,16 +55,14 @@ abstract class SocketTranscription<S extends LiveSocket>
       await dispose();
       rethrow;
     }
-    _hearing = _audio.heard.listen((samples) {
-      if (_socket case final socket?) hear(socket, samples);
-    });
+    _hearing = _audio.heard.listen((samples) => _socket?.hear(samples));
     return this;
   }
 
   Future<void> _take() async {
     final socket = await connect();
     if (_closed) return socket.close();
-    if (_socket case final last?) endAudio(last);
+    _socket?.endAudio();
     _socket = socket;
     _sockets.add(socket);
     socket.messages.listen((message) {
@@ -119,8 +108,9 @@ abstract class SocketTranscription<S extends LiveSocket>
     final socket = _socket;
     if (on) {
       if (socket == null) unawaited(renew());
-    } else if (socket != null && !endAudio(socket)) {
-      _socket = null;
+    } else if (socket != null) {
+      socket.endAudio();
+      if (!socket.reusable) _socket = null;
     }
   }
 

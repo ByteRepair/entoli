@@ -209,7 +209,8 @@ abstract class ListeningSession {
   /// speak. [finish] keeps that last utterance instead, and is what the user
   /// saying they have finished talking asks for — mute, and letting go of the
   /// Talk button. A session started with nothing to speak keeps every one said
-  /// before the shut, ending in [VoiceHeardOut].
+  /// before the shut, ending in [VoiceHeardOut]. One that streams drops
+  /// nothing, [finish] or not: the words are with the service already.
   Future<void> setListening(bool on, {bool finish = false});
 
   Future<void> dispose();

@@ -1648,6 +1648,9 @@ class FakeVoiceSession implements VoiceSession {
   var hushed = 0;
   var disposed = false;
 
+  /// Holds [dispose] open, as a device letting go does.
+  Completer<void>? closing;
+
   /// Whether the microphone is open. A session opens shut and the controller
   /// asks for it, which is what taking turns is.
   var listening = false;
@@ -1680,6 +1683,7 @@ class FakeVoiceSession implements VoiceSession {
   @override
   Future<void> dispose() async {
     disposed = true;
+    await closing?.future;
     await _events.close();
   }
 

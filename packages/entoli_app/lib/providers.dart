@@ -587,12 +587,25 @@ ModelRef? streamingTranscriptionPick(AppSettings s) {
     VoiceStyle.realtime => voiceLiveSlot,
     VoiceStyle.turns || VoiceStyle.conversation => voiceRecognitionSlot,
   }.pick(s);
-  for (final config in s.llmProviders) {
-    if (config.id != hears?.providerId) continue;
-    final model = providerOf(config).streamingTranscriptionModel;
-    return model == null ? null : (providerId: config.id, modelId: model);
-  }
-  return null;
+  final config = s.llmProviders.firstWhereOrNull(
+    (p) => p.id == hears?.providerId,
+  );
+  if (config == null) return null;
+  return refOf((
+    providerId: config.id,
+    modelId: providerOf(config).streamingTranscriptionModel,
+  ));
+}
+
+/// [streamingTranscriptionPick] to run, or null where there is none.
+StreamingTranscriptionModel? streamingTranscriptionModel(
+  AppSettings settings,
+  AgentBackend backend,
+) {
+  final pick = streamingTranscriptionPick(settings);
+  return pick == null
+      ? null
+      : backend.resolveModel<StreamingTranscriptionModel>(pick);
 }
 
 /// Every provider the app can reach, and the one list of them: the backend's

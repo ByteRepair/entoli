@@ -1,7 +1,6 @@
 import "dart:async";
 
 import "package:entoli_core/model/background_work.dart";
-import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
 import "package:flutter/foundation.dart";
@@ -55,20 +54,19 @@ abstract interface class DictationPad {
 }
 
 /// Speaking a message into the composer rather than typing it: a session that
-/// only listens, writing to the [pad].
+/// only listens, writing to a [DictationPad].
 ///
 /// **Not voice mode**: nothing is sent and nothing is answered. It shares the
 /// microphone with it, through [RunningVoice], so starting either ends the
 /// other.
 class Dictation extends ChangeNotifier {
-  Dictation(this._ref);
+  Dictation(this._ref, this._pad);
 
   /// How long what was said last has to come back once the user has stopped.
   static const _lastWords = Duration(seconds: 10);
 
   final Ref _ref;
-
-  DictationPad? pad;
+  final DictationPad _pad;
 
   DictationState _state = const DictationOff();
 
@@ -127,10 +125,10 @@ class Dictation extends ChangeNotifier {
   void _onVoice(VoiceEvent event) {
     switch (event) {
       case VoiceHearing(:final text):
-        pad?.hearing(text);
+        _pad.hearing(text);
         if (!isOn) _awaitLastWords();
       case VoiceHeard(:final text):
-        pad?.heard(text);
+        _pad.heard(text);
         if (!isOn) _awaitLastWords();
       case VoiceHeardOut():
         if (!isOn) unawaited(cancel());
@@ -148,7 +146,7 @@ class Dictation extends ChangeNotifier {
 
   Future<void> _end(DictationOff state) async {
     _closing?.cancel();
-    pad?.settle();
+    _pad.settle();
     final session = _session;
     _session = null;
     if (isOn || state.error != null) _show(state);
@@ -179,7 +177,9 @@ class _DictationSession implements MicrophoneHolder {
   StreamSubscription<BackgroundJob>? _stops;
   ProviderSubscription<String?>? _readAloud;
   bool _listening = false;
-  bool _closed = false;
+  Future<void>? _closing;
+
+  bool get _closed => _closing != null;
 
   /// Open the microphone, loading the model the first time. Gives its level,
   /// or null where this was closed meanwhile.
@@ -199,34 +199,29 @@ class _DictationSession implements MicrophoneHolder {
     await _voice?.setListening(false, finish: true);
   }
 
-  /// What listens under the picked models, or null where none can.
-  Future<ListeningSession> Function()? _listener() {
+  /// What listens under the picked models. Throws where none can.
+  Future<ListeningSession> Function() _listener() {
     final settings = _ref.read(appSettingsProvider);
     final backend = _ref.read(agentBackendProvider);
-    final pick = streamingTranscriptionPick(settings);
-    final streaming = pick == null
-        ? null
-        : backend.resolveModel<StreamingTranscriptionModel>(pick);
-    if (streaming != null) {
+    if (streamingTranscriptionModel(settings, backend) case final streaming?) {
       final devices = _ref.read(liveVoiceProvider);
-      return () => streaming.listen(devices, context: _dictation.pad?.before);
+      return () => streaming.listen(devices, context: _dictation._pad.before);
     }
     final hearing = voicePicks(settings, backend).hearing;
-    if (hearing == null) return null;
+    if (hearing == null) {
+      throw StateError(
+        _ref.read(translationProvider).chat.pickATranscriptionModel,
+      );
+    }
     final port = _ref.read(voiceProvider);
     return () => port.start(
-      hearing: hearing.after(() => _dictation.pad?.before),
+      hearing: hearing.after(() => _dictation._pad.before),
       language: settings.voiceLanguage,
     );
   }
 
   Future<ListeningSession?> _load() async {
     final listen = _listener();
-    if (listen == null) {
-      throw StateError(
-        _ref.read(translationProvider).chat.pickATranscriptionModel,
-      );
-    }
     if (!await _running.take(this) || _closed) return null;
     final voice = await listen();
     if (_closed) {
@@ -250,9 +245,10 @@ class _DictationSession implements MicrophoneHolder {
   Future<void> handOver() =>
       identical(_dictation._session, this) ? _dictation.cancel() : close();
 
-  Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
+  /// Done once the microphone is let go, however many ask.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     if (_listening) unawaited(_work.listening(false));
     _listening = false;
     _readAloud?.close();

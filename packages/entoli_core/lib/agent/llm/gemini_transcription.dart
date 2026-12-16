@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:typed_data";
 
 import "package:web_socket_channel/web_socket_channel.dart";
 
@@ -38,15 +37,6 @@ class GeminiTranscription extends SocketTranscription<GeminiLiveSocket> {
     },
     dial: _dial,
   );
-
-  @override
-  void hear(GeminiLiveSocket socket, Uint8List samples) => socket.hear(samples);
-
-  @override
-  bool endAudio(GeminiLiveSocket socket) {
-    socket.endAudio();
-    return true;
-  }
 
   @override
   void read(GeminiLiveSocket socket, Map<String, dynamic> message) {

@@ -3,6 +3,7 @@ import "dart:async";
 import "package:entoli_app/app/composer.dart";
 import "package:entoli_app/app/new_chat_session.dart";
 import "package:entoli_app/app/read_aloud.dart";
+import "package:entoli_app/app/voice/dictated_words.dart";
 import "package:entoli_app/app/voice/dictation.dart";
 import "package:entoli_app/app/voice/running_voice.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
@@ -32,13 +33,14 @@ class _Streaming extends GoogleProvider implements StreamingTranscriptionModel {
 
   @override
   List<Model> serve(String id, ModelInfo? info, ModelHost host) =>
-      id == streamingTranscriptionModel ? [this] : const [];
+      id == this.streamingTranscriptionModel ? [this] : const [];
 
   @override
-  ModelRef get ref => (providerId: id, modelId: streamingTranscriptionModel);
+  ModelRef get ref =>
+      (providerId: id, modelId: this.streamingTranscriptionModel);
 
   @override
-  ModelInfo get info => ModelInfo(id: streamingTranscriptionModel);
+  ModelInfo get info => ModelInfo(id: this.streamingTranscriptionModel);
 
   @override
   Future<ListeningSession> listen(LiveVoice devices, {String? context}) async {
@@ -226,6 +228,26 @@ void main() {
     expect(app.container.read(runningVoiceProvider), other);
   });
 
+  test("the microphone is handed over once it is let go", () async {
+    await app.pickVoiceModels();
+    final dictation = model.dictation!;
+    await dictation.start();
+    final session = app.voice.session!;
+    final closing = session.closing = Completer();
+    addTearDown(() => closing.isCompleted ? null : closing.complete());
+
+    unawaited(dictation.cancel());
+    var taken = false;
+    final taking = app.container
+        .read(runningVoiceProvider.notifier)
+        .take(_Holder())
+        .then((_) => taken = true);
+    await pumpEventQueue();
+    expect(taken, isFalse);
+    closing.complete();
+    await taking;
+  });
+
   test("a message read aloud shuts the microphone", () async {
     await app.pickVoiceModels();
     final dictation = model.dictation!;
@@ -345,7 +367,7 @@ void main() {
   });
 
   test("dictated words are spaced off what is either side", () {
-    expect(dictationInserted("", null, "Hi."), (text: "Hi.", caret: 3));
+    expect(dictationInserted("", 0, "Hi."), (text: "Hi.", caret: 3));
     expect(dictationInserted("ab", 1, "Hi."), (text: "a Hi. b", caret: 6));
     expect(dictationInserted("a b", 1, "Hi."), (text: "a Hi. b", caret: 5));
   });

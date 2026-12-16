@@ -52,7 +52,7 @@ _Place _place(ComposerAction action) => switch (action) {
   ComposerAction.send ||
   ComposerAction.queue ||
   ComposerAction.stop ||
-  ComposerAction.transcribe ||
+  ComposerAction.dictate ||
   ComposerAction.voice => const _Button(),
   ComposerAction.attachImage => _Plus(
     Phrase((tr) => tr.chat.image),
@@ -156,7 +156,7 @@ class ComposerState extends ConsumerState<Composer> {
 
   void _adopt() {
     _model.addListener(_reshaped);
-    _model.dictation?.addListener(_dictationEnded);
+    _model.dictation?.addListener(_sayDictationError);
     _sendState = Listenable.merge([_model.canSend, _model.queues]);
   }
 
@@ -164,7 +164,7 @@ class ComposerState extends ConsumerState<Composer> {
   /// nobody is looking at is the bug.
   void _release(ComposerModel model) {
     model.removeListener(_reshaped);
-    model.dictation?.removeListener(_dictationEnded);
+    model.dictation?.removeListener(_sayDictationError);
     unawaited(model.dictation?.stop());
   }
 
@@ -197,7 +197,7 @@ class ComposerState extends ConsumerState<Composer> {
   }
 
   /// Said where it was not the user who ended it.
-  void _dictationEnded() {
+  void _sayDictationError() {
     if (_model.dictation?.state case DictationOff(:final error?)) {
       say(context, error);
     }
@@ -205,7 +205,7 @@ class ComposerState extends ConsumerState<Composer> {
 
   Future<void> _toggleDictation() async {
     if (!_model.dictating && !await haveDictationModel(context, ref)) return;
-    if (mounted) await _run(ComposerAction.transcribe);
+    if (mounted) await _run(ComposerAction.dictate);
   }
 
   /// Attach what the clipboard holds other than text. False where it held

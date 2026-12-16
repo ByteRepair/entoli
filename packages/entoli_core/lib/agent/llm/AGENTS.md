@@ -245,7 +245,8 @@ session of its own rather than the live conversation's.
   on `goAway` the next is opened under it, the last one's words still heard.
 - **`MistralTranscription`** is a socket per press, opened with a token from
   `/client/sessions` in the subprotocol, since the core's sockets carry no
-  header. The two share `SocketTranscription`, over a `LiveSocket`.
+  header. The two share `SocketTranscription`, and how each is spoken to is its
+  `SpeechSocket`.
 - **`RealtimeTranscription`** is an OpenAI call made with a client secret,
   which is how `/realtime/calls` is documented to take a transcription. It and
   Mistral's are one utterance until the microphone shuts.

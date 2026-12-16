@@ -9,6 +9,7 @@ import "gemini_live_session.dart";
 import "gemini_live_socket.dart";
 import "gemini_transcription.dart";
 import "http_stream.dart";
+import "live_socket.dart";
 import "llm_client.dart";
 import "openai_client.dart";
 
@@ -64,7 +65,7 @@ class GeminiClient extends OpenAiClient {
   ).start();
 
   Uri get _liveEndpoint => baseUrl.replace(
-    scheme: baseUrl.isScheme("http") ? "ws" : "wss",
+    scheme: LiveSocket.schemeAt(baseUrl),
     path: GeminiLiveSocket.path,
     // The one place the Live API takes a key.
     queryParameters: {"key": ?apiKey},

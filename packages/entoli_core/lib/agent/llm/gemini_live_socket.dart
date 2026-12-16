@@ -4,12 +4,12 @@ import "dart:typed_data";
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
-import "live_socket.dart";
+import "speech_socket.dart";
 
 typedef Dial = WebSocketChannel Function(Uri endpoint);
 
 /// A socket to Gemini's Live API, the audio inside its JSON.
-class GeminiLiveSocket extends LiveSocket {
+class GeminiLiveSocket extends SpeechSocket {
   GeminiLiveSocket._(super._channel);
 
   static const path =
@@ -30,7 +30,7 @@ class GeminiLiveSocket extends LiveSocket {
     return socket;
   }
 
-  /// [samples] of the microphone, at [LiveAudio.heardRate].
+  @override
   void hear(Uint8List samples) => send({
     "realtimeInput": {
       "audio": {
@@ -40,9 +40,11 @@ class GeminiLiveSocket extends LiveSocket {
     },
   });
 
-  /// Says the microphone shut, so the service takes what it heard as finished
-  /// without waiting for a silence that is not coming.
+  @override
   void endAudio() => send({
     "realtimeInput": {"audioStreamEnd": true},
   });
+
+  @override
+  bool get reusable => true;
 }
