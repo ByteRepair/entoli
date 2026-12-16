@@ -66,21 +66,19 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
-import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
-import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/model/room/turn.dart"
     show Backoff, exponentialBackoff;
-import "package:entoli_core/agent/llm/providers/provider.dart"
-    show LlmProvider, resolveIn;
+import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/store/linked_instructions_store.dart";
 import "package:entoli_core/store/prompts/prompt_sources.dart" show promptTiers;
 
 import "app/app_menus.dart";
 import "app/settings/model_roles.dart";
+import "app/voice/voice_slots.dart";
 import "../core/platform/platform.dart"
     show createFileWatches, createPromptSources, processEnv, setupComplete;
 import "data/builtin/llm/on_device_provider.dart" show OnDeviceProvider;
@@ -483,42 +481,6 @@ final busyChatsProvider = Provider<ValueListenable<Set<String>>>((ref) {
   return busy;
 });
 
-/// What voice mode listens and speaks with: an on-device model under
-/// [localProviderId], a provider's under its id.
-const voiceRecognitionSlot = ModelSlot(
-  (
-    provider: SettingKeys.voiceRecognitionProviderId,
-    model: SettingKeys.voiceRecognitionModelId,
-  ),
-  suggested: suggestedRecognition,
-  listed: false,
-);
-
-const voiceSpeechSlot = ModelSlot(
-  (
-    provider: SettingKeys.voiceSpeechProviderId,
-    model: SettingKeys.voiceSpeechModelId,
-  ),
-  suggested: suggestedSpeech,
-  listed: false,
-);
-
-/// What holds a realtime conversation by itself.
-const voiceLiveSlot = ModelSlot(
-  (
-    provider: SettingKeys.voiceLiveProviderId,
-    model: SettingKeys.voiceLiveModelId,
-  ),
-  suggested: suggestedLive,
-  listed: false,
-);
-
-/// The chat model that talks between the two.
-const voiceTalkerSlot = ModelSlot((
-  provider: SettingKeys.voiceTalkerProviderId,
-  model: SettingKeys.voiceTalkerModelId,
-), suggested: LlmProviderConfig.lightDefaultOf);
-
 /// [choice] as a ref, where it names a model.
 ModelRef? refOf(ModelChoice choice) => switch (choice) {
   (providerId: final String providerId, modelId: final String modelId) => (
@@ -527,57 +489,6 @@ ModelRef? refOf(ModelChoice choice) => switch (choice) {
   ),
   _ => null,
 };
-
-/// The model each provider suggests for one of voice mode's pickers, which is
-/// what its Default entry there resolves to.
-String? suggestedRecognition(LlmProviderConfig config) =>
-    providerOf(config).transcriptionModel;
-
-String? suggestedSpeech(LlmProviderConfig config) =>
-    providerOf(config).speechModel;
-
-String? suggestedLive(LlmProviderConfig config) => providerOf(config).liveModel;
-
-/// A speech model and which of its voices, by its provider's name for one.
-typedef VoicePick = ({ModelRef model, String? voice});
-
-/// What reads a message out, or null with no speech model picked.
-VoicePick? readingPick(AppSettings s) => switch (voiceSpeechSlot.pick(s)) {
-  final model? => (model: model, voice: s.voiceSpeechVoice),
-  null => null,
-};
-
-/// [pick] as what speaks, or null where no provider serves it.
-Speaking? speakingOf(VoicePick? pick, AgentBackend backend) => pick == null
-    ? null
-    : backend
-          .resolveModel<SynthesisModel>(pick.model)
-          ?.speaking(voice: pick.voice);
-
-/// What a voice session is started with. Null halves are nothing usable: no
-/// pick, or one no provider serves as that kind on this platform.
-({Hearing? hearing, Speaking? speaking}) voicePicks(
-  AppSettings settings,
-  AgentBackend backend,
-) {
-  final hears = voiceRecognitionSlot.pick(settings);
-  return (
-    hearing: hears == null
-        ? null
-        : backend.resolveModel<TranscriptionModel>(hears)?.hearing,
-    speaking: speakingOf(readingPick(settings), backend),
-  );
-}
-
-/// The model a live conversation is held by, or null: none picked, or none a
-/// provider serves as that kind.
-SpeechToSpeechModel? liveVoiceModel(
-  AppSettings settings,
-  AgentBackend backend,
-) {
-  final pick = voiceLiveSlot.pick(settings);
-  return pick == null ? null : backend.resolveModel<SpeechToSpeechModel>(pick);
-}
 
 /// Every provider the app can reach, and the one list of them: the backend's
 /// registry runs models from it, and the pickers and gates resolve picks
@@ -603,93 +514,6 @@ final modelProvidersProvider = Provider<List<LlmProvider>>((ref) {
     ))
       providerOf(config),
   ];
-});
-
-/// [choice] as the [T] some provider serves on this platform, or null. A
-/// system-engine pick is served only where the device has the engine, so a
-/// settings file carried off a phone does not light up voice on a machine
-/// that cannot use it.
-T? _resolved<T extends Model>(
-  Ref ref,
-  ModelRef? Function(AppSettings) setting,
-) {
-  final pick = ref.watch(appSettingsProvider.select(setting));
-  if (pick == null) return null;
-  final host = ModelHost.resolving(
-    cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
-  );
-  return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
-}
-
-/// The voice picks as what they resolve to, for the settings that depend on
-/// which kind of model each is. Resolved to look at, not to run: a session
-/// gets its own from the backend.
-final pickedRecognitionProvider = Provider<TranscriptionModel?>(
-  (ref) => _resolved<TranscriptionModel>(ref, voiceRecognitionSlot.pick),
-);
-
-final pickedSpeechProvider = Provider<SynthesisModel?>(
-  (ref) => _resolved<SynthesisModel>(ref, voiceSpeechSlot.pick),
-);
-
-/// Whether a message can be read out: a speech model picked that a provider
-/// serves. Half of [voiceReadyProvider], because reading a message out needs
-/// nothing to hear with.
-final speechReadyProvider = Provider<bool>(
-  (ref) => ref.watch(pickedSpeechProvider) != null,
-);
-
-final pickedLiveVoiceProvider = Provider<SpeechToSpeechModel?>(
-  (ref) => _resolved<SpeechToSpeechModel>(ref, voiceLiveSlot.pick),
-);
-
-/// A voice picked by a provider's name for it: the setting that holds it, the
-/// names to pick from, and what reads a sample in it, null where nothing can.
-typedef NamedVoice = ({
-  Setting<String> setting,
-  List<String> voices,
-  VoicePick? sample,
-});
-
-/// The voice the speech model reads in, where it names its voices.
-final readingVoiceProvider = Provider<NamedVoice?>((ref) {
-  final speech = ref.watch(pickedSpeechProvider);
-  if (speech == null || !speech.namesVoices) return null;
-  return (
-    setting: SettingKeys.voiceSpeechVoice,
-    voices: speech.voices,
-    sample: ref.watch(appSettingsProvider.select(readingPick)),
-  );
-});
-
-/// The voice the speech-to-speech model answers in.
-final answeringVoiceProvider = Provider<NamedVoice?>((ref) {
-  final live = ref.watch(pickedLiveVoiceProvider);
-  if (live == null) return null;
-  final voice = ref.watch(appSettingsProvider.select((s) => s.voiceLiveVoice));
-  return (
-    setting: SettingKeys.voiceLiveVoice,
-    voices: live.voices,
-    sample: switch (live.sampler) {
-      final reader? => (model: reader, voice: voiceAmong(live.voices, voice)),
-      null => null,
-    },
-  );
-});
-
-/// Whether the composer draws its voice button: the models of the style the
-/// user picked are picked and usable. Anything less and pressing it could
-/// only lead to an apology.
-final voiceReadyProvider = Provider<bool>((ref) {
-  final hearsAndSpeaks =
-      ref.watch(speechReadyProvider) &&
-      ref.watch(pickedRecognitionProvider) != null;
-  return switch (ref.watch(appSettingsProvider.select((s) => s.voiceStyle))) {
-    VoiceStyle.turns => hearsAndSpeaks,
-    VoiceStyle.conversation =>
-      hearsAndSpeaks && _resolved<ChatModel>(ref, voiceTalkerSlot.pick) != null,
-    VoiceStyle.realtime => ref.watch(pickedLiveVoiceProvider) != null,
-  };
 });
 
 /// The languages the device's own engines offer. A future rather than
@@ -920,29 +744,25 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAssistantProject(String? project) =>
       _update((s) => s.assistantProject = project);
 
-  /// A pick from the model catalog; nothing picked is the device's.
-  Future<void> setVoiceRecognition(ModelChoice choice) =>
-      _update((s) => voiceRecognitionSlot.assign(s, choice));
-
-  Future<void> setVoiceLive(ModelChoice choice) =>
-      _update((s) => voiceLiveSlot.assign(s, choice));
-
-  Future<void> setVoiceTalker(ModelChoice choice) =>
-      _update((s) => voiceTalkerSlot.assign(s, choice));
-
-  /// Picking a different voice resets which of its speakers is used: speaker 40
-  /// of Kokoro is nobody in a model with eight.
-  Future<void> setVoiceSpeech(ModelChoice choice) => _update((s) {
-    voiceSpeechSlot.assign(s, choice);
-    s.voiceSpeaker = 0;
-  });
+  /// What voice mode uses [slot] for. Picking a different voice resets which
+  /// of its speakers is used: speaker 40 of Kokoro is nobody in a model with
+  /// eight.
+  Future<void> setVoiceModel(ModelSlot slot, ModelChoice choice) =>
+      _update((s) {
+        slot.assign(s, choice);
+        if (slot == voiceSpeechSlot) s.voiceSpeaker = 0;
+      });
 
   /// An on-device model, by catalog id.
-  Future<void> setVoiceRecognitionModel(String? id) =>
-      setVoiceRecognition((providerId: localProviderId, modelId: id));
+  Future<void> setVoiceRecognitionModel(String? id) => setVoiceModel(
+    voiceRecognitionSlot,
+    (providerId: localProviderId, modelId: id),
+  );
 
-  Future<void> setVoiceSpeechModel(String? id) =>
-      setVoiceSpeech((providerId: localProviderId, modelId: id));
+  Future<void> setVoiceSpeechModel(String? id) => setVoiceModel(
+    voiceSpeechSlot,
+    (providerId: localProviderId, modelId: id),
+  );
 
   /// Which language the system engines are asked for, or null for the
   /// device's. It reaches the next session rather than the one running: the

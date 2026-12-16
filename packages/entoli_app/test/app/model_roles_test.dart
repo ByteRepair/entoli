@@ -8,6 +8,7 @@ import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../fakes.dart";

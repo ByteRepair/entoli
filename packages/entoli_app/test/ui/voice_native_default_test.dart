@@ -3,6 +3,8 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/talk_style.dart";
+import "package:entoli_app/app/voice/voice_models.dart";
 
 import "../harness.dart";
 

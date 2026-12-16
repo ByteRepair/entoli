@@ -8,6 +8,7 @@ import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/composer.dart"
     show ComposerBinding, ComposerModel;
@@ -275,6 +276,26 @@ void main() {
       await starting;
       expect(voiceState(key).status, VoiceStatus.off);
       expect(voiceState(key).error, isNull);
+    });
+
+    test("a realtime model holds it by itself, in the voice picked", () async {
+      live = FakeLiveSession();
+      final model = app.backend.speechToSpeech = FakeSpeechToSpeech(live);
+      await app.seedSettings(
+        AppSettings(
+          voiceStyle: VoiceStyle.realtime,
+          voiceLiveProviderId: "fake",
+          voiceLiveModelId: "live",
+          voiceLiveVoice: "marin",
+        ),
+      );
+      final chat = await app.seedChat();
+      await voiceOf(chat.state.id).start();
+
+      expect(voiceState(chat.state.id).status, VoiceStatus.listening);
+      expect(model.voice, "marin");
+      expect(live.microphone, isTrue);
+      expect(app.voice.session, isNull, reason: "nothing else hears");
     });
 
     test("what the voice answers is the user's message and a reply", () async {

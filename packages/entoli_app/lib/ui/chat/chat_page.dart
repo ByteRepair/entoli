@@ -10,6 +10,7 @@ import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/project.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../../app/voice/voice_models.dart" show speechReadyProvider;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";

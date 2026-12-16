@@ -7,6 +7,7 @@ import "package:entoli_core/model/local_model_store.dart"
     show InstallableLocalModel;
 
 import "../../providers.dart";
+import "../voice/voice_slots.dart";
 import "downloads.dart";
 
 /// Every on-device model's half of [Downloads], text and voice alike: each

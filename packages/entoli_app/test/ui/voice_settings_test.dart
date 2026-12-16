@@ -10,6 +10,9 @@ import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show GoogleProvider;
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/talk_style.dart";
+import "package:entoli_app/app/voice/voice_models.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:entoli_core/agent/llm/providers/openai.dart";
 import "package:entoli_app/ui/widgets/catalog.dart";
 import "package:entoli_app/ui/settings/voice_settings.dart";
@@ -232,7 +235,10 @@ void main() {
     final settings = app.container.read(appSettingsProvider.notifier);
     await io(
       tester,
-      () => settings.setVoiceLive((providerId: "google", modelId: null)),
+      () => settings.setVoiceModel(voiceLiveSlot, (
+        providerId: "google",
+        modelId: null,
+      )),
     );
     await pumpVoice(tester);
     await tester.tap(find.text("Realtime"));
@@ -255,7 +261,10 @@ void main() {
     final settings = app.container.read(appSettingsProvider.notifier);
     await io(
       tester,
-      () => settings.setVoiceLive((providerId: "openai", modelId: null)),
+      () => settings.setVoiceModel(voiceLiveSlot, (
+        providerId: "openai",
+        modelId: null,
+      )),
     );
     await pumpVoice(tester);
     await tester.tap(find.text("Realtime"));
@@ -278,10 +287,10 @@ void main() {
     );
     await io(
       tester,
-      () => app.container.read(appSettingsProvider.notifier).setVoiceSpeech((
-        providerId: "google",
-        modelId: null,
-      )),
+      () => app.container.read(appSettingsProvider.notifier).setVoiceModel(
+        voiceSpeechSlot,
+        (providerId: "google", modelId: null),
+      ),
     );
     await pumpVoice(tester);
 
@@ -631,11 +640,11 @@ void main() {
         await io(tester, () async {
           await app.seedProviders(const [testProvider]);
           final settings = app.container.read(appSettingsProvider.notifier);
-          await settings.setVoiceRecognition((
+          await settings.setVoiceModel(voiceRecognitionSlot, (
             providerId: testProviderId,
             modelId: "stt",
           ));
-          await settings.setVoiceSpeech((
+          await settings.setVoiceModel(voiceSpeechSlot, (
             providerId: testProviderId,
             modelId: "tts",
           ));

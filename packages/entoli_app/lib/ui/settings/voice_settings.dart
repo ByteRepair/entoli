@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_core/model/model_capability.dart" show voiceAmong;
-import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_style.dart";
@@ -12,6 +11,9 @@ import "package:entoli_core/view/widgets/busy.dart";
 
 import "../../app/settings/model_roles.dart" show ModelSlot;
 import "../../app/settings/scope.dart";
+import "../../app/voice/talk_style.dart";
+import "../../app/voice/voice_models.dart";
+import "../../app/voice/voice_slots.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../voice/read_aloud.dart";
@@ -60,21 +62,69 @@ class _VoiceSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final voice = ref.watch(voiceProvider);
     final settings = ref.watch(appSettingsProvider);
-    final notifier = ref.read(appSettingsProvider.notifier);
     final tr = context.tr.settings;
-    final style = settings.voiceStyle;
+    // Where neither a download nor a provider can listen, the system's engine
+    // is the only answer, and a picker of one says nothing.
+    final picksRecognition = voice.hasModelCatalog;
+    final recognition = [
+      if (picksRecognition)
+        _VoicePicker(
+          label: tr.recognitionModel,
+          role: ModelRole.transcription,
+          off: tr.nothingToListenWithVoice,
+          slot: voiceRecognitionSlot,
+        ),
+    ];
     final speech = [
       _VoicePicker(
         label: tr.speechModel,
         role: ModelRole.speech,
         off: tr.nothingToSpeakWithReplies,
         slot: voiceSpeechSlot,
-        onChanged: notifier.setVoiceSpeech,
       ),
       const _SpeakerField(),
       _VoiceField(readingVoiceProvider),
       const _LanguageField(),
     ];
+    final recognises =
+        !picksRecognition || voiceRecognitionSlot.pick(settings) != null;
+    // What the style talks with, whether it has anything to hear with, and
+    // what is no part of the conversation there and is set apart.
+    final (fields, hears, apart) = switch (settings.voiceStyle) {
+      VoiceStyle.turns => ([...recognition, ...speech], recognises, null),
+      VoiceStyle.conversation => (
+        [
+          _VoicePicker(
+            label: tr.talksWithYou,
+            // It hands work over through a tool.
+            role: ModelRole.agent,
+            off: tr.nothingToTalkWithVoice,
+            slot: voiceTalkerSlot,
+          ),
+          ...recognition,
+          ...speech,
+        ],
+        recognises,
+        null,
+      ),
+      // It answers in a voice of its own.
+      VoiceStyle.realtime => (
+        [
+          _VoicePicker(
+            label: tr.hearsAndAnswersYou,
+            role: ModelRole.speechToSpeech,
+            off: tr.nothingToTalkWithVoice,
+            slot: voiceLiveSlot,
+          ),
+          _VoiceField(answeringVoiceProvider),
+        ],
+        true,
+        [
+          SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
+          ...speech,
+        ],
+      ),
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -84,59 +134,19 @@ class _VoiceSection extends ConsumerWidget {
           at: _app,
           title: tr.howYouTalk,
           options: {
-            VoiceStyle.turns: (
-              name: tr.takingTurns,
-              about: tr.youSpeakTheAgent,
-            ),
-            VoiceStyle.conversation: (
-              name: tr.aConversation,
-              about: tr.aQuickModelTalks,
-            ),
-            VoiceStyle.realtime: (
-              name: tr.realtime,
-              about: tr.oneModelHearsYou,
-            ),
+            for (final style in VoiceStyle.values)
+              style: (
+                name: TalkStyle.of(style).name(context.tr),
+                about: TalkStyle.of(style).about(context.tr),
+              ),
           },
         ),
-        if (style == VoiceStyle.realtime) ...[
-          _VoicePicker(
-            label: tr.hearsAndAnswersYou,
-            role: ModelRole.speechToSpeech,
-            off: tr.nothingToTalkWithVoice,
-            slot: voiceLiveSlot,
-            onChanged: notifier.setVoiceLive,
-          ),
-          _VoiceField(answeringVoiceProvider),
-        ],
-        if (style == VoiceStyle.conversation)
-          _VoicePicker(
-            label: tr.talksWithYou,
-            // It hands work over through a tool.
-            role: ModelRole.agent,
-            off: tr.nothingToTalkWithVoice,
-            slot: voiceTalkerSlot,
-            onChanged: notifier.setVoiceTalker,
-          ),
-        // Where neither a download nor a provider can listen, the system's
-        // engine is the only answer, and a picker of one says nothing.
-        if (style != VoiceStyle.realtime && voice.hasModelCatalog)
-          _VoicePicker(
-            label: tr.recognitionModel,
-            role: ModelRole.transcription,
-            off: tr.nothingToListenWithVoice,
-            slot: voiceRecognitionSlot,
-            onChanged: notifier.setVoiceRecognition,
-          ),
-        if (style != VoiceStyle.realtime) ...speech,
+        ...fields,
         // For a room where listening the whole time does not work. It
         // replaces Mute with Talk: the same promise about the microphone,
         // made the other way round.
-        // Without a picker, the system's engine always listens.
         EnabledRows(
-          enabled:
-              style == VoiceStyle.realtime ||
-              !voice.hasModelCatalog ||
-              voiceRecognitionSlot.pick(settings) != null,
+          enabled: hears,
           child: ScopedSwitch(
             setting: SettingKeys.voicePushToTalk,
             at: _app,
@@ -144,12 +154,7 @@ class _VoiceSection extends ConsumerWidget {
             subtitle: tr.openTheMicrophoneOnlyWhile,
           ),
         ),
-        // Realtime answers in a voice of its own, so what reads a message
-        // out is no part of the conversation there, and is set apart.
-        if (style == VoiceStyle.realtime) ...[
-          SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
-          ...speech,
-        ],
+        ...?apart,
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],
     );
@@ -226,30 +231,31 @@ class _VoicePicker extends ConsumerWidget {
     required this.label,
     required this.role,
     required this.off,
-    required this.onChanged,
   });
 
   final ModelSlot slot;
   final String label;
   final ModelRole role;
   final String off;
-  final Future<void> Function(ModelChoice) onChanged;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => LabelledField(
-    label: label,
-    child: ModelPicker(
-      title: label,
-      role: role,
-      nullLabel: context.tr.common.none,
-      defaultOf: slot.suggested!,
-      helperOffText: off,
-      choice: slot.of(ref.watch(appSettingsProvider)),
-      resetTo: () =>
-          ref.read(appSettingsProvider.notifier).roleDefault(slot.keys),
-      onChanged: (choice) => guarded(context, () => onChanged(choice)),
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.read(appSettingsProvider.notifier);
+    return LabelledField(
+      label: label,
+      child: ModelPicker(
+        title: label,
+        role: role,
+        nullLabel: context.tr.common.none,
+        defaultOf: slot.suggested!,
+        helperOffText: off,
+        choice: slot.of(ref.watch(appSettingsProvider)),
+        resetTo: () => settings.roleDefault(slot.keys),
+        onChanged: (choice) =>
+            guarded(context, () => settings.setVoiceModel(slot, choice)),
+      ),
+    );
+  }
 }
 
 /// Reading a sample out in a voice, or stopping it. Off with nothing to read

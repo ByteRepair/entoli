@@ -10,7 +10,7 @@ import "../../app/devices/chat.dart";
 import "../../app/voice/voice_seat.dart";
 import "../../app/voice_controller.dart";
 import "../../core/l10n/translation.dart";
-import "../../providers.dart";
+import "../../app/voice/talk_style.dart" show voiceReadyProvider;
 import "../selection.dart";
 import "../settings/settings_category.dart";
 import "voice_look.dart";
