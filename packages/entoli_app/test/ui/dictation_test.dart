@@ -104,15 +104,15 @@ void main() {
   testWidgets("the + gives its width to the field while dictating", (
     tester,
   ) async {
-    useWindow(tester, const Size(375, 812));
     await pump(tester);
     final plus = find.byType(PopupMenuButton<ComposerAction>);
-    final left = tester.getTopLeft(plus).dx;
-    expect(tester.getTopLeft(find.byType(TextField)).dx, greaterThan(left));
+    final plusLeft = tester.getTopLeft(plus).dx;
+    double fieldLeft() => tester.getTopLeft(find.byType(TextField)).dx;
+    expect(fieldLeft(), greaterThan(plusLeft));
 
     await press(tester, "Dictate");
     expect(plus, findsNothing);
-    expect(tester.getTopLeft(find.byType(TextField)).dx, left);
+    expect(fieldLeft(), plusLeft);
 
     await io(tester, model.dictation!.cancel);
     await settleIo(tester);

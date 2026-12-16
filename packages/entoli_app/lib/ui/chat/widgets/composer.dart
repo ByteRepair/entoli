@@ -330,7 +330,6 @@ class ComposerState extends ConsumerState<Composer> {
                     hintText: _model.dictating
                         ? context.tr.chat.listening
                         : context.tr.chat.messageSentence,
-                    hintMaxLines: 1,
                   ),
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.enter, control: true):
@@ -473,6 +472,7 @@ class ComposerState extends ConsumerState<Composer> {
   static const _messageField = InputDecoration(
     border: InputBorder.none,
     contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    hintMaxLines: 1,
   );
 
   /// The same field, dressed as what it is about to do. Both borders are
