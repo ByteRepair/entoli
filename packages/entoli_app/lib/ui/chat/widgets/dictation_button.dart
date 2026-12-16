@@ -1,32 +1,65 @@
 import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/notice.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../../app/voice/dictation.dart";
 import "../../../core/l10n/translation.dart";
+import "../../voice/voice_setup.dart";
 import "../../voice/widgets/voiceprint.dart";
 import "tucked.dart";
 
 /// The composer's microphone: pressed, it turns into an X and the user's voice
-/// is drawn in a box that slides out of its left side.
-class DictationButton extends StatelessWidget {
-  const DictationButton({
-    super.key,
-    required this.state,
-    required this.onPressed,
-  });
+/// is drawn in a box that slides out of its left side. Keyed by its dictation,
+/// which it is over for as long as it is there.
+class DictationButton extends ConsumerStatefulWidget {
+  const DictationButton(this.dictation, {super.key});
 
-  final DictationState state;
-  final VoidCallback onPressed;
+  final Dictation dictation;
 
   @override
-  Widget build(BuildContext context) => Row(
+  ConsumerState<DictationButton> createState() => _DictationButtonState();
+}
+
+class _DictationButtonState extends ConsumerState<DictationButton> {
+  late final _dictation = widget.dictation;
+
+  @override
+  void initState() {
+    super.initState();
+    _dictation.addListener(_sayError);
+  }
+
+  @override
+  void dispose() {
+    _dictation.removeListener(_sayError);
+    super.dispose();
+  }
+
+  /// Said where it was not the user who ended it.
+  void _sayError() {
+    if (_dictation.state case DictationOff(:final error?)) say(context, error);
+  }
+
+  Future<void> _toggle() async {
+    if (!_dictation.isOn && !await haveDictationModel(context, ref)) return;
+    if (mounted) await _dictation.toggle();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _dictation,
+    builder: (context, _) => _button(_dictation.state),
+  );
+
+  Widget _button(DictationState state) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       Tucked(shown: state.isOn, child: _VoiceBox(state)),
       IconButton(
-        onPressed: onPressed,
+        onPressed: _toggle,
         icon: AnimatedSwitcher(
           duration: unfoldDurationOf(context),
           transitionBuilder: _turn,

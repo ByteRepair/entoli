@@ -36,9 +36,6 @@ enum ComposerAction {
   /// Hold what is typed for after the running turn rather than steer it.
   queue,
   stop,
-
-  /// Start dictating into the field, or stop.
-  dictate,
   voice,
   attachImage,
   takePhoto,
@@ -186,7 +183,7 @@ class ComposerModel extends ChangeNotifier {
   /// Whether [ComposerAction.takePhoto] has a camera to open.
   final bool camera;
 
-  /// What [ComposerAction.dictate] listens with, null for none. This
+  /// What is spoken into [field] rather than typed, null for none. This
   /// model's own, and disposed with it.
   final Dictation? dictation;
 
@@ -269,8 +266,6 @@ class ComposerModel extends ChangeNotifier {
         submit(queue: true);
       case ComposerAction.stop:
         _turn.onAbort();
-      case ComposerAction.dictate:
-        await dictation?.toggle();
       case ComposerAction.voice:
         _turn.onVoice?.call();
       case ComposerAction.attachImage:

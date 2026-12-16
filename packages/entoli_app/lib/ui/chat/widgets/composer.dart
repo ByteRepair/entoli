@@ -18,8 +18,6 @@ import "../../../core/l10n/translation.dart";
 import "../../../providers.dart";
 import "../../widgets/completion_field.dart";
 import "../../../app/composer.dart";
-import "../../../app/voice/dictation.dart";
-import "../../voice/voice_setup.dart";
 import "composer_controller.dart";
 import "composer_embed.dart";
 import "composer_words.dart";
@@ -52,7 +50,6 @@ _Place _place(ComposerAction action) => switch (action) {
   ComposerAction.send ||
   ComposerAction.queue ||
   ComposerAction.stop ||
-  ComposerAction.dictate ||
   ComposerAction.voice => const _Button(),
   ComposerAction.attachImage => _Plus(
     Phrase((tr) => tr.chat.image),
@@ -156,7 +153,6 @@ class ComposerState extends ConsumerState<Composer> {
 
   void _adopt() {
     _model.addListener(_reshaped);
-    _model.dictation?.addListener(_sayDictationError);
     _sendState = Listenable.merge([_model.canSend, _model.queues]);
   }
 
@@ -164,7 +160,6 @@ class ComposerState extends ConsumerState<Composer> {
   /// nobody is looking at is the bug.
   void _release(ComposerModel model) {
     model.removeListener(_reshaped);
-    model.dictation?.removeListener(_sayDictationError);
     unawaited(model.dictation?.stop());
   }
 
@@ -194,18 +189,6 @@ class ComposerState extends ConsumerState<Composer> {
 
   void _reshaped() {
     if (mounted) setState(() {});
-  }
-
-  /// Said where it was not the user who ended it.
-  void _sayDictationError() {
-    if (_model.dictation?.state case DictationOff(:final error?)) {
-      say(context, error);
-    }
-  }
-
-  Future<void> _toggleDictation() async {
-    if (!_model.dictating && !await haveDictationModel(context, ref)) return;
-    if (mounted) await _run(ComposerAction.dictate);
   }
 
   /// Attach what the clipboard holds other than text. False where it held
@@ -403,8 +386,8 @@ class ComposerState extends ConsumerState<Composer> {
                         Tucked(
                           shown: _model.offersDictation,
                           child: DictationButton(
-                            state: dictation.state,
-                            onPressed: _toggleDictation,
+                            dictation,
+                            key: ObjectKey(dictation),
                           ),
                         ),
                       ValueListenableBuilder<bool>(

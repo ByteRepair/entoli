@@ -45,9 +45,9 @@ typedef Synthesize = Future<Uint8List> Function(String text);
 sealed class Hearing {
   const Hearing();
 
-  /// This, told before each utterance what is [written] ahead of it. No model
-  /// on the device takes that.
-  Hearing after(String? Function() written) => this;
+  /// This, told before each utterance the context [read] finds for it. No model on
+  /// the device takes one.
+  Hearing withContext(String? Function() read) => this;
 }
 
 class HearOnDevice extends Hearing {
@@ -60,9 +60,8 @@ class HearThrough extends Hearing {
   final Transcribe transcribe;
 
   @override
-  Hearing after(String? Function() written) => HearThrough(
-    (wav, {context}) => transcribe(wav, context: context ?? written()),
-  );
+  Hearing withContext(String? Function() read) =>
+      HearThrough((wav, {context}) => transcribe(wav, context: read()));
 }
 
 /// What a session speaks with, the same way.

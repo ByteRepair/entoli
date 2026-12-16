@@ -4,12 +4,12 @@ import "dart:typed_data";
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
-import "speech_socket.dart";
+import "live_socket.dart";
 
 typedef Dial = WebSocketChannel Function(Uri endpoint);
 
 /// A socket to Gemini's Live API, the audio inside its JSON.
-class GeminiLiveSocket extends SpeechSocket {
+class GeminiLiveSocket extends LiveSocket {
   GeminiLiveSocket._(super._channel);
 
   static const path =

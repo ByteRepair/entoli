@@ -8,6 +8,7 @@ import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "../../model/voice.dart";
 import "http_stream.dart";
+import "live_message.dart";
 import "service_transcription.dart";
 
 /// OpenAI's Realtime API writing down what it hears and answering nothing.
@@ -88,13 +89,7 @@ class RealtimeTranscription extends ServiceTranscription {
 
   void _read(String message) {
     if (closed) return;
-    final Object? event;
-    try {
-      event = jsonDecode(message);
-    } on FormatException {
-      return logFailure("voice", "a live event was not JSON");
-    }
-    switch (event) {
+    switch (liveMessage(message)) {
       case {
         "type": "conversation.item.input_audio_transcription.delta",
         "item_id": final String item,

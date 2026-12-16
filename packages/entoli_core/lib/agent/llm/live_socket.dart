@@ -1,13 +1,16 @@
 import "dart:async";
 import "dart:convert";
+import "dart:typed_data";
 
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
+import "live_message.dart";
 
-/// One socket of JSON to a live service, which says once it has taken it.
-class LiveSocket {
+/// One socket of JSON to a live service, which says once it has taken it and
+/// is then sent the microphone's samples.
+abstract class LiveSocket {
   LiveSocket(this._channel);
 
   static const _openWithin = Duration(seconds: 15);
@@ -40,7 +43,7 @@ class LiveSocket {
     }
     _channel.stream.listen(
       (frame) {
-        final message = _decoded(frame);
+        final message = liveMessage(frame);
         if (message == null) return;
         if (_taken.isCompleted) return _messages.add(message);
         if (taken(message)) _taken.complete();
@@ -59,6 +62,16 @@ class LiveSocket {
     );
   }
 
+  /// Sends [samples] of the microphone, at [LiveAudio.heardRate].
+  void hear(Uint8List samples);
+
+  /// Says the microphone shut, so what was heard is taken as finished without
+  /// waiting for a silence that is not coming.
+  void endAudio();
+
+  /// Whether it can be spoken into again after [endAudio].
+  bool get reusable;
+
   void send(Map<String, dynamic> message) =>
       _channel.sink.add(jsonEncode(message));
 
@@ -67,20 +80,6 @@ class LiveSocket {
 
   /// The scheme of a socket at [server], which is reached over HTTP.
   static String schemeAt(Uri server) => server.isScheme("http") ? "ws" : "wss";
-
-  /// The service sends its JSON as text or as bytes.
-  static Map<String, dynamic>? _decoded(Object? frame) {
-    try {
-      final json = jsonDecode(
-        frame is List<int> ? utf8.decode(frame) : "$frame",
-      );
-      if (json is Map<String, dynamic>) return json;
-    } on FormatException {
-      // Falls through to the line below.
-    }
-    logFailure("voice", "a live message was not JSON");
-    return null;
-  }
 
   void _dropped() {
     if (!_taken.isCompleted) {

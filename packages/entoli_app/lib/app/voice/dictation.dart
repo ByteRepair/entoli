@@ -28,7 +28,9 @@ final class DictationOff extends DictationState {
 }
 
 /// Loading the model and opening the microphone.
-final class DictationStarting extends DictationState {}
+final class DictationStarting extends DictationState {
+  const DictationStarting();
+}
 
 final class DictationListening extends DictationState {
   const DictationListening(this.level);
@@ -41,7 +43,7 @@ final class DictationListening extends DictationState {
 abstract interface class DictationPad {
   /// What is written ahead of the words to come, null for nothing: it says
   /// what they are about and how a name in them is spelled.
-  String? get before;
+  String? get context;
 
   /// The utterance being said, as far as it has been heard: in place of what
   /// it was before.
@@ -84,7 +86,7 @@ class Dictation extends ChangeNotifier {
   Future<void> start() async {
     if (_disposed || isOn) return;
     _lastWordsDue?.cancel();
-    _show(DictationStarting());
+    _show(const DictationStarting());
     // Stopped a moment ago, it may still be waiting on its last words.
     final session = _session ??= _DictationSession(_ref, this);
     try {
@@ -160,9 +162,10 @@ class Dictation extends ChangeNotifier {
   }
 }
 
-/// One [ListeningSession] being dictated into, and everything held for as long as
-/// it is open. It is what claims the microphone, rather than its [Dictation],
-/// so one abandoned while loading cannot release a later one's claim.
+/// One [ListeningSession] being dictated into, and everything held for as long
+/// as it is open. It is what claims the microphone, rather than its
+/// [Dictation], so one abandoned while loading cannot release a later one's
+/// claim.
 class _DictationSession implements MicrophoneHolder {
   _DictationSession(this._ref, this._dictation)
     : _work = _ref.read(backgroundWorkProvider),
@@ -203,7 +206,7 @@ class _DictationSession implements MicrophoneHolder {
   Future<ListeningSession?> _load() async {
     final listen = dictationOpening(
       _ref,
-      written: () => _dictation._pad.before,
+      context: () => _dictation._pad.context,
     );
     if (listen == null) {
       throw StateError(

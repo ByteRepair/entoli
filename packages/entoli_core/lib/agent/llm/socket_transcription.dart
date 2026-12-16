@@ -6,11 +6,11 @@ import "package:flutter/foundation.dart" show ValueListenable, protected;
 import "../../model/live_voice.dart";
 import "../../model/voice.dart";
 import "service_transcription.dart";
-import "speech_socket.dart";
+import "live_socket.dart";
 
 /// A [ServiceTranscription] over a socket, which is sent the samples. How to
 /// open one and what it answers is the subclass's.
-abstract class SocketTranscription<S extends SpeechSocket>
+abstract class SocketTranscription<S extends LiveSocket>
     extends ServiceTranscription {
   SocketTranscription(this._audio);
 
@@ -80,9 +80,20 @@ abstract class SocketTranscription<S extends SpeechSocket>
     }
   }
 
+  /// [socket] has no more words to give. The last of them, unless the user is
+  /// talking into another or it has its own still to come.
+  @protected
+  void heardOut(S socket) {
+    if (!_sockets.remove(socket)) return;
+    socket.close();
+    if (!listening && !_connecting && _sockets.isEmpty) {
+      report(const VoiceHeardOut());
+    }
+  }
+
   void _dropped(S socket) {
+    if (socket != _socket) return heardOut(socket);
     _sockets.remove(socket);
-    if (socket != _socket) return;
     _socket = null;
     if (!_connecting) dropped(socket.closeReason);
   }

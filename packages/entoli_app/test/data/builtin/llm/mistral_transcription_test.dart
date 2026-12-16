@@ -112,4 +112,20 @@ void main() {
       {"type": "input_audio.end"},
     ]);
   });
+
+  test("is heard out once every utterance is, not the first", () async {
+    await session.setListening(false, finish: true);
+    await session.setListening(true);
+    await pumpEventQueue();
+    await session.setListening(false, finish: true);
+    sockets.first.receive({"type": "transcription.done"});
+    await pumpEventQueue();
+    expect(events, isNot(contains(isA<VoiceHeardOut>())));
+
+    say(sockets.last, "Thanks.");
+    sockets.last.receive({"type": "transcription.done"});
+    await pumpEventQueue();
+    expect((events[events.length - 2] as VoiceHeard).text, "Thanks.");
+    expect(events.last, isA<VoiceHeardOut>());
+  });
 }

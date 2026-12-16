@@ -9,7 +9,6 @@ import "../../model/voice.dart";
 import "http_stream.dart";
 import "live_socket.dart";
 import "socket_transcription.dart";
-import "speech_socket.dart";
 import "vocabulary.dart";
 
 /// Mistral's realtime transcription. Everything said until the microphone
@@ -60,11 +59,10 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
   void read(MistralSocket socket, Map<String, dynamic> message) {
     switch (message) {
       case {"type": "transcription.text.delta", "text": final String more}:
-        socket.said += more;
-        report(VoiceHearing(socket.said.trim()));
+        report(VoiceHearing(socket.add(more).trim()));
       case {"type": "transcription.done"}:
         report(VoiceEvent.settled(socket.said));
-        if (!listening) report(const VoiceHeardOut());
+        heardOut(socket);
       case {"type": "error", "error": {"message": final Object why}}:
         report(VoiceFailed("$why"));
     }
@@ -72,7 +70,7 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
 }
 
 /// One utterance to Mistral, the audio inside its JSON.
-class MistralSocket extends SpeechSocket {
+class MistralSocket extends LiveSocket {
   MistralSocket._(super._channel);
 
   /// Opens one over [channel], returning once the service has taken it.
@@ -96,7 +94,11 @@ class MistralSocket extends SpeechSocket {
   }
 
   /// The utterance so far.
-  var said = "";
+  String get said => _said;
+  var _said = "";
+
+  /// [said], with [more] of it heard.
+  String add(String more) => _said += more;
 
   @override
   void hear(Uint8List samples) =>

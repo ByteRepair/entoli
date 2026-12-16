@@ -7,6 +7,7 @@ import "package:http/http.dart" as http;
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "live_events.dart";
+import "live_message.dart";
 import "http_stream.dart";
 
 /// A speech-to-speech model over OpenAI's Realtime API: the call is made by
@@ -155,13 +156,7 @@ class RealtimeSession implements LiveSession {
   void _send(Map<String, dynamic> event) => _call.send(jsonEncode(event));
 
   void _read(String message) {
-    final Object? event;
-    try {
-      event = jsonDecode(message);
-    } on FormatException {
-      return logFailure("voice", "a live event was not JSON");
-    }
-    switch (event) {
+    switch (liveMessage(message)) {
       case {"type": "input_audio_buffer.speech_started"}:
         _userSpeaking = true;
       // Only an utterance the service kept is put into words.

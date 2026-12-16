@@ -11,9 +11,9 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../providers.dart";
 import "voice_slots.dart";
 
-/// What [setting] picks as the [T] some provider serves on this platform, or null. A
-/// system-engine pick is served only where the device has the engine, so a
-/// settings file carried off a phone does not light up voice on a machine
+/// What [setting] picks as the [T] some provider serves on this platform, or
+/// null. A system-engine pick is served only where the device has the engine,
+/// so a settings file carried off a phone does not light up voice on a machine
 /// that cannot use it.
 T? servedPick<T extends Model>(
   Ref ref,

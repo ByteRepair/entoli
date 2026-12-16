@@ -1,4 +1,3 @@
-import "../completion.dart";
 import "../composer.dart";
 import "../embed_text.dart";
 import "dictation.dart";
@@ -14,22 +13,19 @@ class DictatedWords implements DictationPad {
   /// Short enough for any service: some refuse a long one outright.
   static const _longest = 400;
 
+  static final _partWord = RegExp(r"^\S*\s+");
+
   int get _caret => _field.caret ?? _field.text.length;
 
   @override
-  String? get before {
-    final end = _draft?.start ?? _caret;
-    var start = 0;
-    final text = _field.text;
-    if (end > _longest) {
-      start = end - _longest;
-      // From a whole word on.
-      while (start < end && !isCompletionSpace(text.codeUnitAt(start))) {
-        start++;
-      }
-    }
-    final written = EmbedText.without(text.substring(start, end)).trim();
-    return written.isEmpty ? null : written;
+  String? get context {
+    final ahead = _field.text.substring(0, _draft?.start ?? _caret);
+    final written = EmbedText.without(ahead).trim();
+    if (written.isEmpty) return null;
+    if (written.length <= _longest) return written;
+    return written
+        .substring(written.length - _longest)
+        .replaceFirst(_partWord, "");
   }
 
   @override
@@ -58,9 +54,10 @@ class DictatedWords implements DictationPad {
     final written = words.isEmpty
         ? (text: rest, caret: start)
         : wordsInserted(rest, start, words);
+    final longer = written.caret - end;
     _field.edit(written.text, switch (caret) {
       _ when caret < start => caret,
-      _ when caret > end => caret + written.caret - end,
+      _ when caret > end => caret + longer,
       _ => written.caret,
     });
     _draft = (start: start, text: written.text.substring(start, written.caret));

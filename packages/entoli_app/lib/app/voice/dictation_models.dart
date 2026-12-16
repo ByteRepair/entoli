@@ -18,11 +18,11 @@ final dictationReadyProvider = Provider<bool>(
       ref.watch(pickedRecognitionProvider) != null,
 );
 
-/// What opens the microphone, [written] being what is ahead of the words to
-/// come. Null where there is nothing to dictate with.
+/// What opens the microphone, [context] being what is written ahead of the
+/// words to come. Null where there is nothing to dictate with.
 Future<ListeningSession> Function()? dictationOpening(
   Ref ref, {
-  required String? Function() written,
+  required String? Function() context,
 }) {
   final settings = ref.read(appSettingsProvider);
   final backend = ref.read(agentBackendProvider);
@@ -30,14 +30,14 @@ Future<ListeningSession> Function()? dictationOpening(
     final model = backend.resolveModel<StreamingTranscriptionModel>(pick);
     if (model != null) {
       final devices = ref.read(liveVoiceProvider);
-      return () => model.listen(devices, context: written());
+      return () => model.listen(devices, context: context());
     }
   }
   final hearing = voicePicks(settings, backend).hearing;
   if (hearing == null) return null;
   final port = ref.read(voiceProvider);
   return () => port.start(
-    hearing: hearing.after(written),
+    hearing: hearing.withContext(context),
     language: settings.voiceLanguage,
   );
 }
