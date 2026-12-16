@@ -35,8 +35,6 @@ const _voice =
 const liveNothingHeard =
     "Nothing the user said was caught. Ask them to say it again.";
 
-const liveAgentUnreachable = "The agent could not be reached.";
-
 const liveAgentStarted =
     "The agent has started on it. You will be told what came of it.";
 

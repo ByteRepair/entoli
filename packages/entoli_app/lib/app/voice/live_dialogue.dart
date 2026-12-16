@@ -67,9 +67,7 @@ class LiveDialogue implements VoiceDialogue {
       case HandedOff(:final id, :final heard):
         unawaited(_handOff(id, heard));
       case LiveEnded(:final error):
-        _stage.show(VoiceStatus.failed, error: error);
-        // Nothing is left to hear or say, and the microphone is still held.
-        unawaited(_session.close());
+        _stage.fail(error);
     }
   }
 
@@ -84,9 +82,7 @@ class LiveDialogue implements VoiceDialogue {
       return _session.report(liveNothingHeard, handOff: id);
     }
     final chat = await _stage.chat();
-    if (chat == null) {
-      return _session.report(liveAgentUnreachable, handOff: id);
-    }
+    if (chat == null) return;
     final steered = _working;
     if (_stage.isOn && _stage.status != VoiceStatus.speaking) {
       _stage.show(VoiceStatus.thinking);

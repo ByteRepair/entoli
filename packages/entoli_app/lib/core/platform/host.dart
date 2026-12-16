@@ -30,7 +30,7 @@ import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_paths/entoli_paths.dart" show appDirectories;
 import "package:entoli_voice/entoli_voice.dart"
-    show DeviceLiveVoice, openVoiceModelStore, platformVoice;
+    show PlatformLiveDevices, openVoiceModelStore, platformVoice;
 import "package:entoli_shell/entoli_shell.dart"
     show BundledTools, LocalShell, environmentWithoutAppImage, openRootfsStore;
 import "package:entoli_browser/entoli_browser.dart"
@@ -395,7 +395,7 @@ final ModelProcess _modelProcess = Platform.isMacOS && HelperProcess.canLaunch
     ? HelperModelProcess(HelperProcess.launch)
     : const InAppModelProcess();
 
-LiveVoice createLiveVoice() => const DeviceLiveVoice();
+LiveDevices createLiveDevices() => const PlatformLiveDevices();
 
 Voice createVoice(VoiceModelStore store, String cacheDir) =>
     platformVoice(store, cacheDir, _modelProcess);

@@ -12,8 +12,8 @@ import "voice_strategies.dart" show microphoneRefused;
 /// A live voice on this device: a call over WebRTC, which brings its own
 /// microphone, speaker and echo cancellation on every platform, or the
 /// microphone and the speaker as samples.
-class DeviceLiveVoice implements LiveVoice {
-  const DeviceLiveVoice();
+class PlatformLiveDevices implements LiveDevices {
+  const PlatformLiveDevices();
 
   @override
   LiveCall call() => WebRtcCall();

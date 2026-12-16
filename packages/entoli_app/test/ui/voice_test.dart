@@ -36,7 +36,7 @@ bool _finished(TestApp app, String id) {
   return !view.isRunning && (view.chat?.messages.length ?? 0) >= 2;
 }
 
-/// What the orb is drawn from, which is where everything it is told ends up.
+/// What the voiceprint is drawn from, which is where everything it is told ends up.
 VoiceprintPainter _print(WidgetTester tester) =>
     tester
             .widget<CustomPaint>(
@@ -199,8 +199,6 @@ void main() {
       },
     );
 
-    // The null key is shared by every new voice chat, so what keeps one out of
-    // another's conversation is that the session does not outlive its page.
     test(
       "a second session does not go on speaking into the first chat",
       () async {
@@ -433,6 +431,26 @@ void main() {
       expect(seat()!.chatId, isNull);
       await waitFor(() => app.voice.session != first, what: "another session");
       expect(first.disposed, isTrue);
+    });
+
+    test("another waits for the last to let the microphone go", () async {
+      await app.pickVoiceModels();
+      final voice = app.container.read(voiceSeatProvider.notifier)..open(null);
+      await waitFor(() => app.voice.session != null, what: "the session");
+      final first = app.voice.session!;
+      final letGo = first.disposing = Completer<void>();
+      addTearDown(() {
+        if (!letGo.isCompleted) letGo.complete();
+      });
+
+      voice
+        ..close()
+        ..open(null);
+      await pumpEventQueue();
+      expect(app.voice.session, same(first));
+
+      letGo.complete();
+      await waitFor(() => app.voice.session != first, what: "the next one");
     });
 
     test("asked for again over its chat, the session goes on", () async {
@@ -741,6 +759,7 @@ void main() {
     );
 
     expect(voiceState(id).error, contains("microphone was taken"));
+    expect(app.voice.session!.disposed, isTrue);
   });
 
   test("leaving voice mode closes the session", () async {

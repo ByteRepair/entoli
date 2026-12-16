@@ -112,19 +112,23 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   };
 
   @override
-  void show(VoiceStatus status, {String? error}) {
+  void show(VoiceStatus status) {
+    if (ref.mounted) _show(status);
+  }
+
+  /// The devices go at once, the dock still there to say why.
+  @override
+  void fail([String? why]) {
     if (!ref.mounted) return;
+    unawaited(_shutdown());
     _show(
-      status,
-      error: status == VoiceStatus.failed
-          ? error ?? ref.read(translationProvider).chat.theConversationEnded
-          : null,
+      VoiceStatus.failed,
+      error: why ?? ref.read(translationProvider).chat.theConversationEnded,
     );
   }
 
-  /// Every state write goes through here. Written out at each call site, the
-  /// two `failed` arms silently omitted the level, which is the sort of
-  /// difference nobody sees until the voiceprint stops moving.
+  /// Every state write goes through here. It
+  /// carries over what the caller did not name, the level included.
   void _show(
     VoiceStatus status, {
     String? error,
@@ -174,10 +178,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(ref, this);
     if (dialogue == null) {
       voiceFailed("no models picked");
-      return _show(
-        VoiceStatus.failed,
-        error: ref.read(translationProvider).chat.pickHowYouTalkAnd,
-      );
+      return fail(ref.read(translationProvider).chat.pickHowYouTalkAnd);
     }
 
     // Held before it opens, so whatever ends the session meanwhile closes it
@@ -203,11 +204,8 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       // Closed while it opened, which is no failure.
       if (_dialogue != dialogue) return;
       voiceFailed("session did not start: $e");
-      _dialogue = null;
-      unawaited(dialogue.close());
-      _running.release(this);
       // A StateError's own text is its message under a prefix.
-      _show(VoiceStatus.failed, error: e is StateError ? e.message : "$e");
+      fail(e is StateError ? e.message : "$e");
     }
   }
 
@@ -225,19 +223,17 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   Future<void> handOver() async {
     final id = _chatId;
     // One still loading has no turn of its own to take with it.
-    final loading = state.status == VoiceStatus.starting;
+    final loading = ref.mounted && state.status == VoiceStatus.starting;
     await stop();
     if (id == null || loading || !ref.mounted) return;
     await ref.read(heldChatProvider(id)).hosted.interrupt();
   }
 
   Future<void> stop() async {
-    // Mounted first: reading `state` on a disposed notifier throws, and the
-    // notification's Stop can arrive after the page has gone — where
-    // `onDispose` has already done the shutting down.
-    if (!ref.mounted || state.status == VoiceStatus.off) return;
     await _shutdown();
-    if (ref.mounted) _show(VoiceStatus.off);
+    // Reading `state` on a disposed notifier throws, and the seat may have
+    // let this one go meanwhile.
+    if (ref.mounted && state.status != VoiceStatus.off) _show(VoiceStatus.off);
   }
 
   /// Mute, in `VoiceControls`.
@@ -283,7 +279,13 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     if (ref.mounted) await _dialogue?.hush();
   }
 
-  Future<void> _shutdown() async {
+  Future<void>? _closing;
+
+  /// Once, whoever asks, and every one of them waits for it: the next session
+  /// opens a microphone this one has to have let go of.
+  Future<void> _shutdown() => _closing ??= _close();
+
+  Future<void> _close() async {
     // A session that is off does not read replies out — see "How a session talks".
     _chatEvents?.close();
     _chatEvents = null;
@@ -294,8 +296,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     _stops = null;
     await dialogue?.close();
     _running.release(this);
-    // Only where one was taken. This runs on every close, and `listening` is
-    // a flag rather than a count — telling the platform to let go of a hold
+    // Only where one was taken: `listening` is a flag rather than a count — telling the platform to let go of a hold
     // nothing took drops the one another session is relying on.
     if (held) unawaited(_work.listening(false));
   }
@@ -319,10 +320,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     // is. Nothing to do but speak into it.
     if (_chatId != null) return true;
     if (id == null) {
-      _show(
-        VoiceStatus.failed,
-        error: ref.read(translationProvider).shell.couldNotStartAChat,
-      );
+      fail(ref.read(translationProvider).shell.couldNotStartAChat);
       return false;
     }
     // Published before it is selected: what draws the session follows the
@@ -336,10 +334,8 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
 
 /// Whichever session is running, and null where none is. **One at a time is a
 /// property of the device** — a `VoiceSession` is the microphone and a worker
-/// isolate, and there is one of each — so it is written down here rather than
-/// assumed from there being one page. Two are reachable: the assistant gesture
+/// isolate, and there is one of each. Two are reachable: the assistant gesture
 /// starts one over whatever is on screen, a running session included.
-///
 class RunningVoice extends Notifier<VoiceController?> {
   @override
   VoiceController? build() => null;

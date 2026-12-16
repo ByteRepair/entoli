@@ -153,7 +153,7 @@ final appRestartProvider = Provider<AppRestart>(
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
 
 /// What a live conversation's audio runs over.
-final liveVoiceProvider = Provider<LiveVoice>(
+final liveDevicesProvider = Provider<LiveDevices>(
   (ref) => throw UnimplementedError(),
 );
 final assistantLaunchProvider = Provider<AssistantLaunch>(

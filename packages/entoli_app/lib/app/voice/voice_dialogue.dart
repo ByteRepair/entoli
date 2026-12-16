@@ -45,5 +45,9 @@ abstract interface class VoiceStage {
   /// be, which the session then says.
   Future<HostedChat?> chat();
 
-  void show(VoiceStatus status, {String? error});
+  void show(VoiceStatus status);
+
+  /// The session cannot go on: it is closed, saying [why], or that the
+  /// conversation ended where nothing gave a reason.
+  void fail([String? why]);
 }

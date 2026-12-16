@@ -343,26 +343,8 @@ class AppSettings {
   TempChatTtl get tempChatTtl => doc.of(SettingKeys.tempChatTtl);
   set tempChatTtl(TempChatTtl value) => doc.set(SettingKeys.tempChatTtl, value);
 
-  String? get voiceRecognitionModelId =>
-      doc.read(SettingKeys.voiceRecognitionModelId);
-  set voiceRecognitionModelId(String? value) =>
-      doc.set(SettingKeys.voiceRecognitionModelId, value);
-
-  String? get voiceSpeechModelId => doc.read(SettingKeys.voiceSpeechModelId);
-  set voiceSpeechModelId(String? value) =>
-      doc.set(SettingKeys.voiceSpeechModelId, value);
-
   int get voiceSpeaker => doc.of(SettingKeys.voiceSpeaker);
   set voiceSpeaker(int value) => doc.set(SettingKeys.voiceSpeaker, value);
-
-  String get voiceRecognitionProviderId =>
-      doc.of(SettingKeys.voiceRecognitionProviderId);
-  set voiceRecognitionProviderId(String value) =>
-      doc.set(SettingKeys.voiceRecognitionProviderId, value);
-
-  String get voiceSpeechProviderId => doc.of(SettingKeys.voiceSpeechProviderId);
-  set voiceSpeechProviderId(String value) =>
-      doc.set(SettingKeys.voiceSpeechProviderId, value);
 
   String? get voiceSpeechVoice => doc.read(SettingKeys.voiceSpeechVoice);
   set voiceSpeechVoice(String? value) =>

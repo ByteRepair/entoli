@@ -370,16 +370,17 @@ class OpenAiClient implements LlmClient {
   }
 
   /// A live conversation with [model] through [devices]. [transcriber] is
-  /// what writes the user's words down where the service does not by itself.
+  /// what writes the user's words down; a provider that names none speaks
+  /// OpenAI's protocol, so OpenAI's usual one is asked for.
   LiveSession converse(
-    LiveVoice devices, {
+    LiveDevices devices, {
     required String model,
     String? transcriber,
     String? voice,
   }) => RealtimeSession(
     devices.call(),
     model: model,
-    transcriber: transcriber,
+    transcriber: transcriber ?? "whisper-1",
     voice: voice,
     client: _http,
     baseUrl: baseUrl,

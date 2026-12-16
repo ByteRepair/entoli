@@ -45,7 +45,7 @@ final speechReadyProvider = Provider<bool>(
   (ref) => ref.watch(pickedSpeechProvider) != null,
 );
 
-final pickedLiveVoiceProvider = Provider<SpeechToSpeechModel?>(
+final pickedLiveModelProvider = Provider<SpeechToSpeechModel?>(
   (ref) => _resolved<SpeechToSpeechModel>(ref, voiceLiveSlot.pick),
 );
 
@@ -74,7 +74,7 @@ final readingVoiceProvider = Provider<NamedVoice?>((ref) {
 
 /// The voice the speech-to-speech model answers in.
 final answeringVoiceProvider = Provider<NamedVoice?>((ref) {
-  final live = ref.watch(pickedLiveVoiceProvider);
+  final live = ref.watch(pickedLiveModelProvider);
   if (live == null) return null;
   final voice = ref.watch(appSettingsProvider.select((s) => s.voiceLiveVoice));
   return (

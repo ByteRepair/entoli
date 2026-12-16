@@ -61,7 +61,7 @@ abstract interface class SpeechToSpeechModel implements Model {
   /// The conversation it holds through [devices], which nothing has been
   /// asked of yet. [voice] is the provider's name for one; null takes its
   /// default.
-  LiveSession converse(LiveVoice devices, {String? voice});
+  LiveSession converse(LiveDevices devices, {String? voice});
 
   /// See [SynthesisModel.voices].
   List<String> get voices;

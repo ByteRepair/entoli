@@ -17,7 +17,7 @@ void main() {
 
   /// A session opened against a service that answers the call.
   Future<void> open({int status = 201}) async {
-    final devices = FakeLiveVoice();
+    final devices = FakeLiveDevices();
     session =
         OpenAiClient(
           baseUrl: Uri.parse("https://example.test/v1"),

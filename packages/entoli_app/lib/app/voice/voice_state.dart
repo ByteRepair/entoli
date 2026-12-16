@@ -32,8 +32,7 @@ class VoiceViewState {
   final String? error;
 
   /// The chat this session is speaking into, or null before the first word has
-  /// made one. What the dock finds its chat by, since a
-  /// session started from the new-chat screen has no chat to be keyed on.
+  /// made one, which the `VoiceSeat` follows.
   final String? chatId;
 
   /// The microphone is shut. Not one of the [status] values: a turn can be

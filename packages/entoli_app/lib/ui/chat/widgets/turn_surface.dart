@@ -21,35 +21,27 @@ import "todo_strip.dart";
 /// sub-agents and browser still going, the task list, and the commands
 /// waiting to be approved.
 ///
-/// Shared because voice mode draws the same turn. The widgets were shared from
-/// the start and the *wiring* was not, which is how the voice screen shipped
-/// without a `ResumeBar` — the one screen where a turn is most likely to be cut
-/// off, since talking over a reply aborts it.
-///
-/// The question panel is [TurnQuestions], beside this rather than in it: where it
-/// goes differs — the chat page swaps it for the composer, because there is
-/// nothing useful to type until it is answered, while the voice screen keeps
-/// the circle above it — but how it is wired does not.
+/// The question panel is [TurnQuestions], beside this rather than in it: the
+/// chat page draws it in the composer's place, there being nothing useful to
+/// type until it is answered.
 class TurnSurface extends StatelessWidget {
   const TurnSurface({
     super.key,
     required this.view,
     required this.notifier,
-    this.onWithdrawn,
+    required this.onWithdrawn,
   });
 
   final ChatViewState view;
   final TurnDriver notifier;
 
   /// Where a say taken back from the turn goes: the composer it was typed in.
-  /// Null where there is none, as on the voice screen.
-  final ValueChanged<Draft>? onWithdrawn;
+  final ValueChanged<Draft> onWithdrawn;
 
   @override
   Widget build(BuildContext context) {
     final chat = view.chat;
     final surface = TurnSurfaceModel(view);
-    final restore = onWithdrawn;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -66,12 +58,10 @@ class TurnSurface extends StatelessWidget {
         SteerStrip(
           steering: view.steering,
           onQueue: notifier.queueSteer,
-          onWithdraw: restore == null
-              ? null
-              : (id) async {
-                  final said = await notifier.withdrawSteer(id);
-                  if (said != null) restore(said);
-                },
+          onWithdraw: (id) async {
+            final said = await notifier.withdrawSteer(id);
+            if (said != null) onWithdrawn(said);
+          },
         ),
         for (final approval in surface.approvals)
           if (approvalAnswers(notifier, approval) case final offers)
@@ -99,9 +89,7 @@ class TurnSurface extends StatelessWidget {
   }
 }
 
-/// What the turn is waiting to be told. Its own widget rather than five lines
-/// written out at each page, which is the wiring [TurnSurface] exists to stop
-/// being copied; only *where* it is drawn is the page's business.
+/// What the turn is waiting to be told.
 class TurnQuestions extends StatelessWidget {
   const TurnQuestions({super.key, required this.view, required this.notifier});
 

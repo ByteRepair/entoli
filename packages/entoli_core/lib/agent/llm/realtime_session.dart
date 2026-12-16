@@ -30,7 +30,7 @@ class RealtimeSession implements LiveSession {
   final String _model;
 
   /// What turns the user's speech into the words the chat keeps.
-  final String? _transcriber;
+  final String _transcriber;
   final http.Client _client;
   final Uri _baseUrl;
   final Map<String, String> _headers;
@@ -43,13 +43,10 @@ class RealtimeSession implements LiveSession {
   /// Which reply answered which of the user's words.
   late final _heard = HeardWords(_events.add);
 
-  /// The service is making a reply, during which it refuses to be asked for
-  /// another; [_owed] is the one to ask for after it.
-  var _replying = false;
+  /// While there is a reply the service refuses to be asked for another;
+  /// [_owed] is the one to ask for after it.
+  var _reply = _Reply.none;
   var _owed = false;
-
-  /// A reply was asked for and the service has not said it started.
-  var _asked = false;
 
   var _userSpeaking = false;
   var _playing = false;
@@ -88,8 +85,7 @@ class RealtimeSession implements LiveSession {
     "audio": {
       "input": {
         "turn_detection": {"type": "semantic_vad"},
-        if (_transcriber case final transcriber?)
-          "transcription": {"model": transcriber},
+        "transcription": {"model": _transcriber},
       },
       "output": {"voice": ?_voice},
     },
@@ -132,17 +128,17 @@ class RealtimeSession implements LiveSession {
   /// read what was reported.
   void _askToSpeak() {
     if (_userSpeaking) return;
-    if (_replying) {
+    if (_reply != _Reply.none) {
       _owed = true;
     } else {
-      _replying = _asked = true;
+      _reply = _Reply.asked;
       _send({"type": "response.create"});
     }
   }
 
   @override
   void hush() {
-    if (_replying) _send({"type": "response.cancel"});
+    if (_reply != _Reply.none) _send({"type": "response.cancel"});
     if (_playing) _send({"type": "output_audio_buffer.clear"});
   }
 
@@ -170,7 +166,7 @@ class RealtimeSession implements LiveSession {
         "item_id": final String item,
       }:
         _userSpeaking = false;
-        if (_transcriber != null) _heard.spoken(item);
+        _heard.spoken(item);
       case {
         "type": "conversation.item.input_audio_transcription.completed",
         "item_id": final String item,
@@ -185,10 +181,9 @@ class RealtimeSession implements LiveSession {
         _heard.written(item, "");
       case {"type": "response.created"}:
         _userSpeaking = false;
-        _replying = true;
-        _asked = false;
+        _reply = _Reply.making;
       case {"type": "response.done", "response": final Map response}:
-        _replying = false;
+        _reply = _Reply.none;
         _replied(response);
         if (_owed) {
           _owed = false;
@@ -206,14 +201,11 @@ class RealtimeSession implements LiveSession {
         logFailure("voice", "a live event was refused", error["code"]);
         // Refused for a reply already being made, it is asked again after
         // that one; refused otherwise, there is no reply to wait for.
-        if (_asked) {
-          _asked = false;
-          if (error["code"] == _alreadyReplying) {
-            _owed = true;
-          } else {
-            _replying = false;
-          }
-        }
+        if (_reply != _Reply.asked) return;
+        _owed = _owed || error["code"] == _alreadyReplying;
+        _reply = error["code"] == _alreadyReplying
+            ? _Reply.making
+            : _Reply.none;
     }
   }
 
@@ -253,3 +245,7 @@ class RealtimeSession implements LiveSession {
     _events.end(error);
   }
 }
+
+/// The service's reply, as far as it has got: asked for and not yet started,
+/// or being made.
+enum _Reply { none, asked, making }

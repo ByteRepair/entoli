@@ -53,16 +53,15 @@ void assignRole(AppSettings s, ModelRoleKeys keys, ModelChoice choice) => s.doc
 class ModelSlot {
   const ModelSlot(
     this.keys, {
-    this.suggested,
+    required this.suggested,
     this.shortAsk = false,
     this.listed = true,
   });
 
   final ModelRoleKeys keys;
 
-  /// A provider's own pick for this role; null where providers suggest
-  /// none.
-  final String? Function(LlmProviderConfig)? suggested;
+  /// A provider's own pick for this role, null where it has none.
+  final String? Function(LlmProviderConfig) suggested;
 
   /// Whether a provider's own list of models names every one it has for
   /// this role. Not a voice model, which no endpoint lists.
@@ -73,8 +72,7 @@ class ModelSlot {
   final bool shortAsk;
 
   /// Whether [provider] suggests a model for this role.
-  bool suggestedBy(LlmProviderConfig provider) =>
-      suggested?.call(provider) != null;
+  bool suggestedBy(LlmProviderConfig provider) => suggested(provider) != null;
 
   /// A model named with no provider is on the provider the key falls back
   /// to, which is never written down: an on-device voice model.
@@ -103,8 +101,7 @@ class ModelSlot {
     final (:providerId, :modelId) = choice;
     if (providerId == null) return null;
     final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-    final model =
-        modelId ?? (provider == null ? null : suggested?.call(provider));
+    final model = modelId ?? (provider == null ? null : suggested(provider));
     return model == null ? null : (providerId: providerId, modelId: model);
   }
 }
@@ -185,7 +182,6 @@ class ModelRoleKeeper {
       if (provider == null) continue;
       final dropped =
           slot.listed &&
-          slot.suggested != null &&
           choice.modelId != null &&
           listed[provider]?.contains(choice.modelId) == false;
       if (!gone.contains(provider) && !dropped) continue;

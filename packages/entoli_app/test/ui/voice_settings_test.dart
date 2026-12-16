@@ -205,10 +205,10 @@ void main() {
       );
 
       final settings = app.container.read(appSettingsProvider);
-      expect(
-        (settings.voiceSpeechProviderId, settings.voiceSpeechModelId),
-        (testProviderId, "tts-x"),
-      );
+      expect(voiceSpeechSlot.of(settings), (
+        providerId: testProviderId,
+        modelId: "tts-x",
+      ));
       expect(app.container.read(speechReadyProvider), isTrue);
       // A provider's voice is named, not numbered.
       expect(find.text("Voice 1"), findsNothing);
@@ -344,7 +344,7 @@ void main() {
     // Left picked it would be voice mode failing to start with nothing on
     // screen to say why.
     expect(
-      app.container.read(appSettingsProvider).voiceRecognitionModelId,
+      voiceRecognitionSlot.of(app.container.read(appSettingsProvider)).modelId,
       isNull,
     );
     expect(app.voiceModels.deleted, ["whisper-tiny"]);

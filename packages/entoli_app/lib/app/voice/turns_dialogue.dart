@@ -97,7 +97,7 @@ class TurnsDialogue implements VoiceDialogue {
           _stage.show(VoiceStatus.listening);
         }
       case VoiceFailed(:final message):
-        _stage.show(VoiceStatus.failed, error: message);
+        _stage.fail(message);
     }
   }
 

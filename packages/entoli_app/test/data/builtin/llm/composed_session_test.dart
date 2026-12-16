@@ -60,6 +60,21 @@ void main() {
     ]);
   });
 
+  test("told what came of work once closed, it asks nothing", () async {
+    await open([
+      [
+        said("", const [handOff]),
+      ],
+    ]);
+    voice.hear("what is the weather");
+    await pumpEventQueue();
+
+    await session.close();
+    session.report("On it.", handOff: "call_1");
+    await pumpEventQueue();
+    expect(model.sent, hasLength(1));
+  });
+
   test("a hand-off carries the user's words, and its answer is said", () async {
     await open([
       [

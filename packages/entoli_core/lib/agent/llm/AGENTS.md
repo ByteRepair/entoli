@@ -202,7 +202,7 @@ nothing above them knows which.
   **Conversing is opt-in per provider** (`converses`, false unless
   overridden): an audio chat model has the same modalities and takes no
   call, so OpenAI offers only ids naming realtime and Google only its
-  `-live` ones. A reply asked for and refused leaves nothing to wait for (`_asked`),
+  `-live` ones. A reply asked for and refused leaves nothing to wait for (`_Reply.asked`),
   and an answer waits five seconds at most for words that never come.
 - **`GeminiLiveSession`** is the same kind of model over Gemini's Live API,
   which `GeminiClient.converse` makes: one WebSocket of JSON

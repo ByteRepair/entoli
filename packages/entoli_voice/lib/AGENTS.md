@@ -59,7 +59,7 @@ downloaded model instead.
 
 ## Live calls
 
-`DeviceLiveVoice` (`live_call.dart`) is the core's `LiveVoice`, in the two
+`PlatformLiveDevices` (`live_call.dart`) is the core's `LiveDevices`, in the two
 shapes a service takes audio. A `LiveCall` (`WebRtcCall`) is one per
 realtime conversation over WebRTC: a peer connection carrying the microphone's track out,
 the service's voice in, and a data channel for the session's JSON. It is the
