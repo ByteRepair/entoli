@@ -30,8 +30,20 @@ class FileVoiceModelStore extends VoiceModelStore {
   @override
   Future<String?> directoryOf(VoiceModel model) async {
     final dir = directoryFor(model);
-    return File(p.join(dir, _marker)).existsSync() ? dir : null;
+    return _isWhole(dir, model) ? dir : null;
   }
+
+  /// Marked, and holding what the engine pronounces with: a speech model
+  /// installed before the engine wanted either file is one to fetch again.
+  bool _isWhole(String dir, VoiceModel? model) =>
+      File(p.join(dir, _marker)).existsSync() &&
+      switch (model) {
+        SpeechModel(:final lexicons, :final rules) => [
+          ...lexicons,
+          rules,
+        ].every((name) => File(p.join(dir, name)).existsSync()),
+        _ => true,
+      };
 
   /// Read off the disk rather than off the catalog: what is installed is a
   /// directory with a marker in it, and a model the catalog has since renamed
@@ -44,9 +56,8 @@ class FileVoiceModelStore extends VoiceModelStore {
       if (!dir.existsSync()) continue;
       await for (final entry in dir.list()) {
         if (entry is! Directory) continue;
-        if (File(p.join(entry.path, _marker)).existsSync()) {
-          out.add(p.basename(entry.path));
-        }
+        final id = p.basename(entry.path);
+        if (_isWhole(entry.path, voiceModelById(id))) out.add(id);
       }
     }
     return out;

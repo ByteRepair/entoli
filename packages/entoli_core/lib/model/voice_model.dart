@@ -34,9 +34,8 @@ class VoiceFile extends VoiceDownload {
   String get path => url.split("/").last;
 }
 
-/// A `.tar.bz2` unpacked into the model's directory. Speech models are one of
-/// these because each carries `espeak-ng-data`, which is some 360 files and not
-/// something to fetch one at a time.
+/// A `.tar.bz2` unpacked into the model's directory, which is how sherpa-onnx
+/// publishes a speech model and the rules beside it.
 ///
 /// Every entry's first path segment is dropped: these archives hold exactly one
 /// top-level directory named after the model, and keeping it would put every
@@ -177,9 +176,8 @@ class SpeechModel extends VoiceModel {
     super.parameters,
     super.licence,
     this.voices,
-    this.lexicons = const [],
-    this.dataDir,
-    this.dictDir,
+    required this.lexicons,
+    required this.rules,
     this.speakers = 1,
   });
 
@@ -192,15 +190,13 @@ class SpeechModel extends VoiceModel {
   /// Kokoro and Kitten keep their speakers in one file beside the model.
   final String? voices;
 
-  /// Kokoro's, one per language it phonemises from a dictionary rather than
-  /// through espeak.
+  /// How each word is pronounced, one file per language. The engine knows no
+  /// other way, so a word in none of them is skipped.
   final List<String> lexicons;
 
-  /// espeak-ng's data, which is most of what a speech model weighs.
-  final String? dataDir;
-
-  /// Kokoro's jieba dictionary, for segmenting Chinese.
-  final String? dictDir;
+  /// What spells out numbers, times and money before [lexicons] is asked: a
+  /// digit is in none of them.
+  final String rules;
 
   /// How many voices it has. More than one puts a voice picker beside the
   /// model in settings.
@@ -326,6 +322,18 @@ final recognitionModels = <RecognitionModel>[
   ),
 ];
 
+const _englishLexicon = "lexicon-en-us.txt";
+const _englishLexiconFile = VoiceFile(
+  url: "$_release/$_englishLexicon",
+  bytes: 6305773,
+);
+
+const _englishRules = "english_tn.fst";
+const _englishRulesArchive = VoiceArchive(
+  url: "$_release/english-tn.tar.bz2",
+  bytes: 359717,
+);
+
 /// What speaks. Kokoro is the only multilingual one here — Piper covers over
 /// fifty languages one model at a time, which is a language picker rather
 /// than a multilingual model.
@@ -339,12 +347,15 @@ final speechModels = <SpeechModel>[
     note: Phrase((tr) => tr.catalog.aSingleLightweightVoice),
     model: "en_US-amy-low.onnx",
     tokens: "tokens.txt",
-    dataDir: "espeak-ng-data",
+    lexicons: [_englishLexicon],
+    rules: _englishRules,
     downloads: [
       VoiceArchive(
         url: "$_release/vits-piper-en_US-amy-low-int8.tar.bz2",
         bytes: 21099246,
       ),
+      _englishLexiconFile,
+      _englishRulesArchive,
     ],
   ),
   SpeechModel(
@@ -359,13 +370,16 @@ final speechModels = <SpeechModel>[
     model: "model.int8.onnx",
     voices: "voices.bin",
     tokens: "tokens.txt",
-    dataDir: "espeak-ng-data",
+    lexicons: [_englishLexicon],
+    rules: _englishRules,
     speakers: 8,
     downloads: [
       VoiceArchive(
         url: "$_release/kitten-nano-en-v0_8-int8.tar.bz2",
         bytes: 31220690,
       ),
+      _englishLexiconFile,
+      _englishRulesArchive,
     ],
   ),
   SpeechModel(
@@ -381,14 +395,14 @@ final speechModels = <SpeechModel>[
     voices: "voices.bin",
     tokens: "tokens.txt",
     lexicons: ["lexicon-us-en.txt", "lexicon-gb-en.txt", "lexicon-zh.txt"],
-    dataDir: "espeak-ng-data",
-    dictDir: "dict",
+    rules: _englishRules,
     speakers: 103,
     downloads: [
       VoiceArchive(
         url: "$_release/kokoro-int8-multi-lang-v1_1.tar.bz2",
         bytes: 147031220,
       ),
+      _englishRulesArchive,
     ],
   ),
 ];
@@ -417,6 +431,8 @@ final nativeSpeech = SpeechModel(
   multilingual: false,
   model: "",
   tokens: "",
+  lexicons: [],
+  rules: "",
   downloads: [],
 );
 
@@ -442,6 +458,8 @@ final iosSpeech = SpeechModel(
   multilingual: false,
   model: "",
   tokens: "",
+  lexicons: [],
+  rules: "",
   downloads: [],
 );
 
@@ -466,6 +484,8 @@ final macosSpeech = SpeechModel(
   multilingual: false,
   model: "",
   tokens: "",
+  lexicons: [],
+  rules: "",
   downloads: [],
 );
 
