@@ -135,10 +135,9 @@ abstract interface class LiveSession {
   /// being said is still answered.
   void setMicrophone(bool on, {bool finish = false});
 
-  /// Tells the voice what came of the agent's work, which it then says.
-  /// [handOff] is the [HandedOff] this answers, null for work it did not ask
-  /// for.
-  void report(String result, {String? handOff});
+  /// Tells the voice how the agent's work goes, which it then says. [to] is
+  /// the call this answers, null for what it did not ask for.
+  void report(String result, {ToolCalled? to});
 
   /// Stops what the voice is saying, the conversation going on.
   void hush();
@@ -168,14 +167,63 @@ final class Answered extends LiveEvent {
   final String said;
 }
 
-/// The voice takes what the user said for the agent's work. [id] is what
-/// [LiveSession.report] answers it by.
-final class HandedOff extends LiveEvent {
-  const HandedOff(this.id, {required this.heard});
+/// The voice called a tool, and waits to be answered by [LiveSession.report].
+sealed class ToolCalled extends LiveEvent {
+  const ToolCalled(this.id, {required this.heard});
+
+  /// The call [id] of [tool], which is [HandOffTool] or [AnswerTool].
+  factory ToolCalled.of(
+    String tool,
+    String id, {
+    required Map<dynamic, dynamic>? arguments,
+    required String heard,
+  }) => switch (tool) {
+    AnswerTool.name => PromptAnswered(
+      id,
+      heard: heard,
+      prompt: switch (arguments?["prompt"]) {
+        final num number => number.toInt(),
+        final String number => int.tryParse(number),
+        _ => null,
+      },
+      answer: "${arguments?["answer"] ?? ""}",
+    ),
+    _ => HandedOff(id, heard: heard),
+  };
+
   final String id;
 
-  /// The user's words, as heard.
+  /// The user's words, as heard. Empty where an earlier call answered them.
   final String heard;
+
+  String get tool;
+}
+
+/// The voice takes what the user said for the agent's work.
+final class HandedOff extends ToolCalled {
+  const HandedOff(super.id, {required super.heard});
+
+  @override
+  String get tool => HandOffTool.name;
+}
+
+/// The voice takes what the user said for their answer to a prompt.
+final class PromptAnswered extends ToolCalled {
+  const PromptAnswered(
+    super.id, {
+    required super.heard,
+    required this.prompt,
+    required this.answer,
+  });
+
+  /// The number the voice was told the prompt by. Null where it gave none.
+  final int? prompt;
+
+  /// One of the answers the prompt takes, as the voice named it.
+  final String answer;
+
+  @override
+  String get tool => AnswerTool.name;
 }
 
 /// The conversation is over, with [error] where it did not end by being
@@ -202,6 +250,28 @@ abstract final class HandOffTool {
   };
 }
 
+/// The tool a [LiveSession]'s model answers a prompt with, a permission or a
+/// question the work waits on, once the user has said what their answer is.
+abstract final class AnswerTool {
+  static const name = "answer_prompt";
+  static const description =
+      "Answer the prompt the work is waiting on, with what the user chose. "
+      "Call it only once they have answered in their own voice, after you "
+      "told them what is asked. Never choose for them, and where you are "
+      "unsure what they chose, ask.";
+  static const schema = <String, dynamic>{
+    "type": "object",
+    "properties": {
+      "prompt": {"type": "integer", "description": "The number of the prompt."},
+      "answer": {
+        "type": "string",
+        "description": "The answer they chose, exactly as the prompt lists it.",
+      },
+    },
+    "required": ["prompt", "answer"],
+  };
+}
+
 /// The tool a [LiveSession]'s model says nothing with: everything it is told
 /// asks it for a reply, and how the work is going is not always worth one.
 /// The session answers it, without asking for another reply.
@@ -223,6 +293,11 @@ const liveTools = [
     name: HandOffTool.name,
     description: HandOffTool.description,
     schema: HandOffTool.schema,
+  ),
+  (
+    name: AnswerTool.name,
+    description: AnswerTool.description,
+    schema: AnswerTool.schema,
   ),
   (
     name: SilenceTool.name,

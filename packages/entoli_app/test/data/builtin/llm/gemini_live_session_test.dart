@@ -70,6 +70,11 @@ void main() {
     });
     expect(((setup["tools"] as List).single as Map)["functionDeclarations"], [
       {"name": HandOffTool.name, "description": HandOffTool.description},
+      {
+        "name": AnswerTool.name,
+        "description": AnswerTool.description,
+        "parameters": AnswerTool.schema,
+      },
       {"name": SilenceTool.name, "description": SilenceTool.description},
     ]);
     expect(setup["inputAudioTranscription"], isEmpty);
@@ -146,7 +151,10 @@ void main() {
   });
 
   test("a hand-off's report answers the call", () {
-    session.report("The agent has started on it.", handOff: "call-1");
+    session.report(
+      "The agent has started on it.",
+      to: const HandedOff("call-1", heard: ""),
+    );
     expect(said().single, {
       "toolResponse": {
         "functionResponses": [
@@ -440,6 +448,43 @@ void main() {
         final handed = events.single as HandedOff;
         expect(handed.id, "call-1");
         expect(handed.heard, "Fix the build.");
+
+        unawaited(held.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test("a call that follows has no words to wait for", () {
+      fakeAsync((async) {
+        final (held, events) = opened(async);
+        sockets.last
+          ..receive(heard("No, open a pull request."))
+          ..receive({
+            "toolCall": {
+              "functionCalls": [
+                {
+                  "id": "call-2",
+                  "name": AnswerTool.name,
+                  "args": {"prompt": 3.0, "answer": "deny"},
+                },
+              ],
+            },
+          });
+        async.elapse(const Duration(milliseconds: 500));
+        final answered = events.single as PromptAnswered;
+        expect((answered.prompt, answered.answer), (3, "deny"));
+        expect(answered.heard, "No, open a pull request.");
+
+        held.report("Denied.", to: answered);
+        final response = sockets.last.sent.last["toolResponse"] as Map;
+        expect(
+          (response["functionResponses"] as List).single["name"],
+          AnswerTool.name,
+        );
+
+        sockets.last.receive(call);
+        async.elapse(const Duration(milliseconds: 500));
+        expect((events.last as HandedOff).heard, isEmpty);
 
         unawaited(held.close());
         async.flushMicrotasks();

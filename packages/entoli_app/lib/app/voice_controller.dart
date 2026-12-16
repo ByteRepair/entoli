@@ -8,6 +8,7 @@ import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
+import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
@@ -84,6 +85,12 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
     final id? when _ref.mounted => _ref.read(
       _ref.read(heldChatProvider(id)).view,
     ),
+    _ => null,
+  };
+
+  @override
+  TurnDriver? get driver => switch (_chatId) {
+    final id? when _ref.mounted => _ref.read(heldChatProvider(id)).hosted,
     _ => null,
   };
 

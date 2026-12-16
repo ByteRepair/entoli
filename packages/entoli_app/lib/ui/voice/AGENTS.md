@@ -163,14 +163,31 @@ microphone go at once:
   `packages/entoli_core/lib/agent/llm/AGENTS.md`).
 
 **A live conversation is still the chat's own messages.** The session reports
-two things, each with the user's words as heard: `Answered`, which
-`ChatRoom.exchange` lands as the user's spoken message and a reply with no
+what came of the user's words, each time with those words as heard: `Answered`,
+which `ChatRoom.exchange` lands as the user's spoken message and a reply with no
 turn, and `HandedOff`, where the user's own words are sent as a spoken turn —
 steering the one that is running where one is. **The hand-off tool takes no
 argument**, so nothing a model wrote is ever shown as the user's. The voice
 hears back at once, and when the turn ends it is told the reply (`liveReport`)
-and says it; that summary is not logged, the reply being on screen. A question
-raised by the agent is reported too, and answered on screen.
+and says it; that summary is not logged, the reply being on screen.
+
+**A permission or a question is answered aloud**, on screen still being the
+other way. `VoicePrompts` (`app/voice/voice_prompts.dart`) holds what the work
+waits on and puts it to the user through the voice one at a time, numbered; a
+`VoicePrompt` is one of them, which words itself, names the answers it takes
+(a permission's are the ones its banner offers) and gives the turn the one
+chosen. The voice is told the call whole and says only what it is for, so it
+can explain more when asked. It answers with `answer_prompt` (`PromptAnswered`),
+and `hand_off` is refused until it has, the agent being stopped.
+
+**Only the user answers, and that is checked rather than asked of the model**:
+what a call says reaches the voice and could talk it into agreeing. An answer
+is taken only where the user has spoken since the voice fell silent after being
+told of that prompt. So a prompt raised while the voice speaks is told once it
+stops, and one answer never covers the next. What the words meant is the
+voice's to judge. A question answered in the user's own words (`own_words`) gets
+them as heard, never as the voice put them. The words of an answer go with a
+hand-off right after it, so "no, open a pull request" both denies and steers.
 
 **What is said while a turn runs goes with the next hand-off**, as
 `Message.voiceContext`: a "yes", or words the voice asked to hear again, mean

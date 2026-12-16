@@ -1514,7 +1514,8 @@ class FakeLiveSession implements LiveSession {
   /// What it was opened under. Null until it is.
   String? instructions;
 
-  final reports = <({String result, String? handOff})>[];
+  /// What it was told, [call] being the id of the one that answered.
+  final reports = <({String result, String? call})>[];
   var microphone = false;
   var hushed = 0;
   var closed = false;
@@ -1544,8 +1545,8 @@ class FakeLiveSession implements LiveSession {
   void setMicrophone(bool on, {bool finish = false}) => microphone = on;
 
   @override
-  void report(String result, {String? handOff}) =>
-      reports.add((result: result, handOff: handOff));
+  void report(String result, {ToolCalled? to}) =>
+      reports.add((result: result, call: to?.id));
 
   @override
   void hush() => hushed++;

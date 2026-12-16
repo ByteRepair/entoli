@@ -35,10 +35,14 @@ class GeminiLiveSession implements LiveSession {
   StreamSubscription<Uint8List>? _hearing;
   StreamSubscription<bool>? _playing;
 
-  /// A hand-off held for the user's words, which the service writes down in
+  /// Calls held for the user's words, which the service writes down in
   /// pieces, some or all of them after the call they led to.
-  String? _handingOff;
+  final _calls = <({String tool, String id, Map? arguments})>[];
   Timer? _wordsDue;
+
+  /// The words of the turn being held went with an earlier call of it, so a
+  /// call that follows has none to wait for.
+  var _wordsTaken = false;
   static const _wordsWithin = Duration(seconds: 5);
   static const _wordsSettle = Duration(milliseconds: 500);
 
@@ -106,7 +110,13 @@ class GeminiLiveSession implements LiveSession {
       {
         "functionDeclarations": [
           for (final tool in liveTools)
-            {"name": tool.name, "description": tool.description},
+            {
+              "name": tool.name,
+              "description": tool.description,
+              // The service refuses a schema that takes nothing.
+              if ((tool.schema["properties"] as Map).isNotEmpty)
+                "parameters": tool.schema,
+            },
         ],
       },
     ],
@@ -123,12 +133,12 @@ class GeminiLiveSession implements LiveSession {
   }
 
   @override
-  void report(String result, {String? handOff}) => _send(
-    handOff == null
+  void report(String result, {ToolCalled? to}) => _send(
+    to == null
         ? {
             "realtimeInput": {"text": result},
           }
-        : _responseTo(handOff, HandOffTool.name, {"result": result}),
+        : _responseTo(to.id, to.tool, {"result": result}),
   );
 
   Map<String, dynamic> _responseTo(
@@ -169,42 +179,50 @@ class GeminiLiveSession implements LiveSession {
         _readContent(content);
       case {"toolCall": {"functionCalls": final List calls}}:
         for (final call in calls) {
-          if (call case {"id": final String id, "name": HandOffTool.name}) {
-            _handOff();
-            _handingOff = id;
-            _awaitWords();
-          }
-          if (call case {"id": final String id, "name": SilenceTool.name}) {
-            _silent = true;
-            // A response has the model go on, aloud, unless it is marked not
-            // to; a model that knows no marks reads it as part of the result.
-            _send(
-              _responseTo(id, SilenceTool.name, {
-                "result": SilenceTool.result,
-                "scheduling": "SILENT",
-              }),
-            );
+          switch (call) {
+            case {"id": final String id, "name": SilenceTool.name}:
+              _silent = true;
+              // A response has the model go on, aloud, unless it is marked
+              // not to; a model that knows no marks reads it as part of the
+              // result.
+              _send(
+                _responseTo(id, SilenceTool.name, {
+                  "result": SilenceTool.result,
+                  "scheduling": "SILENT",
+                }),
+              );
+            case {
+              "id": final String id,
+              "name":
+                  final String tool && (HandOffTool.name || AnswerTool.name),
+            }:
+              _calls.add((tool: tool, id: id, arguments: call["args"] as Map?));
+              _awaitWords();
           }
         }
     }
   }
 
-  /// Holds the hand-off until its words have stopped coming, or were never
+  /// Holds the calls until their words have stopped coming, or were never
   /// going to.
   void _awaitWords() {
     _wordsDue?.cancel();
-    _wordsDue = Timer(_heard.isEmpty ? _wordsWithin : _wordsSettle, _handOff);
+    final coming = _heard.isEmpty && !_wordsTaken;
+    _wordsDue = Timer(coming ? _wordsWithin : _wordsSettle, _reportCalls);
   }
 
-  /// Hands off what is held, with the words there are.
-  void _handOff() {
-    _wordsDue?.cancel();
-    _wordsDue = null;
-    final id = _handingOff;
-    _handingOff = null;
-    if (id == null) return;
-    if (_heard.isEmpty) logFailure("voice", "an utterance's words never came");
-    _events.add(HandedOff(id, heard: _taken(_heard)));
+  /// Reports the calls held, the first with the words there are.
+  void _reportCalls() {
+    if (_heard.isEmpty && !_wordsTaken) {
+      logFailure("voice", "an utterance's words never came");
+    }
+    _wordsTaken = true;
+    for (final (:tool, :id, :arguments) in _calls) {
+      _events.add(
+        ToolCalled.of(tool, id, arguments: arguments, heard: _taken(_heard)),
+      );
+    }
+    _calls.clear();
   }
 
   /// A piece of the service's turn: what it heard, what it says and the
@@ -212,7 +230,7 @@ class GeminiLiveSession implements LiveSession {
   void _readContent(Map content) {
     if (content case {"inputTranscription": {"text": final String text}}) {
       _heard.write(text);
-      if (_handingOff != null) _awaitWords();
+      if (_calls.isNotEmpty) _awaitWords();
     }
     if (content case {"outputTranscription": {"text": final String text}}) {
       _answering = true;
@@ -235,12 +253,12 @@ class GeminiLiveSession implements LiveSession {
     final said = _taken(_said);
     final stopped = _stopped;
     final silent = _silent;
-    _answering = _stopped = _silent = false;
+    _answering = _stopped = _silent = _wordsTaken = false;
     // One cut short answered nothing: what the user said stays for the
     // answer that follows.
     if (stopped || said.isEmpty && !silent) return;
-    // What was heard is the agent's, held until the last of it is here.
-    if (_handingOff != null) return;
+    // What was heard goes with the calls, held until the last of it is here.
+    if (_calls.isNotEmpty) return;
     _events.add(Answered(heard: _taken(_heard), said: said));
   }
 
