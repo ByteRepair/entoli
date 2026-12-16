@@ -175,13 +175,10 @@ raised by the agent is reported too, and answered on screen.
 **What is said while a turn runs goes with the next hand-off**, as
 `Message.voiceContext`: a "yes", or words the voice asked to hear again, mean
 nothing without what came before them. The projection puts it before the say,
-and the chat shows it as a "Transcript context" activity after it. What no
-hand-off took is logged as exchanges once the turn ends, so it does not part
-the reply from its turn, and a session that ended first waits for that. After a
-turn Continue could carry on they are not logged, since it is offered only on
-the chat's last message: an open session keeps them for the next turn, and a
-closed one drops them. With no turn running there is nothing to send along,
-each exchange being in the chat already.
+and the chat shows it as a "Transcript context" activity after it. When an
+exchange is kept as messages instead is the room's to decide, whether or not
+the session is still open: see "A spoken exchange is the one reply no turn
+makes" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 
 **What the agent says between its steps is told too** (`liveProgress`), each
 time a tool call follows it, and the voice says it or stays silent. A step

@@ -58,6 +58,7 @@ class ChatController extends Notifier<ChatViewState>
         working: () =>
             _gate.isBusy ||
             room.owesAWake ||
+            room.holdsExchanges ||
             state.isRunning ||
             state.runningJobs.isNotEmpty ||
             state.runningSubAgents.isNotEmpty,
@@ -149,20 +150,17 @@ class ChatController extends Notifier<ChatViewState>
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
-    List<VoiceExchange> voiceContext = const [],
   }) => _gate.enter(
     () => _room.send(
       text,
       attachments: attachments,
       queue: queue,
       spoken: spoken,
-      voiceContext: voiceContext,
     ),
   );
 
   @override
-  Future<void> exchange(String said, String answered) =>
-      _room.exchange(said, answered);
+  Future<void> exchange(VoiceExchange exchange) => _room.exchange(exchange);
 
   @override
   Future<void> queueSteer(String id) => _room.queueSteer(id);

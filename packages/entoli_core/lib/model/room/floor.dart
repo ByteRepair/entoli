@@ -102,14 +102,22 @@ final class Floor {
     _show(says);
   }
 
-  /// Put [say] and the [reply] that answered it on the log and on screen, the
-  /// reply closed as a turn closes one: an exchange no turn made.
-  Future<void> landAnswered(Message say, Message reply) async {
-    await _log.append([
-      ...recordsOf([say, reply]),
-      ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.done),
+  /// Put [exchanges] no turn made on screen and on the log, each reply closed
+  /// as a turn closes one. Shown before they are written, so a turn opening
+  /// meanwhile follows them.
+  Future<void> landAnswered(
+    List<({Message say, Message reply})> exchanges,
+  ) async {
+    _show([
+      for (final (:say, :reply) in exchanges) ...[say, reply],
     ]);
-    _show([say, reply]);
+    _view.updateChat((chat) => chat.copyWith(unfinished: false, cutOff: false));
+    await _log.append([
+      for (final (:say, :reply) in exchanges) ...[
+        ...recordsOf([say, reply]),
+        ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.done),
+      ],
+    ]);
   }
 
   void _show(List<Message> landed) => _view.updateChat(

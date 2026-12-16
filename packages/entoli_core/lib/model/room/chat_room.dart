@@ -40,6 +40,7 @@ import "steers.dart";
 import "thread_changes.dart";
 import "turn.dart";
 import "turn_waits.dart";
+import "voice_exchanges.dart";
 import "withdrawals.dart";
 
 export "room_host.dart";
@@ -59,8 +60,8 @@ export "turn.dart" show Backoff, RetryPolicy, exponentialBackoff;
 /// [Steers] what is said to a running turn, [Roster] who a message addresses,
 /// and [Answers], [HeldStops], [Withdrawals], [RoomReactions], [TurnWaits],
 /// [CallNotes], [IntegrationAnswers], [GoalChanges], [Compactions],
-/// [ThreadChanges], [Rewrites] and [Background] each own the one thing they are
-/// named for.
+/// [ThreadChanges], [Rewrites], [VoiceExchanges] and [Background] each own the
+/// one thing they are named for.
 /// See "The room and its participants" in
 /// `packages/entoli_core/lib/model/room/AGENTS.md`.
 ///
@@ -163,6 +164,13 @@ class ChatRoom {
     _loading,
     newId: _uuid.v4,
   );
+  late final VoiceExchanges _exchanges = VoiceExchanges(
+    _view,
+    _floor,
+    _loading,
+    compose: (said) => _compose(state.chat!, said, const [], spoken: true),
+    newId: _uuid.v4,
+  );
   late final TurnWaits _waits;
   late final IntegrationAnswers _integrations = IntegrationAnswers(
     _view,
@@ -198,6 +206,7 @@ class ChatRoom {
   void reset() {
     _view.show(ChatViewState());
     _floor.clear();
+    _exchanges.clear();
     _answers.close();
   }
 
@@ -229,6 +238,9 @@ class ChatRoom {
   /// A report waits to wake the agent: the room has to stay open to hear it.
   bool get owesAWake => _background.owesAWake;
 
+  /// See [VoiceExchanges.isHolding].
+  bool get holdsExchanges => _exchanges.isHolding;
+
   /// Take a state written elsewhere — the sidebar pinning this chat — in
   /// place. Reloading instead would dispose a running turn. Nothing to do
   /// where the chat is not loaded yet: it reads the same write off disk.
@@ -252,14 +264,13 @@ class ChatRoom {
   /// A `/skill` flagged `invocation: callback` is a [RoomCommand], and is
   /// asked before any of that.
   ///
-  /// [spoken] is a say from voice mode, whose reply is read aloud, and
-  /// [voiceContext] what was said around it that the agent has not been given.
+  /// [spoken] is a say from voice mode, whose reply is read aloud. Said while
+  /// a turn runs, it takes along what was said to the voice meanwhile.
   Future<void> send(
     String text, {
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
-    List<VoiceExchange> voiceContext = const [],
   }) async {
     await _loading.done;
     if (state.chat == null) return;
@@ -271,7 +282,13 @@ class ChatRoom {
     if (chat == null) return;
     await _say(
       chat,
-      _compose(chat, text, files, spoken: spoken, voiceContext: voiceContext),
+      _compose(
+        chat,
+        text,
+        files,
+        spoken: spoken,
+        voiceContext: spoken && _view.isRunning ? _exchanges.take() : const [],
+      ),
       steer: !queue,
     );
   }
@@ -282,6 +299,8 @@ class ChatRoom {
     if (steer && _view.isRunning && _steers.offer(_floor.stamped(say))) {
       return;
     }
+    // Said first, and [say] takes the last place from any turn to carry on.
+    if (!_view.isRunning) unawaited(_exchanges.land());
     await _floor.sayInTurn(chat, say);
   }
 
@@ -301,28 +320,8 @@ class ChatRoom {
     return answer;
   }
 
-  /// What the user [said] aloud and what the voice of a live conversation
-  /// [answered] aloud by itself: both on the log as said, with no turn. The
-  /// reply is whoever would have answered's.
-  ///
-  /// Nothing while a turn runs: its reply is the end of the thread. What is
-  /// said meanwhile goes with the next say, or is kept once the turn is over.
-  Future<void> exchange(String said, String answered) async {
-    await _loading.done;
-    final chat = state.chat;
-    if (chat == null || _view.isRunning) return;
-    final say = _floor.stamped(_compose(chat, said, const [], spoken: true));
-    await _floor.landAnswered(
-      say,
-      Message(
-        id: _uuid.v4(),
-        role: MessageRole.assistant,
-        createdAt: DateTime.now(),
-        author: say.addressees.firstOrNull,
-        parts: [MessagePart.text(text: answered)],
-      ),
-    );
-  }
+  /// See [VoiceExchanges.add].
+  Future<void> exchange(VoiceExchange exchange) => _exchanges.add(exchange);
 
   /// See [Withdrawals.beforeItsTurn].
   Future<void> withdraw(Message say) => _withdrawals.beforeItsTurn(say);
@@ -699,7 +698,9 @@ class ChatRoom {
     if (!goesOn()) {
       _answers.putAway(turn, reason);
       // What was said since is heard.
-      unawaited(_floor.dispatchUnlessWaveRuns());
+      unawaited(
+        _floor.dispatchUnlessWaveRuns().then((_) => _exchanges.landIfQuiet()),
+      );
       return;
     }
     // The user's own words dispatch ahead of the agents': handoffs read the
@@ -713,6 +714,7 @@ class ChatRoom {
     await _floor.settle(reason == TurnEnd.done ? turn.replyId : null);
     // After the settle, whose handoffs are the room's own next turns: a wake
     // waits behind them rather than talking over them.
+    unawaited(_exchanges.landIfQuiet());
     _background.wakeIfQuiet();
   }
 

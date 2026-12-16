@@ -9,20 +9,19 @@ import "package:entoli_core/transcript/turn_driver.dart";
 /// no page in front of it (a trigger, voice, a mirror's requests, the app
 /// going away) holds this; a page holds a `DeviceChat`.
 abstract interface class HostedChat implements TurnDriver {
-  /// [spoken] where the words were heard rather than typed, and
-  /// [voiceContext] what was said around them: see [Message.voiceContext].
+  /// [spoken] where the words were heard rather than typed.
   @override
   Future<void> send(
     String text, {
     List<Attachment> attachments,
     bool queue,
     bool spoken,
-    List<VoiceExchange> voiceContext,
   });
 
-  /// What the user [said] aloud and the voice of a live conversation
-  /// [answered] by itself, kept as a message and its reply with no turn.
-  Future<void> exchange(String said, String answered);
+  /// What the user said aloud and the voice of a live conversation said back
+  /// by itself: kept as a message and its reply with no turn, or read by the
+  /// agent with the next spoken say where a turn runs.
+  Future<void> exchange(VoiceExchange exchange);
 
   /// What a sub-session is told by the chat that started it, and its answer.
   Future<Answer> ask(Message say);
