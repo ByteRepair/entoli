@@ -589,10 +589,13 @@ void main() {
       await settleIo(tester);
       expect(find.text("Language"), findsNothing);
 
-      // The system's recognizer is what hears here.
+      // The system's recognizer is what hears here, so the field is its own
+      // and not the downloaded voice's.
       await tester.tap(find.text("Taking turns"));
       await settleIo(tester);
-      expect(find.text("Language"), findsOneWidget);
+      double top(String label) => tester.getTopLeft(find.text(label)).dy;
+      expect(top("Language"), greaterThan(top("Recognition model")));
+      expect(top("Language"), lessThan(top("Speech model")));
     });
 
     testWidgets("a language this device has no entry for is kept", (

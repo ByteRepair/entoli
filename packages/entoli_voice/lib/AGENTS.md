@@ -452,6 +452,8 @@ are built separately and land in the same object, and a language each would be
 two answers to a question the user was asked once. Null is not a special case
 below that field either: `asked()` resolves it to the device's locale in one
 place, and the recogniser and the synthesiser both read it from there.
+The settings page asks it once too: beneath the recognition model where the
+system's engine hears, else beneath the speech model where it speaks.
 
 **The list is the synthesiser's.** `getAvailableLanguages` is a plain getter on
 a ready `TextToSpeech`, and every phone that can speak at all answers it. Naming

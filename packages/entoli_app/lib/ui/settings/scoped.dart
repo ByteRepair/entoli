@@ -399,6 +399,8 @@ class ScopedModel extends ConsumerWidget {
     this.defaultOf = LlmProviderConfig.chatDefaultOf,
     this.description,
     this.inherited,
+    this.resetsToRole = false,
+    this.write,
   });
 
   final ({Setting<String> provider, Setting<String> model}) keys;
@@ -411,6 +413,13 @@ class ScopedModel extends ConsumerWidget {
 
   /// What nothing picked here falls back to, where a level above picks.
   final ModelChoice? inherited;
+
+  /// Whether reset goes to the role's own default, which may be the device's
+  /// model. An advanced one's always does.
+  final bool resetsToRole;
+
+  /// The write where a change sets off more than the keys.
+  final Future<void> Function(ModelChoice choice)? write;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -425,7 +434,7 @@ class ScopedModel extends ConsumerWidget {
         context,
         ref,
         scope,
-        advanced.isAdvancedAt(scope.level)
+        resetsToRole || advanced.isAdvancedAt(scope.level)
             ? () => scope.roleDefault(keys)
             : null,
       ),
@@ -459,10 +468,12 @@ class ScopedModel extends ConsumerWidget {
         resetTo: resetTo,
         onChanged: (choice) => guarded(
           context,
-          () => scope.writeAll({
-            keys.provider: choice.providerId,
-            keys.model: choice.modelId,
-          }),
+          () =>
+              write?.call(choice) ??
+              scope.writeAll({
+                keys.provider: choice.providerId,
+                keys.model: choice.modelId,
+              }),
         ),
       ),
     );

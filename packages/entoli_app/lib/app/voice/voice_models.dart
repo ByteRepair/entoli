@@ -9,6 +9,7 @@ import "package:entoli_core/model/voice.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
+import "../settings/model_roles.dart" show ModelSlot;
 import "voice_slots.dart";
 
 /// What [setting] picks as the [T] some provider serves on this platform, or
@@ -36,6 +37,16 @@ final pickedRecognitionProvider = Provider<TranscriptionModel?>(
 
 final pickedSpeechProvider = Provider<SynthesisModel?>(
   (ref) => servedPick<SynthesisModel>(ref, voiceSpeechSlot.pick),
+);
+
+/// Whether the pick in a slot is the system's own engine, which is asked for a
+/// language where a model has those it was trained on.
+final systemEngineProvider = Provider.family<bool, ModelSlot>(
+  (ref, slot) => switch (servedPick<Model>(ref, slot.pick)) {
+    TranscriptionModel(:final systemEngine) ||
+    SynthesisModel(:final systemEngine) => systemEngine,
+    _ => false,
+  },
 );
 
 /// Whether a message can be read out: a speech model picked that a provider

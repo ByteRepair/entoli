@@ -62,36 +62,38 @@ class _VoiceSection extends ConsumerWidget {
     final voice = ref.watch(voiceProvider);
     final settings = ref.watch(appSettingsProvider);
     final tr = context.tr.settings;
+    final systemHears = ref.watch(
+      systemEngineProvider(TalkStyle.of(settings.voiceStyle).hearsWith),
+    );
     // Where neither a download nor a provider can listen, the system's engine
     // is the only answer, and a picker of one says nothing.
-    final picksRecognition = voice.hasModelCatalog;
     final recognition = [
-      if (picksRecognition)
-        _VoicePicker(
+      if (voice.hasModelCatalog)
+        _VoiceModelField(
           label: tr.recognitionModel,
           role: ModelRole.transcription,
           off: tr.nothingToListenWithVoice,
           slot: voiceRecognitionSlot,
-        ),
+        )
+      else if (systemHears)
+        const _LanguageField(),
     ];
-    final speech = [
-      _VoicePicker(
-        label: tr.speechModel,
-        role: ModelRole.speech,
-        off: tr.nothingToSpeakWithReplies,
-        slot: voiceSpeechSlot,
-      ),
-      const _SpeakerField(),
-      _VoiceField(readingVoiceProvider),
-      const _LanguageField(),
-    ];
+    final speech = _VoiceModelField(
+      label: tr.speechModel,
+      role: ModelRole.speech,
+      off: tr.nothingToSpeakWithReplies,
+      slot: voiceSpeechSlot,
+      voices: [const _SpeakerField(), _VoiceField(readingVoiceProvider)],
+      // One language is heard and spoken, so it is asked once.
+      asksLanguage: !systemHears,
+    );
     // What the style talks with, and what is no part of the conversation
     // there and is set apart.
     final (:fields, :apart) = switch (settings.voiceStyle) {
-      VoiceStyle.turns => (fields: [...recognition, ...speech], apart: null),
+      VoiceStyle.turns => (fields: [...recognition, speech], apart: null),
       VoiceStyle.conversation => (
         fields: [
-          _VoicePicker(
+          _VoiceModelField(
             label: tr.talksWithYou,
             // It hands work over through a tool.
             role: ModelRole.agent,
@@ -99,24 +101,24 @@ class _VoiceSection extends ConsumerWidget {
             slot: voiceTalkerSlot,
           ),
           ...recognition,
-          ...speech,
+          speech,
         ],
         apart: null,
       ),
       // It answers in a voice of its own.
       VoiceStyle.realtime => (
         fields: [
-          _VoicePicker(
+          _VoiceModelField(
             label: tr.hearsAndAnswersYou,
             role: ModelRole.speechToSpeech,
             off: tr.nothingToTalkWithVoice,
             slot: voiceLiveSlot,
+            voices: [_VoiceField(answeringVoiceProvider)],
           ),
-          _VoiceField(answeringVoiceProvider),
         ],
         apart: [
           SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
-          ...speech,
+          speech,
         ],
       ),
     };
@@ -204,13 +206,16 @@ class _VoiceField extends ConsumerWidget {
       voice.isEmpty ? voice : voice[0].toUpperCase() + voice.substring(1);
 }
 
-/// The model in one of voice mode's [slot]s.
-class _VoicePicker extends ConsumerWidget {
-  const _VoicePicker({
+/// The model in one of voice mode's [slot]s, and beneath it what that model is
+/// set up with: which of its voices, and the language where it is the system's.
+class _VoiceModelField extends ConsumerWidget {
+  const _VoiceModelField({
     required this.slot,
     required this.label,
     required this.role,
     required this.off,
+    this.voices = const [],
+    this.asksLanguage = true,
   });
 
   final ModelSlot slot;
@@ -218,22 +223,33 @@ class _VoicePicker extends ConsumerWidget {
   final ModelRole role;
   final String off;
 
+  /// The fields picking its voice, each drawn only for a model it is about.
+  final List<Widget> voices;
+
+  /// False where another field on the page already asks for it.
+  final bool asksLanguage;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.read(appSettingsProvider.notifier);
-    return LabelledField(
-      label: label,
-      child: ModelPicker(
-        title: label,
-        role: role,
-        nullLabel: context.tr.common.none,
-        defaultOf: slot.suggested,
-        helperOffText: off,
-        choice: slot.of(ref.watch(appSettingsProvider)),
-        resetTo: () => settings.roleDefault(slot.keys),
-        onChanged: (choice) =>
-            guarded(context, () => settings.setVoiceModel(slot, choice)),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ScopedModel(
+          keys: slot.keys,
+          at: _app,
+          title: label,
+          nullLabel: context.tr.common.none,
+          role: role,
+          defaultOf: slot.suggested,
+          description: off,
+          resetsToRole: true,
+          write: (choice) => settings.setVoiceModel(slot, choice),
+        ),
+        ...voices,
+        if (asksLanguage && ref.watch(systemEngineProvider(slot)))
+          const _LanguageField(),
+      ],
     );
   }
 }
@@ -379,22 +395,13 @@ class _SpeakerField extends ConsumerWidget {
   }
 }
 
-/// Which language the device's own engines are asked to hear and speak in:
-/// the question [_SpeakerField] answers for a downloaded model, so the two
-/// never draw together. Nothing is drawn where the device names no languages, or
-/// where neither engine is used: a style may hear with a model of its own.
+/// Which language the device's own engines are asked to hear and speak in.
+/// Nothing is drawn where the device names no languages.
 class _LanguageField extends ConsumerWidget {
   const _LanguageField();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final style = ref.watch(appSettingsProvider.select((s) => s.voiceStyle));
-    final recognizes = TalkStyle.of(style).hearsWith == voiceRecognitionSlot;
-    final native =
-        (recognizes &&
-            ref.watch(pickedRecognitionProvider)?.systemEngine == true) ||
-        ref.watch(pickedSpeechProvider)?.systemEngine == true;
-    if (!native) return const SizedBox.shrink();
     final offered = ref.watch(systemVoiceLanguagesProvider).value ?? const [];
     if (offered.isEmpty) return const SizedBox.shrink();
     final scope = scopeOf(ref, _app);
