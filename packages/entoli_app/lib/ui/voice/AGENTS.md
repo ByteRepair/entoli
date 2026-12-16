@@ -33,7 +33,7 @@ is not known until the turn ends.
 
 ## Dictating into the composer
 
-The microphone button beside Send writes what is said into the field, and it is
+The microphone button left of the voice button writes what is said into the field, and it is
 **not voice mode** either: nothing is sent and nothing is answered. It is the
 other half of `Voice.start`, `speaking` being null, so no speech model is
 loaded.

@@ -76,6 +76,24 @@ void main() {
     expect(app.container.read(runningVoiceProvider), isNull);
   });
 
+  testWidgets("the X stays where the microphone was as words land", (
+    tester,
+  ) async {
+    await pump(tester);
+    final microphone = tester.getCenter(find.byTooltip("Dictate"));
+    final voice = tester.getCenter(find.byTooltip("Voice mode"));
+    expect(microphone.dx, lessThan(voice.dx));
+
+    await press(tester, "Dictate");
+    app.voice.session!.hear("Fix it.");
+    await settleIo(tester);
+    expect(tester.getCenter(find.byTooltip("Stop dictating")), microphone);
+
+    await io(tester, model.dictation!.cancel);
+    await settleIo(tester);
+    expect(find.byTooltip("Voice mode"), findsNothing);
+  });
+
   testWidgets("sending ends it, and drops what was still being heard", (
     tester,
   ) async {

@@ -199,6 +199,21 @@ class ComposerState extends ConsumerState<Composer> {
   /// The field is the microphone's: nothing else edits it meanwhile.
   bool get _dictating => _model.dictation?.isOn ?? false;
 
+  /// Whether the voice button is drawn. Held as it was while dictating: words
+  /// landing would otherwise take it away and slide the X beside it out from
+  /// under the pointer.
+  bool _offersVoice(bool canSend) {
+    if (!_dictating) {
+      _voiceOffered =
+          widget.binding.onVoice != null &&
+          !widget.binding.agentSpeaking &&
+          !canSend;
+    }
+    return _voiceOffered;
+  }
+
+  bool _voiceOffered = false;
+
   void _dictationChanged() {
     _reshaped();
     if (_model.dictation?.state case DictationOff(:final error?)) {
@@ -402,18 +417,20 @@ class ComposerState extends ConsumerState<Composer> {
                         itemBuilder: _plusMenu,
                       ),
                       Expanded(child: field),
+                      if (_model.dictation case final dictation?)
+                        Tucked(
+                          shown: _dictating || !widget.binding.agentSpeaking,
+                          child: DictationButton(
+                            state: dictation.state,
+                            onPressed: _toggleDictation,
+                          ),
+                        ),
                       // Gone the moment there is a message in the field:
                       // something typed is something to send rather than to say.
                       ValueListenableBuilder<bool>(
                         valueListenable: _model.canSend,
-                        builder: (context, canSend, child) => Tucked(
-                          shown:
-                              widget.binding.onVoice != null &&
-                              !widget.binding.agentSpeaking &&
-                              !_dictating &&
-                              !canSend,
-                          child: child!,
-                        ),
+                        builder: (context, canSend, child) =>
+                            Tucked(shown: _offersVoice(canSend), child: child!),
                         child: Padding(
                           padding: const EdgeInsets.only(left: 4),
                           child: IconButton(
@@ -423,16 +440,6 @@ class ComposerState extends ConsumerState<Composer> {
                           ),
                         ),
                       ),
-                      // Right of the voice button, so it is never moved from
-                      // under the pointer by that one going.
-                      if (_model.dictation case final dictation?)
-                        Tucked(
-                          shown: _dictating || !widget.binding.agentSpeaking,
-                          child: DictationButton(
-                            state: dictation.state,
-                            onPressed: _toggleDictation,
-                          ),
-                        ),
                       // The quieter of the two ways to say something over a
                       // running turn, in the slot the voice button gives up:
                       // outlined beside the filled Send, which steers.
