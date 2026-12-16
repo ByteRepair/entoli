@@ -253,7 +253,9 @@ session of its own rather than the live conversation's.
   Mistral's are one utterance until the microphone shuts.
 
 When the microphone is open and how the session ends is the same for all three,
-in `ServiceTranscription`.
+in `ServiceTranscription`. It is handed over before it is opened
+(`StreamingSession.open`), so one given up on while the service takes its time
+lets the microphone go at once.
 
 **What is written before the speech goes with it** (`context`), here and with a
 recording: a prompt to OpenAI's shape, a text beside the audio to Gemini, and
