@@ -10,6 +10,9 @@ class AndroidCalendar extends CalendarIntegration
   final _api = AndroidCalendarApi();
 
   @override
+  bool get syncsLater => true;
+
+  @override
   Future<IntegrationAccess> access() async => _access(await _api.access());
 
   @override

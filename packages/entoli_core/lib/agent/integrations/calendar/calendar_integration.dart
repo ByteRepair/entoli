@@ -1,8 +1,10 @@
 import "../../../model/cards/agenda.dart";
 import "../../../model/date_words.dart" show describeFire, shortDate;
 import "../../../model/l10n/translation.dart";
+import "../../../model/log.dart" show logFailure;
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
+import "../tool_answer.dart";
 
 final calendarKind = IntegrationKind(
   id: "calendar",
@@ -125,6 +127,27 @@ class EventFields {
   /// The alerts, in minutes before the start; an empty list clears them.
   final List<int>? alertMinutes;
 
+  /// The names of the fields [held] does not have as asked for here. The
+  /// alerts are not checked: an event does not say its own.
+  List<String> missingFrom(CalendarEvent held) => [
+    if (calendarId != null && calendarId != held.calendarId) "calendar",
+    if (_textDiffers(title, held.title)) "title",
+    if (_timeDiffers(start, held.start)) "start",
+    if (_timeDiffers(end, held.end)) "end",
+    if (allDay != null && allDay != held.allDay) "all_day",
+    if (_textDiffers(location, held.location)) "location",
+    if (_textDiffers(notes, held.notes)) "notes",
+  ];
+
+  static bool _timeDiffers(DateTime? asked, DateTime held) =>
+      asked != null && !asked.isAtSameMomentAs(held);
+
+  /// A store may respell line endings and trim the edges.
+  static bool _textDiffers(String? asked, String? held) {
+    String plain(String text) => text.replaceAll("\r\n", "\n").trim();
+    return asked != null && plain(asked) != plain(held ?? "");
+  }
+
   /// These fields for an all-day event, from the dates the model gives: the
   /// start at its day's midnight, and the end, which the model gives as the
   /// last day, at the midnight after it, as the stores keep it.
@@ -161,6 +184,10 @@ enum EventSpan {
 abstract class CalendarIntegration extends Integration {
   @override
   IntegrationKind get kind => calendarKind;
+
+  /// Whether the calendar's account syncs after a save is answered, and so
+  /// may put back what was there before.
+  bool get syncsLater => false;
 
   Future<List<Calendar>> calendars();
 
@@ -319,7 +346,7 @@ class CalendarEventsTool extends IntegrationCallTool<EventQuery> {
         "note": "${events.length - _limit} more; ask for a shorter span.",
     };
     if (events.isEmpty) return answer;
-    return WithCard(answer, _agendaOf(request.from, events));
+    return ToolAnswer(answer, card: _agendaOf(request.from, events));
   }
 
   /// Fewer than the model is sent: a card is glanced at, not read through.
@@ -454,8 +481,56 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
     final event = id == null
         ? await integration.create(fields)
         : await integration.update(id, fields, request.span);
-    return event.toJson();
+    final saved = await _SavedEvent.readBack(integration, event, fields);
+    return ToolAnswer(
+      saved.event.toJson(),
+      notes: [
+        ?saved.problem,
+        if (id != null && integration.syncsLater)
+          "Saved on this device. The calendar's account syncs after this and "
+              "may put the old event back, so read it again before saying "
+              "later that the change still stands.",
+      ],
+    );
   }
+}
+
+/// An event as the calendar holds it after a save, and the [problem] the
+/// model is told of where that is not what was asked for: a store may take a
+/// save without an error and not keep it.
+class _SavedEvent {
+  const _SavedEvent(this.event, [this.problem]);
+
+  static Future<_SavedEvent> readBack(
+    CalendarIntegration calendar,
+    CalendarEvent saved,
+    EventFields asked,
+  ) async {
+    // The id of a changed occurrence may name its series, whose fields are
+    // not the occurrence's.
+    if (saved.repeats) return _SavedEvent(saved);
+    try {
+      final held = await calendar.event(saved.id);
+      final lost = asked.missingFrom(held);
+      return _SavedEvent(
+        held,
+        lost.isEmpty
+            ? null
+            : "The calendar did not keep the change to: ${lost.join(", ")}. "
+                  "Tell the user; do not say it was saved.",
+      );
+    } catch (e) {
+      logFailure("calendar", "a saved event could not be read back: $e");
+      return _SavedEvent(
+        saved,
+        "The save was accepted, but the event could not be read back. Check "
+        "with `calendar_events` before saving it again.",
+      );
+    }
+  }
+
+  final CalendarEvent event;
+  final String? problem;
 }
 
 typedef EventRemoval = ({String id, EventSpan span});

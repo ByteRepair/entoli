@@ -50,6 +50,24 @@ does (`model/date_words.dart`); the JSON the model reads keeps `wireTime`.
 An integration no system permission stands in front of mixes in
 `NeedsNoPermission`.
 
+**Text other people wrote is marked untrusted.** An event's title, an email, a
+message or a shared file can carry a prompt injection, so a tool whose answer
+may hold any has `ToolAnswer.untrusted` said of it in the result's `notes`,
+outside the data, which could otherwise forge the mark or close it. `ToolAnswer`
+(`tool_answer.dart`) decides it: a string is the app's own words, anything else
+is the device's data, and text out of a file is `ToolAnswer.quoting`. Only an
+integration that is `trusted` (the clock, the location) goes unmarked. The
+permission classifier is handed a change's description with its arguments, as
+`untrusted_description`, since `{"id": …}` names nothing.
+
+**A saved event is read back.** `calendar_save_event` answers with
+`CalendarIntegration.event`, not the object it saved, and names what the store
+did not keep; on Apple `event` opens a fresh `EKEventStore`, the app's own
+holding its events in memory. A repeating event is not, its id not always naming
+the occurrence changed. It cannot catch an account's sync putting the old event
+back later, so a change to a calendar that syncs after the save (`syncsLater`)
+says that it may.
+
 `IntegrationKind` is held apart from the class because an agent's file reaches
 devices with no implementation: `catalog.dart` lists every kind the build knows,
 and the editor writes its list against that, not against this device.

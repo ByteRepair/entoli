@@ -10,6 +10,9 @@ class AppleCalendar extends CalendarIntegration {
   final _api = AppleCalendarApi();
 
   @override
+  bool get syncsLater => true;
+
+  @override
   final List<Integration> children = [AppleTasks()];
 
   @override

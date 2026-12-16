@@ -4,6 +4,7 @@ import "../../../model/formatting.dart" show plural;
 import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
+import "../tool_answer.dart";
 
 final clockKind = IntegrationKind(
   id: "clock",
@@ -59,6 +60,9 @@ class ClockAlarm {
 abstract class ClockIntegration extends Integration {
   @override
   IntegrationKind get kind => clockKind;
+
+  @override
+  bool get trusted => true;
 
   /// Sets an alarm at [hour]:[minute], on [days] or once, and answers it as
   /// the clock holds it, or null where the clock takes it without saying.
@@ -250,7 +254,10 @@ class ClockSetTimerTool extends IntegrationCallTool<TimerRequest> {
       length: request.duration,
       label: request.label,
     );
-    return WithCard(timer?.toJson() ?? "Handed to the Clock app.", countdown);
+    return ToolAnswer(
+      timer?.toJson() ?? "Handed to the Clock app.",
+      card: countdown,
+    );
   }
 }
 
