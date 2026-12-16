@@ -320,8 +320,15 @@ class VoiceChannel: NSObject {
     }
     guard let error else { return }
     log("recognition task failed: \(error.localizedDescription)")
+    // Shut on an utterance nobody had begun, the one opened as the last ended:
+    // the recognizer calls that an error, and it is only nothing heard.
+    let nothingSaid = !wantListening && !hasPartial
     stopRecognizing()
-    send("recognitionError", error.localizedDescription)
+    if nothingSaid {
+      send("heard", "")
+    } else {
+      send("recognitionError", error.localizedDescription)
+    }
   }
 
   private func tapped(_ buffer: AVAudioPCMBuffer) {
