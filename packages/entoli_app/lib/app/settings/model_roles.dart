@@ -90,8 +90,9 @@ class ModelSlot {
   }
 }
 
-/// What this device answers a role with by itself, ahead of any provider:
-/// its small model for the short asks, its own engines for voice.
+/// What this device answers a role with by itself: its small model for the
+/// short asks, ahead of any provider, and its own engines for voice, where no
+/// provider suggests a model.
 typedef DeviceModels = Map<ModelRoleKeys, ModelChoice>;
 
 /// Keeps every model setting on a model that is there; see "The model
@@ -106,8 +107,9 @@ class ModelRoleKeeper {
       slots.firstWhere((s) => s.keys == keys);
 
   /// What [slot] holds when the app picked it, where the picker's reset
-  /// lands: the [device]'s own model for it, else the suggestion of the first
-  /// provider that has one, else nothing.
+  /// lands: the suggestion of the first provider that has one, else the
+  /// [device]'s own model for it, else nothing. A short ask is the device's
+  /// first.
   ModelChoice defaultOf(
     AppSettings s,
     ModelSlot slot, {
@@ -182,7 +184,8 @@ class ModelRoleKeeper {
     Set<String> gone,
     DeviceModels device,
   ) {
-    if (device[slot.keys] case final onDevice?) return onDevice;
+    final onDevice = device[slot.keys];
+    if (slot.shortAsk && onDevice != null) return onDevice;
     final candidates = [
       ...s.llmProviders.where((p) => p.id == own),
       ...s.llmProviders.where((p) => p.id != own),
@@ -193,6 +196,6 @@ class ModelRoleKeeper {
         return (providerId: p.id, modelId: null);
       }
     }
-    return (providerId: null, modelId: null);
+    return onDevice ?? (providerId: null, modelId: null);
   }
 }
