@@ -572,6 +572,7 @@ settings.everythingInstalledInItGoesWithItAnd,"Ό,τι έχει εγκαταστ
 settings.everythingInstalledInItGoesWithIt,"Ό,τι έχει εγκατασταθεί σε αυτό διαγράφεται μαζί του."
 settings.whatListensAndWhatSpeaks,"Τι ακούει και τι μιλά. Ένα μοντέλο σε αυτή τη συσκευή κρατά ό,τι λέγεται εδώ· σε ένα μοντέλο παρόχου στέλνεται η ηχογράφηση ή η απάντηση για να μετατραπεί στο άλλο."
 settings.recognitionModel,"Μοντέλο αναγνώρισης"
+settings.nothingToDictateWith,"Τίποτα για να ακούσει: η υπαγόρευση μένει ανενεργή."
 settings.nothingToListenWithVoice,"Τίποτα για να ακούσει: η λειτουργία φωνής μένει ανενεργή. Η ανάγνωση φωναχτά χρειάζεται μόνο μοντέλο ομιλίας."
 settings.speechModel,"Μοντέλο ομιλίας"
 settings.nothingToSpeakWithReplies,"Τίποτα για να μιλήσει: οι απαντήσεις δεν διαβάζονται φωναχτά."

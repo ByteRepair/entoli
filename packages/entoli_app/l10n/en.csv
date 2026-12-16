@@ -592,6 +592,7 @@ settings.everythingInstalledInItGoesWithItAnd,"Everything installed in it goes w
 settings.everythingInstalledInItGoesWithIt,"Everything installed in it goes with it."
 settings.whatListensAndWhatSpeaks,"What listens and what speaks. A model on this device keeps what is said here; a provider's is sent the recording, or the reply, to turn into the other."
 settings.recognitionModel,"Recognition model"
+settings.nothingToDictateWith,"Nothing to listen with: dictation stays off."
 settings.nothingToListenWithVoice,"Nothing to listen with: voice mode stays off. Read-aloud needs only a speech model."
 settings.speechModel,"Speech model"
 settings.nothingToSpeakWithReplies,"Nothing to speak with: replies are not read out."

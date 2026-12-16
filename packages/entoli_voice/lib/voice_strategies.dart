@@ -117,6 +117,11 @@ abstract class MicrophoneListener implements Listener {
     _events.add(VoiceHeard(words));
   }
 
+  /// Nothing said before a `finish` is still on its way.
+  void heardOut() {
+    if (!closed) _events.add(const VoiceHeardOut());
+  }
+
   void fail(String message) {
     if (closed) return;
     voiceFailed("listening failed: $message");
@@ -200,8 +205,8 @@ class ComposedVoiceSession implements VoiceSession {
   final _events = StreamController<VoiceEvent>.broadcast();
   final _levelOf = ValueNotifier(0.0);
 
-  /// What [setListening] was last told, and whether one more utterance is still
-  /// wanted after it was shut.
+  /// What [setListening] was last told, and whether what was said before it was
+  /// shut is still wanted.
   bool _listening = false;
   bool _finishing = false;
 
@@ -213,14 +218,17 @@ class ComposedVoiceSession implements VoiceSession {
   ///
   /// The exception is the utterance a `finish` asked for — mute, and letting go
   /// of the Talk button: the microphone closed because the sentence was over,
-  /// not to throw it away.
+  /// not to throw it away. One utterance in a conversation, where it starts a
+  /// turn a second would interrupt; a session that only listens has no turns,
+  /// and keeps everything said until the listener is [VoiceHeardOut].
   bool _wanted(VoiceEvent event) {
-    if (_listening) return true;
-    if (event is! VoiceHeard || !_finishing) {
+    // Reopened since the `finish` this answers.
+    if (_listening) return event is! VoiceHeardOut;
+    if (!_finishing) {
       voiceLog(() => "dropped ${event.runtimeType}: the microphone is shut");
       return false;
     }
-    _finishing = false;
+    _finishing = _speaker == null && event is! VoiceHeardOut;
     return true;
   }
 

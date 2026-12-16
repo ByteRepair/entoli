@@ -118,8 +118,9 @@ named in a cross-reference is findable from this list.
   devices pair and dial each other through: the CloudKit zone, pushes
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
   data and cache directories on each platform, iOS's App Group
-- `packages/entoli_app/lib/ui/voice/AGENTS.md` — Reading one message out, The
-  dock, Touch to speak, Taking turns, How a session talks
+- `packages/entoli_app/lib/ui/voice/AGENTS.md` — Reading one message out,
+  Dictating into the composer, The dock, Touch to speak, Taking turns, How a
+  session talks
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `packages/entoli_app/lib/ui/share/AGENTS.md` — Sharing to Entoli
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,

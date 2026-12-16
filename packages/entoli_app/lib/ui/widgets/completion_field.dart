@@ -226,7 +226,8 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
 
   @override
   Widget build(BuildContext context) {
-    final token = _token;
+    // A disabled field offers nothing that would write in it.
+    final token = widget.enabled ? _token : null;
     final ProjectRef project = (device: widget.device, project: widget.project);
     // Held while the field is up, so a paired device's menu is there by the
     // time a `/` is typed.

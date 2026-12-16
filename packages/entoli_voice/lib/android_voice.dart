@@ -174,6 +174,8 @@ class NativeSpeechRecognizer extends MicrophoneListener {
     switch (call.method) {
       case "heard":
         heard((call.arguments as String?) ?? "");
+        // One utterance per recognition session, so a shut one has no more.
+        if (!listening) heardOut();
       case "rms":
         measured((call.arguments as num?)?.toDouble() ?? 0);
       case "recognitionError":

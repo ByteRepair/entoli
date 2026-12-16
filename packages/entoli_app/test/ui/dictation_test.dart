@@ -1,12 +1,22 @@
+import "dart:async";
+
 import "package:entoli_app/app/composer.dart";
 import "package:entoli_app/app/new_chat_session.dart";
+import "package:entoli_app/app/read_aloud.dart";
 import "package:entoli_app/app/voice/dictation.dart";
 import "package:entoli_app/app/voice/running_voice.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
+import "package:entoli_app/ui/widgets/completion_field.dart";
+import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../harness.dart";
+
+class _Holder implements MicrophoneHolder {
+  @override
+  Future<void> handOver() async {}
+}
 
 void main() {
   late TestApp app;
@@ -68,10 +78,12 @@ void main() {
     expect(editable(tester), isTrue);
     expect(find.byTooltip("Dictate"), findsOneWidget);
 
-    // The sentence the X was pressed on, which is all it was still open for.
+    // What was said before the X, however many sentences that is.
     session.hear("Thanks.");
+    session.hear("Bye.");
+    session.hearOut();
     await settleIo(tester);
-    expect(model.field.text, "Fix the build. Then push it. Thanks.");
+    expect(model.field.text, "Fix the build. Then push it. Thanks. Bye.");
     expect(session.disposed, isTrue);
     expect(app.container.read(runningVoiceProvider), isNull);
   });
@@ -143,7 +155,7 @@ void main() {
     await app.pickVoiceModels();
     final dictation = model.dictation!;
     await dictation.start();
-    expect(app.container.read(runningVoiceProvider), dictation);
+    expect(dictation.state, isA<DictationListening>());
 
     await app.container.read(runningVoiceProvider.notifier).clear();
     expect(dictation.state, isA<DictationOff>());
@@ -153,12 +165,62 @@ void main() {
   test("stopped while it opens, it opens nothing", () async {
     await app.pickVoiceModels();
     final dictation = model.dictation!;
+    final loading = app.voice.loading = Completer();
     final starting = dictation.start();
+    await app.voice.asked.future;
     await dictation.stop();
+    loading.complete();
     await starting;
     expect(app.voice.session!.listening, isFalse);
     expect(app.voice.session!.disposed, isTrue);
     expect(app.container.read(runningVoiceProvider), isNull);
+  });
+
+  test("another session takes the microphone while it opens", () async {
+    await app.pickVoiceModels();
+    final dictation = model.dictation!;
+    final loading = app.voice.loading = Completer();
+    final starting = dictation.start();
+    await app.voice.asked.future;
+
+    final running = app.container.read(runningVoiceProvider.notifier);
+    await running.clear();
+    final other = _Holder();
+    running.claim(other);
+    loading.complete();
+    await starting;
+    expect(dictation.isOn, isFalse);
+    expect(app.voice.session!.disposed, isTrue);
+    expect(app.container.read(runningVoiceProvider), other);
+  });
+
+  test("a message read aloud shuts the microphone", () async {
+    await app.pickVoiceModels();
+    final dictation = model.dictation!;
+    await dictation.start();
+    final session = app.voice.session!;
+    await app.container.read(readAloudProvider.notifier).toggle("m", "Hi.");
+    expect(dictation.isOn, isFalse);
+    expect(session.listening, isFalse);
+  });
+
+  testWidgets("a menu left open offers nothing while dictating", (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.enterText(find.byType(TextField), "/");
+    await settleIo(tester);
+    Unfold menu() => tester.widget(
+      find.descendant(
+        of: find.byType(CompletionField),
+        matching: find.byType(Unfold),
+      ),
+    );
+    expect(menu().open, isTrue);
+
+    await press(tester, "Dictate");
+    expect(menu().open, isFalse);
+    await io(tester, model.dictation!.cancel);
   });
 
   test("dictated words are spaced off what is either side", () {

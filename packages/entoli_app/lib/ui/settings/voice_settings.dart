@@ -77,11 +77,11 @@ class _VoiceSection extends ConsumerWidget {
       const _VoiceNameField(),
       const _LanguageField(),
     ];
-    final recognition = _VoicePicker(
+    _VoicePicker recognition({required String off}) => _VoicePicker(
       label: tr.recognitionModel,
       role: ModelRole.transcription,
       suggested: suggestedRecognition,
-      off: tr.nothingToListenWithVoice,
+      off: off,
       choice: voiceRecognitionChoice(settings),
       onChanged: notifier.setVoiceRecognition,
     );
@@ -137,7 +137,8 @@ class _VoiceSection extends ConsumerWidget {
           ),
         // Where neither a download nor a provider can listen, the system's
         // engine is the only answer, and a picker of one says nothing.
-        if (style != VoiceStyle.realtime && voice.hasModelCatalog) recognition,
+        if (style != VoiceStyle.realtime && voice.hasModelCatalog)
+          recognition(off: tr.nothingToListenWithVoice),
         if (style != VoiceStyle.realtime) ...speech,
         // For a room where listening the whole time does not work. It
         // replaces Mute with Talk: the same promise about the microphone,
@@ -166,7 +167,7 @@ class _VoiceSection extends ConsumerWidget {
               tr.dictation,
               description: tr.whatWritesDownYourWords,
             ),
-            recognition,
+            recognition(off: tr.nothingToDictateWith),
           ],
         ],
         if (voice.hasEngineInstalls) const _MissingEngines(),

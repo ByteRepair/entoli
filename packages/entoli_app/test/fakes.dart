@@ -1449,6 +1449,10 @@ class FakeVoice extends Voice {
   /// microphone the user said no to.
   String? refusal;
 
+  /// Holds [start] open, as a model loading does, once [asked] says it began.
+  Completer<void>? loading;
+  final asked = Completer<void>();
+
   FakeVoiceSession? session;
 
   /// What the last [start] was asked to listen with. Null is a session that
@@ -1479,6 +1483,8 @@ class FakeVoice extends Voice {
     listeningWith = hearing is HearOnDevice ? hearing.model : null;
     speakingWith = speaking;
     startedIn = language;
+    if (!asked.isCompleted) asked.complete();
+    await loading?.future;
     return session = FakeVoiceSession();
   }
 }
@@ -1669,6 +1675,7 @@ class FakeVoiceSession implements VoiceSession {
   }
 
   void hear(String text) => _events.add(VoiceHeard(text));
+  void hearOut() => _events.add(const VoiceHeardOut());
   void fallSilent() => _events.add(const VoiceFellSilent());
   void fail(String message) => _events.add(VoiceFailed(message));
 }

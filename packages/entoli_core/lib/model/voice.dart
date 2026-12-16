@@ -221,6 +221,13 @@ class VoiceHeard extends VoiceEvent {
   final String text;
 }
 
+/// Every utterance said before a `finish` has been handed over: there are no
+/// late words left to wait for. Not promised, since a system recognizer that
+/// heard nothing may not say so.
+class VoiceHeardOut extends VoiceEvent {
+  const VoiceHeardOut();
+}
+
 /// Everything queued has been said.
 class VoiceFellSilent extends VoiceEvent {
   const VoiceFellSilent();
