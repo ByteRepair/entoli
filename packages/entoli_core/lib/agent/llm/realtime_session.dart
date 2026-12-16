@@ -29,7 +29,7 @@ class RealtimeSession implements LiveSession {
   final String _model;
 
   /// What turns the user's speech into the words the chat keeps.
-  final String _transcriber;
+  final String? _transcriber;
   final http.Client _client;
   final Uri _baseUrl;
   final Map<String, String> _headers;
@@ -95,7 +95,8 @@ class RealtimeSession implements LiveSession {
     "audio": {
       "input": {
         "turn_detection": {"type": "semantic_vad"},
-        "transcription": {"model": _transcriber},
+        if (_transcriber case final transcriber?)
+          "transcription": {"model": transcriber},
       },
       "output": {"voice": ?_voice},
     },

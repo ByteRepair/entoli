@@ -1211,7 +1211,7 @@ void main() {
     test("a sentence keeps its samples, its ends eased to silence", () {
       // Half a second at full scale.
       final pcm = Uint8List(24000)..fillRange(0, 24000, 0x40);
-      final wav = ByteData.sublistView(wavOfPcm16(pcm, 24000), 44);
+      final wav = ByteData.sublistView(easedPcm16(pcm, 24000));
       int sample(int at) => wav.getInt16(at * 2, Endian.little);
 
       expect(sample(0), 0);

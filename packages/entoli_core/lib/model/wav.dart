@@ -16,24 +16,29 @@ Uint8List wavOf(Float32List samples, int sampleRate) {
 }
 
 /// A mono WAV of [pcm], 16-bit little-endian samples already: what a provider
-/// that answers in raw PCM sends. Its ends are eased to silence: a sentence
-/// is played by itself, and one cut where the signal is not at rest is a
-/// click at each end of it.
+/// that answers in raw PCM sends.
 Uint8List wavOfPcm16(Uint8List pcm, int sampleRate) {
   // A whole number of samples: an odd byte would shift every one after it.
   final bytes = pcm.length & ~1;
   final data = _withHeader(bytes, sampleRate);
-  data.buffer.asUint8List().setRange(_headerBytes, _headerBytes + bytes, pcm);
-  final samples = bytes ~/ 2;
-  final eased = (sampleRate * _easeSeconds).round().clamp(0, samples ~/ 2);
-  for (var i = 0; i < eased; i++) {
+  return data.buffer.asUint8List()
+    ..setRange(_headerBytes, _headerBytes + bytes, pcm);
+}
+
+/// [pcm] with its ends eased to silence, for a clip played by itself: one
+/// cut where the signal is not at rest is a click at each end of it.
+Uint8List easedPcm16(Uint8List pcm, int sampleRate) {
+  final eased = Uint8List.fromList(pcm);
+  final data = ByteData.sublistView(eased);
+  final samples = pcm.length ~/ 2;
+  final ramp = (sampleRate * _easeSeconds).round().clamp(0, samples ~/ 2);
+  for (var i = 0; i < ramp; i++) {
     for (final at in [i, samples - 1 - i]) {
-      final offset = _headerBytes + at * 2;
-      final value = data.getInt16(offset, Endian.little) * i / eased;
-      data.setInt16(offset, value.round(), Endian.little);
+      final value = data.getInt16(at * 2, Endian.little) * i / ramp;
+      data.setInt16(at * 2, value.round(), Endian.little);
     }
   }
-  return data.buffer.asUint8List();
+  return eased;
 }
 
 const _easeSeconds = 0.005;

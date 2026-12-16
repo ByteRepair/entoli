@@ -5,6 +5,7 @@ import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 
 import "../core/l10n/translation.dart";
+import "model_role.dart";
 
 /// Something a model does that one is looked for by: on a chip over the
 /// models, and over the providers that have such a model.
@@ -27,38 +28,38 @@ enum ModelTrait {
     },
   );
 
-  /// Whether [info] says its model does it.
-  bool describes(ModelInfo info) => switch (this) {
-    reasoning => info.reasoning,
-    seesImages => info.readsImages,
-    makesImages => info.makesImages,
-    transcribes => info.transcribes,
-    speaks => info.speaks,
-    converses => info.converses,
+  /// Whether [model], as its provider serves it, does it.
+  bool has(Model model) => switch (this) {
+    reasoning => model is ChatModel && model.info.reasoning,
+    seesImages => model is ChatModel && model.info.readsImages,
+    makesImages => ModelRole.image.offers(model),
+    transcribes => ModelRole.transcription.offers(model),
+    speaks => ModelRole.speech.offers(model),
+    converses => ModelRole.speechToSpeech.offers(model),
   };
 
-  /// Whether [provider] has a model that does it: one it serves as that
-  /// kind, which is its own to decide, or the one it suggests for it.
-  bool _offeredBy(LlmProvider provider, List<Model> models) => switch (this) {
-    reasoning => models.any((m) => m is ChatModel && m.info.reasoning),
-    seesImages => models.any((m) => m is ChatModel && m.info.readsImages),
-    makesImages => provider.imageModel != null,
-    transcribes =>
-      provider.transcriptionModel != null ||
-          models.any(_is<TranscriptionModel>),
-    speaks => provider.speechModel != null || models.any(_is<SynthesisModel>),
-    converses =>
-      provider.liveModel != null || models.any(_is<SpeechToSpeechModel>),
+  /// What [models], one model as each kind it is served as, do.
+  static Set<ModelTrait> among(Iterable<Model> models) => {
+    for (final trait in values)
+      if (models.any(trait.has)) trait,
   };
 
-  static bool _is<T extends Model>(Model model) => model is T;
+  /// The model [provider] suggests for it, which no catalog has to list.
+  String? _suggestedBy(LlmProvider provider) => switch (this) {
+    reasoning || seesImages => null,
+    makesImages => provider.imageModel,
+    transcribes => provider.transcriptionModel,
+    speaks => provider.speechModel,
+    converses => provider.liveModel,
+  };
 
   /// What [provider]'s models do between them, going by [catalog].
   static Set<ModelTrait> of(LlmProvider provider, ModelCatalog catalog) {
     final models = provider.offered(catalog, ModelHost.resolving()).toList();
     return {
       for (final trait in values)
-        if (trait._offeredBy(provider, models)) trait,
+        if (trait._suggestedBy(provider) != null || models.any(trait.has))
+          trait,
     };
   }
 }

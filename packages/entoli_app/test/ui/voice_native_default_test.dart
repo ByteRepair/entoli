@@ -40,6 +40,17 @@ void main() {
       expect(settings.voiceRecognitionModelId, nativeRecognition.id);
     });
 
+    test("a provider's Default is left as it is", () async {
+      final app = TestApp.create(nativeVoice: bothEngines);
+      addTearDown(app.dispose);
+      await app.seedSettings(AppSettings(voiceSpeechProviderId: "google"));
+      app.container.invalidate(appSettingsProvider);
+      final settings = app.container.read(appSettingsProvider);
+      // The engine's name is no model of the provider's.
+      expect(settings.voiceSpeechProviderId, "google");
+      expect(settings.voiceSpeechModelId, isNull);
+    });
+
     test("the default is not written to disk", () async {
       final app = TestApp.create(nativeVoice: bothEngines);
       addTearDown(app.dispose);

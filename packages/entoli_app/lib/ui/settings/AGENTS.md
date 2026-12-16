@@ -533,13 +533,21 @@ platform runs, as a card under its company's `ProviderMark` (an initial, the
 model catalog's too, not a logo: Anthropic's trademark terms allow its marks
 only in material it approves and forbid recolouring them), with no grouping,
 every card one size in a centred grid (`_CardGrid`), its tags scrolling inside
-it rather than growing it. Above the cards are two rows of `ToggleChip`s: the
+it rather than growing it. Above the cards are three rows of `ToggleChip`s: the
 `ProviderTag`s (Private, Opt-in data collection, Opt-out data collection, Paid,
 Free), in two groups of which one each may be picked (`TagGroup`: what is done
 with the prompts, and what it costs; picking one unpicks the rest of its group),
-every one picked required, so Free and Private shows nothing; and the companies,
-any one picked allowed, since an offer has one (`ProviderFilter`,
-`packages/entoli_app/lib/app/settings/provider_filter.dart`). A provider's tags
+every one picked required, so Free and Private shows nothing; the `ModelTrait`s
+(`app/model_trait.dart`: Reasoning, Sees images, Makes images, Transcribes,
+Speaks, Speech to speech), every one picked required of some model of the
+provider's; and the companies, any one picked allowed, since an offer has one
+(`ProviderFilter`,
+`packages/entoli_app/lib/app/settings/provider_filter.dart`). **A provider's
+traits are what it serves, not what models.dev lists** (`ModelTrait.of`): the
+voice ones go by the kinds its class serves a model as and the model it
+suggests for each, so an audio chat model is not Speech to speech, while
+Reasoning and Sees images are models.dev's word on its chat models and so
+appear once that catalog has landed. A card shows its traits as tags. A provider's tags
 are read off its `terms`, which also name its company (`maker`). Private is no
 setting that could have it trained on; one that trains only once the account
 turns it on (Anthropic's and OpenAI's APIs, OpenRouter's routing) is Opt-in data

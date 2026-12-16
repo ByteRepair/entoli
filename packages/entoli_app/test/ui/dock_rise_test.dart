@@ -1,19 +1,20 @@
 import "package:entoli_app/ui/voice/widgets/dock_rise.dart";
-import "package:entoli_core/view/widgets/decorative_motion.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
   Widget page({required bool voice, bool motion = true}) => MaterialApp(
-    home: DecorativeMotion(
-      enabled: motion,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: DockRise(
-          voice: voice,
-          child: SizedBox(
-            height: 100,
-            child: Text(voice ? "dock" : "composer"),
+    home: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: DockRise(
+            voice: voice,
+            child: SizedBox(
+              height: 100,
+              child: Text(voice ? "dock" : "composer"),
+            ),
           ),
         ),
       ),

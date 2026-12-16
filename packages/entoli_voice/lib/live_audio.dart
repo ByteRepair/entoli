@@ -16,7 +16,7 @@ class DeviceLiveAudio implements LiveAudio {
   final _heard = StreamController<Uint8List>();
   final _speaking = StreamController<bool>();
   final _level = ValueNotifier(0.0);
-  final _spoken = _PlayedOut();
+  late final _spoken = _PlayedOut(_speaking.add);
 
   AudioSource? _voice;
   StreamSubscription<Uint8List>? _microphone;
@@ -55,6 +55,8 @@ class DeviceLiveAudio implements LiveAudio {
         channels: Channels.mono,
       );
     }
+    // Closed while it opened, having found nothing to let go.
+    if (_closed) throw StateError("The call is over.");
     final voice = _voice = _player.setBufferStream(
       maxBufferSizeDuration: _queue,
       // Each sample is let go once played: a conversation has no end to
@@ -77,8 +79,7 @@ class DeviceLiveAudio implements LiveAudio {
     } catch (e) {
       return logFailure("voice", "a live voice was not played", e);
     }
-    if (!_spoken.playing) _speaking.add(true);
-    _spoken.add(samples.length, then: () => _speaking.add(false));
+    _spoken.add(samples.length);
   }
 
   @override
@@ -91,15 +92,27 @@ class DeviceLiveAudio implements LiveAudio {
       logFailure("voice", "a live voice was not stopped", e);
     }
     _spoken.stop();
-    _speaking.add(false);
   }
 
   @override
   void setMicrophone(bool on) {
     if (_closed || on == _open) return;
     _open = on;
-    unawaited(on ? _listen() : _shut());
+    if (!on) _level.value = 0;
+    unawaited(_settle());
   }
+
+  /// Brings the recorder to what was asked for last, one change after
+  /// another: it takes a moment to open, and a second start inside that
+  /// moment is a second recording.
+  Future<void> _settle() => _settling = _settling.then((_) async {
+    final wanted = _open && !_closed;
+    if (wanted == _listening) return;
+    await (wanted ? _listen() : _shut());
+  });
+
+  Future<void> _settling = Future.value();
+  var _listening = false;
 
   Future<void> _listen() async {
     try {
@@ -112,11 +125,7 @@ class DeviceLiveAudio implements LiveAudio {
           noiseSuppress: true,
         ),
       );
-      // Shut while it was opening: what was asked for last wins.
-      if (_closed || !_open) {
-        await _recorder.stop();
-        return;
-      }
+      _listening = true;
       _carry = null;
       _microphone = stream.listen(
         _onHeard,
@@ -128,7 +137,7 @@ class DeviceLiveAudio implements LiveAudio {
   }
 
   Future<void> _shut() async {
-    _level.value = 0;
+    _listening = false;
     await _microphone?.cancel();
     _microphone = null;
     try {
@@ -173,8 +182,9 @@ class DeviceLiveAudio implements LiveAudio {
     if (_closed) return;
     _closed = true;
     _spoken.stop();
+    _level.value = 0;
     // The microphone first: it is what the user sees still open.
-    await _shut();
+    await _settle();
     await _recorder.dispose();
     try {
       if (_voice case final voice?) await _player.disposeSource(voice);
@@ -186,9 +196,12 @@ class DeviceLiveAudio implements LiveAudio {
   }
 }
 
-/// When what was handed to the speaker will have been played, by the clock:
-/// the speaker itself does not say.
+/// Whether what was handed to the speaker is still playing, by the clock:
+/// the speaker itself does not say. [_changed] hears it start and stop.
 class _PlayedOut {
+  _PlayedOut(this._changed);
+
+  final void Function(bool playing) _changed;
   DateTime _until = DateTime.now();
   Timer? _done;
 
@@ -197,9 +210,9 @@ class _PlayedOut {
 
   bool get playing => _done != null;
 
-  /// [bytes] more of samples were queued; [then] runs once all of it has
-  /// played, unless more is added first.
-  void add(int bytes, {required void Function() then}) {
+  /// [bytes] more of samples were queued.
+  void add(int bytes) {
+    if (!playing) _changed(true);
     final now = DateTime.now();
     final from = _until.isAfter(now) ? _until : now;
     _until = from.add(
@@ -209,15 +222,14 @@ class _PlayedOut {
       ),
     );
     _done?.cancel();
-    _done = Timer(_until.difference(now) + _tail, () {
-      _done = null;
-      then();
-    });
+    _done = Timer(_until.difference(now) + _tail, stop);
   }
 
   void stop() {
+    if (!playing) return;
     _done?.cancel();
     _done = null;
     _until = DateTime.now();
+    _changed(false);
   }
 }

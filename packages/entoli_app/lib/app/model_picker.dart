@@ -20,6 +20,7 @@ import "../providers.dart"
         refOf,
         sortedModelsProvider;
 import "model_role.dart";
+import "model_trait.dart";
 
 /// One model a picker can offer, with the provider it is reached through.
 class CatalogEntry {
@@ -28,7 +29,11 @@ class CatalogEntry {
     this.providerName,
     this.info, {
     this.custom = false,
+    this.traits = const {},
   });
+
+  /// What the model does, as its provider serves it.
+  final Set<ModelTrait> traits;
 
   final String providerId;
   final String providerName;
@@ -67,6 +72,11 @@ List<CatalogEntry> catalogEntries(
   // the catalog says of one wins over the endpoint naming it.
   final known = {for (final d in described) (d.provider.id, d.model.info.id)};
   final shown = <(String, String)>{};
+  // A model is served once per kind it is: its traits are all of them.
+  final kinds = <(String, String), List<Model>>{};
+  for (final (:provider, :model) in described) {
+    (kinds[(provider.id, model.info.id)] ??= []).add(model);
+  }
   return [
     for (final (:provider, :model) in described)
       if (role.offers(model) && shown.add((provider.id, model.info.id)))
@@ -77,6 +87,7 @@ List<CatalogEntry> catalogEntries(
           custom: provider.config.customModels.any(
             (c) => c.id == model.info.id,
           ),
+          traits: ModelTrait.among(kinds[(provider.id, model.info.id)]!),
         ),
     // Named by their own listing — `<endpoint> · <model>` — and taken to be
     // chat models, since nothing says otherwise: no image model is guessed.
