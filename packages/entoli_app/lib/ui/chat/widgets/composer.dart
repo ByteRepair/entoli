@@ -374,12 +374,15 @@ class ComposerState extends ConsumerState<Composer> {
                     children: [
                       // Each entry carries its action as its value, so it runs once
                       // the menu has closed rather than under it.
-                      PopupMenuButton<ComposerAction>(
-                        enabled: !_model.dictating,
-                        icon: const Icon(Icons.add),
-                        tooltip: context.tr.chat.attachOrInsert,
-                        onSelected: _run,
-                        itemBuilder: _plusMenu,
+                      Tucked(
+                        shown: !_model.dictating,
+                        alignment: Alignment.centerLeft,
+                        child: PopupMenuButton<ComposerAction>(
+                          icon: const Icon(Icons.add),
+                          tooltip: context.tr.chat.attachOrInsert,
+                          onSelected: _run,
+                          itemBuilder: _plusMenu,
+                        ),
                       ),
                       Expanded(child: field),
                       if (_model.dictation case final dictation?)
