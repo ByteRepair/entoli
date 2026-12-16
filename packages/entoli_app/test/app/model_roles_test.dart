@@ -317,9 +317,29 @@ void main() {
 
       const ModelRoleKeeper([
         title,
-      ]).keep(s, gone: {testProviderId}, shortAsks: device);
+      ]).keep(s, gone: {testProviderId}, device: {title.keys: device});
 
       expect(title.of(s), device);
+    });
+
+    test("a voice goes back to the device's own engine", () {
+      const speech = ModelSlot(
+        (
+          provider: SettingKeys.voiceSpeechProviderId,
+          model: SettingKeys.voiceSpeechModelId,
+        ),
+        suggested: suggestedSpeech,
+        listed: false,
+      );
+      final s = AppSettings(llmProviders: const [testProvider, other]);
+      speech.assign(s, (providerId: testProviderId, modelId: null));
+      const engine = (providerId: localProviderId, modelId: "system-speech");
+
+      const ModelRoleKeeper([
+        speech,
+      ]).keep(s, gone: {testProviderId}, device: {speech.keys: engine});
+
+      expect(speech.of(s), engine);
     });
 
     test("with no provider suggesting one, it is Off", () {

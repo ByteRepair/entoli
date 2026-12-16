@@ -91,6 +91,10 @@ class ModelSlot {
   void assign(AppSettings s, ModelChoice choice) => assignRole(s, keys, choice);
 }
 
+/// What this device answers a role with by itself, ahead of any provider:
+/// its small model for the short asks, its own engines for voice.
+typedef DeviceModels = Map<ModelRoleKeys, ModelChoice>;
+
 /// Keeps every model setting on a model that is there; see "The model
 /// catalog" in `packages/entoli_app/lib/ui/widgets/AGENTS.md`.
 class ModelRoleKeeper {
@@ -102,15 +106,15 @@ class ModelRoleKeeper {
   ModelSlot slotOf(ModelRoleKeys keys) =>
       slots.firstWhere((s) => s.keys == keys);
 
-  /// What [slot] holds when the app picked it: the device's own model for a
-  /// short ask, else the suggestion of the first provider that has one, as
+  /// What [slot] holds when the app picked it: the [device]'s own model
+  /// where it has one for it, else the suggestion of the first provider that has one, as
   /// the picker's reset lands; nothing where none does.
   ModelChoice defaultOf(
     AppSettings s,
     ModelSlot slot, {
-    ModelChoice? shortAsks,
+    DeviceModels device = const {},
   }) {
-    final pick = _replacement(s, slot, null, const {}, shortAsks);
+    final pick = _replacement(s, slot, null, const {}, device);
     if (pick.providerId != null || !slot.shortAsk) return pick;
     // Adopting a model no provider suggests from hands it the short asks too.
     final main = slotOf(defaultRole).of(s);
@@ -119,12 +123,12 @@ class ModelRoleKeeper {
 
   /// Moves what in [s] names a provider in [gone], or a model [listed] (the
   /// whole of what a provider offers, for the providers that say) leaves
-  /// out. [shortAsks] is the device's own model. Whether anything moved.
+  /// out. Whether anything moved.
   bool keep(
     AppSettings s, {
     Set<String> gone = const {},
     Map<String, Set<String>> listed = const {},
-    ModelChoice? shortAsks,
+    DeviceModels device = const {},
   }) {
     var moved = false;
     for (final slot in slots) {
@@ -137,7 +141,7 @@ class ModelRoleKeeper {
           choice.modelId != null &&
           listed[provider]?.contains(choice.modelId) == false;
       if (!gone.contains(provider) && !dropped) continue;
-      slot.assign(s, _replacement(s, slot, provider, gone, shortAsks));
+      slot.assign(s, _replacement(s, slot, provider, gone, device));
       moved = true;
     }
     return moved;
@@ -148,9 +152,9 @@ class ModelRoleKeeper {
     ModelSlot slot,
     String? own,
     Set<String> gone,
-    ModelChoice? shortAsks,
+    DeviceModels device,
   ) {
-    if (slot.shortAsk && shortAsks != null) return shortAsks;
+    if (device[slot.keys] case final own?) return own;
     final candidates = [
       ...s.llmProviders.where((p) => p.id == own),
       ...s.llmProviders.where((p) => p.id != own),
