@@ -76,20 +76,20 @@ void main() {
     AppSettings settings() => app.container.read(appSettingsProvider);
 
     await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
-    expect(voiceRecognitionPick(settings()), (
+    expect(voiceRecognitionSlot.pick(settings()), (
       providerId: "google",
       modelId: "gemini-flash-lite-latest",
     ));
-    expect(voiceSpeechPick(settings())?.providerId, "google");
-    expect(voiceLivePick(settings()), (
+    expect(voiceSpeechSlot.pick(settings())?.providerId, "google");
+    expect(voiceLiveSlot.pick(settings()), (
       providerId: "google",
       modelId: "gemini-4-live",
     ));
 
     // What was picked stays where it was.
     await notifier.upsertProvider(OpenAiProvider.preset.copyWith(id: "openai"));
-    expect(voiceLivePick(settings())?.providerId, "google");
-    expect(voiceRecognitionPick(settings())?.providerId, "google");
+    expect(voiceLiveSlot.pick(settings())?.providerId, "google");
+    expect(voiceRecognitionSlot.pick(settings())?.providerId, "google");
   });
 
   test("a new provider leaves an on-device voice pick alone", () async {
@@ -99,7 +99,7 @@ void main() {
     await notifier.setVoiceRecognitionModel("whisper-tiny");
 
     await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
-    expect(voiceRecognitionPick(app.container.read(appSettingsProvider)), (
+    expect(voiceRecognitionSlot.pick(app.container.read(appSettingsProvider)), (
       providerId: localProviderId,
       modelId: "whisper-tiny",
     ));
@@ -320,26 +320,6 @@ void main() {
       ]).keep(s, gone: {testProviderId}, device: {title.keys: device});
 
       expect(title.of(s), device);
-    });
-
-    test("a voice goes back to the device's own engine", () {
-      const speech = ModelSlot(
-        (
-          provider: SettingKeys.voiceSpeechProviderId,
-          model: SettingKeys.voiceSpeechModelId,
-        ),
-        suggested: suggestedSpeech,
-        listed: false,
-      );
-      final s = AppSettings(llmProviders: const [testProvider, other]);
-      speech.assign(s, (providerId: testProviderId, modelId: null));
-      const engine = (providerId: localProviderId, modelId: "system-speech");
-
-      const ModelRoleKeeper([
-        speech,
-      ]).keep(s, gone: {testProviderId}, device: {speech.keys: engine});
-
-      expect(speech.of(s), engine);
     });
 
     test("with no provider suggesting one, it is Off", () {

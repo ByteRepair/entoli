@@ -571,6 +571,7 @@ settings.nothingToSpeakWithReplies,"Τίποτα για να μιλήσει: ο�
 settings.touchToSpeak,"Πατήστε για να μιλήσετε"
 settings.openTheMicrophoneOnlyWhile,"Το μικρόφωνο ανοίγει μόνο όσο κρατάτε πατημένο το κουμπί ομιλίας, αντί να ακούει συνεχώς. Για θορυβώδεις χώρους, όπου ό,τι ακούγεται αρκετά δυνατά μεταγράφεται και απαντάται."
 settings.hearThisVoice,"Ακρόαση αυτής της φωνής"
+settings.nothingReadsASample,"Αυτός ο πάροχος δεν έχει μοντέλο ομιλίας για να διαβάσει δείγμα"
 settings.noneSent,"Δεν στέλνεται καμία"
 settings.theProvidersOwnNameFor,"Το όνομα που δίνει ο πάροχος σε μια φωνή, όπως το alloy για την OpenAI. Ορισμένοι πάροχοι αρνούνται αίτημα χωρίς φωνή."
 settings.asTheProviderNamesIt,"Όπως την ονομάζει ο πάροχος"

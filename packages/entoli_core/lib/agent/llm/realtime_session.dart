@@ -177,7 +177,7 @@ class RealtimeSession implements LiveSession {
         "item_id": final String item,
       }:
         _userSpeaking = false;
-        _transcribing.add(item);
+        if (_transcriber != null) _transcribing.add(item);
       case {
         "type": "conversation.item.input_audio_transcription.completed",
         "item_id": final String item,

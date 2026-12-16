@@ -64,10 +64,10 @@ class ModelDownloads extends Downloads<Installable> {
   Future<void> unpick(Installable model) async {
     final settings = ref.read(appSettingsProvider.notifier);
     final picked = (providerId: localProviderId, modelId: model.id);
-    if (voiceRecognitionChoice(ref.read(appSettingsProvider)) == picked) {
+    if (voiceRecognitionSlot.of(ref.read(appSettingsProvider)) == picked) {
       await settings.setVoiceRecognitionModel(null);
     }
-    if (voiceSpeechChoice(ref.read(appSettingsProvider)) == picked) {
+    if (voiceSpeechSlot.of(ref.read(appSettingsProvider)) == picked) {
       await settings.setVoiceSpeechModel(null);
     }
     final engine = ref.read(localEngineProvider);

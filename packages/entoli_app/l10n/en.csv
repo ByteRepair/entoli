@@ -591,6 +591,7 @@ settings.nothingToSpeakWithReplies,"Nothing to speak with: replies are not read 
 settings.touchToSpeak,"Touch to speak"
 settings.openTheMicrophoneOnlyWhile,"Open the microphone only while the Talk button is held, instead of listening the whole time. For noisy rooms, where anything loud enough is transcribed and answered."
 settings.hearThisVoice,"Hear this voice"
+settings.nothingReadsASample,"This provider has no speech model to read a sample with"
 settings.noneSent,"None sent"
 settings.theProvidersOwnNameFor,"The provider's own name for one, such as alloy for OpenAI. Some providers refuse a request without one."
 settings.asTheProviderNamesIt,"As the provider names it"

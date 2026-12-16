@@ -65,6 +65,10 @@ abstract interface class SpeechToSpeechModel implements Model {
 
   /// See [SynthesisModel.voices].
   List<String> get voices;
+
+  /// The speech model with the same voices, which reads a sample of one: this
+  /// model speaks only in a call. Null where its provider has none.
+  ModelRef? get sampler;
 }
 
 /// The voice a model is asked for: [picked] where it is one of [voices], else

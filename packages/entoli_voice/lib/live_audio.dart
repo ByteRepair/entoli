@@ -107,12 +107,11 @@ class DeviceLiveAudio implements LiveAudio {
   /// moment is a second recording.
   Future<void> _settle() => _settling = _settling.then((_) async {
     final wanted = _open && !_closed;
-    if (wanted == _listening) return;
+    if (wanted == (_microphone != null)) return;
     await (wanted ? _listen() : _shut());
   });
 
   Future<void> _settling = Future.value();
-  var _listening = false;
 
   Future<void> _listen() async {
     try {
@@ -125,7 +124,6 @@ class DeviceLiveAudio implements LiveAudio {
           noiseSuppress: true,
         ),
       );
-      _listening = true;
       _carry = null;
       _microphone = stream.listen(
         _onHeard,
@@ -137,7 +135,6 @@ class DeviceLiveAudio implements LiveAudio {
   }
 
   Future<void> _shut() async {
-    _listening = false;
     await _microphone?.cancel();
     _microphone = null;
     try {

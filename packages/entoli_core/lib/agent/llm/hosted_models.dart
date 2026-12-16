@@ -106,6 +106,7 @@ class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
     this.info,
     this._converse, {
     this.voices = const [],
+    this.sampler,
   });
 
   @override
@@ -116,6 +117,9 @@ class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
 
   @override
   final List<String> voices;
+
+  @override
+  final ModelRef? sampler;
 
   @override
   LiveSession converse(LiveVoice devices, {String? voice}) =>

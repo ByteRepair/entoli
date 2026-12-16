@@ -68,15 +68,11 @@ List<CatalogEntry> catalogEntries(
     for (final p in providers)
       for (final m in p.offered(catalog, host)) (provider: p, model: m),
   ];
-  // Every model a provider describes, whatever this role makes of it: what
-  // the catalog says of one wins over the endpoint naming it.
-  final known = {for (final d in described) (d.provider.id, d.model.info.id)};
+  // Every model a provider describes, whatever this role makes of it, as each
+  // kind it is served as: what the catalog says of one wins over the endpoint
+  // naming it.
+  final known = described.groupListsBy((d) => (d.provider.id, d.model.info.id));
   final shown = <(String, String)>{};
-  // A model is served once per kind it is: its traits are all of them.
-  final kinds = <(String, String), List<Model>>{};
-  for (final (:provider, :model) in described) {
-    (kinds[(provider.id, model.info.id)] ??= []).add(model);
-  }
   return [
     for (final (:provider, :model) in described)
       if (role.offers(model) && shown.add((provider.id, model.info.id)))
@@ -87,13 +83,15 @@ List<CatalogEntry> catalogEntries(
           custom: provider.config.customModels.any(
             (c) => c.id == model.info.id,
           ),
-          traits: ModelTrait.among(kinds[(provider.id, model.info.id)]!),
+          traits: ModelTrait.among(
+            known[(provider.id, model.info.id)]!.map((d) => d.model),
+          ),
         ),
     // Named by their own listing — `<endpoint> · <model>` — and taken to be
     // chat models, since nothing says otherwise: no image model is guessed.
     if (role.chat)
       for (final o in listed)
-        if (!known.contains((o.providerId, o.modelId)) &&
+        if (!known.containsKey((o.providerId, o.modelId)) &&
             (role == ModelRole.shortAsk ||
                 !isShortAskModel(o.providerId, o.modelId)))
           _listedEntry(o),

@@ -332,6 +332,10 @@ class OpenAiCompatibleProvider extends LlmProvider {
             voice: voice,
           ),
           voices: liveVoices,
+          sampler: switch (speechModel) {
+            final model? => (providerId: this.id, modelId: model),
+            null => null,
+          },
         ),
     ];
   }

@@ -2,10 +2,10 @@ import "dart:async";
 
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/voice.dart" show Speaking;
 import "package:entoli_core/view/widgets/dialogs.dart" show notify;
 
 import "../../app/read_aloud.dart";
+import "../../providers.dart" show VoicePick;
 export "../../app/read_aloud.dart";
 
 /// Read [said] out under [id], or stop if it is what is already being read,
@@ -18,11 +18,11 @@ Future<void> readAloud(
   WidgetRef ref,
   String id,
   String said, {
-  Speaking? through,
+  VoicePick? sample,
 }) async {
   final failed = await ref
       .read(readAloudProvider.notifier)
-      .toggle(id, said, through: through);
+      .toggle(id, said, sample: sample);
   if (failed == null || !context.mounted) return;
   notify(context, failed);
 }

@@ -185,7 +185,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
         final open = voice();
         return open == null ? null : TurnsDialogue(this, open);
       case VoiceStyle.conversation:
-        final talker = voiceTalkerPick(settings);
+        final talker = voiceTalkerSlot.pick(settings);
         final open = voice();
         live = talker == null || open == null
             ? null
