@@ -72,9 +72,9 @@ which is the seat closing. Pausing is a flag beside the status rather than one
 of its values, because a turn can be running and its reply spoken while the
 microphone is shut. **It is the microphone and nothing else.**
 
-The way in is a circle left of the composer's send button, drawn wherever the
+The way in is a waveform button left of the composer's send button, drawn wherever the
 platform can listen; with nothing picked it leads to Settings > Voice.
-`openVoice` is that rule, and `startVoiceChat` beside it is the circle on the
+`openVoice` is that rule, and `startVoiceChat` beside it is that button on the
 new-chat screen and the assistant gesture's voice view, which **makes
 nothing**: the first words create the chat. Both read `voiceReadyProvider`
 themselves, which they can because which models are installed is read before
