@@ -47,12 +47,16 @@ class RealtimeTranscription extends ServiceTranscription {
 
   @override
   Future<void> begin() async {
-    final offer = await _call.offer("oai-events");
+    // At once: the user is not heard until both are there.
+    final [offer, secret] = await Future.wait([
+      _call.offer("oai-events"),
+      _secret(),
+    ], eagerError: true);
     final answer = await sendChecked(
       _client,
       http.Request("POST", under(_baseUrl, "realtime/calls"))
         ..headers.addAll({
-          "authorization": "Bearer ${await _secret()}",
+          "authorization": "Bearer $secret",
           "content-type": "application/sdp",
         })
         // As bytes: a string body has a charset added to its type.
@@ -69,10 +73,10 @@ class RealtimeTranscription extends ServiceTranscription {
 
   /// `/realtime/calls` takes a transcription only by a secret made for one.
   Future<String> _secret() async {
-    final made = await postStream(
+    final made = await postJson(
       _client,
       under(_baseUrl, "realtime/client_secrets"),
-      headers: {"content-type": "application/json", ..._headers},
+      headers: _headers,
       body: {
         "session": {
           "type": "transcription",
@@ -84,7 +88,7 @@ class RealtimeTranscription extends ServiceTranscription {
         },
       },
     );
-    return jsonDecode(await made.stream.bytesToString())["value"];
+    return made["value"];
   }
 
   void _read(String message) {

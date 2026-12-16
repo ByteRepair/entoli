@@ -104,7 +104,7 @@ Speaking? speakingOf(VoicePick? pick, AgentBackend backend) => pick == null
   return (
     hearing: hears == null
         ? null
-        : backend.resolveModel<TranscriptionModel>(hears)?.hearing,
+        : backend.resolveModel<TranscriptionModel>(hears)?.hearing(),
     speaking: speakingOf(readingPick(settings), backend),
   );
 }

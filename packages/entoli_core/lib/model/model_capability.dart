@@ -28,7 +28,9 @@ abstract interface class ChatModel implements Model {}
 
 /// Hears speech, for voice mode.
 abstract interface class TranscriptionModel implements Model {
-  Hearing get hearing;
+  /// [context] is read before each utterance for what is written ahead of it,
+  /// where the model takes any.
+  Hearing hearing({String? Function()? context});
 
   /// The device's own engine, which is asked for a language rather than
   /// being one.

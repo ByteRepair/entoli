@@ -38,13 +38,12 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
   /// core's cannot send one.
   @override
   Future<MistralSocket> connect() async {
-    final made = await postStream(
+    final session = await postJson(
       _client,
       under(_baseUrl, "client/sessions"),
-      headers: {"content-type": "application/json", ..._headers},
+      headers: _headers,
       body: {"purpose": "realtime", "model": _model},
     );
-    final session = jsonDecode(await made.stream.bytesToString());
     final endpoint = under(_baseUrl, "audio/transcriptions/realtime").replace(
       scheme: LiveSocket.schemeAt(_baseUrl),
       queryParameters: {"model": _model},
@@ -59,7 +58,7 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
   void read(MistralSocket socket, Map<String, dynamic> message) {
     switch (message) {
       case {"type": "transcription.text.delta", "text": final String more}:
-        report(VoiceHearing(socket.add(more).trim()));
+        report(VoiceHearing((socket.said += more).trim()));
       case {"type": "transcription.done"}:
         report(VoiceEvent.settled(socket.said));
         heardOut(socket);
@@ -94,11 +93,7 @@ class MistralSocket extends LiveSocket {
   }
 
   /// The utterance so far.
-  String get said => _said;
-  var _said = "";
-
-  /// [said], with [more] of it heard.
-  String add(String more) => _said += more;
+  var said = "";
 
   @override
   void hear(Uint8List samples) =>

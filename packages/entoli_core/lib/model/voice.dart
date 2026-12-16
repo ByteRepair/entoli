@@ -34,8 +34,7 @@ void voiceLog(String Function() action) {
 }
 
 /// What a WAV of one utterance says, asked of a provider's transcription model.
-/// [context] is what was written before it, which says how a name is spelled.
-typedef Transcribe = Future<String> Function(Uint8List wav, {String? context});
+typedef Transcribe = Future<String> Function(Uint8List wav);
 
 /// A sentence as audio, asked of a provider's speech model: WAV where the
 /// provider honours the request for it, whatever it sent otherwise.
@@ -44,10 +43,6 @@ typedef Synthesize = Future<Uint8List> Function(String text);
 /// What a session listens with: a model on the device, or a provider's.
 sealed class Hearing {
   const Hearing();
-
-  /// This, told before each utterance the context [read] finds for it. No
-  /// model on the device takes one.
-  Hearing withContext(String? Function() read) => this;
 }
 
 class HearOnDevice extends Hearing {
@@ -58,10 +53,6 @@ class HearOnDevice extends Hearing {
 class HearThrough extends Hearing {
   const HearThrough(this.transcribe);
   final Transcribe transcribe;
-
-  @override
-  Hearing withContext(String? Function() read) =>
-      HearThrough((wav, {context}) => transcribe(wav, context: read()));
 }
 
 /// What a session speaks with, the same way.

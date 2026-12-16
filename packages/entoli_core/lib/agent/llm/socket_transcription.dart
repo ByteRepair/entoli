@@ -79,7 +79,7 @@ abstract class SocketTranscription<S extends LiveSocket>
       // Shut while it connected, with nothing to say so to.
       if (!listening) _endAudio();
     } catch (e) {
-      report(VoiceFailed(voiceErrorText(e)));
+      report(VoiceFailed("$e"));
     } finally {
       _connecting = false;
       _held.clear();

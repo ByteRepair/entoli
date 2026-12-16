@@ -205,20 +205,19 @@ class _DictationSession implements MicrophoneHolder {
   }
 
   Future<ListeningSession?> _load() async {
-    final listen = dictationOpening(
-      _ref,
-      context: () => _dictation._pad.context,
-    );
-    if (listen == null) {
+    final start = dictationStart(_ref, context: () => _dictation._pad.context);
+    if (start == null) {
       throw StateError(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
     }
     if (!await _running.take(this) || _closed) return null;
-    final voice = await listen((opening) => _voice = opening);
+    final voice = await start();
     if (_closed) {
       await voice.dispose();
       return null;
     }
     _voice = voice;
+    if (voice is StreamingSession) await voice.open();
+    if (_closed) return null;
     _events = voice.events.listen(_dictation._onVoice);
     // Stop, in the notification that says the microphone is open.
     _stops = _work.stopRequests

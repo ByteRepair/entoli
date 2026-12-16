@@ -4,6 +4,7 @@ import "dart:typed_data";
 
 import "package:web_socket_channel/web_socket_channel.dart";
 
+import "../../model/formatting.dart" show nonBlank;
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "live_message.dart";
@@ -24,10 +25,7 @@ abstract class LiveSocket {
   Stream<Map<String, dynamic>> get messages => _messages.stream;
 
   /// Why the service closed it, where it said.
-  String? get closeReason => switch (_channel.closeReason) {
-    final reason? when reason.isNotEmpty => reason,
-    _ => null,
-  };
+  String? get closeReason => nonBlank(_channel.closeReason ?? "");
 
   /// Connects, says [hello], and returns once the service answered with the
   /// message [taken] knows.

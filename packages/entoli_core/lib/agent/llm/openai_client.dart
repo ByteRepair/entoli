@@ -311,10 +311,10 @@ class OpenAiClient implements LlmClient {
   }) async {
     final dallE = model.startsWith("dall-e");
     final imagesApi = model.startsWith("gpt-image") || dallE;
-    final response = await postStream(
+    final json = await postJson(
       _http,
       under(baseUrl, imagesApi ? "images/generations" : "chat/completions"),
-      headers: {"content-type": "application/json", ..._auth},
+      headers: _auth,
       body: imagesApi
           ? {
               "model": model,
@@ -335,7 +335,6 @@ class OpenAiClient implements LlmClient {
               "modalities": ["image", "text"],
             },
     );
-    final json = jsonDecode(await response.stream.bytesToString());
     if (json is! Map<String, dynamic>) return const [];
     if (imagesApi) {
       final data = json["data"];

@@ -1,3 +1,5 @@
+import "package:entoli_core/model/formatting.dart" show nonBlank, safeTail;
+
 import "../composer.dart";
 import "../embed_text.dart";
 import "dictation.dart";
@@ -20,12 +22,9 @@ class DictatedWords implements DictationPad {
   @override
   String? get context {
     final ahead = _field.text.substring(0, _draft?.start ?? _caret);
-    final written = EmbedText.without(ahead).trim();
-    if (written.isEmpty) return null;
-    if (written.length <= _longest) return written;
-    return written
-        .substring(written.length - _longest)
-        .replaceFirst(_partWord, "");
+    final written = nonBlank(EmbedText.without(ahead));
+    if (written == null || written.length <= _longest) return written;
+    return safeTail(written, _longest).replaceFirst(_partWord, "");
   }
 
   @override

@@ -8,8 +8,9 @@ import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../../providers.dart";
 import "talk_style.dart";
 import "voice_models.dart";
+import "voice_slots.dart";
 
-/// Whether there is anything to dictate with, which [dictationOpening] opens:
+/// Whether there is anything to dictate with, which [dictationStart] starts:
 /// a streaming model where the provider that hears voice mode has one, the
 /// recognition model otherwise.
 final dictationReadyProvider = Provider<bool>(
@@ -18,38 +19,30 @@ final dictationReadyProvider = Provider<bool>(
       ref.watch(pickedRecognitionProvider) != null,
 );
 
-/// Opens a session, its microphone shut. One that can be let go of before it
-/// is open is handed to [opening] first.
-typedef DictationOpening =
-    Future<ListeningSession> Function(
-      void Function(ListeningSession session) opening,
-    );
-
-/// What opens the microphone, [context] being what is written ahead of the
-/// words to come. Null where there is nothing to dictate with.
-DictationOpening? dictationOpening(
+/// What starts a session, [context] being what is written ahead of the words to
+/// come. A [StreamingSession] is still to be opened. Null where there is nothing
+/// to dictate with.
+Future<ListeningSession> Function()? dictationStart(
   Ref ref, {
   required String? Function() context,
 }) {
   final settings = ref.read(appSettingsProvider);
   final backend = ref.read(agentBackendProvider);
-  if (_streamingPick(settings) case final pick?) {
-    final model = backend.resolveModel<StreamingTranscriptionModel>(pick);
-    if (model != null) {
-      final devices = ref.read(liveDevicesProvider);
-      return (opening) async {
-        final session = model.listen(devices, context: context());
-        opening(session);
-        await session.open();
-        return session;
-      };
-    }
+  T? picked<T extends Model>(ModelRef? pick) =>
+      pick == null ? null : backend.resolveModel<T>(pick);
+
+  final streaming = picked<StreamingTranscriptionModel>(
+    _streamingPick(settings),
+  );
+  if (streaming != null) {
+    final devices = ref.read(liveDevicesProvider);
+    return () async => streaming.listen(devices, context: context());
   }
-  final hearing = voicePicks(settings, backend).hearing;
-  if (hearing == null) return null;
+  final model = picked<TranscriptionModel>(voiceRecognitionSlot.pick(settings));
+  if (model == null) return null;
   final port = ref.read(voiceProvider);
-  return (_) => port.start(
-    hearing: hearing.withContext(context),
+  return () => port.start(
+    hearing: model.hearing(context: context),
     language: settings.voiceLanguage,
   );
 }

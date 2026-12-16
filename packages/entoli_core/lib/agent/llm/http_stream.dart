@@ -69,6 +69,22 @@ Future<http.StreamedResponse> postStream(
   return sendChecked(client, request);
 }
 
+/// [postStream] for an answer that is one JSON document.
+Future<dynamic> postJson(
+  http.Client client,
+  Uri url, {
+  required Map<String, String> headers,
+  required Object body,
+}) async {
+  final response = await postStream(
+    client,
+    url,
+    headers: {"content-type": "application/json", ...headers},
+    body: body,
+  );
+  return jsonDecode(await response.stream.bytesToString());
+}
+
 /// [request] sent, whatever its status. A connection that never opened is an
 /// [LlmException].
 Future<http.StreamedResponse> sendOrUnreachable(
