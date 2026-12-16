@@ -19,6 +19,8 @@ import "../../app/custom_model.dart" show customModelDraft, pickerProviders;
 import "../../core/l10n/translation.dart";
 import "custom_model_page.dart";
 import "../../app/model_picker.dart";
+import "../../app/model_trait.dart";
+import "model_trait_look.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../app/model_role.dart";
 import "../../providers.dart";
@@ -54,8 +56,7 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
 
 class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
   final _search = TextEditingController();
-  var _reasoning = false;
-  var _seesImages = false;
+  var _traits = const <ModelTrait>{};
   String? _provider;
 
   @override
@@ -91,10 +92,16 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
 
   bool _matches(CatalogEntry e, List<String> words) {
     return words.every(e.searched.contains) &&
-        (!_reasoning || e.info.reasoning) &&
-        (!_seesImages || e.info.readsImages) &&
+        _traits.every((trait) => trait.describes(e.info)) &&
         (_provider == null || e.providerId == _provider);
   }
+
+  /// Whether some of [entries] do [trait] and some do not: a chip every
+  /// model passes, or none, filters nothing.
+  bool _tellsApart(ModelTrait trait, List<CatalogEntry> entries) =>
+      _traits.contains(trait) ||
+      entries.any((e) => trait.describes(e.info)) &&
+          entries.any((e) => !trait.describes(e.info));
 
   bool _picked(String? providerId, String? modelId) =>
       widget.choice.providerId == providerId &&
@@ -213,19 +220,19 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                             child: ListView(
                               scrollDirection: Axis.horizontal,
                               children: [
-                                _Filter(
-                                  tr.models.reasoning,
-                                  Icons.psychology_alt_outlined,
-                                  _reasoning,
-                                  (v) => setState(() => _reasoning = v),
-                                ),
-                                if (widget.role.chat)
-                                  _Filter(
-                                    tr.models.seesImages,
-                                    Icons.image_search,
-                                    _seesImages,
-                                    (v) => setState(() => _seesImages = v),
-                                  ),
+                                // Those that tell the models here apart.
+                                for (final trait in ModelTrait.values)
+                                  if (_tellsApart(trait, all))
+                                    _Filter(
+                                      trait.label.said(tr),
+                                      trait.icon,
+                                      _traits.contains(trait),
+                                      (v) => setState(
+                                        () => _traits = v
+                                            ? {..._traits, trait}
+                                            : ({..._traits}..remove(trait)),
+                                      ),
+                                    ),
                                 if (names.length > 1)
                                   for (final MapEntry(key: id, value: name)
                                       in names.entries)
@@ -535,18 +542,9 @@ class _ModelCard extends StatelessWidget {
                   if (price != null) InfoTag(Icons.payments_outlined, price),
                   if (info.toolCall)
                     InfoTag(Icons.build_outlined, tr.settings.tools),
-                  if (info.reasoning)
-                    InfoTag(Icons.psychology_alt_outlined, tr.models.reasoning),
-                  if (info.readsImages)
-                    InfoTag(Icons.image_search, tr.models.seesImages),
-                  if (info.makesImages)
-                    InfoTag(Icons.brush_outlined, tr.models.makesImages),
-                  if (info.transcribes)
-                    InfoTag(Icons.hearing, tr.models.transcribes),
-                  if (info.speaks)
-                    InfoTag(Icons.record_voice_over_outlined, tr.models.speaks),
-                  if (info.converses)
-                    InfoTag(Icons.graphic_eq, tr.models.converses),
+                  for (final trait in ModelTrait.values)
+                    if (trait.describes(info))
+                      InfoTag(trait.icon, trait.label.said(tr)),
                   if (entry.custom)
                     InfoTag(Icons.edit_outlined, tr.models.addedByYou),
                 ],

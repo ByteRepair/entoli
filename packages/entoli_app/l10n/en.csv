@@ -1263,7 +1263,7 @@ settings.theConversationIsSentTo,"What you say is sent to the provider as you sa
 settings.hearsAndAnswersYou,"Hears and answers you"
 settings.talksWithYou,"Talks with you"
 settings.nothingToTalkWithVoice,"Nothing to talk with: voice mode stays off."
-models.converses,"Converses"
+models.converses,"Speech to speech"
 models.chooseASpeechToSpeechModel,"Choose a speech-to-speech model"
 models.noSpeechToSpeechModels,"No speech-to-speech models"
 models.noneOfYourProvidersConverses,"None of your providers has a model that hears and answers in speech. OpenAI's realtime models do: add OpenAI in Settings > Providers."

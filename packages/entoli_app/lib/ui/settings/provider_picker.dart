@@ -7,6 +7,9 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/translation.dart";
 
+import "package:entoli_core/model/model_registry.dart";
+
+import "../../app/model_trait.dart";
 import "../../app/settings/provider_filter.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
@@ -16,6 +19,7 @@ import "package:entoli_core/view/widgets/busy.dart" show guarded;
 import "package:entoli_core/view/widgets/empty_pane.dart";
 
 import "../widgets/chip_row.dart";
+import "../widgets/model_trait_look.dart";
 import "../widgets/provider_mark.dart";
 import "../widgets/toggle_chip.dart";
 
@@ -53,6 +57,21 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
   final _offers = providerOffers();
   late final _makers = makersOf(_offers);
   var _filter = const ProviderFilter();
+
+  /// What each offer's models do, for the catalog it was last read from.
+  ModelCatalog? _read;
+  var _traits = const <LlmProvider, Set<ModelTrait>>{};
+
+  Map<LlmProvider, Set<ModelTrait>> _traitsBy(ModelCatalog catalog) {
+    if (!identical(catalog, _read)) {
+      _read = catalog;
+      _traits = {
+        for (final offer in _offers) offer: ModelTrait.of(offer, catalog),
+      };
+    }
+    return _traits;
+  }
+
   var _choosing = false;
 
   /// One sign-in at a time: a second tap while one is open is dropped.
@@ -79,18 +98,29 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final shown = _offers.where(_filter.admits).toList();
     // A page route has no barrier to take Escape, as the dialog it was did.
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             Navigator.maybePop(context),
       },
-      child: Focus(autofocus: true, child: _page(context, shown)),
+      child: Focus(
+        autofocus: true,
+        // Drawn again when models.dev lands: it is what says which models
+        // reason and see.
+        child: ValueListenableBuilder(
+          valueListenable: ModelCatalog.notifier,
+          builder: (context, catalog, _) => _page(context, _traitsBy(catalog)),
+        ),
+      ),
     );
   }
 
-  Widget _page(BuildContext context, List<LlmProvider> shown) {
+  Widget _page(BuildContext context, Map<LlmProvider, Set<ModelTrait>> traits) {
+    final shown = [
+      for (final offer in _offers)
+        if (_filter.admits(offer, traits[offer]!)) offer,
+    ];
     return Scaffold(
       appBar: AppBar(title: Text(context.tr.models.addProvider)),
       body: ListView(
@@ -102,6 +132,15 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
             label: (tag) => tag.label.said(context.tr),
             selected: _filter.tags.contains,
             onToggle: (tag) => setState(() => _filter = _filter.toggleTag(tag)),
+          ),
+          const SizedBox(height: 8),
+          _FilterRow(
+            items: ModelTrait.values,
+            leading: (trait) => Icon(trait.icon, size: 18),
+            label: (trait) => trait.label.said(context.tr),
+            selected: _filter.traits.contains,
+            onToggle: (trait) =>
+                setState(() => _filter = _filter.toggleTrait(trait)),
           ),
           const SizedBox(height: 8),
           _FilterRow(
@@ -122,7 +161,11 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
           _CardGrid(
             children: [
               for (final offer in shown)
-                ProviderCard(offer, onTap: () => _choose(offer)),
+                ProviderCard(
+                  offer,
+                  traits: traits[offer]!,
+                  onTap: () => _choose(offer),
+                ),
               // An endpoint typed in has no tags, so any filter leaves it out.
               if (_filter.isEmpty)
                 _OfferCard(
@@ -227,12 +270,20 @@ class CardBox extends StatelessWidget {
       SizedBox(width: width, height: height, child: child);
 }
 
-/// One offer on the page: its company's mark, its name, and the tags it is
-/// filtered by.
+/// One offer on the page: its company's mark, its name, and the tags and
+/// traits it is filtered by.
 class ProviderCard extends StatelessWidget {
-  const ProviderCard(this.offer, {super.key, required this.onTap});
+  const ProviderCard(
+    this.offer, {
+    super.key,
+    this.traits = const {},
+    required this.onTap,
+  });
 
   final LlmProvider offer;
+
+  /// What its models do between them.
+  final Set<ModelTrait> traits;
   final VoidCallback onTap;
 
   @override
@@ -246,8 +297,9 @@ class ProviderCard extends StatelessWidget {
       ?_caveat(context, offer.terms?.prompts),
       if (offer case final CliProvider cli)
         InfoTag(Icons.account_circle_outlined, cli.account(context.tr)),
-      if (offer.imageModel != null)
-        InfoTag(Icons.image_outlined, context.tr.catalog.images),
+      for (final trait in ModelTrait.values)
+        if (traits.contains(trait))
+          InfoTag(trait.icon, trait.label.said(context.tr)),
     ],
     onTap: onTap,
   );

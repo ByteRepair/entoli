@@ -54,6 +54,7 @@ import "widgets/chat_strip.dart";
 import "widgets/view_only_bar.dart";
 import "../../app/voice/voice_seat.dart";
 import "../voice/voice_dock.dart";
+import "../voice/widgets/dock_rise.dart";
 import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
 import "package:entoli_core/transcript/turn_driver.dart";
@@ -117,22 +118,26 @@ class _NewChatState extends ConsumerState<_NewChat> {
     if (slot is ComposerStarting) return const SizedBox.shrink();
     // Voice mode over no chat yet: its first words make one, and the dock
     // goes with it.
-    if (ref.watch(voiceSeatProvider) case (:final key, chatId: null)) {
-      return VoiceDock(sessionKey: key);
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const _CommandHint(),
-        switch (slot) {
-          ComposerReady(:final binding) => Composer(
-            model: _model,
-            binding: binding,
-          ),
-          ComposerViewOnly() => const ViewOnlyBar(),
-          _ => const NeedsSetupBar(),
-        },
-      ],
+    final seat = ref.watch(voiceSeatProvider);
+    return DockRise(
+      voice: seat != null && seat.chatId == null,
+      child: switch (seat) {
+        (:final key, chatId: null) => VoiceDock(sessionKey: key),
+        _ => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const _CommandHint(),
+            switch (slot) {
+              ComposerReady(:final binding) => Composer(
+                model: _model,
+                binding: binding,
+              ),
+              ComposerViewOnly() => const ViewOnlyBar(),
+              _ => const NeedsSetupBar(),
+            },
+          ],
+        ),
+      },
     );
   }
 
@@ -731,7 +736,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     // is answered on screen either way.
     final seat = ref.watch(voiceSeatProvider);
     final voice = seat != null && seat.chatId == widget.chatId ? seat : null;
-    return switch (slot) {
+    final standing = switch (slot) {
       ComposerReady() when voice != null => over(
         VoiceDock(sessionKey: voice.key),
       ),
@@ -754,6 +759,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       ComposerImported() => ImportedBar(chat: view.chat!.state),
       ComposerViewOnly() || ComposerStarting() => const ViewOnlyBar(),
     };
+    return DockRise(voice: voice != null, child: standing);
   }
 
   /// A passage being answered, into the composer — or, while a question

@@ -1230,7 +1230,7 @@ settings.theConversationIsSentTo,"Ό,τι λέτε στέλνεται στον �
 settings.hearsAndAnswersYou,"Σας ακούει και απαντά"
 settings.talksWithYou,"Συζητά μαζί σας"
 settings.nothingToTalkWithVoice,"Τίποτα για να συζητήσει: η φωνητική λειτουργία μένει ανενεργή."
-models.converses,"Συνομιλεί"
+models.converses,"Ομιλία σε ομιλία"
 models.chooseASpeechToSpeechModel,"Επιλογή μοντέλου ομιλίας σε ομιλία"
 models.noSpeechToSpeechModels,"Κανένα μοντέλο ομιλίας σε ομιλία"
 models.noneOfYourProvidersConverses,"Κανένας πάροχός σας δεν έχει μοντέλο που ακούει και απαντά με ομιλία. Τα μοντέλα realtime του OpenAI το κάνουν: προσθέστε το OpenAI στις Ρυθμίσεις > Πάροχοι."
