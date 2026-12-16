@@ -1,7 +1,6 @@
 import "dart:async";
 
 import "package:entoli_core/agent/live_prompt.dart";
-import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
@@ -30,11 +29,6 @@ class LiveDialogue implements VoiceDialogue {
   /// What the user typed that the voice has not been told, held the same way.
   final _typed = <String>[];
 
-  /// What was said while a turn ran that the agent has not been given. It goes
-  /// with the next hand-off, or is kept once the turn ends, so the turn's
-  /// reply is not parted from it.
-  final _meanwhile = <VoiceExchange>[];
-
   @override
   Future<void> open() async {
     await _session.open(
@@ -59,7 +53,6 @@ class LiveDialogue implements VoiceDialogue {
 
   @override
   Future<void> close() async {
-    if (_meanwhile.isNotEmpty) unawaited(_keepOnceOver(_taken(_meanwhile)));
     await _events?.cancel();
     await _session.close();
   }
@@ -71,13 +64,7 @@ class LiveDialogue implements VoiceDialogue {
         _stage.show(speaking ? VoiceStatus.speaking : _stage.unspoken);
         _tellHeld();
       case Answered(:final heard, :final said):
-        if (heard.isEmpty && said.isEmpty) return;
-        final exchange = VoiceExchange(heard: heard, said: said);
-        if (_stage.isWorking) {
-          _meanwhile.add(exchange);
-        } else {
-          unawaited(_keep([exchange]));
-        }
+        unawaited(_exchanged(VoiceExchange(heard: heard, said: said)));
       case HandedOff(:final id, :final heard):
         unawaited(_handOff(id, heard));
       case LiveEnded(:final error):
@@ -85,38 +72,16 @@ class LiveDialogue implements VoiceDialogue {
     }
   }
 
-  /// Keeps what the voice answered as messages of the chat. With nothing
-  /// heard it was telling what the agent did, which the chat already holds as
-  /// the agent's reply.
-  Future<void> _keep(List<VoiceExchange> exchanges) async {
-    for (final VoiceExchange(:heard, :said) in exchanges) {
-      if (heard.isEmpty || said.isEmpty) continue;
-      await _turnsOver();
-      // Asked for again each time: one nobody has open is let go of as its
-      // turn ends.
-      await (await _stage.chat())?.exchange(heard, said);
+  /// One side alone matters only to a turn that runs, as what the next
+  /// hand-off follows from.
+  Future<void> _exchanged(VoiceExchange exchange) async {
+    final VoiceExchange(:heard, :said) = exchange;
+    if (_stage.isWorking
+        ? heard.isEmpty && said.isEmpty
+        : heard.isEmpty || said.isEmpty) {
+      return;
     }
-  }
-
-  /// Completes once no turn runs, with how the last one ended. Null where none
-  /// was running, or it was interrupted.
-  Future<TurnEnd?> _turnsOver() async {
-    final chat = await _stage.chat();
-    TurnEnd? end;
-    var running = chat?.turnDone;
-    while (running != null) {
-      end = await running;
-      running = chat?.turnDone;
-    }
-    return end;
-  }
-
-  /// [_keep] for a session that ends before its turn does. Nothing where the
-  /// turn is left to carry on, which it is only as the chat's last message.
-  Future<void> _keepOnceOver(List<VoiceExchange> exchanges) async {
-    final end = await _turnsOver();
-    if (end == null || end.resumable) return;
-    await _keep(exchanges);
+    await (await _stage.chat())?.exchange(exchange);
   }
 
   /// The user's own words go to the agent, into the turn that is running
@@ -126,7 +91,6 @@ class LiveDialogue implements VoiceDialogue {
     if (heard.isEmpty) {
       return _session.report(liveNothingHeard, handOff: id);
     }
-    final context = _taken(_meanwhile);
     final chat = await _stage.chat();
     if (chat == null) return;
     final steered = _stage.isWorking;
@@ -134,7 +98,7 @@ class LiveDialogue implements VoiceDialogue {
       _stage.show(VoiceStatus.thinking);
     }
     _session.report(steered ? liveAgentSteered : liveAgentStarted, handOff: id);
-    await chat.send(heard, spoken: true, voiceContext: context);
+    await chat.send(heard, spoken: true);
   }
 
   @override
@@ -149,11 +113,6 @@ class LiveDialogue implements VoiceDialogue {
       _report([..._heldTyped(), liveReport(now.chat?.messages.lastOrNull)]);
       if (_stage.status == VoiceStatus.thinking) {
         _stage.show(VoiceStatus.listening);
-      }
-      // After a turn left to carry on they would take its place as the chat's
-      // last message, so they wait for the next turn.
-      if (!(now.chat?.unfinished ?? false)) {
-        unawaited(_keep(_taken(_meanwhile)));
       }
     } else if (now.roomPhase == RoomPhase.waitingOnYou &&
         was.roomPhase != RoomPhase.waitingOnYou) {

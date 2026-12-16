@@ -33,6 +33,7 @@ import "package:entoli_app/ui/voice/widgets/voice_controls.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
+import "../tracked_disk.dart";
 
 /// A turn that has both said something and stopped. `isRunning` alone is false
 /// before it starts as well as after it ends.
@@ -300,6 +301,7 @@ void main() {
             2,
         what: "the exchange",
       );
+      await TrackedDisk.atRest();
 
       final chat = await app.store.load(id);
       expect(chat.messages.map((m) => (m.role, m.plainText)), [
@@ -453,6 +455,7 @@ void main() {
             4,
         what: "the exchange",
       );
+      await TrackedDisk.atRest();
       final chat = await app.store.load(id);
       expect(chat.messages.skip(2).map((m) => m.plainText), [
         "how long",
@@ -483,6 +486,7 @@ void main() {
               4,
           what: "the exchange",
         );
+        await TrackedDisk.atRest();
         final chat = await app.store.load(id);
         expect(chat.messages.skip(2).map((m) => m.plainText), [
           "how long",

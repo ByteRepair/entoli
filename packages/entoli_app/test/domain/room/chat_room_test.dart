@@ -16,6 +16,7 @@ import "package:entoli_core/model/models.dart"
         MessageParts,
         MessageRole,
         Retraction,
+        VoiceExchange,
         jobEndedEvent;
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/shell_job.dart";
@@ -203,6 +204,85 @@ void main() {
 
     expect(taken, hasLength(1));
     expect(room.state.steering, hasLength(1));
+  });
+
+  group("what is said to the voice", () {
+    const exchange = VoiceExchange(heard: "how long", said: "Not long.");
+
+    List<String> textsOf(ChatRoom room) => [
+      for (final message in room.state.chat!.messages) message.plainText,
+    ];
+
+    /// What is on screen is what a reload reads back.
+    Future<void> expectKept(ChatRoom room, List<String> texts) async {
+      expect(textsOf(room), texts);
+      await TrackedDisk.atRest();
+      final chat = await app.store.load(room.chatId);
+      expect(chat.messages.map((m) => m.plainText), texts);
+      expect(chat.unfinished, room.state.chat!.unfinished);
+    }
+
+    /// A room whose one turn stopped at its step limit, "Looking" said.
+    Future<ChatRoom> gaveUp() async {
+      app.backend.scriptedEvents = const [
+        TextDelta("Looking"),
+        StepLimitEvent(50),
+      ];
+      final (room, _) = await openRoom();
+      addTearDown(room.dispose);
+      await room.send("fix it");
+      await room.turnDone;
+      expect(room.state.chat!.unfinished, isTrue);
+      await room.exchange(exchange);
+      return room;
+    }
+
+    test("waits for the turn under way, and is kept after it", () async {
+      final hold = app.backend.hold = Completer<void>();
+      addTearDown(() {
+        if (!hold.isCompleted) hold.complete();
+      });
+      app.backend.scriptedEvents = const [TextDelta("Fixed.")];
+      final (room, _) = await openRoom();
+      addTearDown(room.dispose);
+      await room.send("fix it");
+      await room.exchange(exchange);
+      // With one side it is kept only for the agent.
+      await room.exchange(const VoiceExchange(said: "Still going."));
+      expect(textsOf(room), hasLength(2));
+      expect(room.holdsExchanges, isTrue);
+
+      hold.complete();
+      await waitFor(() => !room.holdsExchanges, what: "the exchange");
+      await expectKept(room, ["fix it", "Fixed.", "how long", "Not long."]);
+    });
+
+    test("leaves a turn that gave up to be carried on", () async {
+      final room = await gaveUp();
+      await expectKept(room, ["fix it", "Looking"]);
+      expect(room.state.chat!.unfinished, isTrue);
+
+      app.backend.scriptedEvents = const [TextDelta("Fixed."), DoneEvent()];
+      await room.resume();
+      await waitFor(() => !room.holdsExchanges, what: "the exchange");
+      expect(textsOf(room).skip(2), ["how long", "Not long."]);
+      expect(room.state.chat!.unfinished, isFalse);
+    });
+
+    test("comes before what is said next instead of carrying on", () async {
+      final room = await gaveUp();
+      app.backend.scriptedEvents = const [TextDelta("Sure."), DoneEvent()];
+      await room.send("never mind");
+      await room.turnDone;
+      await expectKept(room, [
+        "fix it",
+        "Looking",
+        "how long",
+        "Not long.",
+        "never mind",
+        "Sure.",
+      ]);
+    });
   });
 
   test("a room stopped while it seats its members seats no more", () async {

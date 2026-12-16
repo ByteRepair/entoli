@@ -195,7 +195,7 @@ opened every chat held each one's whole `ChatViewState` and `ChatRoom`.
 
 **Letting go is only closing the keep-alive**, so nothing working is lost:
 a chat with a turn running or a browser up (`busyChatsProvider`), a room
-still settling, a turn being started, a background job or an automatic
+still settling or holding what was said to the voice, a turn being started, a background job or an automatic
 compaction (the controller's own `working`) keeps its link; anything listening — a page,
 voice, a chat served to a mirror, a headless send until it reads the reply —
 keeps the controller until it leaves. A reader that only `read`s the
