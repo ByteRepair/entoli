@@ -250,7 +250,10 @@ cannot tell which store filled it in.
 Every model picker is a field that opens `ModelCatalogPage`: a search over every
 model the configured providers offer, with what each costs and can do, under the
 entries that store less than a model — the null entry and each provider's
-Default. What a picker is offered is its `ModelRole`'s: the chat LLM only models
+Default. Under the search is a row of chips, one per `ModelTrait`
+(`app/model_trait.dart`, the Add provider page's too) that tells the listed
+models apart: one every model has, or none, filters nothing and is not drawn.
+What a picker is offered is its `ModelRole`'s: the chat LLM only models
 that talk (text in, text out) and call tools, since the agent works through
 tools; title, classifier and memory any model that talks, being plain
 completions; the image model only models that make images; the transcription and

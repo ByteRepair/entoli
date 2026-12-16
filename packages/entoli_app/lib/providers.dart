@@ -486,18 +486,26 @@ final busyChatsProvider = Provider<ValueListenable<Set<String>>>((ref) {
 /// What voice mode listens and speaks with, as the catalog page offers it:
 /// an on-device model under [localProviderId], a provider's under its id.
 ModelChoice voiceRecognitionChoice(AppSettings s) =>
-    _deviceOrProvider(s.voiceRecognitionProviderId, s.voiceRecognitionModelId);
+    _voiceRecognitionSlot.of(s);
 
-ModelChoice voiceSpeechChoice(AppSettings s) =>
-    _deviceOrProvider(s.voiceSpeechProviderId, s.voiceSpeechModelId);
+ModelChoice voiceSpeechChoice(AppSettings s) => _voiceSpeechSlot.of(s);
 
-/// Nothing picked is kept as the device's provider with no model, which is
-/// nothing rather than a provider's Default.
-ModelChoice _deviceOrProvider(String providerId, String? modelId) => (
-  providerId: modelId == null && providerId == localProviderId
-      ? null
-      : providerId,
-  modelId: modelId,
+const _voiceRecognitionSlot = ModelSlot(
+  (
+    provider: SettingKeys.voiceRecognitionProviderId,
+    model: SettingKeys.voiceRecognitionModelId,
+  ),
+  suggested: suggestedRecognition,
+  listed: false,
+);
+
+const _voiceSpeechSlot = ModelSlot(
+  (
+    provider: SettingKeys.voiceSpeechProviderId,
+    model: SettingKeys.voiceSpeechModelId,
+  ),
+  suggested: suggestedSpeech,
+  listed: false,
 );
 
 ModelChoice voiceLiveChoice(AppSettings s) =>
@@ -1235,22 +1243,8 @@ final _modelRoles = ModelRoleKeeper([
     ),
   const ModelSlot(memoryRole, suggested: LlmProviderConfig.lightDefaultOf),
   ModelSlot(imageRole, suggested: (config) => providerOf(config).imageModel),
-  const ModelSlot(
-    (
-      provider: SettingKeys.voiceRecognitionProviderId,
-      model: SettingKeys.voiceRecognitionModelId,
-    ),
-    suggested: suggestedRecognition,
-    listed: false,
-  ),
-  const ModelSlot(
-    (
-      provider: SettingKeys.voiceSpeechProviderId,
-      model: SettingKeys.voiceSpeechModelId,
-    ),
-    suggested: suggestedSpeech,
-    listed: false,
-  ),
+  _voiceRecognitionSlot,
+  _voiceSpeechSlot,
   const ModelSlot(
     (
       provider: SettingKeys.voiceLiveProviderId,

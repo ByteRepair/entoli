@@ -34,15 +34,14 @@ class GeminiClient extends OpenAiClient {
   LiveSession converse(
     LiveVoice devices, {
     required String model,
-    required String transcriber,
+    String? transcriber,
     String? voice,
   }) => GeminiLiveSession(
     devices.audio(),
     model: model,
     voice: voice,
-    endpoint: Uri(
-      scheme: "wss",
-      host: baseUrl.host,
+    endpoint: baseUrl.replace(
+      scheme: baseUrl.isScheme("http") ? "ws" : "wss",
       path: GeminiLiveSession.path,
       // The one place the Live API takes a key.
       queryParameters: {"key": ?apiKey},
@@ -153,7 +152,8 @@ class GeminiClient extends OpenAiClient {
       pcm.add(samplesOf(base64Decode(data["data"] as String)));
     }
     if (pcm.isEmpty) throw const LlmException("Gemini returned no audio.");
-    return wavOfPcm16(pcm.takeBytes(), rate);
+    // A sentence is played by itself.
+    return wavOfPcm16(easedPcm16(pcm.takeBytes(), rate), rate);
   }
 
   static final _rate = RegExp(r"rate=(\d+)");

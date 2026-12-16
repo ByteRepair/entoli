@@ -276,7 +276,7 @@ class ProviderCard extends StatelessWidget {
   const ProviderCard(
     this.offer, {
     super.key,
-    this.traits = const {},
+    required this.traits,
     required this.onTap,
   });
 

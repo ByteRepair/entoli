@@ -92,16 +92,17 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
 
   bool _matches(CatalogEntry e, List<String> words) {
     return words.every(e.searched.contains) &&
-        _traits.every((trait) => trait.describes(e.info)) &&
+        e.traits.containsAll(_traits) &&
         (_provider == null || e.providerId == _provider);
   }
 
   /// Whether some of [entries] do [trait] and some do not: a chip every
   /// model passes, or none, filters nothing.
-  bool _tellsApart(ModelTrait trait, List<CatalogEntry> entries) =>
-      _traits.contains(trait) ||
-      entries.any((e) => trait.describes(e.info)) &&
-          entries.any((e) => !trait.describes(e.info));
+  bool _tellsApart(ModelTrait trait, List<CatalogEntry> entries) {
+    if (_traits.contains(trait)) return true;
+    final having = entries.where((e) => e.traits.contains(trait)).length;
+    return having > 0 && having < entries.length;
+  }
 
   bool _picked(String? providerId, String? modelId) =>
       widget.choice.providerId == providerId &&
@@ -543,7 +544,7 @@ class _ModelCard extends StatelessWidget {
                   if (info.toolCall)
                     InfoTag(Icons.build_outlined, tr.settings.tools),
                   for (final trait in ModelTrait.values)
-                    if (trait.describes(info))
+                    if (entry.traits.contains(trait))
                       InfoTag(trait.icon, trait.label.said(tr)),
                   if (entry.custom)
                     InfoTag(Icons.edit_outlined, tr.models.addedByYou),

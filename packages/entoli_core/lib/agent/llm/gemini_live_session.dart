@@ -45,6 +45,17 @@ class GeminiLiveSession implements LiveSession {
   /// not open is not tried twice.
   String? _resumeWith;
 
+  /// The next socket being opened, the conversation still on the last: that
+  /// one closing meanwhile ends nothing.
+  Future<void>? _resuming;
+
+  /// A hand-off held for the user's words, which the service may write down
+  /// after the call they led to, and what flushes it if they never come.
+  String? _handingOff;
+  Timer? _wordsDue;
+  static const _wordsWithin = Duration(seconds: 5);
+  static const _wordsSettle = Duration(milliseconds: 500);
+
   /// Both sides of the turn being held, as the service writes them down.
   final _heard = StringBuffer();
   final _said = StringBuffer();
@@ -69,6 +80,7 @@ class GeminiLiveSession implements LiveSession {
   Future<void> open(String instructions) async {
     _instructions = instructions;
     await _audio.open();
+    if (_closed) throw _over;
     await _connect();
     _hearing = _audio.heard.listen(
       (samples) => _send({
@@ -94,7 +106,7 @@ class GeminiLiveSession implements LiveSession {
       await socket.ready.timeout(_connectWithin);
     } catch (e) {
       logFailure("voice", "the live socket did not open", e.runtimeType);
-      throw StateError("The call did not connect.");
+      throw _refused;
     }
     socket.stream.listen(
       (frame) {
@@ -116,13 +128,21 @@ class GeminiLiveSession implements LiveSession {
       _connectWithin,
       onTimeout: () {
         unawaited(socket.sink.close());
-        throw StateError("The call did not connect.");
+        throw _refused;
       },
     );
+    // Closed while it connected: nothing else would close this one.
+    if (_closed) {
+      unawaited(socket.sink.close());
+      throw _over;
+    }
     final last = _socket;
     _socket = socket;
     unawaited(last?.sink.close());
   }
+
+  static StateError get _over => StateError("The call is over.");
+  static StateError get _refused => StateError("The call did not connect.");
 
   Map<String, dynamic> _setup(String? resumeWith) => {
     "model": "models/$_model",
@@ -179,17 +199,18 @@ class GeminiLiveSession implements LiveSession {
         ),
       );
     }
-    if (socket != _socket || _closed) return;
+    if (socket != _socket || _closed || _resuming != null) return;
     if (_resumeWith == null) return _end(reason ?? "The call dropped.");
-    unawaited(_resume());
+    _resume();
   }
 
-  Future<void> _resume() async {
-    try {
-      await _connect();
-    } on StateError catch (e) {
-      _end(e.message);
-    }
+  void _resume() {
+    _resuming ??= _connect()
+        .then(
+          (_) {},
+          onError: (Object e) => _end(e is StateError ? e.message : "$e"),
+        )
+        .whenComplete(() => _resuming = null);
   }
 
   @override
@@ -235,6 +256,7 @@ class GeminiLiveSession implements LiveSession {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _wordsDue?.cancel();
     await _hearing?.cancel();
     await _playing?.cancel();
     // Not waited on: the service may never answer the goodbye.
@@ -255,14 +277,31 @@ class GeminiLiveSession implements LiveSession {
       case {"toolCall": {"functionCalls": final List calls}}:
         for (final call in calls) {
           if (call case {"id": final String id, "name": HandOffTool.name}) {
-            _events.add(HandedOff(id, heard: _taken(_heard)));
+            _handOff();
+            _handingOff = id;
+            if (_heard.isNotEmpty) {
+              _handOff();
+            } else {
+              _wordsDue = Timer(_wordsWithin, _handOff);
+            }
           }
         }
       case {"sessionResumptionUpdate": {"newHandle": final String handle}}:
         if (handle.isNotEmpty) _resumeWith = handle;
       // This socket is about to be closed: the next is opened under it.
       case {"goAway": _}:
-        if (_resumeWith != null) unawaited(_resume());
+        if (_resumeWith != null) _resume();
+    }
+  }
+
+  /// Hands off what is held, with the words there are.
+  void _handOff() {
+    _wordsDue?.cancel();
+    _wordsDue = null;
+    final id = _handingOff;
+    _handingOff = null;
+    if (id != null && !_events.isClosed) {
+      _events.add(HandedOff(id, heard: _taken(_heard)));
     }
   }
 
@@ -271,6 +310,11 @@ class GeminiLiveSession implements LiveSession {
   void _answered(Map content) {
     if (content case {"inputTranscription": {"text": final String text}}) {
       _heard.write(text);
+      // They come in pieces: the hand-off waits for the last of them.
+      if (_handingOff != null) {
+        _wordsDue?.cancel();
+        _wordsDue = Timer(_wordsSettle, _handOff);
+      }
     }
     if (content case {"outputTranscription": {"text": final String text}}) {
       _answering = true;
@@ -306,6 +350,7 @@ class GeminiLiveSession implements LiveSession {
   }
 
   void _end([String? error]) {
+    _wordsDue?.cancel();
     if (_events.isClosed) return;
     _events.add(LiveEnded(error));
     unawaited(_events.close());

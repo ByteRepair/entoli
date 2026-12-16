@@ -1582,7 +1582,7 @@ class FakeLiveAudio implements LiveAudio {
   void hear(List<int> samples) => _heard.add(Uint8List.fromList(samples));
 
   @override
-  bool cancelsEcho = true;
+  final cancelsEcho = true;
 
   @override
   Future<void> open() async {}
@@ -1615,14 +1615,8 @@ class FakeLiveAudio implements LiveAudio {
 class FakeLiveVoice implements LiveVoice {
   final calls = <FakeLiveCall>[];
 
-  final audios = <FakeLiveAudio>[];
-
   @override
-  LiveAudio audio() {
-    final audio = FakeLiveAudio();
-    audios.add(audio);
-    return audio;
-  }
+  LiveAudio audio() => FakeLiveAudio();
 
   @override
   LiveCall call() {

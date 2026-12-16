@@ -209,7 +209,9 @@ nothing above them knows which.
   (`BidiGenerateContent`, the key in the query, the one place that API takes
   it), the audio inside it as base64 samples both ways through `LiveAudio` —
   16 kHz up, 24 kHz down. The service writes down both sides itself, so there
-  is no transcriber and no waiting on one. A hand-off is answered at once
+  is no transcriber; its words for an utterance may land after the call they
+  led to, so a hand-off with none yet is held for them, five seconds at most. A
+  hand-off is answered at once
   with a `toolResponse`, and what came of the work is told later as
   `realtimeInput.text`, since a call left open holds the model silent. **A
   socket lasts about ten minutes**: the service sends a resumption handle

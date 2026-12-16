@@ -3,6 +3,7 @@ import "dart:convert";
 
 import "package:entoli_core/agent/llm/gemini_live_session.dart";
 import "package:entoli_core/model/live_voice.dart";
+import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:web_socket_channel/web_socket_channel.dart";
 
@@ -58,23 +59,24 @@ class _FakeSink implements WebSocketSink {
 
 void main() {
   late List<FakeSocket> sockets;
-  late List<Uri> dialled;
+
+  /// Whether the service takes a socket's setup by itself.
+  late bool answers;
   late FakeLiveAudio audio;
   late GeminiLiveSession session;
   late List<LiveEvent> events;
 
   /// Dials, and has the service take the setup of each socket as it is sent.
-  FakeSocket dial(Uri uri) {
-    dialled.add(uri);
+  FakeSocket dial(Uri _) {
     final socket = FakeSocket();
     sockets.add(socket);
-    scheduleMicrotask(() => socket.receive({"setupComplete": {}}));
+    if (answers) scheduleMicrotask(() => socket.receive({"setupComplete": {}}));
     return socket;
   }
 
   setUp(() async {
     sockets = [];
-    dialled = [];
+    answers = true;
     audio = FakeLiveAudio();
     session = GeminiLiveSession(
       audio,
@@ -320,6 +322,112 @@ void main() {
       });
     },
   );
+
+  test("the last socket closing while the next opens ends nothing", () async {
+    sockets.last.receive({
+      "sessionResumptionUpdate": {"newHandle": "handle-1"},
+    });
+    await pumpEventQueue();
+    final first = sockets.last;
+    answers = false;
+    first.receive({
+      "goAway": {"timeLeft": "5s"},
+    });
+    await pumpEventQueue();
+    expect(sockets, hasLength(2));
+
+    await first.drop();
+    await pumpEventQueue();
+    expect(events, isEmpty);
+
+    sockets.last.receive({"setupComplete": {}});
+    await pumpEventQueue();
+    session.report("Still here.");
+    expect(said().single, {
+      "realtimeInput": {"text": "Still here."},
+    });
+    expect(events, isEmpty);
+  });
+
+  test("closed while it connects, it lets that socket go", () async {
+    answers = false;
+    final late = GeminiLiveSession(
+      FakeLiveAudio(),
+      model: "gemini-live",
+      endpoint: Uri.parse("wss://example.test/live"),
+      dial: dial,
+    );
+    final opening = late.open("Be brief.");
+    await pumpEventQueue();
+    await late.close();
+    sockets.last.receive({"setupComplete": {}});
+
+    await expectLater(opening, throwsStateError);
+    expect(sockets.last.closed, isTrue);
+  });
+
+  group("a hand-off made before its words were written down", () {
+    const call = {
+      "toolCall": {
+        "functionCalls": [
+          {"id": "call-1", "name": HandOffTool.name, "args": {}},
+        ],
+      },
+    };
+
+    /// A session of the fake clock's own, so its waiting is that clock's.
+    (GeminiLiveSession, List<LiveEvent>) opened(FakeAsync async) {
+      final held = GeminiLiveSession(
+        FakeLiveAudio(),
+        model: "gemini-live",
+        endpoint: Uri.parse("wss://example.test/live"),
+        dial: dial,
+      );
+      final events = <LiveEvent>[];
+      held.events.listen(events.add);
+      unawaited(held.open("Be brief."));
+      async.flushMicrotasks();
+      return (held, events);
+    }
+
+    test("waits for the last of them", () {
+      fakeAsync((async) {
+        final (held, events) = opened(async);
+        sockets.last.receive(call);
+        async.flushMicrotasks();
+        expect(events, isEmpty);
+
+        sockets.last
+          ..receive(
+            turn({
+              "inputTranscription": {"text": "Fix the "},
+            }),
+          )
+          ..receive(
+            turn({
+              "inputTranscription": {"text": "build."},
+            }),
+          );
+        async.elapse(const Duration(milliseconds: 500));
+        expect((events.single as HandedOff).heard, "Fix the build.");
+
+        unawaited(held.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test("goes with none where they never come", () {
+      fakeAsync((async) {
+        final (held, events) = opened(async);
+        sockets.last.receive(call);
+        async.elapse(const Duration(seconds: 5));
+        expect((events.single as HandedOff).heard, isEmpty);
+
+        unawaited(held.close());
+        async.flushMicrotasks();
+      });
+    });
+  });
 
   test("a socket that drops with no way back ends the conversation", () async {
     await sockets.last.drop("Quota exceeded.");
