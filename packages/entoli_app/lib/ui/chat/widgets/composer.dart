@@ -372,14 +372,17 @@ class ComposerState extends ConsumerState<Composer> {
                     ),
                   Row(
                     children: [
-                      // Each entry carries its action as its value, so it runs once
-                      // the menu has closed rather than under it.
-                      PopupMenuButton<ComposerAction>(
-                        enabled: !_model.dictating,
-                        icon: const Icon(Icons.add),
-                        tooltip: context.tr.chat.attachOrInsert,
-                        onSelected: _run,
-                        itemBuilder: _plusMenu,
+                      Tucked(
+                        shown: !_model.dictating,
+                        alignment: Alignment.centerLeft,
+                        // Each entry carries its action as its value, so it
+                        // runs once the menu has closed rather than under it.
+                        child: PopupMenuButton<ComposerAction>(
+                          icon: const Icon(Icons.add),
+                          tooltip: context.tr.chat.attachOrInsert,
+                          onSelected: _run,
+                          itemBuilder: _plusMenu,
+                        ),
                       ),
                       Expanded(child: field),
                       if (_model.dictation case final dictation?)
@@ -469,6 +472,7 @@ class ComposerState extends ConsumerState<Composer> {
   static const _messageField = InputDecoration(
     border: InputBorder.none,
     contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    hintMaxLines: 1,
   );
 
   /// The same field, dressed as what it is about to do. Both borders are

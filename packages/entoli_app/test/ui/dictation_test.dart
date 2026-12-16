@@ -101,6 +101,24 @@ void main() {
     expect(find.byTooltip("Voice mode"), findsNothing);
   });
 
+  testWidgets("the + gives its width to the field while dictating", (
+    tester,
+  ) async {
+    await pump(tester);
+    final plus = find.byType(PopupMenuButton<ComposerAction>);
+    final plusLeft = tester.getTopLeft(plus).dx;
+    double fieldLeft() => tester.getTopLeft(find.byType(TextField)).dx;
+    expect(fieldLeft(), greaterThan(plusLeft));
+
+    await press(tester, "Dictate");
+    expect(plus, findsNothing);
+    expect(fieldLeft(), plusLeft);
+
+    await io(tester, model.dictation!.cancel);
+    await settleIo(tester);
+    expect(plus, findsOneWidget);
+  });
+
   testWidgets("sending ends it, and drops what was still being heard", (
     tester,
   ) async {
