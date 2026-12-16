@@ -146,9 +146,11 @@ spoken say is typed, and is not marked.
 `VoiceController` is the session: the chat it makes, mute, and the state the
 dock draws. **How it talks with the chat is a `VoiceDialogue`** (`app/voice/`),
 made by the style the user set (`VoiceStyle`, never read off which models are
-picked). A style is one class, `TalkStyle`: its name, whether the models it
-needs are there (`voiceReadyProvider`) and the dialogue over them. The dialogue
-is held before it opens, so ending a session that is still connecting lets its
+picked). A style is one class, `TalkStyle`: its name, the model settings it
+talks with (`slots`, which Settings > Voice draws), and the dialogue over them.
+`_found` is its one answer to which models it needs: `ready`
+(`voiceReadyProvider`) asks it of the settings as they change, `dialogue` of the
+backend, which has the clients to run them. The dialogue is held before it opens, so ending a session that is still connecting lets its
 microphone go at once:
 
 - **`TurnsDialogue`**, taking turns. What is heard is `HostedChat.send(spoken:
@@ -238,6 +240,13 @@ a television two rooms away is that whether or not anybody is speaking. See
 What this costs is talking over a reply to interrupt it, which is now Stop:
 in the dock the whole time, instant, and not a transcription anyone has to
 trust.
+
+**Silence is not the end of a turn.** The reply falls silent between "Let me
+look." and what the tool found, and what there is to show then is the turn
+still running (`VoiceStage.unspoken`), as it is for a session opened over a chat whose
+turn is still going. Stop is the exception: pressed while a reply is spoken it
+opens the microphone until the reply's next sentence, and what is heard
+meanwhile aborts the turn.
 
 Two arms are worth knowing. A turn that says nothing out loud — one that only
 ran a command, or was aborted — never reports silence, so the status is put back

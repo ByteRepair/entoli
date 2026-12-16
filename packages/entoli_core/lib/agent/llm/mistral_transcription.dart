@@ -4,6 +4,7 @@ import "dart:typed_data";
 import "package:http/http.dart" as http;
 import "package:web_socket_channel/web_socket_channel.dart";
 
+import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "../../model/voice.dart";
 import "http_stream.dart";
@@ -65,7 +66,7 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
         report(VoiceEvent.settled(socket.said));
         heardOut(socket);
       case {"type": "error", "error": {"message": final Object why}}:
-        report(VoiceFailed("$why"));
+        report(VoiceFailed(Verbatim("$why")));
     }
   }
 }

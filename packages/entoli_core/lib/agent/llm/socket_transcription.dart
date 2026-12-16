@@ -43,7 +43,7 @@ abstract class SocketTranscription<S extends LiveSocket>
     if (closed) return;
     _hearing = _audio.heard.listen(
       _hear,
-      onError: (Object e) => report(VoiceFailed("$e")),
+      onError: (Object e) => report(VoiceFailed(LiveFailure.wordsOf(e))),
     );
   }
 
@@ -82,7 +82,7 @@ abstract class SocketTranscription<S extends LiveSocket>
       // Shut while it connected, with nothing to say so to.
       if (!listening) _endAudio();
     } catch (e) {
-      report(VoiceFailed("$e"));
+      report(VoiceFailed(LiveFailure.wordsOf(e)));
     } finally {
       _connecting = false;
       _held.clear();

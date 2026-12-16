@@ -69,6 +69,8 @@ class TurnsDialogue implements VoiceDialogue {
   void setMicrophone(bool on, {required bool finish}) =>
       unawaited(_session?.setListening(on, finish: finish));
 
+  /// Opens the microphone even with the turn still running, until the reply
+  /// has more to say: what is heard meanwhile is said in the turn's place.
   @override
   Future<void> hush() async {
     await _session?.stopSpeaking();
@@ -96,7 +98,7 @@ class TurnsDialogue implements VoiceDialogue {
         break;
       case VoiceFellSilent():
         if (_stage.status == VoiceStatus.speaking) {
-          _stage.show(VoiceStatus.listening);
+          _stage.show(_stage.unspoken);
         }
       case VoiceFailed(:final message):
         _stage.fail(message);
@@ -109,10 +111,11 @@ class TurnsDialogue implements VoiceDialogue {
     _stage.show(VoiceStatus.thinking);
     final chat = await _stage.chat();
     if (chat == null) return;
-    // A turn still running here is one whose utterance arrived late: the
-    // microphone is shut for as long as one runs. Aborting waits for the turn
-    // to be written and closed, so what is said next lands after it.
-    if (_stage.view?.isRunning ?? false) {
+    // A turn still running here is one the user hushed, or whose utterance
+    // arrived late: the microphone is otherwise shut while one runs.
+    // Aborting waits for the turn to be written and closed, so what is said
+    // next lands after it.
+    if (_stage.isWorking) {
       await chat.abort();
       // That turn ending gave the microphone back.
       if (_stage.isOn) _stage.show(VoiceStatus.thinking);

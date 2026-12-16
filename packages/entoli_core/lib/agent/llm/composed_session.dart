@@ -156,7 +156,7 @@ class ComposedSession implements LiveSession {
           },
           onError: (Object e) {
             logFailure("voice", "the conversation's model did not answer", e);
-            _events.end("$e");
+            _events.end(LiveFailure.wordsOf(e));
           },
         );
   }

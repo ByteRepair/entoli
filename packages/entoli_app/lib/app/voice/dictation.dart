@@ -1,9 +1,9 @@
 import "dart:async";
 
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/voice.dart";
-import "package:entoli_core/transcript/translation.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -25,7 +25,7 @@ final class DictationOff extends DictationState {
   const DictationOff({this.error});
 
   /// Why it ended, where the user did not end it.
-  final String? error;
+  final Phrase? error;
 }
 
 /// Loading the model and opening the microphone.
@@ -98,7 +98,7 @@ class Dictation extends ChangeNotifier {
       // Closed while it opened, which is no failure.
       if (!identical(session, _session)) return;
       voiceFailed("dictation did not start: $e");
-      await _end(DictationOff(error: "$e"));
+      await _end(DictationOff(error: LiveFailure.wordsOf(e)));
     }
   }
 
@@ -205,7 +205,7 @@ class _DictationSession implements MicrophoneHolder {
   Future<ListeningSession?> _load() async {
     final start = dictationStart(_ref, context: () => _dictation._pad.context);
     if (start == null) {
-      throw LiveFailure(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
+      throw LiveFailure(Phrase((tr) => tr.chat.pickHowYouTalkAnd));
     }
     final taken = _ref.read(microphoneProvider).take(this);
     await _ref.read(readAloudProvider.notifier).stop();

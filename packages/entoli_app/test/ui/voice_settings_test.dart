@@ -669,12 +669,10 @@ void main() {
             modelId: "tts",
           ));
         });
-        final picks = voicePicks(
-          app.container.read(appSettingsProvider),
-          app.backend,
-        );
-        expect(picks.speaking, isA<SpeakThrough>());
-        expect(picks.hearing is HearThrough, sherpa);
+        final speaks = app.container.read(pickedSpeechProvider);
+        final hears = app.container.read(pickedRecognitionProvider);
+        expect(speaks?.speaking(), isA<SpeakThrough>());
+        expect(hears?.hearing() is HearThrough, sherpa);
         final ready = app.container.read(voiceReadyProvider);
         app.dispose();
         return ready;

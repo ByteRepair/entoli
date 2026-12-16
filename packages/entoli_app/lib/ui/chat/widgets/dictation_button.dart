@@ -40,7 +40,9 @@ class _DictationButtonState extends ConsumerState<DictationButton> {
 
   /// Said where it was not the user who ended it.
   void _sayError() {
-    if (_dictation.state case DictationOff(:final error?)) say(context, error);
+    if (_dictation.state case DictationOff(:final error?)) {
+      say(context, error.said(context.tr));
+    }
   }
 
   Future<void> _toggle() async {

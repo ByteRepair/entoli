@@ -62,60 +62,46 @@ class _VoiceSection extends ConsumerWidget {
     final voice = ref.watch(voiceProvider);
     final settings = ref.watch(appSettingsProvider);
     final tr = context.tr.settings;
-    final systemHears = ref.watch(
-      systemEngineProvider(TalkStyle.of(settings.voiceStyle).hearsWith),
-    );
-    // Where neither a download nor a provider can listen, the system's engine
-    // is the only answer, and a picker of one says nothing.
-    final recognition = [
-      if (voice.hasModelCatalog)
+    final style = TalkStyle.of(settings.voiceStyle);
+    final systemHears = ref.watch(systemEngineProvider(style.hearsWith));
+    final fields = {
+      voiceTalkerSlot: [
         _VoiceModelField(
-          label: tr.recognitionModel,
-          off: tr.nothingToListenWithVoice,
-          slot: voiceRecognitionSlot,
-        )
-      else if (systemHears)
-        const _LanguageField(),
-    ];
-    final speech = _VoiceModelField(
-      label: tr.speechModel,
-      off: tr.nothingToSpeakWithReplies,
-      slot: voiceSpeechSlot,
-      voices: [const _SpeakerField(), _VoiceField(readingVoiceProvider)],
-      // One language is heard and spoken, so it is asked once.
-      asksLanguage: !systemHears,
-    );
-    // What the style talks with, and what is no part of the conversation
-    // there and is set apart.
-    final (:fields, :apart) = switch (settings.voiceStyle) {
-      VoiceStyle.turns => (fields: [...recognition, speech], apart: null),
-      VoiceStyle.conversation => (
-        fields: [
+          label: tr.talksWithYou,
+          off: tr.nothingToTalkWithVoice,
+          slot: voiceTalkerSlot,
+        ),
+      ],
+      voiceRecognitionSlot: [
+        // Where neither a download nor a provider can listen, the system's
+        // engine is the only answer, and a picker of one says nothing.
+        if (voice.hasModelCatalog)
           _VoiceModelField(
-            label: tr.talksWithYou,
-            off: tr.nothingToTalkWithVoice,
-            slot: voiceTalkerSlot,
-          ),
-          ...recognition,
-          speech,
-        ],
-        apart: null,
-      ),
-      // It answers in a voice of its own.
-      VoiceStyle.realtime => (
-        fields: [
-          _VoiceModelField(
-            label: tr.hearsAndAnswersYou,
-            off: tr.nothingToTalkWithVoice,
-            slot: voiceLiveSlot,
-            voices: [_VoiceField(answeringVoiceProvider)],
-          ),
-        ],
-        apart: [
-          SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
-          speech,
-        ],
-      ),
+            label: tr.recognitionModel,
+            off: tr.nothingToListenWithVoice,
+            slot: voiceRecognitionSlot,
+          )
+        else if (systemHears)
+          const _LanguageField(),
+      ],
+      voiceSpeechSlot: [
+        _VoiceModelField(
+          label: tr.speechModel,
+          off: tr.nothingToSpeakWithReplies,
+          slot: voiceSpeechSlot,
+          voices: [const _SpeakerField(), _VoiceField(readingVoiceProvider)],
+          // One language is heard and spoken, so it is asked once.
+          asksLanguage: !systemHears,
+        ),
+      ],
+      voiceLiveSlot: [
+        _VoiceModelField(
+          label: tr.hearsAndAnswersYou,
+          off: tr.nothingToTalkWithVoice,
+          slot: voiceLiveSlot,
+          voices: [_VoiceField(answeringVoiceProvider)],
+        ),
+      ],
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,7 +119,7 @@ class _VoiceSection extends ConsumerWidget {
               ),
           },
         ),
-        ...fields,
+        for (final slot in style.slots) ...fields[slot]!,
         // For a room where listening the whole time does not work.
         ScopedSwitch(
           setting: SettingKeys.voiceTouchToSpeak,
@@ -141,7 +127,12 @@ class _VoiceSection extends ConsumerWidget {
           title: tr.touchToSpeak,
           subtitle: tr.voiceModeStartsMuted,
         ),
-        ...?apart,
+        // A style that answers in a voice of its own leaves the speech model to
+        // reading messages out.
+        if (!style.slots.contains(voiceSpeechSlot)) ...[
+          SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
+          ...fields[voiceSpeechSlot]!,
+        ],
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],
     );

@@ -5,6 +5,7 @@ import "dart:typed_data";
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/formatting.dart" show nonBlank;
+import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "live_message.dart";
@@ -93,7 +94,7 @@ abstract class LiveSocket {
   void _dropped() {
     if (!_taken.isCompleted) {
       _taken.completeError(switch (closeReason) {
-        final reason? => LiveFailure(reason),
+        final reason? => LiveFailure(Verbatim(reason)),
         null => LiveFailure.notConnected,
       });
     }

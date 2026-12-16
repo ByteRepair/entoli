@@ -13,9 +13,9 @@ import "voice_dialogue.dart";
 import "voice_models.dart";
 import "voice_slots.dart";
 
-/// What one [VoiceStyle] is: whether the models it talks with are there, and
-/// the dialogue it holds with them.
-sealed class TalkStyle {
+/// What one [VoiceStyle] is: the models it talks with, [M] once they are
+/// found, and the dialogue it holds with them.
+sealed class TalkStyle<M extends Object> {
   const TalkStyle();
 
   static TalkStyle of(VoiceStyle style) => switch (style) {
@@ -30,38 +30,49 @@ sealed class TalkStyle {
   /// What its user is heard by.
   ModelSlot get hearsWith;
 
+  /// The model settings it talks with, in the order they are offered.
+  List<ModelSlot> get slots;
+
+  /// Its models out of [models], null where any is missing. The one answer to
+  /// what it needs, for [ready] and [dialogue] both.
+  M? _found(SlotModels models);
+
+  VoiceDialogue _over(M models, Ref ref, VoiceStage stage);
+
   /// Whether every model it needs is picked, and served on this platform.
-  bool ready(Ref ref);
+  bool ready(Ref ref) => _found(watchedModels(ref)) != null;
 
   /// A dialogue for one session on [stage], not yet open. Null where it is
   /// not [ready].
-  VoiceDialogue? dialogue(Ref ref, VoiceStage stage);
+  VoiceDialogue? dialogue(Ref ref, VoiceStage stage) =>
+      switch (_found(runnableModels(ref))) {
+        final models? => _over(models, ref, stage),
+        null => null,
+      };
 }
 
-/// A style that hears with one model and speaks with another.
-sealed class _HearsAndSpeaks extends TalkStyle {
-  const _HearsAndSpeaks();
+/// A model that hears and one that speaks, which a voice session is opened
+/// with.
+class _Engines {
+  const _Engines(this._hears, this._speaks);
 
-  @override
-  ModelSlot get hearsWith => voiceRecognitionSlot;
+  static _Engines? found(SlotModels models) {
+    final hears = models<TranscriptionModel>(voiceRecognitionSlot);
+    final speaks = models<SynthesisModel>(voiceSpeechSlot);
+    return hears == null || speaks == null ? null : _Engines(hears, speaks);
+  }
 
-  @override
-  bool ready(Ref ref) =>
-      ref.watch(speechReadyProvider) &&
-      ref.watch(pickedRecognitionProvider) != null;
+  final TranscriptionModel _hears;
+  final SynthesisModel _speaks;
 
-  /// What opens the two. Null where either is missing.
-  Future<VoiceSession> Function()? _opening(Ref ref) {
+  /// What opens a session with the two, as the settings have them now.
+  Future<VoiceSession> Function() opening(Ref ref) {
     final settings = ref.read(resolvedSettingsProvider);
-    final (:hearing, :speaking) = voicePicks(
-      settings,
-      ref.read(agentBackendProvider),
-    );
-    if (hearing == null || speaking == null) return null;
+    final speaking = _speaks.speaking(voice: settings.voiceSpeechVoice);
     return () => ref
         .read(voiceProvider)
         .start(
-          hearing: hearing,
+          hearing: _hears.hearing(),
           speaking: speaking,
           speaker: speakerOf(speaking, settings),
           language: settings.voiceLanguage,
@@ -69,7 +80,7 @@ sealed class _HearsAndSpeaks extends TalkStyle {
   }
 }
 
-class TurnsStyle extends _HearsAndSpeaks {
+class TurnsStyle extends TalkStyle<_Engines> {
   const TurnsStyle();
 
   @override
@@ -79,13 +90,23 @@ class TurnsStyle extends _HearsAndSpeaks {
   String about(Translations tr) => tr.settings.youSpeakTheAgent;
 
   @override
-  VoiceDialogue? dialogue(Ref ref, VoiceStage stage) => switch (_opening(ref)) {
-    final open? => TurnsDialogue(stage, open),
-    null => null,
-  };
+  ModelSlot get hearsWith => voiceRecognitionSlot;
+
+  @override
+  List<ModelSlot> get slots => const [voiceRecognitionSlot, voiceSpeechSlot];
+
+  @override
+  _Engines? _found(SlotModels models) => _Engines.found(models);
+
+  @override
+  VoiceDialogue _over(_Engines models, Ref ref, VoiceStage stage) =>
+      TurnsDialogue(stage, models.opening(ref));
 }
 
-class ConversationStyle extends _HearsAndSpeaks {
+/// A chat model that talks through the two.
+typedef _Talker = ({ChatModel model, _Engines engines});
+
+class ConversationStyle extends TalkStyle<_Talker> {
   const ConversationStyle();
 
   @override
@@ -95,22 +116,30 @@ class ConversationStyle extends _HearsAndSpeaks {
   String about(Translations tr) => tr.settings.aQuickModelTalks;
 
   @override
-  bool ready(Ref ref) =>
-      super.ready(ref) && ref.watch(pickedTalkerProvider) != null;
+  ModelSlot get hearsWith => voiceRecognitionSlot;
 
   @override
-  VoiceDialogue? dialogue(Ref ref, VoiceStage stage) {
-    final talker = voiceTalkerSlot.pick(ref.read(resolvedSettingsProvider));
-    final open = _opening(ref);
-    if (talker == null || open == null) return null;
-    final model = ref
-        .read(agentBackendProvider)
-        .resolveModel<ChatModel>(talker);
-    return model == null ? null : LiveDialogue(stage, model.converse(open));
+  List<ModelSlot> get slots => const [
+    voiceTalkerSlot,
+    voiceRecognitionSlot,
+    voiceSpeechSlot,
+  ];
+
+  @override
+  _Talker? _found(SlotModels models) {
+    final model = models<ChatModel>(voiceTalkerSlot);
+    final engines = _Engines.found(models);
+    return model == null || engines == null
+        ? null
+        : (model: model, engines: engines);
   }
+
+  @override
+  VoiceDialogue _over(_Talker models, Ref ref, VoiceStage stage) =>
+      LiveDialogue(stage, models.model.converse(models.engines.opening(ref)));
 }
 
-class RealtimeStyle extends TalkStyle {
+class RealtimeStyle extends TalkStyle<SpeechToSpeechModel> {
   const RealtimeStyle();
 
   @override
@@ -123,30 +152,24 @@ class RealtimeStyle extends TalkStyle {
   ModelSlot get hearsWith => voiceLiveSlot;
 
   @override
-  bool ready(Ref ref) => ref.watch(pickedLiveModelProvider) != null;
+  List<ModelSlot> get slots => const [voiceLiveSlot];
 
   @override
-  VoiceDialogue? dialogue(Ref ref, VoiceStage stage) {
-    final settings = ref.read(resolvedSettingsProvider);
-    final pick = voiceLiveSlot.pick(settings);
-    if (pick == null) return null;
-    final model = ref
-        .read(agentBackendProvider)
-        .resolveModel<SpeechToSpeechModel>(pick);
-    if (model == null) return null;
-    return LiveDialogue(
-      stage,
-      model.converse(
-        ref.read(liveDevicesProvider),
-        voice: settings.voiceLiveVoice,
-      ),
-    );
-  }
+  SpeechToSpeechModel? _found(SlotModels models) => models(voiceLiveSlot);
+
+  @override
+  VoiceDialogue _over(SpeechToSpeechModel models, Ref ref, VoiceStage stage) =>
+      LiveDialogue(
+        stage,
+        models.converse(
+          ref.read(liveDevicesProvider),
+          voice: ref.read(resolvedSettingsProvider).voiceLiveVoice,
+        ),
+      );
 }
 
-/// Whether the composer draws its voice button: the models of the style the
-/// user picked are picked and usable. Anything less and pressing it could
-/// only lead to an apology.
+/// Whether asking for voice mode opens it, the style the user picked having
+/// its models, or offers the settings that would let it.
 final voiceReadyProvider = Provider<bool>(
   (ref) => TalkStyle.of(
     ref.watch(appSettingsProvider.select((s) => s.voiceStyle)),

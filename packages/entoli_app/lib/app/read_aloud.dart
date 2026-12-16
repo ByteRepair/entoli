@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/speech_text.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
 
@@ -88,7 +89,7 @@ class ReadAloud extends Notifier<String?> {
       }
     } catch (e) {
       await stop();
-      return "$e";
+      return LiveFailure.wordsOf(e).said(ref.read(translationProvider));
     }
     return null;
   }
