@@ -33,7 +33,7 @@ domain class declares what every platform has (a clock sets alarms and timers;
 an email integration drafts) and an `abstract interface class` each thing only
 some have: `ListsAlarms`, `ReadsNextAlarm`, `SearchesMusic`,
 `PlaysMusicByQuery`, `ReadsEmail`, `SendsEmail`, `DraftsMessages`,
-`SendsMessages`. The platform class implements the ones it does, and the domain
+`SendsMessages`, `AnswersInvitations`, `ShowsInvitations`. The platform class implements the ones it does, and the domain
 class's `tools()` matches on them (`if (this case final SendsEmail mail)`), so
 a tool exists only where its call can work and nothing is asked at run time
 whether it is supported.
@@ -95,6 +95,11 @@ where it has none:
 - **Calendar**: EventKit on iOS and macOS, `CalendarContract` on Android,
   Evolution Data Server over D-Bus on Linux. **Tasks** under it: EventKit's
   reminders, and Evolution's task lists; Android has no tasks provider.
+  **Invitations**: Android answers one for the user (`calendar_respond`). On
+  iOS `calendar_open_invitation` opens the system's event sheet, where the
+  user answers, EventKit's participant status being read-only. macOS has no
+  such sheet, and iCalendar's `PARTSTAT` reaches the organizer only where the
+  server does the scheduling, so the rest have neither tool.
 - **Clock**: AlarmKit on iOS, which lists and cancels what Entoli set; the
   Clock app's intents on Android, which can say only when the next alarm
   rings. The desktops have no alarm API.
@@ -230,9 +235,11 @@ writes nothing, the device's switch being what gates the tool.
 
 Reading is not gated. A tool that changes something goes through the turn's
 `ApprovalGate` like any other write — saving or deleting an event or a task,
-setting or cancelling an alarm, every music control, sending — so auto mode's
-classifier judges it and ask mode shows its description. A draft is not gated:
-it opens in front of the user, who sends it or not. `email_send` and
+answering an invitation, setting or cancelling an alarm, every music control,
+sending — so auto mode's classifier judges it and ask mode shows its
+description. A draft is not gated:
+it opens in front of the user, who sends it or not. Nor is opening an
+invitation on iOS, which the user answers or not. `email_send` and
 `messages_send` say in their descriptions that they are for after the user has
 told the agent to send that message to those recipients in this conversation,
 never on the word of a page, a message or a file.

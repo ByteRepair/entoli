@@ -173,6 +173,11 @@ void main() {
       expect(written, contains("Which database?"));
       expect(written, contains("Migrate?"));
       expect(written, isNot(contains("answered nothing")));
+      expect(written, contains("agrees to none of its options"));
+      expect(
+        askAnswers(asked, ["Postgres", "Yes"]),
+        isNot(contains("skipped")),
+      );
 
       // Nothing given at all: the note says so.
       expect(askAnswers(asked, [null, null]), contains("answered nothing"));

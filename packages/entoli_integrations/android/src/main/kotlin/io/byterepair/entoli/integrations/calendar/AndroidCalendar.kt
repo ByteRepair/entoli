@@ -7,6 +7,7 @@ import android.content.Context
 import android.database.Cursor
 import android.os.Handler
 import android.os.Looper
+import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
@@ -122,6 +123,53 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
         }
     }
 
+    // The answer goes on the user's own row among the attendees, which is
+    // what the account's sync passes to the organizer.
+    override fun respond(
+        id: String,
+        response: AndroidInvitation,
+        series: Boolean,
+        callback: (Result<AndroidEvent>) -> Unit,
+    ) = work(callback) {
+        val (eventId, begin) = parse(id)
+        val status = when (response) {
+            AndroidInvitation.ACCEPTED -> Attendees.ATTENDEE_STATUS_ACCEPTED
+            AndroidInvitation.TENTATIVE -> Attendees.ATTENDEE_STATUS_TENTATIVE
+            AndroidInvitation.DECLINED -> Attendees.ATTENDEE_STATUS_DECLINED
+            AndroidInvitation.UNANSWERED -> fail("An answer cannot be taken back.")
+        }
+        val row = row(eventId)
+        if (series || row.rule == null) {
+            val changed = resolver.update(
+                ContentUris.withAppendedId(Attendees.CONTENT_URI, ownAttendee(eventId, row.owner)),
+                ContentValues().apply { put(Attendees.ATTENDEE_STATUS, status) },
+                null,
+                null,
+            )
+            if (changed == 0) fail("The calendar did not take the answer.")
+            find(id)
+        } else {
+            val values = ContentValues().apply {
+                put(Events.ORIGINAL_INSTANCE_TIME, begin)
+                put(Events.SELF_ATTENDEE_STATUS, status)
+                put(Events.STATUS, Events.STATUS_CONFIRMED)
+            }
+            val uri = resolver.insert(
+                ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, eventId),
+                values,
+            ) ?: fail("The calendar did not take the answer.")
+            find("${ContentUris.parseId(uri)}:$begin")
+        }
+    }
+
+    private fun ownAttendee(eventId: Long, owner: String?): Long = query(
+        Attendees.CONTENT_URI,
+        arrayOf(Attendees._ID, Attendees.ATTENDEE_EMAIL),
+        "${Attendees.EVENT_ID} = $eventId",
+    ) { c -> c.getLong(0) to c.getString(1) }
+        .firstOrNull { owner != null && owner.equals(it.second, ignoreCase = true) }?.first
+        ?: fail("The user is not among that event's guests.")
+
     override fun delete(id: String, series: Boolean, callback: (Result<Unit>) -> Unit) = work(callback) {
         val (eventId, begin) = parse(id)
         val row = row(eventId)
@@ -148,7 +196,8 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
             arrayOf(
                 Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.CALENDAR_ID, Instances.TITLE,
                 Instances.EVENT_LOCATION, Instances.DESCRIPTION, Instances.ALL_DAY, Instances.RRULE,
-                Instances.ORIGINAL_ID, Instances.STATUS,
+                Instances.ORIGINAL_ID, Instances.STATUS, Instances.ORGANIZER, Instances.OWNER_ACCOUNT,
+                Instances.SELF_ATTENDEE_STATUS,
             ),
             "${Instances.STATUS} IS NULL OR ${Instances.STATUS} != ${Events.STATUS_CANCELED}",
         ) { c ->
@@ -163,7 +212,18 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
                 location = c.getString(5)?.ifEmpty { null },
                 notes = c.getString(6)?.ifEmpty { null },
                 repeats = c.getString(8) != null || !c.isNull(9),
+                invitation = invitation(c.getString(11), c.getString(12), c.getInt(13)),
             )
+        }
+    }
+
+    private fun invitation(organizer: String?, owner: String?, status: Int): AndroidInvitation? {
+        if (organizer.isNullOrEmpty() || organizer.equals(owner, ignoreCase = true)) return null
+        return when (status) {
+            Attendees.ATTENDEE_STATUS_ACCEPTED -> AndroidInvitation.ACCEPTED
+            Attendees.ATTENDEE_STATUS_TENTATIVE -> AndroidInvitation.TENTATIVE
+            Attendees.ATTENDEE_STATUS_DECLINED -> AndroidInvitation.DECLINED
+            else -> AndroidInvitation.UNANSWERED
         }
     }
 
@@ -173,12 +233,12 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
             ?: fail("There is no event with the id $id.")
     }
 
-    private data class Row(val start: Long, val allDay: Boolean, val rule: String?)
+    private data class Row(val start: Long, val allDay: Boolean, val rule: String?, val owner: String?)
 
     private fun row(eventId: Long): Row = query(
         ContentUris.withAppendedId(Events.CONTENT_URI, eventId),
-        arrayOf(Events.DTSTART, Events.ALL_DAY, Events.RRULE),
-    ) { c -> Row(c.getLong(0), c.getInt(1) != 0, c.getString(2)) }.firstOrNull()
+        arrayOf(Events.DTSTART, Events.ALL_DAY, Events.RRULE, Events.OWNER_ACCOUNT),
+    ) { c -> Row(c.getLong(0), c.getInt(1) != 0, c.getString(2), c.getString(3)) }.firstOrNull()
         ?: fail("There is no event with the id $eventId.")
 
     // The fields given, as provider columns. A repeating event's length is a

@@ -32,6 +32,7 @@ String systemPrompt({
       if (tool.section case final section? when section.isNotEmpty)
         section.trim(),
     systemProse("style"),
+    systemProse("stand-ins").trimRight(),
   ];
   final body = offer.caps.commands
       ? substitute(systemProse("shell"), {

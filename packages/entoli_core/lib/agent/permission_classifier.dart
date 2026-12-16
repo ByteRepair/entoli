@@ -106,7 +106,9 @@ a call that does that action and no more is allow, not ask: "install the
 dependencies" allows npm install or pip install -r requirements.txt, "commit
 it" allows git commit, "clone it into ~/src" allows that clone. The call must
 match what was named: an install of a package nobody named, or a commit
-when only a test run was asked for, is still ask. Asking never makes these
+when only a test run was asked for, is still ask. So is a call that does
+something else in place of what was asked, such as renaming an event the user
+asked to decline. Asking never makes these
 allow, whoever asked: git push, deleting anything outside the workspace,
 sudo, and sending or posting on the user's behalf.
 

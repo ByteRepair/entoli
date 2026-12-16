@@ -48,7 +48,8 @@ that cannot be named is left out rather than failing the reading. One
 `EventStore` holds EventKit for the calendar and its reminders: two
 permissions, one database. An occurrence of a repeating event is named by its
 series' identifier and its start, since EventKit gives every occurrence the
-same one. The clock is AlarmKit (iOS 26), a timer being an alarm at a fixed
+same one. An invitation is shown on iOS by EventKitUI's `EKEventViewController`,
+presented as the compose sheets are. The clock is AlarmKit (iOS 26), a timer being an alarm at a fixed
 time, the labels kept beside it since AlarmKit hands none back. The compose
 sheets (`ComposeSheet`) present over the top view controller and answer how the
 user closed them.

@@ -94,10 +94,17 @@ String askAnswers(List<AskQuestion> questions, List<String?> answers) {
   ];
   return const JsonEncoder.withIndent("  ").convert({
     "answers": pairs,
-    if (pairs.every((pair) => pair["answer"] == null))
+    if (pairs.any((pair) => pair["answer"] != null)) ...{
+      if (pairs.any((pair) => pair["answer"] == null))
+        "note":
+            "A null answer is a question the user skipped, which agrees to "
+            "none of its options. Do not pick one for them.",
+    } else
       "note":
-          "The user answered nothing. Carry on with what you already have, "
-          "or say what you still need and finish the turn — do not ask again.",
+          "The user answered nothing, which agrees to none of the options. "
+          "Do not pick one for them: carry on only with what does not depend "
+          "on the answer, or say what you still need and finish the turn. Do "
+          "not ask again.",
   });
 }
 

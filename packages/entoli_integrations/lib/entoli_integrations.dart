@@ -37,7 +37,9 @@ List<Integration> deviceIntegrations() => [
     AndroidLocation()
   else
     IpLocation(),
-  if (Platform.isIOS || Platform.isMacOS)
+  if (Platform.isIOS)
+    IosCalendar()
+  else if (Platform.isMacOS)
     AppleCalendar()
   else if (Platform.isAndroid)
     AndroidCalendar()

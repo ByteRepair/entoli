@@ -1,6 +1,7 @@
 import EventKit
 
 #if os(iOS)
+  import EventKitUI
   import UIKit
 #else
   import AppKit
@@ -134,6 +135,42 @@ final class AppleCalendar: AppleCalendarApi {
     return Self.wire(event)
   }
 
+  func showInvitation(
+    id: String, completion: @escaping (Result<AppleEvent?, Error>) -> Void
+  ) {
+    #if os(iOS)
+      let event: EKEvent
+      do { event = try find(id) } catch { return completion(.failure(error)) }
+      // Not `invitation`: an account need not say which attendee the user is.
+      guard event.hasAttendees else {
+        return completion(.failure(EventStore.failure("That event has no invitation to answer.")))
+      }
+      let view = EKEventViewController()
+      view.event = event
+      view.allowsEditing = false
+      // An account may take a declined event off the calendar, so refresh
+      // rather than the sheet's action says whether it is still there.
+      let delegate = EventSheetDelegate {
+        completion(.success(event.refresh() ? Self.wire(event) : nil))
+      }
+      view.delegate = delegate
+      // EventKitUI promises a Done of its own only in a popover.
+      view.navigationItem.leftBarButtonItem = UIBarButtonItem(
+        systemItem: .close,
+        primaryAction: UIAction { [weak delegate, weak view] _ in
+          if let view { delegate?.close(view) }
+        })
+      let sheet = UINavigationController(rootViewController: view)
+      sheet.presentationController?.delegate = delegate
+      if !ComposeSheet.present(sheet, delegate: delegate) {
+        completion(
+          .failure(EventStore.failure("Entoli is not on screen to show the invitation.")))
+      }
+    #else
+      completion(.failure(EventStore.failure("macOS has no sheet that answers an invitation.")))
+    #endif
+  }
+
   func delete(id: String, series: Bool) throws {
     var event = try find(id)
     if series, event.hasRecurrenceRules,
@@ -205,7 +242,20 @@ final class AppleCalendar: AppleCalendarApi {
       allDay: event.isAllDay,
       location: event.location,
       notes: event.notes,
-      repeats: event.hasRecurrenceRules)
+      repeats: event.hasRecurrenceRules,
+      invitation: invitation(event))
+  }
+
+  private static func invitation(_ event: EKEvent) -> AppleInvitation? {
+    guard event.hasAttendees, event.organizer?.isCurrentUser != true,
+      let user = event.attendees?.first(where: \.isCurrentUser)
+    else { return nil }
+    return switch user.participantStatus {
+    case .accepted: .accepted
+    case .tentative: .tentative
+    case .declined: .declined
+    default: .unanswered
+    }
   }
 
   static func date(_ ms: Int64) -> Date { Date(timeIntervalSince1970: Double(ms) / 1000) }
@@ -321,3 +371,31 @@ final class AppleTasks: AppleTasksApi {
       priority: Int64(reminder.priority))
   }
 }
+
+#if os(iOS)
+  /// Answers once, when the event's sheet closes, by a button or a swipe.
+  private final class EventSheetDelegate: NSObject, EKEventViewDelegate,
+    UIAdaptivePresentationControllerDelegate
+  {
+    private var completion: (() -> Void)?
+
+    init(_ completion: @escaping () -> Void) { self.completion = completion }
+
+    func close(_ sheet: UIViewController) {
+      guard let completion else { return }
+      self.completion = nil
+      ComposeSheet.finished(self, sheet)
+      completion()
+    }
+
+    func eventViewController(
+      _ controller: EKEventViewController, didCompleteWith action: EKEventViewAction
+    ) {
+      close(controller)
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+      close(presentationController.presentedViewController)
+    }
+  }
+#endif
