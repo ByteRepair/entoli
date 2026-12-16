@@ -566,6 +566,35 @@ void main() {
       expect(find.text("Language"), findsNothing);
     });
 
+    testWidgets("Realtime has a language only where the system reads aloud", (
+      tester,
+    ) async {
+      app = TestApp.create(
+        voice: FakeVoice()
+          ..languages = const [VoiceLanguage(tag: "el-GR", name: "Greek")],
+        voiceModels: voiceModelIds,
+        nativeVoice: const NativeVoiceEngines(recognition: true, speech: true),
+      );
+      await pick(
+        tester,
+        recognition: nativeRecognition.id,
+        speech: nativeSpeech.id,
+      );
+      await pumpVoice(tester);
+      await tester.tap(find.text("Realtime"));
+      await settleIo(tester);
+      expect(find.text("Language"), findsOneWidget);
+
+      await pick(tester, speech: speechModels.first.id);
+      await settleIo(tester);
+      expect(find.text("Language"), findsNothing);
+
+      // The system's recognizer is what hears here.
+      await tester.tap(find.text("Taking turns"));
+      await settleIo(tester);
+      expect(find.text("Language"), findsOneWidget);
+    });
+
     testWidgets("a language this device has no entry for is kept", (
       tester,
     ) async {

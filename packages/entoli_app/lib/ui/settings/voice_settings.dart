@@ -381,14 +381,18 @@ class _SpeakerField extends ConsumerWidget {
 
 /// Which language the device's own engines are asked to hear and speak in:
 /// the question [_SpeakerField] answers for a downloaded model, so the two
-/// never draw together. Nothing is drawn where the device names no languages.
+/// never draw together. Nothing is drawn where the device names no languages, or
+/// where neither engine is used: a style may hear with a model of its own.
 class _LanguageField extends ConsumerWidget {
   const _LanguageField();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(appSettingsProvider.select((s) => s.voiceStyle));
+    final recognizes = TalkStyle.of(style).hearsWith == voiceRecognitionSlot;
     final native =
-        ref.watch(pickedRecognitionProvider)?.systemEngine == true ||
+        (recognizes &&
+            ref.watch(pickedRecognitionProvider)?.systemEngine == true) ||
         ref.watch(pickedSpeechProvider)?.systemEngine == true;
     if (!native) return const SizedBox.shrink();
     final offered = ref.watch(systemVoiceLanguagesProvider).value ?? const [];
