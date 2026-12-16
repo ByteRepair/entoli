@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:collection";
 
+import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 
@@ -15,7 +16,7 @@ class LiveEvents {
     if (!_events.isClosed) _events.add(event);
   }
 
-  void end([String? error]) {
+  void end([Phrase? error]) {
     if (_events.isClosed) return;
     _events.add(LiveEnded(error));
     unawaited(_events.close());

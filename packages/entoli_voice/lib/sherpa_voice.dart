@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:isolate";
 import "dart:math" as math;
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:flutter/foundation.dart";
 import "package:flutter/services.dart" show rootBundle;
@@ -68,7 +69,9 @@ class SherpaVoice extends Voice {
     if (hearing case HearOnDevice(model: final recognition)) {
       final dir = await _store.directoryOf(recognition);
       if (dir == null) {
-        throw LiveFailure("${recognition.name} is not downloaded.");
+        throw LiveFailure(
+          Phrase((tr) => tr.model.nameIsNotDownloaded(name: recognition.name)),
+        );
       }
       model.addAll([recognition.id, dir]);
     }
@@ -87,7 +90,9 @@ class SherpaVoice extends Voice {
   Future<SherpaSpeaker> sherpaSpeaker(SpeechModel speech, int speaker) async {
     final speakDir = await _store.directoryOf(speech);
     if (speakDir == null) {
-      throw LiveFailure("${speech.name} is not downloaded.");
+      throw LiveFailure(
+        Phrase((tr) => tr.model.nameIsNotDownloaded(name: speech.name)),
+      );
     }
     final worker = await _process.spawn(speakWorker, [
       speech.id,
@@ -123,7 +128,10 @@ class SherpaListener extends MicrophoneListener {
     // An error is the worker ended under it — its process gone, or it never
     // started — which is a listener as broken as one whose model would not
     // load.
-    _worker.messages.listen(_fromWorker, onError: (Object e) => fail("$e"));
+    _worker.messages.listen(
+      _fromWorker,
+      onError: (Object e) => fail(LiveFailure.wordsOf(e)),
+    );
   }
 
   final AudioRecorder _recorder;
@@ -187,9 +195,12 @@ class SherpaListener extends MicrophoneListener {
         await _recorder.stop();
         return;
       }
-      _mic = stream.listen(_onAudio, onError: (Object e) => fail("$e"));
+      _mic = stream.listen(
+        _onAudio,
+        onError: (Object e) => fail(LiveFailure.wordsOf(e)),
+      );
     } catch (e) {
-      fail("$e");
+      fail(LiveFailure.wordsOf(e));
     }
   }
 
@@ -216,7 +227,7 @@ class SherpaListener extends MicrophoneListener {
       case ["segment", final Uint8List wav]:
         _send(wav);
       case ["failed", final String message]:
-        fail(message);
+        fail(Verbatim(message));
     }
   }
 
@@ -235,7 +246,7 @@ class SherpaListener extends MicrophoneListener {
       try {
         heard(await _transcribe!(wav), judged: true);
       } catch (e) {
-        fail("Transcription failed: $e");
+        fail(Phrase((tr) => tr.model.transcriptionFailedWhy(error: "$e")));
       }
     });
   }
@@ -259,7 +270,10 @@ class SherpaListener extends MicrophoneListener {
 class SherpaSpeaker extends PlayingSpeaker {
   SherpaSpeaker(this._worker) {
     // The worker ended under it: its process gone, or it never started.
-    _worker.messages.listen(_fromWorker, onError: (Object e) => broke("$e"));
+    _worker.messages.listen(
+      _fromWorker,
+      onError: (Object e) => broke(LiveFailure.wordsOf(e)),
+    );
   }
 
   final Worker _worker;
@@ -278,7 +292,7 @@ class SherpaSpeaker extends PlayingSpeaker {
         lost(generation);
       // The model would not load.
       case ["failed", final String message]:
-        broke(message);
+        broke(Verbatim(message));
     }
   }
 

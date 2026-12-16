@@ -3,6 +3,7 @@ import "dart:math" as math;
 
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:record/record.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/loudness.dart";
 import "package:entoli_core/model/voice.dart";
@@ -118,7 +119,7 @@ abstract class MicrophoneListener implements Listener {
     _events.add(VoiceHeard(words));
   }
 
-  void fail(String message) {
+  void fail(Phrase message) {
     if (closed) return;
     voiceFailed("listening failed: $message");
     _events.add(VoiceFailed(message));
@@ -150,7 +151,7 @@ class SpeechSilent extends SpeechSignal {
 
 class SpeechFailed extends SpeechSignal {
   const SpeechFailed(this.message);
-  final String message;
+  final Phrase message;
 }
 
 /// The speaking half: sentence-sized chunks queued and played. [speak] is

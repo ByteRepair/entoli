@@ -141,7 +141,7 @@ class DeviceLiveAudio implements LiveAudio {
   void _lost(Object e) {
     logFailure("voice", "the microphone was lost", e);
     if (_closed) return;
-    _heard.addError(e is LiveFailure ? e : LiveFailure("$e"));
+    _heard.addError(e);
   }
 
   Future<void> _shut() async {

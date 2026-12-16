@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 
@@ -49,5 +50,15 @@ abstract interface class VoiceStage {
 
   /// The session cannot go on: it is closed, saying [why], or that the
   /// conversation ended where nothing gave a reason.
-  void fail([String? why]);
+  void fail([Phrase? why]);
+}
+
+extension AtWork on VoiceStage {
+  /// Whether the agent is in the middle of a turn.
+  bool get isWorking => view?.isRunning ?? false;
+
+  /// What there is to show with nothing being said. A reply falls silent
+  /// between its sentences and the tools it runs, which is not its end.
+  VoiceStatus get unspoken =>
+      isWorking ? VoiceStatus.thinking : VoiceStatus.listening;
 }

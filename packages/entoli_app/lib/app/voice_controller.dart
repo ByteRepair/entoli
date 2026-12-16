@@ -3,6 +3,8 @@ import "dart:async";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
@@ -92,12 +94,13 @@ class VoiceController implements VoiceStage {
 
   /// The devices go at once, the dock still there to say why.
   @override
-  void fail([String? why]) {
+  void fail([Phrase? why]) {
     if (!isOn) return;
+    final tr = _ref.read(translationProvider);
     unawaited(_shutdown());
     _show(
       VoiceStatus.failed,
-      error: why ?? _ref.read(translationProvider).chat.theConversationEnded,
+      error: why?.said(tr) ?? tr.chat.theConversationEnded,
     );
   }
 
@@ -149,7 +152,7 @@ class VoiceController implements VoiceStage {
     final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(_ref, this);
     if (dialogue == null) {
       voiceFailed("no models picked");
-      return fail(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
+      return fail(Phrase((tr) => tr.chat.pickHowYouTalkAnd));
     }
 
     // Held before it opens, so whatever ends the session meanwhile closes it
@@ -164,7 +167,7 @@ class VoiceController implements VoiceStage {
     if (_dialogue != dialogue) return;
     try {
       // A dialogue opens shut, and [_holdMicrophone] lets it open on the
-      // `listening` below like any other transition.
+      // status below like any other transition.
       await dialogue.open();
       if (_dialogue != dialogue) return;
       // Its own kind: the notification's Stop leaves voice mode and leaves a
@@ -173,12 +176,14 @@ class VoiceController implements VoiceStage {
           .where((job) => job == BackgroundJob.voice)
           .listen((_) => unawaited(stop()));
       unawaited(_work.listening(true));
-      _show(VoiceStatus.listening);
+      // The chat may be in the middle of a turn, left running by a session
+      // before this one.
+      _show(unspoken);
     } catch (e) {
       // Closed while it opened, which is no failure.
       if (_dialogue != dialogue) return;
       voiceFailed("session did not start: $e");
-      fail("$e");
+      fail(LiveFailure.wordsOf(e));
     }
   }
 
@@ -274,7 +279,7 @@ class VoiceController implements VoiceStage {
     if (_chatId != null || !_ref.mounted) return id;
     if (id == null) {
       _creating = null;
-      fail(_ref.read(translationProvider).shell.couldNotStartAChat);
+      fail(Phrase((tr) => tr.shell.couldNotStartAChat));
       return null;
     }
     // Over meanwhile: what was heard is still said, into a chat the user has

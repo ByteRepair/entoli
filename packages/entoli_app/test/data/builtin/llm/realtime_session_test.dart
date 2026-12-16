@@ -277,7 +277,7 @@ void main() {
     await pumpEventQueue();
 
     expect(
-      events.whereType<LiveEnded>().single.error,
+      "${events.whereType<LiveEnded>().single.error}",
       "You are out of credit.",
     );
   });

@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:flutter/foundation.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Verbatim;
 import "package:entoli_voice/voice_strategies.dart";
 import "package:entoli_core/model/voice.dart";
 
@@ -32,7 +33,7 @@ class _FakeListener implements Listener {
   }
 
   void hear(String text) => _events.add(VoiceHeard(text));
-  void fail(String m) => _events.add(VoiceFailed(m));
+  void fail(String m) => _events.add(VoiceFailed(Verbatim(m)));
 }
 
 class _FakeSpeaker implements Speaker {
@@ -59,7 +60,7 @@ class _FakeSpeaker implements Speaker {
 
   void silent() => _signals.add(const SpeechSilent());
 
-  void fail(String m) => _signals.add(SpeechFailed(m));
+  void fail(String m) => _signals.add(SpeechFailed(Verbatim(m)));
 }
 
 List<VoiceEvent> collectEvents(ComposedVoiceSession session) {
@@ -148,7 +149,7 @@ void main() {
       await Future.delayed(Duration.zero);
 
       expect(
-        events.whereType<VoiceFailed>().single.message,
+        "${events.whereType<VoiceFailed>().single.message}",
         "The microphone could not be read.",
       );
       await session.dispose();
@@ -172,7 +173,9 @@ void main() {
       expect(
         events,
         contains(
-          predicate<VoiceEvent>((e) => e is VoiceFailed && e.message == "boom"),
+          predicate<VoiceEvent>(
+            (e) => e is VoiceFailed && "${e.message}" == "boom",
+          ),
         ),
       );
       await session.dispose();

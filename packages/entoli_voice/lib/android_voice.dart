@@ -1,5 +1,7 @@
 import "dart:async";
 
+import "package:entoli_core/model/formatting.dart" show nonBlank;
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/services.dart";
 import "package:entoli_core/model/loudness.dart";
 import "package:entoli_core/model/model_process.dart";
@@ -176,7 +178,12 @@ class NativeSpeechRecognizer extends MicrophoneListener {
       case "rms":
         measured((call.arguments as num?)?.toDouble() ?? 0);
       case "recognitionError":
-        fail((call.arguments as String?) ?? "Recognition failed.");
+        fail(
+          _told(
+            call.arguments as String?,
+            Phrase((tr) => tr.model.recognitionFailed),
+          ),
+        );
     }
   }
 
@@ -193,9 +200,11 @@ class NativeSpeechRecognizer extends MicrophoneListener {
     } on PlatformException catch (e) {
       // Only opening it is a failure worth the session: nothing that goes wrong
       // shutting a microphone leaves anyone unable to speak.
-      if (on) fail(_message(e, "Recognition failed."));
+      if (on) {
+        fail(_told(e.message, Phrase((tr) => tr.model.recognitionFailed)));
+      }
     } on MissingPluginException {
-      if (on) fail("Voice recognition is not available on this platform.");
+      if (on) fail(Phrase((tr) => tr.model.noVoiceRecognitionHere));
     }
   }
 
@@ -251,16 +260,16 @@ class NativeTextToSpeech implements Speaker {
     // An engine that never answers would hold everything forever; said rather
     // than waited for. Fake clocks in tests only move when pumped.
     _watchdog = Timer(const Duration(seconds: 5), () {
-      if (!_ready) _fatal("Speech did not start.");
+      if (!_ready) _fatal(Phrase((tr) => tr.model.speechDidNotStart));
     });
     try {
       await voiceChannel.invokeMethod<String>("initSpeech", {
         "language": language,
       });
     } on PlatformException catch (e) {
-      _fatal(_message(e, "Speech failed."));
+      _fatal(_told(e.message, Phrase((tr) => tr.model.speechFailed)));
     } on MissingPluginException {
-      _fatal("Speech synthesis is not available on this platform.");
+      _fatal(Phrase((tr) => tr.model.noSpeechSynthesisHere));
     }
   }
 
@@ -290,13 +299,18 @@ class NativeTextToSpeech implements Speaker {
         if ((call.arguments as int? ?? -1) != _generation) return;
         _utteranceDropped();
       case "speechError":
-        _fatal((call.arguments as String?) ?? "Speech failed.");
+        _fatal(
+          _told(
+            call.arguments as String?,
+            Phrase((tr) => tr.model.speechFailed),
+          ),
+        );
     }
   }
 
   /// The engine itself is gone: everything held or playing is dead, and what
   /// arrives later belongs to an engine this side will never see.
-  void _fatal(String message) {
+  void _fatal(Phrase message) {
     if (_failed || _closed) return;
     _failed = true;
     _watchdog?.cancel();
@@ -310,7 +324,7 @@ class NativeTextToSpeech implements Speaker {
   void _utteranceDropped() {
     if (_pending > 0) _pending--;
     if (_failures.dropped()) {
-      _fatal("Speech playback keeps failing.");
+      _fatal(Phrase((tr) => tr.model.speechPlaybackKeepsFailing));
     } else if (_pending == 0) {
       _signals.add(const SpeechSilent());
     }
@@ -368,5 +382,9 @@ class NativeTextToSpeech implements Speaker {
   }
 }
 
-String _message(PlatformException e, String fallback) =>
-    e.message?.isNotEmpty == true ? e.message! : fallback;
+/// [message], the platform's own, or [fallback] where it gave none.
+Phrase _told(String? message, Phrase fallback) =>
+    switch (nonBlank(message ?? "")) {
+      final words? => Verbatim(words),
+      null => fallback,
+    };

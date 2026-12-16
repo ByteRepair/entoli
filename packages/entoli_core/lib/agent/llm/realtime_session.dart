@@ -4,6 +4,7 @@ import "dart:convert";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:http/http.dart" as http;
 
+import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "live_events.dart";
@@ -71,7 +72,7 @@ class RealtimeSession implements LiveSession {
     await _call.accept(await response.stream.bytesToString());
     _call.messages.listen(
       _read,
-      onError: (Object e) => _end("$e"),
+      onError: (Object e) => _end(LiveFailure.wordsOf(e)),
       onDone: _end,
       cancelOnError: true,
     );
@@ -215,7 +216,7 @@ class RealtimeSession implements LiveSession {
       "status": "failed",
       "status_details": {"error": final Map error},
     }) {
-      return _end("${error["message"] ?? error["code"]}");
+      return _end(Verbatim("${error["message"] ?? error["code"]}"));
     }
     if (response["status"] != "completed") return;
     final output = response["output"];
@@ -239,7 +240,7 @@ class RealtimeSession implements LiveSession {
     _heard.answered((heard) => Answered(heard: heard, said: said));
   }
 
-  void _end([String? error]) {
+  void _end([Phrase? error]) {
     _heard.close();
     _events.end(error);
   }

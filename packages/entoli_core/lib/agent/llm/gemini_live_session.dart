@@ -4,6 +4,7 @@ import "dart:typed_data";
 
 import "package:flutter/foundation.dart" show ValueListenable;
 
+import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "gemini_link.dart";
@@ -86,7 +87,7 @@ class GeminiLiveSession implements LiveSession {
           },
         },
       }),
-      onError: (Object e) => _end("$e"),
+      onError: (Object e) => _end(LiveFailure.wordsOf(e)),
     );
     _playing = _audio.speaking.listen(
       (speaking) => _events.add(VoiceSpeaking(speaking)),
@@ -248,7 +249,7 @@ class GeminiLiveSession implements LiveSession {
     return said;
   }
 
-  void _end([String? error]) {
+  void _end([Phrase? error]) {
     _wordsDue?.cancel();
     _events.end(error);
   }

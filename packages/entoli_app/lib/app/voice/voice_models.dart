@@ -9,33 +9,45 @@ import "package:entoli_core/model/voice.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
+import "../settings/model_roles.dart" show ModelSlot;
 import "voice_slots.dart";
 
-/// [choice] as the [T] some provider serves on this platform, or null. A
+/// What finds the model a slot's setting comes to, as the kind asked for.
+/// Null where nothing is picked, or no provider serves it on this platform.
+typedef SlotModels = T? Function<T extends Model>(ModelSlot slot);
+
+/// [SlotModels] to look at, as the settings and the providers change. A
 /// system-engine pick is served only where the device has the engine, so a
 /// settings file carried off a phone does not light up voice on a machine
 /// that cannot use it.
-T? _resolved<T extends Model>(
-  Ref ref,
-  ModelRef? Function(AppSettings) setting,
-) {
-  final pick = ref.watch(resolvedSettingsProvider.select(setting));
+SlotModels watchedModels(Ref ref) => <T extends Model>(slot) {
+  final pick = ref.watch(resolvedSettingsProvider.select(slot.pick));
   if (pick == null) return null;
   final host = ModelHost.resolving(
     cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
   );
   return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
+};
+
+/// [SlotModels] to run, each over its provider's client.
+SlotModels runnableModels(Ref ref) {
+  final settings = ref.read(resolvedSettingsProvider);
+  final backend = ref.read(agentBackendProvider);
+  return <T extends Model>(slot) => switch (slot.pick(settings)) {
+    final pick? => backend.resolveModel<T>(pick),
+    null => null,
+  };
 }
 
 /// The voice picks as what they resolve to, for the settings that depend on
 /// which kind of model each is. Resolved to look at, not to run: a session
 /// gets its own from the backend.
 final pickedRecognitionProvider = Provider<TranscriptionModel?>(
-  (ref) => _resolved<TranscriptionModel>(ref, voiceRecognitionSlot.pick),
+  (ref) => watchedModels(ref)(voiceRecognitionSlot),
 );
 
 final pickedSpeechProvider = Provider<SynthesisModel?>(
-  (ref) => _resolved<SynthesisModel>(ref, voiceSpeechSlot.pick),
+  (ref) => watchedModels(ref)(voiceSpeechSlot),
 );
 
 /// Whether a message can be read out: a speech model picked that a provider
@@ -46,11 +58,7 @@ final speechReadyProvider = Provider<bool>(
 );
 
 final pickedLiveModelProvider = Provider<SpeechToSpeechModel?>(
-  (ref) => _resolved<SpeechToSpeechModel>(ref, voiceLiveSlot.pick),
-);
-
-final pickedTalkerProvider = Provider<ChatModel?>(
-  (ref) => _resolved<ChatModel>(ref, voiceTalkerSlot.pick),
+  (ref) => watchedModels(ref)(voiceLiveSlot),
 );
 
 /// A voice picked by a provider's name for it: the setting that holds it, the
@@ -102,18 +110,3 @@ int speakerOf(Speaking speaking, AppSettings settings) => switch (speaking) {
   ),
   _ => settings.voiceSpeaker,
 };
-
-/// What a voice session is started with. Null halves are nothing usable: no
-/// pick, or one no provider serves as that kind on this platform.
-({Hearing? hearing, Speaking? speaking}) voicePicks(
-  AppSettings settings,
-  AgentBackend backend,
-) {
-  final hears = voiceRecognitionSlot.pick(settings);
-  return (
-    hearing: hears == null
-        ? null
-        : backend.resolveModel<TranscriptionModel>(hears)?.hearing,
-    speaking: speakingOf(readingPick(settings), backend),
-  );
-}

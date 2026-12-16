@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/voice.dart";
 
 import "played_speaker.dart";
@@ -29,7 +30,7 @@ class RemoteSpeaker extends PlayingSpeaker {
       final audio = await _synthesize(text);
       audio.isEmpty ? lost(batch) : generated(batch, audio);
     } catch (e) {
-      lost(batch, "Speech failed: $e");
+      lost(batch, Phrase((tr) => tr.model.speechFailedWhy(error: "$e")));
     }
   }
 }

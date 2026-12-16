@@ -322,7 +322,7 @@ void main() {
     await pumpEventQueue();
 
     final ended = events.single as LiveEnded;
-    expect(ended.error, "Something else has the microphone.");
+    expect("${ended.error}", "Something else has the microphone.");
   });
 
   test("the last socket closing while the next opens ends nothing", () async {
@@ -475,7 +475,7 @@ void main() {
     await sockets.last.drop("Quota exceeded.");
     await pumpEventQueue();
 
-    expect((events.single as LiveEnded).error, "Quota exceeded.");
+    expect("${(events.single as LiveEnded).error}", "Quota exceeded.");
     expect(sockets, hasLength(1));
   });
 
@@ -483,7 +483,7 @@ void main() {
     await sockets.last.drop("");
     await pumpEventQueue();
 
-    expect((events.single as LiveEnded).error, "The call dropped.");
+    expect("${(events.single as LiveEnded).error}", "The call dropped.");
   });
 
   test("closing lets the devices and the socket go, and ends it", () async {

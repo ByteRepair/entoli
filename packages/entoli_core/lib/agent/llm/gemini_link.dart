@@ -4,6 +4,7 @@ import "dart:convert";
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/formatting.dart" show nonBlank;
+import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 
@@ -29,7 +30,7 @@ class GeminiLink {
   final void Function(Map<String, dynamic> message) _onMessage;
 
   /// The conversation is over, and not by [close].
-  final void Function(String why) _onEnded;
+  final void Function(Phrase why) _onEnded;
 
   static const _connectWithin = Duration(seconds: 15);
 
@@ -146,13 +147,17 @@ class GeminiLink {
     final why = nonBlank(socket.closeReason ?? "");
     if (!taken.isCompleted) {
       return taken.completeError(
-        why == null ? LiveFailure.notConnected : LiveFailure(why),
+        why == null ? LiveFailure.notConnected : LiveFailure(Verbatim(why)),
       );
     }
     if (socket != _socket || _closed) return;
     _socket = null;
     if (_resuming) return;
-    if (_resumeWith == null) return _onEnded(why ?? "The call dropped.");
+    if (_resumeWith == null) {
+      return _onEnded(
+        why == null ? Phrase((tr) => tr.model.theCallDropped) : Verbatim(why),
+      );
+    }
     unawaited(_resume());
   }
 
@@ -162,7 +167,7 @@ class GeminiLink {
     try {
       await connect();
     } catch (e) {
-      if (!_closed) _onEnded("$e");
+      if (!_closed) _onEnded(LiveFailure.wordsOf(e));
     } finally {
       _resuming = false;
     }

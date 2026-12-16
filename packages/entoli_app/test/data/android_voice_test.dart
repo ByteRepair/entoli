@@ -165,7 +165,7 @@ void main() {
     expect(
       events.single,
       isA<VoiceFailed>().having(
-        (e) => e.message,
+        (e) => "${e.message}",
         "message",
         "Recognition failed (error 7).",
       ),
@@ -270,7 +270,7 @@ void main() {
     await tester.pump();
 
     expect(
-      signals.whereType<SpeechFailed>().single.message,
+      "${signals.whereType<SpeechFailed>().single.message}",
       "Speech playback keeps failing.",
     );
   });
@@ -312,7 +312,7 @@ void main() {
       ),
       throwsA(
         isA<LiveFailure>().having(
-          (e) => e.message,
+          (e) => "${e.message}",
           "message",
           contains("not downloaded"),
         ),
@@ -323,7 +323,7 @@ void main() {
       voice.start(speaking: SpeakOnDevice(sherpaSpeech)),
       throwsA(
         isA<LiveFailure>().having(
-          (e) => e.message,
+          (e) => "${e.message}",
           "message",
           contains("not downloaded"),
         ),
