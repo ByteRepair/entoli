@@ -202,7 +202,7 @@ class ModelRoleKeeper {
     Set<String> gone,
     DeviceModels device,
   ) {
-    if (device[slot.keys] case final own?) return own;
+    if (device[slot.keys] case final onDevice?) return onDevice;
     final candidates = [
       ...s.llmProviders.where((p) => p.id == own),
       ...s.llmProviders.where((p) => p.id != own),

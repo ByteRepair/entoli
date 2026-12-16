@@ -90,10 +90,14 @@ class _VoiceSection extends ConsumerWidget {
         !picksRecognition || voiceRecognitionSlot.pick(settings) != null;
     // What the style talks with, whether it has anything to hear with, and
     // what is no part of the conversation there and is set apart.
-    final (fields, hears, apart) = switch (settings.voiceStyle) {
-      VoiceStyle.turns => ([...recognition, ...speech], recognises, null),
+    final (:fields, :hears, :apart) = switch (settings.voiceStyle) {
+      VoiceStyle.turns => (
+        fields: [...recognition, ...speech],
+        hears: recognises,
+        apart: null,
+      ),
       VoiceStyle.conversation => (
-        [
+        fields: [
           _VoicePicker(
             label: tr.talksWithYou,
             // It hands work over through a tool.
@@ -104,12 +108,12 @@ class _VoiceSection extends ConsumerWidget {
           ...recognition,
           ...speech,
         ],
-        recognises,
-        null,
+        hears: recognises,
+        apart: null,
       ),
       // It answers in a voice of its own.
       VoiceStyle.realtime => (
-        [
+        fields: [
           _VoicePicker(
             label: tr.hearsAndAnswersYou,
             role: ModelRole.speechToSpeech,
@@ -118,8 +122,8 @@ class _VoiceSection extends ConsumerWidget {
           ),
           _VoiceField(answeringVoiceProvider),
         ],
-        true,
-        [
+        hears: voiceLiveSlot.pick(settings) != null,
+        apart: [
           SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
           ...speech,
         ],

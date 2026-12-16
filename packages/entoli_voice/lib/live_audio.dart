@@ -7,6 +7,7 @@ import "package:entoli_core/model/log.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_soloud/flutter_soloud.dart";
 import "package:record/record.dart";
+import "voice_strategies.dart" show microphoneRefused;
 
 /// The microphone through `record` and the speaker through SoLoud, which
 /// plays samples as they are handed to it.
@@ -47,7 +48,7 @@ class DeviceLiveAudio implements LiveAudio {
   @override
   Future<void> open() async {
     if (!await _recorder.hasPermission()) {
-      throw StateError("Entoli was not allowed to use the microphone.");
+      throw microphoneRefused;
     }
     if (!_player.isInitialized) {
       await _player.init(
@@ -162,7 +163,6 @@ class DeviceLiveAudio implements LiveAudio {
     _heard.add(samples);
   }
 
-  /// Linear, and speech sits low in it.
   static double _loudness(Uint8List samples) {
     final data = ByteData.sublistView(samples);
     var square = 0.0;
@@ -171,7 +171,7 @@ class DeviceLiveAudio implements LiveAudio {
       square += sample * sample;
     }
     final rms = math.sqrt(square / (data.lengthInBytes / 2));
-    return (rms * 4).clamp(0.0, 1.0);
+    return speechLevel(rms);
   }
 
   @override
@@ -230,3 +230,7 @@ class _PlayedOut {
     _changed(false);
   }
 }
+
+/// How loud the microphone is drawn for a linear [amplitude], which speech
+/// sits low in.
+double speechLevel(double amplitude) => (amplitude * 4).clamp(0.0, 1.0);

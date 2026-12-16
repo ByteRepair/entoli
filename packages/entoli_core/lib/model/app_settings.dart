@@ -374,26 +374,9 @@ class AppSettings {
   VoiceStyle get voiceStyle => doc.of(SettingKeys.voiceStyle);
   set voiceStyle(VoiceStyle value) => doc.set(SettingKeys.voiceStyle, value);
 
-  String? get voiceLiveProviderId => doc.read(SettingKeys.voiceLiveProviderId);
-  set voiceLiveProviderId(String? value) =>
-      doc.set(SettingKeys.voiceLiveProviderId, value);
-
-  String? get voiceLiveModelId => doc.read(SettingKeys.voiceLiveModelId);
-  set voiceLiveModelId(String? value) =>
-      doc.set(SettingKeys.voiceLiveModelId, value);
-
   String? get voiceLiveVoice => doc.read(SettingKeys.voiceLiveVoice);
   set voiceLiveVoice(String? value) =>
       doc.set(SettingKeys.voiceLiveVoice, value);
-
-  String? get voiceTalkerProviderId =>
-      doc.read(SettingKeys.voiceTalkerProviderId);
-  set voiceTalkerProviderId(String? value) =>
-      doc.set(SettingKeys.voiceTalkerProviderId, value);
-
-  String? get voiceTalkerModelId => doc.read(SettingKeys.voiceTalkerModelId);
-  set voiceTalkerModelId(String? value) =>
-      doc.set(SettingKeys.voiceTalkerModelId, value);
 
   bool get voicePushToTalk => doc.of(SettingKeys.voicePushToTalk);
   set voicePushToTalk(bool value) =>

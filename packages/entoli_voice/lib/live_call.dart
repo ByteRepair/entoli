@@ -7,6 +7,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter_webrtc/flutter_webrtc.dart" as webrtc;
 
 import "live_audio.dart";
+import "voice_strategies.dart" show microphoneRefused;
 
 /// A live voice on this device: a call over WebRTC, which brings its own
 /// microphone, speaker and echo cancellation on every platform, or the
@@ -103,7 +104,7 @@ class WebRtcCall implements LiveCall {
       });
     } catch (e) {
       logFailure("voice", "the microphone did not open for a call", e);
-      throw StateError("Entoli was not allowed to use the microphone.");
+      throw microphoneRefused;
     }
   }
 
@@ -156,8 +157,7 @@ class WebRtcCall implements LiveCall {
       for (final report in await connection.getStats(track)) {
         if (report.type != "media-source") continue;
         if (report.values["audioLevel"] case final num level when _open) {
-          // Linear, and speech sits low in it.
-          _level.value = (level * 4).clamp(0.0, 1.0).toDouble();
+          _level.value = speechLevel(level.toDouble());
         }
       }
     } catch (e) {

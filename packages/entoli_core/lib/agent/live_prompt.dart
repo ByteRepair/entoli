@@ -31,6 +31,23 @@ const _voice =
     "are, since the user sees them on screen.\n"
     "- Speak the user's language.";
 
+/// What the voice is told back on handing off words that were never caught.
+const liveNothingHeard =
+    "Nothing the user said was caught. Ask them to say it again.";
+
+const liveAgentUnreachable = "The agent could not be reached.";
+
+const liveAgentStarted =
+    "The agent has started on it. You will be told what came of it.";
+
+/// Handed off while the agent was already working.
+const liveAgentSteered =
+    "The agent has been told, and is carrying on with it in mind.";
+
+const liveAgentAsks =
+    "The agent has stopped to ask the user a question, which is on screen. "
+    "Tell them it needs their answer there.";
+
 /// What the voice is told came of the agent's work on [reply], the reply a
 /// turn ended on.
 String liveReport(Message? reply) {

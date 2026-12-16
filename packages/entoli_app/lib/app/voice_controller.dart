@@ -19,12 +19,21 @@ import "voice/voice_state.dart";
 
 export "voice/voice_state.dart";
 
+/// One opening of voice mode, over [chatId] or over no chat yet. Told apart
+/// by identity: two opened on the new-chat screen are two sessions, however
+/// soon the second follows the first.
+final class VoiceOpening {
+  VoiceOpening(this.chatId);
+
+  final String? chatId;
+}
+
 /// Voice mode over one chat. **It has no conversation of its own**: what is
 /// said and answered is the chat's, so leaving voice mode leaves a chat to
 /// read. How the two talk is its [VoiceDialogue]'s, which the [TalkStyle] makes;
 /// this is the session every dialogue is held in.
 class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
-  VoiceController(String? openChatId) : _chatId = openChatId;
+  VoiceController(VoiceOpening opening) : _chatId = opening.chatId;
 
   /// The chat being spoken into: the one this session was opened over, or the
   /// one it made on the first word. Null only for a session that has not heard
@@ -71,7 +80,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   }
 
   /// Read the chat's replies out, where there is a chat and nothing is doing it
-  /// yet. [build] opens it and [start] re-opens what [_shutdown] closed.
+  /// yet.
   void _listenToChat() {
     final id = _chatId;
     if (_chatEvents != null || id == null) return;
@@ -158,14 +167,9 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   void _holdMicrophone() =>
       _dialogue?.setMicrophone(_wantsMicrophone, finish: state.paused);
 
+  /// Once: a session that ended is not started again, another is opened.
   Future<void> start({ChatMeta? meta}) async {
-    if (state.isOn) return;
-    // One that failed holds its devices until it is tried again.
-    if (_dialogue != null) await handOver();
-    if (!ref.mounted || state.isOn) return;
     _meta = meta;
-    // Re-opens what a previous [stop] closed; a no-op on the way in.
-    _listenToChat();
     final settings = ref.read(appSettingsProvider);
     final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(ref, this);
     if (dialogue == null) {
@@ -233,8 +237,6 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     // `onDispose` has already done the shutting down.
     if (!ref.mounted || state.status == VoiceStatus.off) return;
     await _shutdown();
-    // The chat is left where it is, so the screen still shows what was said —
-    // the notification's Stop reaches this with the page still up.
     if (ref.mounted) _show(VoiceStatus.off);
   }
 
@@ -338,8 +340,6 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
 /// assumed from there being one page. Two are reachable: the assistant gesture
 /// starts one over whatever is on screen, a running session included.
 ///
-/// The controller itself rather than its key, because the key is how it was
-/// opened and two sessions can share one — see "How a session talks".
 class RunningVoice extends Notifier<VoiceController?> {
   @override
   VoiceController? build() => null;
@@ -369,15 +369,10 @@ final runningVoiceProvider = NotifierProvider<RunningVoice, VoiceController?>(
   RunningVoice.new,
 );
 
-/// Keyed on the chat, or on null for a session with no chat yet.
-///
-/// **Auto-disposed, so a session lasts exactly as long as the seat watching
-/// it.** That is what makes the null key safe to reuse: the next new voice
-/// chat builds a controller that has never heard of the last one's chat, with
-/// nothing to put back and no window in which the old one could be read.
-///
-/// The opposite of `chatControllerProvider`, deliberately: a turn outlives the
-/// page that started it and must go on being written down, where a microphone
-/// held open after its screen has gone is the bug. See "How a session talks".
+/// Auto-disposed, so a session lasts no longer than the seat holding it and
+/// the dock drawing it. The opposite of `chatControllerProvider`,
+/// deliberately: a turn outlives the page that started it and must go on being
+/// written down, where a microphone held open after its screen has gone is the
+/// bug. See "How a session talks".
 final voiceControllerProvider = NotifierProvider.autoDispose
-    .family<VoiceController, VoiceViewState, String?>(VoiceController.new);
+    .family<VoiceController, VoiceViewState, VoiceOpening>(VoiceController.new);

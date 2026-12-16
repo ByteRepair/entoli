@@ -174,9 +174,9 @@ class NativeVoiceEngines {
 abstract class VoiceSession {
   Stream<VoiceEvent> get events;
 
-  /// How loud the microphone is, 0 to 1, for the circle to follow. A listenable
+  /// How loud the microphone is, 0 to 1, for the voiceprint to follow. A listenable
   /// rather than an event because it changes every audio frame, and the
-  /// transcript above the circle has no business rebuilding for it.
+  /// transcript above it has no business rebuilding for it.
   ValueListenable<double> get level;
 
   /// Open or shut the microphone. A release rather than a stream left running

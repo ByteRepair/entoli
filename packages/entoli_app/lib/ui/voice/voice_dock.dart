@@ -33,7 +33,7 @@ Future<void> openVoice(
   ref.read(voiceSeatProvider.notifier).open(chatId);
 }
 
-/// Voice mode with nothing to speak into yet: the new-chat screen's circle,
+/// Voice mode with nothing to speak into yet: the new-chat screen's button,
 /// and the assistant gesture's voice view. **Nothing is created here**: the
 /// session makes the chat when it hears the first words, which is the rule
 /// the composer keeps. [meta] is the settings that screen offered.
@@ -67,10 +67,10 @@ Future<bool> _haveModels(BuildContext context, WidgetRef ref) async {
 /// speaking into it. Drawn by whichever page holds the conversation the
 /// [VoiceSeat] is over; it starts and ends nothing itself but Done.
 class VoiceDock extends ConsumerWidget {
-  const VoiceDock({super.key, required this.sessionKey, this.compact = false});
+  const VoiceDock({super.key, required this.opening, this.compact = false});
 
-  /// The seat's key, which the session was opened under.
-  final String? sessionKey;
+  /// The session it draws, the seat's.
+  final VoiceOpening opening;
 
   /// Under something taller than a composer, which the voiceprint gives its
   /// room to.
@@ -78,8 +78,8 @@ class VoiceDock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final voice = ref.watch(voiceControllerProvider(sessionKey));
-    final session = ref.read(voiceControllerProvider(sessionKey).notifier);
+    final voice = ref.watch(voiceControllerProvider(opening));
+    final session = ref.read(voiceControllerProvider(opening).notifier);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Container(

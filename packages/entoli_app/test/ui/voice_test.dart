@@ -61,23 +61,33 @@ void main() {
   /// is gone before the next line runs — a mounted page holds it by watching,
   /// and nothing here is mounted. Dropped with the container in `tearDown`.
   final sessions = <String?, ProviderSubscription<VoiceViewState>>{};
+  final openings = <String?, VoiceOpening>{};
 
   setUp(() {
     sessions.clear();
+    openings.clear();
     app = TestApp.create(voiceModels: voiceModelIds);
   });
   tearDown(() => app.dispose());
+
+  VoiceOpening openingOf(String? chat) =>
+      openings.putIfAbsent(chat, () => VoiceOpening(chat));
 
   /// The session for [chat], held. Every test reaches one through here.
   ProviderSubscription<VoiceViewState> hold(String? chat) =>
       sessions.putIfAbsent(
         chat,
-        () => app.container.listen(voiceControllerProvider(chat), (_, _) {}),
+        () => app.container.listen(
+          voiceControllerProvider(openingOf(chat)),
+          (_, _) {},
+        ),
       );
 
   VoiceController voiceOf(String? chat) {
     hold(chat);
-    return app.container.read(voiceControllerProvider(chat).notifier);
+    return app.container.read(
+      voiceControllerProvider(openingOf(chat)).notifier,
+    );
   }
 
   /// What that session is showing, read through the subscription so it is
@@ -140,7 +150,11 @@ void main() {
     app.container.read(voiceSeatProvider.notifier).open(chat);
     await app.pump(
       tester,
-      Scaffold(body: VoiceDock(sessionKey: chat)),
+      Scaffold(
+        body: VoiceDock(
+          opening: app.container.read(voiceSeatProvider)!.opening,
+        ),
+      ),
       settle: false,
     );
   }
@@ -402,8 +416,35 @@ void main() {
       app.voice.session!.hear("hello");
       await waitFor(() => seat()?.chatId != null, what: "the chat");
 
-      expect(seat()!.key, isNull);
+      expect(seat()!.opening.chatId, isNull);
       expect(app.container.read(selectedChatIdProvider), seat()!.chatId);
+    });
+
+    test("a new chat after one that was made is another session", () async {
+      await app.pickVoiceModels();
+      final voice = app.container.read(voiceSeatProvider.notifier)..open(null);
+      await waitFor(() => app.voice.session != null, what: "the session");
+      final first = app.voice.session!..hear("hello");
+      await waitFor(() => seat()?.chatId != null, what: "the chat");
+
+      // Back to back, as the assistant gesture does it.
+      app.container.read(selectedChatIdProvider.notifier).select(null);
+      voice.open(null);
+      expect(seat()!.chatId, isNull);
+      await waitFor(() => app.voice.session != first, what: "another session");
+      expect(first.disposed, isTrue);
+    });
+
+    test("asked for again over its chat, the session goes on", () async {
+      await app.pickVoiceModels();
+      final voice = app.container.read(voiceSeatProvider.notifier)..open(null);
+      await waitFor(() => app.voice.session != null, what: "the session");
+      final session = app.voice.session!..hear("hello");
+      await waitFor(() => seat()?.chatId != null, what: "the chat");
+
+      voice.open(seat()!.chatId);
+      await pumpEventQueue();
+      expect(session.disposed, isFalse);
     });
 
     test("ends the session when the user leaves its chat", () async {
@@ -868,19 +909,6 @@ void main() {
       expect(app.voice.session!.listening, isTrue);
       expect(voiceState(id).paused, isFalse);
     });
-
-    test(
-      "a fresh session is listening, whatever the last one was doing",
-      () async {
-        final id = await startVoice();
-        final voice = voiceOf(id);
-        await voice.setPaused(true);
-        await voice.stop();
-
-        await voice.start();
-        expect(voiceState(id).paused, isFalse);
-      },
-    );
 
     test("shuts the microphone and nothing else: the reply goes on", () async {
       app.backend.scriptedEvents = [

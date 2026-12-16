@@ -8,10 +8,9 @@ import "../voice_look.dart";
 /// The three things there are to do to a voice session: shut the microphone,
 /// stop the reply being read out, and go back to typing.
 ///
-/// One button each, because they are three different promises. All three were
-/// the orb at first — which one a tap meant depended on the status, so the same
-/// gesture stopped a reply, shut a microphone or did nothing at all, and
-/// nothing on screen said any of it could be tapped.
+/// One button each, because they are three different promises. One
+/// target for all three would mean a different thing at each status, with
+/// nothing on screen to say which.
 class VoiceControls extends StatelessWidget {
   const VoiceControls({
     super.key,

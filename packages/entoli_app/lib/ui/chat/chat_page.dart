@@ -122,7 +122,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
     final seat = ref.watch(voiceSeatProvider);
     return DockRise(
       dock: switch (seat) {
-        (:final key, chatId: null) => VoiceDock(sessionKey: key),
+        (:final opening, chatId: null) => VoiceDock(opening: opening),
         _ => null,
       },
       child: Column(
@@ -738,7 +738,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     // that is on can be ended.
     final seat = ref.watch(voiceSeatProvider);
     final dock = seat != null && seat.chatId == widget.chatId
-        ? VoiceDock(sessionKey: seat.key, compact: slot is ComposerAnswering)
+        ? VoiceDock(opening: seat.opening, compact: slot is ComposerAnswering)
         : null;
     Widget docked(Widget child) => DockRise(dock: dock, child: child);
     return switch (slot) {

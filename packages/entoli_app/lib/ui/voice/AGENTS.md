@@ -47,9 +47,9 @@ said and what is answered are the chat's own messages, so there is nothing
 else to show them in.
 
 `VoiceSeat` (`app/voice/voice_seat.dart`) is which conversation it has taken
-the composer's place in, and **it is what holds the session**: its
-subscription to `voiceControllerProvider` is the last thing watching it, so a
-session lasts from `open` to `close` whichever page draws the dock. The
+the composer's place in, and **it is what holds the session**: a
+session lasts from `open` to `close` whichever page draws the dock, and `close`
+stops it at once, the dock still watching it as it sinks. The
 new-chat screen draws it while the seat's `chatId` is null and the chat page
 once the first words made one; the controller publishes the chat before it
 selects it (`create(select: false)`), so the seat is never over a chat other
@@ -86,7 +86,7 @@ nothing**: the first words create the chat. Both read `voiceReadyProvider`
 themselves, which they can because which models are installed is read before
 the app is built (`AppSession.start` seeds `InstalledVoiceModels`); asked
 lazily, the first press would have offered settings to someone with both
-models. The circle gives the field its width back the moment there is a
+models. The button gives the field its width back the moment there is a
 message in it.
 
 ## Touch to speak
@@ -170,34 +170,25 @@ Whether the microphone stays open under the voice is the session's to say
 does not and shuts while it speaks, opening again while the agent works.
 
 **A session can exist before the chat does.** `voiceControllerProvider` is
-keyed on `String?`, and null is a session started from the new-chat screen;
-the controller makes the chat on the first words (`VoiceStage.chat`), one at a
-time however fast they come (`_creating`). The key is how the session was
-opened; `_chatId` is what is spoken into, moved once by `_speakInto`, which
+keyed on a `VoiceOpening`, told apart by identity, whose chat is null for a
+session started from the new-chat screen; the controller makes the chat on the first words (`VoiceStage.chat`), one at a
+time however fast they come (`_creating`). The opening is how the session
+began; `_chatId` is what is spoken into, moved once by `_speakInto`, which
 closes the old subscription before opening the new one. A session nobody
 spoke in leaves nothing behind.
 
-The provider is auto-disposed, and the seat is its watcher, so closing the
-seat disposes the notifier, which runs `_shutdown`. `stop` (the
-notification's) leaves `_chatId` alone and the seat closes on the session
-going off.
+A session is started once. `stop`, the seat's or the notification's, ends it,
+and the seat closes on a session going off.
 
 **One voice session in the app, and it is written down rather than assumed.**
 `runningVoiceProvider` holds whichever controller has the device, and `start`
 takes it off that one before opening its own — the same thing it already did to
-`ReadAloud`, which holds a speech model of its own. It holds the controller
-rather than a key, because the key is how a session was opened and two can
-share one.
+`ReadAloud`, which holds a speech model of its own.
 
-That is not a hypothetical. The assistant gesture opens voice mode over
-whatever is on screen, a running session included, and the two are not
-necessarily on the same key: over a chat it is `openVoice(X)`, and the gesture's
-is null. Two keys are two controllers, and before this they were two
-`VoiceSession`s — two microphones and two worker isolates, where
-`packages/entoli_core/lib/model/voice.dart` says there is one of each.
-`BackgroundWork.listening` is a flag rather than a count, so the first of them
-to end released the foreground hold the other was still relying on. It predates
-deferring the chat; two keys were reachable before that too.
+The assistant gesture opens voice mode over whatever is on screen, a running
+session included, and `packages/entoli_core/lib/model/voice.dart` says there is
+one `VoiceSession` at a time. `BackgroundWork.listening` is a flag rather than a
+count, so a second session's end would release the hold the first relies on.
 
 `release` only clears its own claim, and only while there is something to
 release to: a session is shut from `onDispose`, and on the way out of the app
