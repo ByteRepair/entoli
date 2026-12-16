@@ -1,3 +1,4 @@
+import "dart:math" as math;
 import "dart:typed_data";
 
 /// A 16-bit mono WAV of [samples], which is what a player takes and what the
@@ -43,8 +44,9 @@ Uint8List easedPcm16(Uint8List pcm, int sampleRate) {
 
 const _easeSeconds = 0.005;
 
-/// The samples of [audio]: what follows a WAV's header where it has one, and
-/// [audio] itself where it is raw. A header played as samples is a click.
+/// The samples of [audio]: a WAV's data chunk, and [audio] itself where it is
+/// raw. Anything else in the file played as samples is a burst of noise:
+/// Google signs its speech in a chunk after them (C2PA).
 Uint8List samplesOf(Uint8List audio) {
   if (audio.length < _headerBytes ||
       String.fromCharCodes(audio, 0, 4) != "RIFF") {
@@ -56,7 +58,12 @@ Uint8List samplesOf(Uint8List audio) {
   while (at + 8 <= audio.length) {
     final size = data.getUint32(at + 4, Endian.little);
     if (String.fromCharCodes(audio, at, at + 4) == "data") {
-      return Uint8List.sublistView(audio, at + 8);
+      // Sized past the end where it was streamed before its length was known.
+      return Uint8List.sublistView(
+        audio,
+        at + 8,
+        math.min(at + 8 + size, audio.length),
+      );
     }
     at += 8 + size + (size & 1);
   }
