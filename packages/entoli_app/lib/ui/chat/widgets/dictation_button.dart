@@ -1,5 +1,6 @@
 import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 
 import "../../../app/voice/dictation.dart";
@@ -27,7 +28,7 @@ class DictationButton extends StatelessWidget {
       IconButton(
         onPressed: onPressed,
         icon: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
+          duration: unfoldDurationOf(context),
           transitionBuilder: _turn,
           child: state.isOn
               ? const Icon(Icons.close, key: ValueKey("stop"))
@@ -59,6 +60,11 @@ class _VoiceBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final (motion, level) = switch (state) {
+      DictationOff() => (VoiceprintMotion.still, null),
+      DictationStarting() => (VoiceprintMotion.working, null),
+      DictationListening(:final level) => (VoiceprintMotion.heard, level),
+    };
     return Container(
       width: 72,
       height: 32,
@@ -68,18 +74,7 @@ class _VoiceBox extends StatelessWidget {
         color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(Corners.row),
       ),
-      child: VoiceBars(
-        motion: switch (state) {
-          DictationOff() => VoiceprintMotion.still,
-          DictationStarting() => VoiceprintMotion.working,
-          DictationListening() => VoiceprintMotion.heard,
-        },
-        level: switch (state) {
-          DictationListening(:final level) => level,
-          _ => null,
-        },
-        colour: scheme.primary,
-      ),
+      child: VoiceBars(motion: motion, level: level, colour: scheme.primary),
     );
   }
 }

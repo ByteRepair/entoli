@@ -242,8 +242,7 @@ class VoiceController extends Notifier<VoiceViewState>
       voiceFailed("session did not start: $e");
       unawaited(dialogue.close());
       if (ref.mounted) {
-        // A StateError's own text is its message under a prefix.
-        _show(VoiceStatus.failed, error: e is StateError ? e.message : "$e");
+        _show(VoiceStatus.failed, error: voiceErrorText(e));
       }
     }
   }

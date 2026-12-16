@@ -1,3 +1,4 @@
+import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 
 /// A part of the composer's row that comes and goes: while not [shown] it
@@ -10,9 +11,7 @@ class Tucked extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedSize(
-    duration: const Duration(milliseconds: 180),
-    curve: Curves.easeOut,
+  Widget build(BuildContext context) => UnfoldResize(
     alignment: Alignment.centerRight,
     child: shown ? child : const SizedBox.shrink(),
   );

@@ -48,26 +48,29 @@ Future<void> startVoiceChat(
   ref.read(voiceSeatProvider.notifier).open(null, meta: meta);
 }
 
-Future<bool> _haveModels(BuildContext context, WidgetRef ref) async =>
-    ref.read(voiceReadyProvider) ||
-    await _offerVoiceSettings(
-      context,
-      title: context.tr.chat.voiceModeIsNotSetUp,
-      message: context.tr.chat.pickHowYouTalkAnd,
-    );
+Future<bool> _haveModels(BuildContext context, WidgetRef ref) async {
+  if (ref.read(voiceReadyProvider)) return true;
+  await _offerVoiceSettings(
+    context,
+    title: context.tr.chat.voiceModeIsNotSetUp,
+    message: context.tr.chat.pickHowYouTalkAnd,
+  );
+  return false;
+}
 
 /// Whether there is a model to dictate with, offering the settings that pick
 /// one where there is not.
-Future<bool> haveDictationModel(BuildContext context, WidgetRef ref) async =>
-    ref.read(pickedRecognitionProvider) != null ||
-    await _offerVoiceSettings(
-      context,
-      title: context.tr.chat.dictationIsNotSetUp,
-      message: context.tr.chat.pickATranscriptionModel,
-    );
+Future<bool> haveDictationModel(BuildContext context, WidgetRef ref) async {
+  if (ref.read(pickedRecognitionProvider) != null) return true;
+  await _offerVoiceSettings(
+    context,
+    title: context.tr.chat.dictationIsNotSetUp,
+    message: context.tr.chat.pickATranscriptionModel,
+  );
+  return false;
+}
 
-/// Always false: what was asked for still has nothing to run on.
-Future<bool> _offerVoiceSettings(
+Future<void> _offerVoiceSettings(
   BuildContext context, {
   required String title,
   required String message,
@@ -81,7 +84,6 @@ Future<bool> _offerVoiceSettings(
   if (go && context.mounted) {
     await openSettings(context, category: SettingsCategory.voice);
   }
-  return false;
 }
 
 /// Voice mode, in the composer's place: the conversation stays the page's, as

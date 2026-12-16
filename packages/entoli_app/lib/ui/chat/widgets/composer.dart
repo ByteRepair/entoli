@@ -156,7 +156,7 @@ class ComposerState extends ConsumerState<Composer> {
 
   void _adopt() {
     _model.addListener(_reshaped);
-    _model.dictation?.addListener(_dictationChanged);
+    _model.dictation?.addListener(_dictationEnded);
     _sendState = Listenable.merge([_model.canSend, _model.queues]);
   }
 
@@ -164,7 +164,7 @@ class ComposerState extends ConsumerState<Composer> {
   /// nobody is looking at is the bug.
   void _release(ComposerModel model) {
     model.removeListener(_reshaped);
-    model.dictation?.removeListener(_dictationChanged);
+    model.dictation?.removeListener(_dictationEnded);
     unawaited(model.dictation?.stop());
   }
 
@@ -196,33 +196,15 @@ class ComposerState extends ConsumerState<Composer> {
     if (mounted) setState(() {});
   }
 
-  /// The field is the microphone's: nothing else edits it meanwhile.
-  bool get _dictating => _model.dictation?.isOn ?? false;
-
-  /// Whether the voice button is drawn. Held as it was while dictating, and
-  /// disabled: words landing would otherwise take it away and slide the X
-  /// beside it out from under the pointer.
-  bool _offersVoice(bool canSend) {
-    if (!_dictating) {
-      _voiceOffered =
-          widget.binding.onVoice != null &&
-          !widget.binding.agentSpeaking &&
-          !canSend;
-    }
-    return _voiceOffered;
-  }
-
-  bool _voiceOffered = false;
-
-  void _dictationChanged() {
-    _reshaped();
+  /// Said where it was not the user who ended it.
+  void _dictationEnded() {
     if (_model.dictation?.state case DictationOff(:final error?)) {
       say(context, error);
     }
   }
 
   Future<void> _toggleDictation() async {
-    if (!_dictating && !await haveDictationModel(context, ref)) return;
+    if (!_model.dictating && !await haveDictationModel(context, ref)) return;
     if (mounted) await _run(ComposerAction.transcribe);
   }
 
@@ -342,7 +324,7 @@ class ComposerState extends ConsumerState<Composer> {
           child: CompletionField(
             key: _field,
             focusNode: _focus,
-            enabled: !_dictating,
+            enabled: !_model.dictating,
             controller: _controller,
             project: widget.binding.project,
             device: widget.binding.device,
@@ -362,7 +344,7 @@ class ComposerState extends ConsumerState<Composer> {
                 : wired
                 ? _wiredField(theme)
                 : _messageField.copyWith(
-                    hintText: _dictating
+                    hintText: _model.dictating
                         ? context.tr.chat.listening
                         : context.tr.chat.messageSentence,
                   ),
@@ -410,7 +392,7 @@ class ComposerState extends ConsumerState<Composer> {
                       // Each entry carries its action as its value, so it runs once
                       // the menu has closed rather than under it.
                       PopupMenuButton<ComposerAction>(
-                        enabled: !_dictating,
+                        enabled: !_model.dictating,
                         icon: const Icon(Icons.add),
                         tooltip: context.tr.chat.attachOrInsert,
                         onSelected: _run,
@@ -419,22 +401,20 @@ class ComposerState extends ConsumerState<Composer> {
                       Expanded(child: field),
                       if (_model.dictation case final dictation?)
                         Tucked(
-                          shown: _dictating || !widget.binding.agentSpeaking,
+                          shown: _model.offersDictation,
                           child: DictationButton(
                             state: dictation.state,
                             onPressed: _toggleDictation,
                           ),
                         ),
-                      // Gone the moment there is a message in the field:
-                      // something typed is something to send rather than to say.
                       ValueListenableBuilder<bool>(
-                        valueListenable: _model.canSend,
-                        builder: (context, canSend, child) =>
-                            Tucked(shown: _offersVoice(canSend), child: child!),
+                        valueListenable: _model.offersVoice,
+                        builder: (context, offered, child) =>
+                            Tucked(shown: offered, child: child!),
                         child: Padding(
                           padding: const EdgeInsets.only(left: 4),
                           child: IconButton(
-                            onPressed: _dictating
+                            onPressed: _model.dictating
                                 ? null
                                 : () => _run(ComposerAction.voice),
                             icon: const Icon(Icons.graphic_eq),

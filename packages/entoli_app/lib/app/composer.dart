@@ -165,8 +165,8 @@ class ComposerBinding {
 /// whether Queue is on offer, and every [ComposerAction]. The `Composer`
 /// widget runs on it.
 ///
-/// It notifies when the mode, the callback, the embeds or the attachments
-/// change. [canSend] and [queues] are notifiers of their own, since they flip
+/// It notifies when the mode, the callback, the embeds, the attachments or the
+/// dictation change. [canSend], [queues] and [offersVoice] are notifiers of their own, since they flip
 /// on keystrokes and only the buttons draw them.
 class ComposerModel extends ChangeNotifier {
   ComposerModel(
@@ -176,7 +176,9 @@ class ComposerModel extends ChangeNotifier {
     this.dictation,
   }) {
     field.addListener(_sync);
-    dictation?.heard.listen(_dictated);
+    dictation
+      ?..onHeard = _dictated
+      ..addListener(_changed);
     _sync();
   }
 
@@ -238,12 +240,24 @@ class ComposerModel extends ChangeNotifier {
   /// is on offer beside Send.
   final ValueNotifier<bool> queues = ValueNotifier(false);
 
+  /// Whether the voice button is drawn: over an empty field with no turn
+  /// running. Held as it was while [dictating], since words landing would take
+  /// it away and slide the X beside it out from under the pointer.
+  final ValueNotifier<bool> offersVoice = ValueNotifier(false);
+
+  /// The field is the microphone's: nothing else edits it meanwhile.
+  bool get dictating => dictation?.isOn ?? false;
+
+  /// Whether the dictation button is drawn.
+  bool get offersDictation => dictation != null && (dictating || !speaking);
+
   @override
   void dispose() {
     field.removeListener(_sync);
     dictation?.dispose();
     canSend.dispose();
     queues.dispose();
+    offersVoice.dispose();
     super.dispose();
   }
 
@@ -310,6 +324,7 @@ class ComposerModel extends ChangeNotifier {
   void _refresh() {
     final worth = worthSending;
     canSend.value = worth;
+    if (!dictating) offersVoice.value = voice && !speaking && !worth;
     // Only asked with something typed: the room composes a message to answer,
     // and a streaming reply rebuilds the page every frame.
     queues.value =

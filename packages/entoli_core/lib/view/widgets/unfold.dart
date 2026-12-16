@@ -24,8 +24,9 @@ class Unfold extends StatefulWidget {
   State<Unfold> createState() => _UnfoldState();
 }
 
-/// None where the platform asks for no animation.
-Duration _durationOf(BuildContext context) =>
+/// How long an [Unfold] and what moves in step with it take: none where the
+/// platform asks for no animation.
+Duration unfoldDurationOf(BuildContext context) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false
     ? Duration.zero
     : const Duration(milliseconds: 200);
@@ -46,7 +47,7 @@ class UnfoldTurn extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedRotation(
     turns: open ? turns : 0,
-    duration: _durationOf(context),
+    duration: unfoldDurationOf(context),
     child: child,
   );
 }
@@ -54,15 +55,21 @@ class UnfoldTurn extends StatelessWidget {
 /// [child], easing to each new size rather than jumping to it, in an
 /// [Unfold]'s time.
 class UnfoldResize extends StatelessWidget {
-  const UnfoldResize({super.key, required this.child});
+  const UnfoldResize({
+    super.key,
+    this.alignment = Alignment.topCenter,
+    required this.child,
+  });
 
+  /// What stays put while the rest grows away from it.
+  final Alignment alignment;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => AnimatedSize(
-    duration: _durationOf(context),
+    duration: unfoldDurationOf(context),
     curve: Curves.easeOutCubic,
-    alignment: Alignment.topCenter,
+    alignment: alignment,
     child: child,
   );
 }
@@ -100,7 +107,7 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _unfold.duration = _durationOf(context);
+    _unfold.duration = unfoldDurationOf(context);
   }
 
   @override

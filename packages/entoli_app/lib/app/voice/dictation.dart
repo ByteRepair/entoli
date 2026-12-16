@@ -16,7 +16,7 @@ sealed class DictationState {
   const DictationState();
 
   /// The user is dictating, as far as they can see.
-  bool get isOn => true;
+  bool get isOn => this is! DictationOff;
 }
 
 final class DictationOff extends DictationState {
@@ -24,9 +24,6 @@ final class DictationOff extends DictationState {
 
   /// Why it ended, where the user did not end it.
   final String? error;
-
-  @override
-  bool get isOn => false;
 }
 
 /// Loading the model and opening the microphone.
@@ -40,7 +37,7 @@ final class DictationListening extends DictationState {
 }
 
 /// Speaking a message into the composer rather than typing it: a voice
-/// session that only listens, each utterance handed to [heard].
+/// session that only listens, each utterance handed to [onHeard].
 ///
 /// **Not voice mode**: nothing is sent and nothing is answered. It shares the
 /// microphone with it, through [RunningVoice], so starting either ends the
@@ -52,7 +49,9 @@ class Dictation extends ChangeNotifier {
   static const _lastWords = Duration(seconds: 10);
 
   final Ref _ref;
-  final _heard = StreamController<String>.broadcast();
+
+  /// Given each utterance, as it is transcribed.
+  void Function(String words)? onHeard;
 
   DictationState _state = const DictationOff();
 
@@ -63,9 +62,6 @@ class Dictation extends ChangeNotifier {
 
   DictationState get state => _state;
   bool get isOn => _state.isOn;
-
-  /// Each utterance, as it is transcribed.
-  Stream<String> get heard => _heard.stream;
 
   Future<void> toggle() => isOn ? stop() : start();
 
@@ -78,13 +74,11 @@ class Dictation extends ChangeNotifier {
     try {
       final level = await session.open();
       if (level == null || !identical(session, _session)) return;
-      session.listen();
       _show(DictationListening(level));
     } catch (e) {
       voiceFailed("dictation did not start: $e");
       if (!identical(session, _session)) return;
-      // A StateError's own text is its message under a prefix.
-      await _end(DictationOff(error: e is StateError ? e.message : "$e"));
+      await _end(DictationOff(error: voiceErrorText(e)));
     }
   }
 
@@ -110,14 +104,13 @@ class Dictation extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(cancel());
-    unawaited(_heard.close());
     super.dispose();
   }
 
   void _onVoice(VoiceEvent event) {
     switch (event) {
       case VoiceHeard(:final text):
-        _heard.add(text);
+        onHeard?.call(text);
         if (!isOn) _awaitLastWords();
       case VoiceHeardOut():
         if (!isOn) unawaited(cancel());
@@ -167,10 +160,25 @@ class _DictationSession implements MicrophoneHolder {
   bool _listening = false;
   bool _closed = false;
 
-  /// Load the model, with the microphone still shut. Gives its level, or null
-  /// where this was closed meanwhile.
+  /// Open the microphone, loading the model the first time. Gives its level,
+  /// or null where this was closed meanwhile.
   Future<ValueListenable<double>?> open() async {
-    if (_voice case final voice?) return voice.level;
+    final voice = _voice ??= await _load();
+    if (voice == null) return null;
+    _listening = true;
+    unawaited(_work.listening(true));
+    unawaited(voice.setListening(true));
+    return voice.level;
+  }
+
+  /// Shut the microphone, keeping what was said into it.
+  Future<void> finish() async {
+    _listening = false;
+    unawaited(_work.listening(false));
+    await _voice?.setListening(false, finish: true);
+  }
+
+  Future<VoiceSession?> _load() async {
     final settings = _ref.read(appSettingsProvider);
     final hearing = voicePicks(
       settings,
@@ -194,7 +202,6 @@ class _DictationSession implements MicrophoneHolder {
       await voice.dispose();
       return null;
     }
-    _voice = voice;
     _events = voice.events.listen(_dictation._onVoice);
     // Stop, in the notification that says the microphone is open.
     _stops = _work.stopRequests
@@ -204,19 +211,7 @@ class _DictationSession implements MicrophoneHolder {
     _readAloud = _ref.listen(readAloudProvider, (_, reading) {
       if (reading != null) unawaited(_dictation.stop());
     });
-    return voice.level;
-  }
-
-  void listen() => _setListening(true);
-
-  /// Shut the microphone, keeping what was said into it.
-  Future<void> finish() => _setListening(false);
-
-  Future<void> _setListening(bool on) async {
-    if (on == _listening) return;
-    _listening = on;
-    unawaited(_work.listening(on));
-    await _voice?.setListening(on, finish: !on);
+    return voice;
   }
 
   @override

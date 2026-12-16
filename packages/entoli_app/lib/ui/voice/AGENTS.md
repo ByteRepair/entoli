@@ -46,7 +46,7 @@ said before it has been transcribed (`VoiceHeardOut`), or ten seconds pass with
 nothing new. Sending ends it and drops what is still being transcribed, whose message has gone. It ends with the composer: a
 question taking its place, or another chat.
 
-Each session claims the microphone through `RunningVoice`, from before its model
+Each dictation claims the microphone through `RunningVoice`, from before its model
 loads, so dictation and voice mode end each other. A message read aloud stops
 it, since the microphone would take the reply down. Its waves are `VoiceBars`, which the voiceprint's disc draws too.
 
