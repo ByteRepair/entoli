@@ -7,10 +7,10 @@ import "../../core/l10n/translation.dart";
 
 /// The page's categories, in the order they are offered and the groups they
 /// are offered in. Profile, drawn as a card, leads: the user before the app.
-/// General, Providers, On-device, LLMs and Image Generation
+/// General, Providers, On-device, LLMs, Image Generation and Voice
 /// are the app and the plumbing that answers a chat — everything an endpoint
 /// is, where a model can run without a network, and everything a model is
-/// asked to do; Memory, Voice
+/// asked to do; Memory
 /// and Triggers are what a conversation does beyond the text; Agents,
 /// Skills and Integrations are the agents and what they may reach, by name
 /// or of the device; Terminal, Agent Browser and Byte Repair are where
@@ -25,8 +25,8 @@ enum SettingsCategory {
   onDevice(Icons.memory),
   llms(Icons.auto_awesome_outlined),
   images(Icons.image_outlined),
-  memory(Icons.psychology, dividerAbove: true),
   voice(Icons.graphic_eq),
+  memory(Icons.psychology, dividerAbove: true),
   triggers(Icons.alarm),
   agents(Icons.person_outline, dividerAbove: true),
   skills(Icons.extension),
@@ -50,8 +50,8 @@ enum SettingsCategory {
       onDevice => tr.catalog.onDevice,
       llms => tr.settings.llms,
       images => tr.settings.imageGenerationTitle,
-      memory => tr.catalog.memory,
       voice => tr.chat.voice,
+      memory => tr.catalog.memory,
       triggers => tr.catalog.triggers,
       agents => tr.model.agents,
       skills => tr.model.skills,
