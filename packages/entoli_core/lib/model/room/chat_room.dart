@@ -170,6 +170,7 @@ class ChatRoom {
     _loading,
     compose: (said) => _compose(state.chat!, said, const [], spoken: true),
     newId: _uuid.v4,
+    firstSaid: _host.firstSaid,
   );
   late final TurnWaits _waits;
   late final IntegrationAnswers _integrations = IntegrationAnswers(

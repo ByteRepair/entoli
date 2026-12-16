@@ -332,7 +332,8 @@ composer, and stay their own list.
 takes what the user said aloud and what a live conversation's voice answered by
 itself, and `VoiceExchanges` decides when it is kept: a `spoken` user message
 and a reply by whoever would have answered, closed with a `turnEnd`
-(`Floor.landAnswered`). It is held while a turn runs, so it parts no reply from
+(`Floor.landAnswered`). One that opens the chat names it, as a first prompt
+does. It is held while a turn runs, so it parts no reply from
 its turn, and after one Continue could carry on, which is offered only on the
 chat's last message. A spoken say made during a turn takes what is held along
 as its `voiceContext`; one made with no turn running, spoken or typed, has it

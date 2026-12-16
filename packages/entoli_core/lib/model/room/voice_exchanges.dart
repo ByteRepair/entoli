@@ -1,6 +1,7 @@
 import "../models.dart";
 import "floor.dart";
 import "loading.dart";
+import "room_host.dart";
 import "room_view.dart";
 
 /// What the user and the voice of a live conversation say to each other with
@@ -14,6 +15,7 @@ final class VoiceExchanges {
     this._loading, {
     required this._compose,
     required this._newId,
+    required this._firstSaid,
   });
 
   final RoomView _view;
@@ -21,6 +23,9 @@ final class VoiceExchanges {
   final Loading _loading;
   final Message Function(String said) _compose;
   final String Function() _newId;
+
+  /// See [RoomHost.firstSaid]: a chat can open on an exchange.
+  final void Function(String text) _firstSaid;
 
   final _held = <VoiceExchange>[];
 
@@ -53,13 +58,16 @@ final class VoiceExchanges {
   /// follows it. Only what has both sides: with nothing heard, the voice was
   /// telling what the agent did, which the chat holds as the agent's reply.
   Future<void> land() async {
-    if (_held.isEmpty || _view.isClosed || _view.chat == null) return;
+    final chat = _view.chat;
+    if (_held.isEmpty || _view.isClosed || chat == null) return;
     final exchanges = [
       for (final VoiceExchange(:heard, :said) in take())
         if (heard.isNotEmpty && said.isNotEmpty)
           _answered(_floor.stamped(_compose(heard)), said),
     ];
-    if (exchanges.isNotEmpty) await _floor.landAnswered(exchanges);
+    if (exchanges.isEmpty) return;
+    await _floor.landAnswered(exchanges);
+    if (chat.messages.isEmpty) _firstSaid(exchanges.first.say.plainText);
   }
 
   /// [say] and the voice's answer, by whoever would have answered.

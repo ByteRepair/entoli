@@ -257,6 +257,19 @@ void main() {
       await expectKept(room, ["fix it", "Fixed.", "how long", "Not long."]);
     });
 
+    test("names the chat it opens, once", () async {
+      app.backend.scriptedEvents = const [TextDelta("Fixed."), DoneEvent()];
+      final (room, host) = await openRoom();
+      addTearDown(room.dispose);
+      await room.exchange(exchange);
+      expect(host.said, ["how long"]);
+
+      await room.exchange(exchange);
+      await room.send("fix it");
+      await room.turnDone;
+      expect(host.said, ["how long"]);
+    });
+
     test("leaves a turn that gave up to be carried on", () async {
       final room = await gaveUp();
       await expectKept(room, ["fix it", "Looking"]);
