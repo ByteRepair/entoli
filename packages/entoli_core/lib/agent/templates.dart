@@ -532,6 +532,14 @@ String observation({
 
 const _pretty = JsonEncoder.withIndent("  ");
 
+/// [text] between the tags the system prompt tells the model to take no
+/// instructions from. The same tag inside it is defused, so that a web page
+/// cannot close the tags early and go on as the app.
+String untrustedText(String text) {
+  final tag = RegExp(r"<(?=\s*/?\s*untrusted-text)", caseSensitive: false);
+  return "<untrusted-text>\n${text.replaceAll(tag, "&lt;")}\n</untrusted-text>";
+}
+
 /// How a command the user ran themselves is put to the model, reusing
 /// [observation] so that a run of theirs and a run of the model's read alike —
 /// eliding included, since `!cat` on a large file would otherwise be the whole

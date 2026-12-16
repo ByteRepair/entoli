@@ -51,14 +51,14 @@ An integration no system permission stands in front of mixes in
 `NeedsNoPermission`.
 
 **Text other people wrote is marked untrusted.** An event's title, an email, a
-message or a shared file can carry a prompt injection, so a tool whose answer
-may hold any has `ToolAnswer.untrusted` said of it in the result's `notes`,
-outside the data, which could otherwise forge the mark or close it. `ToolAnswer`
-(`tool_answer.dart`) decides it: a string is the app's own words, anything else
-is the device's data, and text out of a file is `ToolAnswer.quoting`. Only an
-integration that is `trusted` (the clock, the location) goes unmarked. The
-permission classifier is handed a change's description with its arguments, as
-`untrusted_description`, since `{"id": …}` names nothing.
+message or a shared file can carry a prompt injection as a web page can, so a
+tool's result is marked as one is (see "Untrusted text" in
+`packages/entoli_core/lib/agent/AGENTS.md`). `ToolAnswer` (`tool_answer.dart`)
+decides it: a string is the app's own words, anything else is the device's data,
+and text out of a file is `ToolAnswer.quoting`. Only an integration that is
+`trusted` (the clock, the location) goes unmarked. The permission classifier is
+handed a change's description with its arguments, as `untrusted_description`,
+since `{"id": …}` names nothing.
 
 **A saved event is read back.** `calendar_save_event` answers with
 `CalendarIntegration.event`, not the object it saved, and names what the store

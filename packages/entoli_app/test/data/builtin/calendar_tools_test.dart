@@ -4,7 +4,6 @@ import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 import "package:entoli_core/agent/integrations/calendar/calendar_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
-import "package:entoli_core/agent/integrations/tool_answer.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/cards/agenda.dart";
 import "package:entoli_core/model/models.dart";
@@ -274,10 +273,9 @@ void main() {
     expect(judged["arguments"], {"id": "e2", "title": "Not attending"});
   });
 
-  test("other people's text is marked untrusted, beside the data", () async {
+  test("other people's text is marked untrusted", () async {
     final result = await _result(_Calendar(), "calendar_events", {});
-    expect(result.notes, [ToolAnswer.untrusted]);
-    expect(result.output, isNot(contains("untrusted")));
+    expect(result.untrusted, isTrue);
   });
 
   test("a read of the calendar shows its events as an agenda", () async {

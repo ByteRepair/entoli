@@ -697,7 +697,7 @@ void main() {
       expect(shown, "Please sign in to Google to proceed");
       expect(tab.hold.value, isNull);
       expect(
-        events.whereType<ToolResultEvent>().first.result.output,
+        events.whereType<ToolResultEvent>().first.result.notes.single,
         contains("The user gave the browser back to you."),
       );
     });
@@ -718,15 +718,16 @@ void main() {
       ).run(userMessage("go")).toList();
       final results = events.whereType<ToolResultEvent>().toList();
       expect(
-        results.first.result.output,
+        results.first.result.notes.single,
         startsWith("Since your last browser call:\n- The user went back"),
       );
       expect(
-        results.first.result.output,
+        results.first.result.notes.single,
         contains("- The user quit the browser."),
       );
-      expect(results.first.result.output, endsWith("scrolled"));
-      expect(results.last.result.output, "scrolled");
+      expect(results.first.result.output, "scrolled");
+      expect(results.first.result.untrusted, isTrue);
+      expect(results.last.result.notes, isEmpty);
     });
 
     test("a refusal while hidden carries the note that hid it", () async {
@@ -739,7 +740,7 @@ void main() {
         tab: tab,
       ).run(userMessage("go")).toList();
       expect(
-        events.whereType<ToolResultEvent>().first.result.exceptionInfo,
+        events.whereType<ToolResultEvent>().first.result.notes.single,
         contains("The user hid the browser from you."),
       );
     });
@@ -998,8 +999,9 @@ void main() {
         "text 0",
       ]);
       expect(result.returnCode, 0);
-      expect(result.output, contains("HTTP 202"));
+      expect(result.notes.single, contains("HTTP 202"));
       expect(result.output, endsWith("all of it"));
+      expect(result.untrusted, isTrue);
     });
 
     test("a search that worked never touches the browser", () async {
@@ -1008,6 +1010,7 @@ void main() {
         browser: true,
       );
       expect(result.output, "1. A result");
+      expect(result.untrusted, isTrue);
       expect(tab!.calls, isEmpty);
     });
 
@@ -1030,7 +1033,10 @@ void main() {
   });
 
   group("webfetch's hint", () {
-    Future<String> fetched(ShellResult result, {required bool browser}) async {
+    Future<ToolResult> fetched(
+      ShellResult result, {
+      required bool browser,
+    }) async {
       final events = await agentOver(
         FakeLlmClient([
           [fetchCall("https://example.com")],
@@ -1040,25 +1046,24 @@ void main() {
         browser: browser,
         webSearch: FakeWebSearch(fetchResult: (_) => result),
       ).run(userMessage("fetch")).toList();
-      final reported = events.whereType<ToolResultEvent>().first.result;
-      return "${reported.output}${reported.exceptionInfo ?? ""}";
+      return events.whereType<ToolResultEvent>().first.result;
     }
 
     test("a refused fetch points at the browser where there is one", () async {
       const refused = ShellResult.failed("Fetch returned HTTP 403.");
       expect(
-        await fetched(refused, browser: true),
+        (await fetched(refused, browser: true)).notes.single,
         contains(browserGotoToolName),
       );
-      expect(
-        await fetched(refused, browser: false),
-        isNot(contains(browserGotoToolName)),
-      );
+      expect((await fetched(refused, browser: false)).notes, isEmpty);
     });
 
     test("an ordinary page is left alone", () async {
       const page = ShellResult(returnCode: 0, output: "Some article text.");
-      expect(await fetched(page, browser: true), "Some article text.");
+      final result = await fetched(page, browser: true);
+      expect(result.output, "Some article text.");
+      expect(result.untrusted, isTrue);
+      expect(result.notes, isEmpty);
     });
   });
 }

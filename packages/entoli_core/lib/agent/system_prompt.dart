@@ -33,6 +33,7 @@ String systemPrompt({
         section.trim(),
     systemProse("style"),
     systemProse("stand-ins").trimRight(),
+    systemProse("untrusted-text").trimRight(),
   ];
   final body = offer.caps.commands
       ? substitute(systemProse("shell"), {

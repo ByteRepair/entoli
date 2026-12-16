@@ -4,6 +4,7 @@ import "dart:convert";
 import "../../model/agent_backend.dart";
 import "../../model/agent_browser.dart";
 import "../../model/l10n/translation.dart";
+import "../../model/models.dart" show ToolResult;
 import "../../model/permission.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
@@ -57,9 +58,12 @@ abstract class BrowserTool extends AgentTool {
   /// The refusal every browser tool answers with while the user holds the
   /// browser, or null where it is the agent's.
   static Stream<AgentEvent>? refusedWhileHeld(LlmToolCall call, Turn turn) =>
-      turn.browser!.hold.value == null
-      ? null
-      : toolRejected(call, noted(turn, _hidden));
+      turn.browser!.hold.value == null ? null : _refused(call, turn);
+
+  static Stream<AgentEvent> _refused(LlmToolCall call, Turn turn) =>
+      toolRejected(call, _hidden).map(
+        (event) => event is ToolResultEvent ? noted(turn, event.result) : event,
+      );
 
   static const _hidden =
       "The user has hidden the browser from you to do "
@@ -67,32 +71,30 @@ abstract class BrowserTool extends AgentTool {
       "on with something else, or ask the user and wait for them to say they "
       "have handed it back.";
 
-  /// [text] under what happened in the browser that this agent did not do
+  /// [result] under what happened in the browser that this agent did not do
   /// since its last browser call — the user's back and forward, their hiding
   /// and giving back, the browser quitting. A turn is never handed a
   /// message mid-flight, so the next browser result is where the agent
   /// hears of it, and the log keeps it there.
-  static String noted(Turn turn, String text) {
-    final notes = turn.browser?.takeNotes() ?? const [];
-    if (notes.isEmpty) return text;
-    return "Since your last browser call:\n"
-        "${notes.map((note) => "- $note").join("\n")}\n\n$text";
+  static ToolResultEvent noted(Turn turn, ToolResult result) {
+    final happened = turn.browser?.takeNotes() ?? const [];
+    return ToolResultEvent(
+      happened.isEmpty
+          ? result
+          : result.copyWith(
+              notes: [
+                "Since your last browser call:\n"
+                    "${happened.map((note) => "- $note").join("\n")}",
+                ...result.notes,
+              ],
+            ),
+    );
   }
 
-  /// [outcome] as [call]'s result, under what happened since the last.
-  static ToolResultEvent result(
-    LlmToolCall call,
-    Turn turn,
-    GateOutcome outcome,
-  ) {
-    final result = outcome.result!;
-    outcome.result = result.returnCode == 0
-        ? ShellResult(returnCode: 0, output: noted(turn, result.output))
-        : ShellResult.failed(
-            noted(turn, result.exceptionInfo ?? result.output),
-          );
-    return ToolResultEvent(outcome.resultOf(call));
-  }
+  /// [result], whose output is the page as the call left it: the site's
+  /// words, so [ToolResult.untrusted], under what [noted] adds.
+  static ToolResultEvent page(Turn turn, ToolResult result) =>
+      noted(turn, result.copyWith(untrusted: true));
 
   /// [call] as the banner and the classifier read it: what it does to which
   /// element on which page, which the model's own `{"ref": 12}` says
@@ -218,7 +220,7 @@ abstract class PageTool extends BrowserTool {
     } else {
       outcome.result = await attempt();
     }
-    yield BrowserTool.result(call, turn, outcome);
+    yield BrowserTool.page(turn, outcome.resultOf(call));
   }
 }
 
@@ -668,17 +670,15 @@ class BrowserScreenshotTool extends BrowserTool {
         ? " No click to mark: none since the page last loaded or scrolled."
         : " The red dot is the last click, at "
               "(${click.x.round()}, ${click.y.round()}) in the viewport.";
-    yield toolOk(
+    final taken = toolOk(
       call,
-      BrowserTool.noted(
-        turn,
-        ref == null
-            ? "Screenshot of the viewport attached.$marked"
-            : "Screenshot of [$ref] attached. Its top-left corner is at "
-                  "(${shot.left.round()}, ${shot.top.round()}) in the "
-                  "viewport: add that to a point in it to click there.$marked",
-      ),
+      ref == null
+          ? "Screenshot of the viewport attached.$marked"
+          : "Screenshot of [$ref] attached. Its top-left corner is at "
+                "(${shot.left.round()}, ${shot.top.round()}) in the "
+                "viewport: add that to a point in it to click there.$marked",
     );
+    yield BrowserTool.noted(turn, taken.result);
   }
 }
 
@@ -808,7 +808,7 @@ class BrowserCredentialsPromptTool extends _AskingBrowserTool {
       yield toolFailed(call, notExecuted);
       return;
     }
-    yield toolOk(call, BrowserTool.noted(turn, done));
+    yield BrowserTool.page(turn, toolOk(call, done).result);
   }
 }
 
@@ -874,15 +874,13 @@ class BrowserCredentialsHideTool extends _AskingBrowserTool {
     } finally {
       tab.hold.removeListener(given);
     }
-    yield toolOk(
+    // The giving back is the note's to say.
+    final handedBack = toolOk(
       call,
-      // The giving back is the note's to say.
-      BrowserTool.noted(
-        turn,
-        "Read the page again before acting on it: the "
-        "user may have moved on from where you left it.",
-      ),
+      "Read the page again before acting on it: the "
+      "user may have moved on from where you left it.",
     );
+    yield BrowserTool.noted(turn, handedBack.result);
   }
 }
 
@@ -959,7 +957,7 @@ class BrowserUploadTool extends BrowserTool {
       try {
         done = await turn.untilStopped(tab.requestUpload(ref));
       } catch (e) {
-        yield toolFailed(call, BrowserTool.noted(turn, "$e"));
+        yield BrowserTool.noted(turn, toolFailed(call, "$e").result);
         return;
       }
       if (done == null) {
@@ -967,7 +965,7 @@ class BrowserUploadTool extends BrowserTool {
         yield toolFailed(call, notExecuted);
         return;
       }
-      yield toolOk(call, BrowserTool.noted(turn, done));
+      yield BrowserTool.page(turn, toolOk(call, done).result);
       return;
     }
     final paths = [
@@ -995,7 +993,7 @@ class BrowserUploadTool extends BrowserTool {
     try {
       target = await tab.describeTarget(ref: ref);
     } catch (e) {
-      yield toolFailed(call, BrowserTool.noted(turn, "$e"));
+      yield BrowserTool.noted(turn, toolFailed(call, "$e").result);
       return;
     }
     final described = "upload ${resolved.join(", ")} into $target";
@@ -1010,6 +1008,6 @@ class BrowserUploadTool extends BrowserTool {
           ? ApproveMode.never
           : ApproveMode.auto,
     );
-    yield BrowserTool.result(call, turn, outcome);
+    yield BrowserTool.page(turn, outcome.resultOf(call));
   }
 }
