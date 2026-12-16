@@ -51,9 +51,10 @@ class GoogleProvider extends OpenAiCompatibleProvider {
               id.startsWith("gemini-") &&
               !id.contains("embedding"));
 
-  /// A chat model, asked to write down what it hears.
+  /// A chat model, asked to write down what it hears. Named rather than
+  /// `gemini-flash-lite-latest`, which Google has answered audio with a 404 on.
   @override
-  String get transcriptionModel => "gemini-flash-lite-latest";
+  String get transcriptionModel => "gemini-3.5-flash-lite";
 
   @override
   String get speechModel => "gemini-3.8-flash-lite-tts";

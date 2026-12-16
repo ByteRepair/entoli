@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "../../model/live_voice.dart";
+import "../../model/log.dart";
 import "../../model/wav.dart";
 import "gemini_live_session.dart";
 import "http_stream.dart";
@@ -16,10 +17,14 @@ class GeminiClient extends OpenAiClient {
   static const retired =
       "Google has retired this model, please select a newer model.";
 
-  /// By status alone: the wording is Google's to change.
+  /// By status alone: the wording is Google's to change. It is logged, since a
+  /// key without access to a model is answered with a 404 too.
   @override
-  LlmException refused(LlmException e) =>
-      e.statusCode == 404 ? const LlmException(retired) : e;
+  LlmException refused(LlmException e) {
+    if (e.statusCode != 404) return e;
+    logFailure("gemini", "model refused: ${e.message}");
+    return const LlmException(retired);
+  }
 
   /// Gemini signs the first call of a reply and refuses the reply back
   /// unsigned. One with none — logged before signatures were kept, or made by

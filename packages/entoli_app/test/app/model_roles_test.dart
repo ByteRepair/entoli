@@ -78,7 +78,7 @@ void main() {
     await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
     expect(voiceRecognitionPick(settings()), (
       providerId: "google",
-      modelId: "gemini-flash-lite-latest",
+      modelId: "gemini-3.5-flash-lite",
     ));
     expect(voiceSpeechPick(settings())?.providerId, "google");
     expect(voiceLivePick(settings()), (
