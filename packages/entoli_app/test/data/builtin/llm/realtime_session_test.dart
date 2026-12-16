@@ -96,7 +96,7 @@ void main() {
     expect(settings["audio"]["output"]["voice"], "marin");
     expect(
       [for (final tool in settings["tools"] as List) tool["name"]],
-      ["hand_off", "remain_silent"],
+      ["hand_off", "answer_prompt", "remain_silent"],
     );
     expect(call.answer, "answer");
   });
@@ -211,6 +211,30 @@ void main() {
     expect(handed.heard, "what is the weather in Athens");
   });
 
+  test("an answer to a prompt names it, the hand-off after it going "
+      "without words", () async {
+    await open();
+    hear("item_1", "no, open a pull request");
+    reply([
+      {
+        "type": "function_call",
+        "name": "answer_prompt",
+        "call_id": "call_2",
+        "arguments": '{"prompt": 3, "answer": "deny"}',
+      },
+      handOff,
+    ]);
+    await pumpEventQueue();
+
+    final answered = events.first as PromptAnswered;
+    expect(
+      (answered.id, answered.prompt, answered.answer),
+      ("call_2", 3, "deny"),
+    );
+    expect(answered.heard, "no, open a pull request");
+    expect((events.last as HandedOff).heard, isEmpty);
+  });
+
   test("a reply cut short answers nothing, and its words wait", () async {
     await open();
     hear("item_1", "tell me about");
@@ -230,7 +254,10 @@ void main() {
     "a hand-off is answered by its id, and the voice asked to say it",
     () async {
       await open();
-      session.report("Sunny, 24 degrees.", handOff: "call_1");
+      session.report(
+        "Sunny, 24 degrees.",
+        to: const HandedOff("call_1", heard: ""),
+      );
 
       expect(sent(), [
         {

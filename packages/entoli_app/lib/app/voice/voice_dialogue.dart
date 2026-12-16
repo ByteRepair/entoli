@@ -1,5 +1,6 @@
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/transcript/turn_driver.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 
 import "../hosted_chat.dart";
@@ -41,6 +42,9 @@ abstract interface class VoiceStage {
 
   /// The chat spoken into as it stands, null before the first words made one.
   ChatViewState? get view;
+
+  /// What answers the chat spoken into, null before the first words made one.
+  TurnDriver? get driver;
 
   /// The chat spoken into, made on the first words. Null where it could not
   /// be, which the session then says.

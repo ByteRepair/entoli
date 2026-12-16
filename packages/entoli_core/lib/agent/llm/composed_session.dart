@@ -1,11 +1,11 @@
 import "dart:async";
 
-import "package:collection/collection.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "../../model/speech_text.dart";
+import "../../model/tool_arg.dart";
 import "../../model/voice.dart";
 import "live_events.dart";
 import "llm_client.dart";
@@ -40,11 +40,11 @@ class ComposedSession implements LiveSession {
   final _log = <LlmMessage>[];
   final _heard = <String>[];
 
-  /// The hand-off the model is waiting to hear back on. Nothing is asked of
-  /// it before then: a provider refuses a call left unanswered.
-  String? _handedOff;
+  /// The calls the model is waiting to hear back on, by id. Nothing is asked
+  /// of it before then: a provider refuses a call left unanswered.
+  final _unanswered = <String>{};
 
-  /// What it was told while a hand-off was unanswered, which may not come
+  /// What it was told while a call was unanswered, which may not come
   /// between the call and its answer, or while it was answering.
   final _told = <LlmMessage>[];
 
@@ -77,12 +77,9 @@ class ComposedSession implements LiveSession {
       unawaited(_voice?.setListening(on, finish: finish));
 
   @override
-  void report(String result, {String? handOff}) {
-    if (handOff != null && handOff == _handedOff) {
-      _handedOff = null;
-      _log.add(
-        LlmMessage(role: LlmRole.tool, toolCallId: handOff, text: result),
-      );
+  void report(String result, {ToolCalled? to}) {
+    if (to != null && _unanswered.remove(to.id)) {
+      _settle(to.id, result);
     } else {
       // As the user's, marked: a provider takes its instructions only first.
       _told.add(
@@ -136,7 +133,7 @@ class ComposedSession implements LiveSession {
   /// Asks the model to answer the conversation as it stands, in place of any
   /// answer still being written: that one had not heard it all.
   void _answer() {
-    if (_closing != null || _handedOff != null) return;
+    if (_closing != null || _unanswered.isNotEmpty) return;
     _log.addAll(_told);
     _told.clear();
     unawaited(_answering?.cancel());
@@ -181,30 +178,35 @@ class ComposedSession implements LiveSession {
     _sentences.add(speakable(reply.text), ended: true).forEach(_say);
     _say(_sentences.flush());
 
-    final handOff = reply.toolCalls.firstWhereOrNull(
-      (call) => call.name == HandOffTool.name,
-    );
-    for (final call in reply.toolCalls) {
-      if (call == handOff) continue;
-      _log.add(
-        LlmMessage(
-          role: LlmRole.tool,
-          toolCallId: call.id,
-          text: call.name == SilenceTool.name
-              ? SilenceTool.result
-              : "Not done: one hand-off at a time, and no other tool.",
-        ),
-      );
+    final calls = <String, ToolCalled>{};
+    for (final LlmToolCall(:id, :name, :argumentsJson) in reply.toolCalls) {
+      switch (name) {
+        case HandOffTool.name || AnswerTool.name when !calls.containsKey(name):
+          calls[name] = ToolCalled.of(
+            name,
+            id,
+            arguments: decodeArgs(argumentsJson),
+            heard: calls.isEmpty ? heard : "",
+          );
+        case SilenceTool.name:
+          _settle(id, SilenceTool.result);
+        default:
+          _settle(id, "Not done: each tool once at a time, and no other tool.");
+      }
     }
-    if (handOff != null) {
-      _handedOff = handOff.id;
-      _events.add(HandedOff(handOff.id, heard: heard));
+    if (calls.isNotEmpty) {
+      _unanswered.addAll(calls.values.map((call) => call.id));
+      calls.values.forEach(_events.add);
     } else if (reply.text.trim().isNotEmpty ||
         reply.toolCalls.any((call) => call.name == SilenceTool.name)) {
       _events.add(Answered(heard: heard, said: reply.text.trim()));
     }
     if (_told.isNotEmpty) _answer();
   }
+
+  /// Answers the model's call [id].
+  void _settle(String id, String result) =>
+      _log.add(LlmMessage(role: LlmRole.tool, toolCallId: id, text: result));
 
   void _say(String sentence) {
     if (sentence.trim().isEmpty) return;

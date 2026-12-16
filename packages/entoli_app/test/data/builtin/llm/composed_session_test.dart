@@ -55,6 +55,7 @@ void main() {
     expect(answered.said, "Well, thanks. And you?");
     expect(model.calls.single.tools.map((tool) => tool.name), [
       "hand_off",
+      "answer_prompt",
       "remain_silent",
     ]);
     expect(model.sent.single.map((m) => (m.role, m.text)), [
@@ -73,7 +74,7 @@ void main() {
     await pumpEventQueue();
 
     await session.close();
-    session.report("On it.", handOff: "call_1");
+    session.report("On it.", to: const HandedOff("call_1", heard: ""));
     await pumpEventQueue();
     expect(model.sent, hasLength(1));
   });
@@ -92,7 +93,10 @@ void main() {
     expect((handed.id, handed.heard), ("call_1", "what is the weather"));
     expect(model.sent, hasLength(1));
 
-    session.report("Sunny, 24 degrees.", handOff: "call_1");
+    session.report(
+      "Sunny, 24 degrees.",
+      to: const HandedOff("call_1", heard: ""),
+    );
     await pumpEventQueue();
 
     expect(model.sent.last.last.role, LlmRole.tool);
@@ -118,11 +122,46 @@ void main() {
       await pumpEventQueue();
       expect(model.sent, hasLength(1));
 
-      session.report("The agent has started on it.", handOff: "call_1");
+      session.report(
+        "The agent has started on it.",
+        to: const HandedOff("call_1", heard: ""),
+      );
       await pumpEventQueue();
       expect(model.sent.last.last.text, "and run the tests");
     },
   );
+
+  test("two calls of one reply are both answered before it goes on", () async {
+    await open([
+      [
+        said("", const [
+          LlmToolCall(
+            id: "call_2",
+            name: AnswerTool.name,
+            argumentsJson: '{"prompt": 3, "answer": "deny"}',
+          ),
+          handOff,
+        ]),
+      ],
+      [said("On it.")],
+    ]);
+    voice.hear("no, open a pull request");
+    await pumpEventQueue();
+    final answered = events.first as PromptAnswered;
+    final handed = events.last as HandedOff;
+    expect((answered.prompt, answered.answer), (3, "deny"));
+    expect((answered.heard, handed.heard), ("no, open a pull request", ""));
+
+    session.report("Denied.", to: answered);
+    await pumpEventQueue();
+    expect(model.sent, hasLength(1));
+    session.report("It has started.", to: handed);
+    await pumpEventQueue();
+    expect(
+      model.sent.last.where((m) => m.role == LlmRole.tool).map((m) => m.text),
+      ["Denied.", "It has started."],
+    );
+  });
 
   test("what it is told before a hand-off is answered follows it", () async {
     await open([
@@ -134,7 +173,10 @@ void main() {
     voice.hear("fix the build");
     await pumpEventQueue();
     session.report("Reading the log.");
-    session.report("The work has started.", handOff: "call_1");
+    session.report(
+      "The work has started.",
+      to: const HandedOff("call_1", heard: ""),
+    );
     await pumpEventQueue();
 
     expect(model.sent.last.map((m) => m.role), [

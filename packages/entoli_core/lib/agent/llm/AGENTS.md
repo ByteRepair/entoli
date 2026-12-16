@@ -184,8 +184,11 @@ built against a raw client (tests), where the per-agent retry path governs.
 itself: it hears the user, answers aloud what it can, and hands the agent the
 rest through a tool, `hand_off`, which **takes no argument** — the agent is
 given the user's own words, which the session reports with every outcome
-(`Answered(heard, said)`, `HandedOff(id, heard)`). There are three, and
-nothing above them knows which.
+(`Answered(heard, said)`, `HandedOff(id, heard)`). `answer_prompt` is the same
+for a permission or a question the agent waits on, with the prompt's number and
+the answer chosen (`PromptAnswered`). Both are a `ToolCalled`, answered by
+`report(to:)`; where a reply makes both calls, the first has the words. There
+are three sessions, and nothing above them knows which.
 
 - **`RealtimeSession`** is a speech-to-speech model (`SpeechToSpeechModel`,
   models.dev's audio in and audio out) over OpenAI's Realtime API: this end's
@@ -210,7 +213,7 @@ nothing above them knows which.
   it), the audio inside it as base64 samples both ways through `LiveAudio` — 16
   kHz up, 24 kHz down. The service writes down both sides itself, so there is no
   transcriber; its words for an utterance land in pieces, some after the call
-  they led to, so a hand-off is held until they have stopped coming for half a
+  they led to, so a call is held until they have stopped coming for half a
   second, or for five where none come. A hand-off is answered at once with a
   `toolResponse`, and what came of the work is told later as
   `realtimeInput.text`, since a call left open holds the model silent. **A
@@ -225,13 +228,13 @@ nothing above them knows which.
   read out a sentence at a time. Slower to the first sound and flatter of
   voice, and it runs on the device's own engines. It does not cancel echo
   (`canBeSpokenOver` false), so its microphone is shut while it speaks.
-  Nothing is asked of the model while a hand-off is unanswered: a provider
+  Nothing is asked of the model while a call is unanswered: a provider
   refuses a call left open. The chat model makes it (`ChatModel.converse`),
   the client being the registry's.
 
 **Whether to speak is the voice's to decide.** Everything it is told comes
 through `report`, which asks it for a reply, the agent's progress included; its
-other tool, `remain_silent`, is how it says nothing. The session answers that
+third tool, `remain_silent`, is how it says nothing. The session answers that
 call itself and asks for no reply to it, which would have it speak, and reports
 an `Answered` with nothing said, so the user's words do not join the next
 answer's. Gemini goes on after any tool response unless it is marked

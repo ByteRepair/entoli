@@ -7,6 +7,7 @@ import "package:http/http.dart" as http;
 import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
+import "../../model/tool_arg.dart";
 import "live_events.dart";
 import "live_message.dart";
 import "http_stream.dart";
@@ -107,10 +108,10 @@ class RealtimeSession implements LiveSession {
   void setMicrophone(bool on, {bool finish = false}) => _call.setMicrophone(on);
 
   @override
-  void report(String result, {String? handOff}) {
+  void report(String result, {ToolCalled? to}) {
     _send({
       "type": "conversation.item.create",
-      "item": handOff == null
+      "item": to == null
           ? {
               "type": "message",
               "role": "system",
@@ -118,7 +119,7 @@ class RealtimeSession implements LiveSession {
                 {"type": "input_text", "text": result},
               ],
             }
-          : _outputOf(handOff, result),
+          : _outputOf(to.id, result),
     });
     _askToSpeak();
   }
@@ -219,16 +220,11 @@ class RealtimeSession implements LiveSession {
     if (response["status"] != "completed") return;
     final output = response["output"];
     if (output is! List) return;
-    String? handOff;
+    // Each tool is called once a reply: the first call is the one taken.
+    final calls = <String, LiveEvent Function(String heard)>{};
     var silent = false;
     for (final item in output) {
       switch (item) {
-        case {
-          "type": "function_call",
-          "name": HandOffTool.name,
-          "call_id": final String id,
-        }:
-          handOff ??= id;
         case {
           "type": "function_call",
           "name": SilenceTool.name,
@@ -240,11 +236,17 @@ class RealtimeSession implements LiveSession {
             "type": "conversation.item.create",
             "item": _outputOf(id, SilenceTool.result),
           });
+        case {
+          "type": "function_call",
+          "name": final String tool && (HandOffTool.name || AnswerTool.name),
+          "call_id": final String id,
+        }:
+          final arguments = decodeArgs(item["arguments"] as String?);
+          calls[tool] ??= (heard) =>
+              ToolCalled.of(tool, id, arguments: arguments, heard: heard);
       }
     }
-    if (handOff case final id?) {
-      return _heard.answered((heard) => HandedOff(id, heard: heard));
-    }
+    if (calls.isNotEmpty) return calls.values.forEach(_heard.answered);
     final said = [
       for (final item in output)
         if (item case {"type": "message", "content": final List content})

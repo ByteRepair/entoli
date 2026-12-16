@@ -10,6 +10,7 @@ import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
@@ -332,8 +333,8 @@ void main() {
       ]);
       expect(chat.messages.first.spoken, isTrue);
       // Answered at once, so the voice is not left waiting on the work.
-      expect(live.reports.first.handOff, "call_1");
-      expect(live.reports.last.handOff, isNull);
+      expect(live.reports.first.call, "call_1");
+      expect(live.reports.last.call, isNull);
       expect(live.reports.last.result, contains("Sunny, 24 degrees."));
     });
 
@@ -357,7 +358,7 @@ void main() {
     test("what the agent says between its steps is told as it works", () async {
       final hold = Completer<void>();
       final id = await startWork(hold);
-      expect(live.reports.last.handOff, isNull);
+      expect(live.reports.last.call, isNull);
       expect(live.reports.last.result, contains("Running the tests."));
 
       // Said while the voice speaks, it is held, and told together.
@@ -538,7 +539,7 @@ void main() {
         ..say(const Answered(heard: "", said: ""))
         ..say(const HandedOff("call_2", heard: "the second test"));
       await waitFor(
-        () => live.reports.any((r) => r.handOff == "call_2"),
+        () => live.reports.any((r) => r.call == "call_2"),
         what: "the hand-off",
       );
       app.backend.push(const DoneEvent());
@@ -567,6 +568,204 @@ void main() {
             .where((m) => m.plainText == "stop the uh"),
         isEmpty,
       );
+    });
+
+    group("a prompt", () {
+      const push = ToolApproval(
+        id: "a1",
+        toolName: "bash",
+        argumentsJson:
+            '{"command":"git push --force","description":"Publish the fix"}',
+        argumentsText: "git push --force",
+      );
+
+      /// The last thing the voice was told.
+      String told() => live.reports.last.result;
+
+      /// The work stopped on [event], which the voice was told of.
+      Future<String> stopOn(AgentEvent event) async {
+        final id = await startWork(Completer<void>());
+        app.backend.push(event);
+        await waitFor(() => live.reports.length == 3, what: "the prompt");
+        return id;
+      }
+
+      /// The voice puts what it was told to the user.
+      Future<void> speak() async {
+        live
+          ..say(const VoiceSpeaking(true))
+          ..say(const VoiceSpeaking(false));
+        await pumpEventQueue();
+      }
+
+      Future<void> choose(String answer, {int prompt = 1, String? heard}) {
+        live.say(
+          PromptAnswered(
+            "answer",
+            heard: heard ?? answer,
+            prompt: prompt,
+            answer: answer,
+          ),
+        );
+        return pumpEventQueue();
+      }
+
+      test("a permission is told by its purpose, and allowed aloud", () async {
+        await stopOn(const ApprovalRequestEvent(push));
+        expect(told(), contains("Purpose: Publish the fix"));
+        expect(told(), contains("git push --force"));
+        expect(live.microphone, isTrue);
+
+        await speak();
+        await choose("allow", heard: "yes, go ahead");
+        expect(app.backend.approvals, [
+          (approvalId: "a1", response: ApprovalResponse.allow),
+        ]);
+        expect(live.reports.last.call, "answer");
+        expect(told(), contains("Allowed"));
+      });
+
+      test("the voice does not answer for the user", () async {
+        await stopOn(const ApprovalRequestEvent(push));
+        // Said before they heard what is asked.
+        await choose("allow", heard: "sounds good");
+        expect(told(), contains("Not answered"));
+
+        // Nothing said at all, once they have.
+        live.say(const Answered(heard: "", said: "May I push the fix?"));
+        await speak();
+        await choose("allow", heard: "");
+        expect(told(), contains("Not answered"));
+        expect(app.backend.approvals, isEmpty);
+      });
+
+      test("only an answer it takes is taken", () async {
+        await stopOn(const ApprovalRequestEvent(push));
+        await speak();
+        await choose("maybe", heard: "yes");
+        expect(told(), contains('"deny"'));
+        await choose("allow", heard: "yes", prompt: 7);
+        expect(told(), contains("no prompt of that number"));
+        expect(app.backend.approvals, isEmpty);
+
+        // The same words, matched again.
+        await choose("allow", heard: "");
+        expect(app.backend.approvals, hasLength(1));
+      });
+
+      test("nothing is handed off until it is answered", () async {
+        final id = await stopOn(const ApprovalRequestEvent(push));
+        await speak();
+        live.say(const HandedOff("call_2", heard: "no, open a pull request"));
+        await pumpEventQueue();
+        expect(told(), contains("Not handed off"));
+
+        // What they said goes with the hand-off that follows the answer.
+        await choose("deny", heard: "");
+        expect(app.backend.approvals.single.response, ApprovalResponse.deny);
+        live.say(const HandedOff("call_3", heard: ""));
+        await pumpEventQueue();
+        expect(
+          app.container
+              .read(chatControllerProvider(id))
+              .steering
+              .map((say) => say.plainText),
+          ["no, open a pull request"],
+        );
+      });
+
+      test("the next waits its turn, and is told with the answer", () async {
+        await stopOn(const ApprovalRequestEvent(push));
+        app.backend.push(
+          ApprovalRequestEvent(push.copyWith(id: "a2", toolName: "webfetch")),
+        );
+        await pumpEventQueue();
+        expect(live.reports, hasLength(3));
+
+        await speak();
+        await choose("allow");
+        expect(told(), allOf(contains("prompt 2"), contains("webfetch")));
+        // The first answer does not stand for the second.
+        await choose("allow", prompt: 2, heard: "");
+        expect(app.backend.approvals, hasLength(1));
+      });
+
+      test("one raised while the voice speaks is told after it", () async {
+        await startWork(Completer<void>());
+        live.say(const VoiceSpeaking(true));
+        await pumpEventQueue();
+        app.backend.push(const ApprovalRequestEvent(push));
+        await pumpEventQueue();
+        expect(live.reports, hasLength(2));
+
+        live.say(const VoiceSpeaking(false));
+        await pumpEventQueue();
+        expect(told(), contains("prompt 1"));
+        // What it was saying then was not the prompt.
+        await choose("allow");
+        expect(app.backend.approvals, isEmpty);
+      });
+
+      test("one answered on screen is over for the voice", () async {
+        final id = await stopOn(const ApprovalRequestEvent(push));
+        await app.container
+            .read(chatControllerProvider(id).notifier)
+            .respondApproval("a1", ApprovalResponse.allow);
+        await pumpEventQueue();
+        expect(told(), contains("Prompt 1 is over"));
+
+        live.say(const HandedOff("call_2", heard: "then tag it"));
+        await pumpEventQueue();
+        expect(live.reports.last.call, "call_2");
+        expect(told(), isNot(contains("Not handed off")));
+      });
+
+      test("questions are asked in turn, and sent together", () async {
+        await stopOn(
+          const QuestionRequestEvent(
+            AskRequest(
+              id: "q1",
+              questions: [
+                AskQuestion(
+                  question: "Which branch?",
+                  options: [AskOption(label: "Main", value: "master")],
+                ),
+                AskQuestion(
+                  question: "What name?",
+                  options: [AskOption(label: "Draft")],
+                ),
+                AskQuestion(
+                  question: "Tag it?",
+                  options: [AskOption(label: "Yes")],
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(told(), contains("Which branch?"));
+        expect(told(), isNot(contains("What name?")));
+
+        await speak();
+        await choose("main", heard: "the main one");
+        expect(told(), contains("What name?"));
+        expect(app.backend.answered, isEmpty);
+
+        await speak();
+        await choose("own_words", prompt: 2, heard: "call it nightly");
+        await speak();
+        await choose("skip", prompt: 3, heard: "never mind that");
+        final answered = app.backend.answered.single;
+        expect(answered.requestId, "q1");
+        expect(answered.answers, ["master", "call it nightly", null]);
+      });
+
+      test("one already waiting is told as the voice comes on", () async {
+        final id = await stopOn(const ApprovalRequestEvent(push));
+        await leaveVoice();
+        live = app.backend.composed = FakeLiveSession();
+        await seat().open(id);
+        expect(told(), contains("Publish the fix"));
+      });
     });
 
     test("what its report says aloud is not a second reply", () async {
