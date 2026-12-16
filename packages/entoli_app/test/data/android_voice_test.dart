@@ -4,6 +4,7 @@ import "package:entoli_app/data/model_host/model_process.dart";
 import "package:entoli_voice/android_voice.dart";
 import "package:entoli_voice/voice_strategies.dart"
     show SpeechFailed, SpeechSignal, SpeechSilent;
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart"
     show nativeSpeech, recognitionModels, speechModels;
@@ -310,7 +311,7 @@ void main() {
         speaking: SpeakOnDevice(nativeSpeech),
       ),
       throwsA(
-        isA<StateError>().having(
+        isA<LiveFailure>().having(
           (e) => e.message,
           "message",
           contains("not downloaded"),
@@ -321,7 +322,7 @@ void main() {
     await expectLater(
       voice.start(speaking: SpeakOnDevice(sherpaSpeech)),
       throwsA(
-        isA<StateError>().having(
+        isA<LiveFailure>().having(
           (e) => e.message,
           "message",
           contains("not downloaded"),
