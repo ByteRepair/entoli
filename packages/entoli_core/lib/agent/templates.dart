@@ -2,12 +2,12 @@ import "dart:convert";
 
 import "package:path/path.dart" as p;
 
-import "../model/formatting.dart" show safeCut;
+import "../model/formatting.dart" show safeCut, safeTail;
 import "../model/agent_backend.dart" show taskToolName;
 import "../model/bundled_prompt_file.dart";
 import "../model/bundled_project_prompts.dart" show bundledSystemPrompts;
 import "../model/file_tools.dart";
-import "../model/models.dart" show CompletionKind, ReactionPart;
+import "../model/models.dart" show CompletionKind, ReactionPart, VoiceExchange;
 import "../model/quote.dart" show blockquoted;
 import "../model/reaction.dart" show Reaction;
 import "../model/profile.dart";
@@ -355,11 +355,32 @@ String participantInstructions(String participant, String instructions) =>
 /// code spans and paths, so the reply has to put them there and name them in
 /// words for what is read out to make sense.
 const spokenNote =
-    "(Said aloud in voice mode; your reply will be read aloud. Write it as "
-    "speech: short, plain sentences, no tables or headings. Put anything not "
+    "(Said aloud in voice mode, and your reply will be told to the user "
+    "aloud. Words may be misheard: go by what was most likely meant, and "
+    "where a wrong guess would matter, ask in your reply instead of acting on "
+    "it. Before a step that takes a while, say in a short sentence what you "
+    "are doing. Write as speech: short, plain sentences, no tables or "
+    "headings. Put anything not "
     "meant to be spoken, such as code, commands, file paths, URLs and ids, in "
     "backticks or a code block, and say in words what it is, since it is shown "
     "on screen but not read out.)";
+
+/// What was said between the user and the voice before a say it handed on,
+/// the voice having spoken in the agent's place: "yes" answers nothing alone.
+String voiceContextText(List<VoiceExchange> context) {
+  final lines = [
+    for (final VoiceExchange(:heard, :said) in context) ...[
+      if (heard.isNotEmpty) "User: $heard",
+      if (said.isNotEmpty) "You, aloud: $said",
+    ],
+  ].join("\n");
+  return "(The voice that speaks for you talked with the user while you "
+      "worked. For context, what was said:\n"
+      "${safeTail(lines, _maxVoiceContext)}\n"
+      "What follows is what the user said next, passed on to you.)";
+}
+
+const _maxVoiceContext = 4000;
 
 /// A reaction, as its text: the handle of who wrote what it reacts to first,
 /// the way a mention typed to them would be, then what was reacted to. The

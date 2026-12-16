@@ -25,11 +25,18 @@ class ComposedSession implements LiveSession {
   final String _model;
   final Future<VoiceSession> Function() _openVoice;
 
-  static const _handOff = LlmTool(
-    name: HandOffTool.name,
-    description: HandOffTool.description,
-    schema: HandOffTool.schema,
-  );
+  static const _tools = [
+    LlmTool(
+      name: HandOffTool.name,
+      description: HandOffTool.description,
+      schema: HandOffTool.schema,
+    ),
+    LlmTool(
+      name: SilenceTool.name,
+      description: SilenceTool.description,
+      schema: SilenceTool.schema,
+    ),
+  ];
 
   VoiceSession? _voice;
   StreamSubscription<VoiceEvent>? _hearing;
@@ -44,6 +51,10 @@ class ComposedSession implements LiveSession {
   /// The hand-off the model is waiting to hear back on. Nothing is asked of
   /// it before then: a provider refuses a call left unanswered.
   String? _handedOff;
+
+  /// What it was told meanwhile, which may not come between the call and its
+  /// answer.
+  final _told = <LlmMessage>[];
 
   final _sentences = SentenceSplitter();
   var _speaking = false;
@@ -80,10 +91,15 @@ class ComposedSession implements LiveSession {
       _log.add(
         LlmMessage(role: LlmRole.tool, toolCallId: handOff, text: result),
       );
+      _log.addAll(_told);
+      _told.clear();
     } else {
       // As the user's, marked: a provider takes its instructions only first.
-      _log.add(
-        LlmMessage(role: LlmRole.user, text: "[From the agent] $result"),
+      (_handedOff == null ? _log : _told).add(
+        LlmMessage(
+          role: LlmRole.user,
+          text: "[About the work, not from the user] $result",
+        ),
       );
     }
     _answer();
@@ -141,7 +157,7 @@ class ComposedSession implements LiveSession {
             if (heard.isNotEmpty) LlmMessage(role: LlmRole.user, text: heard),
           ],
           model: _model,
-          tools: const [_handOff],
+          tools: _tools,
         )
         .listen(
           (chunk) {
@@ -179,14 +195,17 @@ class ComposedSession implements LiveSession {
         LlmMessage(
           role: LlmRole.tool,
           toolCallId: call.id,
-          text: "Not done: one hand-off at a time, and no other tool.",
+          text: call.name == SilenceTool.name
+              ? SilenceTool.result
+              : "Not done: one hand-off at a time, and no other tool.",
         ),
       );
     }
     if (handOff != null) {
       _handedOff = handOff.id;
       _events.add(HandedOff(handOff.id, heard: heard));
-    } else if (reply.text.trim().isNotEmpty) {
+    } else if (reply.text.trim().isNotEmpty ||
+        reply.toolCalls.any((call) => call.name == SilenceTool.name)) {
       _events.add(Answered(heard: heard, said: reply.text.trim()));
     }
   }

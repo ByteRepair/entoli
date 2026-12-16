@@ -149,12 +149,14 @@ class ChatController extends Notifier<ChatViewState>
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
+    List<VoiceExchange> voiceContext = const [],
   }) => _gate.enter(
     () => _room.send(
       text,
       attachments: attachments,
       queue: queue,
       spoken: spoken,
+      voiceContext: voiceContext,
     ),
   );
 

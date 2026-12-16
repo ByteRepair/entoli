@@ -182,7 +182,7 @@ built against a raw client (tests), where the per-agent retry path governs.
 
 `LiveSession` (`model/live_voice.dart`) is a voice that holds a conversation by
 itself: it hears the user, answers aloud what it can, and hands the agent the
-rest through one tool, `hand_off`, which **takes no argument** — the agent is
+rest through a tool, `hand_off`, which **takes no argument** — the agent is
 given the user's own words, which the session reports with every outcome
 (`Answered(heard, said)`, `HandedOff(id, heard)`). There are three, and
 nothing above them knows which.
@@ -229,7 +229,21 @@ nothing above them knows which.
   refuses a call left open. The chat model makes it (`ChatModel.converse`),
   the client being the registry's.
 
-What the voice is told as it starts and as a turn ends is `live_prompt.dart`.
+**Whether to speak is the voice's to decide.** Everything it is told comes
+through `report`, which asks it for a reply, the agent's progress included; its
+other tool, `remain_silent`, is how it says nothing. The session answers that
+call itself and asks for no reply to it, which would have it speak, and reports
+an `Answered` with nothing said, so the user's words do not join the next
+answer's. Gemini goes on after any tool response unless it is marked
+`scheduling: SILENT`, which not every Live model takes.
+
+What the voice is told as it starts, as the agent works and as a turn ends is
+`live_prompt.dart`.
+**The voice and the agent are one assistant to the user**: the voice hands off
+by default, speaks of the work as its own, and never says it cannot do
+something the agent has not tried. So no text it reads names the agent, the
+tool's description and the reports included, since a voice repeats what it
+reads.
 
 ## Streaming transcription
 

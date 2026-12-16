@@ -933,12 +933,14 @@ class ChatRepository {
   /// [files] are already under the chat's `resources/`: the composer saves what
   /// it is holding with [saveAttachments] first, and a resend passes on the
   /// parts the message it branches from already had. [spoken] is a say from
-  /// voice mode: see [Message.spoken].
+  /// voice mode: see [Message.spoken], and [voiceContext] what was said
+  /// around it.
   Message composeUserPrompt(
     String text, {
     String? project,
     List<MessagePart> files = const [],
     bool spoken = false,
+    List<VoiceExchange> voiceContext = const [],
     MessageSender? sender,
   }) => Message(
     id: const Uuid().v4(),
@@ -955,6 +957,7 @@ class ChatRepository {
         ? promptReferences(text, _libraryFor(project))
         : const [],
     spoken: spoken ? true : null,
+    voiceContext: voiceContext.isEmpty ? null : voiceContext,
     sender: sender,
   );
 

@@ -56,4 +56,8 @@ class TranscriptActivities implements ActivityCatalog {
     IntegrationRequestPart() => const IntegrationRequestActivity(),
     _ => null,
   };
+
+  @override
+  Activity ofVoiceContext(List<VoiceExchange> context) =>
+      VoiceContextActivity(context);
 }

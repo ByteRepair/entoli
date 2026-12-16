@@ -96,7 +96,7 @@ void main() {
     expect(settings["audio"]["output"]["voice"], "marin");
     expect(
       [for (final tool in settings["tools"] as List) tool["name"]],
-      ["hand_off"],
+      ["hand_off", "remain_silent"],
     );
     expect(call.answer, "answer");
   });
@@ -245,6 +245,33 @@ void main() {
       ]);
     },
   );
+
+  test("silence is answered without asking for another reply", () async {
+    await open();
+    hear("item_1", "just thinking aloud");
+    reply([
+      {"type": "function_call", "name": "remain_silent", "call_id": "call_2"},
+    ]);
+    hear("item_2", "how is it going");
+    reply([spoken("Nearly there.")]);
+    await pumpEventQueue();
+
+    expect(sent(), [
+      {
+        "type": "conversation.item.create",
+        "item": {
+          "type": "function_call_output",
+          "call_id": "call_2",
+          "output": SilenceTool.result,
+        },
+      },
+    ]);
+    // What was met with silence is not the next answer's question.
+    expect(events.whereType<Answered>().map((e) => (e.heard, e.said)), [
+      ("just thinking aloud", ""),
+      ("how is it going", "Nearly there."),
+    ]);
+  });
 
   test("a report made during a reply is spoken after it", () async {
     await open();

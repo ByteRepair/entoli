@@ -50,6 +50,9 @@ class GeminiLiveSession implements LiveSession {
   /// rest of it still arrives, and is neither played nor kept.
   var _answering = false;
   var _stopped = false;
+
+  /// It chose to say nothing in the turn being held.
+  var _silent = false;
   var _microphone = false;
   var _closed = false;
 
@@ -103,6 +106,7 @@ class GeminiLiveSession implements LiveSession {
       {
         "functionDeclarations": [
           {"name": HandOffTool.name, "description": HandOffTool.description},
+          {"name": SilenceTool.name, "description": SilenceTool.description},
         ],
       },
     ],
@@ -124,18 +128,20 @@ class GeminiLiveSession implements LiveSession {
         ? {
             "realtimeInput": {"text": result},
           }
-        : {
-            "toolResponse": {
-              "functionResponses": [
-                {
-                  "id": handOff,
-                  "name": HandOffTool.name,
-                  "response": {"result": result},
-                },
-              ],
-            },
-          },
+        : _responseTo(handOff, HandOffTool.name, {"result": result}),
   );
+
+  Map<String, dynamic> _responseTo(
+    String call,
+    String tool,
+    Map<String, dynamic> response,
+  ) => {
+    "toolResponse": {
+      "functionResponses": [
+        {"id": call, "name": tool, "response": response},
+      ],
+    },
+  };
 
   @override
   void hush() {
@@ -167,6 +173,17 @@ class GeminiLiveSession implements LiveSession {
             _handOff();
             _handingOff = id;
             _awaitWords();
+          }
+          if (call case {"id": final String id, "name": SilenceTool.name}) {
+            _silent = true;
+            // A response has the model go on, aloud, unless it is marked not
+            // to; a model that knows no marks reads it as part of the result.
+            _send(
+              _responseTo(id, SilenceTool.name, {
+                "result": SilenceTool.result,
+                "scheduling": "SILENT",
+              }),
+            );
           }
         }
     }
@@ -217,10 +234,11 @@ class GeminiLiveSession implements LiveSession {
     if (content["turnComplete"] != true) return;
     final said = _taken(_said);
     final stopped = _stopped;
-    _answering = _stopped = false;
+    final silent = _silent;
+    _answering = _stopped = _silent = false;
     // One cut short answered nothing: what the user said stays for the
     // answer that follows.
-    if (stopped || said.isEmpty) return;
+    if (stopped || said.isEmpty && !silent) return;
     // What was heard is the agent's, held until the last of it is here.
     if (_handingOff != null) return;
     _events.add(Answered(heard: _taken(_heard), said: said));

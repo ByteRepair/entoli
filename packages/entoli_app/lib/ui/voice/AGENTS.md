@@ -169,10 +169,28 @@ turn, and `HandedOff`, where the user's own words are sent as a spoken turn —
 steering the one that is running where one is. **The hand-off tool takes no
 argument**, so nothing a model wrote is ever shown as the user's. The voice
 hears back at once, and when the turn ends it is told the reply (`liveReport`)
-and says it; that summary is not logged, the reply being on screen. An
-exchange while a turn runs is not logged either, the turn's reply being the
-end of the thread. A question raised by the agent is reported too, and
-answered on screen.
+and says it; that summary is not logged, the reply being on screen. A question
+raised by the agent is reported too, and answered on screen.
+
+**What is said while a turn runs goes with the next hand-off**, as
+`Message.voiceContext`: a "yes", or words the voice asked to hear again, mean
+nothing without what came before them. The projection puts it before the say,
+and the chat shows it as a "Transcript context" activity after it. What no
+hand-off took is logged as exchanges once the turn ends, so it does not part
+the reply from its turn, and a session that ended first waits for that. After a
+turn Continue could carry on they are not logged, since it is offered only on
+the chat's last message: an open session keeps them for the next turn, and a
+closed one drops them. With no turn running there is nothing to send along,
+each exchange being in the chat already.
+
+**What the agent says between its steps is told too** (`liveProgress`), each
+time a tool call follows it, and the voice says it or stays silent. A step
+with no words before it tells nothing, since each report costs a reply. What
+comes while the voice speaks is held and told together, and dropped where the
+turn ends first, its result saying it all. What the user types while the voice
+is on is told the same way (`liveTyped`), so it knows what a result answers.
+The voice is given this conversation and no other: what reaches further, the
+agent's memory, is the agent's to look in when handed the question.
 
 Whether the microphone stays open under the voice is the session's to say
 (`canBeSpokenOver`): a realtime call cancels its own echo, the composed one

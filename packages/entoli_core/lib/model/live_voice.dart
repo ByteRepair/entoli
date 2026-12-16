@@ -161,6 +161,9 @@ final class VoiceSpeaking extends LiveEvent {
 final class Answered extends LiveEvent {
   const Answered({required this.heard, required this.said});
 
+  /// It chose to say nothing.
+  const Answered.silently({required this.heard}) : said = "";
+
   /// The user's words, as heard.
   final String heard;
   final String said;
@@ -183,19 +186,34 @@ final class LiveEnded extends LiveEvent {
   final Phrase? error;
 }
 
-/// The one tool every [LiveSession] gives its model: what the user asked for
-/// is the agent's to do. It takes nothing, since the agent is given the
+/// The tool a [LiveSession]'s model hands on what the user asked for with,
+/// which is the agent's to do. It takes nothing, since the agent is given the
 /// user's own words.
 abstract final class HandOffTool {
   static const name = "hand_off";
   static const description =
-      "Pass what the user just asked for to the agent, which can read and "
-      "change files, run commands, search the web and use the user's tools. "
-      "The agent receives the user's own words. Call it for anything that "
-      "needs doing or looking up, and whenever the user speaks to the work "
-      "under way.";
+      "Get what the user just said done, with all of your tools: files, "
+      "commands, the web, the user's apps and the rest. It receives the "
+      "user's own words. Call it by default: for anything that needs doing, "
+      "looking up or checking, for questions about what you can do, and "
+      "whenever the user speaks to the work under way.";
   static const schema = <String, dynamic>{
     "type": "object",
     "properties": <String, dynamic>{},
   };
+}
+
+/// The tool a [LiveSession]'s model says nothing with: everything it is told
+/// asks it for a reply, and how the work is going is not always worth one.
+/// The session answers it, without asking for another reply.
+abstract final class SilenceTool {
+  static const name = "remain_silent";
+  static const description =
+      "Say nothing this time. Call it instead of speaking when an update on "
+      "the work is not worth saying aloud: it adds little to what you last "
+      "said, or the user is busy with something else or wants quiet. Never "
+      "call it when the user is waiting for your answer, or when the work "
+      "has ended or needs them.";
+  static const schema = HandOffTool.schema;
+  static const result = "Nothing was said.";
 }

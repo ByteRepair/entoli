@@ -408,8 +408,10 @@ class _Assembler {
           _flushRun();
           _closeBubble();
           _out.add(SteerBlock(message, notice: isNotice(message)));
+          _gatherContext(message, i);
       }
     }
+    _gatherContext(_message, parts.length);
     _flushRun();
     _closeBubble(
       trailing: [
@@ -423,6 +425,20 @@ class _Assembler {
       ],
     );
     return _out;
+  }
+
+  /// What went to the agent with [said], after it: it joins the run of what
+  /// the agent does next.
+  void _gatherContext(Message said, int at) {
+    final context = said.voiceContext;
+    if (context == null) return;
+    _flushRun();
+    _runStart = at;
+    _gathered.add(
+      layout.catalog
+          .ofVoiceContext(context)
+          .node(reader, Run(chatId: layout.chatId, at: at)),
+    );
   }
 
   void _closeBubble({List<Trailing> trailing = const []}) {

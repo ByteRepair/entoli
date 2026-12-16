@@ -15,7 +15,8 @@ Agent Skills spec (see "Skills and agents" in
 matching the folder and a `description`, and its `metadata:` argument is the way
 a test writes the client keys — `{"invocation": "callback"}` makes it one the
 controller dispatches. `packages/entoli_app/test/fakes.dart` holds
-`FakeBackend`, whose `scriptedEvents` and `hold` drive a turn, beside
+`FakeBackend`, whose `scriptedEvents` and `hold` drive a turn, `push` sending a
+held one its next event, beside
 `FakeFilePicker`, `FakeBackgroundWork`, `FakeFileHandoff`, `FakeBackupHandoff`,
 `FakeAppRestart`, `FakeVoice`, `FakeAssistantLaunch` and `testLibrary`.
 
