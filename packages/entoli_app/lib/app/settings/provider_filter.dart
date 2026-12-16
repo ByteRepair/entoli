@@ -28,7 +28,7 @@ class ProviderFilter {
 
   /// [tag] picked, in place of any other of its group, or unpicked.
   ProviderFilter toggleTag(ProviderTag tag) => ProviderFilter(
-    tags: _toggled({
+    tags: toggled({
       for (final t in tags)
         if (t == tag || t.group != tag.group) t,
     }, tag),
@@ -38,19 +38,20 @@ class ProviderFilter {
 
   ProviderFilter toggleTrait(ModelTrait trait) => ProviderFilter(
     tags: tags,
-    traits: _toggled(traits, trait),
+    traits: toggled(traits, trait),
     makers: makers,
   );
 
   ProviderFilter toggleMaker(String maker) => ProviderFilter(
     tags: tags,
     traits: traits,
-    makers: _toggled(makers, maker),
+    makers: toggled(makers, maker),
   );
-
-  static Set<T> _toggled<T>(Set<T> set, T item) =>
-      set.contains(item) ? ({...set}..remove(item)) : {...set, item};
 }
+
+/// [set] with [item] in it, or out where it was.
+Set<T> toggled<T>(Set<T> set, T item) =>
+    set.contains(item) ? ({...set}..remove(item)) : {...set, item};
 
 /// Every provider the page offers — the presets, and the programs this
 /// platform can run — with each company's offers side by side.

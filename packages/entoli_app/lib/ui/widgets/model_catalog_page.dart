@@ -15,6 +15,7 @@ import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/view/translation.dart";
 
+import "../../app/settings/provider_filter.dart" show toggled;
 import "../../app/custom_model.dart" show customModelDraft, pickerProviders;
 import "../../core/l10n/translation.dart";
 import "custom_model_page.dart";
@@ -228,10 +229,8 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                                       trait.label.said(tr),
                                       trait.icon,
                                       _traits.contains(trait),
-                                      (v) => setState(
-                                        () => _traits = v
-                                            ? {..._traits, trait}
-                                            : ({..._traits}..remove(trait)),
+                                      (_) => setState(
+                                        () => _traits = toggled(_traits, trait),
                                       ),
                                     ),
                                 if (names.length > 1)
