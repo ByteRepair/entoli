@@ -12,7 +12,7 @@ that already existed.
 preview beside the voice picker in settings goes through the same notifier
 under the id `preview`, so the two can never talk over each other and a second
 copy of the model is never loaded to do it. Voice mode is the third thing that
-can speak and is *not* under it, so `VoiceController.start` stops it first: a
+can speak and is *not* under it, so `RunningVoice.take` stops it first: a
 message still being read out when the composer's circle is pressed would be a
 second speech model in a second isolate, and two voices at once. Both buttons
 that read something out go through `readAloud`, which is `toggle` plus the
@@ -22,6 +22,10 @@ the message has been read — a speech model is a hundred megabytes of a phone's
 memory to hold for a button nobody may press again — and what says it has been
 read is the session falling silent, since nothing above it can tell generating
 from playing.
+
+A message can be read out over a running session too, and the session's
+microphone is shut until it ends, since it would take the reading for the user's
+words. Holding Talk stops the reading instead.
 
 The button stays up while it reads, uncovered or not: stopping must not mean
 going looking for the button that started it.
@@ -211,6 +215,10 @@ turn is, and that order is load-bearing: interrupting writes `isRunning: false`
 into the chat, this session is listening to that until it is shut, and its
 end-of-turn arm opens the microphone again — on the one path where another
 session is trying to take it.
+
+A session takes the device **before its models load** (`RunningVoice.take`), so
+one started over another still loading ends it, rather than leaving two
+microphones open. One still loading has no turn to interrupt.
 
 **One chat per session, however fast the words come.** The microphone is open
 for as long as the chat is being written down, so a second utterance arrives to

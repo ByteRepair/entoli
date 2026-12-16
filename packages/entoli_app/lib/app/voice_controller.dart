@@ -65,6 +65,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       appSettingsProvider.select((s) => s.voicePushToTalk),
       (_, on) => unawaited(_setPushToTalk(on)),
     );
+    ref.listen(readAloudProvider, (_, _) => _holdMicrophone());
     _listenToChat();
     ref.onDispose(() => unawaited(_shutdown()));
     return VoiceViewState(
@@ -143,6 +144,8 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   /// Whether the microphone should be open right now.
   bool get _wantsMicrophone {
     if (!state.isOn || state.paused) return false;
+    // It would take a message being read out for the user's words.
+    if (ref.read(readAloudProvider) != null) return false;
     // Touch to speak: the button is the whole of it, and the turn it belongs to
     // is whichever one the user pressed it during.
     if (state.pushToTalk) return true;
@@ -198,6 +201,9 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
 
   Future<void> start({ChatMeta? meta}) async {
     if (state.isOn) return;
+    // One that failed holds its devices until it is tried again.
+    if (_dialogue != null) await handOver();
+    if (!ref.mounted || state.isOn) return;
     _meta = meta;
     // Re-opens what a previous [stop] closed; a no-op on the way in.
     _listenToChat();
@@ -211,18 +217,10 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       );
     }
 
-    // One session at a time, and there are two things that could be holding
-    // one. `ReadAloud` has a speech model of its own, and a message still being
-    // read out would be a second copy of it talking over this one.
-    await ref.read(readAloudProvider.notifier).stop();
-    if (!ref.mounted) return;
-    // The other is another voice page. `state.isOn` above has already answered
-    // for this one, so anything still running here is somebody else's.
-    await ref.read(runningVoiceProvider)?.handOver();
-    if (!ref.mounted) return;
-
     final pushToTalk = settings.voicePushToTalk;
     _show(VoiceStatus.starting, paused: pushToTalk, pushToTalk: pushToTalk);
+    // Stopped meanwhile, or another session started after this one.
+    if (!await _running.take(this) || !_starting) return;
     try {
       // A dialogue opens shut, and [_holdMicrophone] lets it open on the
       // `listening` below like any other transition.
@@ -230,27 +228,27 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       // Stopped while it opened — the notification's Stop, or a pop whose
       // disposal has not landed yet. Without this the microphone opens with
       // nothing left to answer it.
-      if (!ref.mounted || state.status != VoiceStatus.starting) {
-        return unawaited(dialogue.close());
-      }
+      if (!_starting) return unawaited(dialogue.close());
       _dialogue = dialogue;
       // Its own kind: the notification's Stop leaves voice mode and leaves a
       // running turn alone, which has a Stop of its own.
       _stops = _work.stopRequests
           .where((job) => job == BackgroundJob.voice)
           .listen((_) => unawaited(stop()));
-      _running.claim(this);
       unawaited(_work.listening(true));
       _show(VoiceStatus.listening);
     } catch (e) {
       voiceFailed("session did not start: $e");
       unawaited(dialogue.close());
-      if (ref.mounted) {
+      if (_starting) {
+        _running.release(this);
         // A StateError's own text is its message under a prefix.
         _show(VoiceStatus.failed, error: e is StateError ? e.message : "$e");
       }
     }
   }
+
+  bool get _starting => ref.mounted && state.status == VoiceStatus.starting;
 
   /// Give the device up to a session that is starting: the microphone goes,
   /// and so does the turn this one had running — **interrupted rather than
@@ -265,8 +263,10 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   /// path: the caller is waiting to open a microphone this has already let go.
   Future<void> handOver() async {
     final id = _chatId;
+    // One still loading has no turn of its own to take with it.
+    final loading = _starting;
     await stop();
-    if (id == null || !ref.mounted) return;
+    if (id == null || loading || !ref.mounted) return;
     await ref.read(heldChatProvider(id)).hosted.interrupt();
   }
 
@@ -293,6 +293,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     // of its own, and the whole reason this is on pointer-down is that the
     // first half second is the half nobody hears.
     if (on && state.status == VoiceStatus.speaking) unawaited(hush());
+    if (on) unawaited(ref.read(readAloudProvider.notifier).stop());
     await setPaused(!on);
   }
 
@@ -332,13 +333,11 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     await _stops?.cancel();
     _stops = null;
     await dialogue?.close();
+    _running.release(this);
     // Only where one was taken. This runs on every close, and `listening` is
     // a flag rather than a count — telling the platform to let go of a hold
     // nothing took drops the one another session is relying on.
-    if (dialogue != null) {
-      _running.release(this);
-      unawaited(_work.listening(false));
-    }
+    if (dialogue != null) unawaited(_work.listening(false));
   }
 
   @override
@@ -387,7 +386,17 @@ class RunningVoice extends Notifier<VoiceController?> {
   @override
   VoiceController? build() => null;
 
-  void claim(VoiceController voice) => state = voice;
+  /// Give [voice] the device, quieting whatever it would collide with: the
+  /// message being read out, whose speech model would talk over it, and the
+  /// session before it. Claimed first, so a session still loading is found by
+  /// the next. False where another has taken it meanwhile.
+  Future<bool> take(VoiceController voice) async {
+    final before = state;
+    state = voice;
+    await ref.read(readAloudProvider.notifier).stop();
+    await before?.handOver();
+    return ref.mounted && identical(state, voice);
+  }
 
   /// Only its own claim: a session shutting down after another has taken over
   /// must not take the new one's microphone away with it. And only while there
