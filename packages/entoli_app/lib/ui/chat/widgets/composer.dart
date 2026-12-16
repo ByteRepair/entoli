@@ -21,6 +21,7 @@ import "../../../app/composer.dart";
 import "composer_controller.dart";
 import "composer_embed.dart";
 import "composer_words.dart";
+import "speech_buttons.dart";
 export "../../../app/composer.dart" show SendCallback;
 
 /// Where the composer puts a [ComposerAction]: a button of its own,
@@ -48,6 +49,7 @@ _Place _place(ComposerAction action) => switch (action) {
   ComposerAction.send ||
   ComposerAction.queue ||
   ComposerAction.stop ||
+  ComposerAction.transcribe ||
   ComposerAction.voice => const _Button(),
   ComposerAction.attachImage => _Plus(
     Phrase((tr) => tr.chat.image),
@@ -369,38 +371,21 @@ class ComposerState extends ConsumerState<Composer> {
                         itemBuilder: _plusMenu,
                       ),
                       Expanded(child: field),
-                      // The voice button and the field share the row, so the field
-                      // gets the width back the moment there is a message in it:
+                      // Gone the moment there is a message in the field:
                       // something typed is something to send rather than to say.
-                      // `AnimatedSize` is the whole of the animation — the row is
-                      // laid out again on every frame of it, and `Expanded` above
-                      // takes whatever this gives up.
                       ValueListenableBuilder<bool>(
                         valueListenable: _model.canSend,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(width: 4),
-                            IconButton(
-                              onPressed: () => _run(ComposerAction.voice),
-                              icon: const Icon(Icons.graphic_eq),
-                              tooltip: context.tr.chat.voiceMode,
-                            ),
-                          ],
-                        ),
-                        builder: (context, canSend, child) => AnimatedSize(
-                          duration: const Duration(milliseconds: 180),
-                          curve: Curves.easeOut,
-                          child:
-                              widget.binding.onVoice == null ||
-                                  widget.binding.agentSpeaking ||
-                                  canSend
-                              ? const SizedBox.shrink()
-                              : child,
+                        builder: (context, canSend, _) => SpeechButtons(
+                          visible:
+                              widget.binding.onVoice != null &&
+                              !widget.binding.agentSpeaking &&
+                              !canSend,
+                          onTranscribe: () => _run(ComposerAction.transcribe),
+                          onVoice: () => _run(ComposerAction.voice),
                         ),
                       ),
                       // The quieter of the two ways to say something over a
-                      // running turn, in the slot the voice button gives up:
+                      // running turn, in the slot the speech buttons give up:
                       // outlined beside the filled Send, which steers.
                       ValueListenableBuilder<bool>(
                         valueListenable: _model.queues,

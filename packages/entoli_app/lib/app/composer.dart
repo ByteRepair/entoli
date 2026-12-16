@@ -33,6 +33,9 @@ enum ComposerAction {
   /// Hold what is typed for after the running turn rather than steer it.
   queue,
   stop,
+
+  /// Dictate into the field.
+  transcribe,
   voice,
   attachImage,
   takePhoto,
@@ -240,6 +243,9 @@ class ComposerModel extends ChangeNotifier {
         submit(queue: true);
       case ComposerAction.stop:
         _turn.onAbort();
+      case ComposerAction.transcribe:
+        // TODO: dictate into the field.
+        break;
       case ComposerAction.voice:
         _turn.onVoice?.call();
       case ComposerAction.attachImage:
