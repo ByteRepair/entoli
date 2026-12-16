@@ -49,7 +49,7 @@ class AndroidVoice extends Voice {
   @override
   Future<VoiceSession> start({
     Hearing? hearing,
-    required Speaking speaking,
+    Speaking? speaking,
     int speaker = 0,
     String? language,
   }) async {
@@ -70,6 +70,7 @@ class AndroidVoice extends Voice {
     // draws instead — and is likewise the native synthesiser's: a downloaded
     // model speaks the language it was trained on.
     return composeSession(listener, switch (speaking) {
+      null => Future.value(),
       SpeakOnDevice(:final model) when model.isNative => Future.value(
         NativeTextToSpeech(language: language),
       ),

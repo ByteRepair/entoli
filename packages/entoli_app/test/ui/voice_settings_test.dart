@@ -82,10 +82,12 @@ void main() {
       VoiceStyle.realtime,
     );
     expect(find.text("Hears and answers you"), findsOneWidget);
-    expect(find.text("Recognition model"), findsNothing);
-    // Still there for reading a message out, under a heading of its own.
+    // Still there for reading a message out and for dictating one, each under
+    // a heading of its own.
     expect(find.text("Read aloud"), findsOneWidget);
     expect(find.text("Speech model"), findsOneWidget);
+    expect(find.text("Dictation"), findsOneWidget);
+    expect(find.text("Recognition model"), findsOneWidget);
   });
 
   testWidgets(

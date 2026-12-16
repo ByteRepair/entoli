@@ -46,7 +46,7 @@ class IosVoice extends Voice {
   @override
   Future<VoiceSession> start({
     Hearing? hearing,
-    required Speaking speaking,
+    Speaking? speaking,
     int speaker = 0,
     String? language,
   }) async {
@@ -58,6 +58,7 @@ class IosVoice extends Voice {
       HearThrough() => false,
     };
     final speaks = switch (speaking) {
+      null => true,
       SpeakOnDevice(:final model) => model.isNative,
       SpeakThrough() => true,
     };
@@ -74,6 +75,7 @@ class IosVoice extends Voice {
     return composeSession(
       hearing == null ? null : NativeSpeechRecognizer(language: language),
       Future.value(switch (speaking) {
+        null => null,
         SpeakThrough(:final synthesize) => RemoteSpeaker(synthesize),
         SpeakOnDevice() => NativeTextToSpeech(language: language),
       }),

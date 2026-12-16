@@ -1471,7 +1471,7 @@ class FakeVoice extends Voice {
   @override
   Future<VoiceSession> start({
     Hearing? hearing,
-    required Speaking speaking,
+    Speaking? speaking,
     int speaker = 0,
     String? language,
   }) async {

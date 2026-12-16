@@ -44,12 +44,13 @@ class SherpaVoice extends Voice {
   @override
   Future<VoiceSession> start({
     Hearing? hearing,
-    required Speaking speaking,
+    Speaking? speaking,
     int speaker = 0,
     String? language,
   }) async => composeSession(
     hearing == null ? null : await sherpaListener(hearing),
     switch (speaking) {
+      null => Future.value(),
       SpeakOnDevice(:final model) => sherpaSpeaker(model, speaker),
       SpeakThrough(:final synthesize) => Future.value(
         RemoteSpeaker(synthesize),

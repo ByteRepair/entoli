@@ -31,6 +31,24 @@ tool call, not the "let me look" narration between calls. Voice mode reads the
 narration, and has to: it speaks as the reply streams, and which text is last
 is not known until the turn ends.
 
+## Dictating into the composer
+
+The microphone button beside Send writes what is said into the field, and it is
+**not voice mode** either: nothing is sent and nothing is answered. It is the
+other half of `Voice.start`, `speaking` being null, so no speech model is
+loaded.
+
+`Dictation` (`app/voice/dictation.dart`) is the whole of it: the session, its
+states and when it ends. The composer's model owns one and puts each utterance
+at the caret; the field is disabled while it is on, so the two never edit it at
+once. The X shuts the microphone at once and keeps the session until the
+sentence it was pressed on has been transcribed, or ten seconds. Sending ends it
+and drops that sentence, whose message has gone. It ends with the composer: a
+question taking its place, or another chat.
+
+It claims the microphone through `RunningVoice`, so it and voice mode end each
+other. Its waves are `VoiceBars`, which the voiceprint's disc draws too.
+
 ## The dock
 
 **Voice mode has no screen of its own.** The conversation stays on the chat

@@ -77,6 +77,14 @@ class _VoiceSection extends ConsumerWidget {
       const _VoiceNameField(),
       const _LanguageField(),
     ];
+    final recognition = _VoicePicker(
+      label: tr.recognitionModel,
+      role: ModelRole.transcription,
+      suggested: suggestedRecognition,
+      off: tr.nothingToListenWithVoice,
+      choice: voiceRecognitionChoice(settings),
+      onChanged: notifier.setVoiceRecognition,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -129,15 +137,7 @@ class _VoiceSection extends ConsumerWidget {
           ),
         // Where neither a download nor a provider can listen, the system's
         // engine is the only answer, and a picker of one says nothing.
-        if (style != VoiceStyle.realtime && voice.hasModelCatalog)
-          _VoicePicker(
-            label: tr.recognitionModel,
-            role: ModelRole.transcription,
-            suggested: suggestedRecognition,
-            off: tr.nothingToListenWithVoice,
-            choice: voiceRecognitionChoice(settings),
-            onChanged: notifier.setVoiceRecognition,
-          ),
+        if (style != VoiceStyle.realtime && voice.hasModelCatalog) recognition,
         if (style != VoiceStyle.realtime) ...speech,
         // For a room where listening the whole time does not work. It
         // replaces Mute with Talk: the same promise about the microphone,
@@ -155,11 +155,19 @@ class _VoiceSection extends ConsumerWidget {
             subtitle: tr.openTheMicrophoneOnlyWhile,
           ),
         ),
-        // Realtime answers in a voice of its own, so what reads a message
-        // out is no part of the conversation there, and is set apart.
+        // Realtime hears and answers by itself, so what reads a message out
+        // and what dictation listens with are no part of the conversation
+        // there, and are set apart.
         if (style == VoiceStyle.realtime) ...[
           SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
           ...speech,
+          if (voice.hasModelCatalog) ...[
+            SectionHeader(
+              tr.dictation,
+              description: tr.whatWritesDownYourWords,
+            ),
+            recognition,
+          ],
         ],
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],

@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/file_tools.dart" show guestWorkspacePath;
@@ -6,6 +8,7 @@ import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/wired_skill.dart";
 
 import "completion.dart";
+import "voice/dictation.dart";
 
 typedef SendCallback = void Function(String text, List<Attachment> attachments);
 
@@ -34,7 +37,7 @@ enum ComposerAction {
   queue,
   stop,
 
-  /// Dictate into the field.
+  /// Start dictating into the field, or stop.
   transcribe,
   voice,
   attachImage,
@@ -166,8 +169,14 @@ class ComposerBinding {
 /// change. [canSend] and [queues] are notifiers of their own, since they flip
 /// on keystrokes and only the buttons draw them.
 class ComposerModel extends ChangeNotifier {
-  ComposerModel(this.field, {required this.pick, this.camera = false}) {
+  ComposerModel(
+    this.field, {
+    required this.pick,
+    this.camera = false,
+    this.dictation,
+  }) {
     field.addListener(_sync);
+    dictation?.heard.listen(_dictated);
     _sync();
   }
 
@@ -176,6 +185,10 @@ class ComposerModel extends ChangeNotifier {
 
   /// Whether [ComposerAction.takePhoto] has a camera to open.
   final bool camera;
+
+  /// What [ComposerAction.transcribe] listens with, null for none. This
+  /// model's own, and disposed with it.
+  final Dictation? dictation;
 
   final ComposerText field;
 
@@ -228,6 +241,7 @@ class ComposerModel extends ChangeNotifier {
   @override
   void dispose() {
     field.removeListener(_sync);
+    dictation?.dispose();
     canSend.dispose();
     queues.dispose();
     super.dispose();
@@ -244,8 +258,7 @@ class ComposerModel extends ChangeNotifier {
       case ComposerAction.stop:
         _turn.onAbort();
       case ComposerAction.transcribe:
-        // TODO: dictate into the field.
-        break;
+        await dictation?.toggle();
       case ComposerAction.voice:
         _turn.onVoice?.call();
       case ComposerAction.attachImage:
@@ -262,6 +275,11 @@ class ComposerModel extends ChangeNotifier {
         final goal = goalStarted(field.text);
         field.edit(goal, goal.length);
     }
+  }
+
+  void _dictated(String words) {
+    final (:text, :caret) = dictationInserted(field.text, field.caret, words);
+    field.edit(text, caret);
   }
 
   void _openTrigger(CompletionKind kind) {
@@ -333,6 +351,8 @@ class ComposerModel extends ChangeNotifier {
   /// button.
   void submit({bool queue = false}) {
     if (!worthSending) return;
+    // What is still being transcribed belonged to the message that has gone.
+    unawaited(dictation?.cancel());
     final send = queue && queues.value ? _turn.onQueue! : _turn.onSend;
     send(field.message.trim(), List.of(_attachments));
     field.clear();
@@ -391,6 +411,18 @@ int triggerPosition(String text, int? caret, CompletionKind kind) =>
     text: text.replaceRange(token.start, caret, typed),
     caret: token.start + typed.length,
   );
+}
+
+/// [text] with [words] said at the [caret], or at the end where there is none,
+/// spaced off what is either side.
+({String text, int caret}) dictationInserted(
+  String text,
+  int? caret,
+  String words,
+) {
+  final at = caret ?? text.length;
+  final runsOn = at < text.length && !isCompletionSpace(text.codeUnitAt(at));
+  return _typedAt(text, at, runsOn ? "$words " : words);
 }
 
 /// [typed] inserted at [at], spaced off a word it would otherwise run into.

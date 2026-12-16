@@ -121,6 +121,8 @@ abstract class Voice {
   /// **With no [hearing] there is nothing to listen with**: no
   /// microphone is opened and the session only speaks. That is the button
   /// under a message, which reads one message out and is not voice mode.
+  /// **With no [speaking] there is nothing to speak with**, which is dictation:
+  /// the session only listens, and no speech model is loaded for it.
   ///
   /// **A session opens with the microphone shut**, whatever it was built with,
   /// and something has to ask for it — which is the whole of the turn-taking
@@ -132,7 +134,7 @@ abstract class Voice {
   /// in, null being whatever the device is set to. See [systemLanguages].
   Future<VoiceSession> start({
     Hearing? hearing,
-    required Speaking speaking,
+    Speaking? speaking,
     int speaker = 0,
     String? language,
   });

@@ -12,6 +12,7 @@ import "../providers.dart";
 import "composer.dart";
 import "devices/project.dart";
 import "selection.dart";
+import "voice/dictation.dart";
 
 /// The new-chat screen apart from how it is drawn: its composer, the
 /// settings the chat it makes will run under, whether one is being made, and
@@ -23,6 +24,7 @@ class NewChatSession {
       text,
       pick: (kind) => pickAttachments(_ref.read(filePickerProvider), kind),
       camera: _ref.read(filePickerProvider).canTakePhoto,
+      dictation: Dictation(_ref),
     );
     _ref.listen(newChatPromptProvider, (_, prompt) {
       if (prompt == null) return;

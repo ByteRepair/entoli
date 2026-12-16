@@ -48,12 +48,34 @@ Future<void> startVoiceChat(
   ref.read(voiceSeatProvider.notifier).open(null, meta: meta);
 }
 
-Future<bool> _haveModels(BuildContext context, WidgetRef ref) async {
-  if (ref.read(voiceReadyProvider)) return true;
+Future<bool> _haveModels(BuildContext context, WidgetRef ref) async =>
+    ref.read(voiceReadyProvider) ||
+    await _offerVoiceSettings(
+      context,
+      title: context.tr.chat.voiceModeIsNotSetUp,
+      message: context.tr.chat.pickHowYouTalkAnd,
+    );
+
+/// Whether there is a model to dictate with, offering the settings that pick
+/// one where there is not.
+Future<bool> haveDictationModel(BuildContext context, WidgetRef ref) async =>
+    ref.read(pickedRecognitionProvider) != null ||
+    await _offerVoiceSettings(
+      context,
+      title: context.tr.chat.dictationIsNotSetUp,
+      message: context.tr.chat.pickATranscriptionModel,
+    );
+
+/// Always false: what was asked for still has nothing to run on.
+Future<bool> _offerVoiceSettings(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) async {
   final go = await confirm(
     context,
-    title: context.tr.chat.voiceModeIsNotSetUp,
-    message: context.tr.chat.pickHowYouTalkAnd,
+    title: title,
+    message: message,
     confirmLabel: context.tr.chat.openSettings,
   );
   if (go && context.mounted) {

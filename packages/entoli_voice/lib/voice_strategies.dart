@@ -191,11 +191,11 @@ class SpeechFailures {
 class ComposedVoiceSession implements VoiceSession {
   ComposedVoiceSession(this._listener, this._speaker) {
     _listener?.events.listen(_onListener);
-    _speaker.signals.listen(_onSpeaker);
+    _speaker?.signals.listen(_onSpeaker);
   }
 
   final Listener? _listener;
-  final Speaker _speaker;
+  final Speaker? _speaker;
 
   final _events = StreamController<VoiceEvent>.broadcast();
   final _levelOf = ValueNotifier(0.0);
@@ -262,15 +262,15 @@ class ComposedVoiceSession implements VoiceSession {
   }
 
   @override
-  Future<void> speak(String text) => _speaker.speak(text);
+  Future<void> speak(String text) async => _speaker?.speak(text);
 
   @override
-  Future<void> stopSpeaking() => _speaker.stop();
+  Future<void> stopSpeaking() async => _speaker?.stop();
 
   @override
   Future<void> dispose() async {
     await _listener?.dispose();
-    await _speaker.dispose();
+    await _speaker?.dispose();
     await _events.close();
     _levelOf.dispose();
   }
@@ -280,7 +280,7 @@ class ComposedVoiceSession implements VoiceSession {
 /// the listener, which holds a recorder, an isolate or a subscription.
 Future<VoiceSession> composeSession(
   Listener? listener,
-  Future<Speaker> speaker,
+  Future<Speaker?> speaker,
 ) async {
   try {
     return ComposedVoiceSession(listener, await speaker);

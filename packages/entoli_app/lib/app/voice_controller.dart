@@ -15,8 +15,8 @@ import "../providers.dart";
 import "devices/chat.dart";
 import "hosted_chat.dart";
 import "selection.dart";
-import "read_aloud.dart";
 import "voice/live_dialogue.dart";
+import "voice/running_voice.dart";
 import "voice/turns_dialogue.dart";
 import "voice/voice_dialogue.dart";
 import "voice/voice_state.dart";
@@ -27,7 +27,8 @@ export "voice/voice_state.dart";
 /// said and answered is the chat's, so leaving voice mode leaves a chat to
 /// read. How the two talk is its [VoiceDialogue]'s, picked in [_dialogueOf];
 /// this is the session every dialogue is held in.
-class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
+class VoiceController extends Notifier<VoiceViewState>
+    implements VoiceStage, MicrophoneHolder {
   VoiceController(String? openChatId) : _chatId = openChatId;
 
   /// The chat being spoken into: the one this session was opened over, or the
@@ -211,14 +212,9 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       );
     }
 
-    // One session at a time, and there are two things that could be holding
-    // one. `ReadAloud` has a speech model of its own, and a message still being
-    // read out would be a second copy of it talking over this one.
-    await ref.read(readAloudProvider.notifier).stop();
-    if (!ref.mounted) return;
-    // The other is another voice page. `state.isOn` above has already answered
-    // for this one, so anything still running here is somebody else's.
-    await ref.read(runningVoiceProvider)?.handOver();
+    // `state.isOn` above has already answered for this one, so anything still
+    // running here is somebody else's.
+    await _running.clear();
     if (!ref.mounted) return;
 
     final pushToTalk = settings.voicePushToTalk;
@@ -263,6 +259,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   /// microphone** on the way out, on the one path where another session is
   /// trying to take it. It also keeps the log write off the device's critical
   /// path: the caller is waiting to open a microphone this has already let go.
+  @override
   Future<void> handOver() async {
     final id = _chatId;
     await stop();
@@ -374,33 +371,6 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     return true;
   }
 }
-
-/// Whichever session is running, and null where none is. **One at a time is a
-/// property of the device** — a `VoiceSession` is the microphone and a worker
-/// isolate, and there is one of each — so it is written down here rather than
-/// assumed from there being one page. Two are reachable: the assistant gesture
-/// pushes a voice page over whatever is on screen, a running session included.
-///
-/// The controller itself rather than its key, because the key is how a page was
-/// opened and two sessions can share one — see "Taking turns".
-class RunningVoice extends Notifier<VoiceController?> {
-  @override
-  VoiceController? build() => null;
-
-  void claim(VoiceController voice) => state = voice;
-
-  /// Only its own claim: a session shutting down after another has taken over
-  /// must not take the new one's microphone away with it. And only while there
-  /// is somewhere to release it to — a session is shut down from `onDispose`,
-  /// which on the way out of the app runs after this has gone itself.
-  void release(VoiceController voice) {
-    if (ref.mounted && identical(state, voice)) state = null;
-  }
-}
-
-final runningVoiceProvider = NotifierProvider<RunningVoice, VoiceController?>(
-  RunningVoice.new,
-);
 
 /// Keyed on the chat, or on null for a session with no chat yet.
 ///

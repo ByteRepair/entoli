@@ -18,10 +18,13 @@ import "../../../core/l10n/translation.dart";
 import "../../../providers.dart";
 import "../../widgets/completion_field.dart";
 import "../../../app/composer.dart";
+import "../../../app/voice/dictation.dart";
+import "../../voice/voice_dock.dart" show haveDictationModel;
 import "composer_controller.dart";
 import "composer_embed.dart";
 import "composer_words.dart";
-import "speech_buttons.dart";
+import "dictation_button.dart";
+import "tucked.dart";
 export "../../../app/composer.dart" show SendCallback;
 
 /// Where the composer puts a [ComposerAction]: a button of its own,
@@ -153,7 +156,16 @@ class ComposerState extends ConsumerState<Composer> {
 
   void _adopt() {
     _model.addListener(_reshaped);
+    _model.dictation?.addListener(_dictationChanged);
     _sendState = Listenable.merge([_model.canSend, _model.queues]);
+  }
+
+  /// Let [model] go, and the microphone with it: one left open over a message
+  /// nobody is looking at is the bug.
+  void _release(ComposerModel model) {
+    model.removeListener(_reshaped);
+    model.dictation?.removeListener(_dictationChanged);
+    unawaited(model.dictation?.stop());
   }
 
   @override
@@ -167,7 +179,7 @@ class ComposerState extends ConsumerState<Composer> {
   void didUpdateWidget(Composer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.model != oldWidget.model) {
-      oldWidget.model.removeListener(_reshaped);
+      _release(oldWidget.model);
       _adopt();
     }
     _model.bind(widget.binding);
@@ -175,13 +187,28 @@ class ComposerState extends ConsumerState<Composer> {
 
   @override
   void dispose() {
-    _model.removeListener(_reshaped);
+    _release(_model);
     _focus.dispose();
     super.dispose();
   }
 
   void _reshaped() {
     if (mounted) setState(() {});
+  }
+
+  /// The field is the microphone's: nothing else edits it meanwhile.
+  bool get _dictating => _model.dictation?.isOn ?? false;
+
+  void _dictationChanged() {
+    _reshaped();
+    if (_model.dictation?.state case DictationOff(:final error?)) {
+      say(context, error);
+    }
+  }
+
+  Future<void> _toggleDictation() async {
+    if (!_dictating && !await haveDictationModel(context, ref)) return;
+    if (mounted) await _run(ComposerAction.transcribe);
   }
 
   /// Attach what the clipboard holds other than text. False where it held
@@ -300,6 +327,7 @@ class ComposerState extends ConsumerState<Composer> {
           child: CompletionField(
             key: _field,
             focusNode: _focus,
+            enabled: !_dictating,
             controller: _controller,
             project: widget.binding.project,
             device: widget.binding.device,
@@ -319,7 +347,9 @@ class ComposerState extends ConsumerState<Composer> {
                 : wired
                 ? _wiredField(theme)
                 : _messageField.copyWith(
-                    hintText: context.tr.chat.messageSentence,
+                    hintText: _dictating
+                        ? context.tr.chat.listening
+                        : context.tr.chat.messageSentence,
                   ),
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.enter, control: true):
@@ -365,6 +395,7 @@ class ComposerState extends ConsumerState<Composer> {
                       // Each entry carries its action as its value, so it runs once
                       // the menu has closed rather than under it.
                       PopupMenuButton<ComposerAction>(
+                        enabled: !_dictating,
                         icon: const Icon(Icons.add),
                         tooltip: context.tr.chat.attachOrInsert,
                         onSelected: _run,
@@ -375,34 +406,47 @@ class ComposerState extends ConsumerState<Composer> {
                       // something typed is something to send rather than to say.
                       ValueListenableBuilder<bool>(
                         valueListenable: _model.canSend,
-                        builder: (context, canSend, _) => SpeechButtons(
-                          visible:
+                        builder: (context, canSend, child) => Tucked(
+                          shown:
                               widget.binding.onVoice != null &&
                               !widget.binding.agentSpeaking &&
+                              !_dictating &&
                               !canSend,
-                          onTranscribe: () => _run(ComposerAction.transcribe),
-                          onVoice: () => _run(ComposerAction.voice),
+                          child: child!,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: IconButton(
+                            onPressed: () => _run(ComposerAction.voice),
+                            icon: const Icon(Icons.graphic_eq),
+                            tooltip: context.tr.chat.voiceMode,
+                          ),
                         ),
                       ),
+                      // Right of the voice button, so it is never moved from
+                      // under the pointer by that one going.
+                      if (_model.dictation case final dictation?)
+                        Tucked(
+                          shown: _dictating || !widget.binding.agentSpeaking,
+                          child: DictationButton(
+                            state: dictation.state,
+                            onPressed: _toggleDictation,
+                          ),
+                        ),
                       // The quieter of the two ways to say something over a
-                      // running turn, in the slot the speech buttons give up:
+                      // running turn, in the slot the voice button gives up:
                       // outlined beside the filled Send, which steers.
                       ValueListenableBuilder<bool>(
                         valueListenable: _model.queues,
-                        builder: (context, queues, _) => AnimatedSize(
-                          duration: const Duration(milliseconds: 180),
-                          curve: Curves.easeOut,
-                          child: queues
-                              ? Padding(
-                                  padding: const EdgeInsets.only(left: 4),
-                                  child: IconButton.outlined(
-                                    onPressed: () => _run(ComposerAction.queue),
-                                    icon: const Icon(Icons.schedule_send),
-                                    tooltip:
-                                        context.tr.chat.sendAfterThisTurnAlt,
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
+                        builder: (context, queues, child) =>
+                            Tucked(shown: queues, child: child!),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: IconButton.outlined(
+                            onPressed: () => _run(ComposerAction.queue),
+                            icon: const Icon(Icons.schedule_send),
+                            tooltip: context.tr.chat.sendAfterThisTurnAlt,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
