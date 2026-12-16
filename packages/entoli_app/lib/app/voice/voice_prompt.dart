@@ -38,52 +38,54 @@ sealed class VoicePrompt {
 
 /// What answering a [VoicePrompt] comes to.
 sealed class PromptStep {
-  const PromptStep();
+  const PromptStep(this.told);
+
+  /// What the voice is told of it.
+  final String told;
 }
 
 /// The prompt has more to ask.
 final class AsksMore extends PromptStep {
-  const AsksMore(this.next);
+  const AsksMore(super.told, this.next);
   final VoicePrompt next;
 }
 
 /// The prompt has its answer, which [give] hands the turn.
 final class Settled extends PromptStep {
-  const Settled(this.told, this.give);
-
-  /// What the voice is told of it.
-  final String told;
+  const Settled(super.told, this.give);
   final Future<void> Function(TurnDriver driver) give;
 }
 
 /// A call waiting to be allowed, with the answers its banner offers.
 final class PermissionPrompt extends VoicePrompt {
-  PermissionPrompt(this._approval, this._offers);
+  PermissionPrompt(this._approval, this._offered);
 
   final ToolApproval _approval;
-  final ({bool allow, bool always}) _offers;
+  final Set<ApprovalResponse> _offered;
 
-  late final Map<String, ApprovalResponse> _responses = {
-    if (_offers.allow) "allow": ApprovalResponse.allow,
-    "deny": ApprovalResponse.deny,
-    if (_offers.always) ...{
-      "always allow in this chat": ApprovalResponse.alwaysAllowChat,
-      "always allow in this project": ApprovalResponse.alwaysAllowProject,
-    },
+  static String _nameOf(ApprovalResponse response) => switch (response) {
+    ApprovalResponse.allow => "allow",
+    ApprovalResponse.deny => "deny",
+    ApprovalResponse.alwaysAllowChat => "always allow in this chat",
+    ApprovalResponse.alwaysAllowProject => "always allow in this project",
   };
 
   @override
   String get id => _approval.id;
 
   @override
-  String get asks => livePermission(_approval, standing: _offers.always);
+  String get asks => livePermission(
+    _approval,
+    standing: _offered.contains(ApprovalResponse.alwaysAllowChat),
+  );
 
   @override
-  List<String> get answers => [..._responses.keys];
+  List<String> get answers => [..._offered.map(_nameOf)];
 
   @override
   PromptStep? choose(String answer, {required String heard}) {
-    final response = _responses[answer.trim().toLowerCase()];
+    final named = answer.trim().toLowerCase();
+    final response = _offered.firstWhereOrNull((r) => _nameOf(r) == named);
     if (response == null) return null;
     return Settled(
       response.isAllow ? livePromptAllowed : livePromptDenied,
@@ -137,7 +139,7 @@ final class QuestionPrompt extends VoicePrompt {
   PromptStep _answer(String? answer) {
     final answers = [..._answered, answer];
     return answers.length < _request.questions.length
-        ? AsksMore(QuestionPrompt(_request, answers))
+        ? AsksMore(liveQuestionAnswered, QuestionPrompt(_request, answers))
         : Settled(
             liveQuestionAnswered,
             (driver) => driver.answerQuestions(id, answers),

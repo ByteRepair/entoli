@@ -38,7 +38,7 @@ class LiveDialogue implements VoiceDialogue {
       liveInstructions(_stage.view?.chat?.messages ?? const []),
     );
     _events = _session.events.listen(_onLive);
-    if (_stage.view case final view?) _prompts.follow(view);
+    _prompts.follow();
     _tellHeld();
   }
 
@@ -98,8 +98,8 @@ class LiveDialogue implements VoiceDialogue {
   /// on work that may take minutes; what came of it follows in [chatChanged].
   Future<void> _handOff(HandedOff call) async {
     final heard = _prompts.wordsOf(call);
-    if (_prompts.isWaiting) {
-      return _session.report(_prompts.refusal, to: call);
+    if (_prompts.refusal case final refusal?) {
+      return _session.report(refusal, to: call);
     }
     _prompts.wordsAnswered();
     if (heard.isEmpty) return _session.report(liveNothingHeard, to: call);
@@ -118,7 +118,7 @@ class LiveDialogue implements VoiceDialogue {
     if (!_stage.isOn || was == null) return;
     _typed.addAll(_newlyTyped(was.chat, now.chat));
     if (now.isRunning) _progress.addAll(_newlySaid(was.chat, now.chat));
-    _prompts.follow(now);
+    _prompts.follow();
     if (was.isRunning && !now.isRunning) {
       // What came of it says it all.
       _progress.clear();

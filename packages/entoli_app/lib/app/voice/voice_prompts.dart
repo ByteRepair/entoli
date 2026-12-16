@@ -4,7 +4,6 @@ import "package:collection/collection.dart";
 import "package:entoli_core/agent/live_prompt.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/room/room_state.dart";
 
 import "voice_dialogue.dart";
 import "voice_prompt.dart";
@@ -38,14 +37,12 @@ class VoicePrompts {
   /// reports them with the first alone.
   ({String heard, int? prompt})? _words;
 
-  /// Whether the work waits on the user.
-  bool get isWaiting => _asked != null;
-
-  /// Takes up what [view] waits on, staying with the prompt being asked for
+  /// Takes up what the chat waits on, staying with the prompt being asked for
   /// as long as that is.
-  void follow(ChatViewState view) {
+  void follow() {
+    final view = _stage.view;
     final driver = _stage.driver;
-    if (driver == null) return;
+    if (view == null || driver == null) return;
     final waiting = VoicePrompt.waitingIn(view, driver);
     _given.retainAll([for (final prompt in waiting) prompt.id]);
     waiting.removeWhere((prompt) => _given.contains(prompt.id));
@@ -88,8 +85,12 @@ class VoicePrompts {
     return _words?.heard ?? "";
   }
 
-  /// What the voice is told on handing off while the work waits.
-  String get refusal => livePromptFirst(_asked!.number);
+  /// What the voice is told on handing off while the work waits on the user.
+  /// Null where it does not.
+  String? get refusal => switch (_asked) {
+    final asked? => livePromptFirst(asked.number),
+    null => null,
+  };
 
   /// Answers the prompt with what the voice made of the user's words, and
   /// says what to tell the voice.
@@ -100,18 +101,15 @@ class VoicePrompts {
     if (_words?.prompt != asked.number) {
       return livePromptUnanswered(asked.number);
     }
-    final String told;
-    switch (asked.prompt.choose(call.answer, heard: heard)) {
-      case null:
-        return livePromptTakes(asked.prompt.answers);
+    final step = asked.prompt.choose(call.answer, heard: heard);
+    if (step == null) return livePromptTakes(asked.prompt.answers);
+    switch (step) {
       case AsksMore(:final next):
-        told = liveQuestionAnswered;
         _ask(next);
-      case final Settled settled:
-        told = settled.told;
-        unawaited(_give(asked.prompt, settled));
+      case Settled():
+        unawaited(_give(asked.prompt, step));
     }
-    return [told, ...updates()].join("\n\n");
+    return [step.told, ...updates()].join("\n\n");
   }
 
   /// Gives the work its answer. The next prompt is taken up at once, the
@@ -120,7 +118,7 @@ class VoicePrompts {
     final driver = _stage.driver!;
     _given.add(prompt.id);
     _asked = null;
-    follow(_stage.view!);
+    follow();
     try {
       await settled.give(driver);
     } catch (e) {

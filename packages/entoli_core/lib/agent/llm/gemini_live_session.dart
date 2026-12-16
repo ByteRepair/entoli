@@ -37,7 +37,7 @@ class GeminiLiveSession implements LiveSession {
 
   /// Calls held for the user's words, which the service writes down in
   /// pieces, some or all of them after the call they led to.
-  final _calls = <({String tool, String id, Map? arguments})>[];
+  final _calls = <ToolCalled Function(String heard)>[];
   Timer? _wordsDue;
 
   /// The words of the turn being held went with an earlier call of it, so a
@@ -196,7 +196,11 @@ class GeminiLiveSession implements LiveSession {
               "name":
                   final String tool && (HandOffTool.name || AnswerTool.name),
             }:
-              _calls.add((tool: tool, id: id, arguments: call["args"] as Map?));
+              final arguments = call["args"] as Map?;
+              _calls.add(
+                (heard) =>
+                    ToolCalled.of(tool, id, arguments: arguments, heard: heard),
+              );
               _awaitWords();
           }
         }
@@ -217,10 +221,8 @@ class GeminiLiveSession implements LiveSession {
       logFailure("voice", "an utterance's words never came");
     }
     _wordsTaken = true;
-    for (final (:tool, :id, :arguments) in _calls) {
-      _events.add(
-        ToolCalled.of(tool, id, arguments: arguments, heard: _taken(_heard)),
-      );
+    for (final call in _calls) {
+      _events.add(call(_taken(_heard)));
     }
     _calls.clear();
   }

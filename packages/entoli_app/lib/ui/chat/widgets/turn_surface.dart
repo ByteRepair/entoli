@@ -63,28 +63,23 @@ class TurnSurface extends StatelessWidget {
             if (said != null) onWithdrawn(said);
           },
         ),
-        for (final approval in surface.approvals)
-          if (approvalAnswers(notifier, approval) case final offers)
-            ApprovalBanner(
-              approval: approval,
-              onAllow: !offers.allow
-                  ? null
-                  : () => notifier.answer(approval, ApprovalResponse.allow),
-              onDeny: () => notifier.answer(approval, ApprovalResponse.deny),
-              onAlwaysAllowChat: !offers.always
-                  ? null
-                  : () => notifier.answer(
-                      approval,
-                      ApprovalResponse.alwaysAllowChat,
-                    ),
-              onAlwaysAllowProject: !offers.always
-                  ? null
-                  : () => notifier.answer(
-                      approval,
-                      ApprovalResponse.alwaysAllowProject,
-                    ),
-            ),
+        for (final approval in surface.approvals) _banner(approval),
       ],
+    );
+  }
+
+  Widget _banner(ToolApproval approval) {
+    final offered = approvalAnswers(notifier, approval);
+    void answer(ApprovalResponse response) =>
+        notifier.answer(approval, response);
+    VoidCallback? on(ApprovalResponse response) =>
+        offered.contains(response) ? () => answer(response) : null;
+    return ApprovalBanner(
+      approval: approval,
+      onAllow: on(ApprovalResponse.allow),
+      onDeny: () => answer(ApprovalResponse.deny),
+      onAlwaysAllowChat: on(ApprovalResponse.alwaysAllowChat),
+      onAlwaysAllowProject: on(ApprovalResponse.alwaysAllowProject),
     );
   }
 }

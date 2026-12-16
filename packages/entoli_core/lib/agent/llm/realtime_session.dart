@@ -242,12 +242,8 @@ class RealtimeSession implements LiveSession {
           "call_id": final String id,
         }:
           final arguments = decodeArgs(item["arguments"] as String?);
-          calls.putIfAbsent(
-            tool,
-            () =>
-                (heard) =>
-                    ToolCalled.of(tool, id, arguments: arguments, heard: heard),
-          );
+          calls[tool] ??= (heard) =>
+              ToolCalled.of(tool, id, arguments: arguments, heard: heard);
       }
     }
     if (calls.isNotEmpty) return calls.values.forEach(_heard.answered);
