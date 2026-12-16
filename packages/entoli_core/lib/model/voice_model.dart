@@ -112,6 +112,10 @@ sealed class VoiceModel {
 
   /// Which half of the model directory it installs into: one of [voiceFolders].
   String get folder;
+
+  /// Files an install from before the engine wanted them may lack, which
+  /// makes it one to fetch again.
+  Iterable<String> get requires => const [];
 }
 
 /// The two halves of the model directory. Listed here beside the getter that
@@ -183,6 +187,9 @@ class SpeechModel extends VoiceModel {
 
   @override
   String get folder => "tts";
+
+  @override
+  Iterable<String> get requires => [...lexicons, rules];
 
   final String model;
   final String tokens;

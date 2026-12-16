@@ -33,17 +33,12 @@ class FileVoiceModelStore extends VoiceModelStore {
     return _isWhole(dir, model) ? dir : null;
   }
 
-  /// Marked, and holding what the engine pronounces with: a speech model
-  /// installed before the engine wanted either file is one to fetch again.
+  /// Marked, and holding what [model] requires, if the catalog still names it.
   bool _isWhole(String dir, VoiceModel? model) =>
       File(p.join(dir, _marker)).existsSync() &&
-      switch (model) {
-        SpeechModel(:final lexicons, :final rules) => [
-          ...lexicons,
-          rules,
-        ].every((name) => File(p.join(dir, name)).existsSync()),
-        _ => true,
-      };
+      (model?.requires ?? const []).every(
+        (name) => File(p.join(dir, name)).existsSync(),
+      );
 
   /// Read off the disk rather than off the catalog: what is installed is a
   /// directory with a marker in it, and a model the catalog has since renamed
