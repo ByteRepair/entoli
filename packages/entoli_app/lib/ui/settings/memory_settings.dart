@@ -1,13 +1,11 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
-import "../../app/model_role.dart";
 import "../../app/settings/model_roles.dart" show memoryRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
@@ -172,8 +170,6 @@ class _AutoMemorySection extends ConsumerWidget {
                 at: _app,
                 title: tr.settings.memoryLlm,
                 offLabel: tr.common.off,
-                defaultOf: LlmProviderConfig.lightDefaultOf,
-                role: ModelRole.text,
                 description: tr.settings.whatWritesMemoriesInThe,
               ),
             ],

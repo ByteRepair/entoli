@@ -158,22 +158,18 @@ String modelFieldLabel({
       provider != null ||
       choice.providerId == null ||
       listed.any((m) => m.providerId == choice.providerId);
-  return reachable ? modelName(providers, listed, choice, tr) : nullLabel;
+  return reachable ? modelName(providers, listed, choice) : nullLabel;
 }
 
 /// A chosen model by the name the catalog gives it, then the on-device list's,
-/// then its id; "the app default" where nothing is chosen.
+/// then its id.
 String modelName(
   List<LlmProviderConfig> providers,
   List<ModelOption> listed,
   ModelChoice choice,
-  Translations tr,
 ) {
   final provider = providers.firstWhereOrNull((p) => p.id == choice.providerId);
-  final model =
-      choice.modelId ??
-      (provider == null ? null : LlmProviderConfig.chatDefaultOf(provider));
-  if (model == null) return tr.models.theAppDefault;
+  final model = choice.modelId!;
   return modelInfoOf(provider, model)?.name ??
       listed
           // A model stored without its provider, as an older chat's was.
@@ -333,7 +329,7 @@ class ModelField {
       serving: serving,
       tr: tr,
     );
-    final answers = standsFor.providerId != null || standsFor.modelId != null;
+    final answers = standsFor != noModel;
     final provider = serving.firstWhereOrNull(
       (p) => p.id == standsFor.providerId,
     );
@@ -351,20 +347,18 @@ class ModelField {
             name: tr.models.automatic,
             fallback: answers ? provider?.displayName ?? model : offLabel,
           );
-    final unset = choice.providerId == null && choice.modelId == null;
+    final unset = choice == noModel;
     return ModelField._(
       label: error != null
           ? missingModelLabel.said(tr)
           : unset
           ? nullEntry
-          : said(choice == modelOff ? _nothing : choice, offLabel ?? nullEntry),
+          : said(choice, offLabel ?? nullEntry),
       error: error,
       nullEntry: nullEntry,
       using: unset && answers ? tr.models.usingName(name: model) : null,
     );
   }
-
-  static const ModelChoice _nothing = (providerId: null, modelId: null);
 
   final String label;
   final String? error;

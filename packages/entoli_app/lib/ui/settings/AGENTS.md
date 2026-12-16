@@ -172,9 +172,8 @@ deciding to it.
 
 What a row stands for is an `AdvancedValue`
 (`packages/entoli_app/lib/app/settings/advanced.dart`): a setting, whose default
-is the level holding nothing of its own; a model role, whose default is what the
-app picks itself (`roleDefault`, the first provider that suggests one), so Off
-while a provider suggests a model counts as changed; or an action, never
+is the level holding nothing of its own; a model role, whose default is
+Automatic, holding neither key, so Off counts as changed; or an action, never
 changed. `AdvancedSight` turns them into whether the row is drawn and whether it
 carries a reset, and `AdvancedFilter` asks a part's `advancedDrawn` whether
 it is drawn.

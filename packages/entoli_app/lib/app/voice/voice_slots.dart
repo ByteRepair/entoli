@@ -4,6 +4,7 @@ import "package:entoli_core/model/model_capability.dart" show ModelRef;
 import "package:entoli_core/model/settings/keys.dart";
 
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
+import "../model_role.dart";
 import "../settings/model_roles.dart";
 
 /// What voice mode listens and speaks with: an on-device model under
@@ -13,8 +14,8 @@ const voiceRecognitionSlot = ModelSlot(
     provider: SettingKeys.voiceRecognitionProviderId,
     model: SettingKeys.voiceRecognitionModelId,
   ),
+  ModelRole.transcription,
   suggested: _suggestedRecognition,
-  listed: false,
 );
 
 const voiceSpeechSlot = ModelSlot(
@@ -22,8 +23,8 @@ const voiceSpeechSlot = ModelSlot(
     provider: SettingKeys.voiceSpeechProviderId,
     model: SettingKeys.voiceSpeechModelId,
   ),
+  ModelRole.speech,
   suggested: _suggestedSpeech,
-  listed: false,
 );
 
 /// What holds a realtime conversation by itself.
@@ -32,18 +33,19 @@ const voiceLiveSlot = ModelSlot(
     provider: SettingKeys.voiceLiveProviderId,
     model: SettingKeys.voiceLiveModelId,
   ),
+  ModelRole.speechToSpeech,
   suggested: _suggestedLive,
-  listed: false,
 );
 
-/// The chat model that talks between the two.
+/// The chat model that talks between the two, handing work over through a
+/// tool.
 const voiceTalkerSlot = ModelSlot(
   (
     provider: SettingKeys.voiceTalkerProviderId,
     model: SettingKeys.voiceTalkerModelId,
   ),
+  ModelRole.agent,
   suggested: LlmProviderConfig.lightDefaultOf,
-  chats: true,
 );
 
 /// The model each provider suggests for one of voice mode's pickers, which is

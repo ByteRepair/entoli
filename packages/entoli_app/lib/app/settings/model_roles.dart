@@ -8,6 +8,8 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 
+import "../model_role.dart";
+
 /// A setting that names a model: the provider it is on, and its id there.
 typedef ModelRoleKeys = ({Setting<String> provider, Setting<String> model});
 
@@ -53,25 +55,23 @@ void assignRole(AppSettings s, ModelRoleKeys keys, ModelChoice choice) => s.doc
 
 /// One model setting, and the model each provider suggests for it.
 class ModelSlot {
-  const ModelSlot(
-    this.keys, {
-    required this.suggested,
-    this.chats = false,
-    this.listed = true,
-  });
+  const ModelSlot(this.keys, this.role, {required this.suggested});
 
   final ModelRoleKeys keys;
+
+  /// What its model is for, which decides what its picker offers.
+  final ModelRole role;
 
   /// A provider's own pick for this role, null where it has none.
   final String? Function(LlmProviderConfig) suggested;
 
   /// Whether a provider's own list of models names every one it has for
   /// this role. Not a voice model, which no endpoint lists.
-  final bool listed;
+  bool get listed => !role.voice;
 
   /// Whether a chat model answers it, so the chat's own can where its
   /// provider suggests nothing lighter.
-  final bool chats;
+  bool get chats => role.chat;
 
   /// Whether [provider] suggests a model for this role.
   bool suggestedBy(LlmProviderConfig provider) => suggested(provider) != null;
@@ -105,8 +105,6 @@ class DeviceModels {
   final Set<ModelRoleKeys> ownOnly;
 }
 
-const ModelChoice _none = (providerId: null, modelId: null);
-
 /// Every model setting, and the one order each is answered in; see "The
 /// model catalog" in `packages/entoli_app/lib/ui/widgets/AGENTS.md`.
 class ModelRoles {
@@ -130,17 +128,17 @@ class ModelRoles {
 
   ModelChoice _answering(AppSettings s, ModelSlot slot, DeviceModels device) {
     final held = slot.of(s);
-    if (held == _none || device.ownOnly.contains(slot.keys)) {
+    if (held == noModel || device.ownOnly.contains(slot.keys)) {
       return automatic(s, slot, device);
     }
-    return held == modelOff ? _none : held;
+    return held == modelOff ? noModel : held;
   }
 
   /// What answers [slot] while the user has picked nothing: the chat model's
   /// provider, then the others as they are listed, then this device.
   ModelChoice automatic(AppSettings s, ModelSlot slot, DeviceModels device) {
     final own = device.own[slot.keys];
-    if (device.ownOnly.contains(slot.keys)) return own ?? _none;
+    if (device.ownOnly.contains(slot.keys)) return own ?? noModel;
     final chat = slotOf(defaultRole);
     if (slot.keys != chat.keys) {
       final main = _answering(s, chat, device);
@@ -164,7 +162,7 @@ class ModelRoles {
     final suggesting = s.llmProviders.firstWhereOrNull(slot.suggestedBy);
     return suggesting != null
         ? (providerId: suggesting.id, modelId: null)
-        : own ?? _none;
+        : own ?? noModel;
   }
 
   static const _onDevice = {localProviderId, appleProviderId};
@@ -176,7 +174,7 @@ class ModelRoles {
     for (final slot in slots) {
       final held = slot.of(s);
       if (held.providerId == null || !gone(slot, held)) continue;
-      slot.assign(s, _none);
+      slot.assign(s, noModel);
       dropped = true;
     }
     return dropped;

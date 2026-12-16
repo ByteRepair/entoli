@@ -17,9 +17,9 @@ sealed class AdvancedValue {
 
   bool isAdvancedAt(SettingScope level);
 
-  bool isDefaultAt(SettingsScope scope);
-
-  Map<Setting, Object?> defaultAt(SettingsScope scope);
+  /// Whether a reset, which empties each of [settings], would change nothing.
+  bool isDefaultAt(SettingsScope scope) =>
+      settings.every((s) => scope.own(s) == null);
 }
 
 /// One setting. It is at its default where a reset would change nothing:
@@ -37,9 +37,6 @@ final class AdvancedSetting extends AdvancedValue {
 
   @override
   bool isDefaultAt(SettingsScope scope) => !scope.offersReset(setting);
-
-  @override
-  Map<Setting, Object?> defaultAt(SettingsScope scope) => {setting: null};
 }
 
 /// A model role, whose two keys are written together and whose model key
@@ -55,16 +52,6 @@ final class AdvancedModel extends AdvancedValue {
   @override
   bool isAdvancedAt(SettingScope level) =>
       keys.model.advancedAt.contains(level);
-
-  @override
-  bool isDefaultAt(SettingsScope scope) =>
-      scope.own(keys.provider) == null && scope.own(keys.model) == null;
-
-  @override
-  Map<Setting, Object?> defaultAt(SettingsScope scope) => {
-    keys.provider: null,
-    keys.model: null,
-  };
 }
 
 /// A control that opens something rather than holding a value, such as a
@@ -81,12 +68,6 @@ final class AdvancedAction extends AdvancedValue {
 
   @override
   bool isAdvancedAt(SettingScope level) => level == SettingScope.app;
-
-  @override
-  bool isDefaultAt(SettingsScope scope) => true;
-
-  @override
-  Map<Setting, Object?> defaultAt(SettingsScope scope) => const {};
 }
 
 /// Whether a row of advanced values is drawn at one level, and with what.
@@ -128,9 +109,7 @@ final class AdvancedSight {
   final bool changed;
 
   /// Whether the reset is live: the level holds something of the row's,
-  /// advanced here or not. Asked only of a row that draws one, since a
-  /// value's default can be costly or undefined at a level it is not
-  /// advanced at.
+  /// advanced here or not.
   bool get offersReset => _values.any((v) => !v.isDefaultAt(_scope));
 
   /// Whether the row has a reset's place: it stands for something a level

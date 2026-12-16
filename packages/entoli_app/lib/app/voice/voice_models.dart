@@ -94,10 +94,12 @@ Speaking? speakingOf(VoicePick? pick, AgentBackend backend) => pick == null
           .resolveModel<SynthesisModel>(pick.model)
           ?.speaking(voice: pick.voice);
 
-/// Which of [speaking]'s speakers is used: the one picked, unless it was
-/// another model's and this one has fewer.
+/// Which of [speaking]'s speakers is used.
 int speakerOf(Speaking speaking, AppSettings settings) => switch (speaking) {
-  SpeakOnDevice(:final model) when settings.voiceSpeaker >= model.speakers => 0,
+  SpeakOnDevice(:final model) => speakerAmong(
+    model.speakers,
+    settings.voiceSpeaker,
+  ),
   _ => settings.voiceSpeaker,
 };
 

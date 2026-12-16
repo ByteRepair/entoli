@@ -2,7 +2,6 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show inK;
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_options.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
@@ -11,12 +10,11 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
-import "../../app/model_role.dart";
 import "../../app/settings/advanced.dart";
-import "../../app/settings/model_roles.dart" show classifierRole, suggestRole;
+import "../../app/settings/model_roles.dart"
+    show classifierRole, defaultRole, imageRole, suggestRole, titleRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
-import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../../providers.dart" show resolvedSettingsProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
@@ -32,10 +30,7 @@ const _app = AppAddress();
 /// What answers a new chat. A live reference, not a snapshot: retargeting it
 /// retargets every chat that pinned nothing.
 ScopedModel newChatModelField(Translations tr) => ScopedModel(
-  keys: (
-    provider: SettingKeys.defaultProviderId,
-    model: SettingKeys.defaultModelId,
-  ),
+  keys: defaultRole,
   at: _app,
   title: tr.chat.llm,
   offLabel: noneOptionLabel.said(tr),
@@ -43,15 +38,10 @@ ScopedModel newChatModelField(Translations tr) => ScopedModel(
 
 /// What names a new chat.
 ScopedModel titleModelField(Translations tr) => ScopedModel(
-  keys: (
-    provider: SettingKeys.titleProviderId,
-    model: SettingKeys.titleModelId,
-  ),
+  keys: titleRole,
   at: _app,
   title: tr.settings.titleLlm,
   offLabel: tr.common.off,
-  defaultOf: LlmProviderConfig.lightDefaultOf,
-  role: ModelRole.shortAsk,
   description: tr.settings.namesAChatFromIts,
 );
 
@@ -127,8 +117,6 @@ class _SuggestRows extends ConsumerWidget {
           at: _app,
           title: tr.settings.suggestReplies,
           offLabel: tr.common.off,
-          defaultOf: LlmProviderConfig.lightDefaultOf,
-          role: ModelRole.shortAsk,
           description: tr.settings.suggestsRepliesYouMightSend,
         ),
         EnabledRows(
@@ -170,15 +158,10 @@ class _ImageSection extends ConsumerWidget {
       children: [
         SectionHeader(context.tr.settings.imageGeneration),
         ScopedModel(
-          keys: (
-            provider: SettingKeys.imageProviderId,
-            model: SettingKeys.imageModelId,
-          ),
+          keys: imageRole,
           at: _app,
           title: context.tr.settings.imageLlm,
           offLabel: context.tr.common.off,
-          defaultOf: (config) => providerOf(config).imageModel,
-          role: ModelRole.image,
           description: context.tr.settings.letsTheAgentMakeImages,
         ),
         EnabledRows(
@@ -215,8 +198,6 @@ class _ClassifierRow extends SettingsRowWidget {
     at: at,
     title: context.tr.settings.classifierLlm,
     offLabel: context.tr.common.off,
-    defaultOf: LlmProviderConfig.lightDefaultOf,
-    role: ModelRole.shortAsk,
     description: context.tr.settings.classifiesCommandsAsSafeDangerous,
   );
 }

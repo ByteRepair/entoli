@@ -963,8 +963,10 @@ abstract class ModelOption with _$ModelOption {
 /// pair or it is nothing — never one half.
 typedef ModelChoice = ({String? providerId, String? modelId});
 
-/// A model setting the user turned off, as it is stored. One that holds
-/// nothing is Automatic instead; see "The model catalog" in
+/// Nothing picked, which a model setting reads as Automatic.
+const ModelChoice noModel = (providerId: null, modelId: null);
+
+/// A model setting the user turned off, as it is stored. See "The model catalog" in
 /// `packages/entoli_app/lib/ui/widgets/AGENTS.md`.
 const ModelChoice modelOff = (providerId: "off", modelId: null);
 

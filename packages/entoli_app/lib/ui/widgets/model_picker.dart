@@ -71,7 +71,7 @@ class ModelPicker extends ConsumerWidget {
       offLabel: offLabel,
       defaultOf: defaultOf,
     );
-    final unset = choice.providerId == null && choice.modelId == null;
+    final unset = choice == noModel;
     final enabled = EnabledRows.of(context);
     return ResettableField(
       reset: unset
@@ -79,7 +79,7 @@ class ModelPicker extends ConsumerWidget {
           : Reset(
               title: title,
               to: NamedTarget(field.nullEntry),
-              restore: () => onChanged((providerId: null, modelId: null)),
+              restore: () => onChanged(noModel),
               undo: () => onChanged(choice),
             ),
       child: InkWell(

@@ -79,6 +79,7 @@ import "package:entoli_core/store/linked_instructions_store.dart";
 import "package:entoli_core/store/prompts/prompt_sources.dart" show promptTiers;
 
 import "app/app_menus.dart";
+import "app/model_role.dart";
 import "app/settings/model_roles.dart";
 import "app/voice/voice_slots.dart";
 import "../core/platform/platform.dart"
@@ -880,13 +881,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   }
 
   /// Puts a setting naming [model] back to Automatic, as it is deleted.
-  Future<void> forgetModel(ModelRef model) => _update(
-    (s) => modelRoles.drop(
-      s,
-      (_, held) =>
-          held == (providerId: model.providerId, modelId: model.modelId),
-    ),
-  );
+  Future<void> forgetModel(ModelRef model) =>
+      _update((s) => modelRoles.drop(s, (_, held) => held == model));
 
   /// Puts a setting naming a model its provider no longer lists back to
   /// Automatic, as the catalog changes.
@@ -968,10 +964,27 @@ const List<ModelRoleKeys> _shortAskRoles = [
 
 /// Every setting that names a model, with what a provider suggests for it.
 final modelRoles = ModelRoles([
-  const ModelSlot(defaultRole, suggested: LlmProviderConfig.chatDefaultOf),
-  for (final role in [..._shortAskRoles, memoryRole])
-    ModelSlot(role, suggested: LlmProviderConfig.lightDefaultOf, chats: true),
-  ModelSlot(imageRole, suggested: (config) => providerOf(config).imageModel),
+  const ModelSlot(
+    defaultRole,
+    ModelRole.agent,
+    suggested: LlmProviderConfig.chatDefaultOf,
+  ),
+  for (final keys in _shortAskRoles)
+    ModelSlot(
+      keys,
+      ModelRole.shortAsk,
+      suggested: LlmProviderConfig.lightDefaultOf,
+    ),
+  const ModelSlot(
+    memoryRole,
+    ModelRole.text,
+    suggested: LlmProviderConfig.lightDefaultOf,
+  ),
+  ModelSlot(
+    imageRole,
+    ModelRole.image,
+    suggested: (config) => providerOf(config).imageModel,
+  ),
   voiceRecognitionSlot,
   voiceSpeechSlot,
   voiceLiveSlot,

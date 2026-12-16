@@ -1,7 +1,8 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
-import "package:entoli_core/model/model_capability.dart" show voiceAmong;
+import "package:entoli_core/model/model_capability.dart"
+    show speakerAmong, voiceAmong;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_style.dart";
@@ -69,7 +70,6 @@ class _VoiceSection extends ConsumerWidget {
       if (picksRecognition)
         _VoicePicker(
           label: tr.recognitionModel,
-          role: ModelRole.transcription,
           off: tr.nothingToListenWithVoice,
           slot: voiceRecognitionSlot,
         ),
@@ -77,7 +77,6 @@ class _VoiceSection extends ConsumerWidget {
     final speech = [
       _VoicePicker(
         label: tr.speechModel,
-        role: ModelRole.speech,
         off: tr.nothingToSpeakWithReplies,
         slot: voiceSpeechSlot,
       ),
@@ -93,8 +92,6 @@ class _VoiceSection extends ConsumerWidget {
         fields: [
           _VoicePicker(
             label: tr.talksWithYou,
-            // It hands work over through a tool.
-            role: ModelRole.agent,
             off: tr.nothingToTalkWithVoice,
             slot: voiceTalkerSlot,
           ),
@@ -108,7 +105,6 @@ class _VoiceSection extends ConsumerWidget {
         fields: [
           _VoicePicker(
             label: tr.hearsAndAnswersYou,
-            role: ModelRole.speechToSpeech,
             off: tr.nothingToTalkWithVoice,
             slot: voiceLiveSlot,
           ),
@@ -209,13 +205,11 @@ class _VoicePicker extends ConsumerWidget {
   const _VoicePicker({
     required this.slot,
     required this.label,
-    required this.role,
     required this.off,
   });
 
   final ModelSlot slot;
   final String label;
-  final ModelRole role;
   final String off;
 
   @override
@@ -225,7 +219,7 @@ class _VoicePicker extends ConsumerWidget {
       label: label,
       child: ModelPicker(
         title: label,
-        role: role,
+        role: slot.role,
         offLabel: context.tr.common.none,
         standsFor: ref.watch(automaticModelProvider(slot.keys)),
         defaultOf: slot.suggested,
@@ -352,9 +346,10 @@ class _SpeakerField extends ConsumerWidget {
     // Otherwise drawn even where the model has one voice: a field that came
     // and went with the model above would make picking one change the page.
     final scope = scopeOf(ref, _app);
-    final value = scope
-        .resolve(SettingKeys.voiceSpeaker)!
-        .clamp(0, speakers - 1);
+    final value = speakerAmong(
+      speakers,
+      scope.resolve(SettingKeys.voiceSpeaker)!,
+    );
     String named(int speaker) => context.tr.settings.voiceN(n: speaker + 1);
     void write(int? speaker) =>
         guarded(context, () => scope.write(SettingKeys.voiceSpeaker, speaker));

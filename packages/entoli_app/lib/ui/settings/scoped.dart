@@ -1,6 +1,5 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/translation.dart";
@@ -9,7 +8,9 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "../../app/settings/advanced.dart";
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
-import "../../providers.dart" show automaticModelProvider, appSettingsProvider;
+import "../../app/settings/model_roles.dart" show defaultRole;
+import "../../providers.dart"
+    show automaticModelProvider, appSettingsProvider, modelRoles;
 import "../widgets/enabled_rows.dart";
 import "../widgets/environment_section.dart";
 import "../widgets/model_picker.dart";
@@ -395,8 +396,6 @@ class ScopedModel extends ConsumerWidget {
     required this.at,
     required this.title,
     this.offLabel,
-    this.role = ModelRole.agent,
-    this.defaultOf = LlmProviderConfig.chatDefaultOf,
     this.description,
     this.inherited,
   });
@@ -407,8 +406,6 @@ class ScopedModel extends ConsumerWidget {
 
   /// What turning it off is called, at the app's level.
   final String? offLabel;
-  final ModelRole role;
-  final String? Function(LlmProviderConfig) defaultOf;
   final String? description;
 
   /// What nothing picked here falls back to, where a level above picks; at
@@ -429,6 +426,8 @@ class ScopedModel extends ConsumerWidget {
 
   Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {
     final provider = scope.own(keys.provider);
+    // A chat's own pick stands in for the app's.
+    final slot = modelRoles.slotOf(inherited == null ? keys : defaultRole);
     return LabelledField(
       label: title,
       child: ModelPicker(
@@ -441,9 +440,9 @@ class ScopedModel extends ConsumerWidget {
           modelId: scope.own(keys.model),
         ),
         offLabel: offLabel,
-        defaultOf: defaultOf,
+        defaultOf: slot.suggested,
         standsFor: inherited ?? ref.watch(automaticModelProvider(keys)),
-        role: role,
+        role: slot.role,
         helperOffText: description,
         onChanged: (choice) => guarded(
           context,
